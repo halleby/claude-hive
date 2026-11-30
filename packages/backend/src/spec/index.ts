@@ -48,7 +48,8 @@ export function specPathFor(worktree: string, title: string, date: string): stri
     .slice(0, 40)
     .replace(/-+$/g, "") || "spec";
   for (let n = 1; ; n++) {
-    const path = join("docs", "specs", `${date}-${slug}${n === 1 ? "" : `-${n}`}.md`);
+    // A repo path, so always with "/": it goes into git commands and the commit's Spec: line, also on Windows.
+    const path = `docs/specs/${date}-${slug}${n === 1 ? "" : `-${n}`}.md`;
     if (!existsSync(join(worktree, path))) return path;
   }
 }

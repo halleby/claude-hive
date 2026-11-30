@@ -40,6 +40,10 @@ assume every request they see is current.
   "never existed", so the error the client got would have been wrong.
 ```
 
+## Windows
+
+- Install with `npm ci --ignore-scripts`, then `node node_modules/esbuild/install.js`. Plain `npm ci` fails on a machine without Visual Studio's C++ tools: npm compiles `better-sqlite3`, whose shipped Windows build loads without that step.
+
 ## Commits
 
 - Commit straight to `main`, without a branch.

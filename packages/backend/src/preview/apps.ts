@@ -1,9 +1,11 @@
-// The card's app as the hive runs it in Try it: the setup's start commands as the hive's own child processes, each in
-// its own process group so Stop ends the whole tree (docs/specs/2026-11-27-try-it-runs-the-app.md, The runner).
-import { spawn, type ChildProcess } from "node:child_process";
+// The card's app as the hive runs it in Try it: the setup's start commands as the hive's own child processes, each
+// the head of its own process tree so Stop ends all of it (docs/specs/2026-11-27-try-it-runs-the-app.md, The runner).
+// Starting a command and ending its tree differ by platform, in shell.ts.
+import type { ChildProcess } from "node:child_process";
 import { join } from "node:path";
 import type { AppProcess } from "@hive/shared";
 import { listeners } from "./ports";
+import { killTree, killTreeSync, spawnShell } from "./shell";
 
 /** One process to run, checked by the hive: its folder is inside the worktree and its port is the card's. */
 export interface AppEntry {
@@ -81,13 +83,7 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
   const graceMs = options.graceMs ?? 5000;
   const cards = new Map<string, Proc[]>();
 
-  const killGroup = (child: ChildProcess, signal: NodeJS.Signals) => {
-    try {
-      process.kill(-child.pid!, signal);
-    } catch {
-      // the group is gone already
-    }
-  };
+  const killGroup = (child: ChildProcess, signal: "SIGTERM" | "SIGKILL") => killTree(child, signal);
 
   function launch(proc: Proc, worktree: string) {
     const { entry } = proc;
@@ -97,9 +93,7 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
     proc.stopping = false;
     let child: ChildProcess;
     try {
-      child = spawn("sh", ["-c", entry.command], {
-        cwd: join(worktree, entry.dir), detached: true, stdio: ["ignore", "pipe", "pipe"], env: process.env,
-      });
+      child = spawnShell(entry.command, join(worktree, entry.dir));
     } catch (error) {
       proc.state = "stopped";
       proc.reason = `Couldn't start: ${(error as Error).message}`;
@@ -203,7 +197,7 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
       }));
     },
     killAll() {
-      for (const procs of cards.values()) for (const p of procs) if (alive(p.child)) killGroup(p.child!, "SIGKILL");
+      for (const procs of cards.values()) for (const p of procs) if (alive(p.child)) killTreeSync(p.child!);
     },
   };
 }
@@ -259,6 +253,9 @@ export function fakeApps(): AppRunner & {
   };
 }
 
+/** How long a command killed at its time limit may take to let go of its output before `runToEnd` stops waiting. */
+const LINGER_MS = 10_000;
+
 /**
  * Runs a command to its end in a folder, as Ship runs the tests on the squash: whether it passed, why not, and its last
  * lines of output. Past the time limit its whole process group is killed, and that counts as a failure.
@@ -272,7 +269,7 @@ export function runToEnd(
     let timedOut = false;
     let child: ChildProcess;
     try {
-      child = spawn("sh", ["-c", command], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: process.env });
+      child = spawnShell(command, cwd);
     } catch (error) {
       resolve({ ok: false, reason: `It couldn't start: ${(error as Error).message}`, output });
       return;
@@ -285,25 +282,33 @@ export function runToEnd(
     };
     child.stdout?.on("data", take);
     child.stderr?.on("data", take);
+    const tooLong = () => {
+      const minutes = Math.round(timeoutMs / 60_000) || 1;
+      return { ok: false, reason: `It ran longer than ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`, output };
+    };
+    let lingering: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
       timedOut = true;
-      try {
-        process.kill(-child.pid!, "SIGKILL");
-      } catch {
-        // gone already
-      }
+      killTree(child, "SIGKILL");
+      // `close` waits for the output pipes, and a process the kill didn't reach can hold them open for good.
+      // The answer is the same either way, so it isn't waited for longer than this.
+      lingering = setTimeout(() => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        resolve(tooLong());
+      }, LINGER_MS);
     }, timeoutMs);
     child.on("error", (error) => {
       clearTimeout(timer);
+      clearTimeout(lingering);
       resolve({ ok: false, reason: `It couldn't start: ${error.message}`, output });
     });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
+      clearTimeout(lingering);
       if (partial) output.push(partial);
-      if (timedOut) {
-        const minutes = Math.round(timeoutMs / 60_000) || 1;
-        resolve({ ok: false, reason: `It ran longer than ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`, output });
-      } else if (code === 0) resolve({ ok: true, reason: null, output });
+      if (timedOut) resolve(tooLong());
+      else if (code === 0) resolve({ ok: true, reason: null, output });
       else resolve({ ok: false, reason: code !== null ? `It exited with ${code}.` : `It was stopped by ${signal}.`, output });
     });
   });

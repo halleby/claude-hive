@@ -2,7 +2,7 @@
 // docs/ARCHITECTURE.md fixes (Sessions); the options here were checked against the SDK's own type definitions.
 import { createSdkMcpServer, getSessionMessages, query, tool } from "@anthropic-ai/claude-agent-sdk";
 import type { SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { relative } from "node:path";
+import { relative, sep } from "node:path";
 import { ChecklistReader } from "./checklist";
 import { HIVE_TOOLS } from "./hiveTools";
 import { TokenCounter } from "./tokenCounter";
@@ -106,7 +106,7 @@ export function hiveServer(tools: HiveTools) {
 
 /** The passing activity line for a tool call, or null for calls that show up some other way. */
 export function describeTool(name: string, input: Record<string, unknown>, cwd: string): string | null {
-  const path = (p: unknown) => (typeof p === "string" ? relative(cwd, p) || p : "");
+  const path = (p: unknown) => (typeof p === "string" ? relative(cwd, p).split(sep).join("/") || p : "");
   switch (name) {
     case "AskUserQuestion":
       return null;

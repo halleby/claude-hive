@@ -1,7 +1,7 @@
 // A session's feed, built from its Claude Code transcript and the turns the hive recorded
 // (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md, Building the feed). Pure: no SDK, no database, no clock.
 // Every entry's id is the same on every build of a growing transcript, so the page keeps what you opened.
-import { relative } from "node:path";
+import { isAbsolute, relative, sep } from "node:path";
 import type { FeedAsk, FeedEntry, FeedToolStatus, ToolResultView } from "@hive/shared";
 import type { TurnRow } from "../db";
 import type { TranscriptMessage } from "./types";
@@ -128,7 +128,14 @@ function resultView(content: unknown): ToolResultView {
 
 /** The tool's one-line argument: its path, command or pattern, or else its first short string. */
 function argOf(input: Record<string, unknown>, cwd: string | null | undefined): string {
-  const path = (p: string) => (cwd && p.startsWith(cwd) ? relative(cwd, p) || p : p);
+  // Shortened only when it lies inside the working folder. `relative` decides, not the text's first letters: on
+  // Windows a session writes the same folder as `C:\repo`, `C:/repo` or `c:\repo`.
+  const path = (p: string) => {
+    if (!cwd || !isAbsolute(p)) return p;
+    const inside = relative(cwd, p);
+    const outside = !inside || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
+    return outside ? p : inside.split(sep).join("/");
+  };
   const filled = (v: string | null): v is string => v !== null && v.trim() !== "";
   const pick = (...keys: string[]) => keys.map((k) => str(input[k])).find(filled);
   const file = pick("file_path", "notebook_path", "path");
