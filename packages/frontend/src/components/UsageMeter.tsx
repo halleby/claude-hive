@@ -2,6 +2,7 @@ import { NavLink } from "react-router";
 import type { UsageWindow } from "@hive/shared";
 import { ago } from "./ago";
 import { useUsage } from "./usage";
+import { Icon } from "./ui/Icon";
 import { UsageBar } from "./UsageBar";
 import { countdownText, errorSentence, nextReadText, resetShort, useCountdownNow } from "./usageTime";
 import styles from "./UsageMeter.module.css";
@@ -9,6 +10,7 @@ import styles from "./UsageMeter.module.css";
 function Note({ text, title, failed = false }: { text: string; title: string; failed?: boolean }) {
   return (
     <NavLink to="/usage" className={styles.meter} title={title} aria-label={text}>
+      <Icon name="navigation.usage" className={styles.gauge} />
       <span className={styles.note} data-tone={failed ? "failed" : undefined}>
         {text}
       </span>
@@ -58,6 +60,7 @@ export function UsageMeter() {
   if (usage.readAt) lines.push(`Updated ${ago(usage.readAt, now)}`);
   return (
     <NavLink to="/usage" className={styles.meter} aria-label={label} title={lines.join("\n")}>
+      <Icon name="navigation.usage" className={styles.gauge} />
       {shown.map((s) => {
         const countdown = s.bar ? countdownText(s.window.resetsAt, now) : null;
         return (

@@ -353,3 +353,12 @@ describe("NewIdea under the Projects filter", () => {
     expect(select).toHaveValue("");
   });
 });
+
+describe("NewIdea's icon", () => {
+  it("draws the new-idea icon on its button, which keeps its name", () => {
+    board(project("p1", "flux"));
+    renderForm();
+    const button = screen.getByRole("button", { name: "New idea" });
+    expect(button.querySelector('svg[data-icon="navigation.new-idea"]')).not.toBeNull();
+  });
+});

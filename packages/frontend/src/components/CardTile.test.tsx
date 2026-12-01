@@ -324,3 +324,24 @@ describe("CardTile, opening from anywhere on the tile", () => {
     expect(tile()).toHaveAttribute("data-draggable");
   });
 });
+
+describe("CardTile's icons", () => {
+  it("draws the start icon on Start, which keeps its name", () => {
+    render(<CardTile projectColor="blue" card={base} onStart={vi.fn().mockResolvedValue(undefined)} />);
+    const start = screen.getByRole("button", { name: "Start" });
+    expect(start.querySelector('svg[data-icon="laneActions.start"]')).not.toBeNull();
+    expect(start).toHaveTextContent(/^Start$/);
+  });
+
+  it("draws the working loader in a Compact mark-only pill, still named Working", () => {
+    render(<CardTile projectColor="blue" compact card={{ ...base, lane: "build", state: "working" }} />);
+    const pill = screen.getByRole("img", { name: "Working" });
+    expect(pill.querySelector('svg[data-icon="badges.working"]')).not.toBeNull();
+  });
+
+  it("draws the working loader in a Compact queued pill, named with its place", () => {
+    render(<CardTile projectColor="blue" compact card={{ ...base, lane: "ship", state: "working", queuePlace: 2 }} />);
+    const pill = screen.getByRole("img", { name: "Working · Queued · 2nd" });
+    expect(pill.querySelector('svg[data-icon="badges.working"]')).not.toBeNull();
+  });
+});

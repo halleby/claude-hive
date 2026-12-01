@@ -51,6 +51,7 @@ export function ChatItems({
               <Button
                 key={action.id}
                 compact
+                icon={`laneActions.${action.id}`}
                 disabled={!action.enabled}
                 title={action.reason ?? undefined}
                 onClick={() => onAction(action)}

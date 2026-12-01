@@ -23,11 +23,6 @@
   color: var(--color-text);
 }
 
-.button svg {
-  width: var(--icon-size);
-  height: var(--icon-size);
-}
-
 /* The warning mark: notifications can't reach you */
 .button[data-warning]::after {
   content: "";

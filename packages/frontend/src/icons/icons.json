@@ -1,0 +1,60 @@
+{
+  "about": "Line icons for Claude Hive. Each key is hive's own id (Lane, LaneActionId and the card's badges, from packages/shared/src); each value is a file in svg/. Kubai line style, outline variant, stroke 2, drawn in currentColor.",
+  "lanes": {
+    "ideas": "lightbulb",
+    "refine": "message-square-text",
+    "mockup": "layout-template",
+    "spec": "file-text",
+    "plan": "list-ordered",
+    "build": "hammer",
+    "check": "search-check",
+    "tryit": "mouse-pointer-click",
+    "ship": "rocket",
+    "done": "circle-check"
+  },
+  "laneActions": {
+    "start": "play",
+    "good": "thumbs-up",
+    "skip-mockup": "thumbs-up",
+    "keep": "thumbs-up",
+    "dont-keep": "thumbs-up",
+    "review": "file-search",
+    "review-signoff": "signature",
+    "signoff": "signature",
+    "retry": "rotate-cw",
+    "stop": "stop",
+    "back-to-spec": "undo-2",
+    "back-to-build": "undo-2",
+    "back-to-tryit": "undo-2",
+    "move-on": "skip-forward",
+    "send-back": "message-square-reply",
+    "accept": "check",
+    "land": "git-merge",
+    "discard-and-land": "git-merge",
+    "leave-queue": "list-minus"
+  },
+  "cardControls": {
+    "park": "pause",
+    "delete": "trash"
+  },
+  "navigation": {
+    "new-idea": "plus",
+    "projects-filter": "filter",
+    "menu": "menu",
+    "usage": "gauge",
+    "settings": "settings",
+    "projects": "folder-git",
+    "role-prompts": "bot",
+    "sessions": "terminal",
+    "tokens": "coins",
+    "chat": "message-circle",
+    "ideas": "lightbulb",
+    "theme": "sun-moon"
+  },
+  "badges": {
+    "needs-you": "hand",
+    "working": "loader",
+    "versions": "git-compare",
+    "stopped": "octagon-x"
+  }
+}

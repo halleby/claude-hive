@@ -3,6 +3,16 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { LaneSteps } from "./LaneSteps";
 
+const css = import.meta.glob<string>("./LaneSteps.module.css", { query: "?raw", import: "default", eager: true })[
+  "./LaneSteps.module.css"
+]!;
+
+/** The body of the first rule whose selector is exactly `selector`. */
+const cssRule = (selector: string) => {
+  const start = css.indexOf(`${selector} {`);
+  return start === -1 ? "" : css.slice(start, css.indexOf("}", start));
+};
+
 const strip = (props: Partial<Parameters<typeof LaneSteps>[0]>) =>
   render(
     <MemoryRouter>
@@ -26,7 +36,55 @@ describe("LaneSteps", () => {
     expect(screen.getByRole("link", { name: "Mockup" })).toHaveAttribute("href", "/?lane=mockup");
   });
 
-  it("draws its marks in CSS, never as text: past, current, skipped and future by data-status", () => {
+  it("reads a skipped lane as 'Mockup, skipped', with only its name struck through", () => {
+    strip({ skipped: ["mockup"] });
+    const list = screen.getByRole("list", { name: "Lanes" });
+    const mockup = within(list).getAllByRole("listitem")[2]!;
+    expect(mockup).toHaveTextContent(/^Mockup, skipped$/);
+    // The note is its own element beside the name, so the strike-through and the visible name stay "Mockup"
+    const note = within(mockup).getByText(", skipped");
+    const name = within(mockup).getByText("Mockup");
+    expect(note.parentElement).toBe(mockup);
+    expect(name.contains(note)).toBe(false);
+    expect(within(list).getAllByRole("listitem").filter((li) => li.textContent?.includes("skipped"))).toEqual([mockup]);
+    expect(cssRule('.step[data-status="skipped"] .name')).toContain("text-decoration: line-through");
+    expect(cssRule('.step[data-status="skipped"]')).not.toContain("line-through");
+    expect(cssRule(".hidden")).toContain("clip-path: inset(50%)");
+  });
+
+  it("draws each lane's icon at 14px before its name, the icon hidden and the name the link's", () => {
+    strip({ current: "check" });
+    const list = screen.getByRole("list", { name: "Lanes" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((li) => [...li.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon")))).toEqual(
+      ["ideas", "refine", "mockup", "spec", "plan", "build", "check", "tryit", "ship", "done"].map((lane) => [`lanes.${lane}`]),
+    );
+    for (const li of items) {
+      const svg = li.querySelector("svg")!;
+      expect(svg).toHaveAttribute("data-size", "md");
+      expect(svg).toHaveAttribute("aria-hidden", "true");
+      // The icon comes first, in the link where the lane is one
+      expect((li.querySelector("a") ?? li).firstElementChild).toBe(svg);
+    }
+    expect(within(list).getByRole("link", { name: "Refine" }).querySelector("svg")).toHaveAttribute("data-icon", "lanes.refine");
+    expect(within(list).getByRole("link", { name: "Mockup" })).toBeInTheDocument();
+    expect(within(list).getByRole("link", { name: "Build" })).toBeInTheDocument();
+  });
+
+  it("underlines only a link's name on hover, and draws coming and skipped lanes' icons faint", () => {
+    expect(cssRule(".link:hover .name")).toContain("text-decoration: underline");
+    expect(cssRule(".link:hover .name")).toContain("text-underline-offset: var(--link-underline-offset)");
+    expect(cssRule(".link:hover")).toContain("text-decoration: none");
+    expect(css).toMatch(/\.step\[data-status="future"\] \.icon,\s*\.step\[data-status="skipped"\] \.icon\s*\{[^}]*color: var\(--color-faint\)/);
+    expect(css).not.toContain("::before");
+  });
+
+  it("draws no icon in the compact strip", () => {
+    const { container } = strip({ compact: true });
+    expect(container.querySelector("svg")).toBeNull();
+  });
+
+  it("marks past, current, skipped and future by data-status, never as text", () => {
     strip({ skipped: ["mockup"] });
     const list = screen.getByRole("list", { name: "Lanes" });
     const items = within(list).getAllByRole("listitem");
@@ -45,7 +103,7 @@ describe("LaneSteps", () => {
     expect(items.map((li) => li.textContent)).toEqual([
       "Ideas",
       "Refine",
-      "Mockup",
+      "Mockup, skipped",
       "Spec",
       "Plan",
       "Build",
@@ -54,7 +112,9 @@ describe("LaneSteps", () => {
       "Ship",
       "Done",
     ]);
+    // No glyph marks a lane: the icons are svg, and hidden
     expect(list.textContent).not.toMatch(/[✓●–]/);
+    for (const li of items) expect(li.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(items[3]).toHaveAttribute("aria-current", "step");
   });
 

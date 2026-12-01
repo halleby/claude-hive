@@ -56,6 +56,30 @@ describe("HeaderMenu", () => {
     expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Theme and notifications");
   });
 
+  it("draws ☰ as the menu icon, and each item's icon before its name, which stays the item's words", async () => {
+    show();
+    const button = screen.getByRole("button", { name: "More" });
+    expect([...button.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon"))).toEqual(["navigation.menu"]);
+    expect(button).toHaveTextContent("");
+    await userEvent.click(button);
+    const links = screen.getAllByRole("link");
+    expect(links.map((l) => [...l.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon")))).toEqual([
+      ["navigation.projects"],
+      ["navigation.role-prompts"],
+      ["navigation.settings"],
+    ]);
+    for (const link of links) {
+      expect(link.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+      expect(link.firstElementChild).toHaveAttribute("aria-hidden", "true");
+      expect(link.firstElementChild).toHaveAttribute("data-size", "lg");
+    }
+    expect(links.map((l) => l.textContent)).toEqual([
+      "ProjectsColors, trust and removing a project",
+      "Role promptsWhat each lane's sessions are told",
+      "SettingsTheme and notifications",
+    ]);
+  });
+
   it("closes on Escape, with focus back on the button", async () => {
     show();
     const button = screen.getByRole("button", { name: "More" });
@@ -112,7 +136,11 @@ describe("HeaderMenu", () => {
       const button = await screen.findByRole("button", { name: "More: notifications can't reach you" });
       expect(button).toHaveAttribute("data-warning", "true");
       await userEvent.click(button);
-      expect(screen.getByRole("link", { name: /Settings/ })).toHaveAttribute("data-warning", "true");
+      const item = screen.getByRole("link", { name: /Settings/ });
+      expect(item).toHaveAttribute("data-warning", "true");
+      // The mark stays on the name, beside the icon, which is the menu's icon and not a warning of its own
+      expect(item.querySelector("svg")).toHaveAttribute("data-icon", "navigation.settings");
+      expect(item.querySelector("svg + span")?.textContent).toBe("Settings (notifications can't reach you)");
     });
 
     it("is absent when notifications are off", async () => {

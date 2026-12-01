@@ -74,7 +74,9 @@ describe("UsageMeter", () => {
     expect(item.textContent).toBe("Fable1%");
     expect(item.getAttribute("data-severity")).toBe("critical");
     expect(item.querySelector("svg")).toBeNull();
-    expect(container.querySelectorAll("svg")).toHaveLength(2);
+    expect(container.querySelectorAll("svg:not([data-icon])")).toHaveLength(2);
+    expect(container.querySelectorAll('svg[data-icon="navigation.usage"]')).toHaveLength(1);
+    expect(container.querySelectorAll("svg[data-icon]")).toHaveLength(1);
     expect(screen.queryByText("7%")).toBeNull();
     expect(link.getAttribute("title")).toContain("Fable 1% used, resets");
   });
@@ -253,5 +255,22 @@ describe("UsageBar", () => {
     expect(width(16)).toBe("16");
     expect(width(-5)).toBe("0");
     expect(width(140)).toBe("100");
+  });
+});
+
+describe("UsageMeter's gauge icon", () => {
+  it("draws navigation.usage first in the meter form, inside the link", () => {
+    show({ windows: [session, week] });
+    expect(screen.getByRole("link").firstElementChild?.getAttribute("data-icon")).toBe("navigation.usage");
+  });
+
+  it.each([
+    ["reading", { status: "reading" }],
+    ["no-limits", { status: "no-limits" }],
+    ["failed", { status: "failed", error: "x" }],
+    ["no windows", { windows: [scoped] }],
+  ] as const)("draws navigation.usage first in the Note form (%s)", (_name, over) => {
+    show(over as Partial<UsageInfo>);
+    expect(screen.getByRole("link").firstElementChild?.getAttribute("data-icon")).toBe("navigation.usage");
   });
 });

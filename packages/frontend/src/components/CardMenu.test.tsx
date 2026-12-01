@@ -79,6 +79,35 @@ describe("CardMenu", () => {
     expect(api.tokens).toHaveBeenCalledTimes(1);
   });
 
+  it("draws ☰ as the menu icon, and each item's icon before its name", async () => {
+    mount(3);
+    const button = screen.getByRole("button", { name: "Card menu" });
+    expect([...button.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon"))).toEqual(["navigation.menu"]);
+    expect(button).toHaveTextContent("");
+    await open();
+    await screen.findByRole("link", { name: /^Tokens\s*≈ \$4\.00/ });
+    const items = [
+      screen.getByRole("link", { name: /^Sessions/ }),
+      screen.getByRole("link", { name: /^Tokens/ }),
+      screen.getByRole("button", { name: "Delete card" }),
+    ];
+    expect(items.map((item) => [...item.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon")))).toEqual([
+      ["navigation.sessions"],
+      ["navigation.tokens"],
+      ["cardControls.delete"],
+    ]);
+    for (const item of items) {
+      expect(item.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+      expect(item.firstElementChild).toHaveAttribute("aria-hidden", "true");
+      expect(item.firstElementChild).toHaveAttribute("data-size", "lg");
+    }
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Sessions3Every session this card ran",
+      "Tokens≈ $4.00What they used, by lane and round",
+      "Delete card",
+    ]);
+  });
+
   it("shows nothing for the dollars when they can't be read", async () => {
     vi.spyOn(api, "tokens").mockRejectedValue(new Error("no"));
     mount(1);

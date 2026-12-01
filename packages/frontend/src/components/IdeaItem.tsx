@@ -176,7 +176,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted }: 
             </div>
           ) : (
             <div className={styles.actions}>
-              <Button compact variant="primary" disabled={starting} onClick={() => void start()}>
+              <Button compact icon="laneActions.start" variant="primary" disabled={starting} onClick={() => void start()}>
                 Start
               </Button>
               <Button compact disabled={starting} onClick={() => open("edit")}>

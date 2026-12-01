@@ -22,15 +22,16 @@
   border-top: 0;
 }
 
-/* The mark sits in a tick-sized box, centred on the first line. */
+/* The mark sits in a tick-sized box, one line high, centred on the first line. The check and the loader take the
+   item's text colour; the waiting ring is drawn. */
 .mark {
   flex: none;
-  position: relative;
   box-sizing: border-box;
-  width: var(--tick-size);
-  height: var(--tick-size);
-  margin-top: calc((1em * var(--leading-body) - var(--tick-size)) / 2);
-  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tick-size);
+  height: calc(1em * var(--leading-body));
 }
 
 .hidden {
@@ -43,35 +44,13 @@
 }
 
 /* Todo: a ring in the faint hairline colour. */
-.item[data-status="pending"] .mark {
-  border: var(--tick-line) solid var(--color-faint);
-}
-
-/* Done: a filled working circle with a drawn check. */
-.item[data-status="completed"] .mark {
-  background: var(--color-working);
-}
-
-/* The check is drawn to the tick's size: 3 × 5 inside a 12px circle, 3.5 in from the left and 2 down. */
-.item[data-status="completed"] .mark::after {
+.item[data-status="pending"] .mark::before {
   content: "";
-  position: absolute;
-  left: calc(var(--tick-size) * 7 / 24);
-  top: calc(var(--tick-size) / 6);
-  width: calc(var(--tick-size) / 4);
-  height: calc(var(--tick-size) * 5 / 12);
-  border: solid var(--color-surface);
-  border-width: 0 var(--tick-line) var(--tick-line) 0;
-  transform: rotate(45deg);
-}
-
-/* In progress: the working dot, which pulses. */
-.item[data-status="in_progress"] .mark {
-  width: var(--status-dot-size);
-  height: var(--status-dot-size);
-  margin-inline: calc((var(--tick-size) - var(--status-dot-size)) / 2);
-  margin-top: calc((1em * var(--leading-body) - var(--status-dot-size)) / 2);
-  background: var(--color-working);
+  box-sizing: border-box;
+  width: var(--tick-size);
+  height: var(--tick-size);
+  border: var(--tick-line) solid var(--color-faint);
+  border-radius: var(--radius-pill);
 }
 
 .item[data-status="completed"] {

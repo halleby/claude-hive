@@ -41,6 +41,7 @@ export function ProjectFilter() {
     >
       <Button
         compact
+        icon="navigation.projects-filter"
         className={styles.button}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}

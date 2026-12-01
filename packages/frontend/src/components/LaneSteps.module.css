@@ -26,26 +26,24 @@
   color: var(--color-text-secondary);
 }
 
-/* A past lane's tick: drawn, and neutral, since green stays inside the status semaphore */
-.step[data-status="past"]::before {
-  content: "";
-  flex: none;
-  width: calc(var(--tick-size) / 4);
-  height: calc(var(--tick-size) / 2);
-  margin: 0 var(--space-1) calc(var(--space-1) / 2) calc(var(--space-1) / 2);
-  border: solid var(--color-text-muted);
-  border-width: 0 var(--tick-line) var(--tick-line) 0;
-  transform: rotate(45deg);
-}
-
 .step[data-status="current"] {
   background: var(--color-selected-bg);
   color: var(--color-selected-text);
   font-weight: var(--weight-semibold);
 }
 
+/* Coming lanes: the name muted and the icon faint, so past and coming lanes read apart without a tick */
+.step[data-status="future"] .icon,
+.step[data-status="skipped"] .icon {
+  color: var(--color-faint);
+}
+
+/* A skipped lane: its name struck through; the icon and the hidden ", skipped" are not */
 .step[data-status="skipped"] {
   color: var(--color-text-muted);
+}
+
+.step[data-status="skipped"] .name {
   text-decoration: line-through;
   text-decoration-color: var(--color-faint);
 }
@@ -58,8 +56,12 @@
   font-weight: var(--weight-semibold);
 }
 
-/* A finished lane, or the current one when you're looking back: the step itself is the link. */
+/* A finished lane, or the current one when you're looking back: the step itself is the link, its icon and name. Only
+   the name is underlined on hover. */
 .link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   color: inherit;
   text-decoration: none;
 }
@@ -67,6 +69,20 @@
 .link:hover {
   color: var(--color-text);
   text-decoration: none;
+}
+
+.link:hover .name {
+  text-decoration: underline;
+  text-underline-offset: var(--link-underline-offset);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The compact strip, read as a meter: one segment per lane, the card's own lane taller and in the accent. */

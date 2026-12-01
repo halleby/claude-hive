@@ -1,5 +1,5 @@
-/* The status pill: mark, word, tint. The mark's shape follows the state, so a Compact tile's mark alone is never
-   colour alone. */
+/* The status pill: icon, word, tint. The icon's shape follows the state, so a Compact tile's icon alone is never
+   colour alone. The icon (Badge.tsx) takes the pill's ink. */
 .badge {
   flex: none;
   display: inline-flex;
@@ -18,70 +18,29 @@
   white-space: nowrap;
 }
 
-.badge:not([data-tone="neutral"])::before {
-  content: "";
-  flex: none;
-  width: var(--pill-mark-size);
-  height: var(--pill-mark-size);
-  border-radius: var(--radius-pill);
-  background: var(--pill-mark);
-}
-
 .badge[data-tone="needs-you"] {
-  --pill-mark: var(--color-needs-you);
   background: var(--color-needs-you-bg);
   color: var(--color-needs-you-text);
 }
 
 .badge[data-tone="working"] {
-  --pill-mark: var(--color-working);
   background: var(--color-working-bg);
   color: var(--color-working-text);
 }
 
 .badge[data-tone="stopped"] {
-  --pill-mark: var(--color-stopped);
   background: var(--color-stopped-bg);
   color: var(--color-stopped-text);
 }
 
 .badge[data-tone="versions"] {
-  --pill-mark: var(--color-versions);
   background: var(--color-versions-bg);
   color: var(--color-versions-text);
 }
 
 .badge[data-tone="done"] {
-  --pill-mark: var(--color-done);
   background: var(--color-done-bg);
   color: var(--color-done-text);
-}
-
-/* ▶ working: a triangle */
-.badge[data-tone="working"]::before {
-  width: var(--pill-mark-triangle-width);
-  height: var(--pill-mark-size-shape);
-  border-radius: 0;
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-}
-
-/* ■ stopped: a square */
-.badge[data-tone="stopped"]::before {
-  border-radius: var(--radius-sm);
-}
-
-/* ◆ versions: a diamond */
-.badge[data-tone="versions"]::before {
-  width: var(--pill-mark-size-shape);
-  height: var(--pill-mark-size-shape);
-  border-radius: 0;
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-}
-
-/* ○ done: a ring */
-.badge[data-tone="done"]::before {
-  background: transparent;
-  box-shadow: inset 0 0 0 var(--pill-mark-ring) var(--pill-mark);
 }
 
 .badge[data-size="sm"] {
@@ -90,7 +49,7 @@
   padding: 0 var(--space-1);
 }
 
-/* The mark alone (Compact): the word stays as its name */
+/* The icon alone (Compact): the word stays as its name */
 .badge[data-mark-only] {
   justify-content: center;
   width: var(--pill-height-sm);

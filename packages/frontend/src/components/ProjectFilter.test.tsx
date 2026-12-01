@@ -153,3 +153,13 @@ describe("ProjectFilter", () => {
     expect(projects).toHaveAttribute("title", long);
   });
 });
+
+describe("ProjectFilter's icon", () => {
+  it("draws the projects-filter icon beside its label, keeps its name, and keeps its caret", async () => {
+    await show();
+    const b = await screen.findByRole("button", { name: /^Projects:/ });
+    expect(b.querySelector('svg[data-icon="navigation.projects-filter"]')).not.toBeNull();
+    expect(b.getAttribute("aria-label")).toMatch(/^Projects: /);
+    expect(b.querySelectorAll("svg:not([data-icon])")).toHaveLength(1);
+  });
+});

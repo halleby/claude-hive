@@ -41,12 +41,11 @@ export function SoundPicker({ sounds, picked, playing, disabled, onPick, onPlay 
         <Button
           size="sm"
           className={styles.play}
+          icon="laneActions.start"
           aria-label={`Play ${value}`}
           disabled={disabled}
           onClick={() => onPlay(value)}
-        >
-          <span className={styles.playMark} aria-hidden="true" />
-        </Button>
+        />
       ) : null}
     </div>
   );

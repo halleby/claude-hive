@@ -20,11 +20,13 @@
   box-shadow: var(--shadow-popover);
 }
 
+/* An icon column, the name with its note under it, and the figure at the end of the name's row. The icon is centred
+   on the name's row. */
 .item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: calc(var(--space-1) / 2) var(--space-5);
+  gap: calc(var(--space-1) / 2) var(--space-2);
   box-sizing: border-box;
   width: 100%;
   min-height: var(--menu-row-height);
@@ -45,19 +47,27 @@
   text-decoration: none;
 }
 
+.itemIcon {
+  grid-column: 1;
+  grid-row: 1;
+  color: var(--color-text-secondary);
+}
+
 .itemName {
+  grid-column: 2;
+  grid-row: 1;
   font-weight: var(--weight-medium);
 }
 
 .itemNote {
-  grid-column: 1;
+  grid-column: 2;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
 
 /* Sessions' count and Tokens' total, at the end of the item's first line: mono figures */
 .itemFigure {
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
@@ -71,6 +81,7 @@
   background: var(--color-border);
 }
 
+.item[data-danger] .itemIcon,
 .item[data-danger] .itemName {
   color: var(--color-stopped-text);
 }

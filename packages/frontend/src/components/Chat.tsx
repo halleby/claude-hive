@@ -130,7 +130,9 @@ export function Chat({ detail, streaming, activity, framed, sendRowEnd, sendRowN
         ) : readOnly ? (
           stop ? (
             <div className={styles.actions}>
-              <Button onClick={() => run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")}>{stop.label}</Button>
+              <Button icon="laneActions.stop" onClick={() => run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")}>
+                {stop.label}
+              </Button>
             </div>
           ) : null
         ) : (
@@ -160,7 +162,11 @@ export function Chat({ detail, streaming, activity, framed, sendRowEnd, sendRowN
               <Button type="submit" variant="primary" disabled={!canSend}>
                 Send
               </Button>
-              {stop ? <Button onClick={() => run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")}>{stop.label}</Button> : null}
+              {stop ? (
+                <Button icon="laneActions.stop" onClick={() => run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")}>
+                  {stop.label}
+                </Button>
+              ) : null}
               {sendRowEnd ? <div className={styles.sendRowEnd}>{sendRowEnd}</div> : null}
             </div>
             {sendRowNote}

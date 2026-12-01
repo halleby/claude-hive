@@ -378,3 +378,18 @@ describe("Chat reply box placeholder", () => {
     expect(box()).not.toHaveAttribute("placeholder");
   });
 });
+
+describe("Chat's Stop icons", () => {
+  it("draws the stop icon on Stop beside Send, which keeps its name", () => {
+    render(<Chat detail={{ ...base, turnRunning: true }} streaming="" activity={null} />);
+    const stop = screen.getByRole("button", { name: "Stop" });
+    expect(stop.querySelector('svg[data-icon="laneActions.stop"]')).not.toBeNull();
+    expect(stop).toHaveTextContent(/^Stop$/);
+  });
+
+  it("draws the stop icon on Stop under a read-only chat", () => {
+    render(<Chat detail={{ ...base, lane: "build", turnRunning: true }} streaming="" activity={null} />);
+    const stop = screen.getByRole("button", { name: "Stop" });
+    expect(stop.querySelector('svg[data-icon="laneActions.stop"]')).not.toBeNull();
+  });
+});

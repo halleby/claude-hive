@@ -168,3 +168,12 @@ describe("IdeaItem", () => {
     });
   });
 });
+
+describe("IdeaItem's Start icon", () => {
+  it("draws the start icon on Start, which keeps its name", () => {
+    render(<Harness value={idea()} />);
+    const start = screen.getByRole("button", { name: "Start" });
+    expect(start.querySelector('svg[data-icon="laneActions.start"]')).not.toBeNull();
+    expect(start).toHaveTextContent(/^Start$/);
+  });
+});

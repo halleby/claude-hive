@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -93,7 +93,8 @@ describe("ProjectChat page", () => {
     await userEvent.type(screen.getByLabelText("Your message"), "Where is auth?");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(make).toHaveBeenCalledWith("p1", { text: "Where is auth?" });
-    expect(screen.getByTestId("where")).toHaveTextContent("/projects/p1/chat/c9");
+    // React Router renders the navigation in a transition, which can yield before it commits
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/projects/p1/chat/c9"));
   });
 
   it("sends Enter in an open chat, and shows Stop while a turn runs", async () => {
@@ -261,7 +262,7 @@ describe("ProjectChat page", () => {
     expect(remove).not.toHaveBeenCalled();
     await userEvent.click(within(screen.getByRole("group", { name: "Delete this chat" })).getByRole("button", { name: "Delete" }));
     expect(remove).toHaveBeenCalledWith("c1");
-    expect(screen.getByTestId("where")).toHaveTextContent(/^\/projects\/p1\/chat$/);
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/projects\/p1\/chat$/));
   });
 
   it("goes to a new chat when the open one is deleted elsewhere", async () => {

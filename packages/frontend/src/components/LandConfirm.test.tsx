@@ -146,3 +146,18 @@ describe("LandConfirm in a For you entry", () => {
     expect(screen.getByRole("group")).toBeTruthy();
   });
 });
+
+describe("LandConfirm's icons", () => {
+  it("draws the land icon on Land on main, adding no text, and the discard icon on Discard them and land", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "shipPlan").mockResolvedValue(plan({ uncommitted: ["a.ts"] }));
+    show();
+    const group = await open();
+    const land = await screen.findByRole("button", { name: "Discard them and land" });
+    expect(land).toHaveTextContent(/^Discard them and land$/);
+    expect(land.querySelector('svg[data-icon="laneActions.discard-and-land"]')).not.toBeNull();
+    const buttons = Array.from(group.querySelectorAll("button"));
+    const landButton = buttons.find((b) => b.textContent === "Land on main");
+    expect(landButton?.querySelector('svg[data-icon="laneActions.land"]')).not.toBeNull();
+  });
+});

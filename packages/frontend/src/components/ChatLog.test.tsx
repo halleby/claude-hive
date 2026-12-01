@@ -100,3 +100,18 @@ describe("ChatLog's streaming bubble", () => {
     expect(code).toHaveTextContent("const a = 1; const b");
   });
 });
+
+describe("ChatItems' error line icons", () => {
+  it("draws each action's icon in its button, which keeps its label as its name", () => {
+    const actions: LaneActionState[] = [
+      { id: "retry", label: "Retry", primary: false, enabled: true, reason: null },
+      { id: "back-to-spec", label: "Back to Spec", primary: false, enabled: true, reason: null },
+    ];
+    const container = items([{ kind: "error", id: "e1", at: "t", message: "Failed", actions: ["retry", "back-to-spec"] }], actions);
+    for (const action of actions) {
+      const button = within(container).getByRole("button", { name: action.label });
+      expect(button).toHaveTextContent(new RegExp(`^${action.label}$`));
+      expect(button.querySelector(`svg[data-icon="laneActions.${action.id}"]`)).not.toBeNull();
+    }
+  });
+});

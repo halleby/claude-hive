@@ -351,3 +351,22 @@ describe("ForYouEntry", () => {
     });
   });
 });
+
+describe("ForYouEntry's lane-action icons", () => {
+  it("draws each action's icon before its label, adding no text to the button", () => {
+    const actions = [
+      { id: "accept", label: "Accept", primary: true, enabled: true, reason: null },
+      { id: "retry", label: "Retry", primary: false, enabled: true, reason: null },
+    ] as ForYouItem["actions"];
+    render(
+      <MemoryRouter>
+        <ForYouEntry item={{ ...item, actions }} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+      </MemoryRouter>,
+    );
+    for (const action of actions) {
+      const button = screen.getByRole("button", { name: action.label });
+      expect(button).toHaveTextContent(new RegExp(`^${action.label}$`));
+      expect(button.querySelector(`svg[data-icon="laneActions.${action.id}"]`)).not.toBeNull();
+    }
+  });
+});

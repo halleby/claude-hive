@@ -4,6 +4,7 @@ import type { ProjectChatSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { ago } from "./ago";
 import { Button } from "./ui/Button";
+import { Icon } from "./ui/Icon";
 import { Panel } from "./ui/Panel";
 import styles from "./ProjectChatList.module.css";
 
@@ -45,7 +46,9 @@ function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; c
           <span className={styles.ago}>{ago(chat.updatedAt, Date.now())}</span>
         </Link>
         {chat.state === "asking" ? (
-          <span className={styles.dot} role="img" aria-label="A question waits" title="A question waits" />
+          <span className={styles.dot} role="img" aria-label="A question waits" title="A question waits">
+            <Icon name="badges.needs-you" size="md" />
+          </span>
         ) : null}
         {confirming ? null : (
           <Button compact variant="danger" className={styles.delete} aria-label={`Delete ${chat.title}`} onClick={() => setConfirming(true)}>

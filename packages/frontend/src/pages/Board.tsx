@@ -18,6 +18,7 @@ import { ProjectPathInput } from "../components/ProjectPathInput";
 import { ProjectRow } from "../components/ProjectRow";
 import { useProjectFilter } from "../components/projectFilterContext";
 import { Button } from "../components/ui/Button";
+import { Icon } from "../components/ui/Icon";
 import { Segmented } from "../components/ui/Segmented";
 import { Switch } from "../components/ui/Switch";
 import styles from "./Board.module.css";
@@ -319,7 +320,10 @@ export function Board() {
                     data-hands-off={!lane.withYou || undefined}
                     title={compact ? lane.who || undefined : undefined}
                   >
-                    <span className={styles.laneName}>{lane.name}</span>
+                    <span className={styles.laneName}>
+                      <Icon name={`lanes.${lane.id}`} size={compact ? "md" : "lg"} className={styles.laneIcon} />
+                      {lane.name}
+                    </span>
                     {lane.who && !compact ? <span className={styles.who}>{lane.who}</span> : null}
                   </div>
                 ))}

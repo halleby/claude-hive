@@ -147,6 +147,7 @@ export function ForYouEntry({ item, nowMs }: { item: ForYouItem; nowMs: number }
               <Button
                 key={action.id}
                 compact
+                icon={`laneActions.${action.id}`}
                 variant={action.primary ? "primary" : "secondary"}
                 disabled={busy || !action.enabled}
                 title={action.reason ?? undefined}

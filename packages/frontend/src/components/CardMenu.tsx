@@ -4,7 +4,8 @@ import { cardTotals } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents } from "../api/events";
 import { approxDollars } from "./tokenWords";
-import { IconButton, MenuIcon } from "./ui/IconButton";
+import { Icon } from "./ui/Icon";
+import { IconButton } from "./ui/IconButton";
 import styles from "./CardMenu.module.css";
 
 interface Props {
@@ -16,7 +17,8 @@ interface Props {
 }
 
 /**
- * The ☰ at the end of the card page's top band: Sessions with its count, Tokens with the card's dollars, and Delete card.
+ * The ☰ at the end of the card page's top band: Sessions with its count, Tokens with the card's dollars, and Delete card,
+ * each with its icon.
  * A disclosure with links in it, like the header's ☰, not an ARIA menu. The session count starts from the card's own and
  * reads the list again when a turn starts, so a new review or round shows, and when a session it doesn't know yet sends
  * an update, since background setup starts no turn on the card. A card with no session lists only Delete card.
@@ -99,7 +101,7 @@ export function CardMenu({ cardId, sessionCount, onDelete }: Props) {
         aria-controls={open ? listId : undefined}
         onClick={() => setOpen(!open)}
       >
-        <MenuIcon />
+        <Icon name="navigation.menu" />
       </IconButton>
       {open && (
         <ul id={listId} className={styles.list}>
@@ -107,6 +109,7 @@ export function CardMenu({ cardId, sessionCount, onDelete }: Props) {
             <>
               <li>
                 <Link to={`${base}/sessions`} className={styles.item} onClick={() => setOpen(false)}>
+                  <Icon name="navigation.sessions" className={styles.itemIcon} />
                   <span className={styles.itemName}>Sessions</span>
                   <span className={styles.itemFigure}>{count}</span>
                   <span className={styles.itemNote}>Every session this card ran</span>
@@ -114,6 +117,7 @@ export function CardMenu({ cardId, sessionCount, onDelete }: Props) {
               </li>
               <li>
                 <Link to={`${base}/tokens`} className={styles.item} onClick={() => setOpen(false)}>
+                  <Icon name="navigation.tokens" className={styles.itemIcon} />
                   <span className={styles.itemName}>Tokens</span>
                   {spent ? <span className={styles.itemFigure}>{spent}</span> : null}
                   <span className={styles.itemNote}>What they used, by lane and round</span>
@@ -132,6 +136,7 @@ export function CardMenu({ cardId, sessionCount, onDelete }: Props) {
                 onDelete();
               }}
             >
+              <Icon name="cardControls.delete" className={styles.itemIcon} />
               <span className={styles.itemName}>Delete card</span>
             </button>
           </li>

@@ -15,7 +15,7 @@ quiet surfaces, one blue accent, status colour only where something has a status
 
 **Depth:** borders-only. Hairlines and surface steps carry the structure; a shadow appears only on popovers.
 
-**Feel:** sentence-case labels, mono tabular figures, status pills with a drawn mark, a status rail on a card's leading
+**Feel:** sentence-case labels, mono tabular figures, status pills with a line icon, a status rail on a card's leading
 edge, the project's colour as a 7px dot by its name.
 
 ## Tokens
@@ -107,10 +107,10 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
 - Tones: `needs-you`, `working`, `stopped`, `versions`, `done`, `neutral` (`data-tone`).
 - 24px high (`--pill-height`), 20px at `size="sm"` (`--pill-height-sm`), radius `--radius-md`, 11px semibold, padding
   8px (4px small).
-- Background is the state's tint, text its ink. A `::before` mark in the state's colour: ● circle (needs you, 6px),
-  ▶ triangle (working, 7 × 8), ■ square (stopped, 6px at `--radius-sm`), ◆ diamond (versions, 8px), ○ ring (done,
-  a 1.5px inset ring). Neutral has no mark.
-- `markOnly`: a 20 × 20 square with the mark alone, `role="img"`, the word in `aria-label` and `title` (Board's
+- Background is the state's tint, text its ink. An `Icon` in front of the word takes the pill's ink: `badges.needs-you`
+  (a hand), `badges.working` (a loader), `badges.stopped` (octagon-x), `badges.versions` (git-compare, two
+  branches), `lanes.done` (circle-check; the set has no Done badge). Neutral has no icon. md, or sm in a small pill.
+- `markOnly`: a 20 × 20 square with the icon alone, `role="img"`, the word in `aria-label` and `title` (Board's
   Compact).
 - Words are sentence case: "Needs you", "Working". Never a glyph in the text.
 
@@ -129,21 +129,24 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
 - `recommended`: outlined in `--color-recommended` with `--color-accent-text` words; it keeps the outline when
   picked. Its "Recommended" marker beside it is a `Chip tone="accent"`.
 - `asking` (Chat while a project chat asks): the needs-you tint, `--color-needs-you-border`, needs-you ink at 600,
-  and a drawn 6px needs-you dot before the word. Never a ● in the text.
+  and the `badges.needs-you` hand before the word. Never a ● in the text.
+- `icon`: an `Icon` before the words, 16px, or 14px at `size="sm"`. Lane action buttons pass `laneActions.<id>`.
 
 ### Segmented control (`ui/Segmented`)
 - `role="group"` with `data-segmented`: one `--color-border-strong` hairline box, `--segmented-inset` (2px) padding
   and gap. Items are borderless, 26px (`--segmented-item-height`), `--color-text-secondary`; the pressed one is
   selected. Buttons keep their `aria-pressed`.
-- The lane steps (`LaneSteps`) draw the same control: past lanes are links with a drawn neutral tick, the current
-  lane is selected, a skipped lane is struck through with a `--color-faint` line. Marks come from `data-status`.
+- The lane steps (`LaneSteps`) draw the same control, with `lanes.<id>` at md before each name. A past lane is a link
+  holding icon and name, and only the name underlines on hover. The current lane is selected. A future lane has a muted
+  name and a `--color-faint` icon. A skipped lane has a faint icon and a struck-through name with a visually hidden
+  ", skipped". The compact strip has no icons.
 - Try it's Pass and Fail (`TestGuide`) draw the same box with 24px items, each with a drawn check or cross from
   `data-kind`. Pressed, Pass takes the done tint and Fail the stopped tint, as their pills would.
 
 ### Icon button (`ui/IconButton`)
 - 32 × 32 (`--icon-button-size`), borderless, a 16px (`--icon-size`) inline SVG, `--color-text-secondary`;
   `--color-surface-muted` when hovered, open or current.
-- ☰ is `MenuIcon`, three drawn lines. Its `warning` mark is a 7px (`--warning-mark-size`) `--color-notify-warning`
+- ☰ is `<Icon name="navigation.menu" />`. Its `warning` mark is a 7px (`--warning-mark-size`) `--color-notify-warning`
   dot on the corner, ringed in `--color-page`. The accessible name stays on `aria-label`.
 
 ### Panel (`ui/Panel`)
@@ -171,6 +174,21 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
   hairline, `--radius-md`, `--shadow-popover`, 4px padding. Rows are 28px (`--menu-row-height`) at `--radius-sm`,
   `--color-popover-hover` under the pointer. This is the only depth on the page. Never a theme selector: the popover
   tokens differ by theme instead.
+- Each item is a two-column grid: its icon (16px, `--color-text-secondary`) centred on the name's row, then the name
+  with its note under it. Delete's icon takes the stopped ink, like its name.
+
+### Icons (`ui/Icon`, `packages/frontend/src/icons/`)
+- `<Icon name="lanes.build" size="lg|md|sm" />` draws a 24 × 24 line icon, stroke 2, in `currentColor`: 16px
+  (`--icon-size`, beside 13px words), 14px (`--icon-size-md`, beside 11px words) or 12px (`--icon-size-sm`). Only
+  `Icon.module.css` reads these tokens, and no colour token exists: an icon takes the ink around it.
+- The `<svg>` is `aria-hidden` and not focusable. `data-icon` carries hive's id, for tests and the tester, not as a name.
+  Every `id` in a file gets the instance's `useId()` appended, so two copies never share one.
+- An icon stands in front of words. It stands alone in four places, and its words stay its name: ☰ (`aria-label`),
+  Compact's pill, the chat list's asking mark ("A question waits") and a sound's play button ("Play <name>").
+- Still drawn, not icons: the checklist's waiting ring, the Projects filter's caret, the warning dots on ☰ and its
+  Settings item, the chat's spark, the status rails and the project dot.
+- **The rule:** ask `Icon` by hive's id, never import an SVG (`icons.test.ts` fails on it). A new icon is made in
+  `hive-icons` first, then copied with its `icons.json` entry. Nothing from the icon skill's `work/` is copied.
 
 ### Card tile, mini tile, Home entry: the status rail
 - A tile is `--color-surface` with a `--color-border` hairline at `--radius-md`, padding 8px 12px (14px on the
@@ -229,12 +247,12 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
   they have no specificity: a link drawn as a button (`ButtonLink`), a row or a tile keeps its own colour and stays
   without an underline under the pointer, since any class rule of its own wins. Never write a bare `a:hover` (0,1,1):
   it outranks every single-class rule. `ui/Button.test.tsx` guards it.
-- One shared pulse runs on the marks of work under way: a working session's spark and the in-progress mark of Build's
-  checklist (`ChecklistView`), as the mockup draws them. Each sets `data-pulse`, which runs `hive-pulse`
+- One shared pulse runs on a working session's spark. It sets `data-pulse`, which runs `hive-pulse`
   (`--pulse-duration`, `--pulse-spread`, `--color-working-glow`); `prefers-reduced-motion` stops it. A new mark of work
-  under way takes the same `data-pulse`, never a loop of its own.
+  under way takes the same `data-pulse`, never a loop of its own. Build's checklist marks progress with the
+  `badges.working` loader icon, static: it doesn't pulse.
 - The one other loop is the Usage page's spinner while a read is being gathered, kept from main as it is. Neither the
-  checklist's pulse nor the spinner is a mismatch to undo after a merge.
+  spinner nor the checklist's lack of a pulse is a mismatch to undo after a merge.
 
 ## Rules
 
@@ -253,8 +271,8 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
 - **Targets of 32, 28 and 24px**, which pass WCAG 2.2's 24px minimum. Text holds 4.5:1 in both themes; disabled
   controls are the only exception.
 - **Sizes are tokens too.** No `px` appears in a module but the visually hidden pattern's `width: 1px` and
-  `height: 1px`: a fold's head and chevron, a drawn check or triangle, a rule's width each have a name in `tokens.css`,
-  or are worked out from one (the checklist's check is drawn from `--tick-size`).
+  `height: 1px`: a fold's head and chevron, a drawn mark, a rule's width each have a name in `tokens.css`, or are
+  worked out from one. Icon sizes are `--icon-size`, `--icon-size-md` and `--icon-size-sm`.
 - `styles/rules.test.ts` guards raw values, pixel sizes, primitives outside `tokens.css`, uppercase and letter-spacing,
   inline styles and theme selectors.
 
@@ -275,7 +293,7 @@ Kept defined, so upstream CSS still resolves; a new use is a mistake.
    letter-spacing it finds.
 2. Search for the retired tokens: `grep -rnE 'project-stripe-width|shadow-tile|tracking-label|color-on-primary-'
    packages/frontend/src --include=*.css`. Replace each use as the table above says.
-3. Search the new UI's text for state glyphs (● ▶ ■ ◆ ○ ✓ –) and swap each for a pill, a drawn mark or a
+3. Search the new UI's text for state glyphs (● ▶ ■ ◆ ○ ✓ –) and swap each for a pill, an `Icon` or a
    `data-` attribute.
 4. Compare the new UI with the patterns here: buttons, pills, rails, panels, popovers, fields, sentence case, mono
    figures. Restyle it to them, in its CSS module, with role tokens.
@@ -296,3 +314,5 @@ Kept defined, so upstream CSS still resolves; a new use is a mistake.
 | `Segmented` wrapper, Button selects on `data-segmented` | Callers keep `aria-pressed`; the group decides selected vs picked | 2026-12-01 |
 | Compact as a `Switch` | The mockup draws it as one; it's an on/off setting, not a choice in a group | 2026-12-01 |
 | One `data-pulse` on both marks of work under way | The mockup pulses the checklist's mark too; one keyframe and one reduced-motion rule cover both | 2026-12-01 |
+| The checklist's loader is static, so the spark is the one pulse left | The line icon set has a loader icon; a pulse on it added motion with no information | 2026-12-01 |
+| Line icons by hive's id, through one `Icon` | Pills, steps, buttons and menus share one set; a component never imports an SVG | 2026-12-01 |

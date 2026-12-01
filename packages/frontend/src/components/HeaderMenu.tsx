@@ -2,12 +2,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { cantReach } from "./notifyProblems";
 import { useNotifySettings } from "./notifySettings";
-import { IconButton, MenuIcon } from "./ui/IconButton";
+import { Icon } from "./ui/Icon";
+import { IconButton } from "./ui/IconButton";
 import styles from "./HeaderMenu.module.css";
 
 /**
  * The ☰ disclosure at the end of the header (docs/specs/2026-11-27-role-prompts-page.md): links to Projects, Role
- * prompts and Settings.
+ * prompts and Settings, each with its icon.
  * It's a disclosure with a link in it, not an ARIA menu. The button looks current while a page behind it is open.
  */
 export function HeaderMenu() {
@@ -51,24 +52,27 @@ export function HeaderMenu() {
         warning={warning}
         onClick={() => setOpen(!open)}
       >
-        <MenuIcon />
+        <Icon name="navigation.menu" />
       </IconButton>
       {open && (
         <ul id={listId} className={styles.list}>
           <li>
             <Link to="/projects" className={styles.item} data-current={onProjects || undefined} onClick={() => setOpen(false)}>
+              <Icon name="navigation.projects" className={styles.itemIcon} />
               <span className={styles.itemName}>Projects</span>
               <span className={styles.itemNote}>Colors, trust and removing a project</span>
             </Link>
           </li>
           <li>
             <Link to="/roles" className={styles.item} data-current={onRoles || undefined} onClick={() => setOpen(false)}>
+              <Icon name="navigation.role-prompts" className={styles.itemIcon} />
               <span className={styles.itemName}>Role prompts</span>
               <span className={styles.itemNote}>What each lane's sessions are told</span>
             </Link>
           </li>
           <li>
             <Link to="/settings" className={styles.item} data-current={onSettings || undefined} data-warning={warning || undefined} onClick={() => setOpen(false)}>
+              <Icon name="navigation.settings" className={styles.itemIcon} />
               <span className={styles.itemName}>
                 Settings
                 {warning ? <span className={styles.hidden}> (notifications can't reach you)</span> : null}

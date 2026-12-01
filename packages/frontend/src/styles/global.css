@@ -135,8 +135,9 @@ ul {
 }
 
 /*
- * The one shared pulse, on the marks of work under way: a working session's spark and the in-progress mark of Build's
- * checklist. A component sets data-pulse on the mark that pulses. (The Usage page's spinner is kept from main apart.)
+ * The one shared pulse, on the mark of work under way: a working session's spark. The checklist's in-progress loader is
+ * a static icon (docs/changelog/2026-12-01-line-icons.md). A component sets data-pulse on the mark that pulses. (The
+ * Usage page's spinner is kept from main apart.)
  */
 [data-pulse] {
   animation: hive-pulse var(--pulse-duration) infinite;

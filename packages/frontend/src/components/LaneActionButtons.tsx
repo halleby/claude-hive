@@ -20,6 +20,7 @@ export function LaneActionButtons({ actions, press, busy, compact }: Props) {
         <Button
           key={action.id}
           compact={compact}
+          icon={`laneActions.${action.id}`}
           variant={action.primary ? "primary" : undefined}
           disabled={busy || !action.enabled}
           title={action.reason ?? undefined}

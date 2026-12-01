@@ -136,7 +136,7 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
         <div className={styles.meta}>
           {/* Start sits at the left and Delete at the far right, so aiming for one doesn't hit the other. */}
           {startable ? (
-            <Button size="sm" variant="primary" className={styles.start} disabled={starting} onClick={() => void start()}>
+            <Button size="sm" icon="laneActions.start" variant="primary" className={styles.start} disabled={starting} onClick={() => void start()}>
               Start
             </Button>
           ) : null}

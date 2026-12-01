@@ -53,11 +53,48 @@ describe("Button", () => {
       </>,
     );
     expect(screen.getByRole("button", { name: "12 pt" })).toHaveAttribute("data-recommended");
-    expect(screen.getByRole("button", { name: "Chat" })).toHaveAttribute("data-asking");
+    const chat = screen.getByRole("button", { name: "Chat" });
+    expect(chat).toHaveAttribute("data-asking");
     expect(rule(".button[data-recommended]")).toContain("border-color: var(--color-recommended)");
     expect(rule(".button[data-recommended]")).toContain("color: var(--color-accent-text)");
     expect(rule(".button[data-asking]:hover")).toContain("background: var(--color-needs-you-bg)");
-    expect(rule(".button[data-asking]::before")).toContain("background: var(--color-needs-you)");
+    // The asking Chat's mark is the hand, in front of the words and in the needs-you ink; the drawn dot is gone
+    const hand = chat.firstElementChild;
+    expect(hand?.getAttribute("data-icon")).toBe("badges.needs-you");
+    expect(hand).toHaveAttribute("aria-hidden", "true");
+    expect(hand).toHaveAttribute("data-size", "md");
+    expect(chat.querySelectorAll("svg")).toHaveLength(1);
+    expect(chat).toHaveTextContent(/^Chat$/);
+    expect(rule(".button[data-asking]:hover")).toContain("color: var(--color-needs-you-text)");
+    expect(css).not.toContain("::before");
+    expect(css).not.toContain("--pill-mark");
+  });
+
+  it("draws its icon in front of the words: 16px, or 14px at size sm, and the words stay the name", () => {
+    render(
+      <>
+        <Button icon="laneActions.retry">Retry</Button>
+        <Button icon="laneActions.retry" compact>Again</Button>
+        <Button icon="laneActions.start" size="sm">Start</Button>
+        <Button>Plain</Button>
+      </>,
+    );
+    const retry = screen.getByRole("button", { name: "Retry" });
+    expect(retry.firstElementChild?.getAttribute("data-icon")).toBe("laneActions.retry");
+    expect(retry.firstElementChild).toHaveAttribute("data-size", "lg");
+    expect(retry.firstElementChild).toHaveAttribute("aria-hidden", "true");
+    expect(retry).toHaveTextContent(/^Retry$/);
+    expect(screen.getByRole("button", { name: "Again" }).firstElementChild).toHaveAttribute("data-size", "lg");
+    const start = screen.getByRole("button", { name: "Start" });
+    expect(start.firstElementChild?.getAttribute("data-icon")).toBe("laneActions.start");
+    expect(start.firstElementChild).toHaveAttribute("data-size", "md");
+    expect(screen.getByRole("button", { name: "Plain" }).querySelector("svg")).toBeNull();
+  });
+
+  it("draws the hand while asking, in place of its own icon", () => {
+    render(<Button asking icon="navigation.chat" size="sm">Chat</Button>);
+    const icons = [...screen.getByRole("button", { name: "Chat" }).querySelectorAll("svg")];
+    expect(icons.map((svg) => svg.getAttribute("data-icon"))).toEqual(["badges.needs-you"]);
   });
 
   it("draws a lone pressed button as picked, and one pressed inside a group as selected", () => {
@@ -101,6 +138,23 @@ describe("ButtonLink", () => {
     expect(link).toHaveAttribute("data-size", "sm");
     expect(link).toHaveAttribute("data-asking");
     expect(link).toHaveAttribute("data-variant", "secondary");
+    expect(link.firstElementChild?.getAttribute("data-icon")).toBe("badges.needs-you");
+    expect(link.firstElementChild).toHaveAttribute("data-size", "md");
+    expect(link).toHaveTextContent(/^Chat$/);
+  });
+
+  it("draws its icon in front of the words, as Button does", () => {
+    render(
+      <MemoryRouter>
+        <ButtonLink to="/" icon="navigation.new-idea">New idea</ButtonLink>
+        <ButtonLink to="/" icon="laneActions.start" size="sm">Open</ButtonLink>
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole("link", { name: "New idea" });
+    expect(link.firstElementChild?.getAttribute("data-icon")).toBe("navigation.new-idea");
+    expect(link.firstElementChild).toHaveAttribute("data-size", "lg");
+    expect(link).toHaveTextContent(/^New idea$/);
+    expect(screen.getByRole("link", { name: "Open" }).firstElementChild).toHaveAttribute("data-size", "md");
   });
 
   it("stays a button under the pointer: the page's link hover can't outrank .button's colour and no underline", () => {

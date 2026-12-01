@@ -147,6 +147,7 @@ export function NewIdea() {
       <Button
         variant="primary"
         compact
+        icon="navigation.new-idea"
         aria-expanded={open}
         aria-controls={open ? formId : undefined}
         onClick={() => (open ? close() : openNewIdea())}

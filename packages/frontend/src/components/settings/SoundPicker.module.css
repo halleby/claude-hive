@@ -107,13 +107,3 @@
   align-self: center;
   margin-right: var(--space-2);
 }
-
-/* The play mark: a triangle drawn in the button's own text colour */
-.playMark {
-  display: block;
-  width: 0;
-  height: 0;
-  border-top: calc(var(--play-mark-height) / 2) solid transparent;
-  border-bottom: calc(var(--play-mark-height) / 2) solid transparent;
-  border-left: var(--play-mark-width) solid currentColor;
-}

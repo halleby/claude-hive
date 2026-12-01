@@ -71,6 +71,7 @@ export function LandConfirm({ card, onClose, onLanded }: Props) {
           <Button
             key={action.id}
             compact
+            icon={`laneActions.${action.id}`}
             variant={action.primary ? "primary" : "secondary"}
             disabled={landing || !action.enabled}
             title={action.reason ?? undefined}

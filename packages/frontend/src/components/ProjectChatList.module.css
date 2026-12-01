@@ -85,13 +85,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A drawn needs-you dot: 7px, in the needs-you colour */
+/* The needs-you hand, in the needs-you text colour */
 .dot {
+  display: inline-flex;
   flex: none;
-  width: var(--project-dot-size);
-  height: var(--project-dot-size);
-  border-radius: var(--radius-pill);
-  background: var(--color-needs-you);
+  color: var(--color-needs-you-text);
 }
 
 .delete {

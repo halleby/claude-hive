@@ -96,7 +96,7 @@ describe("HomeProjectHeading", () => {
         expect(link.getAttribute("data-size"), name).toBe("sm");
         expect(link.getAttribute("data-variant"), name).toBe("secondary");
       }
-      // The asking form: the needs-you tint with its drawn dot (ui/Button.module.css, data-asking).
+      // The asking form: the needs-you tint, with the hand in front of the words (ui/Button, data-asking).
       expect(screen.getByRole("link", { name: "Chat, a question waits" }).getAttribute("data-asking")).toBe("true");
       expect(screen.getByRole("link", { name: "Ideas, 2" }).hasAttribute("data-asking")).toBe(false);
       const button = css("/ui/Button.module.css");

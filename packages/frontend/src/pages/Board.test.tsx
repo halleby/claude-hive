@@ -618,3 +618,37 @@ describe("By project columns", () => {
     expect(board).not.toContain(`.panels[data-cols="${MAX_PANEL_COLUMNS + 1}"]`);
   });
 });
+
+describe("Board's lane heads", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    listeners.clear();
+    vi.spyOn(api, "board").mockResolvedValue(board);
+    vi.spyOn(api, "folders").mockResolvedValue({ folders: [], more: 0 });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  function headIcon(container: HTMLElement, lane: (typeof LANES)[number]) {
+    return Array.from(container.querySelectorAll(`svg[data-icon="lanes.${lane.id}"]`)).find(
+      (svg) => svg.parentElement?.textContent === lane.name,
+    );
+  }
+
+  it("draws each lane's icon before its name, at lg", async () => {
+    const { container } = await renderBoard();
+    for (const lane of LANES) {
+      const icon = headIcon(container, lane);
+      expect(icon, lane.id).toBeDefined();
+      expect(icon).toHaveAttribute("data-size", "lg");
+      expect(icon!.parentElement!.firstElementChild).toBe(icon);
+    }
+  });
+
+  it("draws them at md in Compact", async () => {
+    localStorage.setItem(COMPACT_KEY, "on");
+    const { container } = await renderBoard();
+    for (const lane of LANES) {
+      expect(headIcon(container, lane), lane.id).toHaveAttribute("data-size", "md");
+    }
+  });
+});

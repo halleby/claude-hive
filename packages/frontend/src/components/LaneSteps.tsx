@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { LANES, type Lane } from "@hive/shared";
+import { Icon } from "./ui/Icon";
 import styles from "./LaneSteps.module.css";
 
 type Status = "past" | "current" | "future" | "skipped";
@@ -25,10 +26,11 @@ interface Props {
 }
 
 /**
- * The lanes as a segmented strip: past lanes are links with a drawn neutral tick, the card's own lane is selected,
- * and a past lane in `skipped` is struck through. The marks are CSS on `data-status`, never text, so each lane reads
- * as its name. `compact` draws the lanes as a thin strip without names; the lane's name sits beside it there, so
- * screen readers skip the strip.
+ * The lanes as a segmented strip, each lane's icon before its name: past lanes are links, the card's own lane is
+ * selected, coming lanes are muted with a faint icon, and a past lane in `skipped` has a faint icon and its name struck
+ * through, with a hidden ", skipped" so it reads "Mockup, skipped". The icons are decorative, so every other lane reads
+ * as its name. `compact` draws the lanes as a thin strip without names or icons; the lane's name sits beside it there,
+ * so screen readers skip the strip.
  */
 export function LaneSteps({
   current,
@@ -64,8 +66,13 @@ export function LaneSteps({
     <ol className={styles.steps} aria-label="Lanes">
       {LANES.map((lane, index) => {
         const status = statusOf(index);
-        const label = lane.name;
         const isViewing = viewing === lane.id;
+        const icon = <Icon name={`lanes.${lane.id}`} size="md" className={styles.icon} />;
+        const name = (
+          <span className={styles.name} aria-current={isViewing ? "page" : undefined}>
+            {lane.name}
+          </span>
+        );
         // Past lanes always link; the current lane links only as the way back from a past one.
         const target =
           !navigable || isViewing
@@ -85,13 +92,16 @@ export function LaneSteps({
           >
             {target ? (
               <Link className={styles.link} to={target} state={linkState}>
-                {label}
+                {icon}
+                {name}
               </Link>
-            ) : isViewing ? (
-              <span aria-current="page">{label}</span>
             ) : (
-              label
+              <>
+                {icon}
+                {name}
+              </>
             )}
+            {status === "skipped" && <span className={styles.hidden}>, skipped</span>}
           </li>
         );
       })}

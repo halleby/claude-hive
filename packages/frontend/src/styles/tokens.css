@@ -165,7 +165,7 @@
   --color-danger-border: color-mix(in srgb, var(--color-stopped) 50%, transparent);
   --color-done-bg: color-mix(in srgb, var(--color-done) 14%, transparent);
   --color-done-text: color-mix(in srgb, var(--color-done) 70%, var(--ink));
-  /* The pulse's glow at its start, round the spark and the checklist's in-progress mark */
+  /* The pulse's glow at its start, round the spark */
   --color-working-glow: color-mix(in srgb, var(--color-working) 50%, transparent);
   /* A pill with no state ("Not judged", a process that stopped): the cockpit's idle gray, mixed the same way */
   --color-neutral: var(--st-idle);
@@ -239,7 +239,7 @@
   --duration-fast: var(--dur-1);
   --duration-medium: var(--dur-2);
   --duration-slow: var(--dur-3);
-  /* The one shared pulse, on the marks of work under way: the spark and the checklist's in-progress mark */
+  /* The one shared pulse, on the mark of work under way: the spark */
   --pulse-duration: 1.6s;
   --pulse-spread: 6px;
 
@@ -248,7 +248,11 @@
   --control-height-compact: 28px;
   --control-height-sm: 24px;
   --icon-button-size: 32px;
+  /* A line icon (ui/Icon, the only reader): 16px beside 13px words, 14px beside 11px words, in a small button, a
+     pill and the lane steps, and 12px in a small pill */
   --icon-size: 16px;
+  --icon-size-md: 14px;
+  --icon-size-sm: 12px;
   --menu-row-height: 28px;
   --menu-min-width: 260px;
   --panel-head-min-height: 44px;
@@ -256,28 +260,20 @@
   /* A segmented control: its inset, and its items' height inside a 32px control */
   --segmented-inset: 2px;
   --segmented-item-height: 26px;
-  /* The status pill: 24px, 20px small, and the mark-only square of Compact */
+  /* The status pill: 24px, 20px small, and the icon-only square of Compact */
   --pill-height: 24px;
   --pill-height-sm: 20px;
-  --pill-mark-size: 6px;
-  /* The triangle's and the diamond's box, a size up so they read as heavy as the circle */
-  --pill-mark-size-shape: 8px;
-  --pill-mark-triangle-width: 7px;
-  --pill-mark-ring: 1.5px;
   /* A status rail: 3px on tiles and mini tiles, 4px on Home entries, error lines and banners */
   --rail-width: 3px;
   --rail-width-wide: 4px;
-  /* A drawn status dot: the spark, ☰'s warning mark, the asking Chat's dot */
+  /* A drawn status dot: the spark, ☰'s warning mark */
   --status-dot-size: 7px;
-  /* A checklist's tick, and its line */
+  /* A drawn tick or ring (the checklist's waiting ring, the test guide's marks), and its line */
   --tick-size: 12px;
   --tick-line: 1.5px;
   /* A fold's head (Rounds, Build, Spec): its least height, and its drawn chevron */
   --fold-head-min-height: 40px;
   --fold-chevron-size: 6px;
-  /* Settings' ▶ for hearing a sound first: a drawn triangle, the pill's working mark at its size */
-  --play-mark-width: 7px;
-  --play-mark-height: 8px;
   /* The Board's phase bands: a ruled scale */
   --phase-rule-width: 2px;
   /* A feed's quoted blocks (a notice, thinking) and a subagent's steps: a rule down their leading edge */
