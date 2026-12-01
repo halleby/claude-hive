@@ -1,34 +1,9 @@
-import { useEffect, useRef, useState } from "react";
 import type { SessionFeed } from "@hive/shared";
 import { Badge } from "./ui/Badge";
-import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
+import { CopyButton } from "./ui/CopyButton";
 import { kindText, lowerFirst, modelName, resumeCommand, sessionName, startedText, turnsLine } from "./sessionWords";
 import styles from "./SessionHeading.module.css";
-
-/** A Copy button that says "Copied" or "Couldn't copy" for two seconds. */
-function CopyButton({ text, disabled = false, label }: { text: string; disabled?: boolean; label: string }) {
-  const [said, setSaid] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
-  function say(words: string) {
-    setSaid(words);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setSaid(null), 2000);
-  }
-  function copy() {
-    if (!navigator.clipboard) return say("Couldn't copy");
-    navigator.clipboard.writeText(text).then(
-      () => say("Copied"),
-      () => say("Couldn't copy"),
-    );
-  }
-  return (
-    <Button compact disabled={disabled} onClick={copy} title={`Copy the ${label}`}>
-      {said ?? "Copy"}
-    </Button>
-  );
-}
 
 /** The session's name, state, Claude Code's title, chips, and its id and resume line, each with Copy. */
 export function SessionHeading({ feed }: { feed: SessionFeed }) {

@@ -16,7 +16,10 @@ function Note({ text, title, failed = false }: { text: string; title: string; fa
   );
 }
 
-/** The plan-usage meter in the header: session and week, each a slim bar and its percentage. Opens the Usage page. */
+/**
+ * The plan-usage meter in the header: session and week, each a slim bar and its percentage, then Fable's week as just
+ * "Fable 2%", with no bar or countdown. Opens the Usage page.
+ */
 export function UsageMeter() {
   const usage = useUsage();
   // Every window's reset in every status, exactly as the Usage page's clock gets them, though the meter shows only
@@ -39,11 +42,13 @@ export function UsageMeter() {
     );
   }
 
-  const shown: { window: UsageWindow; short: string; long: string }[] = [];
+  const shown: { window: UsageWindow; short: string; long: string; bar: boolean }[] = [];
   const session = usage.windows.find((w) => w.kind === "session");
   const week = usage.windows.find((w) => w.kind === "weekly_all");
-  if (session) shown.push({ window: session, short: "Session", long: "session" });
-  if (week) shown.push({ window: week, short: "Week", long: "week" });
+  const fable = usage.windows.find((w) => w.kind === "weekly_scoped" && w.model === "Fable");
+  if (session) shown.push({ window: session, short: "Session", long: "session", bar: true });
+  if (week) shown.push({ window: week, short: "Week", long: "week", bar: true });
+  if (fable) shown.push({ window: fable, short: "Fable", long: "Fable", bar: false });
   if (shown.length === 0) return <Note text="Usage" title="Plan usage" />;
 
   const label = `Usage: ${shown.map((s) => `${s.long} ${s.window.percent}% used`).join(", ")}`;
@@ -54,11 +59,11 @@ export function UsageMeter() {
   return (
     <NavLink to="/usage" className={styles.meter} aria-label={label} title={lines.join("\n")}>
       {shown.map((s) => {
-        const countdown = countdownText(s.window.resetsAt, now);
+        const countdown = s.bar ? countdownText(s.window.resetsAt, now) : null;
         return (
-          <span key={s.window.kind} className={styles.window} data-severity={s.window.severity}>
+          <span key={s.short} className={styles.window} data-severity={s.window.severity}>
             <span className={styles.label}>{s.short}</span>
-            <UsageBar percent={s.window.percent} severity={s.window.severity} size="meter" />
+            {s.bar ? <UsageBar percent={s.window.percent} severity={s.window.severity} size="meter" /> : null}
             <span className={styles.percent}>{s.window.percent}%</span>
             {countdown ? <span className={styles.reset}>· {countdown}</span> : null}
           </span>

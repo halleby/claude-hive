@@ -1,6 +1,6 @@
-import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { Markdown, markdownToPlain, type MarkdownVariant } from "./Markdown";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { codeText, Markdown, markdownToPlain, type MarkdownVariant } from "./Markdown";
 
 const VARIANTS: (MarkdownVariant | undefined)[] = ["chat", "inline", undefined];
 
@@ -103,6 +103,55 @@ describe("Markdown", () => {
     expect(root.tagName).toBe("DIV");
     expect(root).not.toHaveAttribute("data-variant");
     expect(root.querySelector("h1")).toHaveTextContent("Title");
+  });
+});
+
+describe("Markdown code blocks' Copy button", () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  afterEach(() => {
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else delete (navigator as { clipboard?: unknown }).clipboard;
+  });
+  const fence = (code: string, lang = "") => ["```" + lang, code, "```"].join("\n");
+
+  it("copies a chat code block exactly as written, with no trailing line break", async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: write } });
+    const snippet = ["cd ~/flux", "  npm run dev -- --port 5213", "", "echo done"].join("\n");
+    const root = md(["Run this:", fence(snippet, "sh"), "Then `ls`."].join("\n\n"), "chat");
+    const copy = screen.getByRole("button", { name: "Copy" });
+    expect(copy).toHaveAttribute("title", "Copy the code");
+    expect(root.querySelectorAll("button")).toHaveLength(1); // inline code gets none
+    fireEvent.click(copy);
+    expect(write).toHaveBeenCalledWith(snippet);
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("gives every code block in a message its own Copy", () => {
+    md([fence("one"), "text", fence("two")].join("\n\n"), "chat");
+    expect(screen.getAllByRole("button", { name: "Copy" })).toHaveLength(2);
+  });
+
+  it("says Couldn't copy when the clipboard refuses", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+    });
+    md(fence("x"), "chat");
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("button", { name: "Couldn't copy" })).toBeInTheDocument();
+  });
+
+  it("adds no Copy outside chats: not in the inline variant or the page look", () => {
+    md(fence("x"), "inline");
+    md(fence("x"));
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("reads a block's text from the node, an empty block as empty", () => {
+    expect(codeText(undefined)).toBe("");
+    const block = { type: "element", children: [{ type: "element", children: [{ type: "text", value: "a\nb\n" }] }] };
+    expect(codeText(block)).toBe("a\nb");
   });
 });
 

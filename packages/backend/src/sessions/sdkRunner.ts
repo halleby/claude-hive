@@ -172,9 +172,15 @@ export class SdkRunner implements SessionRunner {
             : {}),
           ...(request.outputFormat ? { outputFormat: { type: "json_schema", schema: request.outputFormat } } : {}),
           ...(kept ? {} : { persistSession: false }),
-          // An SDK session gets no task-list tools unless this is set; naming them in `tools` would replace the default
-          // tool set instead. `env` replaces the whole environment, so the hive's own is passed on with it.
-          ...(request.taskTools ? { env: { ...process.env, CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" } } : {}),
+          // `env` replaces the whole environment, so the hive's own is passed on with it. Every session runs your user
+          // settings' Playwright MCP headless, so a hive session never opens a Chrome window; your own sessions, which
+          // don't get this variable, stay headed. An SDK session gets no task-list tools unless
+          // CLAUDE_CODE_ENABLE_TODO_TOOLS is set; naming them in `tools` would replace the default tool set instead.
+          env: {
+            ...process.env,
+            PLAYWRIGHT_MCP_HEADLESS: "true",
+            ...(request.taskTools ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" } : {}),
+          },
           canUseTool: (toolName, toolInput, { signal }) =>
             handlers.canUseTool(toolName, toolInput, signal),
           ...(resume ? { resume: request.sessionId } : { sessionId: request.sessionId }),

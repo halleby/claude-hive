@@ -72,6 +72,8 @@ export function classify(read: UsageRead, hadOk: boolean): UsageVerdict {
       percent: row.percent,
       resetsAt: isoTime(row.resets_at),
       severity: row.severity,
+      // The header picks Fable's week on this, never on the label.
+      ...(row.scope?.model?.display_name ? { model: row.scope.model.display_name } : {}),
     })),
     tips: parseTips(read.text),
     error: null,

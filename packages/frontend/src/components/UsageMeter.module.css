@@ -60,8 +60,11 @@
   color: var(--color-stopped-text);
 }
 
-/* Below 1,408px the countdowns go first. Written out: custom properties don't work in media queries, like the 60rem ones. */
-@media (max-width: 88rem) {
+/*
+ * Below 1,504px the countdowns go first, so Fable's "Fable 2%" still fits the header on one line (it was 88rem before
+ * Fable). Written out: custom properties don't work in media queries, like the 60rem ones.
+ */
+@media (max-width: 94rem) {
   .reset {
     display: none;
   }

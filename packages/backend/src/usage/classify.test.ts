@@ -21,7 +21,7 @@ describe("classify (docs/specs/2026-11-29-usage-status.md, the status table)", (
     expect(v.windows).toEqual([
       { kind: "session", label: "Current session", percent: 41, resetsAt: "2026-11-29T09:59:59.731Z", severity: "normal" },
       { kind: "weekly_all", label: "Current week (all models)", percent: 5, resetsAt: "2026-12-06T01:59:59.731Z", severity: "normal" },
-      { kind: "weekly_scoped", label: "Current week (Fable)", percent: 2, resetsAt: "2026-12-06T01:59:59.731Z", severity: "normal" },
+      { kind: "weekly_scoped", label: "Current week (Fable)", percent: 2, resetsAt: "2026-12-06T01:59:59.731Z", severity: "normal", model: "Fable" },
     ]);
     expect(v.tips?.kind).toBe("parsed");
     expect(v.tips?.kind === "parsed" && v.tips.periods.length).toBe(2);

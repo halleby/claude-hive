@@ -1096,6 +1096,8 @@ export interface UsageWindow {
   resetsAt: string | null;
   /** The server's: "normal", "warning", "critical", … Passed through as it was sent; the hive never grades a percentage. */
   severity: string;
+  /** The model a scoped window is for, by the server's display name ("Fable"); left out when the scope names none. */
+  model?: string;
 }
 
 export type UsageStatus = "reading" | "ok" | "no-limits" | "failed";

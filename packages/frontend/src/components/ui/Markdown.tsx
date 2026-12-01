@@ -2,6 +2,7 @@ import { memo } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import { CopyButton } from "./CopyButton";
 import styles from "./Markdown.module.css";
 
 /** Where the Markdown sits: a bubble or feed entry (`chat`), after a chip or a label (`inline`), or the page look. */
@@ -43,6 +44,28 @@ const COMPONENTS: Components = {
   },
 };
 
+/** The parts of a hast node `codeText` reads. */
+type HastNode = { type: string; value?: string; children?: HastNode[] };
+
+/** A code block's text as written: react-markdown ends it with a line break the message didn't have. */
+export function codeText(node: HastNode | undefined): string {
+  const text = (n: HastNode): string => (n.type === "text" ? (n.value ?? "") : (n.children ?? []).map(text).join(""));
+  return node ? text(node).replace(/\n$/, "") : "";
+}
+
+/** In a chat, a code block carries a Copy button, for a snippet you take to another session or a terminal. */
+const CHAT_COMPONENTS: Components = {
+  ...COMPONENTS,
+  pre({ node, children }) {
+    return (
+      <div className={styles.code}>
+        <CopyButton text={codeText(node)} label="code" className={styles.copy} />
+        <pre>{children}</pre>
+      </div>
+    );
+  },
+};
+
 /**
  * Markdown written by a session, rendered with GitHub's extensions. Left without a variant it's the page look (a spec,
  * a report's summary). Colors come from the container through `--md-fill`, `--md-border`, `--md-quote-text` and
@@ -52,7 +75,7 @@ export const Markdown = memo(function Markdown({ children, variant }: { children
   if (variant === "chat") {
     return (
       <div className={styles.md} data-variant="chat">
-        <ReactMarkdown remarkPlugins={CHAT_PLUGINS} components={COMPONENTS}>
+        <ReactMarkdown remarkPlugins={CHAT_PLUGINS} components={CHAT_COMPONENTS}>
           {children}
         </ReactMarkdown>
       </div>

@@ -64,6 +64,26 @@ describe("UsageMeter", () => {
     expect(title).toContain("Updated 2 min ago");
   });
 
+  it("shows Fable's week last as just 'Fable 1%': no bar, no countdown, picked on its model and not its label", () => {
+    const fable: UsageWindow = { ...scoped, model: "Fable", severity: "critical" };
+    const other: UsageWindow = { ...scoped, label: "Current week (Fable)", model: "Opus", percent: 7 };
+    const { container } = show({ windows: [session, other, fable, week] });
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("aria-label")).toBe("Usage: session 16% used, week 2% used, Fable 1% used");
+    const item = screen.getByText("Fable").parentElement!;
+    expect(item.textContent).toBe("Fable1%");
+    expect(item.getAttribute("data-severity")).toBe("critical");
+    expect(item.querySelector("svg")).toBeNull();
+    expect(container.querySelectorAll("svg")).toHaveLength(2);
+    expect(screen.queryByText("7%")).toBeNull();
+    expect(link.getAttribute("title")).toContain("Fable 1% used, resets");
+  });
+
+  it("shows Fable alone when it's the only window it knows", () => {
+    show({ windows: [{ ...scoped, model: "Fable" }] });
+    expect(screen.getByRole("link").textContent).toBe("Fable1%");
+  });
+
   it("shows only the windows sent, and 'Usage' when neither is there", () => {
     const { unmount } = show({ windows: [week] });
     expect(screen.queryByText("Session")).toBeNull();
@@ -216,8 +236,8 @@ describe("UsageMeter countdowns", () => {
     expect(link().textContent).not.toContain("·");
   });
 
-  it("hides the countdowns below 88rem", () => {
-    expect(css).toMatch(/@media \(max-width: 88rem\)\s*\{\s*\.reset\s*\{[^}]*display:\s*none/);
+  it("hides the countdowns below 94rem", () => {
+    expect(css).toMatch(/@media \(max-width: 94rem\)\s*\{\s*\.reset\s*\{[^}]*display:\s*none/);
   });
 });
 
