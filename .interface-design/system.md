@@ -199,8 +199,9 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
 - Still drawn, not icons: the checklist's waiting ring, the Projects filter's caret, the warning dots on ☰ and its
   Settings item, the activity line's logo (the header's mark), the comb, History's rail dots, the status rails and the
   project dot.
-- **The rule:** ask `Icon` by hive's id, never import an SVG (`icons.test.ts` fails on it). A new icon is made in
-  `hive-icons` first, then copied with its `icons.json` entry. Nothing from the icon skill's `work/` is copied.
+- **The rule:** ask `Icon` by hive's id, never import an SVG (`icons.test.ts` fails on it). `packages/frontend/src/icons/`
+  is the set's master copy: a new icon is exported straight into its `svg/` with the icon skill's tools, run from a copy
+  outside the repo, and mapped in `icons.json` (its `README.md` has the steps). The skill's tools are never copied in.
 
 ### Card tile, mini tile, Home entry: the status rail
 - A tile is `--color-surface` with a `--color-border` hairline at `--radius-md`, padding 8px 12px (14px on the

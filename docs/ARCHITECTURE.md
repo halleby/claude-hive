@@ -93,7 +93,7 @@ claude-hive/
 │       └── src/
 │           ├── styles/        # tokens.css in two layers: the cockpit's Instrument primitives, then hive's role names that point at them; global.css
 │           ├── pages/         # Home, Board, Card, Ideas, History, Sessions, Tokens, Lane, Projects, Role prompts, Usage, Settings
-│           ├── icons/         # The line icon set: svg/ (49 files), icons.json (hive's ids), LICENSE-ICONS, icons.ts (IconName, iconMarkup), copied from hive-icons
+│           ├── icons/         # The line icon set: svg/ (49 files), icons.json (hive's ids), LICENSE-ICONS, icons.ts (IconName, iconMarkup), README.md; the set's master copy
 │           ├── components/
 │           │   ├── ui/        # Button, icon button, icon, segmented control, badge (the status pill), panel, chip, switch, chat bubble, text box
 │           │   └── ...        # Card tile, spec view with comments, mockup frame, version compare

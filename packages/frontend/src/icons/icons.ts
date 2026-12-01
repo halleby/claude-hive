@@ -1,6 +1,6 @@
-// Hive's line icons by hive's own ids (docs/specs/2026-12-01-line-icons-folded-into-the-restyle.md). svg/ and
-// icons.json are copied unchanged from hive-icons, so a new version of the set is a plain diff; LICENSE-ICONS is the
-// set's MIT notice. Components draw an icon through ui/Icon and never import an SVG themselves (icons.test.ts).
+// Hive's line icons by hive's own ids (docs/specs/2026-12-01-line-icons-folded-into-the-restyle.md). This folder is the
+// set's master copy: svg/ and icons.json are changed here, as README.md says; LICENSE-ICONS is the set's MIT notice.
+// Components draw an icon through ui/Icon and never import an SVG themselves (icons.test.ts).
 import type { Lane, LaneActionId } from "@hive/shared";
 import icons from "./icons.json";
 

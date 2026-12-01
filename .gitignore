@@ -5,6 +5,9 @@ packages/shared/src/version.ts
 node_modules/
 packages/frontend/dist/
 
+# The icon preview scripts/build-icon-preview.mjs writes beside the icons
+packages/frontend/src/icons/preview.html
+
 # Snapshots and logs the Playwright MCP writes while verifying the page
 .playwright-mcp/
 
