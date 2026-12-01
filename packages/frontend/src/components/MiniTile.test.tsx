@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary } from "@hive/shared";
 import { cameFromForYou } from "./fromForYou";
 import { MiniTile } from "./MiniTile";
@@ -119,5 +119,31 @@ describe("MiniTile", () => {
       expect(prevented).toEqual([false, false]);
       expect(screen.getByText("now at /for-you")).toBeTruthy();
     });
+  });
+});
+
+describe("MiniTile on a phone", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const phone = () =>
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const showNamed = (showProject?: boolean) =>
+    render(
+      <MemoryRouter>
+        <MiniTile card={card()} projectColor="green" projectName="flux" showProject={showProject} />
+      </MemoryRouter>,
+    );
+
+  it("shows the project's name on the first line, and not on a desktop", () => {
+    showNamed().unmount();
+    expect(screen.queryByText("flux")).toBeNull();
+    phone();
+    showNamed();
+    expect(screen.getByText("flux")).toBeInTheDocument();
+  });
+
+  it("leaves it out when asked, as By project does", () => {
+    phone();
+    showNamed(false);
+    expect(screen.queryByText("flux")).toBeNull();
   });
 });

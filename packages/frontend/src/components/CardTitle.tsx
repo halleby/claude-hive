@@ -28,6 +28,8 @@ export function CardTitle({ title, projectName, branch, worktreePath }: Props) {
     if (worktreePath === null) return;
     let next: "copied" | "failed" = "copied";
     try {
+      // Plain http (a phone over Meshnet) has no clipboard: that counts as a failed copy.
+      if (!navigator.clipboard) throw new Error("no clipboard");
       await navigator.clipboard.writeText(worktreePath);
     } catch {
       next = "failed";

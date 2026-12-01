@@ -376,3 +376,68 @@ describe("PendingCard", () => {
     });
   });
 });
+
+describe("PendingCard on a phone", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const phone = () =>
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const described: PendingItem = {
+    id: "q9",
+    kind: "question",
+    offersSignoff: true,
+    questions: [
+      {
+        question: "Which one?",
+        header: "Pick",
+        multiSelect: false,
+        options: [
+          { label: "Keep it as built", description: "The spec follows the code." },
+          { label: "Change the code", description: "The code follows the spec." },
+        ],
+      },
+    ],
+    explained: [
+      {
+        issue: {
+          id: "i1",
+          foundIn: "build",
+          where: "W",
+          problem: "P",
+          guess: "G",
+          status: "waiting",
+          judgment: null,
+          answer: null,
+        },
+        recommended: "Keep it as built",
+        repeatOf: null,
+      },
+    ],
+  } as unknown as PendingItem;
+
+  it("puts each description inside its option, drops the separate list and puts Recommended before its option", () => {
+    phone();
+    const { container } = render(<PendingCard item={described} onError={() => {}} answer={vi.fn()} />);
+    const keep = screen.getByRole("button", { name: /Keep it as built/ });
+    expect(keep).toHaveTextContent("The spec follows the code.");
+    expect(container.querySelector("ul")).toBeNull();
+    const badge = screen.getByText("Recommended");
+    expect(badge.compareDocumentPosition(keep) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Change the code/ })).toHaveTextContent("The code follows the spec.");
+  });
+
+  it("sends the same answer body as on the desktop, Send & sign off included", async () => {
+    phone();
+    const answer = vi.fn().mockResolvedValue(undefined);
+    render(<PendingCard item={described} onError={() => {}} answer={answer} />);
+    await userEvent.click(screen.getByRole("button", { name: /Change the code/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Send & sign off" }));
+    expect(answer).toHaveBeenCalledWith("q9", { answers: { "Which one?": "Change the code" }, signoff: true });
+    expect(screen.getByRole("button", { name: "Chat about this" })).toBeInTheDocument();
+  });
+
+  it("keeps the desktop's separate list and plain option names", () => {
+    const { container } = render(<PendingCard item={described} onError={() => {}} answer={vi.fn()} />);
+    expect(container.querySelector("ul")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Keep it as built" })).toBeInTheDocument();
+  });
+});

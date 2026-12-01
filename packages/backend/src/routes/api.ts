@@ -1,14 +1,16 @@
 // The endpoints this slice builds (spec: API), a subset of docs/ARCHITECTURE.md's API.
 import { homedir } from "node:os";
-import { Router } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { APP_VERSION, type HealthResponse, type UpdateIdeaBody, type UpdateProjectBody } from "@hive/shared";
 import type { ProjectChats } from "../chats";
 import type { EventHub } from "../events";
 import type { Hive } from "../hive";
 import type { Notifier, Presence } from "../notifications";
 import { completeFolders } from "../projects/folders";
+import { isRemote, type RemoteAccess } from "../remote/access";
 import type { UsageService } from "../usage";
 import { chatRoutes } from "./chats";
+import { remoteRoutes } from "./remote";
 import { body, param, route } from "./route";
 import { isTabId, settingsRoutes } from "./settings";
 
@@ -17,18 +19,51 @@ export interface ApiParts {
   usage: UsageService;
   notifier: Notifier;
   presence: Presence;
+  /** Remote access over Meshnet; tests may leave it out (docs/specs/2026-12-01-mobile-view-over-meshnet.md). */
+  remote?: RemoteAccess;
 }
 
 export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
-  const { chats, usage, notifier, presence } = parts;
+  const { chats, usage, notifier, presence, remote } = parts;
   const r = Router();
+
+  /** A file of the card's mockup folder, sandboxed and never cached. */
+  const serveMockup = (req: Request, res: Response, _next?: NextFunction) => {
+    const notFound = () => {
+      if (!res.headersSent) res.status(404).json({ error: "No such file in the mockup." });
+    };
+    const segments = (req.params as Record<string, unknown>).path;
+    let target: { root: string; file: string };
+    try {
+      target = hive.mockupFile(param(req, "id"), Array.isArray(segments) ? segments.join("/") : String(segments ?? ""));
+    } catch {
+      return notFound();
+    }
+    res.sendFile(target.file, {
+      root: target.root,
+      dotfiles: "deny",
+      cacheControl: false,
+      headers: {
+        // The page's scripts run in an opaque origin and can't read the hive's API.
+        "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-modals",
+        // That origin makes the folder cross-origin to its own page: module scripts, fonts and fetch() need this.
+        "Access-Control-Allow-Origin": "*",
+        // A reload shows the designer's latest edit.
+        "Cache-Control": "no-store",
+      },
+    }, (error) => {
+      if (error) notFound();
+    });
+  };
 
   r.get("/health", route((): HealthResponse => ({ status: "ok", version: APP_VERSION })));
   // A page's stream carries its tab id: the tab counts as present only while a stream of it is open
   // (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md, Presence). Without one, the stream is as it was.
+  // A phone's stream over Meshnet never counts as the page in front (docs/specs/2026-12-01-mobile-view-over-meshnet.md,
+  // Presence): it opens no tab.
   r.get("/events", (req, res) => {
     const tab = req.query.tab;
-    if (isTabId(tab)) {
+    if (isTabId(tab) && !isRemote(req)) {
       presence.open(tab);
       req.on("close", () => presence.close(tab));
     }
@@ -41,6 +76,10 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
 
   // A card being deleted is gone to every request about it (docs/specs/2026-11-27-delete-a-card.md).
   r.use("/cards/:id", (req, res, next) => {
+    if (hive.isDeleting(param(req, "id"))) res.status(404).json({ error: "No such card." });
+    else next();
+  });
+  r.use("/m/:key/cards/:id", (req, res, next) => {
     if (hive.isDeleting(param(req, "id"))) res.status(404).json({ error: "No such card." });
     else next();
   });
@@ -86,32 +125,16 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.post("/cards/:id/keep-mockup", route((req) => hive.keepMockup(param(req, "id"))));
   // The card's mockup folder, served sandboxed (docs/specs/2026-11-28-mockup-lane-and-designer-role.md, Serving the
   // pages). Not through route(): it would answer with JSON before sendFile has finished.
-  r.get("/cards/:id/mockup/*path", (req, res) => {
-    const notFound = () => {
-      if (!res.headersSent) res.status(404).json({ error: "No such file in the mockup." });
-    };
-    const segments = (req.params as Record<string, unknown>).path;
-    let target: { root: string; file: string };
-    try {
-      target = hive.mockupFile(param(req, "id"), Array.isArray(segments) ? segments.join("/") : String(segments ?? ""));
-    } catch {
-      return notFound();
+  r.get("/cards/:id/mockup/*path", serveMockup);
+  // Over Meshnet, the same files under a paired phone's key: the sandboxed page's own CSS, scripts and fonts are
+  // cross-site requests that never carry the phone's cookie (docs/specs/2026-12-01-mobile-view-over-meshnet.md).
+  // The guard lets a phone through only with a paired phone's key; the key is checked here too, on every listener.
+  r.get("/m/:key/cards/:id/mockup/*path", (req, res, next) => {
+    if (!remote?.phoneByMockupKey(param(req, "key"))) {
+      res.status(404).json({ error: "No such file in the mockup." });
+      return;
     }
-    res.sendFile(target.file, {
-      root: target.root,
-      dotfiles: "deny",
-      cacheControl: false,
-      headers: {
-        // The page's scripts run in an opaque origin and can't read the hive's API.
-        "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-modals",
-        // That origin makes the folder cross-origin to its own page: module scripts, fonts and fetch() need this.
-        "Access-Control-Allow-Origin": "*",
-        // A reload shows the designer's latest edit.
-        "Cache-Control": "no-store",
-      },
-    }, (error) => {
-      if (error) notFound();
-    });
+    serveMockup(req, res, next);
   });
   r.post("/cards/:id/review", route((req) => hive.reviewFromPage(param(req, "id"), req.body ?? {})));
   r.post("/cards/:id/signoff", route((req) => hive.signoff(param(req, "id"))));
@@ -163,6 +186,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
 
   chatRoutes(r, chats);
   settingsRoutes(r, notifier);
+  remoteRoutes(r, remote);
 
   r.use((_req, res) => res.status(404).json({ error: "No such endpoint." }));
   return r;

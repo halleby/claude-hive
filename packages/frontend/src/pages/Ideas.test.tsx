@@ -271,3 +271,25 @@ describe("Ideas", () => {
     });
   });
 });
+
+describe("Ideas at phone width", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("still starts, edits and deletes in place, and Add an idea is there", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(api, "projectIdeas").mockResolvedValue(result(idea("c1", "One")));
+    const start = vi.spyOn(api, "moveCard").mockResolvedValue(card("c1", "One", { lane: "refine" }));
+    renderPage();
+    await screen.findByText("Text of One");
+    expect(screen.getByLabelText("Add an idea to flux")).toBeInTheDocument();
+    const item = screen.getAllByRole("listitem")[0]!;
+    await userEvent.click(within(item).getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("Title")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(within(item).getByRole("button", { name: "Delete" }));
+    expect(screen.getByText("Delete this idea?")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(within(item).getByRole("button", { name: "Start" }));
+    expect(start).toHaveBeenCalled();
+  });
+});

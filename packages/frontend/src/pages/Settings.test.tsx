@@ -127,6 +127,18 @@ afterEach(() => {
   delete (window as { matchMedia?: unknown }).matchMedia;
 });
 
+describe("Remote access panel", () => {
+  it("sits between Theme and the notification panels", async () => {
+    vi.spyOn(api, "remote").mockResolvedValue({ on: false, address: null, problem: null, pairing: null, certificate: null, phones: [] });
+    await show();
+    const theme = screen.getByRole("group", { name: "Theme" });
+    const remote = await screen.findByText("Off: the hive answers only on this desktop.");
+    const notify = screen.getByText("Send notifications");
+    expect(theme.compareDocumentPosition(remote) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(remote.compareDocumentPosition(notify) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe("Theme panel", () => {
   it("shows before the notification settings have loaded, ahead of their panels", async () => {
     vi.spyOn(api, "settings").mockReturnValue(new Promise(() => {}));

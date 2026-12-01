@@ -123,3 +123,24 @@
   font-size: var(--text-md);
   font-weight: var(--weight-regular);
 }
+
+/* A phone: the tile's padding, Start and Edit fill the row, Delete is a full target, the field is 16px. */
+@media (max-width: 40rem) {
+  .idea {
+    padding: var(--space-5);
+  }
+
+  .control {
+    font-size: var(--text-input-touch);
+  }
+
+  .actions > * {
+    flex: 1;
+  }
+
+  .actions > .delete {
+    flex: none;
+    min-height: var(--target-touch);
+    padding: 0 var(--space-3);
+  }
+}

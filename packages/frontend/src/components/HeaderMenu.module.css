@@ -86,3 +86,103 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* A phone: ☰ opens a sheet across the phone's width, under the header, over a scrim. The phone-only section and the
+   scrim are only rendered at phone width. */
+@media (max-width: 40rem) {
+  .wrap {
+    position: static;
+  }
+
+  /* ☰ itself: a thumb's target, as New idea beside it */
+  .wrap > button {
+    width: var(--target-touch);
+    height: var(--target-touch);
+  }
+
+  .list {
+    left: var(--space-3);
+    right: var(--space-3);
+    min-width: 0;
+    max-height: calc(100vh - 2 * var(--target-touch));
+    overflow-y: auto;
+    margin-top: var(--space-2);
+  }
+
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    background: var(--color-scrim);
+  }
+
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    margin: 0;
+    padding: var(--space-3) var(--space-5);
+    border: 0;
+  }
+
+  .sectionTitle {
+    padding: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  .check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: var(--target-touch);
+    font-size: var(--text-base);
+  }
+
+  .check input {
+    width: var(--space-7);
+    height: var(--space-7);
+    margin: 0;
+  }
+
+  .usage {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-height: var(--target-touch);
+    padding: var(--space-3) var(--space-5);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .window {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .windowLabel {
+    color: var(--color-text-muted);
+    font-weight: var(--weight-medium);
+  }
+
+  .windowText {
+    color: var(--color-text-secondary);
+  }
+
+  .version {
+    padding: var(--space-3) var(--space-5);
+    border-bottom: var(--border-width) solid var(--color-border);
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+
+  .list > li + li {
+    border-top: var(--border-width) solid var(--color-border);
+  }
+}

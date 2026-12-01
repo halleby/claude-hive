@@ -16,7 +16,7 @@ export function Header() {
     <header className={styles.header}>
       <Link to="/" className={styles.name}>
         <HiveMark />
-        <span>Claude Hive</span>
+        <span className={styles.nameText}>Claude Hive</span>
       </Link>
       <nav aria-label="Main" className={styles.nav}>
         <NavLink
@@ -28,13 +28,18 @@ export function Header() {
           Home
           {waiting > 0 ? <span className={styles.count}>{waiting}</span> : null}
         </NavLink>
-        <NavLink to="/board" className={styles.link}>
+        <NavLink to="/board" className={`${styles.link} ${styles.board}`}>
           Board
         </NavLink>
       </nav>
-      <ProjectFilter />
+      {/* Hidden on a phone: ☰ holds the projects, the usage and the version there. */}
+      <span className={styles.wide}>
+        <ProjectFilter />
+      </span>
       <div className={styles.right}>
-        <UsageMeter />
+        <span className={styles.wide}>
+          <UsageMeter />
+        </span>
         <NewIdea />
         <HeaderMenu />
         <span className={styles.version}>{APP_VERSION}</span>

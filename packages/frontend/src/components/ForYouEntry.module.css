@@ -108,3 +108,41 @@
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
+
+/* The project mark: rendered only at phone width, small, with its ProjectDot. */
+.project {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+@media (max-width: 40rem) {
+  .entry {
+    gap: var(--space-5);
+    padding: var(--space-5);
+  }
+
+  .top {
+    gap: var(--space-2) var(--space-4);
+  }
+
+  /* The title takes its own line under the tag, the project and the age */
+  .title {
+    flex-basis: 100%;
+    order: 3;
+    font-size: var(--text-lg);
+    line-height: var(--leading-tight);
+  }
+
+  .actions > * {
+    flex: 1 1 auto;
+  }
+
+  .link {
+    justify-content: center;
+  }
+}

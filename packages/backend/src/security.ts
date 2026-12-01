@@ -4,17 +4,135 @@
 // be JSON. The one exception is a card's mockup folder: its sandboxed pages run in an opaque origin, so their module
 // scripts, fonts and fetch() send `Origin: null`, and only GET or HEAD of those files is let through with it. That
 // route alone also sends a CORS header (docs/specs/2026-11-28-mockup-lane-and-designer-role.md).
+//
+// The guard checks per listener (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The listener and the guard). A
+// request from the 127.0.0.1 listener gets the checks above, unchanged; a Host naming the Meshnet address is refused
+// there, since only loopback names are allowed. A request from the Meshnet listener must name the Meshnet address and
+// port in its Host and any Origin, and then, in order: /api/remote* is 403 for every phone; the hive's CA certificate
+// is handed out; over plain http, only the page passes (it says how to trust the hive), and everything else is 403;
+// over https, the page's files pass for GET and HEAD, GET and POST /api/pair pass, a mockup read under a paired
+// phone's key passes, and everything else needs a paired phone's cookie, else 401 { paired: false }.
+//
+// Express routes case-insensitively, and doesn't resolve dot segments or decode the path before matching. So what's
+// refused is classified broadly (decoded, any case, repeated slashes as one), and what's let through without a cookie
+// is matched narrowly, on the raw path, the way Express itself will route it.
 import type { NextFunction, Request, Response } from "express";
+import { CA_PATH, isRemote, isRemoteSecure, NOT_PAIRED, type RemoteAccess } from "./remote/access";
 
 /** A read of a card's mockup file, the only request an opaque origin (`Origin: null`) may make. */
 const MOCKUP_FILE = /^\/api\/cards\/[^/]+\/mockup\/./;
 const isMockupRead = (req: Request) => (req.method === "GET" || req.method === "HEAD") && MOCKUP_FILE.test(req.path);
 
-export function localOnly(ports: number[]) {
+/** A mockup read under a phone's key, as Express routes it (any case, raw path): the key is the first group. */
+const KEYED_MOCKUP_FILE = /^\/api\/m\/([^/]+)\/cards\/[^/]+\/mockup\/./i;
+/** GET and POST /api/pair, as Express routes them: any case, with or without a trailing slash. */
+const PAIR_ROUTE = /^\/api\/pair\/?$/i;
+
+/** The path in every form Express or a static file lookup might read it: raw, and decoded; lowercase, slashes collapsed. */
+function pathForms(raw: string): string[] {
+  const forms = [raw];
+  try {
+    forms.push(decodeURIComponent(raw));
+  } catch {
+    // A malformed escape: the raw form still classifies it, and anything under /api then needs a cookie.
+  }
+  return forms.map((p) => p.toLowerCase().replace(/[/\\]+/g, "/"));
+}
+
+const isApiPath = (forms: string[]) => forms.some((p) => p === "/api" || p.startsWith("/api/"));
+const isRemoteAdminPath = (forms: string[]) => forms.some((p) => p.startsWith("/api/remote"));
+
+export function localOnly(ports: number[], remote?: RemoteAccess) {
   const hosts = new Set(ports.flatMap((p) => [`127.0.0.1:${p}`, `localhost:${p}`]));
   const origins = new Set(ports.flatMap((p) => [`http://127.0.0.1:${p}`, `http://localhost:${p}`]));
 
+  const jsonOnly = (req: Request, res: Response, next: NextFunction): void => {
+    const hasBody =
+      req.headers["transfer-encoding"] !== undefined || Number(req.headers["content-length"] ?? 0) > 0;
+    if (hasBody && !req.is("application/json")) {
+      res.status(415).json({ error: "Request bodies must be JSON." });
+      return;
+    }
+    next();
+  };
+
+  const fromMeshnet = (req: Request, res: Response, next: NextFunction): void => {
+    const at = remote?.current();
+    if (!remote || !at) {
+      res.status(403).json({ error: "This hive only answers its own page." });
+      return;
+    }
+    const self = `${at.ip}:${at.port}`;
+    // Node keeps the first of several Host headers; a request that sends more than one is refused outright.
+    const hostHeaders = req.rawHeaders.filter((_, i) => i % 2 === 0 && req.rawHeaders[i]!.toLowerCase() === "host");
+    if (req.headers.host !== self || hostHeaders.length !== 1) {
+      res.status(403).json({ error: "This hive only answers its own page." });
+      return;
+    }
+    const secure = isRemoteSecure(req);
+    const reading = req.method === "GET" || req.method === "HEAD";
+    const keyed = reading && secure ? KEYED_MOCKUP_FILE.exec(req.path) : null;
+    const origin = req.headers.origin;
+    if (origin !== undefined && origin !== `${secure ? "https" : "http"}://${self}` && !(origin === "null" && keyed)) {
+      res.status(403).json({ error: "Requests from other sites are refused." });
+      return;
+    }
+    const forms = pathForms(req.path);
+    // Remote access is managed only on the desktop, paired phone or not, before any cookie is read.
+    if (isRemoteAdminPath(forms)) {
+      res.status(403).json({ error: "Remote access is managed on your desktop." });
+      return;
+    }
+    // The hive's CA certificate, for a phone to install and trust: it's public, and the phone checks its fingerprint.
+    if (reading && req.path === CA_PATH) {
+      res.set({
+        "Content-Type": "application/x-x509-ca-cert",
+        "Content-Disposition": 'attachment; filename="Claude Hive CA.crt"',
+        "Cache-Control": "no-store",
+      });
+      res.send(remote.caCertificate());
+      return;
+    }
+    // Plain http: the page, which says how to trust the hive and then opens it over https, and nothing else. A
+    // network that answers for this address off Meshnet gets no cookie from it, since the cookie is Secure.
+    if (!secure) {
+      if (reading && !isApiPath(forms)) {
+        res.set("Cache-Control", "no-store");
+        return jsonOnly(req, res, next);
+      }
+      res.status(403).json({ error: `Open the hive over https: https://${self}` });
+      return;
+    }
+    // The page's own files, and index.html for any path outside /api.
+    if (!isApiPath(forms)) {
+      if (reading) return jsonOnly(req, res, next);
+    } else if ((req.method === "GET" || req.method === "POST") && PAIR_ROUTE.test(req.path)) {
+      return jsonOnly(req, res, next);
+    } else if (keyed) {
+      let key: string | null;
+      try {
+        key = decodeURIComponent(keyed[1]!);
+      } catch {
+        key = null;
+      }
+      if (key !== null && remote.phoneByMockupKey(key)) return next();
+    }
+    // `Origin: null` is let through only on a mockup read under a paired phone's key.
+    if (origin === "null") {
+      res.status(403).json({ error: "Requests from other sites are refused." });
+      return;
+    }
+    const check = remote.checkPhone(req);
+    if (!check.phone) {
+      res.status(401).json({ error: NOT_PAIRED, paired: false, signedOut: check.signedOut });
+      return;
+    }
+    remote.renew(check, res);
+    jsonOnly(req, res, next);
+  };
+
   return (req: Request, res: Response, next: NextFunction): void => {
+    if (isRemote(req)) return fromMeshnet(req, res, next);
     const host = req.headers.host;
     if (!host || !hosts.has(host)) {
       res.status(403).json({ error: "This hive only answers its own page." });
@@ -25,12 +143,6 @@ export function localOnly(ports: number[]) {
       res.status(403).json({ error: "Requests from other sites are refused." });
       return;
     }
-    const hasBody =
-      req.headers["transfer-encoding"] !== undefined || Number(req.headers["content-length"] ?? 0) > 0;
-    if (hasBody && !req.is("application/json")) {
-      res.status(415).json({ error: "Request bodies must be JSON." });
-      return;
-    }
-    next();
+    jsonOnly(req, res, next);
   };
 }

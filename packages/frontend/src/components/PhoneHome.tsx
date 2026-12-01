@@ -1,0 +1,133 @@
+import { useEffect, useMemo, useState } from "react";
+import { useForYou } from "./forYou";
+import { useCardsInProgress } from "./cardsInProgress";
+import { ForYouEntry } from "./ForYouEntry";
+import { HomeProjectHeading } from "./HomeProjectHeading";
+import { MiniTile } from "./MiniTile";
+import { Button } from "./ui/Button";
+import styles from "./PhoneHome.module.css";
+
+/** Where this browser remembers Home's grouping on a phone, as the Board remembers `hive.boardLayout`. */
+export const HOME_BY_KEY = "hive.homeBy";
+
+type By = "status" | "project";
+
+// Storage can be missing or refuse: then Home opens By status, and the switch still works for the visit.
+function readBy(): By {
+  try {
+    return localStorage.getItem(HOME_BY_KEY) === "project" ? "project" : "status";
+  } catch {
+    return "status";
+  }
+}
+
+const NOTHING_WAITING = "Nothing is waiting for you. Everything is running on its own.";
+
+/**
+ * Home on a phone (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The page at phone width): one list, By status or
+ * By project, built from the same data as the desktop's column and list. It uses no secure-context API.
+ */
+export function PhoneHome({ nowMs = Date.now() }: { nowMs?: number }) {
+  const { items, loaded, error } = useForYou();
+  const { groups, loaded: boardLoaded } = useCardsInProgress();
+  const [by, setBy] = useState<By>(readBy);
+
+  function choose(next: By) {
+    setBy(next);
+    try {
+      localStorage.setItem(HOME_BY_KEY, next);
+    } catch {
+      // Remembered for this visit only.
+    }
+  }
+
+  // A card with a Home entry shows as that entry, so its tile would only repeat it.
+  const waitingIds = useMemo(() => new Set(items.map((item) => item.card.id)), [items]);
+  const working = useMemo(
+    () =>
+      groups.flatMap(({ project, cards }) =>
+        cards.filter((card) => !waitingIds.has(card.id)).map((card) => ({ card, project })),
+      ),
+    [groups, waitingIds],
+  );
+
+  return (
+    <main className={styles.home} data-by={by}>
+      <div className={styles.by} role="group" aria-label="Sort Home">
+        <Button aria-pressed={by === "status"} onClick={() => choose("status")}>
+          By status
+        </Button>
+        <Button aria-pressed={by === "project"} onClick={() => choose("project")}>
+          By project
+        </Button>
+      </div>
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+      {by === "status" ? (
+        <>
+          <section className={styles.section} aria-labelledby="phone-needs-you">
+            <h2 className={styles.sectionTitle} id="phone-needs-you">
+              Needs you{" "}
+              {items.length > 0 ? <span className={styles.count}>{items.length}</span> : null}
+            </h2>
+            {items.map((item) => (
+              <ForYouEntry key={item.card.id} item={item} nowMs={nowMs} />
+            ))}
+            {loaded && items.length === 0 && !error ? <p className={styles.none}>{NOTHING_WAITING}</p> : null}
+          </section>
+          <section className={styles.section} aria-labelledby="phone-working">
+            <h2 className={styles.sectionTitle} id="phone-working">
+              Working{" "}
+              {working.length > 0 ? <span className={styles.count}>{working.length}</span> : null}
+            </h2>
+            {working.length > 0 ? (
+              <ul className={styles.tiles}>
+                {working.map(({ card, project }) => (
+                  <li key={card.id}>
+                    <MiniTile card={card} projectColor={project.color} projectName={project.name} />
+                  </li>
+                ))}
+              </ul>
+            ) : boardLoaded ? (
+              <p className={styles.none}>Nothing is working right now.</p>
+            ) : null}
+          </section>
+          <section className={styles.section} aria-labelledby="phone-projects">
+            <h2 className={styles.sectionTitle} id="phone-projects">
+              Projects
+            </h2>
+            {groups.map(({ project, ideas, chats }) => (
+              <HomeProjectHeading key={project.id} project={project} chats={chats} ideas={ideas} />
+            ))}
+          </section>
+        </>
+      ) : (
+        groups.map(({ project, cards, ideas, chats }) => {
+          const entries = items.filter((item) => item.card.projectId === project.id);
+          const tiles = cards.filter((card) => !waitingIds.has(card.id));
+          return (
+            <section key={project.id} className={styles.section} aria-label={project.name}>
+              <HomeProjectHeading project={project} chats={chats} ideas={ideas} />
+              {entries.map((item) => (
+                <ForYouEntry key={item.card.id} item={item} nowMs={nowMs} showProject={false} />
+              ))}
+              {tiles.length > 0 ? (
+                <ul className={styles.tiles}>
+                  {tiles.map((card) => (
+                    <li key={card.id}>
+                      <MiniTile card={card} projectColor={project.color} projectName={project.name} showProject={false} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {entries.length + tiles.length === 0 ? <p className={styles.none}>Nothing in progress.</p> : null}
+            </section>
+          );
+        })
+      )}
+    </main>
+  );
+}

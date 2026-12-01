@@ -148,6 +148,14 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS phones (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  secret_hash TEXT NOT NULL,
+  mockup_key TEXT NOT NULL UNIQUE,
+  paired_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL
+);
 `;
 
 /** Columns added after the first slice; added to an existing database on open. */
@@ -273,6 +281,17 @@ export interface MockupState {
  * A project chat as stored (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md, Data). A chat has one
  * session for its whole life, so the session lives on its row.
  */
+/** A phone paired over Meshnet. The secret itself is never stored, only its SHA-256 in hex. */
+export interface PhoneRow {
+  id: string;
+  name: string;
+  secretHash: string;
+  /** Grants reads of mockup files only, in the path: /api/m/<key>/cards/:id/mockup/… */
+  mockupKey: string;
+  pairedAt: string;
+  lastSeenAt: string;
+}
+
 export interface ChatRow {
   id: string;
   projectId: string;
@@ -583,6 +602,40 @@ export class HiveDb {
 
   deleteSetting(key: string): void {
     this.db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+  }
+
+  // ---------- phones (docs/specs/2026-12-01-mobile-view-over-meshnet.md) ----------
+
+  insertPhone(phone: PhoneRow): void {
+    this.db
+      .prepare(
+        "INSERT INTO phones (id, name, secret_hash, mockup_key, paired_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .run(phone.id, phone.name, phone.secretHash, phone.mockupKey, phone.pairedAt, phone.lastSeenAt);
+  }
+
+  phone(id: string): PhoneRow | undefined {
+    const r = this.db.prepare("SELECT * FROM phones WHERE id = ?").get(id);
+    return r ? toPhone(r) : undefined;
+  }
+
+  phoneByMockupKey(key: string): PhoneRow | undefined {
+    const r = this.db.prepare("SELECT * FROM phones WHERE mockup_key = ?").get(key);
+    return r ? toPhone(r) : undefined;
+  }
+
+  /** Oldest first. */
+  listPhones(): PhoneRow[] {
+    return (this.db.prepare("SELECT * FROM phones ORDER BY paired_at, rowid").all() as any[]).map(toPhone);
+  }
+
+  touchPhone(id: string, at: string): void {
+    this.db.prepare("UPDATE phones SET last_seen_at = ? WHERE id = ?").run(at, id);
+  }
+
+  /** Sign out every phone. */
+  deletePhones(): void {
+    this.db.prepare("DELETE FROM phones").run();
   }
 
   // ---------- projects ----------
@@ -1137,6 +1190,13 @@ function toChat(r: any): ChatRow {
     id: r.id, projectId: r.project_id, title: r.title, sessionId: r.session_id, existsYet: !!r.exists_yet,
     turnRunning: !!r.turn_running, lastMessage: r.last_message ?? null, pending: r.pending ? JSON.parse(r.pending) : null,
     draft: r.draft ? JSON.parse(r.draft) : null, createdAt: r.created_at, updatedAt: r.updated_at,
+  };
+}
+
+function toPhone(r: any): PhoneRow {
+  return {
+    id: r.id, name: r.name, secretHash: r.secret_hash, mockupKey: r.mockup_key, pairedAt: r.paired_at,
+    lastSeenAt: r.last_seen_at,
   };
 }
 

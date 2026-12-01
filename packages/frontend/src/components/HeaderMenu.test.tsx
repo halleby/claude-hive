@@ -1,10 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
-import type { SettingsResponse } from "@hive/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { APP_VERSION, type BoardResponse, type ProjectSummary, type SettingsResponse } from "@hive/shared";
 import { HeaderMenu } from "./HeaderMenu";
 import { NotifySettingsProvider } from "./notifySettings";
+import { ProjectFilterProvider } from "./projectFilterContext";
+import { UsageProvider } from "./usage";
 import { api } from "../api/client";
 
 vi.mock("../api/events", () => ({
@@ -53,7 +55,7 @@ describe("HeaderMenu", () => {
     const link = screen.getByRole("link", { name: /Role prompts/ });
     expect(link).toHaveAttribute("href", "/roles");
     expect(link.textContent).toContain("What each lane's sessions are told");
-    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Theme and notifications");
+    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Theme, notifications and remote access");
   });
 
   it("draws ☰ as the menu icon, and each item's icon before its name, which stays the item's words", async () => {
@@ -76,7 +78,7 @@ describe("HeaderMenu", () => {
     expect(links.map((l) => l.textContent)).toEqual([
       "ProjectsColors, trust and removing a project",
       "Role promptsWhat each lane's sessions are told",
-      "SettingsTheme and notifications",
+      "SettingsTheme, notifications and remote access",
     ]);
   });
 
@@ -152,5 +154,94 @@ describe("HeaderMenu", () => {
       await showWith(settings(true, true));
       expect(screen.getByRole("button", { name: "More" })).not.toHaveAttribute("data-warning");
     });
+  });
+});
+
+describe("HeaderMenu on a phone", () => {
+  const phoneStub = () =>
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const proj = (id: string, name: string) => ({ id, name, path: `/r/${id}`, color: "blue" }) as unknown as ProjectSummary;
+
+  function showPhone() {
+    phoneStub();
+    vi.spyOn(api, "board").mockResolvedValue({
+      projects: [proj("p1", "flux"), proj("p2", "hive")],
+      cards: [],
+      chats: [],
+    } as BoardResponse);
+    vi.spyOn(api, "usage").mockResolvedValue({
+      status: "ok",
+      windows: [
+        { kind: "session", label: "Current session", percent: 42, resetsAt: null, severity: "normal" },
+        { kind: "weekly_all", label: "Current week (all models)", percent: 17, resetsAt: null, severity: "normal" },
+      ],
+      tips: null,
+      readAt: null,
+      error: null,
+      nextReadAt: null,
+    });
+    return render(
+      <MemoryRouter>
+        <ProjectFilterProvider>
+          <UsageProvider>
+            <HeaderMenu />
+          </UsageProvider>
+        </ProjectFilterProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("opens with Board, Usage, Projects shown and the version, then today's links", async () => {
+    showPhone();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    const hrefs = screen.getAllByRole("link").map((l) => l.getAttribute("href"));
+    expect(hrefs).toEqual(["/board", "/usage", "/projects", "/roles", "/settings"]);
+    expect(await screen.findByText(/Current session/)).toBeInTheDocument();
+    expect(screen.getByText(/42% used/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Usage/ })).toHaveAttribute("href", "/usage");
+    expect(screen.getByText(APP_VERSION)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain(
+      "Theme, notifications and remote access",
+    );
+  });
+
+  it("holds Projects shown checkboxes that change the filter", async () => {
+    showPhone();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    const group = await screen.findByRole("group", { name: "Projects shown" });
+    const all = within(group).getByRole("checkbox", { name: "All projects" });
+    expect(all).toBeChecked();
+    await userEvent.click(within(group).getByRole("checkbox", { name: "flux" }));
+    expect(all).not.toBeChecked();
+    expect(within(group).getByRole("checkbox", { name: "flux" })).toBeChecked();
+    expect(within(group).getByRole("checkbox", { name: "hive" })).not.toBeChecked();
+    await userEvent.click(all);
+    expect(all).toBeChecked();
+  });
+
+  it("closes on a tap on the scrim and on Escape", async () => {
+    showPhone();
+    const button = screen.getByRole("button", { name: "More" });
+    await userEvent.click(button);
+    await userEvent.click(screen.getByTestId("menu-scrim"));
+    expect(screen.queryByRole("link")).toBeNull();
+    await userEvent.click(button);
+    screen.getAllByRole("link")[0]!.focus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByTestId("menu-scrim")).toBeNull();
+  });
+
+  it("shows no phone section and no scrim on a desktop width", async () => {
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.queryByTestId("menu-scrim")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Board" })).toBeNull();
   });
 });

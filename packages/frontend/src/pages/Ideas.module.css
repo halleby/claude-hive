@@ -89,3 +89,10 @@
   background: var(--color-stopped-bg);
   color: var(--color-stopped-text);
 }
+
+@media (max-width: 40rem) {
+  .main {
+    gap: var(--space-5);
+    padding: var(--space-5) var(--space-3) var(--space-8);
+  }
+}

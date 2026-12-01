@@ -3,6 +3,7 @@
 import type { Router } from "express";
 import type { Notifier } from "../notifications";
 import { HttpError } from "../hive";
+import { isRemote } from "../remote/access";
 import { body, route } from "./route";
 
 /** A tab id the page picked with crypto.randomUUID(); anything else that's short and plain is accepted too. */
@@ -14,8 +15,11 @@ export function settingsRoutes(r: Router, notifier: Notifier): void {
   r.post("/settings/test", route(() => notifier.test()));
   // Plays a macOS sound on the Mac (docs/specs/2026-11-30-notification-sounds-and-texts.md, Playing a sound).
   r.post("/settings/sound", route((req) => notifier.playSound(body(req))));
-  // The Origin header has passed localOnly: it's the hive's own page, on one of this run's ports.
+  // The Origin header has passed localOnly: it's the hive's own page, on one of this run's ports. A phone over Meshnet
+  // never counts as the page in front, and its origin never becomes the notifications' links, so its post records
+  // nothing (docs/specs/2026-12-01-mobile-view-over-meshnet.md, Presence).
   r.post("/presence", route((req) => {
+    if (isRemote(req)) return { ok: true };
     const { tab, inFront } = body(req);
     if (!isTabId(tab)) throw new HttpError(400, "Send the tab id the page put on its event stream.");
     if (typeof inFront !== "boolean") throw new HttpError(400, "inFront must be true or false.");

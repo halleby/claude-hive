@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
+import { usePhoneWidth } from "./phone";
 import { useNewIdea } from "./newIdeaContext";
 import { useProjectFilter } from "./projectFilterContext";
 import { Button } from "./ui/Button";
@@ -13,6 +14,7 @@ import styles from "./NewIdea.module.css";
  */
 export function NewIdea() {
   const formId = useId();
+  const phone = usePhoneWidth();
   const wrapRef = useRef<HTMLDivElement>(null);
   const projectRef = useRef<HTMLSelectElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -154,6 +156,8 @@ export function NewIdea() {
       >
         New idea
       </Button>
+      {/* A phone's sheet sits over a scrim: a tap on it closes the form, as Escape does. */}
+      {open && phone ? <div className={styles.scrim} data-testid="new-idea-scrim" onClick={close} /> : null}
       {open && (
         <form
           id={formId}

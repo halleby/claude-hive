@@ -1,6 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
+import { APP_VERSION } from "@hive/shared";
 import { cantReach } from "./notifyProblems";
+import { usePhoneWidth } from "./phone";
+import { useProjectFilter } from "./projectFilterContext";
+import { useUsage } from "./usage";
+import { UsageBar } from "./UsageBar";
+import { resetShort, useCountdownNow } from "./usageTime";
 import { useNotifySettings } from "./notifySettings";
 import { Icon } from "./ui/Icon";
 import { IconButton } from "./ui/IconButton";
@@ -8,10 +14,64 @@ import styles from "./HeaderMenu.module.css";
 
 /**
  * The ☰ disclosure at the end of the header (docs/specs/2026-11-27-role-prompts-page.md): links to Projects, Role
- * prompts and Settings, each with its icon.
+ * prompts and Settings, each with its icon. On a phone it opens with Board, Usage, Projects shown and the version
+ * first.
  * It's a disclosure with a link in it, not an ARIA menu. The button looks current while a page behind it is open.
  */
+/** The phone-only section of ☰: the windows and resets the header's meter shows on a desktop, with a link to Usage. */
+function PhoneUsage({ onChoose }: { onChoose: () => void }) {
+  const usage = useUsage();
+  const now = useCountdownNow(usage.windows.map((w) => w.resetsAt));
+  return (
+    <Link to="/usage" className={styles.usage} onClick={onChoose}>
+      <span className={styles.itemName}>Usage</span>
+      {usage.status === "reading" ? <span className={styles.itemNote}>Reading usage…</span> : null}
+      {usage.status === "no-limits" ? <span className={styles.itemNote}>No plan limits</span> : null}
+      {usage.status === "failed" ? <span className={styles.itemNote}>Usage unavailable</span> : null}
+      {usage.windows.length > 0 && usage.status !== "reading" && usage.status !== "no-limits"
+        ? usage.windows.map((w) => (
+            <span key={`${w.kind}-${w.label}`} className={styles.window} data-severity={w.severity}>
+              <span className={styles.windowLabel}>{w.label}</span>
+              <UsageBar percent={w.percent} severity={w.severity} size="meter" />
+              <span className={styles.windowText}>
+                {w.percent}% used, resets {resetShort(w.resetsAt, now)}
+              </span>
+            </span>
+          ))
+        : null}
+    </Link>
+  );
+}
+
+/** The phone-only section of ☰: Projects shown, as the header's Projects filter, on the same context. */
+function PhoneProjects() {
+  const { projects, isShown, filtered, showAll, toggle } = useProjectFilter();
+  if (projects.length < 2) return null;
+  return (
+    <fieldset className={styles.section}>
+      <legend className={styles.sectionTitle}>Projects shown</legend>
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={!filtered}
+          onChange={(event) => {
+            if (event.target.checked) showAll();
+          }}
+        />
+        All projects
+      </label>
+      {projects.map((project) => (
+        <label key={project.id} className={styles.check}>
+          <input type="checkbox" checked={filtered && isShown(project.id)} onChange={() => toggle(project.id)} />
+          {project.name}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export function HeaderMenu() {
+  const phone = usePhoneWidth();
   const listId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -23,7 +83,7 @@ export function HeaderMenu() {
   const { settings } = useNotifySettings();
   const warning = cantReach(settings);
 
-  // A click anywhere outside closes it.
+  // A click anywhere outside closes it. On a phone the scrim, inside the wrap, closes it by its own click.
   useEffect(() => {
     if (!open) return;
     function onDown(event: MouseEvent) {
@@ -54,8 +114,25 @@ export function HeaderMenu() {
       >
         <Icon name="navigation.menu" />
       </IconButton>
+      {open && phone ? <div className={styles.scrim} data-testid="menu-scrim" onClick={() => setOpen(false)} /> : null}
       {open && (
         <ul id={listId} className={styles.list}>
+          {phone ? (
+            <>
+              <li>
+                <Link to="/board" className={styles.item} onClick={() => setOpen(false)}>
+                  <span className={styles.itemName}>Board</span>
+                </Link>
+              </li>
+              <li>
+                <PhoneUsage onChoose={() => setOpen(false)} />
+              </li>
+              <li>
+                <PhoneProjects />
+              </li>
+              <li className={styles.version}>{APP_VERSION}</li>
+            </>
+          ) : null}
           <li>
             <Link to="/projects" className={styles.item} data-current={onProjects || undefined} onClick={() => setOpen(false)}>
               <Icon name="navigation.projects" className={styles.itemIcon} />
@@ -77,7 +154,7 @@ export function HeaderMenu() {
                 Settings
                 {warning ? <span className={styles.hidden}> (notifications can't reach you)</span> : null}
               </span>
-              <span className={styles.itemNote}>Theme and notifications</span>
+              <span className={styles.itemNote}>Theme, notifications and remote access</span>
             </Link>
           </li>
         </ul>

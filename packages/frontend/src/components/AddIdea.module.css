@@ -12,3 +12,9 @@
   background: var(--color-page);
   font-size: var(--text-md);
 }
+
+@media (max-width: 40rem) {
+  .input {
+    font-size: var(--text-input-touch);
+  }
+}

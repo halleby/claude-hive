@@ -62,3 +62,39 @@
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
 }
+
+/* A phone: the form drops from the header across the phone's width, over a scrim. The scrim is only rendered there. */
+@media (max-width: 40rem) {
+  .wrap {
+    position: static;
+  }
+
+  .form {
+    left: var(--space-3);
+    right: var(--space-3);
+    width: auto;
+    max-width: none;
+    max-height: calc(100vh - 2 * var(--target-touch));
+    overflow-y: auto;
+    margin-top: var(--space-2);
+  }
+
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    background: var(--color-scrim);
+  }
+
+  .control {
+    font-size: var(--text-input-touch);
+  }
+
+  textarea.control {
+    min-height: calc(5 * var(--text-input-touch) * var(--leading-body));
+  }
+
+  .actions > * {
+    flex: 1;
+  }
+}

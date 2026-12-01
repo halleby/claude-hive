@@ -6,6 +6,7 @@ import { ago } from "../components/ago";
 import { Header } from "../components/Header";
 import { notifyProblems } from "../components/notifyProblems";
 import { useNotifySettings } from "../components/notifySettings";
+import { RemoteAccessPanel } from "../components/settings/RemoteAccessPanel";
 import { SoundPicker } from "../components/settings/SoundPicker";
 import { TextsPanel } from "../components/settings/TextsPanel";
 import { useTextDrafts } from "../components/settings/useTextDrafts";
@@ -280,6 +281,7 @@ export function Settings() {
               : "Kept in this browser, like the board's layout."}
           </p>
         </Panel>
+        <RemoteAccessPanel className={styles.panel} />
         {body}
       </main>
     </>

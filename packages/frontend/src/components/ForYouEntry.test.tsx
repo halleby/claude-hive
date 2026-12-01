@@ -1,12 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ForYouItem, MockupInfo } from "@hive/shared";
 import { api } from "../api/client";
 import { ForYouEntry } from "./ForYouEntry";
 import styles from "./ForYouEntry.module.css";
 import { MockupPanel } from "./MockupPanel";
+import { RemoteContext } from "./remote";
 
 const item: ForYouItem = {
   card: { id: "c1", projectId: "p", title: "Seed it", lane: "tryit", state: "needs-you", moveError: null, queuePlace: null },
@@ -349,6 +350,80 @@ describe("ForYouEntry", () => {
       show({ ...mockupItem, card: { ...item.card, lane: "spec" }, kind: "sign-off", text: "Sign off.", actions: [], mockup: pages });
       expect(screen.queryByText(/Open the mockup|No mockup yet/)).toBeNull();
     });
+  });
+});
+
+describe("ForYouEntry over Meshnet and on a phone", () => {
+  const nowMs = Date.parse("2026-11-27T11:00:00Z");
+  const accept = { id: "accept", label: "Accept", primary: false, enabled: true, reason: null } as const;
+  const tryIt = { ...item, actions: [accept], app: { url: "http://localhost:5213/" } };
+  const phone = (matches: boolean) =>
+    vi.stubGlobal("matchMedia", () => ({ matches, addEventListener() {}, removeEventListener() {} }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says where the app runs, in place of the link, for a phone over Meshnet", () => {
+    render(
+      <RemoteContext.Provider value={{ remote: true, mockupKey: "k" }}>
+        <MemoryRouter>
+          <ForYouEntry item={tryIt} nowMs={nowMs} />
+        </MemoryRouter>
+      </RemoteContext.Provider>,
+    );
+    expect(screen.getByText("The app runs on your desktop, at localhost:5213.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /localhost/ })).toBeNull();
+  });
+
+  it("keeps a state line as it is over Meshnet", () => {
+    render(
+      <RemoteContext.Provider value={{ remote: true, mockupKey: "k" }}>
+        <MemoryRouter>
+          <ForYouEntry item={{ ...tryIt, app: { line: "App stopped" } }} nowMs={nowMs} />
+        </MemoryRouter>
+      </RemoteContext.Provider>,
+    );
+    expect(screen.getByText("App stopped")).toBeInTheDocument();
+  });
+
+  it("keeps the link on the desktop, and the actions press as before over Meshnet", async () => {
+    const { unmount } = render(
+      <MemoryRouter>
+        <ForYouEntry item={tryIt} nowMs={nowMs} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: "http://localhost:5213/" })).toBeInTheDocument();
+    unmount();
+    const accepted = vi.spyOn(api, "accept").mockResolvedValue({} as Awaited<ReturnType<typeof api.accept>>);
+    render(
+      <RemoteContext.Provider value={{ remote: true, mockupKey: "k" }}>
+        <MemoryRouter>
+          <ForYouEntry item={tryIt} nowMs={nowMs} />
+        </MemoryRouter>
+      </RemoteContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+    expect(accepted).toHaveBeenCalledWith("c1");
+  });
+
+  it("on a phone gives the title its own line without the project prefix, and shows the project mark", () => {
+    phone(true);
+    render(
+      <MemoryRouter>
+        <ForYouEntry item={item} nowMs={nowMs} />
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole("link", { name: "Seed it" });
+    expect(link.parentElement).toHaveTextContent(/^Seed it$/);
+    expect(screen.getByText("flux")).toBeInTheDocument();
+  });
+
+  it("on a phone hides the project mark when asked, as By project does", () => {
+    phone(true);
+    render(
+      <MemoryRouter>
+        <ForYouEntry item={item} nowMs={nowMs} showProject={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText("flux")).toBeNull();
   });
 });
 

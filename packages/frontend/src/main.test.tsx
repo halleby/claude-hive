@@ -40,6 +40,27 @@ function mountAt(path: string) {
   return render(captured!);
 }
 
+describe("the phone's gate", () => {
+  it("sits inside BrowserRouter and above the providers that call the API", async () => {
+    const source = (await import("./main.tsx?raw")).default;
+    const at = (needle: string) => source.indexOf(needle);
+    expect(at("<ThemeProvider>")).toBeLessThan(at("<BrowserRouter>"));
+    expect(at("<BrowserRouter>")).toBeLessThan(at("<RemoteGate>"));
+    for (const provider of ["ProjectFilterProvider", "ForYouProvider", "UsageProvider", "NotifySettingsProvider", "NewIdeaProvider"]) {
+      expect(at("<RemoteGate>")).toBeLessThan(at(`<${provider}>`));
+      expect(at(`</${provider}>`)).toBeLessThan(at("</RemoteGate>"));
+    }
+    expect(at("</RemoteGate>")).toBeLessThan(at("</BrowserRouter>"));
+  });
+
+  it("renders the app at once on localhost, asking nothing of /api/pair", async () => {
+    const pairStatus = vi.spyOn(api, "pairStatus");
+    mountAt("/");
+    expect(await screen.findByText("Nothing is waiting for you. Everything is running on its own.")).toBeTruthy();
+    expect(pairStatus).not.toHaveBeenCalled();
+  });
+});
+
 describe("routes", () => {
   it("/ shows Home, with its header link current", async () => {
     mountAt("/");

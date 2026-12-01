@@ -407,6 +407,24 @@
   --logo-size: 20px;
 }
 
+/* The phone layout and remote access (docs/specs/2026-12-01-mobile-view-over-meshnet.md). */
+:root {
+  /* Text fields on a phone: 16px, so iOS Safari doesn't zoom the page when one gets focus */
+  --text-input-touch: 16px;
+  /* A target on a phone: 44px, for a thumb. The desktop's --target-min is 32px */
+  --target-touch: 44px;
+  /* Behind a sheet that drops from the phone header: New idea, ☰. One value dims a light page and a dark one alike, so
+     the dark theme, which overrides only the role tokens on tokens.test's list, needs none of its own */
+  --color-scrim: rgba(0, 0, 0, 0.4);
+  /* Settings' pairing block and the phone's Pair page */
+  --qr-size: 168px;
+  --pair-width: 420px;
+  --address-max-width: 360px;
+  /* The pairing code keeps fixed colors in both themes, so any phone camera reads it */
+  --color-qr-bg: #ffffff;
+  --color-qr-fg: #1b1b18;
+}
+
 /* The dark theme. Only values change: every name here is defined above, and nothing outside this file knows which
    theme is on. The extra :root keeps it ahead of any :root block added below it later. */
 

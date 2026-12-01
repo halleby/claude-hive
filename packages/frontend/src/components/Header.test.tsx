@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HiveEvent } from "@hive/shared";
+import { APP_VERSION, type HiveEvent } from "@hive/shared";
 
 vi.mock("../api/events", () => ({
   useHiveEvents: (_handler: (event: HiveEvent) => void) => {},
@@ -61,5 +61,29 @@ describe("the header's icon", () => {
     await screen.findByRole("link", { name: "Claude Hive" });
     await user.click(screen.getByText("Claude Hive"));
     expect(await screen.findByText("The Board")).toBeTruthy();
+  });
+});
+
+describe("the header on a phone", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the mark, Home with its count, New idea and the menu, and holds the rest in wrappers CSS hides", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(api, "forYou").mockResolvedValue({
+      items: [{ card: { id: "c1" } } as unknown as import("@hive/shared").ForYouItem],
+    });
+    render(
+      <MemoryRouter>
+        <ForYouProvider>
+          <Header />
+        </ForYouProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("link", { name: "Home, 1 waiting" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Claude Hive" }).querySelector("svg")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "New idea" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "More" })).toBeTruthy();
+    // The version is in the header's DOM; the phone's stylesheet hides it (styles/phoneWidth.test.ts checks the rule).
+    expect(screen.getByText(APP_VERSION).className).toMatch(/version/);
   });
 });

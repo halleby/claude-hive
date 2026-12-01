@@ -71,6 +71,13 @@ describe("CardTitle", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Click to copy the path");
   });
 
+  it("says it couldn't copy, and doesn't throw, when there is no navigator.clipboard (plain http)", async () => {
+    delete (navigator as { clipboard?: unknown }).clipboard;
+    show();
+    await click();
+    expect(screen.getByRole("status")).toHaveTextContent("Couldn't copy the path");
+  });
+
   it("restarts the timer on a second click", async () => {
     writeText.mockResolvedValue(undefined);
     show();

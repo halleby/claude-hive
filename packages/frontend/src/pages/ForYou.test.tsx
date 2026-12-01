@@ -387,3 +387,30 @@ describe("ForYou page", () => {
     expect(await screen.findByText("Nothing is waiting for you. Everything is running on its own.")).toBeTruthy();
   });
 });
+
+describe("ForYou page at phone width", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const phone = (matches: boolean) =>
+    vi.stubGlobal("matchMedia", () => ({ matches, addEventListener() {}, removeEventListener() {} }));
+
+  it("renders PhoneHome in place of the column and the list", async () => {
+    phone(true);
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [base("a", "try-it", "tryit", "Test it by hand")] });
+    show();
+    expect(await screen.findByText("Test it by hand")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Sort Home" })).toBeTruthy();
+    expect(screen.queryByRole("complementary")).toBeNull();
+    // The header stays.
+    expect(screen.getByRole("link", { name: /Home/ })).toBeTruthy();
+  });
+
+  it("leaves Home as it is on a desktop width", async () => {
+    phone(false);
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [base("a", "try-it", "tryit", "Test it by hand")] });
+    show();
+    expect(await screen.findByText("Test it by hand")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Sort Home" })).toBeNull();
+    expect(screen.getByRole("complementary")).toBeTruthy();
+  });
+});

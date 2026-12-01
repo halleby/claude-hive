@@ -1,0 +1,241 @@
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { HiveEvent, RemoteInfo } from "@hive/shared";
+
+const eventListeners = new Set<(e: HiveEvent) => void>();
+const openListeners = new Set<() => void>();
+vi.mock("../../api/events", async () => {
+  const { useEffect, useRef } = await import("react");
+  return {
+    useHiveEvents: (handler: (e: HiveEvent) => void) => {
+      const ref = useRef(handler);
+      ref.current = handler;
+      useEffect(() => {
+        const l = (e: HiveEvent) => ref.current(e);
+        eventListeners.add(l);
+        return () => void eventListeners.delete(l);
+      }, []);
+    },
+    useStreamOpen: (handler: () => void) => {
+      const ref = useRef(handler);
+      ref.current = handler;
+      useEffect(() => {
+        const l = () => ref.current();
+        openListeners.add(l);
+        return () => void openListeners.delete(l);
+      }, []);
+    },
+  };
+});
+
+import { api } from "../../api/client";
+import { RemoteContext } from "../remote";
+import { RemoteAccessPanel } from "./RemoteAccessPanel";
+
+const ADDRESS = "https://100.74.12.9:4317";
+const CERTIFICATE = { url: "http://100.74.12.9:4317/", fingerprint: "AB:CD:EF" };
+const base: RemoteInfo = { on: true, address: ADDRESS, problem: null, pairing: null, certificate: CERTIFICATE, phones: [] };
+const phone = (over = {}) => ({
+  id: "ph1",
+  name: "iPhone · Safari",
+  pairedAt: new Date(Date.now() - 3600_000).toISOString(),
+  lastSeenAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+  ...over,
+});
+
+function show(info: RemoteInfo) {
+  const remote = vi.spyOn(api, "remote").mockResolvedValue(info);
+  render(<RemoteAccessPanel />);
+  return remote;
+}
+
+const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+beforeEach(() => {
+  eventListeners.clear();
+  openListeners.clear();
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  if (original) Object.defineProperty(navigator, "clipboard", original);
+  else delete (navigator as { clipboard?: unknown }).clipboard;
+});
+
+describe("RemoteAccessPanel", () => {
+  it("off: the switch and its line", async () => {
+    show({ ...base, on: false, address: null });
+    expect(await screen.findByText("Off: the hive answers only on this desktop.")).toBeTruthy();
+    const sw = screen.getByRole("switch", { name: "Let your phone in over Meshnet" });
+    expect((sw as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByText("Pair a phone")).toBeNull();
+  });
+
+  it("turning it on patches and shows the answer", async () => {
+    show({ ...base, on: false, address: null });
+    const patch = vi.spyOn(api, "patchRemote").mockResolvedValue(base);
+    await userEvent.click(await screen.findByRole("switch"));
+    expect(patch).toHaveBeenCalledWith(true);
+    expect(await screen.findByText("✓ Meshnet is up. Open this on your phone:")).toBeTruthy();
+  });
+
+  it("up: the address, Copy and the firewall note", async () => {
+    show(base);
+    expect(await screen.findByText("✓ Meshnet is up. Open this on your phone:")).toBeTruthy();
+    expect(screen.getByText(ADDRESS)).toBeTruthy();
+    expect(
+      screen.getByText(/firewall lets Node accept connections, and that NordVPN\s+lets the phone reach this device/),
+    ).toBeTruthy();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await userEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith(ADDRESS);
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+  });
+
+  it("up: asks to trust the hive's certificate on the phone once, with its page's code and its fingerprint", async () => {
+    show(base);
+    const group = await screen.findByRole("group", { name: "Trust the hive on the phone" });
+    expect(within(group).getByRole("img", { name: "Code for the page that installs the hive's certificate" })).toBeTruthy();
+    expect(within(group).getByText(CERTIFICATE.url)).toBeTruthy();
+    expect(within(group).getByText(CERTIFICATE.fingerprint)).toBeTruthy();
+    expect(group.textContent).toContain("Once per phone, before you pair it.");
+  });
+
+  it("down: has no certificate step", async () => {
+    show({ ...base, address: null, certificate: null });
+    expect(await screen.findByText("Meshnet isn't up, so your phone can't reach the hive.")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Trust the hive on the phone" })).toBeNull();
+  });
+
+  it("Copy says it couldn't copy without a clipboard, and when writeText rejects", async () => {
+    show(base);
+    delete (navigator as { clipboard?: unknown }).clipboard;
+    await userEvent.click(await screen.findByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("button", { name: "Couldn't copy" })).toBeTruthy();
+    cleanup();
+    show(base);
+    const writeText = vi.fn().mockRejectedValue(new Error("no"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await userEvent.click(await screen.findByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("button", { name: "Couldn't copy" })).toBeTruthy();
+  });
+
+  it("Meshnet down: says so, offers Check again, and greys Pair a phone with its reason", async () => {
+    show({ ...base, address: null });
+    expect(await screen.findByText("Meshnet isn't up, so your phone can't reach the hive.")).toBeTruthy();
+    expect(screen.getByText(/The hive still runs here, on localhost/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Pair a phone" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Pair a phone: Meshnet isn't up.")).toBeTruthy();
+    const check = vi.spyOn(api, "checkRemote").mockResolvedValue(base);
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(check).toHaveBeenCalled();
+    expect(await screen.findByText("✓ Meshnet is up. Open this on your phone:")).toBeTruthy();
+  });
+
+  it("a problem shows the same way", async () => {
+    show({ ...base, address: null, problem: "Couldn't listen on 100.74.12.9:4317: in use" });
+    expect(await screen.findByText("Couldn't listen on 100.74.12.9:4317: in use")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+  });
+
+  it("Pair a phone opens an offer: QR, passphrase, link, countdown and Cancel", async () => {
+    show(base);
+    const offer = {
+      ...base,
+      pairing: {
+        link: `${ADDRESS}/pair/abc`,
+        passphrase: "maple river quiet falcon",
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      },
+    };
+    const open = vi.spyOn(api, "openPairing").mockResolvedValue(offer);
+    await userEvent.click(await screen.findByRole("button", { name: "Pair a phone" }));
+    expect(open).toHaveBeenCalled();
+    const group = await screen.findByRole("group", { name: "Pair a phone" });
+    expect(within(group).getByRole("img", { name: /Pairing code/ })).toBeTruthy();
+    expect(within(group).getByText("maple river quiet falcon")).toBeTruthy();
+    expect(within(group).getByText(`One-time link: ${ADDRESS}/pair/abc`)).toBeTruthy();
+    expect(group.textContent).toMatch(/\b(9:5\d|10:00) left/);
+    const cancel = vi.spyOn(api, "cancelPairing").mockResolvedValue(base);
+    await userEvent.click(within(group).getByRole("button", { name: "Cancel" }));
+    expect(cancel).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Pair a phone" })).toBeNull());
+  });
+
+  it("counts down and reads again when the offer runs out", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const offer = {
+      ...base,
+      pairing: { link: `${ADDRESS}/pair/abc`, passphrase: "a b c d", expiresAt: new Date(Date.now() + 3000).toISOString() },
+    };
+    const remote = show(offer);
+    await screen.findByRole("group", { name: "Pair a phone" });
+    remote.mockResolvedValue(base);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Pair a phone" })).toBeNull());
+  });
+
+  it("no phone: says so, and greys Sign out all phones with its reason", async () => {
+    show(base);
+    expect(await screen.findByText("No phone is paired yet.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Sign out all phones" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Sign out all phones: no phone is paired.")).toBeTruthy();
+    expect(screen.getByText("Turning Remote access off signs out every paired phone too.")).toBeTruthy();
+  });
+
+  it("lists paired phones, and Sign out all phones asks first, then signs out", async () => {
+    show({ ...base, phones: [phone()] });
+    expect(await screen.findByText("iPhone · Safari")).toBeTruthy();
+    expect(screen.getByText(/Paired today \d\d:\d\d · last seen 5 min ago/)).toBeTruthy();
+    const out = vi.spyOn(api, "signOutPhones").mockResolvedValue(base);
+    await userEvent.click(screen.getByRole("button", { name: "Sign out all phones" }));
+    expect(out).not.toHaveBeenCalled();
+    const confirm = screen.getByRole("group", { name: "Sign out all phones" });
+    expect(within(confirm).getByText("Sign out all phones? Each one has to pair again before it gets back in.")).toBeTruthy();
+    await userEvent.click(within(confirm).getByRole("button", { name: "Sign out all phones" }));
+    expect(out).toHaveBeenCalled();
+    expect(await screen.findByText("No phone is paired yet.")).toBeTruthy();
+  });
+
+  it("Cancel on the confirm leaves the phones", async () => {
+    show({ ...base, phones: [phone()] });
+    const out = vi.spyOn(api, "signOutPhones");
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out all phones" }));
+    const confirm = screen.getByRole("group", { name: "Sign out all phones" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(out).not.toHaveBeenCalled();
+    expect(screen.getByText("iPhone · Safari")).toBeTruthy();
+  });
+
+  it("reads again on remote.updated and when the stream opens", async () => {
+    const remote = show(base);
+    await screen.findByText("No phone is paired yet.");
+    remote.mockResolvedValue({ ...base, phones: [phone({ name: "Android · Chrome" })] });
+    await act(async () => {
+      for (const l of eventListeners) l({ type: "remote.updated" });
+    });
+    expect(await screen.findByText("Android · Chrome")).toBeTruthy();
+    remote.mockResolvedValue({ ...base, phones: [] });
+    await act(async () => {
+      for (const l of openListeners) l();
+    });
+    expect(await screen.findByText("No phone is paired yet.")).toBeTruthy();
+    expect(remote).toHaveBeenCalledTimes(3);
+  });
+
+  it("over Meshnet it only says it's managed on the desktop, and asks nothing", () => {
+    const remote = vi.spyOn(api, "remote");
+    render(
+      <RemoteContext.Provider value={{ remote: true, mockupKey: "k" }}>
+        <RemoteAccessPanel />
+      </RemoteContext.Provider>,
+    );
+    expect(screen.getByText("Remote access is managed on your desktop.")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(remote).not.toHaveBeenCalled();
+  });
+});

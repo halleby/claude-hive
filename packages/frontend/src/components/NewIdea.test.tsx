@@ -354,6 +354,46 @@ describe("NewIdea under the Projects filter", () => {
   });
 });
 
+describe("NewIdea sheet on a phone", () => {
+  beforeEach(() =>
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} })),
+  );
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("closes on a tap on the scrim", async () => {
+    board(project("p1", "flux"));
+    renderForm();
+    await openForm();
+    expect(await screen.findByRole("form", { name: "New idea" })).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("new-idea-scrim"));
+    expect(screen.queryByRole("form", { name: "New idea" })).toBeNull();
+    expect(screen.queryByTestId("new-idea-scrim")).toBeNull();
+  });
+
+  it("closes on Escape, and still adds with Add", async () => {
+    board(project("p1", "flux"));
+    const add = vi.spyOn(api, "newCard").mockResolvedValue({} as Awaited<ReturnType<typeof api.newCard>>);
+    renderForm();
+    await openForm();
+    await userEvent.type(await screen.findByLabelText("Title"), "T");
+    await userEvent.type(screen.getByLabelText("Idea"), "Text");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(add).toHaveBeenCalledWith({ projectId: "p1", title: "T", text: "Text" });
+    await openForm();
+    await screen.findByRole("form", { name: "New idea" });
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("form", { name: "New idea" })).toBeNull();
+  });
+
+  it("has no scrim on a desktop width", async () => {
+    vi.unstubAllGlobals();
+    board(project("p1", "flux"));
+    renderForm();
+    await openForm();
+    expect(screen.queryByTestId("new-idea-scrim")).toBeNull();
+  });
+});
+
 describe("NewIdea's icon", () => {
   it("draws the new-idea icon on its button, which keeps its name", () => {
     board(project("p1", "flux"));

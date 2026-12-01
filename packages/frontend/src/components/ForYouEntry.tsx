@@ -9,6 +9,8 @@ import { useForYou } from "./forYou";
 import { FROM_FOR_YOU } from "./fromForYou";
 import { LANE_ACTION_CALLS, type LaneActionCall } from "./laneActions";
 import { LandConfirm } from "./LandConfirm";
+import { usePhoneWidth } from "./phone";
+import { useRemote } from "./remote";
 import { OPEN_MOCKUP, openMockupHref } from "./mockupLink";
 import { PendingCard } from "./PendingCard";
 import styles from "./ForYouEntry.module.css";
@@ -36,8 +38,19 @@ function linkLabel(kind: ForYouKind): string {
 
 /** A Try it entry's link to the running app, or the line that says why there's none; nothing for other entries. */
 function AppLine({ app }: { app: ForYouApp | null }) {
+  const { remote } = useRemote();
   if (!app) return null;
   if ("url" in app) {
+    if (remote) {
+      // A phone can't reach the card's app: say where it runs.
+      let host = app.url;
+      try {
+        host = new URL(app.url).host;
+      } catch {
+        // Not an address: show it as it is.
+      }
+      return <p className={styles.appLine}>The app runs on your desktop, at {host}.</p>;
+    }
     return (
       <p className={styles.app}>
         <a href={app.url} target="_blank" rel="noreferrer">
@@ -65,7 +78,17 @@ function MockupLine({ cardId, mockup }: { cardId: string; mockup: ForYouItem["mo
   );
 }
 
-export function ForYouEntry({ item, nowMs }: { item: ForYouItem; nowMs: number }) {
+export function ForYouEntry({
+  item,
+  nowMs,
+  showProject = true,
+}: {
+  item: ForYouItem;
+  nowMs: number;
+  /** On a phone, the card's project shows small on the top line; By project leaves it out, its heading says it. */
+  showProject?: boolean;
+}) {
+  const phone = usePhoneWidth();
   // The entry is keyed by card, so it outlives one question: an error counts only for the item it was about.
   const about = item.pending?.id ?? item.kind;
   const [failed, setFailed] = useState<{ about: string; message: string } | null>(null);
@@ -102,9 +125,20 @@ export function ForYouEntry({ item, nowMs }: { item: ForYouItem; nowMs: number }
         <Badge tone={state} className={styles.tag}>
           {tagText(item)}
         </Badge>
+        {phone && showProject ? (
+          <span className={styles.project}>
+            <ProjectDot color={item.projectColor} className={styles.dot} />
+            {item.projectName}
+          </span>
+        ) : null}
         <span className={styles.title}>
-          <ProjectDot color={item.projectColor} className={styles.dot} />
-          {item.projectName} ·{" "}
+          {/* On a phone the project sits on the top line, or in By project's heading, so the title goes alone. */}
+          {phone ? null : (
+            <>
+              <ProjectDot color={item.projectColor} className={styles.dot} />
+              {item.projectName} ·{" "}
+            </>
+          )}
           {/* The card page reads the state, and takes you back here after a lane action. */}
           <Link to={cardPath} state={FROM_FOR_YOU} className={styles.titleLink}>
             {item.card.title}

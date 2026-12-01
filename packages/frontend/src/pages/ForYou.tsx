@@ -3,6 +3,8 @@ import { Header } from "../components/Header";
 import { ForYouEntry } from "../components/ForYouEntry";
 import { InProgressColumn } from "../components/InProgressColumn";
 import { useForYou } from "../components/forYou";
+import { PhoneHome } from "../components/PhoneHome";
+import { usePhoneWidth } from "../components/phone";
 import styles from "./ForYou.module.css";
 
 export function ForYou() {
@@ -13,7 +15,16 @@ export function ForYou() {
     return () => clearInterval(timer);
   }, []);
 
+  const phone = usePhoneWidth();
   const count = items.length;
+  if (phone) {
+    return (
+      <>
+        <Header />
+        <PhoneHome nowMs={nowMs} />
+      </>
+    );
+  }
   return (
     <>
       <Header />

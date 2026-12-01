@@ -1,0 +1,185 @@
+/* Only the mockup's own controls and the device frame. None of this is part of the app. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #e9e8e3;
+  color: #1b1b18;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+}
+
+.mock-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-8);
+  padding: var(--space-4) var(--space-8);
+  background: #2b2a26;
+  color: #f1f0ea;
+  font-size: var(--text-md);
+}
+
+.mock-tag {
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) dashed #8a897f;
+  border-radius: var(--radius-sm);
+  color: #c9c8bf;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.mock-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.mock-group[hidden] {
+  display: none;
+}
+
+.mock-label {
+  color: #c9c8bf;
+  font-weight: var(--weight-semibold);
+}
+
+.mock-seg {
+  display: inline-flex;
+  border: var(--border-width) solid #5c5b54;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.mock-seg button,
+.mock-step {
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  border-right: var(--border-width) solid #5c5b54;
+  background: transparent;
+  color: #f1f0ea;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mock-seg button:last-child {
+  border-right: 0;
+}
+
+.mock-seg button[aria-pressed="true"] {
+  background: #f1f0ea;
+  color: #1b1b18;
+  font-weight: var(--weight-semibold);
+}
+
+.mock-seg button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mock-step {
+  border: var(--border-width) solid #5c5b54;
+  border-radius: var(--radius-sm);
+}
+
+.mock-step:hover {
+  background: #3a3934;
+}
+
+.mock-readout {
+  margin: 0;
+  padding: var(--space-3) var(--space-8);
+  border-bottom: var(--border-width) dashed #d6d5cf;
+  background: #fbfbf8;
+  color: #45443e;
+  font-size: var(--text-md);
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-8);
+}
+
+/* A phone: a dark bezel round the page */
+.frame[data-kind="phone"] {
+  padding: 12px;
+  border-radius: 40px;
+  background: #1b1b18;
+  box-shadow: 0 12px 32px rgba(27, 27, 24, 0.25);
+}
+
+.frame[data-kind="phone"] iframe {
+  display: block;
+  border: 0;
+  border-radius: 28px;
+  background: #ffffff;
+}
+
+.frame[data-kind="phone"] .frame-bar {
+  display: none;
+}
+
+/* A desktop window: a title bar, the page scaled to fit */
+.frame[data-kind="desktop"] {
+  overflow: hidden;
+  border: var(--border-width) solid #c9c8bf;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(27, 27, 24, 0.18);
+}
+
+.frame-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  background: #efefea;
+  border-bottom: var(--border-width) solid #d6d5cf;
+  color: #6b6a63;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.frame-bar i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #d6d5cf;
+}
+
+.frame-bar span {
+  margin-left: var(--space-6);
+}
+
+.frame-clip {
+  overflow: hidden;
+}
+
+.frame[data-kind="desktop"] iframe {
+  display: block;
+  border: 0;
+  transform-origin: top left;
+  background: #ffffff;
+}
+
+.frame iframe[hidden] {
+  display: none;
+}
+
+.frame-caption {
+  margin: 0;
+  color: #5f5e57;
+  font-size: var(--text-sm);
+}

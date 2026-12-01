@@ -51,6 +51,24 @@ The CSS is built so that the whole app can be restyled without touching any comp
 - **While an input method (IME) is picking a word,** Enter only picks the word.
 - **One-line fields keep the browser's own Enter.**
 
+## Phone width
+
+Below 40rem the page takes a phone layout by itself (`docs/specs/2026-12-01-mobile-view-over-meshnet.md`). There's no
+layout toggle: the width decides, whether the page is opened on a phone over Meshnet or in a narrow window.
+
+- **Every phone rule sits under `@media (max-width: 40rem)`,** written out, as the 60rem queries are; `PHONE_QUERY` in
+  `components/phone.ts` is the same query for the one place the structure differs, Home (`usePhoneWidth()` renders
+  `PhoneHome` there). The desktop rules aren't touched, and between 40rem and 60rem Home is as it is on the desktop.
+- **Targets are 44px:** a compact `Button` is `--target-touch` (44px) tall in `--text-base` on a phone, as are the
+  sheets' rows and the Pair page's field and links. The desktop's `--target-min` stays 32px.
+- **Text fields are 16px** (`--text-input-touch`), so iOS doesn't zoom into one that gets focus.
+- **The phone header** keeps the hive mark, Home with its count, New idea and ☰, and sticks to the top. Board, the
+  Projects filter, the usage meter and the version move into ☰. ☰ and New idea open across the width, over
+  `--color-scrim`, and a tap on the scrim or Escape closes them.
+- **No secure-context API on the phone's way in:** the phone opens the hive over https, but the Trust page that
+  hands out the hive's certificate runs on plain http, before the phone trusts it. So no `crypto.randomUUID`, and every
+  `navigator.clipboard` call is guarded.
+
 ## Card page
 
 - **Left is where you talk:** the lane's chat, or in Try it your feedback box. **Right is what the lane is about,**

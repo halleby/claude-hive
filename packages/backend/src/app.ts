@@ -7,6 +7,7 @@ import type { EventHub } from "./events";
 import type { Hive } from "./hive";
 import type { Notifier, Presence } from "./notifications";
 import { apiRouter } from "./routes/api";
+import type { RemoteAccess } from "./remote/access";
 import { localOnly } from "./security";
 import type { UsageService } from "./usage";
 
@@ -23,12 +24,17 @@ export interface AppOptions {
   notifier: Notifier;
   /** Which tabs of the page are open, and in front. */
   presence: Presence;
+  /**
+   * Remote access over Meshnet: the guard asks it about requests from its listener, and the routes manage it
+   * (docs/specs/2026-12-01-mobile-view-over-meshnet.md). Without it, the hive answers on loopback only, as before.
+   */
+  remote?: RemoteAccess;
 }
 
 export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {
   const app = express();
   app.disable("x-powered-by");
-  app.use(localOnly(options.ports));
+  app.use(localOnly(options.ports, options.remote));
   app.use(express.json({ limit: "1mb" }));
   app.use("/api", apiRouter(hive, hub, options));
 
@@ -40,8 +46,25 @@ export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {
   }
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    // A body the JSON parser refused is the caller's mistake, answered as such and not logged: the error carries the
+    // body, and over Meshnet an unpaired peer could otherwise write whatever it likes into the hive's log.
+    const parser = bodyError(error);
+    if (parser) {
+      if (!res.headersSent) res.status(parser.status).json({ error: parser.message });
+      return;
+    }
     console.error(error);
     if (!res.headersSent) res.status(500).json({ error: "Something went wrong in the hive. See its log." });
   });
   return app;
+}
+
+/** A body-parser error (status 4xx, `expose`, a `type` such as `entity.parse.failed`), as the answer it gets. */
+function bodyError(error: unknown): { status: number; message: string } | null {
+  const e = error as { status?: unknown; expose?: unknown; type?: unknown } | null;
+  if (!e || typeof e.status !== "number" || e.status < 400 || e.status >= 500 || e.expose !== true) return null;
+  if (typeof e.type !== "string") return null;
+  if (e.type === "entity.parse.failed") return { status: e.status, message: "The request body isn't valid JSON." };
+  if (e.type === "entity.too.large") return { status: e.status, message: "The request body is too large." };
+  return { status: e.status, message: "The request body couldn't be read." };
 }

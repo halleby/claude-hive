@@ -1,0 +1,66 @@
+/* Home on a phone: PhoneHome renders only at phone width, and these rules sit under the same query. */
+@media (max-width: 40rem) {
+  .home {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    width: 100%;
+    padding: var(--space-5) var(--space-3) var(--space-8);
+  }
+
+  /* By status / By project: the pressed-button group of the Board's By lane / By project, across the phone */
+  .by {
+    display: flex;
+    gap: var(--space-1);
+  }
+
+  .by > * {
+    flex: 1;
+  }
+
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .section + .section {
+    padding-top: var(--space-6);
+    border-top: var(--border-width) solid var(--color-border-strong);
+  }
+
+  .sectionTitle {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+  }
+
+  .count {
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tiles {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .none {
+    color: var(--color-text-muted);
+    font-size: var(--text-md);
+  }
+
+  .error {
+    padding: var(--space-3) var(--space-5);
+    border: var(--border-width) solid var(--color-stopped-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-stopped-bg);
+    color: var(--color-stopped-text);
+  }
+}

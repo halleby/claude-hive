@@ -123,3 +123,18 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* A phone: every button is a full target for a thumb, small, segmented and compact ones too, in the base text size. */
+@media (max-width: 40rem) {
+  .button[data-compact] {
+    min-height: var(--target-touch);
+    padding: 0 var(--space-6);
+    font-size: var(--text-base);
+  }
+
+  .button,
+  .button[data-size="sm"],
+  [data-segmented] .button {
+    min-height: var(--target-touch);
+  }
+}

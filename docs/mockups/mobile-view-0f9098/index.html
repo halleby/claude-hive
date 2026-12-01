@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mockup · Mobile view over Meshnet</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="viewer.css" />
+  </head>
+  <body>
+    <div class="mock-bar" role="group" aria-label="Mockup controls">
+      <span class="mock-tag">Mockup controls</span>
+      <div class="mock-group">
+        <span class="mock-label">Screen</span>
+        <div class="mock-seg" data-control="screen">
+          <button type="button" data-value="home" aria-pressed="true">Home</button>
+          <button type="button" data-value="ideas">Ideas</button>
+          <button type="button" data-value="pair">Pairing</button>
+          <button type="button" data-value="settings">Settings · desktop</button>
+        </div>
+      </div>
+      <div class="mock-group" data-for="phone">
+        <span class="mock-label">Width</span>
+        <div class="mock-seg" data-control="width">
+          <button type="button" data-value="360">360</button>
+          <button type="button" data-value="390" aria-pressed="true">390</button>
+          <button type="button" data-value="430">430</button>
+          <button type="button" data-value="desktop">Desktop</button>
+        </div>
+      </div>
+      <div class="mock-group" data-for="pair">
+        <span class="mock-label">The phone</span>
+        <div class="mock-seg" data-control="pair">
+          <button type="button" data-value="passphrase" aria-pressed="true">Not paired</button>
+          <button type="button" data-value="link-ok">Link worked</button>
+          <button type="button" data-value="link-used">Link used</button>
+          <button type="button" data-value="signed-out">Signed out</button>
+        </div>
+      </div>
+      <div class="mock-group" data-for="settings">
+        <span class="mock-label">Meshnet</span>
+        <div class="mock-seg" data-control="meshnet">
+          <button type="button" data-value="up" aria-pressed="true">Up</button>
+          <button type="button" data-value="down">Down</button>
+        </div>
+        <button type="button" class="mock-step" id="phone-pairs">A phone pairs ▸</button>
+      </div>
+      <div class="mock-group">
+        <span class="mock-label">Theme</span>
+        <div class="mock-seg" data-control="theme">
+          <button type="button" data-value="light" aria-pressed="true">Light</button>
+          <button type="button" data-value="dark">Dark</button>
+        </div>
+      </div>
+    </div>
+    <p class="mock-readout" id="readout" aria-live="polite"></p>
+
+    <div class="stage" id="stage">
+      <div class="frame" id="frame" data-kind="phone">
+        <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i><span id="frame-address">100.74.12.9:4317</span></div>
+        <iframe id="phone" src="phone.html" title="The hive on a phone"></iframe>
+        <iframe id="settings" src="settings.html" title="Settings on the desktop" hidden></iframe>
+      </div>
+      <p class="frame-caption" id="caption"></p>
+    </div>
+
+    <script src="viewer.js"></script>
+  </body>
+</html>

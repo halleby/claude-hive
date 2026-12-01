@@ -5,6 +5,7 @@ import { ForYouProvider } from "./components/forYou";
 import { NewIdeaProvider } from "./components/newIdeaContext";
 import { ProjectFilterProvider } from "./components/projectFilterContext";
 import { NotifySettingsProvider } from "./components/notifySettings";
+import { RemoteGate } from "./components/remote";
 import { ThemeProvider } from "./components/theme";
 import { UsageProvider } from "./components/usage";
 import { Board } from "./pages/Board";
@@ -25,6 +26,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
     <BrowserRouter>
+      <RemoteGate>
       <ProjectFilterProvider>
         <ForYouProvider>
           <UsageProvider>
@@ -40,6 +42,8 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/projects/:projectId/chat" element={<ProjectChat />} />
                 <Route path="/projects/:projectId/chat/:chatId" element={<ProjectChat />} />
                 <Route path="/projects/:projectId/ideas" element={<Ideas />} />
+                {/* A paired phone that scans its code again lands here: the gate has nothing left to pair. */}
+                <Route path="/pair/:code" element={<Navigate to="/" replace />} />
                 <Route path="/for-you" element={<Navigate to="/" replace />} />
                 <Route path="/projects" element={<Projects />} />
                 <Route path="/settings" element={<Settings />} />
@@ -52,6 +56,7 @@ createRoot(document.getElementById("root")!).render(
           </UsageProvider>
         </ForYouProvider>
       </ProjectFilterProvider>
+      </RemoteGate>
     </BrowserRouter>
     </ThemeProvider>
   </StrictMode>,

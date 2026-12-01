@@ -1,0 +1,14 @@
+.code {
+  display: block;
+  width: var(--qr-size);
+  height: var(--qr-size);
+  max-width: 100%;
+}
+
+.background {
+  fill: var(--color-qr-bg);
+}
+
+.modules {
+  fill: var(--color-qr-fg);
+}

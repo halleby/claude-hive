@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { canChatAbout, type AnswerBody, type PendingItem } from "@hive/shared";
 import { api } from "../api/client";
 import { buildAnswers, isComplete, togglePick, type QuestionInput } from "./answers";
+import { usePhoneWidth } from "./phone";
 import { IssueParts, IssueWriteUp } from "./IssueParts";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
@@ -31,6 +32,8 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
   const [chatting, setChatting] = useState(false);
   const [message, setMessage] = useState("");
   const badgeId = useId();
+  // On a phone each option is a full-width row with its description in it, and the separate list is left out.
+  const phone = usePhoneWidth();
   const answers = buildAnswers(item.questions, input);
   const complete = isComplete(item.questions, answers);
   const canSendChat = message.trim() !== "" && !sending;
@@ -95,7 +98,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
               </>
             ) : null}
             {q.multiSelect ? <p className={styles.hint}>Pick any that apply.</p> : null}
-            <div className={styles.options}>
+            <div className={`${styles.options} ${styles.optionList}`}>
               {q.options.map((option) => {
                 // The keeper's recommended choice, read from the item, never from the description's wording.
                 const recommended = e !== null && option.label === e.recommended;
@@ -103,6 +106,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
                   <Button
                     key={option.label}
                     compact
+                    className={styles.option}
                     recommended={recommended}
                     aria-describedby={recommended ? `${badgeId}-${n}` : undefined}
                     aria-pressed={picks.includes(option.label)}
@@ -117,22 +121,41 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
                       }))
                     }
                   >
-                    {option.label}
+                    {phone ? (
+                      <>
+                        <span className={styles.optionLabel}>{option.label}</span>
+                        {option.description ? (
+                          <span className={styles.optionDesc}>
+                            {plain ? option.description : markdownToPlain(option.description)}
+                          </span>
+                        ) : null}
+                      </>
+                    ) : (
+                      option.label
+                    )}
                   </Button>
                 );
                 if (!recommended) return button;
-                // The chip sits beside the button, so the button's name stays its label.
+                // The chip sits beside the button on a desktop, so the button's name stays its label. On a phone
+                // it sits above its option.
                 return (
                   <span key={option.label} className={styles.choice}>
+                    {phone ? (
+                      <Chip tone="accent" id={`${badgeId}-${n}`}>
+                        Recommended
+                      </Chip>
+                    ) : null}
                     {button}
-                    <Chip tone="accent" id={`${badgeId}-${n}`}>
-                      Recommended
-                    </Chip>
+                    {phone ? null : (
+                      <Chip tone="accent" id={`${badgeId}-${n}`}>
+                        Recommended
+                      </Chip>
+                    )}
                   </span>
                 );
               })}
             </div>
-            {q.options.some((o) => o.description) ? (
+            {!phone && q.options.some((o) => o.description) ? (
               <ul className={styles.descriptions}>
                 {q.options
                   .filter((o) => o.description)

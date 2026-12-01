@@ -148,3 +148,49 @@
   align-items: center;
   gap: var(--space-1);
 }
+
+/* A phone: each option a full-width row with its description in it (rendered only at phone width), Recommended above
+   its option, and Send, Send & sign off and Chat about this wrapping in one row. */
+@media (max-width: 40rem) {
+  .free,
+  .message {
+    font-size: var(--text-input-touch);
+  }
+
+  .optionList {
+    flex-direction: column;
+  }
+
+  .optionList .option[data-compact] {
+    width: 100%;
+    padding: var(--space-3) var(--space-5);
+    text-align: left;
+  }
+
+  .choice {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .choice > :first-child {
+    align-self: flex-start;
+  }
+
+  .optionLabel {
+    display: block;
+    font-weight: var(--weight-semibold);
+  }
+
+  .optionDesc {
+    display: block;
+    margin-top: var(--space-1);
+    font-family: var(--font-chat);
+    font-size: var(--text-md);
+    font-weight: var(--weight-regular);
+    opacity: 0.85;
+  }
+
+  .sendRow {
+    display: contents;
+  }
+}

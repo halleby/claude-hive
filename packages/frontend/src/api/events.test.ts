@@ -66,3 +66,57 @@ describe("event stream presence", () => {
     expect(presence).toHaveBeenCalled();
   });
 });
+
+describe("event stream without crypto.randomUUID", () => {
+  it("loads and builds the tab id from random bytes", async () => {
+    const real = crypto.randomUUID;
+    // Plain http, as on a phone over Meshnet: only getRandomValues exists.
+    Object.defineProperty(crypto, "randomUUID", { value: undefined, configurable: true });
+    try {
+      const { events } = await load();
+      expect(events.TAB_ID).toMatch(/^[0-9a-f]{32}$/);
+    } finally {
+      Object.defineProperty(crypto, "randomUUID", { value: real, configurable: true });
+    }
+  });
+});
+
+describe("onStreamError", () => {
+  it("fires on each stream error, opens the stream, and stops after unsubscribe", async () => {
+    const { events } = await load();
+    const seen = vi.fn();
+    const off = events.onStreamError(seen);
+    expect(FakeSource.all).toHaveLength(1);
+    const source = FakeSource.all[0]! as FakeSource & { onerror: (() => void) | null };
+    source.onerror!();
+    expect(seen).toHaveBeenCalledTimes(1);
+    off();
+    source.onerror!();
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a closed stream so a later subscriber opens a fresh one, and adds the presence listeners once", async () => {
+    const { events, presence } = await load();
+    const add = vi.spyOn(document, "addEventListener");
+    events.subscribe(() => {});
+    const first = FakeSource.all[0]! as FakeSource & { onerror: (() => void) | null; readyState: number };
+    const listenersAfterFirst = add.mock.calls.length;
+    first.readyState = 2;
+    first.onerror!();
+    events.onStreamOpen(() => {});
+    expect(FakeSource.all).toHaveLength(2);
+    expect(add.mock.calls.length).toBe(listenersAfterFirst);
+    FakeSource.all[1]!.onopen!();
+    expect(presence).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a source that is only reconnecting", async () => {
+    const { events } = await load();
+    events.subscribe(() => {});
+    const source = FakeSource.all[0]! as FakeSource & { onerror: (() => void) | null; readyState: number };
+    source.readyState = 0;
+    source.onerror!();
+    events.subscribe(() => {});
+    expect(FakeSource.all).toHaveLength(1);
+  });
+});

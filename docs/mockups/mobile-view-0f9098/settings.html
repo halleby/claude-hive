@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Claude Hive · Settings mockup</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <!-- Settings on the desktop, with the new Remote access panel. The header and the other panels are today's. -->
+    <header class="header">
+      <a href="#" class="header-name">
+        <svg class="hive-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <polygon class="hive-mark-accent" points="16.00,2.63 22.06,6.13 22.06,13.13 16.00,16.63 9.94,13.13 9.94,6.13" stroke-width="1.5" stroke-linejoin="round" />
+          <polygon class="hive-mark-cell" points="8.64,15.38 14.70,18.88 14.70,25.88 8.64,29.38 2.58,25.88 2.58,18.88" stroke-width="1.5" stroke-linejoin="round" />
+          <polygon class="hive-mark-cell" points="23.36,15.38 29.42,18.88 29.42,25.88 23.36,29.38 17.30,25.88 17.30,18.88" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+        <span>Claude Hive</span>
+      </a>
+      <nav aria-label="Main" class="header-nav">
+        <a href="#" class="header-link">Home <span class="header-pill">6</span></a>
+        <a href="#" class="header-link">Board</a>
+      </nav>
+      <button type="button" class="button header-filter"><span>All projects</span><span aria-hidden="true">▾</span></button>
+      <span class="header-version">v0.1.0-97-gb3e8ec7</span>
+      <a href="#" class="meter" aria-label="Usage: session 34% used, week 61% used">
+        <span class="meter-window"><span class="meter-label">Session</span><span class="meter-bar"><i class="w34"></i></span><span class="meter-percent">34%</span><span class="meter-reset">· 2 h 10 min</span></span>
+        <span class="meter-window"><span class="meter-label">Week</span><span class="meter-bar"><i class="w61"></i></span><span class="meter-percent">61%</span><span class="meter-reset">· 3 d</span></span>
+      </a>
+      <div class="newidea-wrap"><button type="button" class="button" data-variant="primary">New idea</button></div>
+      <div class="menu-wrap">
+        <button type="button" class="header-menu" aria-label="More" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="settings">
+      <div>
+        <h1 class="settings-title">Settings</h1>
+        <p class="settings-subtitle">How the hive looks, your phone's way in, and notifications when a card needs you.</p>
+      </div>
+
+      <section class="panel settings-panel">
+        <h2 class="panel-title">Theme</h2>
+        <div role="group" aria-label="Theme" class="settings-group">
+          <button type="button" class="button" aria-pressed="true">Light</button>
+          <button type="button" class="button" aria-pressed="false">Dark</button>
+          <button type="button" class="button" aria-pressed="false">Match system</button>
+        </div>
+        <p class="settings-note">Kept in this browser, like the board's layout.</p>
+      </section>
+
+      <!-- NEW -->
+      <section class="panel settings-panel" id="remote" aria-labelledby="remote-title"></section>
+
+      <section class="panel settings-panel settings-faded">
+        <h2 class="panel-title">Can notifications reach you?</h2>
+        <p>Notifications reach you. The last one was sent 12 min ago.</p>
+        <div class="row-actions">
+          <button type="button" class="button" data-compact>Send a test notification</button>
+          <button type="button" class="button" data-variant="ghost" data-compact>Check again</button>
+        </div>
+      </section>
+      <section class="panel settings-panel settings-faded">
+        <h2 class="panel-title">Notifications</h2>
+        <label class="switch"><input type="checkbox" checked /><span class="switch-track"></span>
+          <span class="switch-text"><span class="switch-label">Send notifications</span></span></label>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="settings.js"></script>
+  </body>
+</html>

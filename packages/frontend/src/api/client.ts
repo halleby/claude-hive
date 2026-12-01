@@ -41,7 +41,26 @@ import type {
   ProjectChatSummary,
   SessionFeed,
   SessionSummary,
+  NotPairedBody,
+  PairBody,
+  PairResult,
+  PairStatus,
+  RemoteInfo,
+  RemotePatchBody,
 } from "@hive/shared";
+
+const notPairedListeners = new Set<() => void>();
+
+/**
+ * Called whenever the hive answers 401 with `paired: false`: a phone signed out on the desktop
+ * (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The phone's way in). Returns the unsubscribe function.
+ */
+export function onNotPaired(listener: () => void): () => void {
+  notPairedListeners.add(listener);
+  return () => {
+    notPairedListeners.delete(listener);
+  };
+}
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -57,15 +76,30 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     data = undefined;
   }
   if (!res.ok) {
+    if (res.status === 401 && (data as Partial<NotPairedBody> | undefined)?.paired === false) {
+      for (const listener of [...notPairedListeners]) listener();
+    }
     const message = (data as ApiError | undefined)?.error;
     throw new Error(message ?? `Request failed (${res.status})`);
   }
   return data as T;
 }
 
+let mockupKey: string | null = null;
+
+/**
+ * Over Meshnet, a mockup is read through the phone's own key in its path: the sandboxed page runs in an opaque origin,
+ * so its CSS, scripts and fonts never carry the phone's cookie. Set by the gate once the phone is paired; null on the
+ * desktop, where nothing changes.
+ */
+export function setMockupKey(key: string | null): void {
+  mockupKey = key;
+}
+
 /** The URL the hive serves a mockup file at. `path` is relative to the mockup's folder, as the entries of `files` are. */
 export function mockupHref(cardId: string, path: string): string {
-  return `/api/cards/${encodeURIComponent(cardId)}/mockup/${path.split("/").map(encodeURIComponent).join("/")}`;
+  const base = mockupKey === null ? "/api" : `/api/m/${encodeURIComponent(mockupKey)}`;
+  return `${base}/cards/${encodeURIComponent(cardId)}/mockup/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 /** The same for a `MockupRef` page, which is relative to the worktree: the folder prefix is cut off first. */
@@ -165,4 +199,15 @@ export const api = {
   draftIdea: (id: string) => request<unknown>("POST", `/chats/${encodeURIComponent(id)}/draft`),
   closeDraft: (id: string) => request<unknown>("DELETE", `/chats/${encodeURIComponent(id)}/draft`),
   deleteChat: (id: string) => request<unknown>("DELETE", `/chats/${encodeURIComponent(id)}`),
+  // Remote access, from the desktop's Settings page only: the hive answers 403 to a phone
+  // (docs/specs/2026-12-01-mobile-view-over-meshnet.md, Desktop routes). Each answers with the whole state.
+  remote: () => request<RemoteInfo>("GET", "/remote"),
+  patchRemote: (on: boolean) => request<RemoteInfo>("PATCH", "/remote", { on } satisfies RemotePatchBody),
+  checkRemote: () => request<RemoteInfo>("POST", "/remote/check"),
+  openPairing: () => request<RemoteInfo>("POST", "/remote/pairing"),
+  cancelPairing: () => request<RemoteInfo>("DELETE", "/remote/pairing"),
+  signOutPhones: () => request<RemoteInfo>("DELETE", "/remote/phones"),
+  // The phone's way in: whether this browser is paired, and pairing it with the link's code or the passphrase.
+  pairStatus: () => request<PairStatus>("GET", "/pair"),
+  pair: (body: PairBody) => request<PairResult>("POST", "/pair", body),
 };

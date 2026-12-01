@@ -90,3 +90,35 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* Wrappers that add no box on a wide window, so the header lays out as before. */
+.wide {
+  display: contents;
+}
+
+/* A phone: the mark, Home with its count, New idea and ☰, stuck to the top while you scroll. */
+@media (max-width: 40rem) {
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-5);
+  }
+
+  .nameText,
+  .board,
+  .wide,
+  .version {
+    display: none;
+  }
+
+  .nav {
+    margin-right: auto;
+  }
+
+  .link {
+    min-height: var(--target-touch);
+    padding: 0 var(--space-5);
+  }
+}

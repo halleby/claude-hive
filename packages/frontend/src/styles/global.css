@@ -163,3 +163,13 @@ ul {
     animation: none;
   }
 }
+
+/* A phone: text fields are 16px, so iOS doesn't zoom into one that gets focus. Fields with a class of their own say the
+   same in their own stylesheet, since a class beats this. */
+@media (max-width: 40rem) {
+  input,
+  textarea,
+  select {
+    font-size: var(--text-input-touch);
+  }
+}

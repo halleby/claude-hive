@@ -1,7 +1,10 @@
-// Starts the hive on 127.0.0.1 only: the page can start sessions that run commands on your machine, so it must
-// never be reachable from the network (docs/ARCHITECTURE.md, Tech Stack).
+// Starts the hive on 127.0.0.1. The page can start sessions that run commands on your machine, so it must never be
+// reachable from the network, with one exception (docs/ARCHITECTURE.md, Tech Stack): while Settings' Remote access
+// switch is on, a second listener serves the same app on this desktop's NordVPN Meshnet address and nothing else, and
+// lets in only a phone you paired (docs/specs/2026-12-01-mobile-view-over-meshnet.md). It never binds 0.0.0.0, so the
+// Wi-Fi and LAN addresses are never bound.
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP_VERSION } from "@hive/shared";
 import { createApp } from "./app";
@@ -11,6 +14,8 @@ import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive } from "./hive";
 import { MacSystemSounds, Notifier, Presence, TerminalNotifierSender } from "./notifications";
+import { RemoteAccess } from "./remote/access";
+import { fileCaStore } from "./remote/tls";
 import { processApps } from "./preview/apps";
 import { lsofPorts } from "./preview/ports";
 import { listRoles, loadRole } from "./sessions/roles";
@@ -55,10 +60,16 @@ const notifier = new Notifier({
   hive, chats, db, hub, presence, sender: new TerminalNotifierSender(), sounds: new MacSystemSounds(),
   ports: [port, devPagePort], hivePort: port,
 });
+// The Meshnet listener, off until Settings turns it on; it serves the same app as the 127.0.0.1 listener.
+// Its own CA lives beside the database, in a file only you can read, so a phone trusts it once for good.
+const remote = new RemoteAccess({ db, hub, port, caStore: fileCaStore(join(dirname(dbPath), "remote-ca.json")) });
 hive.recoverAfterRestart();
 chats.recoverAfterRestart();
 usage.start();
 
-createApp(hive, hub, { ports: [port, devPagePort], pageDir, chats, usage, notifier, presence }).listen(port, "127.0.0.1", () => {
+const app = createApp(hive, hub, { ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, remote });
+remote.attach(app);
+app.listen(port, "127.0.0.1", () => {
   console.log(`Claude Hive ${APP_VERSION} on http://127.0.0.1:${port} (data: ${dbPath})`);
+  void remote.start();
 });

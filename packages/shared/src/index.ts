@@ -1137,6 +1137,82 @@ export interface HealthResponse {
   version: string;
 }
 
+// ---------- Remote access (docs/specs/2026-12-01-mobile-view-over-meshnet.md) ----------
+
+/** A phone paired over Meshnet. Its secret and mockup key never leave the hive this way. */
+export interface RemotePhone {
+  id: string;
+  /** From its User-Agent: "iPhone · Safari", "Android · Chrome", else "A phone". */
+  name: string;
+  /** ISO times. */
+  pairedAt: string;
+  lastSeenAt: string;
+}
+
+/** The open pairing offer: either the link or the passphrase pairs one phone, once, until `expiresAt`. */
+export interface RemotePairing {
+  /** `http://<meshnet-ip>:<port>/pair/<code>`, what the QR code holds. */
+  link: string;
+  /** Four words, lowercase, separated by spaces. */
+  passphrase: string;
+  /** ISO time. */
+  expiresAt: string;
+}
+
+/** GET /api/remote, on the desktop only: the switch, where the phone opens the hive, the offer and the phones. */
+export interface RemoteInfo {
+  on: boolean;
+  /** `https://<meshnet-ip>:<port>` while the switch is on and the listener is up; null otherwise. */
+  address: string | null;
+  /** Why the listener isn't up although Meshnet is, e.g. "Couldn't listen on 100.74.12.9:4317: …"; null otherwise. */
+  problem: string | null;
+  pairing: RemotePairing | null;
+  /**
+   * The hive's own CA, which each phone installs and trusts once before it opens the https address: the plain-http
+   * page that hands it out (`http://<meshnet-ip>:<port>/`), and its SHA-256 fingerprint, "AB:CD:…", to check on the
+   * phone. Null while the listener isn't up.
+   */
+  certificate: RemoteCertificate | null;
+  phones: RemotePhone[];
+}
+
+export interface RemoteCertificate {
+  url: string;
+  fingerprint: string;
+}
+
+/** PATCH /api/remote. */
+export interface RemotePatchBody {
+  on: boolean;
+}
+
+/** POST /api/pair: the link's code, or the passphrase as typed. */
+export type PairBody = { code: string } | { passphrase: string };
+
+/**
+ * GET /api/pair. On loopback `{ remote: false, paired: false, signedOut: false }`. Over Meshnet, `paired` with its
+ * `mockupKey`, or not, with `signedOut` true when the phone's cookie names a phone that was signed out.
+ */
+export interface PairStatus {
+  remote: boolean;
+  paired: boolean;
+  signedOut: boolean;
+  mockupKey?: string;
+}
+
+/** POST /api/pair, when it pairs. */
+export interface PairResult {
+  paired: true;
+  mockupKey: string;
+}
+
+/** The 401 a remote request gets without a valid phone cookie. */
+export interface NotPairedBody {
+  error: string;
+  paired: false;
+  signedOut: boolean;
+}
+
 // ---------- Plan usage (GET /api/usage, docs/specs/2026-11-29-usage-status.md) ----------
 
 /** One limit window, as Claude Code's `/usage` reported it, in the server's order. */
@@ -1263,4 +1339,9 @@ export type HiveEvent =
   /** A usage read finished, whatever its outcome: the whole state as the hive now holds it. */
   | { type: "usage.updated"; usage: UsageInfo }
   /** The notification switches changed, or whether a notification can reach you did: the whole response, status too. */
-  | { type: "settings.updated"; settings: SettingsResponse };
+  | { type: "settings.updated"; settings: SettingsResponse }
+  /**
+   * Remote access changed: the switch, the address, the offer or the phones. No body, so nothing about pairing reaches
+   * a phone's stream; the desktop's Settings page refetches GET /api/remote.
+   */
+  | { type: "remote.updated" };
