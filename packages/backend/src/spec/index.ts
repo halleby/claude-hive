@@ -13,8 +13,10 @@ export interface SpecFile {
 
 export function readSpec(worktree: string, specPath: string): SpecFile {
   try {
-    const text = readFileSync(join(worktree, specPath), "utf8");
-    return { text, hash: createHash("sha256").update(text).digest("hex") };
+    const raw = readFileSync(join(worktree, specPath), "utf8");
+    // The hash is the file's own bytes, so any change to the file still makes a review stale. The text goes to the
+    // page with plain \n: on Windows git often checks specs out with \r\n, which the page's parsers read line by line.
+    return { text: raw.replace(/\r\n/g, "\n"), hash: createHash("sha256").update(raw).digest("hex") };
   } catch {
     return { text: null, hash: null };
   }

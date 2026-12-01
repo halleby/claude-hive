@@ -165,13 +165,13 @@ describe("Hive", () => {
       gitIn(join(d, "checkout"), "worktree", "add", "-q", join(d, "sep-wt"), "-b", "other");
 
       await expect(hive.addProject(join(d, "bare-wt"))).rejects.toMatchObject({
-        status: 400, message: `${d}/bare-wt is a worktree of the git repo ${bare}.`,
+        status: 400, message: `${join(d, "bare-wt")} is a worktree of the git repo ${bare}.`,
       });
       await expect(hive.addProject(join(d, "sep-wt"))).rejects.toMatchObject({
-        status: 400, message: `${d}/sep-wt is a worktree of the git repo ${gitDir}.`,
+        status: 400, message: `${join(d, "sep-wt")} is a worktree of the git repo ${gitDir}.`,
       });
       await expect(hive.addProject(join(d, "sep-wt/new"), true)).rejects.toMatchObject({
-        status: 400, message: `${d}/sep-wt/new is inside the git repo ${gitDir}. Pick a folder outside it.`,
+        status: 400, message: `${join(d, "sep-wt", "new")} is inside the git repo ${gitDir}. Pick a folder outside it.`,
       });
       expect(existsSync(join(d, "sep-wt/new"))).toBe(false);
       expect(hive.board().projects).toHaveLength(0);
@@ -211,13 +211,13 @@ describe("Hive", () => {
       const plain = temp();
       writeFileSync(join(plain, "notes.txt"), "keep me\n");
       const refusals: [string, string][] = [
-        [join(root, "sub"), `${root}/sub is inside the git repo ${root}. Add ${root} itself, or pick a folder outside it.`],
+        [join(root, "sub"), `${join(root, "sub")} is inside the git repo ${root}. Add ${root} itself, or pick a folder outside it.`],
         [worktree, `${worktree} is a worktree of the git repo ${root}. Add ${root} itself.`],
         [plain, `${plain} isn't a git repo and has files in it. The hive runs git init only in an empty folder: commit it as a repo yourself, or pick an empty folder.`],
         ["some/relative/path", "Give a full path, starting with / or ~."],
         ["", "Give a full path, starting with / or ~."],
-        [join(plain, "notes.txt"), `${plain}/notes.txt is a file, not a folder.`],
-        [join(root, ".git"), `${root}/.git is inside git's own data, not a work tree.`],
+        [join(plain, "notes.txt"), `${join(plain, "notes.txt")} is a file, not a folder.`],
+        [join(root, ".git"), `${join(root, ".git")} is inside git's own data, not a work tree.`],
       ];
       const before = { repo: contents(root), plain: contents(plain) };
       for (const [path, message] of refusals) {

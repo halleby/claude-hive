@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import * as gitService from "../git";
+import { CAN_SYMLINK, NO_SYMLINKS } from "../testing";
 import { classifyFolder, completeFolders } from "./folders";
 
 const dirs: string[] = [];
@@ -62,7 +63,8 @@ describe("completeFolders", () => {
     expect((await completeFolders("~/pro", h)).folders).toEqual([{ name: "Projects", value: "~/Projects/" }]);
   });
 
-  it("lists a symlink to a folder, and not a symlink to a file", async () => {
+  it("lists a symlink to a folder, and not a symlink to a file", async ({ skip }) => {
+    skip(!CAN_SYMLINK, NO_SYMLINKS);
     const h = home();
     symlinkSync(join(h, "alpha"), join(h, "linkdir"));
     symlinkSync(join(h, "notes.txt"), join(h, "linkfile"));
@@ -162,9 +164,15 @@ describe("classifyFolder", () => {
 
   it("calls a missing path missing, with its nearest parent's real path plus the rest, and classifies that parent", async () => {
     const d = tmp();
-    const viaLink = join(tmp(), "link");
-    symlinkSync(d, viaLink);
-    expect(await classify(join(viaLink, "a/b"))).toEqual({
+    // Through a link, where this machine can make one: the parent is reported by its real path.
+    if (CAN_SYMLINK) {
+      const viaLink = join(tmp(), "link");
+      symlinkSync(d, viaLink);
+      expect(await classify(join(viaLink, "a/b"))).toEqual({
+        kind: "missing", missing: join(d, "a/b"), parent: { kind: "empty", path: d },
+      });
+    }
+    expect(await classify(join(d, "a/b"))).toEqual({
       kind: "missing", missing: join(d, "a/b"), parent: { kind: "empty", path: d },
     });
     const root = makeRepo();

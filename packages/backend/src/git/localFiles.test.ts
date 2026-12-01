@@ -4,7 +4,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeRepo, type TempRepo } from "../testing.js";
+import { CAN_SYMLINK, makeRepo, NO_POSIX_MODES, NO_SYMLINKS, type TempRepo } from "../testing.js";
 import { copyLocalFiles, createCardWorktree, ensureWorktreesExcluded, listLocalFiles, withoutOverlap } from "./index.js";
 
 let repo: TempRepo;
@@ -113,14 +113,16 @@ describe("copyLocalFiles", () => {
     expect(readFileSync(join(wt, "data/new.bin"), "utf8")).toBe("new");
   });
 
-  it("keeps the file mode", async () => {
+  it("keeps the file mode", async ({ skip }) => {
+    skip(process.platform === "win32", NO_POSIX_MODES);
     put("run.db", "x");
     chmodSync(at("run.db"), 0o755);
     await copyLocalFiles(repo.root, wt, ["run.db"]);
     expect(statSync(join(wt, "run.db")).mode & 0o777).toBe(0o755);
   });
 
-  it("copies a symlink as a link", async () => {
+  it("copies a symlink as a link", async ({ skip }) => {
+    skip(!CAN_SYMLINK, NO_SYMLINKS);
     mkdirSync(at("data"));
     put("data/real.bin", "r");
     symlinkSync("real.bin", at("data/link.bin"));

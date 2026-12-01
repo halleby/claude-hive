@@ -15,7 +15,7 @@ import { Hive, type GitService } from "./hive";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role, TrustProbe } from "./sessions/types";
-import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, removeTemp, settle, waitFor, type TempRepo } from "./testing";
 
 type Internals = { landingProjects: Map<string, string>; moving: Set<string>; deleting: Set<string> };
 
@@ -215,7 +215,13 @@ describe("project colors and removing a project", () => {
         expect(db.getProject("p")!.notify).toBe(false);
         expect(hive.projects().projects[0]!.notify).toBe(false);
       } finally {
-        rmSync(dir, { recursive: true, force: true });
+        // Windows can't delete a database file that's still open: close it first, and leave afterEach an in-memory
+        // database and a hive on it, as every other test does.
+        hive.close();
+        db.close();
+        db = new HiveDb(":memory:");
+        hive = newHive();
+        removeTemp(dir);
       }
     });
 

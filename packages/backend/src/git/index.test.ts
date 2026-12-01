@@ -20,6 +20,7 @@ import {
   mergeMain,
   repoAt,
 } from "./index.js";
+import { removeTemp } from "../testing.js";
 
 const dirs: string[] = [];
 function tmp(): string {
@@ -36,13 +37,15 @@ function git(cwd: string, ...args: string[]): string {
 function makeRepo(): string {
   const root = tmp();
   git(root, "init", "-b", "main");
+  // Files come out of git as written, whatever the machine's core.autocrlf (testing.ts's makeRepo does the same).
+  git(root, "config", "core.autocrlf", "false");
   writeFileSync(join(root, "a.txt"), "a\n");
   git(root, "add", ".");
   git(root, "commit", "-m", "init");
   return root;
 }
 afterEach(() => {
-  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+  while (dirs.length) removeTemp(dirs.pop()!);
 });
 
 describe("repoAt", () => {

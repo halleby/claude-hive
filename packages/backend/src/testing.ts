@@ -1,7 +1,8 @@
 // Test doubles: the session runner and trust probe as fakes (tests never call the real Claude API), plus
 // throwaway git repos in a temp folder (tests never touch a real project repo).
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKUsageReport } from "@anthropic-ai/claude-agent-sdk";
@@ -245,6 +246,33 @@ export async function waitFor(condition: () => boolean, timeoutMs = 10_000): Pro
   }
 }
 
+/** `waitFor` for a condition that has to be awaited, such as `acceptsConnections`. */
+export async function waitForAsync(condition: () => Promise<boolean>, timeoutMs = 10_000): Promise<void> {
+  const start = Date.now();
+  while (!(await condition())) {
+    if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+/** Whether something accepts connections on 127.0.0.1:`port`, found by connecting to it: works where lsof doesn't (Windows). */
+export function acceptsConnections(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ port, host: "127.0.0.1" });
+    // A connect that neither succeeds nor fails (a filtered port) counts as nothing listening, so waitForAsync's own
+    // timeout still applies.
+    socket.setTimeout(2_000, () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
+}
+
 /** The ids of the issues a spec keeper message asks to judge, in order (docs/specs/2026-11-28-spec-keeper.md). */
 export const keeperIssueIds = (message: string): string[] =>
   [...message.matchAll(/^- id (\S+), found in /gm)].map((m) => m[1]!);
@@ -307,6 +335,9 @@ export function makeRepo(options: { branch?: string; claudeMd?: boolean } = {}):
   // A local identity, so the hive's own commits (sign-off) work without the machine's global git config.
   git(root, "config", "user.name", "Test");
   git(root, "config", "user.email", "test@example.com");
+  // Files come out of git as written, whatever the machine's core.autocrlf: on Windows it's often true, and the
+  // repo's worktrees would then check out "card\r\n" where a test wrote "card\n".
+  git(root, "config", "core.autocrlf", "false");
   writeFileSync(join(root, "app.txt"), "hello\n");
   if (options.claudeMd) writeFileSync(join(root, "CLAUDE.md"), "# Test project\n");
   git(root, "add", "-A");
@@ -324,6 +355,28 @@ export function makeRepo(options: { branch?: string; claudeMd?: boolean } = {}):
 export function removeTemp(path: string): void {
   rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
+
+/**
+ * Whether this machine lets a test create a symlink. Windows refuses (EPERM) unless Developer Mode is on or the process
+ * is elevated. A test that needs one starts with `skip(!CAN_SYMLINK, NO_SYMLINKS)`, so it runs wherever symlinks work
+ * and says why it was skipped where they don't.
+ */
+export const CAN_SYMLINK: boolean = (() => {
+  const dir = mkdtempSync(join(tmpdir(), "hive-symlink-probe-"));
+  try {
+    writeFileSync(join(dir, "target"), "");
+    symlinkSync(join(dir, "target"), join(dir, "link"));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+})();
+export const NO_SYMLINKS = "this machine can't create symlinks (Windows without Developer Mode)";
+
+/** Why a test of POSIX file modes (the exec bit, a read-only folder) can't run on Windows. */
+export const NO_POSIX_MODES = "Windows has no POSIX file modes";
 
 /** A throwaway spec-format folder with a format.md and a review.md. */
 export function makeSpecFormat(): { dir: string; cleanup(): void } {

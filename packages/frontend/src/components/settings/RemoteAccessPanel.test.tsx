@@ -188,6 +188,9 @@ describe("RemoteAccessPanel", () => {
   });
 
   it("lists paired phones, and Sign out all phones asks first, then signs out", async () => {
+    // A fixed afternoon, so the phone paired an hour ago is always "today": run between 00:00 and 01:00, it was yesterday.
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 30, 15, 0));
     show({ ...base, phones: [phone()] });
     expect(await screen.findByText("iPhone · Safari")).toBeTruthy();
     expect(screen.getByText(/Paired today \d\d:\d\d · last seen 5 min ago/)).toBeTruthy();

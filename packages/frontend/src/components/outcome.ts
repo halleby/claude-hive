@@ -4,7 +4,8 @@
  */
 export function outcomeSection(text: string | null): string | null {
   if (!text) return null;
-  const lines = text.split("\n");
+  // \r\n too: a spec checked out on Windows ends its lines that way, and "## Outcome\r" wouldn't match the heading.
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
   const start = lines.findIndex((line) => /^##[ \t]+Outcome[ \t]*$/.test(line));
   if (start === -1) return null;
   let end = lines.length;

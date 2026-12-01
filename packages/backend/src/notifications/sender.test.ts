@@ -2,6 +2,7 @@
 // the real helper never runs here.
 import { describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
+import { delimiter, isAbsolute, join } from "node:path";
 import { defaultSenderDeps, literal, noteArgs, parseVersion, TerminalNotifierSender, tooOld, type Note, type RunResult, type SenderDeps } from "./sender";
 
 const OK: RunResult = { code: 0, stdout: "", stderr: "", timedOut: false, error: null };
@@ -75,11 +76,14 @@ describe("finding the helper", () => {
   });
 
   it("falls back to PATH, and reports it missing when it's nowhere", async () => {
-    const onPath = fake({ files: ["/home/me/bin/terminal-notifier"], path: "/usr/bin:/home/me/bin" });
-    expect((await onPath.sender.status({ fresh: true })).helper?.path).toBe("/home/me/bin/terminal-notifier");
+    // PATH written as this platform writes it, and its entries joined as this platform joins them: on macOS that's
+    // "/usr/bin:/home/me/bin" and "/home/me/bin/terminal-notifier".
+    const onBin = join("/home/me/bin", "terminal-notifier");
+    const onPath = fake({ files: [onBin], path: ["/usr/bin", "/home/me/bin"].join(delimiter) });
+    expect((await onPath.sender.status({ fresh: true })).helper?.path).toBe(onBin);
     expect(onPath.looked).toEqual([
       "/opt/homebrew/bin/terminal-notifier", "/usr/local/bin/terminal-notifier",
-      "/usr/bin/terminal-notifier", "/home/me/bin/terminal-notifier",
+      join("/usr/bin", "terminal-notifier"), onBin,
     ]);
     const nowhere = fake({ files: [] });
     expect(await nowhere.sender.status({ fresh: true })).toEqual({
@@ -319,8 +323,8 @@ describe("the image", () => {
 
   it("defaults to the PNG shipped in packages/backend/assets", () => {
     const image = defaultSenderDeps().image;
-    expect(image).toMatch(/^\//);
-    expect(image!.endsWith("packages/backend/assets/hive-icon.png")).toBe(true);
+    expect(isAbsolute(image!)).toBe(true);
+    expect(image!.endsWith(join("packages", "backend", "assets", "hive-icon.png"))).toBe(true);
     expect(existsSync(image!)).toBe(true);
   });
 });

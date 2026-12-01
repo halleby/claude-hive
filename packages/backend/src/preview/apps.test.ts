@@ -1,5 +1,4 @@
 // The app runner on real throwaway servers (docs/specs/2026-11-27-try-it-runs-the-app.md, The runner).
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,10 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   openableUrl, processApps, runToEnd, type AppEntry, type AppRunner, type OnceChange, type OnceEntry,
 } from "./apps";
-import { waitFor } from "../testing";
+import { acceptsConnections, waitFor } from "../testing";
 
-const listening = (port: number) =>
-  execFileSync("sh", ["-c", `lsof -nP -iTCP:${port} -sTCP:LISTEN -t || true`], { encoding: "utf8" }).trim() !== "";
+const listening = acceptsConnections;
 
 /** A node server on a port, behind `sh -c` like the setup's commands, so stopping must take the whole group. */
 const server = (port: number, extra = ""): AppEntry => ({
@@ -52,14 +50,14 @@ describe("the app runner", () => {
     runner.start("card", [server(5971)], worktree, (kind) => changes.push(kind));
     expect(runner.status("card")[0]!.state).toBe("starting");
     await waitFor(() => runner.status("card")[0]!.state === "running");
-    expect(listening(5971)).toBe(true);
+    expect(await listening(5971)).toBe(true);
     await waitFor(() => runner.status("card")[0]!.output.includes("up"));
     expect(runner.status("card")[0]!.output[0]).toBe("starting 5971");
     expect(runner.livePorts("card")).toEqual([5971]);
 
     await runner.stop("card");
     expect(runner.status("card")[0]).toMatchObject({ state: "stopped", reason: "Stopped." });
-    expect(listening(5971)).toBe(false);
+    expect(await listening(5971)).toBe(false);
     expect(changes).toContain("state");
   }, 20000);
 

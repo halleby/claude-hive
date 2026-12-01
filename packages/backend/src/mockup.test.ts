@@ -1,7 +1,7 @@
 // The Mockup lane and the designer (docs/specs/2026-11-28-mockup-lane-and-designer-role.md), driven through a fake
 // runner on a throwaway repo, with real git for Keep's commit and sign-off's delete.
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { HiveEvent } from "@hive/shared";
 import { HiveDb } from "./db";
@@ -9,7 +9,9 @@ import { EventHub } from "./events";
 import * as git from "./git";
 import { chatResult, Hive, listMockupFiles, sayWaiting, type GitService } from "./hive";
 import type { Role } from "./sessions/types";
-import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo } from "./testing";
+import {
+  CAN_SYMLINK, FakeProbe, FakeRunner, makeRepo, makeSpecFormat, NO_POSIX_MODES, NO_SYMLINKS, settle, waitFor, type TempRepo,
+} from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -148,7 +150,7 @@ describe("the Mockup lane", () => {
       const { id, designer, worktree, folder, dir } = await inMockup();
       const card = hive.card(id);
       expect(card.lane).toBe("mockup");
-      expect(folder).toBe(`docs/mockups/${worktree.split("/").at(-1)}`);
+      expect(folder).toBe(`docs/mockups/${basename(worktree)}`);
       expect(card.mockup).toEqual({ folder, current: null, kept: null, files: [] });
       expect(existsSync(dir)).toBe(true);
       // An empty folder is invisible to git: nothing from Mockup is on the branch yet.
@@ -246,13 +248,10 @@ describe("the Mockup lane", () => {
       writeFileSync(join(dir, "index.html"), "<p>in</p>");
       writeFileSync(join(dir, "notes.txt"), "notes");
       writeFileSync(join(worktree, "docs", "mockups", "escape.html"), "<p>out</p>");
-      writeFileSync(join(worktree, "outside.html"), "<p>out</p>");
-      symlinkSync(join(worktree, "outside.html"), join(dir, "link.html"));
       const before = events.length;
 
       const refusals = [
         await set({ page: `${folder}/../escape.html` }),
-        await set({ page: `${folder}/link.html` }),
         await set({ page: `${folder}/notes.txt` }),
         await set({ page: `${folder}/missing.html` }),
         await set({ page: `${folder}/index.html`, link: LINK }),
@@ -262,10 +261,21 @@ describe("the Mockup lane", () => {
       ];
       for (const text of refusals) expect(text).toMatch(/^Not saved: /);
       expect(refusals[0]).toContain("inside");
-      expect(refusals[1]).toContain("inside");
-      expect(refusals[3]).toContain("doesn't exist");
-      expect(refusals[4]).toContain("exactly one");
-      expect(refusals[6]).toContain("https://");
+      expect(refusals[2]).toContain("doesn't exist");
+      expect(refusals[3]).toContain("exactly one");
+      expect(refusals[5]).toContain("https://");
+      expect(hive.card(id).mockup!.current).toBeNull();
+      expect(events.slice(before).filter((e) => e.type === "mockup.updated")).toEqual([]);
+    });
+
+    it("refuses a page that's a symlink leading out of the folder", async ({ skip }) => {
+      skip(!CAN_SYMLINK, NO_SYMLINKS);
+      const { id, designer, folder, dir, worktree } = await inMockup();
+      writeFileSync(join(worktree, "outside.html"), "<p>out</p>");
+      symlinkSync(join(worktree, "outside.html"), join(dir, "link.html"));
+      const before = events.length;
+      const text = await designer.request.hiveTools!.setMockup!({ page: `${folder}/link.html` });
+      expect(text).toMatch(/^Not saved: .*inside/);
       expect(hive.card(id).mockup!.current).toBeNull();
       expect(events.slice(before).filter((e) => e.type === "mockup.updated")).toEqual([]);
     });
@@ -288,7 +298,8 @@ describe("the Mockup lane", () => {
       writeFileSync(join(dir, ".DS_Store"), "");
       writeFileSync(join(dir, "b", "c.css"), "");
       writeFileSync(join(dir, "b", ".hidden", "x.css"), "");
-      symlinkSync(repo.root, join(dir, "up"));
+      // A link back up to the repo, where this machine can make one: the listing must skip it.
+      if (CAN_SYMLINK) symlinkSync(repo.root, join(dir, "up"));
       expect(listMockupFiles(dir)).toEqual(["a.html", "b/c.css", "z.html"]);
       for (let i = 0; i < 250; i++) writeFileSync(join(dir, "many", `f${String(i).padStart(3, "0")}.png`), "");
       const files = listMockupFiles(dir);
@@ -402,7 +413,9 @@ describe("the Mockup lane", () => {
       expect(mockupEvents(id).at(-1)!.files).toEqual([]);
     });
 
-    it("refuses sign-off when the delete fails, and signs off once it can", async () => {
+    it("refuses sign-off when the delete fails, and signs off once it can", async ({ skip }) => {
+      // The delete is made to fail with a read-only folder, which Windows doesn't enforce for deletes.
+      skip(process.platform === "win32", NO_POSIX_MODES);
       const { id, worktree, dir } = await withPages();
       await hive.good(id, { keep: false });
       const parent = join(worktree, "docs", "mockups");

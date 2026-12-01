@@ -13,7 +13,9 @@ import * as git from "./git";
 import { Hive } from "./hive";
 import { Notifier, Presence } from "./notifications";
 import { Rulebooks } from "./rulebook";
-import { FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, type TempRepo } from "./testing";
+import {
+  CAN_SYMLINK, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, type TempRepo,
+} from "./testing";
 import { UsageService } from "./usage";
 
 interface Reply {
@@ -383,7 +385,8 @@ describe("a card's mockup, served (docs/specs/2026-11-28-mockup-lane-and-designe
     writeFileSync(join(dir, "js", "app.js"), "document.body.append('ran');");
     writeFileSync(join(dir, ".secret"), "hidden");
     writeFileSync(join(worktree, "app.txt"), "outside the folder");
-    symlinkSync(join(worktree, "app.txt"), join(dir, "escape.html"));
+    // A link that leads out of the folder, where this machine can make one: only the 404 test reads it.
+    if (CAN_SYMLINK) symlinkSync(join(worktree, "app.txt"), join(dir, "escape.html"));
 
     db = new HiveDb(":memory:");
     db.insertProject({ id: "p1", name: "repo", path: join(base, "repo"), trustWarning: false, color: "blue", notify: true });
@@ -460,8 +463,10 @@ describe("a card's mockup, served (docs/specs/2026-11-28-mockup-lane-and-designe
   });
 
   it("answers 404 for a dotfile, a way out of the folder, a missing file, a folder and an unknown card", async () => {
+    // The symlink case only where the fixture could make the link; without it escape.html is just a missing file.
+    const escape = CAN_SYMLINK ? [url("escape.html")] : [];
     for (const path of [
-      url(".secret"), url("%2E%2E/%2E%2E/%2E%2E/app.txt"), url("js/%2E%2E/%2E%2E/%2E%2E/%2E%2E/app.txt"), url("escape.html"),
+      url(".secret"), url("%2E%2E/%2E%2E/%2E%2E/app.txt"), url("js/%2E%2E/%2E%2E/%2E%2E/%2E%2E/app.txt"), ...escape,
       url("missing.html"), url("js"), "/api/cards/nope/mockup/index.html",
     ]) {
       const r = await get(path);

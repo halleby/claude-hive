@@ -4,7 +4,8 @@
 // Chrome doesn't play .aiff, so afplay does.
 import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+// posix: these are macOS paths wherever the hive runs, so they never take Windows' backslashes.
+import { posix } from "node:path";
 import type { PlaySoundResult } from "@hive/shared";
 
 export const SOUNDS_DIR = "/System/Library/Sounds";
@@ -91,7 +92,7 @@ export class MacSystemSounds implements SystemSounds {
     const entry: { child: Playing | null; cut: boolean } = { child: null, cut: false };
     this.current = entry;
     return new Promise((resolve) => {
-      entry.child = this.deps.execFile(AFPLAY, [join(SOUNDS_DIR, `${sound}${EXTENSION}`)], { timeout: PLAY_TIMEOUT_MS },
+      entry.child = this.deps.execFile(AFPLAY, [posix.join(SOUNDS_DIR, `${sound}${EXTENSION}`)], { timeout: PLAY_TIMEOUT_MS },
         (error, stderr) => {
           if (this.current === entry) this.current = null;
           // Stopped on purpose by a newer play: its tile's playing mark just clears.

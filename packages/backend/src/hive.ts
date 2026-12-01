@@ -118,6 +118,13 @@ export class HttpError extends Error {
 
 const RELATIVE_PATH = "Give a full path, starting with / or ~.";
 
+/**
+ * How long Ship lets the setup's tests run on a squash. The hive's own `npm test` takes 8 to 10 minutes on a Windows
+ * machine with nothing else running, and more while other cards' sessions run, so 10 minutes failed landings that
+ * would have passed (docs/changelog/2026-12-02-backend-suite-passes-on-windows.md).
+ */
+const LANDING_TEST_LIMIT_MS = 20 * 60_000;
+
 /** `addable` is false for a bare repo or a common git dir named in place of a checkout: adding it would be refused. */
 const insideRepo = (path: string, repo: string, addable = true) =>
   addable
@@ -3693,7 +3700,7 @@ export class Hive {
           await this.deps.git.switchWorktree(worktree, { commit });
           switched = true;
           note(`Running the tests on it: ${test.command}`);
-          const result = await runToEnd(test.command, worktree, 10 * 60_000);
+          const result = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS);
           if (!result.ok) {
             const tail = result.output.slice(-30).join("\n");
             return await stop(`The tests failed on the squash. ${result.reason}${tail ? `\n\n${tail}` : ""}`, ["retry", "back-to-build"]);
