@@ -21,6 +21,9 @@ Split the feedback into its points, in the person's order, and give each:
     all `spec`.
 - **why:** why it's that kind, in a sentence.
 
+A line starting with `✗ <n>.` quotes How to verify bullet n of the spec, which the person marked failed. Their own
+words follow the dash. With none, the check failed as written, which is a bug, not a spec change.
+
 When you can't tell, choose `spec`: a spec change read as a bug gets built and then flagged as a mismatch, while a bug
 read as a spec change only costs a short amendment.
 

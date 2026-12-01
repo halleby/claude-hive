@@ -35,6 +35,8 @@ const detail: CardDetail = {
   checklist: null,
   apps: [],
   appStopped: false,
+  once: null,
+  ticks: {},
   issues: [],
   decisions: [],
   chat: [],

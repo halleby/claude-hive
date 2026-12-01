@@ -34,6 +34,8 @@ const detail: CardDetail = {
   checklist: null,
   apps: [],
   appStopped: false,
+  once: null,
+  ticks: {},
   issues: [],
   decisions: [],
   chat: [],
@@ -83,10 +85,10 @@ describe("applyCardEvent", () => {
 
   it("applies app.updated to the card's apps and appStopped, and ignores other cards", () => {
     const apps = [{ what: "the app", port: 5300, url: "http://localhost:5300", state: "running" as const, reason: null, output: ["hi"] }];
-    const s = applyCardEvent(start, { type: "app.updated", cardId: "c1", apps, appStopped: true });
+    const s = applyCardEvent(start, { type: "app.updated", cardId: "c1", apps, appStopped: true, once: null });
     expect(s.detail.apps).toEqual(apps);
     expect(s.detail.appStopped).toBe(true);
-    expect(applyCardEvent(start, { type: "app.updated", cardId: "other", apps, appStopped: true })).toBe(start);
+    expect(applyCardEvent(start, { type: "app.updated", cardId: "other", apps, appStopped: true, once: null })).toBe(start);
   });
 
   it("appends deltas, then a message replaces the streaming text", () => {

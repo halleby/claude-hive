@@ -18,6 +18,7 @@ const item: ForYouItem = {
   pending: null,
   actions: [],
   app: null,
+  once: null,
   mockup: null,
 };
 
@@ -59,6 +60,26 @@ describe("ForYouEntry", () => {
     expect(link).toHaveAttribute("href", "http://localhost:5231/");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noreferrer");
+  });
+
+  it("shows a Try it entry's run-once line under the server link, red only when it's an alert", () => {
+    const { unmount } = show({
+      ...item,
+      app: { url: "http://localhost:5231/" },
+      once: { line: "Install: failed", alert: true },
+    });
+    const line = screen.getByText("Install: failed");
+    expect(line).toHaveAttribute("data-tone", "alert");
+    expect(line.previousElementSibling).toHaveTextContent("http://localhost:5231/");
+    unmount();
+
+    show({ ...item, once: { line: "Install: done", alert: false } });
+    expect(screen.getByText("Install: done")).not.toHaveAttribute("data-tone");
+  });
+
+  it("shows no run-once line when there is none", () => {
+    show({ ...item, once: null });
+    expect(screen.queryByText(/Install/)).toBeNull();
   });
 
   it("shows the app's state line instead of a link", () => {

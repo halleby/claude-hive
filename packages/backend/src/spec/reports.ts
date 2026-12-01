@@ -1,7 +1,7 @@
 // The fixed-format reports of the spec reviewer, the planner, the developer, Check's reviewer and the idea draft. Each is checked against its JSON schema by the SDK
 // (outputFormat) and again here, and every report can say it's blocked (docs/ARCHITECTURE.md, Role reports).
 import type {
-  Bug, Departure, IssueJudgment, Plan, PlainIssue, ReportedDecision, ReportedIssue, SendBackPoint,
+  Bug, Departure, IssueJudgment, OnceCommand, Plan, PlainIssue, ReportedDecision, ReportedIssue, SendBackPoint,
 } from "@hive/shared";
 
 const blockable = {
@@ -249,14 +249,14 @@ export const AMENDMENT_SCHEMA = {
 export const SETUP_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["status", "blockedReason", "installed", "start", "test", "shared", "notes"],
+  required: ["status", "blockedReason", "installed", "start", "once", "test", "shared", "notes"],
   properties: {
     ...blockable,
     installed: { type: "string", description: "What you ran to install dependencies, or that none were needed" },
     start: {
       type: "array",
       description: "The app's long-running servers, one entry per process: the hive runs each with `sh -c` in its " +
-        "folder and keeps it running for Try it",
+        "folder and keeps it running for Try it. Empty when there are none",
       items: {
         type: "object",
         additionalProperties: false,
@@ -273,6 +273,20 @@ export const SETUP_SCHEMA = {
               "false for the rest",
           },
         },
+      },
+    },
+    // A nullable object written as the file writes its nullable strings: a type array (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
+    once: {
+      type: ["object", "null"],
+      additionalProperties: false,
+      required: ["what", "command", "dir"],
+      description: "The one command that runs once to put the card in front of the person, such as installing the " +
+        "debug build on the connected phone and opening it; the hive runs it in Try it after any servers are up. " +
+        "Null when there is none",
+      properties: {
+        what: { type: "string", description: "What it does, in words the person reads, e.g. Install the debug build on the phone" },
+        command: { type: "string", description: "The command, run with sh -c in dir" },
+        dir: { type: "string", description: "The folder to run it in, relative to the worktree; . for the root" },
       },
     },
     test: {
@@ -361,6 +375,8 @@ export type SetupResult =
       status: "done";
       installed: string;
       start: { what: string; command: string; dir?: string; port?: number; url: string | null }[];
+      /** The command that runs once in Try it; null when there is none, and for a report without it. */
+      once: OnceCommand | null;
       test: string;
       shared: string[];
       notes: string;
@@ -562,6 +578,10 @@ export function parseSetupReport(raw: unknown): SetupResult | null {
       (s.port === undefined || Number.isInteger(s.port)) && (s.open === undefined || typeof s.open === "boolean"),
   );
   if (!startOk) return null;
+  const once = raw.once;
+  const onceOk = once === undefined || once === null ||
+    (isObject(once) && typeof once.what === "string" && typeof once.command === "string" && typeof once.dir === "string");
+  if (!onceOk) return null;
   return {
     status: "done",
     installed: raw.installed,
@@ -570,6 +590,7 @@ export function parseSetupReport(raw: unknown): SetupResult | null {
       ...(s.dir !== undefined ? { dir: s.dir } : {}), ...(s.port !== undefined ? { port: s.port } : {}),
       ...(s.open !== undefined ? { open: s.open } : {}),
     })),
+    once: isObject(once) ? { what: once.what as string, command: once.command as string, dir: once.dir as string } : null,
     test: raw.test,
     shared: raw.shared,
     notes: raw.notes,

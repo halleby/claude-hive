@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createRef, useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +35,8 @@ function detail(over: Partial<CardDetail> = {}): CardDetail {
     checklist: null,
     apps: [],
     appStopped: false,
+    once: null,
+    ticks: {},
     issues: [],
     decisions: [],
     chat: [],
@@ -55,7 +57,7 @@ function detail(over: Partial<CardDetail> = {}): CardDetail {
 afterEach(() => vi.restoreAllMocks());
 
 /** Holds the box's words and builds the calls as Card.tsx's TryItView does. */
-function Harness({ detail: d, onMoved }: { detail: CardDetail; onMoved: () => void }) {
+function Harness({ detail: d, onMoved, boxRef }: { detail: CardDetail; onMoved: () => void; boxRef?: React.RefObject<HTMLTextAreaElement | null> }) {
   const [text, setText] = useState("");
   const actions = laneActionsFor(d, { hasFeedback: text.trim() !== "" });
   const calls: LaneActionCalls = {
@@ -64,7 +66,7 @@ function Harness({ detail: d, onMoved }: { detail: CardDetail; onMoved: () => vo
       setText("");
     },
   };
-  return <TryItFeedback detail={d} text={text} setText={setText} actions={actions} calls={calls} onMoved={onMoved} />;
+  return <TryItFeedback detail={d} text={text} setText={setText} boxRef={boxRef} actions={actions} calls={calls} onMoved={onMoved} />;
 }
 
 const accept = () => screen.getByRole("button", { name: "Accept" });
@@ -72,6 +74,12 @@ const send = () => screen.getByRole("button", { name: "Send back" });
 const box = () => screen.getByLabelText("What you found");
 
 describe("TryItFeedback your call", () => {
+  it("hands its textarea to the view through boxRef", () => {
+    const boxRef = createRef<HTMLTextAreaElement>();
+    render(<Harness detail={detail()} onMoved={() => {}} boxRef={boxRef} />);
+    expect(boxRef.current).toBe(box());
+  });
+
   it("greys Send back while empty, sends the words without a lane, then clears the box", async () => {
     const feedback = vi.spyOn(api, "feedback").mockResolvedValue({} as never);
     const onMoved = vi.fn();

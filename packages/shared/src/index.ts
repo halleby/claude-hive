@@ -401,6 +401,48 @@ export interface AppProcess {
 }
 
 /**
+ * The one command that runs once to put a card in front of you, such as installing the debug build on the phone or
+ * opening the ROM in the emulator (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md). No port.
+ */
+export interface OnceCommand {
+  /** What it does, in words you'd read on Home: "Install the debug build on the phone". */
+  what: string;
+  /** Run with `sh -c` in `dir`. */
+  command: string;
+  /** The folder to run it in, relative to the worktree; "." for the root. */
+  dir: string;
+}
+
+/** The run-once command as the hive runs it in Try it. */
+export interface OnceProcess {
+  what: string;
+  command: string;
+  /** `idle` is Not run: never run since the hive started, or dropped before it ran. */
+  state: "idle" | "waiting" | "running" | "done" | "failed" | "stopped";
+  /** How it ended, or why it didn't run. */
+  reason: string | null;
+  /** When its last run started (ISO time). */
+  startedAt: string | null;
+  /** When its last run ended (ISO time). */
+  endedAt: string | null;
+  /** Another card of the project has run its command since this one ran: run it again before you test. */
+  outOfDate: boolean;
+  /** The last lines of its output, stdout and stderr together. */
+  output: string[];
+}
+
+/** A How to verify bullet ticked in Try it. */
+export type TickMark = "pass" | "fail";
+
+/** PUT /api/cards/:id/ticks: set or clear one bullet's tick. */
+export interface TicksBody {
+  /** The bullet's text on one line: its key. */
+  bullet: string;
+  /** Null clears the tick. */
+  mark: TickMark | null;
+}
+
+/**
  * The card's worktree setup (docs/specs/2026-11-27-worktree-setup-and-try-it.md): the local files copied from your
  * checkout, the dependencies installed, and how to run the app and its tests on the card's own ports.
  */
@@ -414,7 +456,10 @@ export interface SetupReport {
   leftOut: string[];
   /** What was run to install dependencies. */
   installed: string;
+  /** The servers, on the card's ports. May be empty. */
   start: StartCommand[];
+  /** The command that runs once in Try it, after any servers are up. Missing (setups made before it) means none. */
+  once?: OnceCommand | null;
   /** How to run the tests. */
   test: string;
   /** What the worktree still shares with your checkout, e.g. a server database. */
@@ -617,6 +662,12 @@ export interface ForYouItem {
    */
   app: ForYouApp | null;
   /**
+   * A Try it entry's run-once line, worded on the server: "<what>: running…", or that another card's command has run
+   * since. `alert` when it failed or is out of date. Null outside Try it, without a run-once, and while the setup
+   * isn't done (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
+   */
+  once: { line: string; alert: boolean } | null;
+  /**
    * The card's mockup, filled only for a card in Mockup and null elsewhere. The page builds the entry's Open the
    * mockup link from it with the card page's helper, so the two links can't drift apart
    * (docs/specs/2026-11-30-mockup-entry-on-for-you-links-to-the-moc.md).
@@ -803,6 +854,10 @@ export interface CardDetail extends CardSummary {
   apps: AppProcess[];
   /** You stopped the app: a hive restart or a finished setup leaves it stopped. */
   appStopped: boolean;
+  /** The setup's run-once command as the hive runs it in Try it; null elsewhere, and in Try it before it has any. */
+  once: OnceProcess | null;
+  /** Your How to verify ticks in this Try it visit, keyed by the bullet's one-line text. */
+  ticks: Record<string, TickMark>;
   /** Where the card landed, once it has. */
   landed: Landed | null;
   /** Land on main is running for this card. */
@@ -1172,7 +1227,9 @@ export type HiveEvent =
   /** The spec keeper judged issues, or your answers changed them, while the card stays in its lane. */
   | { type: "issues.updated"; cardId: string; issues: SpecIssue[] }
   | { type: "setup.updated"; cardId: string; setup: SetupReport; port: number | null }
-  | { type: "app.updated"; cardId: string; apps: AppProcess[]; appStopped: boolean }
+  | { type: "app.updated"; cardId: string; apps: AppProcess[]; appStopped: boolean; once: OnceProcess | null }
+  /** A How to verify tick was set or cleared: the card's ticks as now stored. Never reloads Home. */
+  | { type: "ticks.updated"; cardId: string; ticks: Record<string, TickMark> }
   | { type: "pending.updated"; cardId: string; pending: PendingItem | null }
   /** The card was deleted: everything about it is gone (docs/specs/2026-11-27-delete-a-card.md). */
   | { type: "card.deleted"; cardId: string }

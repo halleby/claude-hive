@@ -112,6 +112,11 @@ export function ForYouEntry({ item, nowMs }: { item: ForYouItem; nowMs: number }
         <p className={styles.text}>{item.text}</p>
       )}
       <AppLine app={item.app} />
+      {item.once ? (
+        <p className={styles.appLine} data-tone={item.once.alert ? "alert" : undefined}>
+          {item.once.line}
+        </p>
+      ) : null}
       {/* Decided on the lane, so a Mockup card with no stored mockup still says there's none yet. */}
       {item.card.lane === "mockup" ? <MockupLine cardId={item.card.id} mockup={item.mockup} /> : null}
       {error ? (

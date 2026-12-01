@@ -15,7 +15,7 @@ import type {
   AmendmentInfo, AnswerBody, BoardResponse, Brief, Bug, CardDetail, CardHistory, CardSummary, ChatAuthor, ChatItem, CheckRound, ErrorAction,
   ExplainedIssue, FeedbackBody, FileChange, ForYouItem, ForYouResponse, GoodBody, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
   LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, PendingItem, Plan, ProjectColor, ProjectIdeas, ProjectRemoval, ProjectsResponse,
-  ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SetupReport, ShipPlan, SpecInfo, SpecIssue, TryItRound,
+  ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   UpdateIdeaBody, UpdateProjectBody,
 } from "@hive/shared";
 import { CARD_PORTS, LANES, canChatAbout, lanesBefore, ordinal } from "@hive/shared";
@@ -23,7 +23,7 @@ import {
   CHECK_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterJudging, laneAfterAnswers,
   laneAfterLanding, laneAfterPlan, laneAfterSendBack, type IssueFate,
 } from "./board/moves";
-import { entryApp, forYouActions, waitsForYou, whatItWants } from "./board/forYou";
+import { entryApp, entryOnce, forYouActions, waitsForYou, whatItWants } from "./board/forYou";
 import { chatSummary } from "./chats/summary";
 import {
   HiveDb, projectSummary, type AmendmentRow, type CardRow, type KeeperJudging, type MockupState, type PendingRow,
@@ -50,7 +50,9 @@ import {
   parseReviewReport, parseSendBackReport, parseSetupReport, PLAN_SCHEMA, REVIEW_SCHEMA, SEND_BACK_SCHEMA, SETUP_SCHEMA,
 } from "./spec/reports";
 import type { CopyOutcome, LocalFileList, MainBase, MergeResult, PushResult, RepoAt, SquashResult } from "./git";
-import { fakeApps, openableUrl, portFromUrl, runToEnd, type AppEntry, type AppRunner } from "./preview/apps";
+import {
+  fakeApps, openableUrl, portFromUrl, runToEnd, type AppEntry, type AppRunner, type OnceChange, type OnceEntry,
+} from "./preview/apps";
 import { cardPorts, fakePorts, type PortService } from "./preview/ports";
 
 /** The git service's API (packages/backend/src/git). */
@@ -387,6 +389,34 @@ function appEntries(card: CardRow): AppEntry[] {
   });
 }
 
+/**
+ * The setup's command that runs once, as the hive will run it: its folder is checked as a server's is
+ * (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md, The run-once command). Null when it has none.
+ */
+function onceEntry(card: CardRow): OnceEntry | null {
+  const once = card.setup?.once;
+  if (!once || !card.worktreePath) return null;
+  // Resolved too, so a worktree path stored with forward slashes compares like for like on Windows.
+  const worktree = resolve(card.worktreePath);
+  const entry: OnceEntry = { what: once.what, command: once.command, dir: once.dir };
+  const folder = resolve(worktree, once.dir);
+  if (folder !== worktree && !folder.startsWith(worktree + sep)) {
+    return { ...entry, refused: "Its folder is outside the worktree. Prepare it again." };
+  }
+  return entry;
+}
+
+/**
+ * What a `✗` line in your Try it feedback means, for whoever reads your words: the developer here, and the feedback
+ * reader in its role (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md, The feedback box).
+ */
+export const FAIL_LINE = "A line starting with `✗ <n>.` quotes How to verify bullet n of the spec, which the person " +
+  "marked failed. Their own words follow the dash. With none, the check failed as written, which is a bug, not a " +
+  "spec change.";
+
+/** How many ticks a card keeps: a tick past these is refused. */
+const MAX_TICKS = 199;
+
 /** A path as the listing and the copy tool give it, without a folder's trailing slash, for comparing. */
 const bare = (path: string) => path.replace(/\/+$/, "");
 
@@ -599,6 +629,8 @@ export class Hive {
       checklist: card.checklist,
       apps: card.lane === "tryit" ? this.apps.status(card.id) : [],
       appStopped: card.appStopped,
+      once: card.lane === "tryit" ? this.apps.onceStatus(card.id) : null,
+      ticks: card.ticks,
       landed: card.landed,
       landing: this.landingProjects.get(card.projectId) === card.id,
       issues: this.db.issuesFor(card.id),
@@ -1151,6 +1183,7 @@ export class Hive {
           pending: kind === "question" || kind === "permission" ? pending : null,
           actions: forYouActions(kind, input),
           app: card.lane === "tryit" ? entryApp(card, this.apps.status(card.id)) : null,
+          once: card.lane === "tryit" ? entryOnce(card, this.apps.onceStatus(card.id)) : null,
           mockup: card.lane === "mockup" ? input.mockup ?? null : null,
         };
       });
@@ -1591,7 +1624,8 @@ export class Hive {
     this.db.updateCard(cardId, { lane: "tryit", shipAfterCheck: false, amendment: null, ...also });
     this.emitCard(cardId);
     await this.stopCardServers(cardId, from);
-    void this.startApp(cardId).catch((error: unknown) => this.log(`Starting the app of card ${cardId} failed: ${String(error)}`));
+    void this.startApp(cardId, { once: true })
+      .catch((error: unknown) => this.log(`Starting the app of card ${cardId} failed: ${String(error)}`));
   }
 
   /** A button on an error line counts only while nothing runs and that line is still the lane's last. */
@@ -2164,9 +2198,29 @@ export class Hive {
     // Marked running at once, so a second start (Build entry, a button) waits for this one instead of racing it.
     this.setSetup(cardId, noSetup());
     this.setupStopped.delete(cardId);
+    // What failed when the hive last ran the run-once, read before anything is stopped, for the new session to fix.
+    const failed = card.lane === "tryit" ? this.apps.onceStatus(cardId) : null;
+    const failedRun = failed?.state === "failed"
+      ? [
+          "",
+          "The command that runs once failed when the hive ran it in Try it:",
+          `- Command: ${failed.command}`,
+          `- How it ended: ${failed.reason ?? "no reason given"}`,
+          "- Its last output lines:",
+          "```",
+          ...(failed.output.length ? failed.output : ["(no output)"]),
+          "```",
+          "Fix the command from them.",
+        ]
+      : [];
     try {
-      // The setup checks its commands on the card's ports, where the app would be running.
-      if (card.lane === "tryit") await this.apps.stop(cardId);
+      // The setup checks its commands on the card's ports, where the app would be running. The run-once is left not
+      // run: the new setup's end starts it again if it ends done.
+      if (card.lane === "tryit") {
+        await this.apps.stopOnce(cardId, { idle: true });
+        if (this.requireCard(cardId).onceActive) this.db.updateCard(cardId, { onceActive: false });
+        await this.apps.stop(cardId);
+      }
       const role = this.deps.role(SETUP);
       if (card.port === null && (await this.assignPort(cardId)) === null) {
         return this.endSetup(cardId, { reason: "No free ports: every block of 10 in 5200–5999 is taken by a card." });
@@ -2193,6 +2247,7 @@ export class Hive {
         list(local.candidates.map((c) => `${c.path} (${human(c.bytes)})`)),
         "",
         junk.length ? `Left out already as junk: ${some(junk)}.` : "Nothing was left out as junk.",
+        ...failedRun,
         "",
         "End with your report.",
       ].join("\n"), this.turnOptions(SETUP));
@@ -2265,8 +2320,10 @@ export class Hive {
       // Preparing it again didn't finish: the setup that worked stays, commands and all.
       this.setSetup(cardId, previous);
       this.addNote(cardId, card.lane, `Preparing the worktree again didn't finish: ${end.reason} The earlier setup stays.`);
+      // The servers start again; the run-once waits for you to Run it (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
       if (card.lane === "tryit" && !card.appStopped) {
-        void this.startApp(cardId).catch((error: unknown) => this.log(`Starting the app of card ${cardId} failed: ${String(error)}`));
+        void this.startApp(cardId, { once: false })
+          .catch((error: unknown) => this.log(`Starting the app of card ${cardId} failed: ${String(error)}`));
       }
       if (continueBuild && card.lane === "build" && !this.starting.has(cardId)) {
         const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
@@ -2294,7 +2351,8 @@ export class Hive {
     this.addNote(cardId, card.lane, note);
     // In Try it, the app starts again with the new commands, unless you stopped it.
     if (setup.status === "done" && card.lane === "tryit" && !card.appStopped) {
-      void this.startApp(cardId).catch((error: unknown) => this.log(`Starting the app of card ${cardId} failed: ${String(error)}`));
+      void this.startApp(cardId, { once: true })
+        .catch((error: unknown) => this.log(`Starting the app of card ${cardId} failed: ${String(error)}`));
     }
     // Build waited for this setup: the developer starts now, whether it finished or not.
     const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
@@ -2339,7 +2397,7 @@ export class Hive {
    * Starts whatever of the card's app isn't running, after sweeping the ports it's about to use, so a copy you
    * started by hand, or a leftover, can't pass for it (docs/specs/2026-11-27-try-it-runs-the-app.md).
    */
-  private async startApp(cardId: string): Promise<void> {
+  private async startApp(cardId: string, { once }: { once: boolean }): Promise<void> {
     if (this.gone(cardId)) return;
     const card = this.requireCard(cardId);
     if (card.lane !== "tryit" || card.setup?.status !== "done" || !card.worktreePath) return;
@@ -2358,6 +2416,37 @@ export class Hive {
     const now = this.requireCard(cardId);
     if (now.lane !== "tryit" || now.appStopped) return;
     this.apps.start(cardId, entries, card.worktreePath, (kind) => this.appChanged(cardId, kind));
+    if (!once) return;
+    // The run-once, after the servers are up (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
+    const entry = onceEntry(now);
+    if (entry) {
+      await this.apps.runOnce(cardId, entry, card.worktreePath, (kind) => this.onceChanged(cardId, kind), { afterServers: true });
+    } else if (now.onceActive) {
+      this.db.updateCard(cardId, { onceActive: false });
+    }
+  }
+
+  /**
+   * The run-once changed. While the card is in Try it, it remembers whether the run-once waits or runs, so a hive
+   * restart runs again what the exit cut off. A run that starts puts every other run-once of the project in Try it
+   * out of date: the phone holds one build.
+   */
+  private onceChanged(cardId: string, kind: OnceChange): void {
+    if (kind === "output") return this.appChanged(cardId, "output");
+    const card = this.db.getCard(cardId);
+    if (!card) return;
+    if (card.lane === "tryit") {
+      const state = this.apps.onceStatus(cardId)?.state;
+      const active = state === "waiting" || state === "running";
+      if (card.onceActive !== active) this.db.updateCard(cardId, { onceActive: active });
+    }
+    if (kind === "started") {
+      for (const other of this.db.listCards()) {
+        if (other.id === cardId || other.projectId !== card.projectId || other.lane !== "tryit") continue;
+        if (this.apps.markOutOfDate(other.id)) this.emitApps(other.id);
+      }
+    }
+    this.appChanged(cardId, "state");
   }
 
   /** A change of state goes to the page at once; output at most once a second. */
@@ -2382,7 +2471,8 @@ export class Hive {
       const card = this.db.getCard(cardId);
       if (!card) return;
       const apps = card.lane === "tryit" ? this.apps.status(cardId) : [];
-      this.deps.hub.emit({ type: "app.updated", cardId, apps, appStopped: card.appStopped });
+      const once = card.lane === "tryit" ? this.apps.onceStatus(cardId) : null;
+      this.deps.hub.emit({ type: "app.updated", cardId, apps, appStopped: card.appStopped, once });
     } catch (error) {
       this.log(`Sending the app status of card ${cardId} failed: ${String(error)}`);
     }
@@ -2395,14 +2485,17 @@ export class Hive {
     return card;
   }
 
-  /** Start: whatever isn't running, and your Stop is forgotten. */
+  /** Start: whatever server isn't running, and your Stop is forgotten. It never runs the run-once. */
   async appStart(cardId: string): Promise<void> {
     this.requireAppLane(cardId, true);
     this.db.updateCard(cardId, { appStopped: false });
-    await this.startApp(cardId);
+    await this.startApp(cardId, { once: false });
   }
 
-  /** Stop: everything, and remembered, so a hive restart or a finished setup leaves it stopped. */
+  /**
+   * Stop: every server, and remembered, so a hive restart or a finished setup leaves them stopped. A run-once still
+   * waiting for them is dropped; a running one is left alone.
+   */
   async appStop(cardId: string): Promise<void> {
     this.requireAppLane(cardId, false);
     await this.apps.stop(cardId);
@@ -2410,11 +2503,48 @@ export class Hive {
     this.emitApps(cardId);
   }
 
+  /** Restart: the servers. A run-once waiting for them keeps waiting. */
   async appRestart(cardId: string): Promise<void> {
     this.requireAppLane(cardId, true);
     this.db.updateCard(cardId, { appStopped: false });
-    await this.apps.stop(cardId);
-    await this.startApp(cardId);
+    await this.apps.stop(cardId, { restarting: true });
+    await this.startApp(cardId, { once: false });
+  }
+
+  /**
+   * Sets or clears one How to verify tick, so two tabs never overwrite each other's other ticks. It goes to other tabs
+   * in `ticks.updated`, never `card.updated`, so ticking never reloads Home.
+   */
+  setTick(cardId: string, body: unknown): void {
+    const card = this.requireCard(cardId);
+    if (card.lane !== "tryit") throw new HttpError(409, "Ticks are kept only while the card is in Try it.");
+    const { bullet, mark } = (body ?? {}) as { bullet?: unknown; mark?: unknown };
+    if (typeof bullet !== "string" || bullet.trim() === "") throw new HttpError(400, "Say which bullet to tick.");
+    if (bullet.length > 2000) throw new HttpError(400, "A bullet to tick can be at most 2,000 characters.");
+    if (mark !== null && mark !== "pass" && mark !== "fail") throw new HttpError(400, "A tick is pass, fail or null.");
+    // Entries, never property writes, so a bullet named like an object's own keys is stored as text too.
+    const entries = Object.entries(card.ticks).filter(([key]) => key !== bullet);
+    if (mark !== null) {
+      if (entries.length >= MAX_TICKS) throw new HttpError(400, `A card keeps at most ${MAX_TICKS} ticks.`);
+      entries.push([bullet, mark]);
+    }
+    const ticks = Object.fromEntries(entries) as Record<string, TickMark>;
+    this.db.updateCard(cardId, { ticks });
+    this.deps.hub.emit({ type: "ticks.updated", cardId, ticks });
+  }
+
+  /** Run, or Run again: the run-once at once, ending a running one first. It doesn't wait for the servers. */
+  async onceRun(cardId: string): Promise<void> {
+    const card = this.requireAppLane(cardId, true);
+    const entry = onceEntry(card);
+    if (!entry) throw new HttpError(409, "This card has no command that runs once.");
+    await this.apps.runOnce(cardId, entry, card.worktreePath!, (kind) => this.onceChanged(cardId, kind), { afterServers: false });
+  }
+
+  /** Stop: the run-once, as Stop ends a server. The servers are left alone. */
+  async onceStop(cardId: string): Promise<void> {
+    this.requireAppLane(cardId, true);
+    await this.apps.stopOnce(cardId);
   }
 
   // ---------- Try it ----------
@@ -2787,7 +2917,8 @@ export class Hive {
       this.db.updateCard(cardId, { lane: to, shipAfterCheck: false, queueTicket: null, ...(queued ? { state: "needs-you" } : {}) });
       this.emitCard(cardId);
       if (queued) this.renumber(card.projectId);
-      void this.startApp(cardId).catch((error: unknown) => this.log(`Starting the app of card ${cardId} failed: ${String(error)}`));
+      void this.startApp(cardId, { once: true })
+        .catch((error: unknown) => this.log(`Starting the app of card ${cardId} failed: ${String(error)}`));
       return this.summary(cardId);
     });
   }
@@ -3328,7 +3459,7 @@ export class Hive {
               "in line with the amended spec and the plan below, then end with your report.",
             "",
             ...(entering.feedback
-              ? ["The person's Try it feedback, which also had these points:", "", entering.feedback, ""]
+              ? ["The person's Try it feedback, which also had these points:", "", entering.feedback, "", FAIL_LINE, ""]
               : []),
             ...(amendFixes.length
               ? ["They also asked for these code changes, on spec issues the spec keeper raised:", keeperFixList(amendFixes), ""]
@@ -3364,6 +3495,8 @@ export class Hive {
             "The person tried the card's build and found this:",
             "",
             feedback,
+            "",
+            FAIL_LINE,
             "",
             ...(fixIssues.length
               ? ["They also asked for these code changes, on spec issues the spec keeper raised:", keeperFixList(fixIssues), ""]
@@ -3623,7 +3756,7 @@ export class Hive {
     if (to === "ship") void this.stopCardServers(cardId, "check");
     if (to === "tryit") {
       void this.stopCardServers(cardId, "check")
-        .then(() => this.startApp(cardId))
+        .then(() => this.startApp(cardId, { once: true }))
         .catch((error: unknown) => this.log(`Starting the app of card ${cardId} failed: ${String(error)}`));
     }
     if (to === "build") {
@@ -4274,9 +4407,13 @@ export class Hive {
         this.setState(card.id, "needs-you");
         if (!card.landing) this.addError(card.id, "ship", "Landing was cut off. Nothing reached main.", ["retry"]);
       }
-      // The hive's children ended with it: a card in Try it gets its app again, unless you stopped it.
+      // The hive's children ended with it: a card in Try it gets its app again, unless you stopped it. Its run-once runs
+      // again only if the exit cut it off while it waited or ran (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
       if (card.lane === "tryit" && !card.appStopped) {
-        void this.startApp(card.id).catch((error: unknown) => this.log(`Starting the app of card ${card.id} failed: ${String(error)}`));
+        void this.startApp(card.id, { once: card.onceActive })
+          .catch((error: unknown) => this.log(`Starting the app of card ${card.id} failed: ${String(error)}`));
+      } else if (card.lane === "tryit" && card.onceActive) {
+        this.db.updateCard(card.id, { onceActive: false });
       }
       if (card.lane === "check") this.offerCheckWayOn(card);
     }

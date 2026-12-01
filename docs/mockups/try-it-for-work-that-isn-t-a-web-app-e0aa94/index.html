@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Try it · Claude Hive</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="card.css" />
+    <link rel="stylesheet" href="tryit.css" />
+    <link rel="stylesheet" href="mockup.css" />
+  </head>
+  <body data-page="card">
+    <div id="mock-bar"></div>
+    <div class="page">
+      <header id="header"></header>
+      <main class="main">
+        <div class="top">
+          <div class="title-group">
+            <span class="project" id="project"><span class="dot"></span><span class="project-name" id="project-name"></span></span>
+            <h1 class="card-title" id="card-title"></h1>
+            <span class="badge" data-tone="needs-you">● needs you</span>
+          </div>
+          <div class="end-group">
+            <ol class="steps" aria-label="Lanes">
+              <li class="step" data-status="past"><a href="#">✓ Ideas</a></li>
+              <li class="step" data-status="past"><a href="#">✓ Refine</a></li>
+              <li class="step" data-status="past"><a href="#">✓ Mockup</a></li>
+              <li class="step" data-status="past"><a href="#">✓ Spec</a></li>
+              <li class="step" data-status="past"><a href="#">✓ Plan</a></li>
+              <li class="step" data-status="past"><a href="#">✓ Build</a></li>
+              <li class="step" data-status="past"><a href="#">✓ Check</a></li>
+              <li class="step" data-status="current" aria-current="step">● Try it</li>
+              <li class="step" data-status="future">Ship</li>
+              <li class="step" data-status="future">Done</li>
+            </ol>
+            <button type="button" class="menu-button push-end" aria-label="Card menu">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="columns">
+          <section class="panel chat-panel">
+            <h2 class="panel-title">Your call</h2>
+            <div class="log" role="log"></div>
+            <form class="feedback-form" id="feedback-form">
+              <textarea id="feedback" class="feedback" aria-label="What you found" placeholder="What you found, if anything"></textarea>
+              <div class="lane-buttons">
+                <button type="submit" class="button" data-variant="primary" data-send-back disabled>Send back</button>
+                <button type="button" class="button" data-accept>Accept</button>
+              </div>
+            </form>
+          </section>
+
+          <div class="right-stack">
+            <div class="lane-bar-slot">
+              <div class="lane-bar">
+                <div class="lane-bar-row">
+                  <button type="button" class="button" data-compact data-variant="primary" data-send-back disabled>Send back</button>
+                  <button type="button" class="button" data-compact data-accept>Accept</button>
+                </div>
+              </div>
+            </div>
+            <section class="panel">
+              <h2 class="panel-title">Try it</h2>
+              <div class="tryit">
+                <div class="section" id="the-app"></div>
+                <div class="section" id="guide"></div>
+              </div>
+            </section>
+            <section class="panel">
+              <h2 class="panel-title">Check</h2>
+              <p>Round 1 passed. The reviewer found no bugs.</p>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="mock-toast" id="mock-toast" role="status" hidden></div>
+    <script src="data.js"></script>
+    <script src="mock.js"></script>
+    <script src="card.js"></script>
+  </body>
+</html>

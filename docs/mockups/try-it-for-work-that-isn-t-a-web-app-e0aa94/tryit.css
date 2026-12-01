@@ -1,0 +1,319 @@
+/* The card page's Try it lane, as in the app (TryItPanel.module.css, TryItFeedback.module.css, LaneBar.module.css,
+   LaneActionButtons.module.css), with what this card adds marked "New". Only tokens from tokens.css are used. */
+
+[data-project-color="green"] { --project-color: var(--color-project-green); }
+[data-project-color="purple"] { --project-color: var(--color-project-purple); }
+[data-project-color="teal"] { --project-color: var(--color-project-teal); }
+[data-project-color="slate"] { --project-color: var(--color-project-slate); }
+
+/* As in the app: the current lane step uses the selected pair, so it follows the dark theme */
+.step[data-status="current"] {
+  background: var(--color-selected-bg);
+  color: var(--color-selected-text);
+}
+
+/* ---------- As in the app: the lane bar's slot, sticky at the top of the right column (the bar is card.css's) ---------- */
+.lane-bar-slot {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: var(--space-6);
+  margin-bottom: calc(-1 * var(--space-6));
+  background: var(--color-page);
+}
+
+.lane-bar-row,
+.lane-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.lane-bar-row {
+  gap: var(--space-4);
+}
+
+.right-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* ---------- As in the app: Try it's feedback form, where the reply box would be ---------- */
+.feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.feedback {
+  width: 100%;
+  min-height: 6rem;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-chat);
+  resize: vertical;
+}
+
+.empty-log {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* ---------- As in the app: the Try it panel ---------- */
+.tryit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.heading {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-secondary);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.command {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.what {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.reason {
+  color: var(--color-stopped-text);
+}
+
+.row-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.app-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.badge[data-tone="stopped"] {
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+}
+
+.badge[data-tone="done"] {
+  background: var(--color-done-bg);
+  color: var(--color-done-text);
+}
+
+details > summary {
+  cursor: pointer;
+  font-size: var(--text-md);
+}
+
+.output {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.guide-md p + p,
+.guide-md p + ul,
+.guide-md ul + p {
+  margin-top: var(--space-3);
+}
+
+.guide-md ul,
+.what-you-get {
+  margin: 0;
+  padding-left: var(--space-7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.verify-text code,
+.what-you-get code,
+.guide-md code {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+/* ---------- New: a command that runs once ---------- */
+
+/* Its own block under the servers, so its buttons are plainly its own. */
+.run-once {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.run-once .row-buttons {
+  margin-top: var(--space-2);
+}
+
+.run-once-line {
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+}
+
+.run-once-line[data-tone="failed"] {
+  color: var(--color-stopped-text);
+}
+
+/* New: nothing to run is said plainly, not as a warning */
+.nothing {
+  color: var(--color-text);
+}
+
+/* ---------- New: the test guide's How to verify list ---------- */
+.sub-heading {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.verify-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-5);
+  margin-top: var(--space-3);
+}
+
+.verify-count {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.verify-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.verify-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.verify-item:first-child {
+  border-top: 0;
+}
+
+.verify-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.verify-note {
+  font-size: var(--text-sm);
+  color: var(--color-stopped-text);
+}
+
+.verify-note button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font-size: var(--text-sm);
+  text-decoration-line: var(--decoration-link);
+  cursor: pointer;
+}
+
+/* The two ticks: a pressed one takes its outcome's colors. */
+.ticks {
+  display: inline-flex;
+  flex: none;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.tick {
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tick + .tick {
+  border-left: var(--border-width) solid var(--color-border-strong);
+}
+
+.tick:hover {
+  background: var(--color-surface-muted);
+}
+
+.tick[data-kind="pass"][aria-pressed="true"] {
+  background: var(--color-done-bg);
+  color: var(--color-done-text);
+}
+
+.tick[data-kind="fail"][aria-pressed="true"] {
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+}
+
+@media (max-width: 60rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

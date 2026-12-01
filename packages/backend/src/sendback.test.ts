@@ -8,8 +8,9 @@ import type { HiveEvent, PendingItem, SendBackPoint } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { Hive } from "./hive";
+import { FAIL_LINE, Hive } from "./hive";
 import { fakePorts } from "./preview/ports";
+import { ROLES_DIR } from "./sessions/roles";
 import type { Role } from "./sessions/types";
 import { AMENDMENT_SCHEMA, REVIEW_SCHEMA, SEND_BACK_SCHEMA } from "./spec/reports";
 import {
@@ -268,6 +269,17 @@ describe("Send back and amendments", () => {
       expect(notes(s.id)).toContain("Amendment 1, from your Try it feedback: The limit should be 32, not 24, and it crashes with no printers.");
       amender.handlers.onTextBlock("Changing the limit.");
       expect(hive.card(s.id).chat.at(-1)).toMatchObject({ from: "spec-writer", text: "Changing the limit." });
+    });
+
+    it("tells the amendment's developer and the feedback reader what a ✗ line means (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md)", async () => {
+      const s = await amending([limit, crash]);
+      const planner = await signedOffOnItsOwn(s.id, s.amender);
+      await planner.end({ kind: "ok", report: plan });
+      await waitFor(() => turnsOf("developer").length === 2);
+      expect(lastOf("developer").request.message).toContain(FAIL_LINE);
+      // The feedback reader is told in its role, which rides at the top of its message.
+      const reader = readFileSync(join(ROLES_DIR, "feedback-reader.md"), "utf8").replace(/\s+/g, " ");
+      expect(reader).toContain(FAIL_LINE);
     });
 
     it("signs off on its own when the spec writer skips review; the planner plans what's left, the developer builds it", async () => {

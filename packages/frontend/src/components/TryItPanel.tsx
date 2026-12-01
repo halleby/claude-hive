@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { CardDetail } from "@hive/shared";
+import { useState, type ReactNode } from "react";
+import type { CardDetail, OnceProcess } from "@hive/shared";
 import { api } from "../api/client";
 import { outcomeSection } from "./outcome";
 import { Badge } from "./ui/Badge";
@@ -10,6 +10,8 @@ import styles from "./TryItPanel.module.css";
 
 interface Props {
   detail: CardDetail;
+  /** The live test guide, with its ticks; without it, the Outcome as text (the look-back's guide). */
+  guide?: ReactNode;
 }
 
 const stateLabel = {
@@ -23,6 +25,57 @@ const stateTone = {
   stopped: "stopped",
 } as const;
 
+const onceLabel = {
+  idle: "Not run",
+  waiting: "Waiting",
+  running: "Running",
+  done: "Done",
+  failed: "Failed",
+  stopped: "Stopped",
+} as const;
+const onceTone = {
+  idle: "neutral",
+  waiting: "neutral",
+  running: "working",
+  done: "done",
+  failed: "stopped",
+  stopped: "stopped",
+} as const;
+
+/** Local HH:MM of an ISO time. */
+function clock(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** How long a run took: whole seconds under a minute ("41 s"), else whole minutes ("3 min"). */
+function took(startedAt: string | null, endedAt: string | null): string {
+  if (!startedAt || !endedAt) return "";
+  const seconds = Math.max(0, Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 1000));
+  if (Number.isNaN(seconds)) return "";
+  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
+}
+
+export const OUT_OF_DATE_LINE = "Another card's command has run since. Run again before you test.";
+
+function onceLine(once: OnceProcess): string {
+  if (once.outOfDate) return OUT_OF_DATE_LINE;
+  switch (once.state) {
+    case "running":
+      return `Running since ${clock(once.startedAt)}.`;
+    case "done": {
+      const t = took(once.startedAt, once.endedAt);
+      return `Done at ${clock(once.endedAt)}.${t ? ` It finished in ${t}.` : ""}`;
+    }
+    case "waiting":
+      return "Runs once the servers are up.";
+    default:
+      return once.reason ?? "";
+  }
+}
+
 function TheApp({
   detail,
   onError,
@@ -33,8 +86,22 @@ function TheApp({
   const setup = detail.setup;
   const apps = detail.apps;
   const setupDone = setup?.status === "done";
+  const hasServers = setupDone && setup.start.length > 0;
+  const setupOnce = setupDone ? (setup.once ?? null) : null;
+  const once: OnceProcess | null = setupOnce
+    ? (detail.once ?? {
+        what: setupOnce.what,
+        command: setupOnce.command,
+        state: "idle",
+        reason: null,
+        startedAt: null,
+        endedAt: null,
+        outOfDate: false,
+        output: [],
+      })
+    : null;
   const canStart =
-    apps.some((a) => a.state === "stopped") || (apps.length === 0 && setupDone);
+    apps.some((a) => a.state === "stopped") || (apps.length === 0 && hasServers);
   const canStop = apps.some(
     (a) => a.state === "starting" || a.state === "running",
   );
@@ -54,7 +121,10 @@ function TheApp({
       {setup?.status === "running" ? (
         <p className={styles.muted}>Preparing…</p>
       ) : null}
-      {setupDone ? (
+      {setupDone && !hasServers && !once ? (
+        <p>Nothing to run: you try this card yourself.</p>
+      ) : null}
+      {hasServers ? (
         <div className={styles.actions}>
           {canStart ? (
             <Button compact onClick={() => call(api.appStart)}>
@@ -113,6 +183,44 @@ function TheApp({
             </div>
           ))
         : null}
+      {once ? (
+        <div className={styles.once}>
+          <div className={styles.appHead}>
+            <span className={styles.what}>{once.what}</span>
+            <Badge tone={onceTone[once.state]}>{onceLabel[once.state]}</Badge>
+          </div>
+          <code className={styles.mono}>{once.command}</code>
+          {onceLine(once) ? (
+            <p
+              className={styles.onceLine}
+              data-tone={
+                once.outOfDate || once.state === "failed" || once.state === "stopped" ? "failed" : undefined
+              }
+            >
+              {onceLine(once)}
+            </p>
+          ) : null}
+          {once.output.length > 0 ? (
+            <details open={once.state === "failed" || undefined}>
+              <summary>Output</summary>
+              <pre className={styles.output}>{once.output.join("\n")}</pre>
+            </details>
+          ) : null}
+          {once.state === "waiting" ? null : (
+            <div className={styles.actions}>
+              {once.state === "running" ? (
+                <Button compact onClick={() => call(api.appOnceStop)}>
+                  Stop
+                </Button>
+              ) : (
+                <Button compact onClick={() => call(api.appOnceRun)}>
+                  {once.state === "idle" ? "Run" : "Run again"}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : null}
       {detail.worktreePath ? (
         <p className={styles.mono}>{detail.worktreePath}</p>
       ) : null}
@@ -173,7 +281,7 @@ export function TestGuide({ specText, unreadable }: { specText: string | null; u
  * Try it's panel, under the lane bar: the app and the test guide. Your feedback and the lane's buttons are in the
  * left column's form and the lane bar (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md, Try it).
  */
-export function TryItPanel({ detail }: Props) {
+export function TryItPanel({ detail, guide }: Props) {
   const [error, setError] = useState<string | null>(null);
   return (
     <Panel title="Try it">
@@ -184,7 +292,7 @@ export function TryItPanel({ detail }: Props) {
             {error}
           </p>
         ) : null}
-        <TestGuide specText={detail.spec?.text ?? null} />
+        {guide ?? <TestGuide specText={detail.spec?.text ?? null} />}
       </div>
     </Panel>
   );

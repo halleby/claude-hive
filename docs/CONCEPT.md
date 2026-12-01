@@ -49,8 +49,8 @@ A **Keep it as built** answer, or one in your own words, first goes to the spec 
 
 **Try it** is prepared so your testing is quick:
 
-- the app is running on its own port, with test data, started by the hive from the commands the worktree's setup worked out;
-- a short test guide, written from the spec's How-to-verify bullets;
+- the app is running on its own port, with test data, started by the hive from the commands the worktree's setup worked out; or its run-once command has run, such as installing the debug build on your phone or opening the ROM in the emulator; or there's nothing to run, and you try the card yourself;
+- the test guide: What you get, and the spec's How-to-verify bullets as a list you tick Pass or Fail. A Fail starts a line in your feedback. Ticks are kept until the card next comes back to Try it, and never hold back Accept;
 - what the automated checks covered, so you don't retest it, and what they couldn't check, so you do;
 - every decision made without you, so you can ask for any of them the other way in your feedback.
 

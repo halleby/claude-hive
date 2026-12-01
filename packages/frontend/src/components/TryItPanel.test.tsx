@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AppProcess, CardDetail, SetupReport } from "@hive/shared";
+import type { AppProcess, CardDetail, OnceProcess, SetupReport } from "@hive/shared";
 import { api } from "../api/client";
 import { TryItPanel } from "./TryItPanel";
 
@@ -45,6 +45,8 @@ function detail(over: Partial<CardDetail> = {}): CardDetail {
     checklist: null,
     apps: [],
     appStopped: false,
+    once: null,
+    ticks: {},
     issues: [],
     decisions: [],
     chat: [],
@@ -209,5 +211,124 @@ describe("TryItPanel holds only the app and the test guide", () => {
     expect(screen.queryByText("Your earlier feedback")).toBeNull();
     expect(screen.getByRole("heading", { name: "The app" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Test guide" })).toBeInTheDocument();
+  });
+});
+
+describe("TryItPanel run-once command", () => {
+  const onceSetup: SetupReport = {
+    ...doneSetup,
+    start: [],
+    shared: [],
+    once: { what: "Install on the phone", command: "adb install app.apk", dir: "." },
+  };
+  const proc = (over: Partial<OnceProcess> = {}): OnceProcess => ({
+    what: "Install on the phone",
+    command: "adb install app.apk",
+    state: "idle",
+    reason: null,
+    startedAt: null,
+    endedAt: null,
+    outOfDate: false,
+    output: [],
+    ...over,
+  });
+  const hhmm = (iso: string) => {
+    const d = new Date(iso);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  const show = (once: OnceProcess | null) =>
+    render(<TryItPanel detail={detail({ setup: onceSetup, once })} />);
+
+  it("shows Waiting with no button", () => {
+    show(proc({ state: "waiting" }));
+    expect(screen.getByText("Install on the phone")).toBeInTheDocument();
+    expect(screen.getByText("adb install app.apk")).toBeInTheDocument();
+    expect(screen.getByText("Waiting")).toBeInTheDocument();
+    expect(screen.getByText("Runs once the servers are up.")).toBeInTheDocument();
+    for (const n of ["Run", "Run again", "Stop"]) expect(screen.queryByRole("button", { name: n })).toBeNull();
+  });
+
+  it("shows Running with its start time and Stop, which calls the API", async () => {
+    const stop = vi.spyOn(api, "appOnceStop").mockResolvedValue({ ok: true });
+    show(proc({ state: "running", startedAt: "2026-12-01T14:02:10Z" }));
+    expect(screen.getByText("Running")).toBeInTheDocument();
+    expect(screen.getByText(`Running since ${hhmm("2026-12-01T14:02:10Z")}.`)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(stop).toHaveBeenCalledWith("c1");
+  });
+
+  it("shows Done with its time and duration, and Run again, which calls the API", async () => {
+    const run = vi.spyOn(api, "appOnceRun").mockResolvedValue({ ok: true });
+    show(proc({ state: "done", startedAt: "2026-12-01T14:02:00Z", endedAt: "2026-12-01T14:02:41Z" }));
+    expect(screen.getByText("Done")).toBeInTheDocument();
+    expect(screen.getByText(`Done at ${hhmm("2026-12-01T14:02:41Z")}. It finished in 41 s.`)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Run again" }));
+    expect(run).toHaveBeenCalledWith("c1");
+  });
+
+  it("words a run of a minute or more in minutes", () => {
+    show(proc({ state: "done", startedAt: "2026-12-01T14:00:00Z", endedAt: "2026-12-01T14:03:20Z" }));
+    expect(screen.getByText(/It finished in 3 min\.$/)).toBeInTheDocument();
+  });
+
+  it("shows Failed with its reason and the output opened", () => {
+    show(proc({ state: "failed", reason: "It exited with 1.", output: ["no device"] }));
+    expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(screen.getByText("It exited with 1.")).toBeInTheDocument();
+    expect(screen.getByText("Output").closest("details")).toHaveAttribute("open");
+    expect(screen.getByRole("button", { name: "Run again" })).toBeInTheDocument();
+  });
+
+  it("keeps the output closed when it didn't fail", () => {
+    show(proc({ state: "done", startedAt: "2026-12-01T14:02:00Z", endedAt: "2026-12-01T14:02:05Z", output: ["ok"] }));
+    expect(screen.getByText("Output").closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("shows Stopped with its reason", () => {
+    show(proc({ state: "stopped", reason: "You stopped it." }));
+    expect(screen.getByText("Stopped")).toBeInTheDocument();
+    expect(screen.getByText("You stopped it.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run again" })).toBeInTheDocument();
+  });
+
+  it("shows Not run with Run when there is no record", async () => {
+    const run = vi.spyOn(api, "appOnceRun").mockResolvedValue({ ok: true });
+    show(null);
+    expect(screen.getByText("Not run")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(run).toHaveBeenCalledWith("c1");
+  });
+
+  it("shows why an idle run-once didn't run", () => {
+    show(proc({ state: "idle", reason: "Didn't run: Sync server didn't start." }));
+    expect(screen.getByText("Didn't run: Sync server didn't start.")).toBeInTheDocument();
+  });
+
+  it("says it's out of date, keeping the badge", () => {
+    show(proc({ state: "done", outOfDate: true, startedAt: "2026-12-01T14:02:00Z", endedAt: "2026-12-01T14:02:41Z" }));
+    expect(screen.getByText("Done")).toBeInTheDocument();
+    expect(
+      screen.getByText("Another card's command has run since. Run again before you test."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an API error in the error line", async () => {
+    vi.spyOn(api, "appOnceRun").mockRejectedValue(new Error("Not in Try it"));
+    show(null);
+    await userEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not in Try it");
+  });
+
+  it("lists servers first, then the run-once, with Start only for the servers", () => {
+    render(<TryItPanel detail={detail({ setup: { ...onceSetup, start: doneSetup.start }, once: proc() })} />);
+    expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run" })).toBeInTheDocument();
+  });
+
+  it("says there's nothing to run, with no app buttons and no Shared warning", () => {
+    render(<TryItPanel detail={detail({ setup: { ...doneSetup, start: [], shared: [], once: null } })} />);
+    expect(screen.getByText("Nothing to run: you try this card yourself.")).toBeInTheDocument();
+    for (const n of ["Start", "Stop", "Restart", "Run"]) expect(screen.queryByRole("button", { name: n })).toBeNull();
+    expect(screen.queryByText("Shared with your checkout")).toBeNull();
   });
 });

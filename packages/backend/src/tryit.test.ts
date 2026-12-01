@@ -7,7 +7,7 @@ import type { FeedbackBody, HiveEvent } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { Hive } from "./hive";
+import { FAIL_LINE, Hive } from "./hive";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
@@ -113,9 +113,9 @@ describe("worktree setup and Try it", () => {
   }
 
   /** A card whose spec is signed off and whose planner is running; its setup is done unless asked otherwise. */
-  async function inPlan(opts: { finishSetup?: boolean } = {}) {
+  async function inPlan(opts: { finishSetup?: boolean; setup?: Record<string, unknown> } = {}) {
     const s = await inRefine();
-    if (opts.finishSetup !== false) await s.setup.end({ kind: "ok", report: setupDone });
+    if (opts.finishSetup !== false) await s.setup.end({ kind: "ok", report: opts.setup ?? setupDone });
     await s.po.request.hiveTools!.writeBrief!(brief);
     s.po.handlers.onSessionCreated();
     await s.po.end();
@@ -133,8 +133,8 @@ describe("worktree setup and Try it", () => {
   }
 
   /** A card in Try it: built, and a clean Check round. */
-  async function inTryIt() {
-    const s = await inPlan();
+  async function inTryIt(opts: { setup?: Record<string, unknown> } = {}) {
+    const s = await inPlan(opts);
     await s.planner.end({ kind: "ok", report: plan });
     await waitFor(() => turnsOf("developer").length === 1);
     const developer = lastOf("developer");
@@ -635,6 +635,309 @@ describe("worktree setup and Try it", () => {
       await expect(hive.appStart(id)).rejects.toMatchObject({ status: 409 });
       await hive.accept(id);
       await expect(hive.appStop(id)).rejects.toMatchObject({ status: 409 });
+    });
+  });
+
+  // The setup's command that runs once, and the How to verify ticks
+  // (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
+  describe("the run-once in Try it", () => {
+    const install = { what: "Install the debug build on the phone", command: "sleep 3 && echo installed", dir: "." };
+    const onceOnly = { ...setupDone, start: [], once: install };
+    const withServer = { ...setupDone, once: install };
+    const onceOf = (id: string) => hive.card(id).once;
+    const active = (id: string) => db.getCard(id)!.onceActive;
+    const onceEvents = (id: string) =>
+      events.flatMap((e) => (e.type === "app.updated" && e.cardId === id && e.once ? [e.once] : []));
+
+    /** A second card of the same project, put straight into Try it with a done setup. */
+    function anotherInTryIt(projectId: string, cardId: string) {
+      db.insertCard({
+        id: cardId, projectId, title: cardId, ideaTitle: cardId, ideaText: "x", lane: "tryit", state: "needs-you",
+        branch: null, worktreePath: repo.root, brief: null, moveError: null, specPath: null, reviewedSpecHash: null,
+        reviewApplying: false, plan: null, build: null, check: null, port: 5290, feedback: null,
+        setup: { ...noSetupDone, once: { ...install, what: `Install ${cardId}` } },
+        appStopped: false, landing: null, landed: null, shipAfterCheck: false,
+      });
+    }
+    const noSetupDone = {
+      status: "done" as const, reason: null, copied: [], leftOut: [], installed: "", start: [], test: "", shared: [], notes: "",
+    };
+
+    it("keeps the setup's once when it stores the report, and a report without one stores none", async () => {
+      const { id, setup } = await inRefine();
+      await setup.end({ kind: "ok", report: onceOnly });
+      expect(hive.card(id).setup).toMatchObject({ status: "done", start: [], once: install });
+      hive.setupAgain(id);
+      await waitFor(() => runner.setupTurns.length === 2);
+      await lastSetup().end({ kind: "ok", report: setupDone });
+      await waitFor(() => hive.card(id).setup?.status === "done");
+      expect(hive.card(id).setup!.once).toBeNull();
+    });
+
+    it("runs by itself as the card enters Try it with no servers, and its state reaches the card and app.updated", async () => {
+      const { id } = await inTryIt({ setup: onceOnly });
+      await waitFor(() => apps.onceRuns.length === 1);
+      expect(apps.onceRuns[0]).toEqual({ cardId: id, entry: install, afterServers: true });
+      expect(apps.started.at(-1)!.entries).toEqual([]);
+      expect(onceOf(id)).toMatchObject({ what: install.what, command: install.command, state: "running", outOfDate: false });
+      expect(active(id)).toBe(true);
+      expect(onceEvents(id).at(-1)).toMatchObject({ state: "running" });
+
+      apps.finishOnce(id, 0);
+      expect(onceOf(id)).toMatchObject({ state: "done", reason: null });
+      expect(active(id)).toBe(false);
+      expect(onceEvents(id).at(-1)).toMatchObject({ state: "done" });
+      // No servers: For you has no app line, only the run-once's.
+      const entry = hive.forYou().items.find((i) => i.card.id === id)!;
+      expect(entry).toMatchObject({ app: null, once: { line: `${install.what}: done`, alert: false } });
+    });
+
+    it("runs again by Run, and ends by Stop; both refused outside Try it and before a done setup, and Run without one", async () => {
+      const { id } = await inTryIt({ setup: onceOnly });
+      await waitFor(() => onceOf(id)?.state === "running");
+      apps.finishOnce(id, 1);
+      expect(onceOf(id)).toMatchObject({ state: "failed", reason: "It exited with 1." });
+      expect(hive.forYou().items.find((i) => i.card.id === id)!.once).toEqual({ line: `${install.what}: failed`, alert: true });
+
+      await hive.onceRun(id);
+      expect(apps.onceRuns.at(-1)).toMatchObject({ cardId: id, afterServers: false });
+      expect(onceOf(id)!.state).toBe("running");
+      expect(active(id)).toBe(true);
+      await hive.onceStop(id);
+      expect(onceOf(id)).toMatchObject({ state: "stopped", reason: "You stopped it." });
+      expect(active(id)).toBe(false);
+
+      const setup = hive.card(id).setup!;
+      db.updateCard(id, { setup: { ...setup, once: null } });
+      await expect(hive.onceRun(id)).rejects.toMatchObject({ status: 409, message: "This card has no command that runs once." });
+      db.updateCard(id, { setup: { ...setup, status: "failed", reason: "x" } });
+      await expect(hive.onceRun(id)).rejects.toMatchObject({ status: 409 });
+      await expect(hive.onceStop(id)).rejects.toMatchObject({ status: 409 });
+      db.updateCard(id, { setup });
+      await hive.accept(id);
+      await expect(hive.onceRun(id)).rejects.toMatchObject({ status: 409 });
+      await expect(hive.onceStop(id)).rejects.toMatchObject({ status: 409 });
+    });
+
+    it("never runs a run-once whose folder is outside the worktree, and reads a worktree path with forward slashes as itself", async () => {
+      const { id, worktree } = await inTryIt({ setup: { ...onceOnly, once: { ...install, dir: "../elsewhere" } } });
+      await waitFor(() => apps.onceRuns.length === 1);
+      const refused = "Its folder is outside the worktree. Prepare it again.";
+      expect(apps.onceRuns[0]!.entry.refused).toBe(refused);
+      expect(onceOf(id)).toMatchObject({ state: "idle", reason: refused });
+      expect(active(id)).toBe(false);
+
+      db.updateCard(id, { worktreePath: worktree.replace(/\\/g, "/"), setup: { ...hive.card(id).setup!, once: install } });
+      await hive.onceRun(id);
+      expect(apps.onceRuns.at(-1)!.entry).toEqual(install);
+      expect(onceOf(id)!.state).toBe("running");
+    });
+
+    it("is ended by Accept while it runs, leaving onceActive false and Ship's card with no run-once", async () => {
+      const { id } = await inTryIt({ setup: onceOnly });
+      await waitFor(() => onceOf(id)?.state === "running");
+      expect(active(id)).toBe(true);
+      await hive.accept(id);
+      expect(apps.onceStatus(id)).toBeNull();
+      expect(apps.stopped).toContain(id);
+      expect(hive.card(id)).toMatchObject({ lane: "ship", once: null });
+      expect(active(id)).toBe(false);
+      expect(hive.forYou().items.find((i) => i.card.id === id)!.once).toBeNull();
+    });
+
+    it("waits for the servers, started first; the servers' Start and Restart never run it", async () => {
+      apps.holdServers(true);
+      const { id } = await inTryIt({ setup: withServer });
+      await waitFor(() => apps.onceRuns.length === 1);
+      expect(apps.calls.indexOf(`start ${id}`)).toBeLessThan(apps.calls.indexOf(`runOnce ${id} afterServers`));
+      expect(onceOf(id)!.state).toBe("waiting");
+      expect(active(id)).toBe(true);
+      expect(hive.forYou().items.find((i) => i.card.id === id)!.once).toEqual({ line: `${install.what}: waiting`, alert: false });
+      apps.serversUp(id);
+      expect(onceOf(id)!.state).toBe("running");
+
+      apps.holdServers(false);
+      apps.finishOnce(id, 0);
+      await hive.appRestart(id);
+      await hive.appStop(id);
+      await hive.appStart(id);
+      expect(apps.onceRuns).toHaveLength(1);
+      expect(onceOf(id)!.state).toBe("done");
+    });
+
+    it("drops a run-once still waiting when you stop the servers", async () => {
+      apps.holdServers(true);
+      const { id } = await inTryIt({ setup: withServer });
+      await waitFor(() => onceOf(id)?.state === "waiting");
+      await hive.appStop(id);
+      expect(onceOf(id)).toMatchObject({ state: "idle", reason: "Didn't run: you stopped the servers." });
+      expect(active(id)).toBe(false);
+      expect(hive.forYou().items.find((i) => i.card.id === id)!.once).toEqual({ line: `${install.what}: not run`, alert: false });
+    });
+
+    it("puts another card of the project out of date when its command runs, until that card runs again", async () => {
+      const { id } = await inTryIt({ setup: onceOnly });
+      await waitFor(() => onceOf(id)?.state === "running");
+      apps.finishOnce(id, 0);
+      const projectId = hive.card(id).projectId;
+      anotherInTryIt(projectId, "b");
+      // A card of another project, whose command has run too.
+      db.insertProject({ id: "p2", name: "other", path: "/other", trustWarning: false, color: "green", notify: true });
+      anotherInTryIt("p2", "c");
+      await hive.onceRun("c");
+      apps.finishOnce("c", 0);
+
+      const before = onceEvents(id).length;
+      await hive.onceRun("b");
+      expect(onceOf(id)).toMatchObject({ state: "done", outOfDate: true });
+      expect(onceEvents(id).length).toBe(before + 1);
+      expect(onceEvents(id).at(-1)).toMatchObject({ outOfDate: true });
+      expect(hive.forYou().items.find((i) => i.card.id === id)!.once).toEqual({
+        line: "Another card's command has run since. Run again before you test.", alert: true,
+      });
+      expect(hive.card("c").once).toMatchObject({ state: "done", outOfDate: false });
+
+      await hive.onceRun(id);
+      expect(onceOf(id)).toMatchObject({ state: "running", outOfDate: false });
+      expect(hive.card("b").once).toMatchObject({ state: "running", outOfDate: true });
+      expect(hive.card("c").once!.outOfDate).toBe(false);
+    });
+
+    it("after a restart, runs again only what the exit cut off, and nothing while you've stopped the servers", async () => {
+      const { id } = await inTryIt({ setup: onceOnly });
+      await waitFor(() => onceOf(id)?.state === "running");
+      // The hive's exit ends the runner's children and forgets them, but leaves onceActive set.
+      hive.close();
+      apps = fakeApps();
+      hive = newHive();
+      hive.recoverAfterRestart();
+      await waitFor(() => apps.onceRuns.length === 1);
+      expect(apps.onceRuns[0]).toEqual({ cardId: id, entry: install, afterServers: true });
+      apps.finishOnce(id, 0);
+      expect(active(id)).toBe(false);
+
+      // A run that finished isn't run again: the build is still on the phone.
+      hive.close();
+      apps = fakeApps();
+      hive = newHive();
+      hive.recoverAfterRestart();
+      await waitFor(() => apps.started.length === 1);
+      expect(apps.onceRuns).toHaveLength(0);
+      expect(hive.card(id).once).toBeNull();
+      expect(hive.forYou().items.find((i) => i.card.id === id)!.once).toEqual({ line: `${install.what}: not run`, alert: false });
+
+      // You stopped the servers while it ran: nothing runs, and the claim is let go.
+      db.updateCard(id, { appStopped: true, onceActive: true });
+      hive.close();
+      apps = fakeApps();
+      hive = newHive();
+      hive.recoverAfterRestart();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(apps.started).toHaveLength(0);
+      expect(apps.onceRuns).toHaveLength(0);
+      expect(active(id)).toBe(false);
+    });
+
+    it("tells Prepare it again what failed, leaves it not run, and runs it again only if the setup ends done", async () => {
+      const { id } = await inTryIt({ setup: onceOnly });
+      await waitFor(() => onceOf(id)?.state === "running");
+      apps.onceOutput(id, "adb: no devices/emulators found");
+      apps.finishOnce(id, 1);
+
+      hive.setupAgain(id);
+      await waitFor(() => runner.setupTurns.length === 2);
+      const message = lastSetup().request.message;
+      expect(message).toContain("The command that runs once failed when the hive ran it in Try it:");
+      expect(message).toContain(`- Command: ${install.command}`);
+      expect(message).toContain("- How it ended: It exited with 1.");
+      expect(message).toContain("adb: no devices/emulators found");
+      expect(message).toContain("Fix the command from them.");
+      expect(onceOf(id)).toMatchObject({ state: "idle", reason: null });
+      expect(active(id)).toBe(false);
+
+      await lastSetup().end({ kind: "ok", report: onceOnly });
+      await waitFor(() => apps.onceRuns.length === 2);
+      expect(apps.onceRuns[1]).toMatchObject({ cardId: id, afterServers: true });
+      expect(onceOf(id)!.state).toBe("running");
+
+      // A setup that runs while nothing failed says nothing of it; one that fails keeps the earlier setup and starts
+      // the servers, not the run-once.
+      hive.setupAgain(id);
+      await waitFor(() => runner.setupTurns.length === 3);
+      expect(lastSetup().request.message).not.toContain("The command that runs once failed");
+      const starts = apps.started.length;
+      await lastSetup().end({ kind: "ok", report: { status: "blocked", blockedReason: "No phone." } });
+      await waitFor(() => apps.started.length === starts + 1);
+      expect(apps.onceRuns).toHaveLength(2);
+      expect(onceOf(id)).toMatchObject({ state: "idle" });
+    });
+
+    it("says nothing to run: no app line and no run-once line on For you", async () => {
+      const { id } = await inTryIt({ setup: { ...setupDone, start: [], once: null } });
+      await waitFor(() => apps.started.length === 1);
+      expect(apps.onceRuns).toHaveLength(0);
+      expect(hive.card(id).once).toBeNull();
+      expect(hive.forYou().items.find((i) => i.card.id === id)!).toMatchObject({ app: null, once: null });
+    });
+  });
+
+  describe("ticks", () => {
+    const first = "The panel shows Running, then Done.";
+    const second = "Accept works with bullets unticked or failed.";
+
+    it("sets and clears one bullet without touching the others, in ticks.updated and never card.updated", async () => {
+      const { id } = await inTryIt();
+      hive.setTick(id, { bullet: first, mark: "pass" });
+      const mark = events.length;
+      hive.setTick(id, { bullet: second, mark: "fail" });
+      expect(events.slice(mark)).toEqual([{ type: "ticks.updated", cardId: id, ticks: { [first]: "pass", [second]: "fail" } }]);
+      hive.setTick(id, { bullet: first, mark: null });
+      expect(hive.card(id).ticks).toEqual({ [second]: "fail" });
+      hive.setTick(id, { bullet: second, mark: "pass" });
+      // Read again from the database, as a reload does.
+      expect(db.getCard(id)!.ticks).toEqual({ [second]: "pass" });
+      hive.setTick(id, { bullet: "__proto__", mark: "fail" });
+      expect(hive.card(id).ticks).toEqual({ [second]: "pass", ["__proto__"]: "fail" });
+    });
+
+    it("refuses a tick outside Try it, a bad bullet or mark, and a 200th tick", async () => {
+      const { id } = await inTryIt();
+      expect(() => hive.setTick(id, { bullet: "x".repeat(2001), mark: "pass" })).toThrow(
+        expect.objectContaining({ status: 400 }));
+      expect(() => hive.setTick(id, { bullet: " ", mark: "pass" })).toThrow(expect.objectContaining({ status: 400 }));
+      expect(() => hive.setTick(id, { bullet: first, mark: "maybe" })).toThrow(expect.objectContaining({ status: 400 }));
+      expect(() => hive.setTick(id, { bullet: first })).toThrow(expect.objectContaining({ status: 400 }));
+      hive.setTick(id, { bullet: "x".repeat(2000), mark: "pass" });
+      for (let i = 1; i < 199; i++) hive.setTick(id, { bullet: `check ${i}`, mark: "pass" });
+      expect(Object.keys(hive.card(id).ticks)).toHaveLength(199);
+      expect(() => hive.setTick(id, { bullet: "one more", mark: "pass" })).toThrow(expect.objectContaining({ status: 400 }));
+      // Changing or clearing a tick already kept is still allowed.
+      hive.setTick(id, { bullet: "check 1", mark: "fail" });
+      hive.setTick(id, { bullet: "check 2", mark: null });
+      await hive.accept(id);
+      expect(() => hive.setTick(id, { bullet: first, mark: "pass" })).toThrow(expect.objectContaining({ status: 409 }));
+    });
+
+    it("starts empty when the card comes back to Try it, and never holds back Accept", async () => {
+      const { id } = await inTryIt();
+      hive.setTick(id, { bullet: first, mark: "fail" });
+      await hive.feedback(id, { text: `✗ 1. The panel shows Running — it never did.`, lane: "build" });
+      await waitFor(() => turnsOf("developer").length === 2);
+      const fixer = lastOf("developer");
+      expect(fixer.request.message).toContain(FAIL_LINE);
+      await fixer.end({ kind: "ok", report: built });
+      await waitFor(() => turnsOf("reviewer").length === 2);
+      await lastOf("reviewer").end({ kind: "ok", report: clean });
+      await waitFor(() => hive.card(id).lane === "tryit");
+      expect(hive.card(id).ticks).toEqual({});
+
+      hive.setTick(id, { bullet: first, mark: "fail" });
+      await hive.accept(id);
+      expect(hive.card(id).lane).toBe("ship");
+      await hive.backToTryIt(id);
+      expect(hive.card(id).ticks).toEqual({});
+      await hive.accept(id);
+      expect(hive.card(id).lane).toBe("ship");
     });
   });
 

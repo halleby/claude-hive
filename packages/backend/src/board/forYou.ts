@@ -3,7 +3,7 @@
 import { laneActions } from "@hive/shared";
 import type {
   AppProcess, CardState, ChatItem, ForYouApp, ForYouKind, Lane, LaneActionId, LaneActionInput, LaneActionState, PendingItem,
-  Question, ReviewState, SetupReport, StartCommand,
+  OnceProcess, Question, ReviewState, SetupReport, StartCommand,
 } from "@hive/shared";
 import { portFromUrl } from "../preview/apps";
 
@@ -119,4 +119,27 @@ export function entryApp(
   if (!proc || proc.state === "starting") return { line: "App starting…" };
   if (proc.state === "running") return { url: proc.url ?? open.url! };
   return { line: "App didn't start" };
+}
+
+/** Home's word for each state of the run-once, after its `what` (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md). */
+const ONCE_WORD: Record<OnceProcess["state"], string> = {
+  waiting: "waiting", running: "running…", done: "done", failed: "failed", stopped: "stopped", idle: "not run",
+};
+
+/** What Home says when another card of the project has run its command since this one did. */
+export const ONCE_OUT_OF_DATE = "Another card's command has run since. Run again before you test.";
+
+/**
+ * A Try it entry's run-once line: `<what>: <word>`, or that another card's command has run since, red (`alert`) when
+ * it failed or is out of date. Null without a run-once, and while the setup isn't done, where the app line already
+ * speaks for the card. No record in the runner (a hive restart) reads as not run.
+ */
+export function entryOnce(
+  card: { setup: SetupReport | null }, once: OnceProcess | null,
+): { line: string; alert: boolean } | null {
+  const command = card.setup?.status === "done" ? card.setup.once : null;
+  if (!command) return null;
+  if (once?.outOfDate) return { line: ONCE_OUT_OF_DATE, alert: true };
+  const state = once?.state ?? "idle";
+  return { line: `${command.what}: ${ONCE_WORD[state]}`, alert: state === "failed" };
 }

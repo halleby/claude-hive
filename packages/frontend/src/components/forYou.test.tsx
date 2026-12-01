@@ -28,6 +28,7 @@ const item = (id: string, projectId = "p"): ForYouItem => ({
   pending: null,
   actions: [],
   app: null,
+  once: null,
   mockup: null,
 });
 
@@ -129,7 +130,7 @@ describe("ForYouProvider", () => {
     });
     const send = (apps: ReturnType<typeof proc>[], appStopped = false) =>
       act(() => {
-        listeners.forEach((l) => l({ type: "app.updated", cardId: "a", apps, appStopped }));
+        listeners.forEach((l) => l({ type: "app.updated", cardId: "a", apps, appStopped, once: null }));
       });
     // The mocked event hook keeps every render's handler, so a reload is counted as "more calls than before".
     let calls = spy.mock.calls.length;
@@ -148,6 +149,41 @@ describe("ForYouProvider", () => {
     send([proc("stopped")], true);
     expect(reloaded()).toBe(true);
     send([proc("stopped", ["bye"])], true);
+    expect(reloaded()).toBe(false);
+  });
+
+  it("reloads on app.updated when the run-once's state or outOfDate changes, never on its output alone, nor on ticks.updated", () => {
+    const spy = vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    render(
+      <ForYouProvider>
+        <Probe />
+      </ForYouProvider>,
+    );
+    const once = (state: "waiting" | "running" | "done", outOfDate = false, output: string[] = []) => ({
+      what: "Install", command: "x", state, reason: null, startedAt: null, endedAt: null, outOfDate, output,
+    });
+    const send = (o: ReturnType<typeof once>) =>
+      act(() => {
+        listeners.forEach((l) => l({ type: "app.updated", cardId: "b", apps: [], appStopped: false, once: o }));
+      });
+    let calls = spy.mock.calls.length;
+    const reloaded = () => {
+      const more = spy.mock.calls.length > calls;
+      calls = spy.mock.calls.length;
+      return more;
+    };
+    send(once("running"));
+    expect(reloaded()).toBe(true);
+    send(once("running", false, ["line 1"]));
+    send(once("running", false, ["line 1", "line 2"]));
+    expect(reloaded()).toBe(false);
+    send(once("done", false, ["line 2"]));
+    expect(reloaded()).toBe(true);
+    send(once("done", true, ["line 2"]));
+    expect(reloaded()).toBe(true);
+    act(() => {
+      listeners.forEach((l) => l({ type: "ticks.updated", cardId: "b", ticks: {} }));
+    });
     expect(reloaded()).toBe(false);
   });
 

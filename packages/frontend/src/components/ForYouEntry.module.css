@@ -72,6 +72,10 @@
   font-size: var(--text-sm);
 }
 
+.appLine[data-tone="alert"] {
+  color: var(--color-stopped-text);
+}
+
 .error {
   padding: var(--space-3) var(--space-5);
   border: var(--border-width) solid var(--color-stopped-border);

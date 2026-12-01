@@ -296,6 +296,37 @@ describe("the API's local-only guard", () => {
     expect(left).toMatchObject({ status: 200, body: { id: "c1", state: "needs-you", queuePlace: null } });
   });
 
+  it("runs and stops the run-once, and sets a tick, refusing one outside Try it or too long (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md)", async () => {
+    db.insertProject({ id: "p1", name: "repo", path: tmpdir(), trustWarning: false, color: "blue", notify: true });
+    db.insertCard({
+      id: "c1", projectId: "p1", title: "Font", ideaTitle: "Font", ideaText: "x", lane: "tryit", state: "needs-you",
+      branch: "hive/font-1", worktreePath: tmpdir(), brief: null, moveError: null, specPath: null, reviewedSpecHash: null,
+      reviewApplying: false, plan: null, build: null, check: null, port: 5200, feedback: null,
+      setup: {
+        status: "done", reason: null, copied: [], leftOut: [], installed: "", start: [], test: "", shared: [], notes: "",
+        once: { what: "Install the debug build on the phone", command: "./gradlew installDebug", dir: "." },
+      },
+      appStopped: false, landing: null, landed: null, shipAfterCheck: false,
+    });
+    const host = { host: `127.0.0.1:${port}` };
+    const json = { ...host, "content-type": "application/json" };
+    expect(await send("POST", "/api/cards/c1/app/once/run", host)).toMatchObject({ status: 200, body: { ok: true } });
+    expect((await send("GET", "/api/cards/c1", host)).body.once).toMatchObject({ state: "running" });
+    expect(await send("POST", "/api/cards/c1/app/once/stop", host)).toMatchObject({ status: 200, body: { ok: true } });
+    expect((await send("GET", "/api/cards/c1", host)).body.once).toMatchObject({ state: "stopped", reason: "You stopped it." });
+
+    const tick = await send("PUT", "/api/cards/c1/ticks", json, JSON.stringify({ bullet: "It runs.", mark: "fail" }));
+    expect(tick).toMatchObject({ status: 200, body: { ok: true } });
+    expect((await send("GET", "/api/cards/c1", host)).body.ticks).toEqual({ "It runs.": "fail" });
+    const long = await send("PUT", "/api/cards/c1/ticks", json, JSON.stringify({ bullet: "x".repeat(2001), mark: "pass" }));
+    expect(long).toMatchObject({ status: 400, body: { error: "A bullet to tick can be at most 2,000 characters." } });
+
+    db.updateCard("c1", { lane: "ship" });
+    const outside = await send("PUT", "/api/cards/c1/ticks", json, JSON.stringify({ bullet: "It runs.", mark: "pass" }));
+    expect(outside).toMatchObject({ status: 409, body: { error: "Ticks are kept only while the card is in Try it." } });
+    expect((await send("POST", "/api/cards/c1/app/once/run", host)).status).toBe(409);
+  });
+
   it("refuses a chat message while the idea is drafting, and an unknown chat (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md)", async () => {
     db.insertProject({ id: "p1", name: "repo", path: tmpdir(), trustWarning: false, color: "blue", notify: true });
     const json = { host: `127.0.0.1:${port}`, "content-type": "application/json" };

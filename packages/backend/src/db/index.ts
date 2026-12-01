@@ -8,7 +8,7 @@ import { isProjectColor, nextProjectColor } from "./projectColor";
 import type {
   Brief, BuildReport, CardState, ChatItem, ChecklistItem, CheckRound, Decision, IssueAnswer, IssueJudgment, IssueStatus,
   IdeaDraft, Landed, MockupRef, SetupReport, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectSummary, SendBackPoint,
-  SpecIssue,
+  SpecIssue, TickMark,
 } from "@hive/shared";
 import type { TurnUsage } from "../sessions/types";
 
@@ -180,6 +180,10 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // No foreign key: deleting the chat sets it to null, and the card keeps its copy of the chat.
   { table: "cards", column: "chat_id", type: "TEXT" },
   { table: "cards", column: "queue_ticket", type: "INTEGER" },
+  // The run-once waits or runs, so a hive restart runs it again; and the How to verify ticks of this Try it visit
+  // (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
+  { table: "cards", column: "once_active", type: "INTEGER NOT NULL DEFAULT 0" },
+  { table: "cards", column: "tryit_ticks", type: "TEXT" },
   { table: "issues", column: "status", type: "TEXT NOT NULL DEFAULT 'open'" },
   { table: "issues", column: "recommendation", type: "TEXT" },
   { table: "issues", column: "repeats", type: "TEXT" },
@@ -346,6 +350,13 @@ export interface CardRow {
   feedback: string | null;
   /** You stopped the card's app in Try it, so a hive restart or a finished setup leaves it stopped. */
   appStopped: boolean;
+  /**
+   * The setup's run-once waits or runs, so a hive restart runs it again. Cleared when it ends or is dropped while the
+   * hive runs, and on every lane change; the hive's exit leaves it set.
+   */
+  onceActive: boolean;
+  /** Your How to verify ticks, keyed by the bullet's one-line text. Emptied whenever the card moves into Try it. */
+  ticks: Record<string, TickMark>;
   /** A landing under way (docs/specs/2026-11-27-ship-lane.md). */
   landing: Landing | null;
   /** Where the card landed. */
@@ -638,7 +649,7 @@ export class HiveDb {
     c: Omit<
       CardRow,
       | "waitingSince" | "checklist" | "judging" | "keeperFixes" | "keeperRounds" | "blockJudged" | "mockup" | "sendBack"
-      | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket"
+      | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "onceActive" | "ticks"
     > & { chatId?: string | null },
   ): void {
     const at = now();
@@ -676,7 +687,8 @@ export class HiveDb {
       landing: "landing", landed: "landed", shipAfterCheck: "ship_after_check", checklist: "checklist",
       judging: "judging", keeperFixes: "keeper_fixes", keeperRounds: "keeper_rounds", blockJudged: "block_judged",
       mockup: "mockup", sendBack: "send_back", amendment: "amendment", signoffAfterReview: "signoff_after_review",
-      signoffAfterAnswers: "signoff_after_answers", queueTicket: "queue_ticket",
+      signoffAfterAnswers: "signoff_after_answers", queueTicket: "queue_ticket", onceActive: "once_active",
+      ticks: "tryit_ticks",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -685,11 +697,11 @@ export class HiveDb {
       if (!col) continue;
       sets.push(`${col} = ?`);
       if (["brief", "plan", "build", "check", "setup", "landing", "landed", "checklist", "judging", "keeperFixes", "mockup",
-        "sendBack"].includes(key)) {
+        "sendBack", "ticks"].includes(key)) {
         values.push(value ? JSON.stringify(value) : null);
       }
       else if (["reviewApplying", "appStopped", "shipAfterCheck", "blockJudged", "signoffAfterReview",
-        "signoffAfterAnswers"].includes(key)) {
+        "signoffAfterAnswers", "onceActive"].includes(key)) {
         values.push(value ? 1 : 0);
       }
       else values.push(value);
@@ -711,6 +723,11 @@ export class HiveDb {
       this.db.prepare(`UPDATE cards SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
       return;
     }
+    // Every lane change ends the run-once's claim on a restart, and a move into Try it starts with no ticks, so no path
+    // in or out can forget (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md). The last assignment of a
+    // column wins in SQLite, so these override the patch.
+    sets.push("once_active = 0");
+    if (patch.lane === "tryit") sets.push("tryit_ticks = '{}'");
     // A savepoint when the caller already holds a transaction (amend()), so the move and its visits land together.
     this.transaction(() => {
       this.db.prepare(`UPDATE cards SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
@@ -1152,7 +1169,8 @@ function toCard(r: any): CardRow {
     signoffAfterAnswers: !!r.signoff_after_answers, plan: r.plan ? JSON.parse(r.plan) : null,
     build: r.build ? JSON.parse(r.build) : null, check: r.check_round ? JSON.parse(r.check_round) : null,
     setup: r.setup ? JSON.parse(r.setup) : null, port: r.port ?? null, feedback: r.feedback ?? null,
-    appStopped: !!r.app_stopped, landing: r.landing ? JSON.parse(r.landing) : null,
+    appStopped: !!r.app_stopped, onceActive: !!r.once_active, ticks: readTicks(r.tryit_ticks),
+    landing: r.landing ? JSON.parse(r.landing) : null,
     landed: r.landed ? JSON.parse(r.landed) : null, shipAfterCheck: !!r.ship_after_check,
     checklist: r.checklist ? JSON.parse(r.checklist) : null,
     judging: r.judging ? JSON.parse(r.judging) : null, keeperFixes: r.keeper_fixes ? JSON.parse(r.keeper_fixes) : null,
@@ -1160,6 +1178,20 @@ function toCard(r: any): CardRow {
     sendBack: r.send_back ? JSON.parse(r.send_back) : null, amendment: r.amendment ?? null,
     chatId: r.chat_id ?? null, waitingSince: r.waiting_since ?? r.created_at, queueTicket: r.queue_ticket ?? null,
   };
+}
+
+/** The stored ticks; anything missing or unreadable is none. */
+function readTicks(raw: string | null | undefined): Record<string, TickMark> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter((e): e is [string, TickMark] => e[1] === "pass" || e[1] === "fail"),
+    );
+  } catch {
+    return {};
+  }
 }
 
 function toAmendment(r: any): AmendmentRow {

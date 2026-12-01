@@ -35,6 +35,8 @@ function detail(review: ReviewState, over: Partial<CardDetail> = {}, text: strin
     checklist: null,
     apps: [],
     appStopped: false,
+    once: null,
+    ticks: {},
     issues: [],
     decisions: [],
     chat: [],

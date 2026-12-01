@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import { LANES, lanesBefore, type CardDetail, type Lane, type LaneActionId, type LaneActionState } from "@hive/shared";
@@ -34,6 +34,8 @@ import { MockupLookBack, MockupPanel } from "../components/MockupPanel";
 import { skippedLanes } from "../components/skippedLanes";
 import { DonePanel, ShipPanel } from "../components/ShipPanel";
 import { TestGuide, TryItPanel } from "../components/TryItPanel";
+import { LiveTestGuide } from "../components/TestGuide";
+import { addFailLine, failedLines, outcomeParts, removeFailLine } from "../components/outcome";
 import { TryItFeedback } from "../components/TryItFeedback";
 import { useShipPlan } from "../components/useShipPlan";
 import { PlanView } from "../components/PlanView";
@@ -515,7 +517,31 @@ function EarlierWork({ detail }: { detail: CardDetail }) {
  */
 function TryItView({ live, onMoved }: ViewProps) {
   const { detail } = live;
-  const [text, setText] = useState("");
+  // The Outcome split once for each spec text: What you get, and the How to verify bullets you tick.
+  const specText = detail.spec?.text ?? null;
+  const parts = useMemo(() => outcomeParts(specText), [specText]);
+  // The box starts with a line for each failed bullet, unless your stored Send back words wait for Edit to restore them.
+  const [text, setText] = useState(() => (detail.sendBack === null ? failedLines(parts.verify, detail.ticks) : ""));
+  const boxRef = useRef<HTMLTextAreaElement | null>(null);
+  // A Fail focuses the box with the cursor at its end, once the new line is in it.
+  const [focusAsk, setFocusAsk] = useState(0);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (focusAsk === 0 || !box) return;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+    box.scrollTop = box.scrollHeight;
+  }, [focusAsk]);
+  const focusEnd = useCallback(() => setFocusAsk((n) => n + 1), []);
+  const addLine = useCallback(
+    (line: string) => {
+      setText((typed) => addFailLine(typed, line));
+      focusEnd();
+    },
+    [focusEnd],
+  );
+  const removeLine = useCallback((line: string) => setText((typed) => removeFailLine(typed, line)), []);
+  const reading = detail.turnRunning && detail.sendBack !== null;
   const actions = laneActionsFor(detail, { hasFeedback: text.trim() !== "" });
   const calls: LaneActionCalls = {
     "send-back": async () => {
@@ -534,13 +560,35 @@ function TryItView({ live, onMoved }: ViewProps) {
           activity={live.activity}
           actions={actions}
           footer={
-            <TryItFeedback detail={detail} text={text} setText={setText} actions={actions} calls={calls} onMoved={onMoved} />
+            <TryItFeedback
+              detail={detail}
+              text={text}
+              setText={setText}
+              boxRef={boxRef}
+              actions={actions}
+              calls={calls}
+              onMoved={onMoved}
+            />
           }
         />
       </Panel>
       <div className={styles.rightStack}>
         <LaneBarSlot cardId={detail.id} actions={actions} calls={calls} onMoved={onMoved} />
-        <TryItPanel detail={detail} />
+        <TryItPanel
+          detail={detail}
+          guide={
+            <LiveTestGuide
+              detail={detail}
+              parts={parts}
+              text={text}
+              addLine={addLine}
+              removeLine={removeLine}
+              focusEnd={focusEnd}
+              reading={reading}
+              onReload={onMoved}
+            />
+          }
+        />
         <EarlierWork detail={detail} />
       </div>
     </div>

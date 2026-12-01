@@ -45,6 +45,8 @@ const detail: CardDetail = {
   checklist: null,
   apps: [],
   appStopped: false,
+  once: null,
+  ticks: {},
   issues: [],
   decisions: [],
   chat: [{ kind: "message", id: "m1", at: "t", from: "you", text: "first" }],

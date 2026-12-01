@@ -1,0 +1,19 @@
+/* What this card adds to Home's Try it entry, and the mockup's meter widths. */
+
+.meter-22 {
+  width: 22%;
+}
+
+.meter-9 {
+  width: 9%;
+}
+
+/* New: a command that runs once, on a Try it entry. Muted like "App starting…"; failed in the stopped color. */
+.entry-app-line[data-tone="failed"] {
+  color: var(--color-stopped-text);
+}
+
+/* The mockup's bar sits above the page. */
+body[data-page="home"] .for-you {
+  min-height: 0;
+}

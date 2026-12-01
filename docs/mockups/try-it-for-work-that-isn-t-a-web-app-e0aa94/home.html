@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home · Claude Hive</title>
+    <link rel="stylesheet" href="home.css" />
+    <link rel="stylesheet" href="home-tryit.css" />
+    <link rel="stylesheet" href="mockup.css" />
+  </head>
+  <body data-page="home">
+    <div id="mock-bar"></div>
+    <header class="header">
+      <a href="home.html" class="header-name" id="home-link">
+        <svg class="hive-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <polygon class="hive-mark-accent" points="16.00,2.63 22.06,6.13 22.06,13.13 16.00,16.63 9.94,13.13 9.94,6.13" stroke-width="1.5" stroke-linejoin="round" />
+          <polygon class="hive-mark-cell" points="8.64,15.38 14.70,18.88 14.70,25.88 8.64,29.38 2.58,25.88 2.58,18.88" stroke-width="1.5" stroke-linejoin="round" />
+          <polygon class="hive-mark-cell" points="23.36,15.38 29.42,18.88 29.42,25.88 23.36,29.38 17.30,25.88 17.30,18.88" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+        <span>Claude Hive</span>
+      </a>
+      <nav aria-label="Main" class="header-nav">
+        <a href="#" class="header-link" aria-current="page">Home <span class="header-pill">5</span></a>
+        <a href="#" class="header-link" data-inert>Board</a>
+      </nav>
+      <button type="button" class="button header-filter" data-inert>
+        <span class="header-filter-label">All projects</span><span aria-hidden="true">▾</span>
+      </button>
+      <span class="header-version">v0.1.0-112-gb3e8ec7</span>
+      <a href="#" class="meter" data-inert aria-label="Usage: session 22% used, week 9% used">
+        <span class="meter-window"><span class="meter-label">Session</span><span class="meter-bar"><i class="meter-22"></i></span><span class="meter-percent">22%</span><span class="meter-reset">· 3 h 40 min</span></span>
+        <span class="meter-window"><span class="meter-label">Week</span><span class="meter-bar"><i class="meter-9"></i></span><span class="meter-percent">9%</span><span class="meter-reset">· 5 d</span></span>
+      </a>
+      <button type="button" class="button" data-variant="primary" data-inert>New idea</button>
+      <button type="button" class="header-menu" aria-label="Menu" data-inert>
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" /></svg>
+      </button>
+    </header>
+    <div id="view"></div>
+    <div class="mock-toast" id="mock-toast" role="status" hidden></div>
+    <script src="data.js"></script>
+    <script src="mock.js"></script>
+    <script src="home.js"></script>
+  </body>
+</html>

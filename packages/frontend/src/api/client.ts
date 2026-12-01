@@ -21,6 +21,7 @@ import type {
   RolesResponse,
   FeedbackBody,
   ShipPlan,
+  TicksBody,
   MessageBody,
   MoveBody,
   NewCardBody,
@@ -141,6 +142,12 @@ export const api = {
   appStart: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/app/start`),
   appStop: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/app/stop`),
   appRestart: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/app/restart`),
+  // The setup's run-once command: Run / Run again, and Stop (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
+  appOnceRun: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/app/once/run`),
+  appOnceStop: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/app/once/stop`),
+  // Set or clear one How to verify tick in Try it.
+  setTick: (id: string, body: TicksBody) =>
+    request<{ ok: true }>("PUT", `/cards/${encodeURIComponent(id)}/ticks`, body),
   answer: (itemId: string, body: AnswerBody) =>
     request<unknown>("POST", `/for-you/${encodeURIComponent(itemId)}`, body),
   // Project chats (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md).

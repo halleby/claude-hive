@@ -1,9 +1,11 @@
 // The card's app as the hive runs it in Try it: the setup's start commands as the hive's own child processes, each
 // the head of its own process tree so Stop ends all of it (docs/specs/2026-11-27-try-it-runs-the-app.md, The runner).
+// Beside the servers, the setup's command that runs once: no port, Done on exit 0, and it waits for the servers
+// (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md, The run-once command).
 // Starting a command and ending its tree differ by platform, in shell.ts.
 import type { ChildProcess } from "node:child_process";
 import { join } from "node:path";
-import type { AppProcess } from "@hive/shared";
+import type { AppProcess, OnceProcess } from "@hive/shared";
 import { listeners } from "./ports";
 import { killTree, killTreeSync, spawnShell } from "./shell";
 
@@ -19,16 +21,54 @@ export interface AppEntry {
   refused?: string;
 }
 
+/** The setup's command that runs once, checked by the hive: its folder is inside the worktree. */
+export interface OnceEntry {
+  what: string;
+  command: string;
+  /** Relative to the worktree. */
+  dir: string;
+  /** Set when the hive refused to run it: its folder is outside the worktree. */
+  refused?: string;
+}
+
+/** What changed in the run-once. `started` is a change of state that also says a run has just started. */
+export type OnceChange = "state" | "output" | "started";
+
 export interface AppRunner {
-  /** Starts the entries that aren't starting or running. Calls `onChange` on every change of state or output. */
+  /**
+   * Starts the entries that aren't starting or running. Calls `onChange` on every change of state or output. A
+   * run-once waiting for the servers is checked again on each of their changes of state.
+   */
   start(cardId: string, entries: AppEntry[], worktree: string, onChange: (kind: "state" | "output") => void): void;
   /** The ports of the entries that are starting or running, which a sweep before a start must leave alone. */
   livePorts(cardId: string): number[];
-  /** Stops every process of the card: SIGTERM to each group, SIGKILL after the grace. Keeps their status. */
-  stop(cardId: string): Promise<void>;
-  /** Stops the card's processes and forgets them, as the card leaves Try it. */
+  /**
+   * Stops the card's servers: SIGTERM to each group, SIGKILL after the grace. Keeps their status. A run-once still
+   * waiting for them is dropped, unless `restarting`: then it keeps waiting, and the next `start` checks it again.
+   * A running run-once is left alone.
+   */
+  stop(cardId: string, options?: { restarting?: boolean }): Promise<void>;
+  /** Stops the card's servers and its run-once and forgets them, as the card leaves Try it. */
   clear(cardId: string): Promise<void>;
   status(cardId: string): AppProcess[];
+  /**
+   * Runs the card's command once, ending a running one first (Run again). With `afterServers` it waits while a
+   * server is starting, runs once every server is running, and is dropped when one stops first. A refused entry
+   * never runs.
+   */
+  runOnce(
+    cardId: string, entry: OnceEntry, worktree: string, onChange: (kind: OnceChange) => void,
+    options: { afterServers: boolean },
+  ): Promise<void>;
+  /**
+   * Ends the run-once: SIGTERM, then SIGKILL after the grace, and it shows as stopped. With `idle` (Prepare it again)
+   * it shows as not run whatever it was, and a waiting one is simply dropped.
+   */
+  stopOnce(cardId: string, options?: { idle?: boolean }): Promise<void>;
+  /** The run-once as the page shows it; null when the card has had none since the hive started. */
+  onceStatus(cardId: string): OnceProcess | null;
+  /** Another card of the project has run its command: marks this one out of date if it has run. Whether it did. */
+  markOutOfDate(cardId: string): boolean;
   /** As the hive exits: SIGKILL to every group it started, synchronously. */
   killAll(): void;
 }
@@ -77,13 +117,124 @@ interface Proc {
 
 const alive = (child: ChildProcess | null) => !!child && child.exitCode === null && child.signalCode === null;
 
+interface OnceProc {
+  entry: OnceEntry;
+  worktree: string;
+  child: ChildProcess | null;
+  state: OnceProcess["state"];
+  reason: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  outOfDate: boolean;
+  output: string[];
+  /** Why the hive is ending it, which decides how its exit reads; null while it runs on its own. */
+  ending: "stopped" | "idle" | "replaced" | null;
+  onChange: (kind: OnceChange) => void;
+}
+
+function onceView(once: OnceProc): OnceProcess {
+  return {
+    what: once.entry.what, command: once.entry.command, state: once.state, reason: once.reason,
+    startedAt: once.startedAt, endedAt: once.endedAt, outOfDate: once.outOfDate, output: once.output.slice(-20),
+  };
+}
+
+/**
+ * A waiting run-once against the card's servers: dropped, with the first server that won't come up (a refused one
+ * counts), run once every server is running, or still waiting.
+ */
+function waitVerdict(servers: { what: string; state: AppProcess["state"] }[]): { drop: string } | "run" | "wait" {
+  const down = servers.find((s) => s.state === "stopped");
+  if (down) return { drop: `Didn't run: ${down.what} didn't start.` };
+  return servers.every((s) => s.state === "running") ? "run" : "wait";
+}
+
 /** The real runner. `readyMs` is how long a process may take to listen on its port. */
 export function processApps(options: { readyMs?: number; graceMs?: number } = {}): AppRunner {
   const readyMs = options.readyMs ?? 2 * 60_000;
   const graceMs = options.graceMs ?? 5000;
   const cards = new Map<string, Proc[]>();
+  const onces = new Map<string, OnceProc>();
+  /** Cards whose servers are restarting: their waiting run-once isn't dropped while the servers are down. */
+  const holding = new Set<string>();
 
   const killGroup = (child: ChildProcess, signal: "SIGTERM" | "SIGKILL") => killTree(child, signal);
+
+  /** SIGTERM, SIGKILL after the grace, then a short wait for the exit to be seen. */
+  async function endChild(child: ChildProcess) {
+    if (!alive(child)) return;
+    killGroup(child, "SIGTERM");
+    const deadline = Date.now() + graceMs;
+    while (alive(child) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+    if (alive(child)) killGroup(child, "SIGKILL");
+    while (alive(child) && Date.now() < deadline + 2000) await new Promise((r) => setTimeout(r, 50));
+  }
+
+  function launchOnce(once: OnceProc) {
+    const { entry } = once;
+    once.state = "running";
+    once.reason = null;
+    once.output = [];
+    once.outOfDate = false;
+    once.ending = null;
+    once.startedAt = new Date().toISOString();
+    once.endedAt = null;
+    let child: ChildProcess;
+    try {
+      child = spawnShell(entry.command, join(once.worktree, entry.dir));
+    } catch (error) {
+      once.child = null;
+      once.state = "failed";
+      once.reason = `It couldn't start: ${(error as Error).message}`;
+      once.endedAt = new Date().toISOString();
+      once.onChange("started");
+      return;
+    }
+    once.child = child;
+    let partial = "";
+    let settled = false;
+    const take = (chunk: Buffer) => {
+      if (once.child !== child) return;
+      const lines = (partial + chunk.toString()).replace(ANSI, "").split(/\r?\n/);
+      partial = lines.pop() ?? "";
+      once.output.push(...lines);
+      if (once.output.length > OUTPUT_LINES) once.output.splice(0, once.output.length - OUTPUT_LINES);
+      once.onChange("output");
+    };
+    child.stdout?.on("data", take);
+    child.stderr?.on("data", take);
+    const settle = (state: OnceProcess["state"], reason: string | null) => {
+      // A run that Run again or clear replaced says nothing about the run there is now; each run settles once.
+      if (settled || once.child !== child || once.ending === "replaced") return;
+      settled = true;
+      if (partial) once.output.push(partial);
+      partial = "";
+      if (once.ending === "stopped") [state, reason] = ["stopped", "You stopped it."];
+      else if (once.ending === "idle") [state, reason] = ["idle", null];
+      once.state = state;
+      once.reason = reason;
+      once.endedAt = new Date().toISOString();
+      once.onChange("state");
+    };
+    child.on("error", (error) => settle("failed", `It couldn't start: ${error.message}`));
+    child.on("exit", (code, signal) =>
+      code === 0
+        ? settle("done", null)
+        : settle("failed", code !== null ? `It exited with ${code}.` : `It was stopped by signal ${signal}.`));
+    once.onChange("started");
+  }
+
+  /** A waiting run-once, checked against the card's servers. */
+  function checkWait(cardId: string) {
+    const once = onces.get(cardId);
+    if (!once || once.state !== "waiting" || holding.has(cardId)) return;
+    const verdict = waitVerdict((cards.get(cardId) ?? []).map((p) => ({ what: p.entry.what, state: p.state })));
+    if (verdict === "wait") return;
+    if (verdict === "run") return launchOnce(once);
+    once.state = "idle";
+    once.reason = verdict.drop;
+    once.onChange("state");
+  }
 
   function launch(proc: Proc, worktree: string) {
     const { entry } = proc;
@@ -163,13 +314,19 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
 
   return {
     start(cardId, entries, worktree, onChange) {
+      // A server's change of state is one for a run-once waiting on it, checked before the page hears of it.
+      const changed = (kind: "state" | "output") => {
+        if (kind === "state") checkWait(cardId);
+        onChange(kind);
+      };
       const procs = cards.get(cardId) ?? [];
       const next: Proc[] = entries.map((entry) => {
         const same = procs.find((p) => p.entry.what === entry.what && p.entry.port === entry.port);
         if (same && (same.state === "starting" || same.state === "running")) return same;
-        return { entry, child: null, state: "stopped", reason: null, output: [], stopping: false, onChange };
+        return { entry, child: null, state: "stopped", reason: null, output: [], stopping: false, onChange: changed };
       });
       cards.set(cardId, next);
+      holding.delete(cardId);
       for (const proc of next) {
         if (proc.state !== "stopped") continue;
         if (proc.entry.refused) {
@@ -178,16 +335,28 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
         }
         launch(proc, worktree);
       }
+      checkWait(cardId);
       onChange("state");
     },
     livePorts(cardId) {
       return (cards.get(cardId) ?? []).filter((p) => alive(p.child) && p.entry.port !== null).map((p) => p.entry.port!);
     },
-    async stop(cardId) {
+    async stop(cardId, { restarting = false } = {}) {
+      const once = onces.get(cardId);
+      if (restarting) holding.add(cardId);
+      else if (once?.state === "waiting") {
+        once.state = "idle";
+        once.reason = "Didn't run: you stopped the servers.";
+        once.onChange("state");
+      }
       await stopProcs(cards.get(cardId) ?? []);
     },
     async clear(cardId) {
-      await stopProcs(cards.get(cardId) ?? []);
+      const once = onces.get(cardId);
+      onces.delete(cardId);
+      holding.delete(cardId);
+      if (once) once.ending = "replaced";
+      await Promise.all([stopProcs(cards.get(cardId) ?? []), once?.child ? endChild(once.child) : undefined]);
       cards.delete(cardId);
     },
     status(cardId) {
@@ -196,42 +365,143 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
         output: p.output.slice(-20),
       }));
     },
+    async runOnce(cardId, entry, worktree, onChange, { afterServers }) {
+      const before = onces.get(cardId);
+      if (before?.child && alive(before.child)) {
+        before.ending = "replaced";
+        await endChild(before.child);
+      }
+      // A new record each time, so a replaced run's late exit can't touch it. What the last run left stays shown.
+      const once: OnceProc = {
+        entry, worktree, child: null, state: "idle", reason: null, startedAt: before?.startedAt ?? null,
+        endedAt: before?.endedAt ?? null, outOfDate: before?.outOfDate ?? false, output: before?.output ?? [],
+        ending: null, onChange,
+      };
+      onces.set(cardId, once);
+      if (entry.refused) {
+        once.reason = entry.refused;
+        onChange("state");
+        return;
+      }
+      if (!afterServers) return launchOnce(once);
+      once.state = "waiting";
+      onChange("state");
+      checkWait(cardId);
+    },
+    async stopOnce(cardId, { idle = false } = {}) {
+      const once = onces.get(cardId);
+      if (!once) return;
+      const settle = () => {
+        once.state = idle ? "idle" : "stopped";
+        once.reason = idle ? null : "You stopped it.";
+        if (idle) once.outOfDate = false;
+        once.onChange("state");
+      };
+      if (once.state === "waiting") return settle();
+      if (once.state !== "running" || !once.child) {
+        if (idle && (once.state !== "idle" || once.reason !== null)) settle();
+        return;
+      }
+      once.ending = idle ? "idle" : "stopped";
+      const child = once.child;
+      await endChild(child);
+      // An exit never seen reads as ended all the same; a late one is ignored.
+      if (onces.get(cardId) === once && once.child === child && once.state === "running") {
+        once.child = null;
+        once.endedAt = new Date().toISOString();
+        settle();
+      }
+    },
+    onceStatus(cardId) {
+      const once = onces.get(cardId);
+      return once ? onceView(once) : null;
+    },
+    markOutOfDate(cardId) {
+      const once = onces.get(cardId);
+      if (!once || once.outOfDate || !["done", "running", "stopped"].includes(once.state)) return false;
+      once.outOfDate = true;
+      return true;
+    },
     killAll() {
       for (const procs of cards.values()) for (const p of procs) if (alive(p.child)) killTreeSync(p.child!);
+      for (const once of onces.values()) if (alive(once.child)) killTreeSync(once.child!);
     },
   };
 }
 
-/** For tests: every entry that isn't refused is running at once; `exit` makes one stop by itself. */
+/**
+ * For tests: every entry that isn't refused is running at once, unless `holdServers(true)` keeps new ones starting
+ * until `serversUp`; `exit` makes one stop by itself. A run-once runs until `finishOnce`, and waits for the servers as
+ * the real runner's does. `calls` lists start and runOnce calls in order.
+ */
 export function fakeApps(): AppRunner & {
   started: { cardId: string; entries: AppEntry[] }[];
   stopped: string[];
+  onceRuns: { cardId: string; entry: OnceEntry; afterServers: boolean }[];
+  calls: string[];
   exit(cardId: string, what: string, code: number): void;
+  holdServers(on: boolean): void;
+  serversUp(cardId: string): void;
+  finishOnce(cardId: string, code: number): void;
+  onceOutput(cardId: string, line: string): void;
 } {
   const cards = new Map<string, { procs: AppProcess[]; onChange: (kind: "state" | "output") => void }>();
+  const onces = new Map<string, { proc: OnceProcess; onChange: (kind: OnceChange) => void }>();
+  const holding = new Set<string>();
   const started: { cardId: string; entries: AppEntry[] }[] = [];
   const stopped: string[] = [];
+  const onceRuns: { cardId: string; entry: OnceEntry; afterServers: boolean }[] = [];
+  const calls: string[] = [];
+  let slow = false;
+
+  const launch = (once: { proc: OnceProcess; onChange: (kind: OnceChange) => void }) => {
+    Object.assign(once.proc, {
+      state: "running", reason: null, outOfDate: false, output: [], startedAt: new Date().toISOString(), endedAt: null,
+    });
+    once.onChange("started");
+  };
+  const checkWait = (cardId: string) => {
+    const once = onces.get(cardId);
+    if (!once || once.proc.state !== "waiting" || holding.has(cardId)) return;
+    const verdict = waitVerdict(cards.get(cardId)?.procs ?? []);
+    if (verdict === "wait") return;
+    if (verdict === "run") return launch(once);
+    Object.assign(once.proc, { state: "idle", reason: verdict.drop });
+    once.onChange("state");
+  };
+
   return {
     started,
     stopped,
+    onceRuns,
+    calls,
     start(cardId, entries, _worktree, onChange) {
       started.push({ cardId, entries });
+      calls.push(`start ${cardId}`);
       const before = cards.get(cardId)?.procs ?? [];
       const procs = entries.map((e): AppProcess => {
         const same = before.find((p) => p.what === e.what && p.port === e.port && p.state !== "stopped");
         if (same) return same;
         return e.refused
           ? { what: e.what, port: e.port, url: e.url, state: "stopped", reason: e.refused, output: [] }
-          : { what: e.what, port: e.port, url: e.url, state: "running", reason: null, output: [] };
+          : { what: e.what, port: e.port, url: e.url, state: slow ? "starting" : "running", reason: null, output: [] };
       });
       cards.set(cardId, { procs, onChange });
+      holding.delete(cardId);
+      checkWait(cardId);
       onChange("state");
     },
     livePorts(cardId) {
       return (cards.get(cardId)?.procs ?? []).filter((p) => p.state !== "stopped" && p.port !== null).map((p) => p.port!);
     },
-    async stop(cardId) {
+    async stop(cardId, { restarting = false } = {}) {
       stopped.push(cardId);
+      const once = onces.get(cardId);
+      if (restarting) holding.add(cardId);
+      else if (once?.proc.state === "waiting") {
+        Object.assign(once.proc, { state: "idle", reason: "Didn't run: you stopped the servers." });
+        once.onChange("state");
+      }
       const card = cards.get(cardId);
       for (const p of card?.procs ?? []) if (p.state !== "stopped") Object.assign(p, { state: "stopped", reason: "Stopped." });
       card?.onChange("state");
@@ -239,16 +509,86 @@ export function fakeApps(): AppRunner & {
     async clear(cardId) {
       stopped.push(cardId);
       cards.delete(cardId);
+      onces.delete(cardId);
+      holding.delete(cardId);
     },
     status(cardId) {
       return (cards.get(cardId)?.procs ?? []).map((p) => ({ ...p, output: p.output.slice(-20) }));
+    },
+    async runOnce(cardId, entry, _worktree, onChange, { afterServers }) {
+      onceRuns.push({ cardId, entry, afterServers });
+      calls.push(`runOnce ${cardId}${afterServers ? " afterServers" : ""}`);
+      const before = onces.get(cardId)?.proc;
+      const once = {
+        proc: {
+          what: entry.what, command: entry.command, state: "idle", reason: null, startedAt: before?.startedAt ?? null,
+          endedAt: before?.endedAt ?? null, outOfDate: before?.outOfDate ?? false, output: before?.output ?? [],
+        } as OnceProcess,
+        onChange,
+      };
+      onces.set(cardId, once);
+      if (entry.refused) {
+        once.proc.reason = entry.refused;
+        onChange("state");
+        return;
+      }
+      if (!afterServers) return launch(once);
+      once.proc.state = "waiting";
+      onChange("state");
+      checkWait(cardId);
+    },
+    async stopOnce(cardId, { idle = false } = {}) {
+      const once = onces.get(cardId);
+      if (!once) return;
+      const { state } = once.proc;
+      if (!idle && state !== "running" && state !== "waiting") return;
+      Object.assign(once.proc, idle
+        ? { state: "idle", reason: null, outOfDate: false }
+        : { state: "stopped", reason: "You stopped it." });
+      if (state === "running") once.proc.endedAt = new Date().toISOString();
+      once.onChange("state");
+    },
+    onceStatus(cardId) {
+      const once = onces.get(cardId);
+      return once ? { ...once.proc, output: once.proc.output.slice(-20) } : null;
+    },
+    markOutOfDate(cardId) {
+      const once = onces.get(cardId);
+      if (!once || once.proc.outOfDate || !["done", "running", "stopped"].includes(once.proc.state)) return false;
+      once.proc.outOfDate = true;
+      return true;
     },
     killAll() {},
     exit(cardId, what, code) {
       const card = cards.get(cardId);
       const p = card?.procs.find((x) => x.what === what);
       if (p) Object.assign(p, { state: "stopped", reason: `Stopped (exit ${code}).` });
+      checkWait(cardId);
       card?.onChange("state");
+    },
+    holdServers(on) {
+      slow = on;
+    },
+    serversUp(cardId) {
+      const card = cards.get(cardId);
+      for (const p of card?.procs ?? []) if (p.state === "starting") p.state = "running";
+      checkWait(cardId);
+      card?.onChange("state");
+    },
+    finishOnce(cardId, code) {
+      const once = onces.get(cardId);
+      if (!once || once.proc.state !== "running") return;
+      Object.assign(once.proc, {
+        state: code === 0 ? "done" : "failed", reason: code === 0 ? null : `It exited with ${code}.`,
+        endedAt: new Date().toISOString(),
+      });
+      once.onChange("state");
+    },
+    onceOutput(cardId, line) {
+      const once = onces.get(cardId);
+      if (!once) return;
+      once.proc.output.push(line);
+      once.onChange("output");
     },
   };
 }

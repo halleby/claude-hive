@@ -140,6 +140,20 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
     await hive.appRestart(param(req, "id"));
     return { ok: true };
   }));
+  // The setup's run-once: Run / Run again, and Stop (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
+  r.post("/cards/:id/app/once/run", route(async (req) => {
+    await hive.onceRun(param(req, "id"));
+    return { ok: true };
+  }));
+  r.post("/cards/:id/app/once/stop", route(async (req) => {
+    await hive.onceStop(param(req, "id"));
+    return { ok: true };
+  }));
+  // One How to verify tick, set or cleared.
+  r.put("/cards/:id/ticks", route(async (req) => {
+    hive.setTick(param(req, "id"), req.body);
+    return { ok: true };
+  }));
   r.post("/cards/:id/setup", route(async (req) => {
     hive.setupAgain(param(req, "id"));
     return { ok: true };

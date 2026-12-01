@@ -7,9 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
-  AppProcess, CardState, ChatItem, ErrorAction, Lane, LaneActionInput, PendingItem, Question, SetupReport, StartCommand,
+  AppProcess, CardState, ChatItem, ErrorAction, Lane, LaneActionInput, OnceProcess, PendingItem, Question, SetupReport,
+  StartCommand,
 } from "@hive/shared";
-import { entryApp, forYouActions, openStart, questionLine, waitsForYou, whatItWants } from "./board/forYou";
+import { entryApp, entryOnce, forYouActions, openStart, questionLine, waitsForYou, whatItWants } from "./board/forYou";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -216,6 +217,51 @@ describe("the app line", () => {
       .toEqual({ line: "App starting…" });
     expect(entryApp(card(setup("done")), [proc("api", 5201, "running", "http://localhost:5201")]))
       .toEqual({ line: "App starting…" });
+  });
+});
+
+// The run-once's line on a Try it entry (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md, Home's Try it
+// entry): one row of the spec's table each.
+describe("the run-once line", () => {
+  const install = { what: "Install the debug build on the phone", command: "./gradlew installDebug", dir: "." };
+  const setup = (status: SetupReport["status"], once: SetupReport["once"]): SetupReport => ({
+    status, reason: null, copied: [], leftOut: [], installed: "", start: [], test: "", shared: [], notes: "", once,
+  });
+  const run = (state: OnceProcess["state"], outOfDate = false): OnceProcess => ({
+    what: install.what, command: install.command, state, reason: null, startedAt: null, endedAt: null, outOfDate, output: [],
+  });
+  const line = (state: OnceProcess["state"] | null, outOfDate = false) =>
+    entryOnce({ setup: setup("done", install) }, state === null ? null : run(state, outOfDate));
+
+  it("words each state after what it does, red only when it failed", () => {
+    expect(line("waiting")).toEqual({ line: "Install the debug build on the phone: waiting", alert: false });
+    expect(line("running")).toEqual({ line: "Install the debug build on the phone: running…", alert: false });
+    expect(line("done")).toEqual({ line: "Install the debug build on the phone: done", alert: false });
+    expect(line("failed")).toEqual({ line: "Install the debug build on the phone: failed", alert: true });
+    expect(line("stopped")).toEqual({ line: "Install the debug build on the phone: stopped", alert: false });
+    expect(line("idle")).toEqual({ line: "Install the debug build on the phone: not run", alert: false });
+    expect(line(null)).toEqual({ line: "Install the debug build on the phone: not run", alert: false });
+  });
+
+  it("says another card's command has run since, in red, while it's out of date", () => {
+    const outOfDate = { line: "Another card's command has run since. Run again before you test.", alert: true };
+    expect(line("done", true)).toEqual(outOfDate);
+    expect(line("running", true)).toEqual(outOfDate);
+    expect(line("stopped", true)).toEqual(outOfDate);
+  });
+
+  it("is null without a run-once, and while the setup isn't done", () => {
+    expect(entryOnce({ setup: null }, null)).toBeNull();
+    expect(entryOnce({ setup: setup("done", null) }, null)).toBeNull();
+    expect(entryOnce({ setup: setup("done", undefined) }, null)).toBeNull();
+    expect(entryOnce({ setup: setup("running", install) }, run("running"))).toBeNull();
+    expect(entryOnce({ setup: setup("failed", install) }, null)).toBeNull();
+  });
+
+  it("leaves a setup with no servers and no run-once with no app line either", () => {
+    const nothing = setup("done", null);
+    expect(entryApp({ appStopped: false, setup: nothing }, [])).toBeNull();
+    expect(entryOnce({ setup: nothing }, null)).toBeNull();
   });
 });
 

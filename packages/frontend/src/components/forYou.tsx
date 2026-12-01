@@ -67,7 +67,7 @@ export function ForYouProvider({ children }: { children: ReactNode }) {
   useStreamOpen(() => void load());
   useHiveEvents((event) => {
     if (event.type === "app.updated") {
-      const key = JSON.stringify([event.appStopped, event.apps.map((a) => [a.what, a.port, a.state])]);
+      const key = JSON.stringify([event.appStopped, event.apps.map((a) => [a.what, a.port, a.state]), event.once?.state, event.once?.outOfDate]);
       if (appKeys.current.get(event.cardId) === key) return;
       appKeys.current.set(event.cardId, key);
       void load();

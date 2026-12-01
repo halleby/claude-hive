@@ -2,7 +2,7 @@
 // report): the schema asks for them, and a bad set never fails the turn.
 import { describe, expect, it } from "vitest";
 import { plainWords } from "../testing";
-import { KEEPER_SCHEMA, parseKeeperReport } from "./reports";
+import { KEEPER_SCHEMA, parseKeeperReport, parseSetupReport, SETUP_SCHEMA } from "./reports";
 
 const judgment = (extra: Record<string, unknown> = {}) => ({
   issueId: "i1", verdict: "spec-wrong", level: "changes-signoff", reason: "The table doesn't exist.",
@@ -72,5 +72,38 @@ describe("parseKeeperReport's plain words", () => {
 
   it("still refuses a report that misses an issue, plain words or not", () => {
     expect(parseKeeperReport(report(judgment({ plain: plainWords() })), ["i1", "i2"])).toBeNull();
+  });
+});
+
+// The setup's command that runs once (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md, How a card is put
+// in front of you).
+describe("the setup report's once", () => {
+  const setup = (extra: Record<string, unknown> = {}) => ({
+    status: "done", blockedReason: null, installed: "npm install", start: [], test: "", shared: [], notes: "", ...extra,
+  });
+  const install = { what: "Install the debug build on the phone", command: "./gradlew installDebug", dir: "." };
+
+  it("is required by the schema: an object of what, command and dir, or null", () => {
+    expect(SETUP_SCHEMA.required).toContain("once");
+    const once = SETUP_SCHEMA.properties.once;
+    expect(once.type).toEqual(["object", "null"]);
+    expect(once.additionalProperties).toBe(false);
+    expect([...once.required].sort()).toEqual(["command", "dir", "what"]);
+  });
+
+  it("reads as null for a report without it, or with null", () => {
+    expect(parseSetupReport(setup())).toMatchObject({ status: "done", once: null, start: [] });
+    expect(parseSetupReport(setup({ once: null }))).toMatchObject({ status: "done", once: null });
+  });
+
+  it("is kept as reported", () => {
+    expect(parseSetupReport(setup({ once: install }))).toMatchObject({ status: "done", once: install });
+  });
+
+  it("refuses a malformed one, as it refuses a bad start entry", () => {
+    expect(parseSetupReport(setup({ once: { ...install, dir: 1 } }))).toBeNull();
+    expect(parseSetupReport(setup({ once: { what: "Install", command: "x" } }))).toBeNull();
+    expect(parseSetupReport(setup({ once: "make" }))).toBeNull();
+    expect(parseSetupReport(setup({ once: { ...install, command: null } }))).toBeNull();
   });
 });

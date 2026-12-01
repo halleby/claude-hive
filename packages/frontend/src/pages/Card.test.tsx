@@ -47,6 +47,8 @@ const detail: CardDetail = {
   checklist: null,
   apps: [],
   appStopped: false,
+  once: null,
+  ticks: {},
   issues: [],
   decisions: [],
   chat: [],
@@ -647,6 +649,7 @@ describe("back to For you after a lane action", () => {
     pending: null,
     actions: [],
     app: null,
+    once: null,
     mockup: null,
   });
   const cleanPlan: ShipPlan = {
@@ -1105,6 +1108,68 @@ describe("the lane bar and the Send row", () => {
       await userEvent.click(laneBar().getByRole("button", { name: "Send back" }));
       expect(feedback).toHaveBeenCalledWith("c1", "It crashes");
       await waitFor(() => expect(screen.getByRole("textbox", { name: "What you found" })).toHaveValue(""));
+    });
+
+    describe("ticks write into the box", () => {
+      const verifying: CardDetail = {
+        ...tryit,
+        spec: {
+          ...tryit.spec!,
+          text: "# T\n\n## Outcome\n\n**How to verify:**\n\n- **Starts:** it starts.\n- Second thing. More words.\n- Third.\n",
+        },
+      };
+      const box = () => screen.getByRole("textbox", { name: "What you found" }) as HTMLTextAreaElement;
+      const fail = (n: number) => screen.getAllByRole("button", { name: "✗ Fail" })[n - 1]!;
+
+      it("writes a Fail as its own line, focuses the box with the cursor at its end, and unmarking removes it", async () => {
+        vi.spyOn(api, "setTick").mockResolvedValue({ ok: true });
+        show(verifying);
+        await userEvent.click(fail(1));
+        expect(box()).toHaveValue("✗ 1. Starts — ");
+        expect(box()).toHaveFocus();
+        expect(box().selectionStart).toBe(box().value.length);
+        await userEvent.click(fail(1));
+        expect(box()).toHaveValue("");
+      });
+
+      it("keeps an edited line, and removes the line when a Fail turns into a Pass", async () => {
+        vi.spyOn(api, "setTick").mockResolvedValue({ ok: true });
+        show(verifying);
+        await userEvent.click(fail(1));
+        await userEvent.type(box(), "it hangs");
+        await userEvent.click(fail(1));
+        expect(box()).toHaveValue("✗ 1. Starts — it hangs");
+        await userEvent.click(fail(2));
+        expect(box()).toHaveValue("✗ 1. Starts — it hangs\n✗ 2. Second thing. — ");
+        await userEvent.click(screen.getAllByRole("button", { name: "✓ Pass" })[1]!);
+        expect(box()).toHaveValue("✗ 1. Starts — it hangs");
+      });
+
+      it("turns In your feedback into Not in your feedback when the line is deleted, and Add it again puts it back", async () => {
+        vi.spyOn(api, "setTick").mockResolvedValue({ ok: true });
+        show(verifying);
+        await userEvent.click(fail(1));
+        expect(screen.getByText("In your feedback")).toBeInTheDocument();
+        await userEvent.clear(box());
+        expect(screen.getByText(/Not in your feedback\./)).toBeInTheDocument();
+        await userEvent.click(screen.getByRole("button", { name: "Add it again" }));
+        expect(box()).toHaveValue("✗ 1. Starts — ");
+        expect(box()).toHaveFocus();
+        expect(screen.getByText("In your feedback")).toBeInTheDocument();
+      });
+
+      it("starts the box with a line for each failed bullet in list order, skipping ticks that match no bullet", () => {
+        show({
+          ...verifying,
+          ticks: { "it starts.": "pass", "Third.": "fail", "**Starts:** it starts.": "fail", "A bullet that is gone": "fail" },
+        });
+        expect(box()).toHaveValue("✗ 1. Starts — \n✗ 3. Third. — ");
+      });
+
+      it("starts the box empty while Send back words are stored", () => {
+        show({ ...verifying, ticks: { "Third.": "fail" }, sendBack: { text: "It crashes." } });
+        expect(box()).toHaveValue("");
+      });
     });
   });
 
