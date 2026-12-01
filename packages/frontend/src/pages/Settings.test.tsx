@@ -32,6 +32,7 @@ vi.mock("../api/events", async () => {
 
 import { api } from "../api/client";
 import { NotifySettingsProvider } from "../components/notifySettings";
+import { ANIMATION_KEY } from "../components/animation";
 import { THEME_KEY, ThemeProvider } from "../components/theme";
 import { Settings } from "./Settings";
 
@@ -51,6 +52,7 @@ const make = (
     kinds: {
       questions: true,
       stuck: true,
+      "usage-limit": true,
       "your-turn": true,
       ready: true,
       "chat-questions": true,
@@ -99,21 +101,40 @@ async function show(response = make()) {
   await screen.findByRole("switch", { name: /flux/ });
 }
 
-/** A matchMedia whose dark query the test switches, firing its change listeners as macOS would. */
-function fakeSystem(dark: boolean) {
-  const changes = new Set<(event: MediaQueryListEvent) => void>();
-  const query = {
-    matches: dark,
-    media: "(prefers-color-scheme: dark)",
-    addEventListener: (_type: string, l: (event: MediaQueryListEvent) => void) => changes.add(l),
-    removeEventListener: (_type: string, l: (event: MediaQueryListEvent) => void) => changes.delete(l),
+/**
+ * A matchMedia that answers each query by its media string: the dark scheme, which the test switches, and Reduce
+ * motion, which it switches separately. Each change fires only its own query's listeners.
+ */
+function fakeSystem(dark: boolean, reduced = false) {
+  const DARK = "(prefers-color-scheme: dark)";
+  const MOTION = "(prefers-reduced-motion: reduce)";
+  type Listener = (event: MediaQueryListEvent) => void;
+  const make = (media: string, matches: boolean) => {
+    const changes = new Set<Listener>();
+    return {
+      changes,
+      query: {
+        matches,
+        media,
+        addEventListener: (_type: string, l: Listener) => changes.add(l),
+        removeEventListener: (_type: string, l: Listener) => changes.delete(l),
+      },
+    };
   };
-  Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: () => query });
+  const queries = { [DARK]: make(DARK, dark), [MOTION]: make(MOTION, reduced) };
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (media: string) => (queries[media as keyof typeof queries] ?? make(media, false)).query,
+  });
+  const fire = (key: string, next: boolean) => {
+    const q = queries[key as keyof typeof queries];
+    q.query.matches = next;
+    act(() => q.changes.forEach((l) => l({ matches: next, media: key } as MediaQueryListEvent)));
+  };
   return {
-    set(next: boolean) {
-      query.matches = next;
-      act(() => changes.forEach((l) => l({ matches: next } as MediaQueryListEvent)));
-    },
+    set: (next: boolean) => fire(DARK, next),
+    setReducedMotion: (next: boolean) => fire(MOTION, next),
   };
 }
 
@@ -207,6 +228,71 @@ describe("Theme panel", () => {
   });
 });
 
+describe("Animation panel", () => {
+  const LABEL = "Animate Home while nothing waits for you";
+  const NOTE = "Kept in this browser, like the theme.";
+  const REDUCED_NOTE = "Your system asks for less motion, so Home shows it as a still picture.";
+
+  it("shows while the notification settings load, under Theme", () => {
+    vi.spyOn(api, "settings").mockReturnValue(new Promise(() => {}));
+    vi.spyOn(api, "listProjects").mockResolvedValue({ projects: [flux] });
+    renderPage();
+    const theme = screen.getByRole("group", { name: "Theme" });
+    const animation = screen.getByText("Animation");
+    const loading = screen.getByText("Loading the settings…");
+    expect(theme.compareDocumentPosition(animation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(animation.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const toggle = screen.getByRole("switch", { name: LABEL });
+    expect(toggle).toHaveAccessibleDescription("A Game of Life on a honeycomb fills the empty list. Click it to add cells.");
+  });
+
+  it("is on by default, and toggling stores it without calling the API", async () => {
+    await show();
+    const patch = vi.spyOn(api, "patchSettings");
+    const toggle = screen.getByRole("switch", { name: LABEL });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(localStorage.getItem(ANIMATION_KEY)).toBe("off");
+    await userEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(localStorage.getItem(ANIMATION_KEY)).toBe("on");
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it("opens unchecked when stored off, and follows another tab", async () => {
+    localStorage.setItem(ANIMATION_KEY, "off");
+    await show();
+    const toggle = screen.getByRole("switch", { name: LABEL });
+    expect(toggle).not.toBeChecked();
+    localStorage.setItem(ANIMATION_KEY, "on");
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: ANIMATION_KEY }));
+    });
+    expect(toggle).toBeChecked();
+  });
+
+  it("says the system's reduced-motion setting makes it a still picture while it is on, live, and otherwise where it is kept", async () => {
+    const system = fakeSystem(true, true);
+    await show();
+    // A dark system alone doesn't read as a request for less motion.
+    expect(screen.getByText(REDUCED_NOTE)).toBeInTheDocument();
+    system.setReducedMotion(false);
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    system.setReducedMotion(true);
+    expect(screen.getByText(REDUCED_NOTE)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("switch", { name: LABEL }));
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    expect(screen.queryByText(REDUCED_NOTE)).not.toBeInTheDocument();
+  });
+
+  it("keeps the plain note on a dark system without a request for less motion", async () => {
+    fakeSystem(true, false);
+    await show();
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+  });
+});
+
 describe("Settings page", () => {
   it("says terminal-notifier is missing, with the fix", async () => {
     await show(make({}, { ...good, helper: null }));
@@ -267,6 +353,7 @@ describe("Settings page", () => {
           kinds: {
             questions: false,
             stuck: true,
+            "usage-limit": true,
             "your-turn": true,
             ready: true,
             "chat-questions": true,
@@ -412,6 +499,19 @@ describe("Settings page", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("with the macOS default sound."));
   });
 
+  it("lists six kinds with Usage limit after Stuck, and a third example for it", async () => {
+    await show();
+    const stuck = screen.getByRole("switch", { name: /^Stuck/ });
+    const limit = screen.getByRole("switch", { name: /^Usage limit/ });
+    const turn = screen.getByRole("switch", { name: /^Your turn in a chat/ });
+    expect(stuck.compareDocumentPosition(limit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(limit.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      screen.getByText("The plan's usage limit stops your cards: once each time it's hit, with when it resets"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("5-hour limit hit · resets 15:50")).toBeInTheDocument();
+  });
+
   it("hints at an unknown placeholder, and the examples show it as typed", async () => {
     await show();
     await userEvent.type(field("Message"), " {{nope}");
@@ -425,8 +525,9 @@ describe("Settings page", () => {
     await userEvent.clear(field("Subtitle"));
     expect(screen.queryByText("Adjustable printer font size")).toBeNull();
     expect(screen.queryByText("Chat: Printer settings cleanup")).toBeNull();
+    expect(screen.queryByText("Search Done cards by commit")).toBeNull();
     await userEvent.clear(field("Title"));
-    expect(screen.getAllByText("Claude Hive")).toHaveLength(2);
+    expect(screen.getAllByText("Claude Hive")).toHaveLength(3);
   });
 
   it("inserts a placeholder at the caret of the last field, Message before any", async () => {

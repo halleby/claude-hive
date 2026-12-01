@@ -1,8 +1,8 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IDEA_DRAFTING, type HiveEvent, type ProjectChatDetail, type ProjectChatSummary } from "@hive/shared";
+import { IDEA_DRAFTING, PHASES_DRAFTING, type HiveEvent, type ProjectChatDetail, type ProjectChatSummary } from "@hive/shared";
 
 const listeners = new Set<(event: HiveEvent) => void>();
 vi.mock("../api/events", () => ({
@@ -15,7 +15,9 @@ vi.mock("../api/events", () => ({
   useStreamOpen: () => {},
 }));
 
-import { api } from "../api/client";
+import { api, HttpError } from "../api/client";
+import { forgetSent, rememberSent } from "../components/escToStop";
+import { LAST_CHAT_KEY, rememberChat } from "../components/lastChat";
 import { ProjectChat } from "./ProjectChat";
 
 const summary = (id: string, title: string, state: ProjectChatSummary["state"] = "idle"): ProjectChatSummary => ({
@@ -60,9 +62,17 @@ const open = (over?: Partial<ProjectChatDetail>) => {
   return renderAt("/projects/p1/chat/c1");
 };
 
+const remembered = () => JSON.parse(localStorage.getItem(LAST_CHAT_KEY) ?? "null");
+
 beforeEach(() => {
+  // Nothing remembered, and no map storage refused left over from another test.
+  rememberChat("forget", "forget");
+  localStorage.clear();
   listeners.clear();
   vi.spyOn(api, "board").mockResolvedValue({ projects: [], cards: [], chats: [] });
+  vi.spyOn(api, "waitOptions").mockResolvedValue({
+    options: [{ id: "k1", title: "Printer list", lane: "build", loop: false }],
+  });
   vi.spyOn(api, "projectChats").mockResolvedValue({
     projectName: "flux",
     chats: [summary("c1", "How does the market work"), summary("c2", "Why is the sync slow", "asking")],
@@ -71,7 +81,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("ProjectChat page", () => {
-  it("lists the chats with the project's name, and ● on the one that asks", async () => {
+  it("lists the chats with the project's name, and the asking mark on the one that asks", async () => {
     open();
     expect(await screen.findByRole("heading", { name: "flux" })).toBeInTheDocument();
     const asking = (await screen.findByText("Why is the sync slow")).closest("li")!;
@@ -84,6 +94,15 @@ describe("ProjectChat page", () => {
     expect(newChat.parentElement).toBe(heading.parentElement);
     expect([...heading.parentElement!.children]).toEqual([heading, newChat]);
     expect(heading.compareDocumentPosition(newChat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(newChat.querySelector('svg[data-icon="controls.add"]')).not.toBeNull();
+  });
+
+  it("draws Make it an idea with the ideas icon and Make it phases with the make-phases icon", async () => {
+    open();
+    const idea = await screen.findByRole("button", { name: "Make it an idea" });
+    expect(idea.querySelector('svg[data-icon="navigation.ideas"]')).not.toBeNull();
+    const phases = screen.getByRole("button", { name: "Make it phases" });
+    expect(phases.querySelector('svg[data-icon="navigation.make-phases"]')).not.toBeNull();
   });
 
   it("makes a new chat from its first Send and goes to its URL", async () => {
@@ -116,7 +135,7 @@ describe("ProjectChat page", () => {
       [{ chat: [{ kind: "message", id: "m1", at: "t", from: "you", text: "hi" }] }, "Say something first"],
       [{ turnRunning: true }, "Wait for Claude to finish"],
       [{ pending: { id: "q1", kind: "question", questions: [] } }, "Answer the question first"],
-      [{ draft: { status: "ready", title: "T", text: "X", reason: "" } }, "Add or cancel the idea first"],
+      [{ draft: { status: "ready", kind: "idea", phases: [], title: "T", text: "X", reason: "" } }, "Add or cancel the idea first"],
     ];
     for (const [over, reason] of cases) {
       vi.spyOn(api, "projectChat").mockResolvedValue(detail(over));
@@ -137,13 +156,58 @@ describe("ProjectChat page", () => {
     expect(draft).toHaveBeenCalledWith("c1");
   });
 
+  it("starts the phases draft turn when Make it phases is on, and both buttons grey while it drafts", async () => {
+    const draft = vi.spyOn(api, "draftIdea").mockResolvedValue(undefined);
+    const { unmount } = open();
+    const button = await screen.findByRole("button", { name: "Make it phases" });
+    expect(button).toBeEnabled();
+    await userEvent.click(button);
+    expect(draft).toHaveBeenCalledWith("c1", "phases");
+    unmount();
+
+    open({ turnRunning: true, state: "working", draft: { status: "drafting", kind: "phases", phases: [], title: "", text: "", reason: "" } });
+    expect(await screen.findByText(PHASES_DRAFTING)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make it phases" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Make it an idea" })).toBeDisabled();
+  });
+
+  it("greys both buttons with the phases' words while a phases list is open, and shows the list, not the idea form", async () => {
+    open({ draft: { status: "ready", kind: "phases", title: "", text: "", reason: "", phases: [{ title: "One", text: "First." }] } });
+    expect(await screen.findByText("Phases · 1")).toBeInTheDocument();
+    for (const name of ["Make it phases", "Make it an idea"]) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute("title", "Add or cancel the phases first");
+    }
+  });
+
+  it("keeps showing the idea form for a start-failed draft", async () => {
+    open({
+      draft: { status: "start-failed", kind: "idea", phases: [], title: "One", text: "First.", reason: "No main.", cardId: "k9" },
+    });
+    expect(await screen.findByRole("button", { name: "Start" })).toBeInTheDocument();
+    expect(screen.queryByText(/Phases ·/)).not.toBeInTheDocument();
+  });
+
+  it("sends the Waits for pick with Add, and greys Add & start while a card is picked", async () => {
+    const add = vi.spyOn(api, "newCard").mockResolvedValue(undefined);
+    open({ draft: { status: "ready", kind: "idea", phases: [], title: "Font", text: "Bigger.", reason: "" } });
+    const addStart = await screen.findByRole("button", { name: "Add & start" });
+    expect(addStart).toBeEnabled();
+    expect(screen.queryByText("Add & start is greyed until then.")).not.toBeInTheDocument();
+    await screen.findByRole("option", { name: "Printer list" });
+    await userEvent.selectOptions(screen.getByLabelText("Waits for"), "k1");
+    expect(addStart).toBeDisabled();
+    expect(screen.getByText("Add & start is greyed until then.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(add).toHaveBeenCalledWith({ projectId: "p1", title: "Font", text: "Bigger.", chatId: "c1", waitsFor: "k1" });
+  });
+
   it("shows Thinking… in the log while a chat's turn runs and nothing else shows", async () => {
     open({ turnRunning: true, state: "working" });
     expect(await screen.findByText("Thinking…")).toBeInTheDocument();
   });
 
   it("closes the reply box while drafting, with the hint, and disables the fields", async () => {
-    open({ draft: { status: "drafting", title: "", text: "", reason: "" }, turnRunning: true, state: "working" });
+    open({ draft: { status: "drafting", kind: "idea", phases: [], title: "", text: "", reason: "" }, turnRunning: true, state: "working" });
     expect(await screen.findByText(IDEA_DRAFTING)).toBeInTheDocument();
     // The draft turn is quiet: no thinking line in the log.
     expect(screen.queryByText(/thinking/i)).not.toBeInTheDocument();
@@ -155,7 +219,7 @@ describe("ProjectChat page", () => {
 
   it("fills the form from a ready draft, and Add sends the chat's id", async () => {
     const add = vi.spyOn(api, "newCard").mockResolvedValue(undefined);
-    open({ draft: { status: "ready", title: "Per-printer font", text: "Make the font adjustable.", reason: "" } });
+    open({ draft: { status: "ready", kind: "idea", phases: [], title: "Per-printer font", text: "Make the font adjustable.", reason: "" } });
     const title = await screen.findByLabelText("Title");
     expect(title).toHaveValue("Per-printer font");
     expect(screen.getByLabelText("Idea")).toHaveValue("Make the font adjustable.");
@@ -172,7 +236,7 @@ describe("ProjectChat page", () => {
 
   it("adds the idea on Enter in the draft form's Idea, with the chat's id and the two-line text", async () => {
     const add = vi.spyOn(api, "newCard").mockResolvedValue(undefined);
-    open({ draft: { status: "ready", title: "Per-printer font", text: "Make the font adjustable.", reason: "" } });
+    open({ draft: { status: "ready", kind: "idea", phases: [], title: "Per-printer font", text: "Make the font adjustable.", reason: "" } });
     const idea = await screen.findByLabelText("Idea");
     await userEvent.clear(idea);
     await userEvent.type(idea, "one{Shift>}{Enter}{/Shift}two{Enter}");
@@ -182,7 +246,7 @@ describe("ProjectChat page", () => {
 
   it("does nothing on Enter in the draft form's Idea with no title", async () => {
     const add = vi.spyOn(api, "newCard").mockResolvedValue(undefined);
-    open({ draft: { status: "failed", title: "", text: "", reason: "The chat holds no idea yet." } });
+    open({ draft: { status: "failed", kind: "idea", phases: [], title: "", text: "", reason: "The chat holds no idea yet." } });
     await userEvent.type(await screen.findByLabelText("Idea"), "Bigger font{Enter}");
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
     expect(add).not.toHaveBeenCalled();
@@ -203,7 +267,7 @@ describe("ProjectChat page", () => {
 
   it("shows a failed draft's reason above empty fields, and Cancel closes the form", async () => {
     const close = vi.spyOn(api, "closeDraft").mockResolvedValue(undefined);
-    open({ draft: { status: "failed", title: "", text: "", reason: "The chat holds no idea yet." } });
+    open({ draft: { status: "failed", kind: "idea", phases: [], title: "", text: "", reason: "The chat holds no idea yet." } });
     expect(await screen.findByText("The chat holds no idea yet.")).toBeInTheDocument();
     expect(screen.getByLabelText("Title")).toHaveValue("");
     expect(screen.getByLabelText("Idea")).toHaveValue("");
@@ -236,7 +300,7 @@ describe("ProjectChat page", () => {
   });
 
   it("puts the draft form between the log and the reply box", async () => {
-    open({ draft: { status: "ready", title: "T", text: "X", reason: "" } });
+    open({ draft: { status: "ready", kind: "idea", phases: [], title: "T", text: "X", reason: "" } });
     const title = await screen.findByLabelText("Title");
     const log = screen.getByRole("log");
     const reply = screen.getByLabelText("Your message");
@@ -301,5 +365,371 @@ describe("ProjectChat page", () => {
     await userEvent.type(log.getByLabelText("Your message"), "tell me more");
     await userEvent.click(log.getByRole("button", { name: "Send" }));
     expect(answer).toHaveBeenCalledWith("c1", { itemId: "q1", chat: "tell me more" });
+  });
+
+  it("shows Add, Add & start and Cancel; Add & start posts with start and refetches", async () => {
+    const add = vi.spyOn(api, "newCard").mockResolvedValue(undefined);
+    const fetch = vi.spyOn(api, "projectChat").mockResolvedValue(
+      detail({ draft: { status: "ready", kind: "idea", phases: [], title: "Font", text: "Bigger.", reason: "" } }),
+    );
+    renderAt("/projects/p1/chat/c1");
+    const addStart = await screen.findByRole("button", { name: "Add & start" });
+    const names = [...addStart.parentElement!.querySelectorAll("button")].map((b) => b.textContent);
+    expect(names).toEqual(["Add", "Add & start", "Cancel"]);
+    expect(addStart.querySelector('svg[data-icon="laneActions.start"]')).not.toBeNull();
+    const calls = fetch.mock.calls.length;
+    await userEvent.click(addStart);
+    expect(add).toHaveBeenCalledWith({ projectId: "p1", title: "Font", text: "Bigger.", chatId: "c1", start: true });
+    expect(fetch.mock.calls.length).toBeGreaterThan(calls);
+  });
+
+  it("refetches after a failed add, so a form that waits on a card already added shows Start and Close", async () => {
+    const ready = detail({ draft: { status: "ready", kind: "idea", phases: [], title: "Font", text: "Bigger.", reason: "" } });
+    const waiting = detail({
+      draft: { status: "start-failed", kind: "idea", phases: [], title: "Font", text: "Bigger.", reason: "The hive stopped before it started.", cardId: "k1" },
+    });
+    for (const [button, error] of [
+      ["Add & start", new TypeError("Failed to fetch")],
+      ["Add", new HttpError("Start or close the idea first", 409)],
+    ] as const) {
+      let current = ready;
+      const fetch = vi.spyOn(api, "projectChat").mockImplementation(() => Promise.resolve(current));
+      const add = vi.spyOn(api, "newCard").mockRejectedValue(error);
+      renderAt("/projects/p1/chat/c1");
+      const press = await screen.findByRole("button", { name: button });
+      const calls = fetch.mock.calls.length;
+      current = waiting;
+      await userEvent.click(press);
+      expect(add).toHaveBeenCalledTimes(1);
+      expect(fetch.mock.calls.length).toBeGreaterThan(calls);
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Added to Ideas, but it didn't start: The hive stopped before it started.");
+      expect(screen.queryByText(error.message)).toBeNull();
+      expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+      cleanup();
+      vi.restoreAllMocks();
+      vi.spyOn(api, "board").mockResolvedValue({ projects: [], cards: [], chats: [] });
+      vi.spyOn(api, "projectChats").mockResolvedValue({ projectName: "flux", chats: [summary("c1", "How does the market work")] });
+    }
+  });
+
+  describe("a start-failed draft", () => {
+    const failed = (reason: string) => ({
+      draft: { status: "start-failed" as const, kind: "idea" as const, phases: [], title: "Font", text: "Bigger.", reason, cardId: "k1" },
+    });
+
+    it("shows read-only fields, the alert, Start and Close; Start moves the card then refetches", async () => {
+      const move = vi.spyOn(api, "moveCard").mockResolvedValue(undefined);
+      const fetch = vi.spyOn(api, "projectChat").mockResolvedValue(detail(failed("Setup failed")));
+      renderAt("/projects/p1/chat/c1");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Added to Ideas, but it didn't start: Setup failed");
+      expect(screen.getByLabelText("Title")).toBeDisabled();
+      expect(screen.getByLabelText("Title")).toHaveValue("Font");
+      expect(screen.getByLabelText("Idea")).toBeDisabled();
+      expect(screen.getByLabelText("Idea")).toHaveValue("Bigger.");
+      expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+      const calls = fetch.mock.calls.length;
+      await userEvent.click(screen.getByRole("button", { name: "Start" }));
+      expect(move).toHaveBeenCalledWith("k1", { lane: "refine" });
+      expect(fetch.mock.calls.length).toBeGreaterThan(calls);
+    });
+
+    it("shows a failed Start's own error", async () => {
+      vi.spyOn(api, "moveCard").mockRejectedValue(new Error("Still broken"));
+      open(failed("Setup failed"));
+      await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Added to Ideas, but it didn't start: Still broken");
+    });
+
+    it("Close calls closeDraft", async () => {
+      const close = vi.spyOn(api, "closeDraft").mockResolvedValue(undefined);
+      open(failed("Setup failed"));
+      await userEvent.click(await screen.findByRole("button", { name: "Close" }));
+      expect(close).toHaveBeenCalledWith("c1");
+    });
+
+    it("with an empty reason greys the fields and buttons with Starting…, and Make it an idea says why", async () => {
+      open(failed(""));
+      const start = await screen.findByRole("button", { name: "Starting…" });
+      expect(start).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+      expect(screen.getByLabelText("Title")).toBeDisabled();
+      expect(screen.getByLabelText("Idea")).toBeDisabled();
+      expect(screen.queryByRole("alert")).toBeNull();
+      const make = screen.getByRole("button", { name: "Make it an idea" });
+      expect(make).toBeDisabled();
+      expect(make).toHaveAttribute("title", "Start or close the idea first");
+    });
+  });
+});
+
+// docs/specs/2026-12-01-chat-opens-the-last-chat.md, Writing it.
+describe("ProjectChat page remembers the chat Chat opens", () => {
+  const emit = (event: HiveEvent) => act(() => listeners.forEach((l) => l(event)));
+
+  it("remembers a chat once it has loaded, and not while its load is pending", async () => {
+    let loaded!: (chat: ProjectChatDetail) => void;
+    vi.spyOn(api, "projectChat").mockReturnValue(new Promise((resolve) => (loaded = resolve)));
+    renderAt("/projects/p1/chat/c1");
+    expect(await screen.findByText("Loading the chat…")).toBeInTheDocument();
+    expect(localStorage.getItem(LAST_CHAT_KEY)).toBeNull();
+    await act(async () => loaded(detail()));
+    expect(await screen.findByText("It matches orders.")).toBeInTheDocument();
+    expect(remembered()).toEqual({ p1: "c1" });
+  });
+
+  it("leaves the remembered chat alone on the empty new-chat page", async () => {
+    localStorage.setItem(LAST_CHAT_KEY, JSON.stringify({ p1: "c1" }));
+    const set = vi.spyOn(Storage.prototype, "setItem");
+    renderAt("/projects/p1/chat");
+    expect(await screen.findByText("Ask about the project's code, docs or history.")).toBeInTheDocument();
+    expect(set.mock.calls.filter(([key]) => key === LAST_CHAT_KEY)).toEqual([]);
+    expect(remembered()).toEqual({ p1: "c1" });
+  });
+
+  it("remembers nothing for a chat that fails to load", async () => {
+    vi.spyOn(api, "projectChat").mockRejectedValue(new Error("The hive is unreachable."));
+    renderAt("/projects/p1/chat/c1");
+    expect(await screen.findByText("The hive is unreachable.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Start a new chat" })).toBeInTheDocument();
+    expect(localStorage.getItem(LAST_CHAT_KEY)).toBeNull();
+  });
+
+  it("remembers a new chat once its first Send has made it and it has loaded", async () => {
+    vi.spyOn(api, "newProjectChat").mockResolvedValue(summary("c9", "Where is auth"));
+    vi.spyOn(api, "projectChat").mockResolvedValue(
+      detail({ id: "c9", title: "Where is auth", chat: [{ kind: "message", id: "m1", at: "t", from: "you", text: "Where is auth?" }] }),
+    );
+    renderAt("/projects/p1/chat");
+    await userEvent.type(await screen.findByLabelText("Your message"), "Where is auth?");
+    expect(localStorage.getItem(LAST_CHAT_KEY)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/projects/p1/chat/c9");
+    await waitFor(() => expect(remembered()).toEqual({ p1: "c9" }));
+  });
+
+  it("doesn't write the chat back over another tab's pick on later live updates and refetches", async () => {
+    const fetch = vi.spyOn(api, "projectChat").mockResolvedValue(detail());
+    renderAt("/projects/p1/chat/c1");
+    expect(await screen.findByText("It matches orders.")).toBeInTheDocument();
+    expect(remembered()).toEqual({ p1: "c1" });
+
+    // Another tab opens c2.
+    localStorage.setItem(LAST_CHAT_KEY, JSON.stringify({ p1: "c2" }));
+    const calls = fetch.mock.calls.length;
+    emit({ type: "projectChat.updated", chat: summary("c1", "How does the market work", "working") });
+    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(calls));
+    emit({ type: "projectChat.delta", chatId: "c1", text: "Still reading the order book" });
+    expect(await screen.findByText(/Still reading the order book/)).toBeInTheDocument();
+    expect(remembered()).toEqual({ p1: "c2" });
+  });
+});
+
+describe("the reply box takes the cursor when you arrive (docs/specs/2026-12-01-cursor-in-the-reply-box-when-a-chat-open.md)", () => {
+  const box = () => screen.getByLabelText("Your message");
+  const emit = (event: HiveEvent) => act(() => listeners.forEach((l) => l(event)));
+  const question: ProjectChatDetail["pending"] = {
+    id: "q1",
+    kind: "question",
+    questions: [{ question: "Which?", header: "H", multiSelect: false, options: [{ label: "A", description: "" }] }],
+  };
+  /** Each chat by its id, as the server answers. */
+  const chats = (byId: Record<string, ProjectChatDetail>) =>
+    vi.spyOn(api, "projectChat").mockImplementation((id: string) => Promise.resolve(byId[id]!));
+  const other = detail({
+    ...summary("c2", "Why is the sync slow"),
+    chat: [{ kind: "message", id: "n1", at: "t", from: "project-chat", text: "The sync waits on the lock." }],
+  });
+
+  it("puts the cursor in a new chat's box without a click", async () => {
+    renderAt("/projects/p1/chat");
+    expect(await screen.findByText("Ask about the project's code, docs or history.")).toBeInTheDocument();
+    expect(box()).toHaveFocus();
+  });
+
+  it("puts the cursor in an open chat's box once it has loaded", async () => {
+    open();
+    expect(await screen.findByText("It matches orders.")).toBeInTheDocument();
+    expect(box()).toHaveFocus();
+  });
+
+  it("puts the cursor in the box of a chat you pick in the list, once it loads", async () => {
+    chats({ c1: detail(), c2: other });
+    renderAt("/projects/p1/chat/c1");
+    expect(await screen.findByText("It matches orders.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: /Why is the sync slow/ }));
+    expect(await screen.findByText("The sync waits on the lock.")).toBeInTheDocument();
+    expect(box()).toHaveFocus();
+  });
+
+  it("puts the cursor in the new chat's box when you press New chat from a chat whose question waits", async () => {
+    open({ pending: question });
+    expect(await screen.findByText("Which?")).toBeInTheDocument();
+    expect(box()).not.toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "New chat" }));
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/projects\/p1\/chat$/);
+    expect(await screen.findByText("Ask about the project's code, docs or history.")).toBeInTheDocument();
+    expect(box()).toHaveFocus();
+  });
+
+  it("puts the cursor in the made chat's box once its first Send has moved to its address and it loads", async () => {
+    vi.spyOn(api, "newProjectChat").mockResolvedValue(summary("c9", "Where is auth"));
+    chats({
+      c9: detail({
+        ...summary("c9", "Where is auth"),
+        turnRunning: true,
+        state: "working",
+        chat: [{ kind: "message", id: "w1", at: "t", from: "you", text: "Where is auth?" }],
+      }),
+    });
+    renderAt("/projects/p1/chat");
+    await userEvent.type(await screen.findByLabelText("Your message"), "Where is auth?");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/projects/p1/chat/c9");
+    expect(await screen.findByText("Where is auth?")).toBeInTheDocument();
+    expect(box()).toHaveFocus();
+  });
+
+  it("leaves the box alone while a question waits, and when it's answered", async () => {
+    open({ pending: question });
+    expect(await screen.findByText("Which?")).toBeInTheDocument();
+    expect(box()).not.toHaveFocus();
+    emit({ type: "projectChat.pending", chatId: "c1", pending: null });
+    expect(screen.queryByText("Which?")).toBeNull();
+    expect(box()).not.toHaveFocus();
+  });
+
+  it("leaves the greyed box alone while Make it an idea drafts", async () => {
+    open({ draft: { status: "drafting", kind: "idea", phases: [], title: "", text: "", reason: "" }, turnRunning: true, state: "working" });
+    expect(await screen.findByText(IDEA_DRAFTING)).toBeInTheDocument();
+    expect(box()).toBeDisabled();
+    expect(box()).not.toHaveFocus();
+  });
+
+  it("leaves focus where you put it while the chat updates live", async () => {
+    const fetch = vi.spyOn(api, "projectChat").mockResolvedValue(detail({ turnRunning: true, state: "working" }));
+    renderAt("/projects/p1/chat/c1");
+    expect(await screen.findByText("It matches orders.")).toBeInTheDocument();
+    expect(box()).toHaveFocus();
+    const elsewhere = screen.getByRole("button", { name: "New chat" });
+    act(() => elsewhere.focus());
+    emit({ type: "projectChat.delta", chatId: "c1", text: "Prices are " });
+    emit({ type: "projectChat.message", chatId: "c1", item: { kind: "message", id: "m3", at: "t", from: "project-chat", text: "Prices are set daily." } });
+    fetch.mockResolvedValue(detail({ chat: [...detail().chat, { kind: "message", id: "m3", at: "t", from: "project-chat", text: "Prices are set daily." }] }));
+    emit({ type: "projectChat.updated", chat: summary("c1", "How does the market work") });
+    await act(async () => {});
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Prices are set daily.")).toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+});
+
+describe("Esc stops a project chat's reply (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md)", () => {
+  beforeEach(() => forgetSent());
+  const emit = (event: HiveEvent) => act(() => listeners.forEach((l) => l(event)));
+  const box = () => screen.getByLabelText<HTMLTextAreaElement>("Your message");
+  const working = { turnRunning: true, state: "working" } as const;
+
+  it("stops a new chat's first reply, and your message comes back to send again (How to verify 1)", async () => {
+    vi.spyOn(api, "newProjectChat").mockResolvedValue(summary("c9", "Where is auth"));
+    vi.spyOn(api, "projectChat").mockResolvedValue(
+      detail({
+        id: "c9",
+        title: "Where is auth",
+        ...working,
+        chat: [
+          { kind: "message", id: "m1", at: "t", from: "you", text: "Where is auth?" },
+          { kind: "message", id: "m2", at: "t", from: "project-chat", text: "Let me look in src." },
+        ],
+      }),
+    );
+    const stop = vi.spyOn(api, "stopChat").mockResolvedValue(undefined);
+    const send = vi.spyOn(api, "sendChatMessage").mockResolvedValue(undefined);
+    renderAt("/projects/p1/chat");
+    await userEvent.type(await screen.findByLabelText("Your message"), "Where is auth?{Enter}");
+    expect(screen.getByTestId("where")).toHaveTextContent("/projects/p1/chat/c9");
+    expect(await screen.findByText("Let me look in src.")).toBeInTheDocument();
+    emit({ type: "projectChat.delta", chatId: "c9", text: "Auth lives in" });
+    act(() => box().blur());
+
+    await userEvent.keyboard("{Escape}");
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledWith("c9");
+    await waitFor(() => expect(box()).toHaveValue("Where is auth?"));
+    expect(box()).toHaveFocus();
+    expect(box().selectionStart).toBe("Where is auth?".length);
+    expect(box().selectionEnd).toBe("Where is auth?".length);
+    // The sent copy stays in the chat.
+    expect(within(screen.getByRole("log")).getByText("Where is auth?")).toBeInTheDocument();
+
+    await userEvent.keyboard("{Enter}");
+    expect(send).toHaveBeenCalledWith("c9", { text: "Where is auth?" });
+  });
+
+  it("does nothing with no reply running", async () => {
+    const stop = vi.spyOn(api, "stopChat").mockResolvedValue(undefined);
+    open();
+    await screen.findByText("It matches orders.");
+    await userEvent.keyboard("{Escape}");
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("lets the Delete question take Esc first, and stops the reply on the next", async () => {
+    const stop = vi.spyOn(api, "stopChat").mockResolvedValue(undefined);
+    open(working);
+    await userEvent.click(await screen.findByRole("button", { name: "Delete How does the market work" }));
+    expect(screen.getByRole("group", { name: "Delete this chat" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Delete this chat" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete How does the market work" })).toBeInTheDocument();
+    expect(stop).not.toHaveBeenCalled();
+
+    await userEvent.keyboard("{Escape}");
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the Delete question open on Esc while the delete runs, and stops nothing", async () => {
+    vi.spyOn(api, "deleteChat").mockReturnValue(new Promise(() => {}));
+    const stop = vi.spyOn(api, "stopChat").mockResolvedValue(undefined);
+    open(working);
+    await userEvent.click(await screen.findByRole("button", { name: "Delete How does the market work" }));
+    const group = screen.getByRole("group", { name: "Delete this chat" });
+    await userEvent.click(within(group).getByRole("button", { name: "Delete" }));
+    expect(within(group).getByRole("button", { name: "Deleting…" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("group", { name: "Delete this chat" })).toBeInTheDocument();
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("stops nothing on Esc in Make it an idea's Title", async () => {
+    const stop = vi.spyOn(api, "stopChat").mockResolvedValue(undefined);
+    open({ ...working, draft: { status: "ready", kind: "idea", phases: [], title: "Per-printer font", text: "Make the font adjustable.", reason: "" } });
+    const title = await screen.findByLabelText("Title");
+    await userEvent.click(title);
+    await userEvent.keyboard("{Escape}");
+    expect(stop).not.toHaveBeenCalled();
+    expect(title).toHaveValue("Per-printer font");
+  });
+
+  it("stops the draft turn on Esc elsewhere, and puts nothing back", async () => {
+    let finish = () => {};
+    const stop = vi.spyOn(api, "stopChat").mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    // The box last sent the chat's question, which the draft turn doesn't answer.
+    rememberSent("chat:c1", "How does the market work?");
+    const fetch = vi.spyOn(api, "projectChat").mockResolvedValue(
+      detail({ ...working, draft: { status: "drafting", kind: "idea", phases: [], title: "", text: "", reason: "" } }),
+    );
+    renderAt("/projects/p1/chat/c1");
+    expect(await screen.findByText(IDEA_DRAFTING)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(stop).toHaveBeenCalledWith("c1");
+
+    // The draft ends before the stop call answers, so the box is open again when it does.
+    fetch.mockResolvedValue(detail({ draft: { status: "failed", kind: "idea", phases: [], title: "", text: "", reason: "Stopped." } }));
+    emit({ type: "projectChat.updated", chat: summary("c1", "How does the market work") });
+    await waitFor(() => expect(box()).toBeEnabled());
+    await act(async () => finish());
+    expect(box()).toHaveValue("");
   });
 });

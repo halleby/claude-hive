@@ -143,14 +143,8 @@
   font-weight: var(--weight-medium);
 }
 
-.choice {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-/* A phone: each option a full-width row with its description in it (rendered only at phone width), Recommended above
-   its option, and Send, Send & sign off and Chat about this wrapping in one row. */
+/* A phone: each option a full-width row with its description in it (rendered only at phone width), and Send, Send &
+   sign off and Chat about this wrapping in one row. The recommended option says so in its own words. */
 @media (max-width: 40rem) {
   .free,
   .message {
@@ -165,15 +159,6 @@
     width: 100%;
     padding: var(--space-3) var(--space-5);
     text-align: left;
-  }
-
-  .choice {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .choice > :first-child {
-    align-self: flex-start;
   }
 
   .optionLabel {

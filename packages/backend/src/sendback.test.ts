@@ -391,6 +391,13 @@ describe("Send back and amendments", () => {
       hive.sendMessage(s.id, "Also say 48 is the most any printer allows.");
       expect(s.amender.pushed).toEqual(["Also say 48 is the most any printer allows."]);
       expect(amendmentOf(s.id).takenOver).toBe(true);
+      // The note goes in before your line, so the page's Esc walks from the reply straight to your message
+      // (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md, What comes back).
+      const lines = hive.card(s.id).chat.flatMap((c) => (c.kind === "message" ? [`${c.from}: ${c.text}`] : []));
+      expect(lines.slice(-2)).toEqual([
+        `hive: You're in the chat, so Sign off is yours for Amendment ${amendmentOf(s.id).n}.`,
+        "you: Also say 48 is the most any printer allows.",
+      ]);
       await s.amender.end({ kind: "ok", report: amended(false) });
       await waitFor(() => hive.card(s.id).state === "needs-you");
       expect(hive.card(s.id)).toMatchObject({ lane: "spec", spec: { review: "skipped" } });
@@ -399,6 +406,47 @@ describe("Send back and amendments", () => {
       await hive.signoff(s.id);
       expect(hive.card(s.id).lane).toBe("plan");
       expect(amendmentOf(s.id)).toMatchObject({ signedOff: "you", reviewed: false });
+    });
+
+    // docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, The hive's own sign-off
+    it("a spec writer that ends the amendment turn waiting for your reply takes it over: Sign off is yours", async () => {
+      const s = await amending();
+      await s.amender.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "whether 32 is for every printer" });
+      await s.amender.end({ kind: "ok", report: amended(false) });
+      await waitFor(() => hive.card(s.id).state === "needs-you");
+      expect(hive.card(s.id)).toMatchObject({ lane: "spec", spec: { review: "skipped" } });
+      expect(amendmentOf(s.id)).toMatchObject({ takenOver: true, signedOff: null });
+      const yours = notes(s.id).filter((n) => n.includes("Sign off is yours"));
+      expect(yours).toEqual(["The spec writer is waiting for your reply, so Sign off is yours for this amendment."]);
+      expect(turnsOf("planner")).toHaveLength(1);
+    });
+
+    it("an amendment turn that ends waiting without a report still fails with Retry, and isn't taken over", async () => {
+      const s = await amending();
+      await s.amender.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "whether 32 is for every printer" });
+      await s.amender.end({ kind: "ok" });
+      await waitFor(() => hive.card(s.id).state === "needs-you");
+      expect(hive.card(s.id).chat.at(-1)).toMatchObject({
+        kind: "error", message: "The spec writer didn't report on the amendment. Retry asks it again.", actions: ["retry"],
+      });
+      expect(amendmentOf(s.id)).toMatchObject({ takenOver: false, step: "amending" });
+    });
+
+    it("a spec writer that ends the amendment's review fixes waiting for your reply takes it over: nothing signs off", async () => {
+      const s = await amending();
+      await s.amender.end({ kind: "ok", report: amended(true) });
+      await waitFor(() => turnsOf("spec-reviewer").length === 2);
+      const fix = { kind: "fix", category: "Completeness", where: "Design", stakes: "A gap.", options: ["Add it"] };
+      await lastOf("spec-reviewer").end({ kind: "ok", report: { ...noFindings, findings: [fix] } });
+      const applying = lastOf("spec-writer");
+      writeFileSync(s.specFile, "# Printer font size\n\nThe limit is 32, for every printer.\n");
+      await applying.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "the label printer's cap" });
+      await applying.end();
+      await waitFor(() => hive.card(s.id).state === "needs-you");
+      expect(hive.card(s.id)).toMatchObject({ lane: "spec", spec: { review: "fresh" } });
+      expect(amendmentOf(s.id)).toMatchObject({ takenOver: true, signedOff: null });
+      expect(notes(s.id)).toContain("The spec writer is waiting for your reply, so Sign off is yours.");
+      expect(turnsOf("planner")).toHaveLength(1);
     });
 
     it("Review & sign off during an amendment you took over signs off as auto, with the amendment's own note", async () => {

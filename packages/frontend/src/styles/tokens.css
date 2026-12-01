@@ -105,8 +105,8 @@
   --color-text-subtle: var(--ink-muted);
   /* Hairline marks and disabled controls only, never text that carries meaning: a checklist's open ring, a strike */
   --color-faint: var(--ink-faint);
-  /* Text in the accent: links, ghost buttons, the recommended option's words. The raw accent fails AA as text on the
-     raised grounds in dark (3.91:1 on surface-3); 70% of it mixed with ink holds 5.58:1 there */
+  /* Text in the accent: links and ghost buttons. The raw accent fails AA as text on the raised grounds in dark
+     (3.91:1 on surface-3); 70% of it mixed with ink holds 5.58:1 there */
   --color-accent-text: color-mix(in srgb, var(--accent) 70%, var(--ink));
   --color-link: var(--color-accent-text);
   --color-link-hover: var(--color-accent-text);
@@ -125,8 +125,6 @@
   --color-on-primary-link: var(--on-accent);
   --color-accent: var(--accent);
   --color-focus: var(--accent);
-  /* The outline of a question's recommended option; its words take --color-accent-text */
-  --color-recommended: var(--accent);
   /* Native scrollbars, inputs and checkboxes: global.css sets color-scheme from it */
   --color-scheme: light;
   /* No underline on links until you hover them, in both themes */
@@ -391,6 +389,15 @@
   --card-menu-width: 300px;
 }
 
+/* The History page: the visits' list, and the timeline beside it (sizes, so the same in both themes) */
+:root {
+  --history-list-width: 340px;
+  --history-rail-width: 14px;
+  --history-rail-line: 2px;
+  --history-dot-size: 10px;
+  --history-dot-size-now: 14px;
+}
+
 /* Settings: the sound picker and the notification texts */
 :root {
   --sound-tile-min-width: 150px;
@@ -405,6 +412,48 @@
   --color-logo: var(--color-text);
   --color-logo-accent: var(--accent);
   --logo-size: 20px;
+}
+
+/* The activity line's motion (docs/specs/2026-12-01-a-thinking-line-that-moves.md): the header's mark with its cells
+   lighting up in turn, and a band of ink sweeping the muted words. Martin's names, with Instrument values
+   (docs/specs/2026-12-01-bring-in-martin-s-18-new-commits-in-the.md). */
+:root {
+  --color-activity-band: var(--ink);
+  --activity-logo-size: 16px;
+  --activity-logo-dim: 0.3;
+  --activity-logo-turn: 2400ms;
+  --activity-sweep: 2600ms;
+}
+
+/* The empty Home's comb (docs/specs/2026-11-30-empty-home-animation.md, docs/specs/2026-12-01-home-s-comb-as-a-quiet-backdrop.md):
+   a Game of Life on hexagonal cells, Home's backdrop behind everything while nothing waits for you, fading into the page
+   at the window's edges. Its cells are ink over the plane; the canvas resolves these through a probe element, and again
+   on a theme change. */
+:root {
+  /* An empty cell, barely off the plane */
+  --color-comb-cell: color-mix(in srgb, var(--ink) 3%, var(--plane));
+  /* A cell just born, and one 5 generations old: a living cell fading from one toward the empty comb */
+  --color-comb-new: color-mix(in srgb, var(--ink) 13%, var(--plane));
+  --color-comb-old: color-mix(in srgb, var(--ink) 6%, var(--plane));
+  /* Centre to corner */
+  --comb-cell-size: 13px;
+  --comb-generation: 1400ms;
+  /* How far in from each of the window's edges the comb fades into the page */
+  --comb-fade: 64px;
+  /* How long a comb takes to fade out under an entry that arrives, and Home's header to fill back in */
+  --comb-leave: 300ms;
+}
+
+/* Martin's additions: Home and the card page */
+:root {
+  /* How far down a line icon sits to centre on the first line of the words beside it, when they may wrap: the waits,
+     limit and confirm lines. Only Icon.module.css reads an icon size in a component. */
+  --icon-first-line-sm: calc((1lh - var(--icon-size-sm)) / 2);
+  --icon-first-line-md: calc((1lh - var(--icon-size-md)) / 2);
+}
+
+/* Martin's additions: the pages */
+:root {
 }
 
 /* The phone layout and remote access (docs/specs/2026-12-01-mobile-view-over-meshnet.md). */
@@ -467,6 +516,10 @@
 /* Layer 2 in dark: only the role tokens that really differ by theme */
 :root[data-theme="dark"] {
   --color-scheme: dark;
+  /* The comb's cells a little stronger over the dark plane */
+  --color-comb-cell: color-mix(in srgb, var(--ink) 3.5%, var(--plane));
+  --color-comb-new: color-mix(in srgb, var(--ink) 15%, var(--plane));
+  --color-comb-old: color-mix(in srgb, var(--ink) 7%, var(--plane));
   /* Chats in mono */
   --font-chat: var(--font-mono);
   /* Menus sit a step up from the panels they open over */

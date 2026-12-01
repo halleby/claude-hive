@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LANE_ACTIONS, LANE_ACTION_LABEL, laneActions,
+  LANE_ACTIONS, LANE_ACTION_LABEL, laneActions, turnStatusLine,
   type ChatItem, type ErrorAction, type LaneActionId, type LaneActionInput, type LaneActionState, type MockupInfo,
   type ReviewState, type ShipPlan,
 } from "./index";
@@ -228,6 +228,20 @@ describe("laneActions", () => {
     expect(one("stop", { lane: "ideas", turnRunning: true })).toBeUndefined();
   });
 
+  it("offers only Stop while the card waits for Claude's API, and nothing in Try it", () => {
+    const stuck = { lastChat: error(["retry", "back-to-spec", "move-on", "back-to-build"]), waiting: true };
+    const ids = (input: Partial<LaneActionInput>) => actions({ ...stuck, ...input }).map((a) => a.id);
+    expect(ids({ lane: "spec", spec: { review: "fresh", hasText: true } })).toEqual(["stop"]);
+    expect(ids({ lane: "plan" })).toEqual(["stop"]);
+    expect(ids({ lane: "build" })).toEqual(["stop"]);
+    expect(ids({ lane: "check" })).toEqual(["stop"]);
+    expect(ids({ lane: "ship", shipPlan: plan })).toEqual(["stop"]);
+    expect(ids({ lane: "tryit", hasFeedback: true })).toEqual([]);
+    expect(one("stop", { lane: "check", waiting: true })).toMatchObject({ enabled: true });
+    // Not waiting: the lane's actions as before.
+    expect(ids({ lane: "check", waiting: false })).toEqual(["retry", "back-to-build", "move-on", "back-to-spec"]);
+  });
+
   it("greys Send back and Accept with Try it's reasons", () => {
     const tryit = (input: Partial<LaneActionInput>) => ({ lane: "tryit" as const, ...input });
     expect(why("send-back", tryit({ turnRunning: true, hasFeedback: true }))).toBe("The spec keeper is working. Wait for it to finish.");
@@ -313,5 +327,61 @@ describe("laneActions", () => {
     expect(actions({ lane: "ship", shipPlan: plan, lastChat: error(["retry", "back-to-build"]) }).map((a) => a.id)).toEqual([
       "land", "back-to-tryit", "retry", "back-to-build",
     ]);
+  });
+});
+
+// docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, The confirmation
+describe("a talk lane's ready or waiting", () => {
+  const waiting = { status: "waiting" as const, waitingFor: "where the guidance lives" };
+  const ready = { status: "ready" as const, waitingFor: null };
+  const confirms = (input: Partial<LaneActionInput>) =>
+    laneActions({ ...base, ...input }).map((a) => [a.id, a.confirm ?? null]);
+
+  it("makes the actions that move on ask first while the session waits, naming the session", () => {
+    const asks = "The product owner is waiting for your reply: where the guidance lives";
+    expect(confirms({ lane: "refine", turnStatus: waiting })).toEqual([["good", asks], ["skip-mockup", asks]]);
+    expect(confirms({ lane: "mockup", turnStatus: waiting, mockup: named })).toEqual([
+      ["keep", "The designer is waiting for your reply: where the guidance lives"],
+      ["dont-keep", "The designer is waiting for your reply: where the guidance lives"],
+    ]);
+    const spec = { review: "fresh" as ReviewState, hasText: true };
+    const writer = "The spec writer is waiting for your reply: where the guidance lives";
+    expect(confirms({ lane: "spec", spec, turnStatus: waiting })).toEqual([
+      ["review", writer], ["review-signoff", writer], ["signoff", writer],
+    ]);
+  });
+
+  it("never asks on Retry or Stop, for a ready session, or with no status", () => {
+    const failed = error(["retry"]);
+    expect(confirms({ lane: "refine", turnStatus: waiting, lastChat: failed, turnRunning: true }))
+      .toEqual([["good", expect.any(String)], ["skip-mockup", expect.any(String)], ["retry", null], ["stop", null]]);
+    expect(confirms({ lane: "refine", turnStatus: ready })).toEqual([["good", null], ["skip-mockup", null]]);
+    expect(confirms({ lane: "refine" })).toEqual([["good", null], ["skip-mockup", null]]);
+    // An action that doesn't ask has no confirm key at all, so a list compared whole is unchanged.
+    expect(laneActions({ ...base, turnStatus: ready })[0]).not.toHaveProperty("confirm");
+  });
+
+  it("words the status line for each talk lane, and none elsewhere", () => {
+    expect(turnStatusLine("refine", ready)).toBe("Brief ready");
+    expect(turnStatusLine("mockup", ready)).toBe("Mockup ready");
+    expect(turnStatusLine("spec", ready)).toBe("Spec ready");
+    expect(turnStatusLine("spec", waiting)).toBe("Waiting for your reply: where the guidance lives");
+    expect(turnStatusLine("refine", null)).toBeNull();
+    expect(turnStatusLine("plan", ready)).toBeNull();
+  });
+});
+
+describe("Start on an idea that waits for another card", () => {
+  it("is greyed with Start's reason while the card it waits for isn't on main", () => {
+    const waitsFor = { id: "a", title: "Phase 1", lane: "build" as const };
+    expect(why("start", { lane: "ideas", waitsFor })).toBe("Start waits until “Phase 1” is on main.");
+    // The wait wins over empty fields: it's the reason a saved idea has too.
+    expect(why("start", { lane: "ideas", waitsFor, ideaFilled: false })).toBe("Start waits until “Phase 1” is on main.");
+  });
+
+  it("is enabled once the card is in Done, or gone", () => {
+    expect(why("start", { lane: "ideas", waitsFor: { id: "a", title: "Phase 1", lane: "done" } })).toBe("enabled");
+    expect(why("start", { lane: "ideas", waitsFor: { id: "a", title: null, lane: null } })).toBe("enabled");
+    expect(why("start", { lane: "ideas", waitsFor: null })).toBe("enabled");
   });
 });

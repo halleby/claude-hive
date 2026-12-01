@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
-  AppProcess, CardState, ChatItem, ErrorAction, Lane, LaneActionInput, OnceProcess, PendingItem, Question, SetupReport,
-  StartCommand,
+  AppProcess, Brief, CardState, ChatItem, ErrorAction, Lane, LaneActionInput, OnceProcess, PendingItem, Question,
+  SetupReport, StartCommand,
 } from "@hive/shared";
-import { entryApp, entryOnce, forYouActions, openStart, questionLine, waitsForYou, whatItWants } from "./board/forYou";
+import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, questionLine, waitsForYou, whatItWants } from "./board/forYou";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -41,6 +41,34 @@ describe("which cards wait for you", () => {
     expect(waitsForYou(card("done"))).toBe(false);
     expect(waitsForYou(card("mockup", "working"))).toBe(false);
     expect(waitsForYou(card("tryit", "working"))).toBe(false);
+  });
+});
+
+// docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Ready, on Home.
+describe("an idea whose card is on main", () => {
+  const idea = { lane: "ideas" as Lane, state: "needs-you" as CardState };
+
+  it("waits for you once its link no longer waits, and not before, nor without a link", () => {
+    expect(waitsForYou(idea, { id: "a", title: "Phase 1", lane: "done" })).toBe(true);
+    expect(waitsForYou(idea, { id: "a", title: null, lane: null })).toBe(true);
+    expect(waitsForYou(idea, { id: "a", title: "Phase 1", lane: "build" })).toBe(false);
+    expect(waitsForYou(idea, null)).toBe(false);
+    expect(waitsForYou(idea)).toBe(false);
+  });
+
+  it("is ready, naming the card that landed, or saying it's gone", () => {
+    const wants = (title: string | null) =>
+      whatItWants({ lane: "ideas", pending: null, lastChat: undefined, review: null, waitsFor: { id: "a", title, lane: title ? "done" : null } });
+    expect(wants("Phase 1")).toEqual({ kind: "ready", text: "“Phase 1” is on main. Start it when you're ready." });
+    expect(wants(null)).toEqual({ kind: "ready", text: "The card it waited for is on main. Start it when you're ready." });
+  });
+
+  it("offers Start on its entry", () => {
+    const input: LaneActionInput = {
+      lane: "ideas", turnRunning: false, pending: false, lastChat: null, spec: null, landing: false, shipPlan: null,
+      hasFeedback: false, waitsFor: { id: "a", title: "Phase 1", lane: "done" },
+    };
+    expect(forYouActions("ready", input).map((a) => [a.id, a.enabled])).toEqual([["start", true]]);
   });
 });
 
@@ -80,6 +108,37 @@ describe("what a waiting card wants", () => {
     expect(wants("tryit")).toEqual({ kind: "try-it", text: "Ready to test." });
     expect(wants("ship", { lastChat: note })).toEqual({ kind: "land", text: "Ready to land on main." });
     expect(wants("check").kind).toBe("waiting");
+  });
+
+  // docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, Home
+  describe("a talk lane's ready or waiting", () => {
+    const ready = { status: "ready" as const, waitingFor: null };
+    const waiting = { status: "waiting" as const, waitingFor: "per printer or all printers" };
+    const said = (lane: Lane, turnStatus: typeof ready | typeof waiting, review: "fresh" | "stale" | "none" | null = null) =>
+      whatItWants({ lane, pending: null, lastChat: undefined, review, turnStatus });
+
+    it("makes a ready brief, mockup or spec its own kind, with the next step", () => {
+      expect(said("refine", ready)).toEqual({ kind: "ready", text: "Brief ready. Say Good, or reply to the product owner." });
+      expect(said("mockup", ready)).toEqual({ kind: "ready", text: "Mockup ready. Say Good, or reply to the designer." });
+      expect(said("spec", ready, "none"))
+        .toEqual({ kind: "ready", text: "Spec ready. Press Review, or reply to the spec writer." });
+    });
+
+    it("keeps a waiting card your turn, in the session's words", () => {
+      for (const lane of ["refine", "mockup", "spec"] as Lane[]) {
+        expect(said(lane, waiting)).toEqual({ kind: "your-turn", text: "Waiting for your reply: per printer or all printers" });
+      }
+    });
+
+    it("leaves a question, an error line and Spec's review lines first", () => {
+      expect(whatItWants({ lane: "refine", pending: question, lastChat: undefined, review: null, turnStatus: ready }).kind)
+        .toBe("question");
+      expect(whatItWants({ lane: "refine", pending: null, lastChat: error("It failed."), review: null, turnStatus: ready }).kind)
+        .toBe("stuck");
+      expect(said("spec", waiting, "fresh").kind).toBe("sign-off");
+      expect(said("spec", ready, "stale").kind).toBe("review-again");
+      expect(said("plan", ready).kind).toBe("waiting");
+    });
   });
 });
 
@@ -266,6 +325,40 @@ describe("the run-once line", () => {
 });
 
 /** A card row, straight in a lane, for the database and Hive tests that don't walk the lanes. */
+// docs/specs/2026-12-01-what-you-get-on-home-s-refine-and-spec-e.md, The server: the table's rows, in order.
+describe("what you get", () => {
+  const brief = (whatDoneLooksLike: string[]): Brief => ({
+    title: "Printer font size", problem: "Too small.", whoItsFor: "Everyone", whatDoneLooksLike, outOfScope: [], openPoints: [],
+  });
+  const spec = (text: string | null) => ({ text });
+  const outcome = "# Font\n\n## Outcome\n\n**What you get:**\n\n- **A size** per `printer`.\n\n**How to verify:**\n\n- Print.\n";
+
+  it("words a Spec card from its spec's What you get, or says there's no spec or nothing under it", () => {
+    expect(entryWhatYouGet("spec", null, null)).toEqual({ line: "No spec yet" });
+    expect(entryWhatYouGet("spec", null, spec(null))).toEqual({ line: "No spec yet" });
+    expect(entryWhatYouGet("spec", null, spec("# Font\n\n## Outcome\n\n- Done.\n"))).toEqual({
+      line: "Nothing under What you get yet",
+    });
+    expect(entryWhatYouGet("spec", brief(["Ignored in Spec"]), spec(outcome))).toEqual({
+      from: "spec", markdown: "- **A size** per `printer`.",
+    });
+  });
+
+  it("words a Refine card from its brief's What done looks like, leaving blanks out", () => {
+    expect(entryWhatYouGet("refine", null, null)).toEqual({ line: "No brief yet" });
+    expect(entryWhatYouGet("refine", brief([]), null)).toEqual({ line: "Nothing under What done looks like yet" });
+    expect(entryWhatYouGet("refine", brief(["", "  \n"]), null)).toEqual({ line: "Nothing under What done looks like yet" });
+    expect(entryWhatYouGet("refine", brief(["Each printer has a size", " ", "Existing printers get 12"]), spec(outcome)))
+      .toEqual({ from: "brief", bullets: ["Each printer has a size", "Existing printers get 12"] });
+  });
+
+  it("is null in every other lane", () => {
+    for (const lane of ["ideas", "mockup", "plan", "build", "check", "tryit", "ship", "done"] as Lane[]) {
+      expect(entryWhatYouGet(lane, brief(["Each printer has a size"]), spec(outcome))).toBeNull();
+    }
+  });
+});
+
 function cardRow(id: string, projectId: string, lane: Lane, state: CardState) {
   return {
     id, projectId, title: `Card ${id}`, ideaTitle: "x", ideaText: "x", lane, state, branch: null, worktreePath: null, brief: null,
@@ -438,6 +531,57 @@ describe("Hive.forYou", () => {
     expect(listed()[0]).toMatchObject({ kind: "review-again" });
   });
 
+  // docs/specs/2026-12-01-what-you-get-on-home-s-refine-and-spec-e.md: what a Refine or Spec entry carries, from
+  // what the card holds and the spec on disk.
+  describe("what you get", () => {
+    const whatYouGetOf = (id: string) => hive.forYou().items.find((i) => i.card.id === id)?.whatYouGet;
+    const outcome = (bullets: string[]) => [
+      "# Printer font size", "", "## Outcome", "", "**What you get:**", "", ...bullets, "", "**How to verify:**", "",
+      "- Print a label.", "", "## Key decisions", "", "- **Per printer** (new).", "",
+    ].join("\n");
+
+    it("says No brief yet on a Refine entry before write_brief, then carries its bullets, on a question and on your turn", async () => {
+      const { id, po } = await inRefine();
+      po.handlers.onSessionCreated();
+      const questions = [{ question: "Per printer or all?", header: "Scope", multiSelect: false,
+        options: [{ label: "Per printer", description: "" }, { label: "All", description: "" }] }];
+      const decision = po.handlers.canUseTool("AskUserQuestion", { questions }, new AbortController().signal);
+      await settle();
+      expect(hive.forYou().items[0]).toMatchObject({ kind: "question", whatYouGet: { line: "No brief yet" } });
+
+      await po.request.hiveTools!.writeBrief!({ ...brief, whatDoneLooksLike: ["Each printer has a size", " ", "Existing ones get 12"] });
+      const bullets = { from: "brief", bullets: ["Each printer has a size", "Existing ones get 12"] };
+      expect(hive.forYou().items[0]).toMatchObject({ kind: "question", whatYouGet: bullets });
+
+      hive.answer(hive.forYou().items[0]!.pending!.id, { answers: { "Per printer or all?": "Per printer" } });
+      await decision;
+      await po.end();
+      expect(hive.forYou().items[0]).toMatchObject({ kind: "your-turn", whatYouGet: bullets });
+      expect(whatYouGetOf(id)).toEqual(bullets);
+    });
+
+    it("says No spec yet on a Spec entry before the file is written, then follows the Outcome's What you get on disk", async () => {
+      const { id, worktree } = await waitingInRefine();
+      await hive.good(id, { skipMockup: true });
+      const writer = runner.last;
+      writer.handlers.onSessionCreated();
+      await writer.end();
+      expect(whatYouGetOf(id)).toEqual({ line: "No spec yet" });
+
+      const specFile = join(worktree, hive.card(id).spec!.path);
+      writeFileSync(specFile, "# Printer font size\n\nThe spec.\n");
+      expect(whatYouGetOf(id)).toEqual({ line: "Nothing under What you get yet" });
+
+      writeFileSync(specFile, outcome(["- **A size per printer**, from 8 to 24,", "  set in `printer.fontSize`."]));
+      expect(whatYouGetOf(id)).toEqual({
+        from: "spec", markdown: "- **A size per printer**, from 8 to 24,\n  set in `printer.fontSize`.",
+      });
+
+      writeFileSync(specFile, outcome(["- **A size per printer**, from 8 to 32."]));
+      expect(whatYouGetOf(id)).toEqual({ from: "spec", markdown: "- **A size per printer**, from 8 to 32." });
+    });
+  });
+
   const actionsOf = (id: string) => hive.forYou().items.find((i) => i.card.id === id)?.actions;
 
   /** A Refine card with a brief, its product owner's turn over. */
@@ -582,6 +726,100 @@ describe("Hive.forYou", () => {
     expect(runner.last.request.message).toContain("No printers table.");
   });
 
+  // docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md
+  describe("a talk lane's set_status", () => {
+    const entry = (id: string) => hive.forYou().items.find((i) => i.card.id === id);
+
+    /** A Refine card with a brief, its product owner's turn still running. */
+    async function talking() {
+      const s = await inRefine();
+      await s.po.request.hiveTools!.writeBrief!(brief);
+      s.po.handlers.onSessionCreated();
+      return s;
+    }
+
+    it("lists a ready brief as ready, and Good moves on without asking", async () => {
+      const { id, po } = await talking();
+      expect(await po.request.hiveTools!.setStatus!({ status: "ready" })).toMatch(/^Recorded: ready/);
+      expect(listed()).toEqual([]); // nothing shows while the turn runs
+      await po.end();
+      expect(listed()).toEqual([{ id, kind: "ready", text: "Brief ready. Say Good, or reply to the product owner." }]);
+      expect(hive.card(id).turnStatus).toEqual({ status: "ready", waitingFor: null });
+      expect(entry(id)!.actions.some((a) => a.confirm)).toBe(false);
+    });
+
+    it("lists a waiting card in the session's words, and Good and Good · skip ask first", async () => {
+      const { id, po } = await talking();
+      await po.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "  where the guidance\nlives  " });
+      await po.end();
+      expect(listed()).toEqual([{ id, kind: "your-turn", text: "Waiting for your reply: where the guidance lives" }]);
+      expect(entry(id)!.actions.map((a) => [a.id, a.confirm])).toEqual([
+        ["good", "The product owner is waiting for your reply: where the guidance lives"],
+        ["skip-mockup", "The product owner is waiting for your reply: where the guidance lives"],
+      ]);
+      // Asking is the page's: the server still moves the card when you press.
+      await hive.good(id, { skipMockup: true });
+      expect(hive.card(id).lane).toBe("spec");
+      expect(hive.card(id).turnStatus).toBeNull();
+    });
+
+    it("refuses a waiting with nothing to wait for, and cuts long words to one line", async () => {
+      const { id, po } = await talking();
+      expect(await po.request.hiveTools!.setStatus!({ status: "waiting" })).toMatch(/^Not recorded: say what/);
+      expect(await po.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "   " })).toMatch(/^Not recorded/);
+      expect(db.getCard(id)!.turnStatus).toBeNull();
+      await po.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "x".repeat(300) });
+      const words = db.getCard(id)!.turnStatus!.waitingFor!;
+      expect(words.length).toBe(120);
+      expect(words.endsWith("…")).toBe(true);
+    });
+
+    it("drops the status when the next turn starts, when a question opens, and when a turn fails", async () => {
+      const { id, po } = await talking();
+      await po.request.hiveTools!.setStatus!({ status: "ready" });
+      await po.end();
+      expect(hive.card(id).turnStatus).not.toBeNull();
+
+      hive.sendMessage(id, "One more thing.");
+      const next = runner.last;
+      expect(hive.card(id).turnStatus).toBeNull();
+      await next.request.hiveTools!.setStatus!({ status: "ready" });
+      const questions = [{ question: "Per printer or all?", header: "Scope", multiSelect: false,
+        options: [{ label: "Per printer", description: "" }] }];
+      const decision = next.handlers.canUseTool("AskUserQuestion", { questions }, new AbortController().signal);
+      await settle();
+      expect(hive.card(id).turnStatus).toBeNull();
+      hive.answer(hive.card(id).pending!.id, { answers: { "Per printer or all?": "Per printer" } });
+      await decision;
+
+      await next.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "the font" });
+      await next.end({ kind: "error", message: "The turn failed." });
+      expect(hive.card(id).turnStatus).toBeNull();
+      expect(listed()).toEqual([{ id, kind: "stuck", text: "The turn failed." }]);
+      expect(entry(id)!.actions.some((a) => a.confirm)).toBe(false);
+    });
+
+    it("keeps the status in the card's row, so a restarted hive still lists it", async () => {
+      const { id, po } = await talking();
+      await po.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "the font" });
+      await po.end();
+      const restarted = new Hive({
+        db, hub: new EventHub(), git, runner: new FakeRunner(), probe: new FakeProbe(), role, log: () => {},
+        specFormatDir: format.dir, today: () => "2026-11-27", ports: fakePorts(), apps: fakeApps(),
+      });
+      expect(restarted.forYou().items.map((i) => i.text)).toEqual(["Waiting for your reply: the font"]);
+      expect(restarted.card(id).turnStatus).toEqual({ status: "waiting", waitingFor: "the font" });
+      restarted.close();
+    });
+
+    it("isn't recorded during a spec keeper turn", async () => {
+      const { id, po } = await talking();
+      db.updateCard(id, { judging: { kind: "batch", issueIds: [] } });
+      expect(await po.request.hiveTools!.setStatus!({ status: "ready" })).toBe("Not recorded during a keeper turn.");
+      expect(db.getCard(id)!.turnStatus).toBeNull();
+    });
+  });
+
   describe("cards placed in a lane", () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -647,6 +885,16 @@ describe("Hive.forYou", () => {
       for (const id of ["t", "s", "m"]) db.updateCard(id, { mockup: kept });
       expect(Object.fromEntries(hive.forYou().items.map((i) => [i.card.id, i.mockup]))).toEqual({
         t: null, s: null, m: { ...kept, files: [] },
+      });
+    });
+
+    it("carries what you get only in Refine and Spec: Mockup, Try it and Ship cards carry null", () => {
+      for (const [id, lane] of [["m", "mockup"], ["t", "tryit"], ["s", "ship"], ["r", "refine"]] as const) {
+        db.insertCard(cardRow(id, "p", lane, "needs-you"));
+        db.updateCard(id, { brief: { ...brief, whatDoneLooksLike: ["Each printer has a size"] } });
+      }
+      expect(Object.fromEntries(hive.forYou().items.map((i) => [i.card.id, i.whatYouGet]))).toEqual({
+        m: null, t: null, s: null, r: { from: "brief", bullets: ["Each printer has a size"] },
       });
     });
 

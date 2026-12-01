@@ -19,7 +19,7 @@ import { Header } from "./Header";
 import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "./projectFilterContext";
 
 const item = (id: string, projectId = "p"): ForYouItem => ({
-  card: { id, projectId, title: `T${id}`, lane: "tryit", state: "needs-you", moveError: null, queuePlace: null },
+  card: { id, projectId, title: `T${id}`, lane: "tryit", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
   projectName: "proj",
   projectColor: "blue",
   since: "2026-11-27T10:00:00Z",
@@ -30,6 +30,8 @@ const item = (id: string, projectId = "p"): ForYouItem => ({
   app: null,
   once: null,
   mockup: null,
+  whatYouGet: null,
+  idea: null,
 });
 
 beforeEach(() => {
@@ -114,6 +116,26 @@ describe("ForYouProvider", () => {
     };
     act(() => {
       listeners.forEach((l) => l({ type: "mockup.updated", cardId: "a", mockup }));
+    });
+    expect(spy.mock.calls.length).toBeGreaterThan(calls);
+  });
+
+  // docs/specs/2026-12-01-what-you-get-on-home-s-refine-and-spec-e.md, Keeping it live: an edit to the spec file
+  // reaches the spec watcher, which sends spec.updated, so a Spec entry's What you get follows it.
+  it("reloads on spec.updated, so a Spec entry's What you get follows the file without a page reload", () => {
+    const spy = vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    render(
+      <ForYouProvider>
+        <Probe />
+      </ForYouProvider>,
+    );
+    const calls = spy.mock.calls.length;
+    const spec = {
+      path: "docs/specs/x.md", text: "## Outcome\n\n**What you get:**\n\n- New words.\n", review: "none" as const,
+      signoffAfterReview: false, signoffAfterAnswers: false,
+    };
+    act(() => {
+      listeners.forEach((l) => l({ type: "spec.updated", cardId: "a", spec }));
     });
     expect(spy.mock.calls.length).toBeGreaterThan(calls);
   });

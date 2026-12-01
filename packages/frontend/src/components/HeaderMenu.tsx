@@ -97,6 +97,8 @@ export function HeaderMenu() {
     <div
       ref={wrapRef}
       className={styles.wrap}
+      // Open, it takes Esc before the chat does (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md).
+      data-takes-escape={open || undefined}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !open) return;
         event.stopPropagation();
@@ -137,7 +139,7 @@ export function HeaderMenu() {
             <Link to="/projects" className={styles.item} data-current={onProjects || undefined} onClick={() => setOpen(false)}>
               <Icon name="navigation.projects" className={styles.itemIcon} />
               <span className={styles.itemName}>Projects</span>
-              <span className={styles.itemNote}>Colors, trust and removing a project</span>
+              <span className={styles.itemNote}>Colors, rulebooks, trust and removing a project</span>
             </Link>
           </li>
           <li>

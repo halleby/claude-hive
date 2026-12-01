@@ -54,7 +54,7 @@ Hive's eight steps land on it: `--space-1` 4, `--space-2` 8, `--space-3` 8, `--s
 | `--color-text-secondary` | `--ink-2` | `#454d5d` | `#a7b0c0` |
 | `--color-text-muted`, `--color-text-subtle` | `--ink-muted` | `#5f6879` | `#8892a5` |
 | `--color-faint` (hairline marks only, never text) | `--ink-faint` | `#a0a8b6` | `#566173` |
-| `--color-primary-bg`, `--color-focus`, `--color-recommended`, `--color-control-accent`, `--color-accent`, `--color-logo-accent`, `--color-switch-on`, `--color-picked-border`, `--color-lane-current`, `--color-usage-normal` | `--accent` | `#2364c8` | `#3987e5` |
+| `--color-primary-bg`, `--color-focus`, `--color-control-accent`, `--color-accent`, `--color-logo-accent`, `--color-switch-on`, `--color-picked-border`, `--color-lane-current`, `--color-usage-normal` | `--accent` | `#2364c8` | `#3987e5` |
 | `--color-accent-text`, `--color-link`, `--color-link-hover` | accent 70% with ink | | |
 | `--color-picked-bg`, `--color-bubble-own-bg` | `--accent-soft` | accent at 12% | accent at 14% |
 | `--color-primary-text` | `--on-accent` | `#ffffff` | `#07101e` |
@@ -80,9 +80,17 @@ New hive names the Instrument needed: `--color-accent-text`, `--color-picked-bg`
 
 **What differs by theme besides the primitives:** `--font-chat` (UI font in Light, mono in Dark), `--color-scheme`,
 `--color-popover-bg` (`--surface-1` / `--surface-2`), `--color-popover-hover` (`--surface-2` / `--surface-3`),
-`--color-done-text` (a 60% mix in Dark, which holds 4.99:1 where 70% measured 4.18:1) and `--color-project-slate`.
-Nothing else: `--color-recommended`, `--decoration-link` (`none`), `--color-selected-*` and
-`--color-control-accent` are the same in both.
+`--color-done-text` (a 60% mix in Dark, which holds 4.99:1 where 70% measured 4.18:1), `--color-project-slate`, and
+the comb's three cells (`--color-comb-cell`, `-new`, `-old`: ink over the plane at 3.5, 15 and 7% in Dark, 3, 13 and
+6% in Light). Nothing else: `--decoration-link` (`none`), `--color-selected-*` and `--color-control-accent` are the
+same in both.
+
+**Martin's names stay.** His tokens keep his names in the role layer, with Instrument values, so his CSS modules
+resolve and later merges conflict less: `--color-comb-cell`, `--color-comb-new`, `--color-comb-old` (ink over the
+plane), `--comb-cell-size`, `--comb-generation`, `--comb-fade`, `--comb-leave`, `--color-activity-band` (ink),
+`--activity-logo-size` (16px), `--activity-logo-dim`, `--activity-logo-turn`, `--activity-sweep` and the
+`--history-*` sizes. None of his hex values is kept. What a restyle of his screens needs beyond them goes in the two
+blocks headed "Martin's additions" at the end of the light set.
 
 ### Radius
 Scale: `--r-1` 2px (meters, chips, inline code: `--radius-sm`), `--r-2` 6px (controls, pills, menus: `--radius-md`),
@@ -126,8 +134,8 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
   sound) is *picked*: `--color-picked-bg` with a `--color-picked-border` and ink text. Pressed inside a `Segmented`
   group is *selected*: `--color-selected-bg` (surface-3) with ink at 600. On its own, surface-3 is only 1.13:1 from
   surface-2, so a lone pick takes the accent tint.
-- `recommended`: outlined in `--color-recommended` with `--color-accent-text` words; it keeps the outline when
-  picked. Its "Recommended" marker beside it is a `Chip tone="accent"`.
+- No recommended look: a question's recommended option is an ordinary button whose words end "(Recommended)"
+  (Martin's `720153a`). The restyle's accent outline went with its token.
 - `asking` (Chat while a project chat asks): the needs-you tint, `--color-needs-you-border`, needs-you ink at 600,
   and the `badges.needs-you` hand before the word. Never a ● in the text.
 - `icon`: an `Icon` before the words, 16px, or 14px at `size="sm"`. Lane action buttons pass `laneActions.<id>`.
@@ -181,12 +189,16 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
 - `<Icon name="lanes.build" size="lg|md|sm" />` draws a 24 × 24 line icon, stroke 2, in `currentColor`: 16px
   (`--icon-size`, beside 13px words), 14px (`--icon-size-md`, beside 11px words) or 12px (`--icon-size-sm`). Only
   `Icon.module.css` reads these tokens, and no colour token exists: an icon takes the ink around it.
+- Six groups in `icons.json`: `lanes`, `laneActions`, `cardControls`, `navigation`, `badges` and `controls` (Earlier,
+  Later, Move up, Move down, Add, Remove), 49 files. Martin's screens added `navigation.history`, `rulebook`,
+  `make-phases` and `back`, `badges.limit-wait` and `waits-for`, and the `controls` group.
 - The `<svg>` is `aria-hidden` and not focusable. `data-icon` carries hive's id, for tests and the tester, not as a name.
   Every `id` in a file gets the instance's `useId()` appended, so two copies never share one.
 - An icon stands in front of words. It stands alone in four places, and its words stay its name: ☰ (`aria-label`),
   Compact's pill, the chat list's asking mark ("A question waits") and a sound's play button ("Play <name>").
 - Still drawn, not icons: the checklist's waiting ring, the Projects filter's caret, the warning dots on ☰ and its
-  Settings item, the chat's spark, the status rails and the project dot.
+  Settings item, the activity line's logo (the header's mark), the comb, History's rail dots, the status rails and the
+  project dot.
 - **The rule:** ask `Icon` by hive's id, never import an SVG (`icons.test.ts` fails on it). A new icon is made in
   `hive-icons` first, then copied with its `icons.json` entry. Nothing from the icon skill's `work/` is copied.
 
@@ -228,7 +240,8 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
 ### Question (`PendingCard`)
 - `--color-surface` with a `--color-needs-you-border` and a 4px needs-you rail, at `--radius-lg`. Inside a Home entry
   (`placement="entry"`): `--color-surface-muted`, a plain hairline, no rail of its own.
-- Options are compact buttons, picked when pressed; the recommended one keeps its outline.
+- Options are compact buttons, picked when pressed; the recommended one reads "Keep it as built (Recommended)", with no
+  outline and no tag.
 
 ### Markdown (`ui/Markdown`)
 - h1 20px, h2 16px with a hairline under it, h3 13px semibold. Inline code on `--color-code-bg` at `--radius-sm`,
@@ -247,12 +260,47 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
   they have no specificity: a link drawn as a button (`ButtonLink`), a row or a tile keeps its own colour and stays
   without an underline under the pointer, since any class rule of its own wins. Never write a bare `a:hover` (0,1,1):
   it outranks every single-class rule. `ui/Button.test.tsx` guards it.
-- One shared pulse runs on a working session's spark. It sets `data-pulse`, which runs `hive-pulse`
-  (`--pulse-duration`, `--pulse-spread`, `--color-working-glow`); `prefers-reduced-motion` stops it. A new mark of work
-  under way takes the same `data-pulse`, never a loop of its own. Build's checklist marks progress with the
-  `badges.working` loader icon, static: it doesn't pulse.
-- The one other loop is the Usage page's spinner while a read is being gathered, kept from main as it is. Neither the
-  spinner nor the checklist's lack of a pulse is a mismatch to undo after a merge.
+- A working session's mark is Martin's activity line (see its pattern), which replaced the chat's pulsing spark. The
+  shared `data-pulse` (`hive-pulse`, `--pulse-duration`, `--pulse-spread`, `--color-working-glow`) stays defined in
+  `global.css` with no reader for now: a new mark of work under way takes it, never a loop of its own. Build's
+  checklist marks progress with the `badges.working` loader icon, static: it doesn't pulse.
+- The other loops: the comb and the activity line, both still under the system's reduced-motion setting
+  (`useReducedMotion()`, through `data-still`), and the Usage page's spinner while a read is being gathered, kept
+  from main as it is. None of them is a mismatch to undo after a merge.
+
+### Martin's screens (`docs/specs/2026-12-01-bring-in-martin-s-18-new-commits-in-the.md`)
+His behaviour, drawn in this system. The approved mockup is
+`docs/mockups/update-from-the-original-claude-hive-94d39e/` (`upstream.css`, each block named by his commit).
+
+- **The comb** (`Comb`, behind an empty Home): a Game of Life on hexagonal cells, fixed behind the window and masked
+  into the page at its edges. Its cells are ink over the plane (`--color-comb-cell`, `-new`, `-old`). A canvas can't
+  read a `color-mix()` token: `getComputedStyle` hands it back unresolved. So each colour is read from a hidden probe
+  whose class sets `color` to the token, as `rgb()` or `color(srgb r g b)`. While it shows, Home gives `Header`
+  `clear`: no fill and no bottom line, filling back in over `--comb-leave`. Under reduced motion it is one still
+  picture that ignores clicks.
+- **The activity line** (`ActivityLine`, under a chat or a session's feed): the header's mark at
+  `--activity-logo-size`, drawn as `HiveMark` draws it: the top cell filled in `--color-logo-accent`, the other two
+  outlined in `--color-logo`. Its cells light in turn, and a band of `--color-activity-band` (ink) sweeps the muted
+  words. A wait's line has neither and stands still, and so does every line under reduced motion (`data-still`).
+- **The limit line** ("Waiting for the limit · resets 15:50"): `badges.limit-wait` at sm, secondary or muted 11px
+  text, the time in mono tabular figures. On tiles, mini tiles and in the chat. The header meter's limit line is one
+  line in the stopped tint with its border and ink, still the link to Usage, with a compact Retry all beside it.
+- **The waits line** ("Waits for <title>"): `badges.waits-for` with the title as a link and the lane in a `Chip`;
+  once that card is on main, "<title> is on main" with `lanes.done`. Start and Add & start are greyed with the reason.
+  A phase after the first reads "Waits for phase n" with `badges.waits-for`.
+- **The confirm row** (`ConfirmRow`, while a talk-lane session waits for your reply): a surface-muted box with a
+  strong hairline at `--radius-md`; the hand in needs-you ink, the line at 600, then the action's own label as the
+  primary button with its lane action icon, and Cancel. Esc closes it. The lane bar's status line above says "Spec
+  ready" with `lanes.done`, or "Waiting for your reply: …" with the hand.
+- **What you get, What done looks like, The idea** on Home: an inset surface-muted section with a hairline at
+  `--radius-md`, a small secondary label at 600 over its list.
+- **History's timeline**: days as small secondary labels; each visit a dot on a hairline rail (`--history-*` sizes),
+  the current one larger with its status pill; an Amendment `Chip`; a sent-back line with its icon, never a ↩ glyph.
+  The open visit's times sit in mono chips. Earlier and Later take `controls.earlier` and `controls.later`, the link
+  back `navigation.back`.
+- **The rulebook** on Projects: a heading with `navigation.rulebook`, the rules by role with each role's lane `Chip`,
+  Edit; edited, a `TextBox` per rule with Remove (`controls.remove`), Add a rule (`controls.add`) and the "Add rules
+  for" select. Labels are sentence case, never his uppercase tracked ones.
 
 ## Rules
 
@@ -316,3 +364,7 @@ Kept defined, so upstream CSS still resolves; a new use is a mistake.
 | One `data-pulse` on both marks of work under way | The mockup pulses the checklist's mark too; one keyframe and one reduced-motion rule cover both | 2026-12-01 |
 | The checklist's loader is static, so the spark is the one pulse left | The line icon set has a loader icon; a pulse on it added motion with no information | 2026-12-01 |
 | Line icons by hive's id, through one `Icon` | Pills, steps, buttons and menus share one set; a component never imports an SVG | 2026-12-01 |
+| Martin's token names kept, with Instrument values | His CSS modules resolve, and the next merge conflicts less | 2026-12-01 |
+| The recommended outline removed, with its token | Martin put "(Recommended)" in the button's words; two marks for one meaning | 2026-12-01 |
+| Canvas colours read through a probe element | `getComputedStyle` hands back a `color-mix()` token unresolved | 2026-12-01 |
+| The activity line replaces the chat's spark | Martin's moving line already marks a working session; two marks would compete | 2026-12-01 |

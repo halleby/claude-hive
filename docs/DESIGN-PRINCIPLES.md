@@ -26,21 +26,25 @@ The CSS is built so that the whole app can be restyled without touching any comp
 - **Depth is hairlines and surface steps.** Panels and tiles have no shadow; menus and popovers are the only depth, on `--color-popover-bg` with `--shadow-popover`.
 - **Figures are mono with tabular numerals:** counts, percentages, tokens, money, ports and the version.
 - **Targets are 32, 28 and 24px** (a button, a compact one, a small one), which pass WCAG 2.2's 24px minimum. Text holds 4.5:1 in both themes; disabled controls are the only exception.
-- **Text in the accent uses `--color-accent-text`,** the accent 70% mixed with ink, never the raw accent: links, ghost buttons, a recommended option's words. Links have no underline until you hover them.
-- **Selected inside a group, picked when alone.** In a segmented control (`ui/Segmented`: By lane / By project, Settings' theme, the lane steps) the pressed item is selected: `--color-selected-bg` (surface-3) with ink at 600. A pressed thing that stands alone (a question's picked answer, a feed's picked answer, the picked sound) is picked: `--color-picked-bg` with a `--color-picked-border`. A picked recommended option keeps its outline.
+- **Text in the accent uses `--color-accent-text`,** the accent 70% mixed with ink, never the raw accent: links and ghost buttons. A recommended option is an ordinary button whose words end "(Recommended)", with no outline and no tag. Links have no underline until you hover them.
+- **Selected inside a group, picked when alone.** In a segmented control (`ui/Segmented`: By lane / By project, Settings' theme, the lane steps) the pressed item is selected: `--color-selected-bg` (surface-3) with ink at 600. A pressed thing that stands alone (a question's picked answer, a feed's picked answer, the picked sound) is picked: `--color-picked-bg` with a `--color-picked-border`.
 - **Markdown takes its colors from where it sits:** its fill, border, quote text and link colors come from `--md-fill`, `--md-border`, `--md-quote-text` and `--md-link` when the container sets them. Left unset, they fall back to the usual tokens. Your own bubble is an accent tint with ink text, so it needs no overrides, and the `--color-on-primary-*` tokens are retired. `Markdown.module.css` never names another component's class.
 - **Components are styled with CSS Modules:** one `.module.css` next to each component, using only `var(--…)` role tokens. No hex codes, pixel sizes or font names appear outside `tokens.css`; the visually hidden pattern's `width: 1px` and `height: 1px` are the one exception.
 - **No inline styles,** and no style objects in TSX. A state that changes the look (picked, needs you, stopped) is a class or a `data-` attribute that the CSS selects on.
 - **The fonts are the system's:** `--font-ui` starts with Segoe UI Variable Text and `--font-mono` with Cascadia Mono, as in the cockpit, falling back to SF on macOS. Nothing is bundled and nothing loads from the network.
 - **The hive's icon files keep fixed colors:** `packages/frontend/public/favicon.svg` and the notification image `packages/backend/assets/hive-icon.png` hold their colors as raw values, since a tab strip and a notification don't know the theme. The header's mark, `components/HiveMark.tsx`, takes its colors from the `--color-logo` tokens like any component: the top cell in the accent, the others in ink.
 - **Shared building blocks live in `components/ui/`:** button, icon button, segmented control, badge, panel, chip, switch, chat bubble, text box. Pages are built from them.
+- **A canvas reads its colors and sizes from tokens,** with `getComputedStyle` on its host element, and reads them again when `useTheme().resolved` changes, so the theme rule below holds for a canvas too. Its CSS size comes from its module; code sets only its backing size, from its CSS size. Home's backdrop, the comb (`components/Comb.tsx`), is the first: faint, masked and window-sized, it draws at 1 pixel per CSS pixel.
+- **A backdrop takes no clicks itself:** it has no pointer events, so everything above it works as before, and the page hands it only the clicks that land on bare background, outside links, controls and headings and not ending a text selection.
+- **A mask's `transparent` and `black` stops need no token:** a mask reads only alpha, so they aren't colors you see.
+- **Motion follows the system's reduced-motion setting,** read live through `useReducedMotion()` (`components/animation.ts`). Anything that moves has a still form for it, and it isn't only slowed down: Home's comb becomes one still picture that ignores clicks. The second thing that moves is the activity line (`components/ActivityLine.tsx`): its still form is the logo standing at full strength and the words in plain muted ink. A CSS animation follows the hook through a `data-` attribute (`data-still`), never an `@media` query, so the hook stays the one place that decides.
 - **The dark theme is a second set of token values,** in the `:root[data-theme="dark"]` blocks at the end of `tokens.css`. They redefine the primitives, and only the role tokens that really differ by theme; no other stylesheet mentions `data-theme`, so a component never gets dark styles of its own. A rule that must look different in dark uses a role token whose two values differ:
   - **`--font-chat`** is what a chat is written in: chat messages, the reply box and a question's text. The UI font in light, the mono stack in dark. Bubble labels, buttons and a question card's chrome stay on `--font-ui`; inline code and tool calls on `--font-mono`.
   - **`--color-scheme`** is `light` or `dark`; `global.css` sets `color-scheme` from it, so native scrollbars, inputs and checkboxes follow.
   - **`--color-popover-bg` and `--color-popover-hover`:** a menu sits on surface-1 in light and a step up, surface-2, in dark.
   - **`--color-done-text`** is a 60% mix in dark, where 70% falls under 4.5:1 on its tint.
   - **`--color-project-slate`** has its own value in each theme; the cockpit has no slate.
-  - **`--color-recommended`, `--decoration-link`, `--color-selected-*` and `--color-control-accent` no longer differ by theme.** The names stay, since `styles/rules.test.ts` requires them in the light set.
+  - **`--decoration-link`, `--color-selected-*` and `--color-control-accent` no longer differ by theme.** The names stay, since `styles/rules.test.ts` requires them in the light set. The recommended outline's token is gone, with the outline.
   - **`styles/rules.test.ts` guards it:** it fails on a dark name the light set lacks, on `data-theme` in any stylesheet but `tokens.css`, on a primitive read outside `tokens.css`, on a pixel size outside `tokens.css`, and on uppercase or letter-spacing.
 
 ## Keys
@@ -50,6 +54,17 @@ The CSS is built so that the whole app can be restyled without touching any comp
 - **While the box's button is greyed out, Enter does nothing:** no send and no new line.
 - **While an input method (IME) is picking a word,** Enter only picks the word.
 - **One-line fields keep the browser's own Enter.**
+- **A chat's reply box takes the cursor when you arrive,** or when Esc puts your message back in it (below): you open
+  a project chat or a card whose lane has a reply box, you pick a chat, or the card moves to a new lane while you're
+  on its page. It doesn't while a question waits, when the box is greyed out, when you're typing in another field, or
+  on any live update afterwards. A chat screen gets this from `useFocusOnArrival` (`components/focusOnArrival.ts`).
+- **Esc stops a chat's reply,** as Stop does, on a card in Refine, Mockup or Spec and in a project chat, while Stop
+  is shown. It doesn't stop anything while you're typing in another field, on a card whose reply box is greyed out,
+  or on a card that waits for Claude's API. It works on the hive's page only, not in the mockup's own tab. If the
+  reply was answering the message you last sent from the reply box, and the box is empty, that message comes back
+  into it, with the cursor at its end. A chat screen gets this from `useEscToStop` (`components/escToStop.ts`).
+- **Whatever closes on Esc takes it first.** While it's open, its root carries `data-takes-escape`, and Esc stops
+  nothing. Menus, confirm rows, New idea, Delete questions and every dialog do this.
 
 ## Phone width
 

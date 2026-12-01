@@ -311,7 +311,18 @@ export function makeRepo(options: { branch?: string; claudeMd?: boolean } = {}):
   if (options.claudeMd) writeFileSync(join(root, "CLAUDE.md"), "# Test project\n");
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", "init");
-  return { root, git: (...args) => git(root, ...args), cleanup: () => rmSync(base, { recursive: true, force: true }) };
+  return { root, git: (...args) => git(root, ...args), cleanup: () => removeTemp(base) };
+}
+
+/**
+ * Removes a throwaway folder, trying again for a few seconds while Windows refuses it (EPERM, EBUSY): a folder can't be
+ * deleted there while a process still runs in it, and the hive's own background git (a worktree setup's
+ * `listLocalFiles`, the post-turn `mergeInProgress`) may still be finishing when a test ends. Elsewhere the first try
+ * succeeds. Ten tries, 100 ms longer each, stay well inside the 10 s hook limit
+ * (docs/specs/2026-12-01-bring-in-martin-s-18-new-commits-in-the.md, Windows).
+ */
+export function removeTemp(path: string): void {
+  rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 /** A throwaway spec-format folder with a format.md and a review.md. */

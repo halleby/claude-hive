@@ -1,5 +1,5 @@
 {
-  "about": "Line icons for Claude Hive. Each key is hive's own id (Lane, LaneActionId and the card's badges, from packages/shared/src); each value is a file in svg/. Kubai line style, outline variant, stroke 2, drawn in currentColor.",
+  "about": "49 line icons for Claude Hive, in six groups (lanes, laneActions, cardControls, navigation, badges, controls). Each key is hive's own id (Lane, LaneActionId and the card's badges, from packages/shared/src); each value is a file in svg/. Kubai line style, outline variant, stroke 2, drawn in currentColor.",
   "lanes": {
     "ideas": "lightbulb",
     "refine": "message-square-text",
@@ -49,12 +49,26 @@
     "tokens": "coins",
     "chat": "message-circle",
     "ideas": "lightbulb",
-    "theme": "sun-moon"
+    "theme": "sun-moon",
+    "history": "history",
+    "rulebook": "book-open",
+    "make-phases": "list-plus",
+    "back": "arrow-left"
   },
   "badges": {
     "needs-you": "hand",
     "working": "loader",
     "versions": "git-compare",
-    "stopped": "octagon-x"
+    "stopped": "octagon-x",
+    "limit-wait": "hourglass",
+    "waits-for": "link"
+  },
+  "controls": {
+    "earlier": "chevron-left",
+    "later": "chevron-right",
+    "move-up": "arrow-up",
+    "move-down": "arrow-down",
+    "add": "plus",
+    "remove": "trash"
   }
 }

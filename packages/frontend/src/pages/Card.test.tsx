@@ -2,13 +2,14 @@ import { useRef, type ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AmendmentInfo, CardDetail, ErrorAction, ForYouItem, PendingItem, ShipPlan } from "@hive/shared";
 import { api } from "../api/client";
 import type { CardLive } from "../components/cardState";
 import { ForYouProvider, useForYou } from "../components/forYou";
 import { tagText } from "../components/ForYouEntry";
 import { FROM_FOR_YOU } from "../components/fromForYou";
+import { ThemeProvider } from "../components/theme";
 import { Card, LaneView, lookBackLanes } from "./Card";
 import { ForYou } from "./ForYou";
 import { skippedLanes } from "../components/skippedLanes";
@@ -30,7 +31,7 @@ const detail: CardDetail = {
   ideaText: "i",
   lane: "mockup",
   state: "needs-you",
-  moveError: null, queuePlace: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
   branch: null,
   worktreePath: null,
   brief: null,
@@ -62,6 +63,7 @@ const detail: CardDetail = {
   amendment: null,
   fromChat: null,
   sessionCount: 0,
+  waitedBy: [],
 };
 
 afterEach(() => vi.restoreAllMocks());
@@ -74,7 +76,7 @@ const sendRow = () => within(screen.getByRole("button", { name: "Send" }).parent
 function show(over: Partial<CardDetail>) {
   render(
     <MemoryRouter>
-      <LaneView live={{ detail: { ...detail, ...over }, streaming: "", activity: null }} onMoved={() => {}} />
+      <LaneView live={{ detail: { ...detail, ...over }, streaming: "", activity: null, activityWait: false }} onMoved={() => {}} />
     </MemoryRouter>,
   );
 }
@@ -215,7 +217,7 @@ const specCard: CardDetail = {
 };
 
 function page(card: CardDetail, url: string) {
-  liveCard.current = { detail: card, streaming: "", activity: null };
+  liveCard.current = { detail: card, streaming: "", activity: null, activityWait: false };
   render(
     <MemoryRouter initialEntries={[url]}>
       <Routes>
@@ -641,7 +643,7 @@ describe("back to For you after a lane action", () => {
     return { promise, resolve };
   };
   const entry = (kind: ForYouItem["kind"], lane: CardDetail["lane"]): ForYouItem => ({
-    card: { id: "c1", projectId: "p1", title: "T", lane, state: "needs-you", moveError: null, queuePlace: null },
+    card: { id: "c1", projectId: "p1", title: "T", lane, state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
     projectName: "m",
     projectColor: "blue",
     since: new Date().toISOString(),
@@ -652,6 +654,8 @@ describe("back to For you after a lane action", () => {
     app: null,
     once: null,
     mockup: null,
+    whatYouGet: null,
+    idea: null,
   });
   const cleanPlan: ShipPlan = {
     base: "origin/main",
@@ -683,21 +687,24 @@ describe("back to For you after a lane action", () => {
     const { url = "/cards/c1", forYou = <p>Home page</p> } = opts;
     // An explicit `state: undefined` is a visit with no state, not a default.
     const state = "state" in opts ? opts.state : FROM_FOR_YOU;
-    liveCard.current = { detail: card, streaming: "", activity: null };
+    liveCard.current = { detail: card, streaming: "", activity: null, activityWait: false };
     const [pathname, search = ""] = url.split("?");
     // For you's In progress column loads the board: an empty one here, so nothing reaches fetch.
     vi.spyOn(api, "board").mockResolvedValue({ projects: [], cards: [], chats: [] });
+    // ThemeProvider, outermost as in main.tsx: Home's comb reads the theme.
     render(
-      <MemoryRouter initialEntries={[{ pathname, search: search ? `?${search}` : "", state }]}>
-        <ForYouProvider>
-          <Nav />
-          <Where />
-          <Routes>
-            <Route path="/cards/:id" element={<Card />} />
-            <Route path="/" element={forYou} />
-          </Routes>
-        </ForYouProvider>
-      </MemoryRouter>,
+      <ThemeProvider>
+        <MemoryRouter initialEntries={[{ pathname, search: search ? `?${search}` : "", state }]}>
+          <ForYouProvider>
+            <Nav />
+            <Where />
+            <Routes>
+              <Route path="/cards/:id" element={<Card />} />
+              <Route path="/" element={forYou} />
+            </Routes>
+          </ForYouProvider>
+        </MemoryRouter>
+      </ThemeProvider>,
     );
   }
 
@@ -1262,6 +1269,127 @@ describe("the lane bar and the Send row", () => {
       expect(laneBar().getByText("The idea needs a title and a text.")).toBeInTheDocument();
     });
 
+    describe("waiting for another card", () => {
+      const options = [{ id: "w1", title: "Phase 1", lane: "build" as const, loop: false }];
+      const link = (lane: CardDetail["lane"] | null, title: string | null = "Phase 1") => ({ id: "w1", title, lane });
+
+      it("greys Start with its reason as soon as a card is picked, before saving, and lifts it for Nothing", async () => {
+        vi.spyOn(api, "waitOptions").mockResolvedValue({ options });
+        show(idea);
+        await screen.findByRole("option", { name: "Phase 1" });
+        expect(laneBar().getByRole("button", { name: "Start" })).toBeEnabled();
+        await userEvent.selectOptions(screen.getByLabelText("Waits for"), "w1");
+        expect(laneBar().getByRole("button", { name: "Start" })).toBeDisabled();
+        expect(laneBar().getByText("Start waits until “Phase 1” is on main.")).toBeInTheDocument();
+        await userEvent.selectOptions(screen.getByLabelText("Waits for"), "");
+        expect(laneBar().getByRole("button", { name: "Start" })).toBeEnabled();
+      });
+
+      it("follows the live link: once the card it waits for lands, Start and the picker's note say so without a reload", async () => {
+        const waitOptions = vi.spyOn(api, "waitOptions").mockResolvedValue({ options: [{ ...options[0]!, lane: "ship" }] });
+        const view = (lane: CardDetail["lane"]) => (
+          <MemoryRouter>
+            <LaneView live={{ detail: { ...detail, ...idea, waitsFor: link(lane) }, streaming: "", activity: null, activityWait: false }} onMoved={() => {}} />
+          </MemoryRouter>
+        );
+        const { rerender } = render(view("ship"));
+        await screen.findByRole("option", { name: "Phase 1" });
+        expect(laneBar().getByRole("button", { name: "Start" })).toBeDisabled();
+        expect(screen.getByText("Start waits until “Phase 1” is on main. It's in Ship now.")).toBeInTheDocument();
+
+        // The card it waits for lands: the idea's card.updated brings the link in Done, as useCardLive merges it.
+        waitOptions.mockResolvedValue({ options: [{ ...options[0]!, lane: "done" }] });
+        rerender(view("done"));
+        expect(laneBar().getByRole("button", { name: "Start" })).toBeEnabled();
+        expect(screen.getByText("Phase 1 is on main", { exact: false, selector: "span" })).toBeInTheDocument();
+        await waitFor(() => expect(waitOptions).toHaveBeenCalledTimes(2));
+      });
+
+      it("Save sends the pick with the title and text", async () => {
+        vi.spyOn(api, "waitOptions").mockResolvedValue({ options });
+        const save = vi.spyOn(api, "updateIdea").mockResolvedValue({} as never);
+        show(idea);
+        await screen.findByRole("option", { name: "Phase 1" });
+        await userEvent.selectOptions(screen.getByLabelText("Waits for"), "w1");
+        await userEvent.click(screen.getByRole("button", { name: "Save" }));
+        expect(save).toHaveBeenCalledWith("c1", { title: "Bigger font", text: "Make it bigger.", waitsFor: "w1" });
+      });
+
+      it("Start saves a changed pick first, then moves the card, once the pick is cleared", async () => {
+        vi.spyOn(api, "waitOptions").mockResolvedValue({ options });
+        const order: string[] = [];
+        vi.spyOn(api, "updateIdea").mockImplementation(async (_id, body) => {
+          order.push(`save ${String(body.waitsFor)}`);
+          return {} as never;
+        });
+        vi.spyOn(api, "moveCard").mockImplementation(async () => {
+          order.push("move");
+          return undefined;
+        });
+        show({ ...idea, waitsFor: link("done") });
+        await screen.findByRole("option", { name: "Phase 1" });
+        await userEvent.selectOptions(screen.getByLabelText("Waits for"), "");
+        await userEvent.click(laneBar().getByRole("button", { name: "Start" }));
+        expect(order).toEqual(["save null", "move"]);
+      });
+
+      describe("the line under the title", () => {
+        beforeEach(() => {
+          vi.spyOn(api, "waitOptions").mockResolvedValue({ options });
+        });
+        const onPage = (over: Partial<CardDetail>) => page({ ...specCard, pastChats: {}, ...over }, "/cards/c1");
+
+        it("in Ideas: Waits for with the link icon and the lane, or the done circle and is on main once it landed, or the card it waited for", () => {
+          onPage({ lane: "ideas", waitsFor: link("build") });
+          const waits = screen.getByText((_, el) => el?.tagName === "P" && /^Waits for Phase 1\s*Build$/.test(el.textContent ?? ""));
+          expect(waits.querySelector('svg[data-icon="badges.waits-for"]')).not.toBeNull();
+          expect(screen.getAllByRole("link", { name: "Phase 1" })[0]).toHaveAttribute("href", "/cards/w1");
+          cleanup();
+          onPage({ lane: "ideas", waitsFor: link("done") });
+          // The line under the title, not the Idea panel picker's note, which says it too.
+          const ready = screen.getAllByText(/is on main$/).find((el) => el.tagName === "SPAN");
+          expect(ready).toHaveTextContent("Phase 1 is on main");
+          expect(ready!.closest("p")!.querySelector('svg[data-icon="lanes.done"]')).not.toBeNull();
+          cleanup();
+          onPage({ lane: "ideas", waitsFor: link(null, null) });
+          expect(screen.getAllByText("The card it waited for is on main").find((el) => el.tagName === "SPAN")).toBeDefined();
+        });
+
+        it("after Start: Waited for, with the done circle and on main or the lane; nothing when the card is gone", () => {
+          onPage({ lane: "refine", waitsFor: link("done") });
+          const onMain = screen.getByText(/^Waited for/).closest("p")!;
+          expect(onMain).toHaveTextContent(/^Waited for Phase 1\s*on main$/);
+          expect(onMain.querySelector('svg[data-icon="badges.waits-for"]')).not.toBeNull();
+          expect(onMain.querySelector('svg[data-icon="lanes.done"]')).not.toBeNull();
+          cleanup();
+          onPage({ lane: "refine", waitsFor: link("build") });
+          expect(screen.getByText(/^Waited for/).closest("p")).toHaveTextContent(/^Waited for Phase 1\s*Build$/);
+          cleanup();
+          onPage({ lane: "refine", waitsFor: link(null, null) });
+          expect(screen.queryByText(/Waited for/)).toBeNull();
+        });
+
+        it("while ideas wait for it: names the direct ones as links and counts the rest", () => {
+          const waitedBy = [
+            { id: "a", title: "Phase 2", through: null },
+            { id: "b", title: "Side idea", through: null },
+            { id: "c", title: "Phase 3", through: { id: "a", title: "Phase 2" } },
+            { id: "d", title: "Phase 4", through: { id: "c", title: "Phase 3" } },
+          ];
+          onPage({ lane: "build", waitedBy });
+          expect(screen.getByText(/^Waiting for this card/)).toHaveTextContent(
+            "Waiting for this card: Phase 2, Side idea · 2 more after them",
+          );
+          expect(screen.getByRole("link", { name: "Phase 2" })).toHaveAttribute("href", "/cards/a");
+          expect(screen.getByText(/^Waiting for this card/).closest("p")!.querySelector('svg[data-icon="badges.waits-for"]')).not.toBeNull();
+          cleanup();
+          onPage({ lane: "build", waitedBy: waitedBy.slice(0, 1) });
+          expect(screen.getByText(/^Waiting for this card/)).toHaveTextContent("Waiting for this card: Phase 2");
+          expect(screen.queryByText(/more after them/)).toBeNull();
+        });
+      });
+    });
+
     it("starts without saving when nothing changed", async () => {
       const save = vi.spyOn(api, "updateIdea").mockResolvedValue({} as never);
       const move = vi.spyOn(api, "moveCard").mockResolvedValue(undefined);
@@ -1334,5 +1462,131 @@ describe("the lane bar and the Send row", () => {
       show({ lane: "build", turnRunning: false, pending, chat: [] });
       expect(screen.queryByRole("group", { name: "Lane actions" })).toBeNull();
     });
+  });
+});
+
+describe("the reply box takes the cursor when you arrive (docs/specs/2026-12-01-cursor-in-the-reply-box-when-a-chat-open.md)", () => {
+  const reply = () => screen.getByRole("textbox", { name: "Your reply" });
+  const lane = (over: Partial<CardDetail>) => (
+    <MemoryRouter>
+      <LaneView live={{ detail: { ...detail, ...over }, streaming: "", activity: null, activityWait: false }} onMoved={() => {}} />
+    </MemoryRouter>
+  );
+
+  it("follows the card to the new lane's reply box when it moves on while you're on its page", () => {
+    const { rerender } = render(lane({ lane: "refine" }));
+    expect(screen.getByRole("heading", { name: "Product owner" })).toBeInTheDocument();
+    expect(reply()).toHaveFocus();
+    // Good · on to Mockup: the button you pressed has focus when the card moves.
+    act(() => laneBar().getByRole("button", { name: "Good · on to Mockup" }).focus());
+    rerender(lane({ lane: "mockup", mockup: { folder: "docs/mockups/c1", current: null, kept: null, files: [] } }));
+    expect(screen.getByRole("heading", { name: "Designer" })).toBeInTheDocument();
+    expect(reply()).toHaveFocus();
+    rerender(lane({ lane: "refine" }));
+    act(() => laneBar().getByRole("button", { name: "Good · skip to Spec" }).focus());
+    rerender(lane({ ...specCard, chat: [] }));
+    expect(screen.getByRole("heading", { name: "Spec writer" })).toBeInTheDocument();
+    expect(reply()).toHaveFocus();
+  });
+
+  it.each([
+    ["Plan", { lane: "plan" }],
+    ["Build", { lane: "build" }],
+    ["Check", { lane: "check", check: { round: 1, summary: "S", bugs: [] } }],
+    ["Ship", { lane: "ship" }],
+    ["Done", { lane: "done", landed: { commit: "abcdef1234", subject: "Add it", base: "origin/main", remote: true, checkout: "updated" } }],
+  ] as [string, Partial<CardDetail>][])("leaves focus alone in %s, which has no reply box", async (_name, over) => {
+    vi.spyOn(api, "shipPlan").mockResolvedValue({
+      base: "origin/main", uncommitted: [], unpushed: 0, tests: "npm test", noTestsReason: null, checkoutBlocks: false, wouldQueue: null,
+    });
+    render(lane(over));
+    if (over.lane === "ship") await screen.findByRole("heading", { name: "Land on main will:" });
+    expect(screen.queryByRole("textbox", { name: "Your reply" })).toBeNull();
+    expect(document.body).toHaveFocus();
+  });
+
+  it("leaves Try it's feedback box alone", () => {
+    render(lane({ ...specCard, lane: "tryit", spec: { ...specCard.spec!, review: "fresh" }, chat: [] }));
+    expect(screen.getByRole("textbox", { name: "What you found" })).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
+  it("gives a look-back no focus, and the lane's reply box the cursor when you go back to it", () => {
+    page(specCard, "/cards/c1?lane=refine");
+    expect(screen.getByText(/Looking back at Refine/)).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+    fireEvent.click(screen.getByRole("link", { name: "Back to Spec" }));
+    expect(screen.getByRole("heading", { name: "Spec writer" })).toBeInTheDocument();
+    expect(reply()).toHaveFocus();
+  });
+});
+
+describe("Esc on the card page (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md)", () => {
+  const running: CardDetail = { ...detail, lane: "refine", state: "working", turnRunning: true };
+
+  it("lets the open ☰ menu take Esc first (How to verify 3), and stops the reply on the next", async () => {
+    const stop = vi.spyOn(api, "stop").mockResolvedValue(undefined as never);
+    page(running, "/cards/c1");
+    await userEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    expect(screen.getByRole("button", { name: "Delete card" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("button", { name: "Delete card" })).toBeNull();
+    expect(stop).not.toHaveBeenCalled();
+
+    await userEvent.keyboard("{Escape}");
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledWith("c1");
+  });
+
+  it("lets the Delete card question take Esc first, and stops the reply on the next", async () => {
+    const stop = vi.spyOn(api, "stop").mockResolvedValue(undefined as never);
+    page(running, "/cards/c1");
+    await userEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete card" }));
+    expect(screen.getByRole("group", { name: "Delete this card" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Delete this card" })).toBeNull();
+    expect(stop).not.toHaveBeenCalled();
+
+    await userEvent.keyboard("{Escape}");
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts nothing back after the card left the lane and came back (Back to Spec)", async () => {
+    vi.spyOn(api, "sendMessage").mockResolvedValue(undefined as never);
+    const stop = vi.spyOn(api, "stop").mockResolvedValue(undefined as never);
+    const reviewed = { ...specCard.spec!, review: "fresh" as const };
+    const lane = (over: Partial<CardDetail>) => (
+      <MemoryRouter>
+        <LaneView live={{ detail: { ...specCard, spec: reviewed, ...over }, streaming: "", activity: null, activityWait: false }} onMoved={() => {}} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(lane({}));
+    const reply = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your reply" });
+    await userEvent.type(reply(), "Is the font per printer?{Enter}");
+    await waitFor(() => expect(reply()).toHaveValue(""));
+    const talked = [...specCard.chat, chat("you", "Is the font per printer?", "y1"), chat("spec-writer", "Yes, it is.", "s2")];
+    rerender(lane({ chat: talked }));
+
+    // Signed off, the planner blocked, and Back to Spec started the writer with no Spec line of its own.
+    rerender(lane({ lane: "plan", chat: [], state: "needs-you" }));
+    rerender(lane({ chat: talked, state: "working", turnRunning: true }));
+    act(() => reply().blur());
+    await userEvent.keyboard("{Escape}");
+    expect(stop).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    expect(reply()).toHaveValue("");
+  });
+
+  it("closes a confirm row on Esc and stops nothing", async () => {
+    // Good is greyed while a turn runs, so its row only shows between turns; Chat.test.tsx puts a row beside a running
+    // reply.
+    const stop = vi.spyOn(api, "stop").mockResolvedValue(undefined as never);
+    page({ ...detail, lane: "refine", turnStatus: { status: "waiting", waitingFor: "per printer or all printers" } }, "/cards/c1");
+    await userEvent.click(laneBar().getByRole("button", { name: "Good · on to Mockup" }));
+    expect(screen.getByRole("group", { name: "Confirm Good · on to Mockup" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Confirm Good · on to Mockup" })).toBeNull();
+    expect(stop).not.toHaveBeenCalled();
   });
 });

@@ -32,6 +32,9 @@ const card = (id: string, projectId: string, lane: CardSummary["lane"], state: C
   state,
   moveError: null,
   queuePlace: null,
+  waiting: null,
+  turnStatus: null,
+  waitsFor: null,
 });
 const entry = (id: string, projectId: string): ForYouItem => ({
   card: card(id, projectId, "tryit", "needs-you"),
@@ -45,6 +48,8 @@ const entry = (id: string, projectId: string): ForYouItem => ({
   app: null,
   once: null,
   mockup: null,
+  whatYouGet: null,
+  idea: null,
 });
 
 const flux = project("p1", "flux", "blue");

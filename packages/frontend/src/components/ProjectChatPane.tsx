@@ -1,8 +1,11 @@
 import { useRef, useState } from "react";
-import { IDEA_DRAFTING, canChatAbout, ideaDraftBlock, type ProjectChatSummary } from "@hive/shared";
+import { IDEA_DRAFTING, PHASES_DRAFTING, canChatAbout, ideaDraftBlock, type ProjectChatSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { IdeaDraftForm } from "./IdeaDraftForm";
+import { PhaseListForm } from "./PhaseListForm";
 import { ChatLog, type ChatLogHandle } from "./ChatLog";
+import { comesBack, rememberSent, useEscToStop, usePutBack } from "./escToStop";
+import { useFocusOnArrival } from "./focusOnArrival";
 import type { AnswerFn } from "./PendingCard";
 import type { ProjectChatLive } from "./projectChatState";
 import { Button } from "./ui/Button";
@@ -33,11 +36,17 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
     turnRunning: detail?.turnRunning ?? false,
     asking: (detail?.pending ?? null) !== null,
     draftOpen: (detail?.draft ?? null) !== null,
+    startFailed: detail?.draft?.status === "start-failed",
+    draftKind: detail?.draft?.kind,
   });
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<ChatLogHandle>(null);
+  const replyRef = useRef<HTMLTextAreaElement>(null);
   const canSend = !drafting && text.trim() !== "";
+  // You arrive at a new chat at once, and at an open chat once it has loaded.
+  const arrival = chatId === undefined ? "new" : detail?.id === chatId ? chatId : null;
+  useFocusOnArrival(replyRef, arrival, !drafting && (detail?.pending ?? null) === null);
 
   async function send() {
     const body = text.trim();
@@ -46,10 +55,13 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
     try {
       if (chatId) {
         await api.sendChatMessage(chatId, { text: body });
+        rememberSent(`chat:${chatId}`, body);
         setText("");
         logRef.current?.jumpToBottom();
       } else {
         const chat = await api.newProjectChat(projectId, { text: body });
+        // Under the new chat's own id, before the pane moves to its address and mounts again.
+        rememberSent(`chat:${chat.id}`, body);
         setText("");
         onCreated(chat);
       }
@@ -58,14 +70,26 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
     }
   }
 
-  async function run(action: () => Promise<unknown>) {
+  /** Run a call, and say whether it succeeded. */
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
     setError(null);
     try {
       await action();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
+      return false;
     }
   }
+
+  // Esc presses Stop while it shows, and brings back the message the stopped reply was answering
+  // (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md). Make it an idea's draft turn answers no message of yours.
+  const putBack = usePutBack(replyRef, setText);
+  useEscToStop(replyRef, Boolean(detail?.turnRunning && chatId), async () => {
+    if (!chatId || !detail) return;
+    const back = drafting ? null : comesBack(`chat:${chatId}`, detail.chat);
+    if ((await run(() => api.stopChat(chatId))) && back !== null) putBack(back);
+  });
 
   // A chat asks only questions, so a permission card never comes; its answer has nowhere to go.
   const answer: AnswerFn = (itemId, body) => {
@@ -91,8 +115,13 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
         answer={answer}
         emptyText="Ask about the project's code, docs or history."
       />
+      {/* A start-failed draft is always the idea form's, whatever list it came from. */}
       {detail?.draft && chatId ? (
-        <IdeaDraftForm projectId={projectId} chatId={chatId} draft={detail.draft} onChanged={onChanged} />
+        detail.draft.kind === "phases" && detail.draft.status !== "start-failed" ? (
+          <PhaseListForm projectId={projectId} chatId={chatId} draft={detail.draft} onChanged={onChanged} />
+        ) : (
+          <IdeaDraftForm projectId={projectId} chatId={chatId} draft={detail.draft} onChanged={onChanged} />
+        )
       ) : null}
       <div className={styles.footer}>
         {error ? (
@@ -111,6 +140,7 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
             Your message
           </label>
           <TextBox
+            ref={replyRef}
             id="chat-reply"
             className={styles.input}
             rows={3}
@@ -121,7 +151,7 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
             canSend={canSend}
             onChange={(event) => setText(event.target.value)}
           />
-          {drafting ? <p className={styles.hint}>{IDEA_DRAFTING}</p> : null}
+          {drafting ? <p className={styles.hint}>{detail?.draft?.kind === "phases" ? PHASES_DRAFTING : IDEA_DRAFTING}</p> : null}
           <div className={styles.actions}>
             <Button type="submit" variant="primary" disabled={!canSend}>
               Send
@@ -129,11 +159,20 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
             {detail?.turnRunning && chatId ? <Button onClick={() => void run(() => api.stopChat(chatId))}>Stop</Button> : null}
             <div className={styles.end}>
               <Button
+                icon="navigation.ideas"
                 disabled={block !== null || !chatId}
                 title={block ?? undefined}
                 onClick={() => chatId && void run(() => api.draftIdea(chatId))}
               >
                 Make it an idea
+              </Button>
+              <Button
+                icon="navigation.make-phases"
+                disabled={block !== null || !chatId}
+                title={block ?? undefined}
+                onClick={() => chatId && void run(() => api.draftIdea(chatId, "phases"))}
+              >
+                Make it phases
               </Button>
             </div>
           </div>

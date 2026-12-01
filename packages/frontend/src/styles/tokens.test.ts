@@ -98,7 +98,6 @@ describe("tokens.css, layer 2: hive's role names", () => {
       ["--color-primary-bg", "var(--accent)"],
       ["--color-primary-text", "var(--on-accent)"],
       ["--color-focus", "var(--accent)"],
-      ["--color-recommended", "var(--accent)"],
       ["--color-control-accent", "var(--accent)"],
       ["--color-selected-bg", "var(--surface-3)"],
       ["--color-selected-text", "var(--ink)"],
@@ -167,6 +166,23 @@ describe("tokens.css, layer 2: hive's role names", () => {
     expect(value(tokens, LIGHT, "--shadow-tile-hover")).toBe("none");
   });
 
+  it("no longer defines the recommended outline's colour, which only that outline read", () => {
+    // docs/specs/2026-12-01-bring-in-martin-s-18-new-commits-in-the.md: Martin's 720153a puts "(Recommended)" in the
+    // button's words and removes the name, so the restyle's accent outline goes with it. The name is built from its
+    // parts, so a search of the source for it finds nothing.
+    const retired = ["--color", "recommended"].join("-");
+    expect(value(tokens, LIGHT, retired)).toBeUndefined();
+    expect(value(tokens, DARK, retired)).toBeUndefined();
+    expect(tokens).not.toContain(retired);
+  });
+
+  it("holds none of the colour values Martin's commits added", () => {
+    // His comb and activity band greys; his names stay, with Instrument values.
+    for (const hex of ["#efeee9", "#d4d3cc", "#e6e5df", "#1d1d1d", "#353535", "#262626", "#c4c3bb", "#f2f2f2"]) {
+      expect(tokens.toLowerCase(), hex).not.toContain(hex);
+    }
+  });
+
   it("keeps the retired tokens defined for upstream CSS", () => {
     for (const name of [
       "--project-stripe-width",
@@ -193,6 +209,10 @@ describe("tokens.css, the dark theme", () => {
       "--color-popover-hover",
       "--color-done-text",
       "--color-project-slate",
+      // The comb's cells, a little stronger over the dark plane (docs/specs/2026-12-01-bring-in-martin-s-18-new-commits-in-the.md)
+      "--color-comb-cell",
+      "--color-comb-new",
+      "--color-comb-old",
     ]);
     expect(darkNames().filter((name) => !allowed.has(name))).toEqual([]);
   });

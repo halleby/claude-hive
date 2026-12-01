@@ -1,10 +1,13 @@
+import { useRef, useState } from "react";
 import { NavLink } from "react-router";
-import type { UsageWindow } from "@hive/shared";
+import { resetWords, type UsageInfo, type UsageWindow } from "@hive/shared";
+import { api } from "../api/client";
+import { Button } from "./ui/Button";
 import { ago } from "./ago";
 import { useUsage } from "./usage";
 import { Icon } from "./ui/Icon";
 import { UsageBar } from "./UsageBar";
-import { countdownText, errorSentence, nextReadText, resetShort, useCountdownNow } from "./usageTime";
+import { countdownText, errorSentence, resetShort, retryAt, retryText, useCountdownNow } from "./usageTime";
 import styles from "./UsageMeter.module.css";
 
 function Note({ text, title, failed = false }: { text: string; title: string; failed?: boolean }) {
@@ -18,30 +21,81 @@ function Note({ text, title, failed = false }: { text: string; title: string; fa
   );
 }
 
+const RETRY_ALL_TITLE =
+  "Start every waiting card's turn now, for example after you switch account. A card that hits the limit again waits again.";
+
+/** While the plan's limit holds: one red line to the Usage page, and Retry all beside it. */
+function LimitLine({ limit }: { limit: NonNullable<UsageInfo["limit"]> }) {
+  const [busy, setBusy] = useState(false);
+  // A ref as well as state: a second click before the re-render must not send a second request.
+  const busyRef = useRef(false);
+  const name = limit.name.charAt(0).toUpperCase() + limit.name.slice(1);
+  const cards = limit.waiting === 0 ? null : limit.waiting === 1 ? "1 card waits" : `${limit.waiting} cards wait`;
+  const resets = limit.resetsAt ? resetWords(limit.resetsAt) : "";
+  const parts = [`${name} hit`, cards, resets ? `resets ${resets}` : null].filter((part): part is string => part !== null);
+  const text = parts.join(" · ");
+  const title = [
+    `${name} hit${resets ? ` · resets ${resets}` : ""}`,
+    `${cards ? `${cards} for it. ` : ""}Cards carry on by themselves then, or as soon as a usage read shows the limit has lifted.`,
+    "Usage is read every minute while cards wait.",
+  ].join("\n");
+
+  async function retryAll() {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await api.retryAll();
+    } catch {
+      // The meter keeps its line; usage.updated brings the state.
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.limit}>
+      <NavLink to="/usage" className={styles.limitMeter} title={title} aria-label={text}>
+        <Icon name="badges.limit-wait" size="md" />
+        <span className={styles.limitWhat}>{parts[0]}</span>
+        {cards ? ` · ${cards}` : null}
+        {resets ? (
+          <>
+            {" · resets "}
+            <span className={styles.limitTime}>{resets}</span>
+          </>
+        ) : null}
+      </NavLink>
+      <Button compact disabled={busy} title={RETRY_ALL_TITLE} onClick={() => void retryAll()}>
+        Retry all
+      </Button>
+    </div>
+  );
+}
+
 /**
  * The plan-usage meter in the header: session and week, each a slim bar and its percentage, then Fable's week as just
- * "Fable 2%", with no bar or countdown. Opens the Usage page.
+ * "Fable 2%", with no bar or countdown. While the plan's limit holds, the limit line instead. Opens the Usage page.
  */
 export function UsageMeter() {
   const usage = useUsage();
   // Every window's reset in every status, exactly as the Usage page's clock gets them, though the meter shows only
   // two countdowns and the failed, reading and no-limits notes none. Same input, so both clocks switch between 30 s
   // and second ticks at the same moment and stay in phase: a Fable week under an hour, or a failed read that keeps
-  // the last windows, ticks the meter too. Called before the early returns, as hooks must be.
-  const now = useCountdownNow(usage.windows.map((w) => w.resetsAt));
+  // the last windows, ticks the meter too. The retry time goes in too, as on the page, so a failed read's countdown
+  // switches both clocks to second ticks and reads a fresh now in both at the same moment. Called before the early
+  // returns, as hooks must be.
+  const now = useCountdownNow(usage.windows.map((w) => w.resetsAt), retryAt(usage));
 
+  if (usage.limit) return <LimitLine limit={usage.limit} />;
   if (usage.status === "reading") return <Note text="Reading usage…" title="Reading usage from Claude Code" />;
   if (usage.status === "no-limits")
     return <Note text="No plan limits" title="Claude Code reported no plan limits, so there is nothing to show." />;
   if (usage.status === "failed") {
-    const again = nextReadText(usage.nextReadAt, now);
-    return (
-      <Note
-        text="Usage unavailable"
-        failed
-        title={`Usage unavailable: ${errorSentence(usage.error)}${again ? ` The hive tries again ${again}.` : ""}`}
-      />
-    );
+    const retry = retryText(retryAt(usage), now);
+    const sentence = `Usage unavailable: ${errorSentence(usage.error)}`;
+    return <Note text="Usage unavailable" failed title={retry ? `${sentence} ${retry}` : sentence} />;
   }
 
   const shown: { window: UsageWindow; short: string; long: string; bar: boolean }[] = [];

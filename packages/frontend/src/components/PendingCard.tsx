@@ -1,7 +1,7 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { canChatAbout, type AnswerBody, type PendingItem } from "@hive/shared";
 import { api } from "../api/client";
-import { buildAnswers, isComplete, togglePick, type QuestionInput } from "./answers";
+import { buildAnswers, isComplete, pickOption, typeOwnWords, type QuestionInput } from "./answers";
 import { usePhoneWidth } from "./phone";
 import { IssueParts, IssueWriteUp } from "./IssueParts";
 import { Button } from "./ui/Button";
@@ -31,7 +31,6 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
   const [sending, setSending] = useState(false);
   const [chatting, setChatting] = useState(false);
   const [message, setMessage] = useState("");
-  const badgeId = useId();
   // On a phone each option is a full-width row with its description in it, and the separate list is left out.
   const phone = usePhoneWidth();
   const answers = buildAnswers(item.questions, input);
@@ -100,58 +99,35 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
             {q.multiSelect ? <p className={styles.hint}>Pick any that apply.</p> : null}
             <div className={`${styles.options} ${styles.optionList}`}>
               {q.options.map((option) => {
-                // The keeper's recommended choice, read from the item, never from the description's wording.
+                // The keeper's recommended choice, read from the item, never from the description's wording. Only the
+                // button's text says so, as Claude Code writes it: the pick, and so the answer, stays the bare label.
                 const recommended = e !== null && option.label === e.recommended;
-                const button = (
+                return (
                   <Button
                     key={option.label}
                     compact
                     className={styles.option}
-                    recommended={recommended}
-                    aria-describedby={recommended ? `${badgeId}-${n}` : undefined}
                     aria-pressed={picks.includes(option.label)}
                     title={(plain ? option.description : markdownToPlain(option.description)) || undefined}
-                    onClick={() =>
-                      setInput((prev) => ({
-                        ...prev,
-                        picks: {
-                          ...prev.picks,
-                          [q.question]: togglePick(prev.picks[q.question] ?? [], option.label, q.multiSelect),
-                        },
-                      }))
-                    }
+                    onClick={() => setInput((prev) => pickOption(prev, q, option.label))}
                   >
                     {phone ? (
                       <>
-                        <span className={styles.optionLabel}>{option.label}</span>
+                        <span className={styles.optionLabel}>
+                          {recommended ? `${option.label} (Recommended)` : option.label}
+                        </span>
                         {option.description ? (
                           <span className={styles.optionDesc}>
                             {plain ? option.description : markdownToPlain(option.description)}
                           </span>
                         ) : null}
                       </>
+                    ) : recommended ? (
+                      `${option.label} (Recommended)`
                     ) : (
                       option.label
                     )}
                   </Button>
-                );
-                if (!recommended) return button;
-                // The chip sits beside the button on a desktop, so the button's name stays its label. On a phone
-                // it sits above its option.
-                return (
-                  <span key={option.label} className={styles.choice}>
-                    {phone ? (
-                      <Chip tone="accent" id={`${badgeId}-${n}`}>
-                        Recommended
-                      </Chip>
-                    ) : null}
-                    {button}
-                    {phone ? null : (
-                      <Chip tone="accent" id={`${badgeId}-${n}`}>
-                        Recommended
-                      </Chip>
-                    )}
-                  </span>
                 );
               })}
             </div>
@@ -173,9 +149,10 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
               aria-label={`Your own words for: ${q.question}`}
               placeholder="Or answer in your own words"
               value={input.free[q.question] ?? ""}
-              onChange={(event) =>
-                setInput((prev) => ({ ...prev, free: { ...prev.free, [q.question]: event.target.value } }))
-              }
+              onChange={(event) => {
+                const text = event.target.value;
+                setInput((prev) => typeOwnWords(prev, q, text));
+              }}
             />
           </fieldset>
         );

@@ -3,8 +3,8 @@
 // mirroring Hive.startTurn and deliver: nothing here knows about lanes, cards' sessions or For you.
 import { randomUUID } from "node:crypto";
 import {
-  IDEA_DRAFTING, ideaDraftBlock, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
-  type ProjectChatList, type ProjectChatSummary,
+  IDEA_DRAFTING, PHASES_DRAFTING, ideaDraftBlock, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
+  type ProjectChatList, type ProjectChatSummary, type Rulebook,
 } from "@hive/shared";
 import type { ChatRow, HiveDb } from "../db";
 import { titleFromIdea } from "../db/titleFromIdea";
@@ -13,7 +13,8 @@ import {
   answerAsMessage, chatAsMessage, chatNote, chatResult, HttpError, ROLE_TURNS, summarizeAnswers, toQuestions,
 } from "../hive";
 import type { Role, RunningTurn, SessionRunner, ToolDecision, TurnOutcome } from "../sessions/types";
-import { parseIdeaDraftReport } from "../spec/reports";
+import { riderRules, rulesBlock } from "../rulebook/format";
+import { parseIdeaDraftReport, parsePhasesDraftReport } from "../spec/reports";
 import { chatSummary } from "./summary";
 
 export interface ProjectChatsDeps {
@@ -22,16 +23,24 @@ export interface ProjectChatsDeps {
   runner: SessionRunner;
   /** Loads a role by name: "project-chat" for every turn, "idea-draft" for the instructions of a draft message. */
   role: (name: string) => Role;
+  /**
+   * The project's rulebook as last read (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md): server.ts
+   * passes the hive's Rulebooks; without it, a chat gets no project rules.
+   */
+  rulebook?: (projectId: string) => Rulebook | null;
   log?: (message: string) => void;
 }
 
+type DraftKind = "idea" | "phases";
+
 const CHAT_ROLE = "project-chat";
 const DRAFT_ROLE = "idea-draft";
+const PHASES_ROLE = "phases-draft";
 
 /** A chat's running turn. A draft turn is quiet: nothing it writes goes into the chat. */
 interface ChatTurn {
   turn: RunningTurn;
-  draft: boolean;
+  draft: DraftKind | null;
 }
 
 /** What a waiting question gets: your answers, or your words to talk it over (Chat about this). */
@@ -119,7 +128,7 @@ export class ProjectChats {
     const message = typeof text === "string" ? text.trim() : "";
     if (!message) throw new HttpError(400, "Type a message first.");
     const row = this.requireChat(chatId);
-    if (row.draft?.status === "drafting") throw new HttpError(409, IDEA_DRAFTING);
+    if (row.draft?.status === "drafting") throw new HttpError(409, row.draft.kind === "phases" ? PHASES_DRAFTING : IDEA_DRAFTING);
     // A message sent while a question waits closes it unanswered, as on a card (docs/specs/2026-11-29-chat-about-this.md).
     if (row.pending?.kind === "question") {
       this.answerQuestion(row, row.pending.id, { chat: message });
@@ -180,34 +189,42 @@ export class ProjectChats {
     await running.turn.interrupt();
   }
 
-  // ---------- Make it an idea ----------
+  // ---------- Make it an idea, Make it phases ----------
 
-  /** Starts the quiet draft turn, refused with the greyed button's reason (docs/specs/…, Make it an idea). */
-  draft(chatId: string): void {
+  /**
+   * Starts the quiet draft turn of either kind, refused with the greyed button's reason (docs/specs/…, Make it an
+   * idea). Phases: docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Make it phases.
+   */
+  draft(chatId: string, kind: DraftKind = "idea"): void {
     const row = this.requireChat(chatId);
     const reason = ideaDraftBlock({
       hasReply: this.db.chatItems(chatId).some((item) => item.kind === "message" && item.from === "project-chat"),
       turnRunning: row.turnRunning || this.turns.has(chatId),
       asking: row.pending !== null,
       draftOpen: row.draft !== null,
+      startFailed: row.draft?.status === "start-failed",
+      draftKind: row.draft?.kind,
     });
     if (reason) throw new HttpError(409, reason);
     // Loaded before the draft is marked, so a broken role file leaves no form stuck on Drafting….
-    const instructions = this.deps.role(DRAFT_ROLE).instructions;
+    const draftRole = kind === "phases" ? PHASES_ROLE : DRAFT_ROLE;
+    const instructions = this.deps.role(draftRole).instructions;
     const made = this.db.cardsFromChat(chatId).map((card) => `- ${card.ideaTitle}`);
+    const rules = riderRules(this.deps.rulebook?.(row.projectId) ?? null, draftRole);
     const message = [
       instructions,
       "",
+      ...(rules ? [rules, ""] : []),
       "Ideas already made from this chat:",
       made.length ? made.join("\n") : "- (none)",
       "",
-      "Draft the idea now, and end with your report.",
+      kind === "phases" ? "List the phases now, and end with your report." : "Draft the idea now, and end with your report.",
     ].join("\n");
-    this.setDraft(chatId, { status: "drafting", title: "", text: "", reason: "" });
+    this.setDraft(chatId, { status: "drafting", kind, title: "", text: "", reason: "", phases: [] });
     try {
-      this.startTurn(chatId, message, true);
+      this.startTurn(chatId, message, kind);
     } catch (error) {
-      this.setDraft(chatId, failed(`The draft couldn't start: ${(error as Error).message}`));
+      this.setDraft(chatId, failed(`The draft couldn't start: ${(error as Error).message}`, kind));
     }
   }
 
@@ -223,11 +240,54 @@ export class ProjectChats {
     this.setDraft(chatId, null);
   }
 
-  /** Hive.createCard made a card from the chat: the chat gets a note, which links to the card. */
-  ideaMade(chatId: string, title: string, cardId: string): void {
+  /**
+   * Hive.createCard made a card from the chat: the chat gets a note, which links to the card. `started`: Add & start
+   * moved it to Refine too (docs/specs/2026-11-30-add-start-in-new-idea.md).
+   */
+  ideaMade(chatId: string, title: string, cardId: string, started = false): void {
     if (!this.db.getChat(chatId) || this.deleting.has(chatId)) return;
-    this.addChat(chatId, "hive", `Made an idea: ${/[.!?]$/.test(title) ? title : `${title}.`}`, cardId);
+    this.noteIdea(chatId, title, cardId, started);
     this.emitUpdated(chatId);
+  }
+
+  /** The chat's note that it made an idea, linking to the card. */
+  private noteIdea(chatId: string, title: string, cardId: string, started: boolean): void {
+    const said = started ? "Made an idea and started it" : "Made an idea";
+    this.addChat(chatId, "hive", `${said}: ${/[.!?]$/.test(title) ? title : `${title}.`}`, cardId);
+  }
+
+  /** Make it phases added phase `n` of `of`: the chat gets a note, which links to the card. */
+  phaseMade(chatId: string, n: number, of: number, title: string, cardId: string, started: boolean): void {
+    if (!this.db.getChat(chatId) || this.deleting.has(chatId)) return;
+    const said = started ? `Made phase ${n} of ${of} and started it` : `Made phase ${n} of ${of}`;
+    this.addChat(chatId, "hive", `${said}: ${/[.!?]$/.test(title) ? title : `${title}.`}`, cardId);
+    this.emitUpdated(chatId);
+  }
+
+  /**
+   * The card entered Refine, from anywhere: a form that waits to start it closes. Any other draft, such as a newer
+   * one, is left alone.
+   */
+  ideaStarted(chatId: string, cardId: string): void {
+    if (!this.waitsOn(chatId, cardId)) return;
+    this.setDraft(chatId, null);
+  }
+
+  /**
+   * Add & start's start failed: the form that waits on the card says why. Only while it still waits on that card, so
+   * a Close in another tab during the start stays closed.
+   */
+  ideaStartFailed(chatId: string, cardId: string, reason: string): void {
+    const draft = this.waitsOn(chatId, cardId);
+    if (!draft) return;
+    this.setDraft(chatId, { ...draft, reason });
+  }
+
+  /** The chat's start-failed draft when it waits on this card, or null. */
+  private waitsOn(chatId: string, cardId: string): IdeaDraft | null {
+    if (this.deleting.has(chatId)) return null;
+    const draft = this.db.getChat(chatId)?.draft;
+    return draft?.status === "start-failed" && draft.cardId === cardId ? draft : null;
   }
 
   // ---------- delete and restart ----------
@@ -253,15 +313,24 @@ export class ProjectChats {
 
   /**
    * A chat left running when the hive stopped is cleared and told so; it isn't resumed, the same as a chat lane. A
-   * draft left drafting fails. A waiting question stays: its answer goes to the session as a message.
+   * draft left drafting fails. A waiting question stays: its answer goes to the session as a message. An Add & start
+   * whose start the restart cut off gets its reason, so the form offers Start and Close on the card already added,
+   * and the chat gets the note its move would have written, "Made an idea", linking to the card.
    */
   recoverAfterRestart(): void {
     for (const row of this.db.listChats()) {
+      if (row.draft?.status === "start-failed" && !row.draft.reason) {
+        this.db.updateChat(row.id, { draft: { ...row.draft, reason: "The hive stopped before it started." } });
+        if (row.draft.cardId) this.noteIdea(row.id, row.draft.title, row.draft.cardId, false);
+      }
       const drafting = row.draft?.status === "drafting";
       if (!row.turnRunning && !drafting) continue;
       this.db.updateChat(row.id, { turnRunning: false });
       if (drafting) {
-        this.db.updateChat(row.id, { draft: failed("The hive stopped while drafting. Press Make it an idea again.") });
+        const kind = row.draft!.kind;
+        this.db.updateChat(row.id, {
+          draft: failed(`The hive stopped while drafting. Press ${kind === "phases" ? "Make it phases" : "Make it an idea"} again.`, kind),
+        });
       } else {
         this.addError(row.id, "The last reply was cut off when the hive stopped. Send a message to carry on.");
       }
@@ -281,24 +350,25 @@ export class ProjectChats {
   /** Starts a chat turn; one that can't start becomes an error line instead of a failed request. */
   private begin(chatId: string, message: string): void {
     try {
-      this.startTurn(chatId, message, false);
+      this.startTurn(chatId, message, null);
     } catch (error) {
       this.addError(chatId, `Your message couldn't be sent: ${(error as Error).message}`);
       this.emitUpdated(chatId);
     }
   }
 
-  private startTurn(chatId: string, message: string, draft: boolean): void {
+  private startTurn(chatId: string, message: string, draft: DraftKind | null): void {
     const row = this.db.getChat(chatId)!;
     const project = this.db.getProject(row.projectId)!;
     this.db.updateChat(chatId, { lastMessage: message });
     // Resolved before the turn is marked running, so a broken role file leaves no running turn behind.
     const role = this.deps.role(CHAT_ROLE);
+    const rules = rulesBlock(this.deps.rulebook?.(row.projectId) ?? null, CHAT_ROLE);
     this.db.updateChat(chatId, { turnRunning: true });
     this.emitUpdated(chatId);
     // A draft turn's output, a deleted chat's late output, and anything after the turn's end go nowhere.
     let live = true;
-    const loud = () => live && !draft && !this.deleting.has(chatId);
+    const loud = () => live && draft === null && !this.deleting.has(chatId);
 
     let turn: RunningTurn;
     try {
@@ -309,7 +379,8 @@ export class ProjectChats {
           cwd: project.path,
           role,
           message,
-          ...(draft ? { outputFormat: ROLE_TURNS[DRAFT_ROLE]!.report! } : {}),
+          ...(draft ? { outputFormat: ROLE_TURNS[draft === "phases" ? PHASES_ROLE : DRAFT_ROLE]!.report! } : {}),
+          ...(rules ? { extraInstructions: rules } : {}),
         },
         {
           onTextDelta: (text) => {
@@ -327,7 +398,7 @@ export class ProjectChats {
           onSessionCreated: () => {
             if (live && !this.deleting.has(chatId)) this.db.updateChat(chatId, { existsYet: true });
           },
-          canUseTool: (toolName, input, signal) => this.canUseTool(chatId, draft, toolName, input, signal),
+          canUseTool: (toolName, input, signal) => this.canUseTool(chatId, draft !== null, toolName, input, signal),
         },
       );
     } catch (error) {
@@ -351,7 +422,7 @@ export class ProjectChats {
       .catch((error: unknown) => this.log(`Handling the end of a turn in chat ${chatId} failed: ${String(error)}`));
   }
 
-  private onTurnEnded(chatId: string, turn: RunningTurn, draft: boolean, outcome: TurnOutcome): void {
+  private onTurnEnded(chatId: string, turn: RunningTurn, draft: DraftKind | null, outcome: TurnOutcome): void {
     if (this.turns.get(chatId)?.turn === turn) this.turns.delete(chatId);
     const stopped = this.stopping.delete(chatId);
     // A deleted chat: nothing is written back.
@@ -370,7 +441,7 @@ export class ProjectChats {
       this.deps.hub.emit({ type: "projectChat.pending", chatId, pending: null });
     }
 
-    if (draft) this.onDraftEnded(chatId, outcome, stopped);
+    if (draft) this.onDraftEnded(chatId, draft, outcome, stopped);
     else if (outcome.kind === "error" && !stopped) this.addError(chatId, outcome.message);
 
     this.deps.hub.emit({ type: "projectChat.activity", chatId, text: null });
@@ -383,19 +454,28 @@ export class ProjectChats {
     }
   }
 
-  /** ready with the drafted title and text; failed with the reason; nothing when it was stopped. */
-  private onDraftEnded(chatId: string, outcome: TurnOutcome, stopped: boolean): void {
+  /** ready with the drafted title and text, or phases; failed with the reason; nothing when it was stopped. */
+  private onDraftEnded(chatId: string, kind: DraftKind, outcome: TurnOutcome, stopped: boolean): void {
     if (stopped || (outcome.kind === "ok" && outcome.interrupted)) {
       this.db.updateChat(chatId, { draft: null });
       return;
     }
     if (outcome.kind === "error") {
-      this.db.updateChat(chatId, { draft: failed(`The draft failed: ${outcome.message}`) });
+      this.db.updateChat(chatId, { draft: failed(`The draft failed: ${outcome.message}`, kind) });
+      return;
+    }
+    if (kind === "phases") {
+      const result = parsePhasesDraftReport(outcome.report);
+      this.db.updateChat(chatId, {
+        draft: "reason" in result
+          ? failed(result.reason, kind)
+          : { status: "ready", kind, title: "", text: "", reason: "", phases: result.phases },
+      });
       return;
     }
     const result = parseIdeaDraftReport(outcome.report);
     this.db.updateChat(chatId, {
-      draft: "reason" in result ? failed(result.reason) : { status: "ready", title: result.title, text: result.text, reason: "" },
+      draft: "reason" in result ? failed(result.reason) : { status: "ready", kind: "idea", title: result.title, text: result.text, reason: "", phases: [] },
     });
   }
 
@@ -465,7 +545,7 @@ export class ProjectChats {
   }
 }
 
-const failed = (reason: string): IdeaDraft => ({ status: "failed", title: "", text: "", reason });
+const failed = (reason: string, kind: DraftKind = "idea"): IdeaDraft => ({ status: "failed", kind, title: "", text: "", reason, phases: [] });
 
 /** A note without its card link, for a card that no longer exists. */
 function withoutCard(item: Extract<ChatItem, { kind: "message" }>): ChatItem {

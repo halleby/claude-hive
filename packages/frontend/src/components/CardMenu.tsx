@@ -17,11 +17,12 @@ interface Props {
 }
 
 /**
- * The ☰ at the end of the card page's top band: Sessions with its count, Tokens with the card's dollars, and Delete card,
- * each with its icon.
+ * The ☰ at the end of the card page's top band: History, Sessions with its count, Tokens with the card's dollars, and
+ * Delete card, each with its icon.
  * A disclosure with links in it, like the header's ☰, not an ARIA menu. The session count starts from the card's own and
  * reads the list again when a turn starts, so a new review or round shows, and when a session it doesn't know yet sends
- * an update, since background setup starts no turn on the card. A card with no session lists only Delete card.
+ * an update, since background setup starts no turn on the card. History shows on every card; a card with no session
+ * lists only History and Delete card (docs/specs/2026-12-01-a-card-s-lane-history-with-times.md).
  */
 export function CardMenu({ cardId, sessionCount, onDelete }: Props) {
   const listId = useId();
@@ -88,6 +89,8 @@ export function CardMenu({ cardId, sessionCount, onDelete }: Props) {
     <div
       ref={wrapRef}
       className={styles.wrap}
+      // Open, it takes Esc before the chat does (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md).
+      data-takes-escape={open || undefined}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !open) return;
         event.stopPropagation();
@@ -105,6 +108,13 @@ export function CardMenu({ cardId, sessionCount, onDelete }: Props) {
       </IconButton>
       {open && (
         <ul id={listId} className={styles.list}>
+          <li>
+            <Link to={`${base}/history`} className={styles.item} onClick={() => setOpen(false)}>
+              <Icon name="navigation.history" className={styles.itemIcon} />
+              <span className={styles.itemName}>History</span>
+              <span className={styles.itemNote}>Every lane it&apos;s been in, with times</span>
+            </Link>
+          </li>
           {count > 0 ? (
             <>
               <li>
@@ -123,9 +133,9 @@ export function CardMenu({ cardId, sessionCount, onDelete }: Props) {
                   <span className={styles.itemNote}>What they used, by lane and round</span>
                 </Link>
               </li>
-              <li className={styles.rule} role="separator" />
             </>
           ) : null}
+          <li className={styles.rule} role="separator" />
           <li>
             <button
               type="button"

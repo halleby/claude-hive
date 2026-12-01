@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
-import { LANES, lanesBefore, type CardDetail, type Lane, type LaneActionId, type LaneActionState } from "@hive/shared";
+import {
+  LANES, lanesBefore, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type WaitLink,
+} from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
 import { BuildView } from "../components/BuildView";
@@ -18,17 +20,21 @@ import {
   greyedReason,
   LaneActionDoneProvider,
   laneActionsFor,
+  useStillAsking,
   useLaneActionPress,
   type LaneActionCalls,
 } from "../components/laneActions";
 import { LaneActionButtons, LaneActionNote } from "../components/LaneActionButtons";
-import { LaneBar, ReviewStateLine } from "../components/LaneBar";
+import laneBarStyles from "../components/LaneBar.module.css";
+import { ConfirmRow } from "../components/ConfirmRow";
+import { LaneBar, ReviewStateLine, TurnStatusLine, turnStatusText } from "../components/LaneBar";
 import { queueLabel } from "../components/cardBadge";
 import { Chat, PastChat } from "../components/Chat";
 import { Header } from "../components/Header";
-import { IdeaPanel, ideaChanged, ideaFilled } from "../components/IdeaPanel";
+import { IdeaPanel, ideaChanged, ideaFilled, waitsForChanged } from "../components/IdeaPanel";
 import { IdeaView } from "../components/IdeaView";
 import { LaneSteps } from "../components/LaneSteps";
+import { WaitsForLine } from "../components/WaitsForLine";
 import { KeepMockupLine } from "../components/KeepMockupLine";
 import { MockupLookBack, MockupPanel } from "../components/MockupPanel";
 import { skippedLanes } from "../components/skippedLanes";
@@ -42,6 +48,7 @@ import { PlanView } from "../components/PlanView";
 import { SpecView } from "../components/SpecView";
 import { useCardLive } from "../components/useCardLive";
 import { Badge } from "../components/ui/Badge";
+import { Icon } from "../components/ui/Icon";
 import { Panel } from "../components/ui/Panel";
 import { ProjectDot } from "../components/ui/ProjectDot";
 import type { CardLive } from "../components/cardState";
@@ -83,7 +90,7 @@ export function lookBackLanes(current: Lane, skipped: Lane[] = []): Lane[] {
 }
 
 /** Who a finished lane's chat was with, as the left panel's title. */
-const PAST_CHAT_TITLE: Partial<Record<Lane, string>> = {
+export const PAST_CHAT_TITLE: Partial<Record<Lane, string>> = {
   ideas: "Project chat",
   refine: "Product owner",
   mockup: "Designer",
@@ -299,11 +306,17 @@ function LaneBarSlot({
  * and the row's own error under it. The row presses through its own hook, so its error and wait are its own.
  */
 function useSendRow(cardId: string, actions: LaneActionState[], onMoved: () => void) {
-  const { press, busy, error } = useLaneActionPress(cardId, { onMoved });
+  const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(cardId, { onMoved });
   const row = actions.filter((action) => action.id !== "stop");
+  const asking = useStillAsking(actions, confirming, cancel);
   return {
     sendRowEnd: row.length > 0 ? <LaneActionButtons actions={row} press={press} busy={busy} /> : undefined,
-    sendRowNote: <LaneActionNote reason={greyedReason(actions)} error={error} align="end" />,
+    sendRowNote: (
+      <>
+        {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}
+        <LaneActionNote reason={greyedReason(actions)} error={error} align="end" />
+      </>
+    ),
   };
 }
 
@@ -340,6 +353,7 @@ function ChatLane({
           detail={detail}
           streaming={live.streaming}
           activity={live.activity}
+          activityWait={live.activityWait}
           actions={actions}
           {...sendRow}
         />
@@ -361,11 +375,18 @@ function IdeasView({ live, onMoved }: ViewProps) {
   const { detail } = live;
   const [title, setTitle] = useState(detail.ideaTitle);
   const [text, setText] = useState(detail.ideaText);
-  const actions = laneActionsFor(detail, { ideaFilled: ideaFilled(title, text) });
+  const [picked, setWaitsFor] = useState<WaitLink | null>(detail.waitsFor);
+  // The saved pick is read from the live card, whose link follows the named card's lane: a copy taken at mount would
+  // keep Start greyed after that card lands. An unsaved pick is the option as it was picked.
+  const waitsFor = picked !== null && picked.id === detail.waitsFor?.id ? detail.waitsFor : picked;
+  // Start's greyed reason reads the pick, saved or not.
+  const actions = laneActionsFor(detail, { ideaFilled: ideaFilled(title, text), waitsFor });
   const calls: LaneActionCalls = {
     // A failed save throws here, so the card doesn't move and the bar shows why.
     start: async () => {
-      if (ideaChanged(detail, title, text)) await api.updateIdea(detail.id, { title: title.trim(), text: text.trim() });
+      if (ideaChanged(detail, title, text) || waitsForChanged(detail, waitsFor)) {
+        await api.updateIdea(detail.id, { title: title.trim(), text: text.trim(), waitsFor: waitsFor?.id ?? null });
+      }
       await api.moveCard(detail.id, { lane: "refine" });
     },
   };
@@ -383,16 +404,51 @@ function IdeasView({ live, onMoved }: ViewProps) {
       ) : null}
       <div className={`${styles.right} ${styles.rightStack}`}>
         <LaneBarSlot cardId={detail.id} actions={actions} calls={calls} onMoved={onMoved} />
-        <IdeaPanel detail={detail} title={title} text={text} onTitle={setTitle} onText={setText} onChanged={onMoved} />
+        <IdeaPanel detail={detail} title={title} text={text} onTitle={setTitle}
+          onText={setText}
+          waitsFor={waitsFor}
+          onWaitsFor={setWaitsFor}
+          onChanged={onMoved}
+        />
       </div>
     </div>
   );
 }
 
+/**
+ * The quiet line under the title (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Where a waiting
+ * idea shows it): what an idea in Ideas waits for, what a started card waited for, or the ideas that wait for it.
+ */
+function WaitsLine({ detail }: { detail: CardDetail }) {
+  const { waitsFor, waitedBy } = detail;
+  if (detail.lane === "ideas" && waitsFor) return <WaitsForLine link={waitsFor} />;
+  const direct = waitedBy.filter((entry) => entry.through === null);
+  if (detail.lane !== "done" && waitedBy.length > 0) {
+    const more = waitedBy.length - direct.length;
+    return (
+      <p className={styles.waitsLine}>
+        <Icon name="badges.waits-for" size="sm" className={styles.waitsIcon} />
+        <span>
+          Waiting for this card:{" "}
+          {direct.map((entry, i) => (
+            <span key={entry.id}>
+              {i > 0 ? ", " : ""}
+              <Link to={`/cards/${entry.id}`}>{entry.title}</Link>
+            </span>
+          ))}
+          {more > 0 ? ` · ${more} more after them` : ""}
+        </span>
+      </p>
+    );
+  }
+  if (detail.lane !== "ideas" && waitsFor && waitsFor.title !== null) return <WaitsForLine link={waitsFor} waited />;
+  return null;
+}
+
 function RefineView({ live, onMoved }: ViewProps) {
   const actions = laneActionsFor(live.detail);
   return (
-    <ChatLane live={live} onMoved={onMoved} chatTitle="Product owner" actions={actions}>
+    <ChatLane live={live} onMoved={onMoved} chatTitle="Product owner" actions={actions} state={turnStatusText(live.detail) ? <TurnStatusLine detail={live.detail} /> : undefined}>
       <Panel title="Brief">
         <BriefPanel brief={live.detail.brief} />
       </Panel>
@@ -404,7 +460,7 @@ function MockupView({ live, onMoved }: ViewProps) {
   const { detail } = live;
   const actions = laneActionsFor(detail);
   return (
-    <ChatLane live={live} onMoved={onMoved} chatTitle="Designer" actions={actions}>
+    <ChatLane live={live} onMoved={onMoved} chatTitle="Designer" actions={actions} state={turnStatusText(detail) ? <TurnStatusLine detail={detail} /> : undefined}>
       <Panel title="Mockup">
         <MockupPanel cardId={detail.id} mockup={detail.mockup} />
       </Panel>
@@ -433,7 +489,14 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
       chatTitle="Spec writer"
       actions={actions}
       shown={shown}
-      state={written ? <ReviewStateLine detail={detail} /> : undefined}
+      state={
+        turnStatusText(detail) || written ? (
+          <div className={laneBarStyles.states}>
+            <TurnStatusLine detail={detail} />
+            {written ? <ReviewStateLine detail={detail} /> : null}
+          </div>
+        ) : undefined
+      }
       rightClassName={styles.specColumn}
     >
       <Panel title="Spec" className={styles.specPanel}>
@@ -558,6 +621,7 @@ function TryItView({ live, onMoved }: ViewProps) {
           detail={detail}
           streaming={live.streaming}
           activity={live.activity}
+          activityWait={live.activityWait}
           actions={actions}
           footer={
             <TryItFeedback
@@ -603,7 +667,7 @@ function ShipView({ live, onMoved }: ViewProps) {
   return (
     <div className={styles.columns}>
       <Panel title="Landing" className={styles.chatPanel}>
-        <Chat key={detail.lane} framed detail={detail} streaming={live.streaming} activity={live.activity} actions={actions} />
+        <Chat key={detail.lane} framed detail={detail} streaming={live.streaming} activity={live.activity} activityWait={live.activityWait} actions={actions} />
       </Panel>
       <div className={styles.rightStack}>
         <LaneBarSlot cardId={detail.id} actions={actions} onMoved={onMoved} />
@@ -746,9 +810,13 @@ export function Card() {
                   linkState={location.state}
                 />
                 <CardMenu cardId={live.detail.id} sessionCount={live.detail.sessionCount} onDelete={() => setConfirming(true)} />
-                <DeleteCard detail={live.detail} gone={gone} confirming={confirming} onClose={closeConfirm} />
+                <DeleteCard
+                  detail={live.detail} gone={gone} confirming={confirming} onClose={closeConfirm}
+                  onRefresh={() => void reload()}
+                />
               </div>
             </div>
+            <WaitsLine detail={live.detail} />
             {viewing ? (
               <>
                 <p className={styles.lookingBack} role="status">

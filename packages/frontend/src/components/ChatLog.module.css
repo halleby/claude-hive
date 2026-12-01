@@ -50,25 +50,6 @@
   font-style: italic;
 }
 
-.activity {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin: 0;
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-}
-
-/* A working session's spark: the page's one pulse. */
-.spark {
-  flex: none;
-  width: var(--status-dot-size);
-  height: var(--status-dot-size);
-  border-radius: var(--radius-pill);
-  background: var(--color-working);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;

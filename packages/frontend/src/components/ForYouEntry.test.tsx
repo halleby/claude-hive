@@ -2,15 +2,17 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ForYouItem, MockupInfo } from "@hive/shared";
+import css from "./ForYouEntry.module.css?raw";
+import { whatYouGet, type ForYouItem, type MockupInfo } from "@hive/shared";
 import { api } from "../api/client";
 import { ForYouEntry } from "./ForYouEntry";
 import styles from "./ForYouEntry.module.css";
 import { MockupPanel } from "./MockupPanel";
+import { SpecView } from "./SpecView";
 import { RemoteContext } from "./remote";
 
 const item: ForYouItem = {
-  card: { id: "c1", projectId: "p", title: "Seed it", lane: "tryit", state: "needs-you", moveError: null, queuePlace: null },
+  card: { id: "c1", projectId: "p", title: "Seed it", lane: "tryit", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
   projectName: "flux",
   projectColor: "amber",
   since: "2026-11-27T10:00:00Z",
@@ -21,6 +23,8 @@ const item: ForYouItem = {
   app: null,
   once: null,
   mockup: null,
+  whatYouGet: null,
+  idea: null,
 };
 
 describe("ForYouEntry", () => {
@@ -234,9 +238,15 @@ describe("ForYouEntry", () => {
     );
     expect(screen.getByText("1. Order of the list")).toBeInTheDocument();
     expect(screen.getByText("What the spec says")).toBeInTheDocument();
-    expect(screen.getAllByText("Recommended")).toHaveLength(1);
+    const keep = screen.getByRole("button", { name: "Keep it as built (Recommended)" });
+    expect(screen.queryByText("Recommended")).toBeNull();
+    // An ordinary button whose label carries (Recommended): no tag, chip, outline or data-recommended.
+    expect(keep).toHaveAttribute("data-variant", "secondary");
+    expect(keep).not.toHaveAttribute("data-recommended");
+    expect(keep.className).not.toMatch(/recommended/i);
+    expect(keep.querySelector('[class*="chip"], [class*="tag"]')).toBeNull();
     expect(container.querySelector("details")).not.toHaveAttribute("open");
-    await userEvent.click(screen.getByRole("button", { name: "Keep it as built" }));
+    await userEvent.click(keep);
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(answer).toHaveBeenCalledWith("q1", { answers: { "1. Order of the list": "Keep it as built" } });
     answer.mockRestore();
@@ -349,6 +359,236 @@ describe("ForYouEntry", () => {
       unmount();
       show({ ...mockupItem, card: { ...item.card, lane: "spec" }, kind: "sign-off", text: "Sign off.", actions: [], mockup: pages });
       expect(screen.queryByText(/Open the mockup|No mockup yet/)).toBeNull();
+    });
+  });
+
+  // docs/specs/2026-12-01-what-you-get-on-home-s-refine-and-spec-e.md, The entry.
+  describe("what you get", () => {
+    const specText = [
+      "# Printer font size",
+      "",
+      "Intro.",
+      "",
+      "## Outcome",
+      "",
+      "**What you get:**",
+      "",
+      "- **A size per printer,** from 8 to 24, set in `printer.fontSize` and kept when the printer is",
+      "  renamed or moved to another room.",
+      "- Existing printers get 12.",
+      "",
+      "**How to verify:**",
+      "",
+      "- Print a label at 20.",
+      "",
+      "## Key decisions",
+      "",
+      "- **Per printer** (new).",
+    ].join("\n");
+    const signOff = { id: "signoff", label: "Sign off", primary: true, enabled: true, reason: null } as const;
+    const specItem: ForYouItem = {
+      ...item,
+      card: { ...item.card, lane: "spec" },
+      kind: "sign-off",
+      text: "Reviewed. Sign off, or reply to the spec writer.",
+      actions: [signOff],
+      whatYouGet: { from: "spec", markdown: whatYouGet(specText)! },
+    };
+    const good = { id: "good", label: "Good · on to Mockup", primary: true, enabled: true, reason: null } as const;
+    const briefItem: ForYouItem = {
+      ...item,
+      card: { ...item.card, lane: "refine" },
+      kind: "your-turn",
+      text: "Reply to the product owner, or say Good.",
+      actions: [good],
+      whatYouGet: { from: "brief", bullets: ["Each printer has its own size", "Sizes like **24** stay as typed"] },
+    };
+    const follows = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    it("shows a Spec entry's What you get in a panel between its line and its buttons, bold as bold, a wrapped bullet whole", () => {
+      show(specItem);
+      const entry = within(screen.getByRole("article"));
+      const panel = entry.getByRole("region", { name: "What you get" });
+      expect(panel).toHaveClass(styles.whatYouGet!);
+      expect(within(panel).getByRole("heading", { level: 3, name: "What you get" })).toBeInTheDocument();
+      expect(follows(entry.getByText("Reviewed. Sign off, or reply to the spec writer."), panel)).toBe(true);
+      expect(follows(panel, entry.getByRole("button", { name: "Sign off" }))).toBe(true);
+
+      const items = within(panel).getAllByRole("listitem");
+      expect(items).toHaveLength(2);
+      expect(within(items[0]!).getByText("A size per printer,").tagName).toBe("STRONG");
+      expect(within(items[0]!).getByText("printer.fontSize").tagName).toBe("CODE");
+      expect(items[0]!.textContent).toContain("kept when the printer is\nrenamed or moved");
+      expect(panel.querySelector("br")).toBeNull();
+      expect(panel).not.toHaveTextContent("How to verify");
+      expect(panel).not.toHaveTextContent("Per printer");
+    });
+
+    it("draws the panel as an inset section: surface-muted, a hairline, the medium radius, a small secondary label", () => {
+      const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split("}")[0] ?? "";
+      expect(rule(".whatYouGet")).toMatch(/background:\s*var\(--color-surface-muted\)/);
+      expect(rule(".whatYouGet")).toMatch(/border:\s*var\(--border-width\) solid var\(--color-border\)/);
+      expect(rule(".whatYouGet")).toMatch(/border-radius:\s*var\(--radius-md\)/);
+      expect(rule(".whatYouGetLabel")).toMatch(/color:\s*var\(--color-text-secondary\)/);
+      expect(rule(".whatYouGetLabel")).toMatch(/font-size:\s*var\(--text-sm\)/);
+    });
+
+    it("lists the same bullets, in the same words and markup, as the card page's Spec view shows under What you get", () => {
+      show(specItem);
+      const panelList = within(screen.getByRole("region", { name: "What you get" })).getByRole("list");
+
+      const view = render(<SpecView spec={{ path: "docs/specs/font.md", text: specText }} />);
+      // The open chapters come first, and the Outcome's first list is What you get.
+      const viewList = view.container.querySelector("ul")!;
+      expect(viewList.previousElementSibling).toHaveTextContent("What you get:");
+      expect(panelList.innerHTML).toBe(viewList.innerHTML);
+    });
+
+    it("shows a Refine entry's What done looks like as plain bullets, one item each", () => {
+      show(briefItem);
+      const panel = screen.getByRole("region", { name: "What done looks like" });
+      expect(within(panel).getByRole("heading", { level: 3, name: "What done looks like" })).toBeInTheDocument();
+      const items = within(panel).getAllByRole("listitem");
+      expect(items.map((li) => li.textContent)).toEqual(["Each printer has its own size", "Sizes like **24** stay as typed"]);
+      expect(panel.querySelector("strong")).toBeNull();
+      expect(within(panel).getByRole("list")).toHaveClass(styles.whatYouGetList!);
+      expect(follows(panel, screen.getByRole("button", { name: "Good · on to Mockup" }))).toBe(true);
+    });
+
+    it("says No spec yet or No brief yet, muted, with no panel", () => {
+      const { unmount } = show({ ...specItem, kind: "your-turn", whatYouGet: { line: "No spec yet" } });
+      expect(screen.getByText("No spec yet")).toHaveClass(styles.appLine!);
+      expect(screen.queryByRole("region")).toBeNull();
+      unmount();
+
+      show({ ...briefItem, whatYouGet: { line: "No brief yet" } });
+      expect(screen.getByText("No brief yet")).toHaveClass(styles.appLine!);
+      expect(screen.queryByRole("region")).toBeNull();
+    });
+
+    it("sits under a question's card, and above a stuck entry's error line and buttons", async () => {
+      const { unmount } = show({
+        ...specItem,
+        kind: "question",
+        pending: {
+          id: "q1",
+          kind: "question",
+          questions: [{ question: "What should existing printers get?", header: "Default", multiSelect: false, options: [{ label: "12", description: "" }] }],
+        },
+        actions: [],
+      });
+      let entry = within(screen.getByRole("article"));
+      expect(follows(entry.getByText("What should existing printers get?"), entry.getByRole("region", { name: "What you get" })))
+        .toBe(true);
+      unmount();
+
+      vi.spyOn(api, "retry").mockRejectedValue(new Error("The retry failed."));
+      const retry = { id: "retry", label: "Retry", primary: false, enabled: true, reason: null } as const;
+      show({ ...specItem, kind: "stuck", text: "The spec writer's turn failed.", actions: [retry] });
+      entry = within(screen.getByRole("article"));
+      await userEvent.click(entry.getByRole("button", { name: "Retry" }));
+      const panel = entry.getByRole("region", { name: "What you get" });
+      expect(follows(entry.getByText("The spec writer's turn failed."), panel)).toBe(true);
+      expect(follows(panel, await entry.findByRole("alert"))).toBe(true);
+      expect(follows(panel, entry.getByRole("button", { name: "Retry" }))).toBe(true);
+    });
+
+    it("shows no panel and no line on a Try it, Mockup or Ship entry", () => {
+      for (const lane of ["tryit", "mockup", "ship"] as const) {
+        const { unmount } = show({ ...item, card: { ...item.card, lane }, whatYouGet: null });
+        expect(screen.queryByRole("region")).toBeNull();
+        expect(screen.queryByText(/^(No spec yet|No brief yet|Nothing under)/)).toBeNull();
+        unmount();
+      }
+    });
+  });
+
+  describe("an action its session says to wait on", () => {
+    const good = {
+      id: "good", label: "Good · on to Mockup", primary: true, enabled: true, reason: null,
+      confirm: "The product owner is waiting for your reply: where the guidance lives",
+    } as const;
+    const entry: ForYouItem = { ...item, card: { ...item.card, lane: "refine" }, kind: "your-turn", actions: [good] };
+
+    it("opens the confirm row instead of calling, and the row's button calls", async () => {
+      const call = vi.spyOn(api, "good").mockResolvedValue(undefined as never);
+      show(entry);
+      await userEvent.click(screen.getByRole("button", { name: "Good · on to Mockup" }));
+      expect(call).not.toHaveBeenCalled();
+      const row = screen.getByRole("group", { name: "Confirm Good · on to Mockup" });
+      expect(row).toHaveTextContent("The product owner is waiting for your reply: where the guidance lives");
+      // The hand, the wording, the action's own label and icon as the primary button, and Cancel.
+      expect(row.querySelector('svg[data-icon="badges.needs-you"]')).not.toBeNull();
+      const primary = within(row).getByRole("button", { name: "Good · on to Mockup" });
+      expect(primary).toHaveAttribute("data-variant", "primary");
+      expect(primary.querySelector('svg[data-icon="laneActions.good"]')).not.toBeNull();
+      expect(within(row).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+      await userEvent.click(within(row).getByRole("button", { name: "Good · on to Mockup" }));
+      expect(call).toHaveBeenCalledWith("c1", { skipMockup: false });
+    });
+
+    it("Cancel closes the row without calling", async () => {
+      const call = vi.spyOn(api, "good").mockResolvedValue(undefined as never);
+      show(entry);
+      await userEvent.click(screen.getByRole("button", { name: "Good · on to Mockup" }));
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("group", { name: "Confirm Good · on to Mockup" })).toBeNull();
+      expect(call).not.toHaveBeenCalled();
+    });
+
+    it("Escape closes the row without calling", async () => {
+      const call = vi.spyOn(api, "good").mockResolvedValue(undefined as never);
+      show(entry);
+      await userEvent.click(screen.getByRole("button", { name: "Good · on to Mockup" }));
+      expect(screen.getByRole("group", { name: "Confirm Good · on to Mockup" })).toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("group", { name: "Confirm Good · on to Mockup" })).toBeNull();
+      expect(call).not.toHaveBeenCalled();
+    });
+
+    it("tags a Refine entry waiting for your reply Refine · your turn", () => {
+      show(entry);
+      expect(screen.getByText("Refine · your turn")).toBeInTheDocument();
+    });
+
+    it("labels a ready entry, and links it to the chat", () => {
+      show({ ...entry, kind: "ready", actions: [{ ...good, confirm: undefined }] });
+      expect(screen.getByText("Refine · ready")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Open the chat" })).toBeInTheDocument();
+    });
+  });
+
+  describe("a ready idea", () => {
+    const ready: ForYouItem = {
+      ...item,
+      card: { ...item.card, lane: "ideas", title: "Phase 2", waitsFor: { id: "w1", title: "Phase 1", lane: "done" } },
+      kind: "ready",
+      text: "“Phase 1” is on main. Start it when you're ready.",
+      actions: [{ id: "start", label: "Start", primary: true, enabled: true, reason: null }],
+      idea: "Add the second screen.\nKeep it small.",
+    };
+
+    it("says Ideas · ready, shows the idea in its panel, and links Open the card", () => {
+      show(ready);
+      expect(screen.getByText("Ideas · ready")).toBeInTheDocument();
+      expect(screen.getByText("“Phase 1” is on main. Start it when you're ready.")).toBeInTheDocument();
+      const panel = screen.getByRole("region", { name: "The idea" });
+      expect(within(panel).getByRole("heading", { name: "The idea" })).toBeInTheDocument();
+      expect(panel.textContent).toContain("Add the second screen.\nKeep it small.");
+      expect(screen.getByRole("link", { name: "Open the card" })).toHaveAttribute("href", "/cards/c1");
+      expect(screen.queryByRole("link", { name: "Open the chat" })).toBeNull();
+    });
+
+    it("has no panel for an entry with no idea", () => {
+      show({ ...ready, idea: null });
+      expect(screen.queryByRole("region", { name: "The idea" })).toBeNull();
+    });
+
+    it("presses Start as the move to Refine", async () => {
+      const move = vi.spyOn(api, "moveCard").mockResolvedValue(undefined);
+      show(ready);
+      await userEvent.click(screen.getByRole("button", { name: "Start" }));
+      expect(move).toHaveBeenCalledWith("c1", { lane: "refine" });
     });
   });
 });

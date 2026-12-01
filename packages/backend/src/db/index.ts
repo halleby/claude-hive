@@ -8,7 +8,7 @@ import { isProjectColor, nextProjectColor } from "./projectColor";
 import type {
   Brief, BuildReport, CardState, ChatItem, ChecklistItem, CheckRound, Decision, IssueAnswer, IssueJudgment, IssueStatus,
   IdeaDraft, Landed, MockupRef, SetupReport, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectSummary, SendBackPoint,
-  SpecIssue, TickMark,
+  SpecIssue, TickMark, TurnStatus,
 } from "@hive/shared";
 import type { TurnUsage } from "../sessions/types";
 
@@ -192,6 +192,13 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
   { table: "cards", column: "once_active", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "cards", column: "tryit_ticks", type: "TEXT" },
+  // The card waits for Claude's API, as JSON (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md).
+  { table: "cards", column: "waiting", type: "TEXT" },
+  // What the talk lane's session said as its turn ended, as JSON (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md).
+  { table: "cards", column: "turn_status", type: "TEXT" },
+  // The card an idea waits for (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md). No foreign key, like
+  // chat_id: a card deleted from Done leaves its waiting ideas naming it, and a missing card means one that landed.
+  { table: "cards", column: "waits_for", type: "TEXT" },
   { table: "issues", column: "status", type: "TEXT NOT NULL DEFAULT 'open'" },
   { table: "issues", column: "recommendation", type: "TEXT" },
   { table: "issues", column: "repeats", type: "TEXT" },
@@ -221,6 +228,22 @@ export interface KeeperJudging {
   /** The issues the turn is about. */
   issueIds: string[];
 }
+
+/**
+ * A card that waits for Claude's API (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md, The wait). The card
+ * stays `working` while it waits.
+ *
+ * - `limit`: the plan's usage limit stopped its turn (`started`), or held it back before it ran (`started` false). It
+ *   carries on when the limit hold lifts. `what` says how: the same session's turn, the blind review, or the landing.
+ * - `api`: a passing API failure, tried again at `at`, `attempt` of 3. `running` while the retried turn runs; the count
+ *   and the first failure's time stay until a turn ends without one.
+ */
+export type CardWait =
+  | { kind: "limit"; what: "turn" | "review" | "landing"; sessionId: string | null; started: boolean; since: string }
+  | {
+      kind: "api"; what: "turn" | "review"; sessionId: string; attempt: 1 | 2 | 3; at: string; firstAt: string;
+      cause: string; running: boolean;
+    };
 
 /**
  * Where an amendment is on its trip (docs/specs/2026-11-28-try-it-send-back.md): `amending` while the spec writer's
@@ -413,6 +436,18 @@ export interface CardRow {
    * lands. Lower lands first (docs/specs/2026-11-29-queue-land-on-main.md).
    */
   queueTicket: number | null;
+  /** The card waits for Claude's API; null otherwise. */
+  waiting: CardWait | null;
+  /**
+   * What the talk lane's session said through `set_status` as its last turn ended. Cleared when the role's next turn
+   * starts, when a question opens, when a turn fails or stops, and here whenever the lane changes.
+   */
+  turnStatus: TurnStatus | null;
+  /**
+   * The id of the card this one waits for; kept after Start. An idea still waits while that card exists and isn't in
+   * Done (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md).
+   */
+  waitsFor: string | null;
 }
 
 export interface SessionRow {
@@ -680,7 +715,7 @@ export class HiveDb {
   // ---------- cards ----------
 
   listCards(): CardRow[] {
-    return (this.db.prepare("SELECT * FROM cards ORDER BY created_at").all() as any[]).map(toCard);
+    return (this.db.prepare("SELECT * FROM cards ORDER BY created_at, rowid").all() as any[]).map(toCard);
   }
 
   /** One more than the highest queue ticket any card holds: pressing order across the whole hive. */
@@ -703,7 +738,8 @@ export class HiveDb {
       CardRow,
       | "waitingSince" | "checklist" | "judging" | "keeperFixes" | "keeperRounds" | "blockJudged" | "mockup" | "sendBack"
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "onceActive" | "ticks"
-    > & { chatId?: string | null },
+      | "waiting" | "turnStatus" | "waitsFor"
+    > & { chatId?: string | null; waitsFor?: string | null },
   ): void {
     const at = now();
     this.transaction(() => {
@@ -711,15 +747,15 @@ export class HiveDb {
         .prepare(
           `INSERT INTO cards (id, project_id, title, idea_title, idea_text, lane, state, branch, worktree_path, brief, move_error,
              spec_path, reviewed_spec_hash, review_applying, plan, build, check_round, setup, port, feedback, app_stopped,
-             landing, landed, ship_after_check, waiting_since, created_at, chat_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             landing, landed, ship_after_check, waiting_since, created_at, chat_id, waits_for)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(c.id, c.projectId, c.title, c.ideaTitle, c.ideaText, c.lane, c.state, c.branch, c.worktreePath,
           c.brief ? JSON.stringify(c.brief) : null, c.moveError, c.specPath, c.reviewedSpecHash,
           c.reviewApplying ? 1 : 0, c.plan ? JSON.stringify(c.plan) : null, c.build ? JSON.stringify(c.build) : null,
           c.check ? JSON.stringify(c.check) : null, c.setup ? JSON.stringify(c.setup) : null, c.port, c.feedback,
           c.appStopped ? 1 : 0, c.landing ? JSON.stringify(c.landing) : null, c.landed ? JSON.stringify(c.landed) : null,
-          c.shipAfterCheck ? 1 : 0, at, at, c.chatId ?? null);
+          c.shipAfterCheck ? 1 : 0, at, at, c.chatId ?? null, c.waitsFor ?? null);
       // Its first round: Ideas, always, today.
       this.openVisit(c.id, c.lane, null);
     });
@@ -741,7 +777,7 @@ export class HiveDb {
       judging: "judging", keeperFixes: "keeper_fixes", keeperRounds: "keeper_rounds", blockJudged: "block_judged",
       mockup: "mockup", sendBack: "send_back", amendment: "amendment", signoffAfterReview: "signoff_after_review",
       signoffAfterAnswers: "signoff_after_answers", queueTicket: "queue_ticket", onceActive: "once_active",
-      ticks: "tryit_ticks",
+      ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits_for",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -750,7 +786,7 @@ export class HiveDb {
       if (!col) continue;
       sets.push(`${col} = ?`);
       if (["brief", "plan", "build", "check", "setup", "landing", "landed", "checklist", "judging", "keeperFixes", "mockup",
-        "sendBack", "ticks"].includes(key)) {
+        "sendBack", "ticks", "waiting", "turnStatus"].includes(key)) {
         values.push(value ? JSON.stringify(value) : null);
       }
       else if (["reviewApplying", "appStopped", "shipAfterCheck", "blockJudged", "signoffAfterReview",
@@ -771,6 +807,8 @@ export class HiveDb {
         values.push(now());
       }
       laneChanged = !!before && patch.lane !== undefined && patch.lane !== before.lane;
+      // A session's ready or waiting is about the lane it said it in (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md).
+      if (laneChanged && !("turnStatus" in patch)) sets.push("turn_status = NULL");
     }
     if (!laneChanged) {
       this.db.prepare(`UPDATE cards SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
@@ -795,13 +833,42 @@ export class HiveDb {
    * card (docs/specs/2026-11-27-delete-a-card.md).
    */
   deleteCard(id: string): void {
+    this.deleteCards([id]);
+  }
+
+  /**
+   * Deletes several cards and every row of each in one transaction, children first: a card and the ideas that wait for
+   * it go together, so none is left naming a card that never landed
+   * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Delete).
+   */
+  deleteCards(ids: readonly string[]): void {
     this.transaction(() => {
-      // A session's turns reference it, so they go first.
-      this.db.prepare("DELETE FROM turns WHERE session_id IN (SELECT id FROM sessions WHERE card_id = ?)").run(id);
-      for (const table of ["pending_items", "events", "issues", "amendments", "decisions", "sessions", "lane_visits"]) {
-        this.db.prepare(`DELETE FROM ${table} WHERE card_id = ?`).run(id);
+      for (const id of ids) {
+        // A session's turns reference it, so they go first.
+        this.db.prepare("DELETE FROM turns WHERE session_id IN (SELECT id FROM sessions WHERE card_id = ?)").run(id);
+        for (const table of ["pending_items", "events", "issues", "amendments", "decisions", "sessions", "lane_visits"]) {
+          this.db.prepare(`DELETE FROM ${table} WHERE card_id = ?`).run(id);
+        }
+        this.db.prepare("DELETE FROM cards WHERE id = ?").run(id);
       }
-      this.db.prepare("DELETE FROM cards WHERE id = ?").run(id);
+    });
+  }
+
+  /** The cards whose link names `id`, oldest first: the ideas that wait, or waited, for it. */
+  cardsWaitingFor(id: string): CardRow[] {
+    return (this.db.prepare("SELECT * FROM cards WHERE waits_for = ? ORDER BY created_at, rowid").all(id) as any[])
+      .map(toCard);
+  }
+
+  /**
+   * Sets `waiting_since` to now on these cards: the ideas that turn ready when the card they wait for lands, so Home
+   * sorts them by when they became ready. `updateCard` never writes it, since their state and lane don't change.
+   */
+  restartWaiting(ids: readonly string[]): void {
+    const at = now();
+    const stmt = this.db.prepare("UPDATE cards SET waiting_since = ? WHERE id = ?");
+    this.transaction(() => {
+      for (const id of ids) stmt.run(at, id);
     });
   }
 
@@ -1189,8 +1256,13 @@ function toChat(r: any): ChatRow {
   return {
     id: r.id, projectId: r.project_id, title: r.title, sessionId: r.session_id, existsYet: !!r.exists_yet,
     turnRunning: !!r.turn_running, lastMessage: r.last_message ?? null, pending: r.pending ? JSON.parse(r.pending) : null,
-    draft: r.draft ? JSON.parse(r.draft) : null, createdAt: r.created_at, updatedAt: r.updated_at,
+    draft: r.draft ? toDraft(JSON.parse(r.draft)) : null, createdAt: r.created_at, updatedAt: r.updated_at,
   };
+}
+
+/** A stored draft; one from before Make it phases has no kind and no phases, and reads as an idea's. */
+function toDraft(d: any): IdeaDraft {
+  return { ...d, kind: d.kind === "phases" ? "phases" : "idea", phases: Array.isArray(d.phases) ? d.phases : [] };
 }
 
 function toPhone(r: any): PhoneRow {
@@ -1237,6 +1309,8 @@ function toCard(r: any): CardRow {
     keeperRounds: r.keeper_rounds ?? 0, blockJudged: !!r.block_judged, mockup: r.mockup ? JSON.parse(r.mockup) : null,
     sendBack: r.send_back ? JSON.parse(r.send_back) : null, amendment: r.amendment ?? null,
     chatId: r.chat_id ?? null, waitingSince: r.waiting_since ?? r.created_at, queueTicket: r.queue_ticket ?? null,
+    waiting: r.waiting ? JSON.parse(r.waiting) : null, turnStatus: r.turn_status ? JSON.parse(r.turn_status) : null,
+    waitsFor: r.waits_for ?? null,
   };
 }
 

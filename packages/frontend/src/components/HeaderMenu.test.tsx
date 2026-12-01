@@ -17,7 +17,7 @@ vi.mock("../api/events", () => ({
 const settings = (enabled: boolean, helper: boolean): SettingsResponse => ({
   notifications: {
     enabled,
-    kinds: { questions: true, stuck: true, "your-turn": true, ready: true, "chat-questions": true },
+    kinds: { questions: true, stuck: true, "usage-limit": true, "your-turn": true, ready: true, "chat-questions": true },
     sound: "default",
     texts: { title: "{project}", subtitle: "{card}", message: "{what}" },
     quietInFront: true,
@@ -51,7 +51,7 @@ describe("HeaderMenu", () => {
     const links = screen.getAllByRole("link");
     expect(links.map((l) => l.getAttribute("href"))).toEqual(["/projects", "/roles", "/settings"]);
     expect(links[0]!.textContent).toContain("Projects");
-    expect(links[0]!.textContent).toContain("Colors, trust and removing a project");
+    expect(links[0]!.textContent).toContain("Colors, rulebooks, trust and removing a project");
     const link = screen.getByRole("link", { name: /Role prompts/ });
     expect(link).toHaveAttribute("href", "/roles");
     expect(link.textContent).toContain("What each lane's sessions are told");
@@ -76,7 +76,7 @@ describe("HeaderMenu", () => {
       expect(link.firstElementChild).toHaveAttribute("data-size", "lg");
     }
     expect(links.map((l) => l.textContent)).toEqual([
-      "ProjectsColors, trust and removing a project",
+      "ProjectsColors, rulebooks, trust and removing a project",
       "Role promptsWhat each lane's sessions are told",
       "SettingsTheme, notifications and remote access",
     ]);
@@ -179,6 +179,7 @@ describe("HeaderMenu on a phone", () => {
       readAt: null,
       error: null,
       nextReadAt: null,
+      limit: null,
     });
     return render(
       <MemoryRouter>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { ProjectChatSummary } from "@hive/shared";
 import { api } from "../api/client";
@@ -23,6 +23,22 @@ function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; c
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function cancel() {
+    setConfirming(false);
+    setError(null);
+  }
+
+  // Escape cancels the question with nothing done, wherever the focus is, as on the card page's Delete card
+  // (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md). While the delete runs, it does nothing.
+  useEffect(() => {
+    if (!confirming || deleting) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirming, deleting]);
 
   async function remove() {
     setDeleting(true);
@@ -57,13 +73,13 @@ function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; c
         )}
       </div>
       {confirming ? (
-        <div className={styles.confirm} role="group" aria-label="Delete this chat">
+        <div className={styles.confirm} role="group" aria-label="Delete this chat" data-takes-escape>
           <p>Delete this chat? Ideas made from it keep their copy.</p>
           <div className={styles.actions}>
             <Button compact variant="danger" disabled={deleting} onClick={() => void remove()}>
               {deleting ? "Deleting…" : "Delete"}
             </Button>
-            <Button compact disabled={deleting} onClick={() => setConfirming(false)}>
+            <Button compact disabled={deleting} onClick={cancel}>
               Cancel
             </Button>
           </div>
@@ -88,7 +104,7 @@ export function ProjectChatList({ projectId, chats, currentId, onNew, onDeleted 
     <Panel className={styles.panel}>
       <div className={styles.head}>
         <h2 className={styles.heading}>Chats</h2>
-        <Button compact variant="primary" onClick={onNew} className={styles.new}>
+        <Button compact variant="primary" icon="controls.add" onClick={onNew} className={styles.new}>
           New chat
         </Button>
       </div>

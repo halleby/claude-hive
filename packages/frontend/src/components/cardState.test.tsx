@@ -17,7 +17,7 @@ const detail: CardDetail = {
   ideaText: "idea",
   lane: "refine",
   state: "working",
-  moveError: null, queuePlace: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
   branch: "hive/x",
   worktreePath: "/r/.claude/worktrees/x",
   brief: null,
@@ -49,8 +49,9 @@ const detail: CardDetail = {
   amendment: null,
   fromChat: null,
   sessionCount: 0,
+  waitedBy: [],
 };
-const start: CardLive = { detail, streaming: "", activity: null };
+const start: CardLive = { detail, streaming: "", activity: null, activityWait: false };
 
 describe("applyCardEvent", () => {
   it("applies mockup.updated to the card's mockup, and ignores other cards", () => {
@@ -106,7 +107,7 @@ describe("applyCardEvent", () => {
   });
 
   it("keeps the text being written when your own message arrives mid-turn", () => {
-    const start: CardLive = { detail, streaming: "Draft br", activity: null };
+    const start: CardLive = { detail, streaming: "Draft br", activity: null, activityWait: false };
     const s = applyCardEvent(start, {
       type: "chat.message",
       cardId: "c1",
@@ -157,9 +158,31 @@ describe("applyCardEvent", () => {
   it("takes a lane change from card.updated", () => {
     const s = applyCardEvent(start, {
       type: "card.updated",
-      card: { id: "c1", projectId: "p1", title: "Seed price history", lane: "spec", state: "working", moveError: null, queuePlace: null },
+      card: { id: "c1", projectId: "p1", title: "Seed price history", lane: "spec", state: "working", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
     });
     expect(s.detail.lane).toBe("spec");
+  });
+
+  it("carries waiting from card.updated, and clears it again", () => {
+    const card = { id: "c1", projectId: "p1", title: "Seed price history", lane: "check" as const, state: "working" as const, moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null };
+    const waiting = { kind: "limit", name: "5-hour limit", resetsAt: "2026-11-30T15:50:00Z" } as const;
+    let s = applyCardEvent(start, { type: "card.updated", card: { ...card, waiting } });
+    expect(s.detail.waiting).toEqual(waiting);
+    s = applyCardEvent(s, { type: "card.updated", card: { ...card, waiting: null } });
+    expect(s.detail.waiting).toBeNull();
+  });
+
+  it("keeps a wait's flag with its activity: a later activity clears it, and so does the turn's end", () => {
+    let s = applyCardEvent(start, { type: "chat.activity", cardId: "c1", text: "Trying the committer again in 30 s", wait: true });
+    expect(s).toMatchObject({ activity: "Trying the committer again in 30 s", activityWait: true });
+    s = applyCardEvent(s, { type: "chat.activity", cardId: "c1", text: null });
+    expect(s).toMatchObject({ activity: null, activityWait: false });
+    s = applyCardEvent(s, { type: "chat.activity", cardId: "c1", text: "x", wait: true });
+    s = applyCardEvent(s, { type: "chat.activity", cardId: "c1", text: "reading a.ts…" });
+    expect(s.activityWait).toBe(false);
+    s = applyCardEvent(s, { type: "chat.activity", cardId: "c1", text: "y", wait: true });
+    s = applyCardEvent(s, { type: "turn.ended", cardId: "c1" });
+    expect(s).toMatchObject({ activity: null, activityWait: false });
   });
 
   it("sets and clears the activity, and toggles the turn", () => {

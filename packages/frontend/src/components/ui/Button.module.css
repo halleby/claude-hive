@@ -23,7 +23,7 @@
     color var(--duration-fast);
 }
 
-/* :where() keeps hover below the picked, recommended and segmented looks */
+/* :where() keeps hover below the picked and segmented looks */
 .button:where(:hover:not(:disabled)) {
   background: var(--color-surface-muted);
   color: var(--color-text);
@@ -78,13 +78,6 @@
   background: var(--color-picked-bg);
   border-color: var(--color-picked-border);
   color: var(--color-text);
-}
-
-/* A question's recommended option: outlined in the accent, its words in the accent's ink. It keeps the outline when
-   picked, since the picked border is the accent too. */
-.button[data-recommended] {
-  border-color: var(--color-recommended);
-  color: var(--color-accent-text);
 }
 
 /* Chat while a project chat asks: the needs-you tint, with the hand (Button.tsx) in its ink */

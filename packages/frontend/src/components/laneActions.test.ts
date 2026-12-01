@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardDetail, ChatItem, ShipPlan, SpecIssue } from "@hive/shared";
 import { api } from "../api/client";
 import {
-  LANE_ACTION_CALLS, LaneActionDoneProvider, actionOf, greyedReason, landActions, laneActionsFor, useLaneActionPress,
-  type LaneActionCall,
+  LANE_ACTION_CALLS, LaneActionDoneProvider, actionOf, greyedReason, landActions, laneActionsFor, stillAsking,
+  useLaneActionPress, type LaneActionCall,
 } from "./laneActions";
 
 const detail: CardDetail = {
@@ -18,7 +18,7 @@ const detail: CardDetail = {
   ideaText: "idea",
   lane: "refine",
   state: "needs-you",
-  moveError: null, queuePlace: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
   branch: "hive/x",
   worktreePath: "/r/.claude/worktrees/x",
   brief: null,
@@ -50,6 +50,7 @@ const detail: CardDetail = {
   amendment: null,
   fromChat: null,
   sessionCount: 0,
+  waitedBy: [],
 };
 
 const plan: ShipPlan = {
@@ -106,7 +107,7 @@ describe("laneActionsFor", () => {
     expect(actionOf(laneActionsFor(ship, { shipPlan: plan }), "land")?.enabled).toBe(true);
     expect(actionOf(laneActionsFor({ ...ship, landing: true }, { shipPlan: plan }), "land")?.reason).toBe("Landing…");
     expect(actionOf(laneActionsFor({ ...ship, state: "working" }, { shipPlan: plan }), "land")?.reason).toBe("Landing…");
-    expect(actionOf(laneActionsFor({ ...ship, state: "working", queuePlace: null }), "land")?.reason).toBe("Landing…");
+    expect(actionOf(laneActionsFor({ ...ship, state: "working", queuePlace: null, waiting: null }), "land")?.reason).toBe("Landing…");
     expect(actionOf(laneActionsFor({ ...ship, state: "working" }), "back-to-tryit")?.reason).toBe("The card is landing.");
     // Only a Ship card reads a working state as landing.
     expect(actionOf(laneActionsFor({ ...detail, lane: "tryit", state: "working" }), "accept")?.enabled).toBe(true);
@@ -241,6 +242,23 @@ describe("greyedReason", () => {
   });
 });
 
+describe("a waiting card", () => {
+  const waiting = { kind: "limit", name: "5-hour limit", resetsAt: null } as const;
+
+  it("offers only Stop in Spec, Plan, Build, Check and Ship, and nothing in Try it", () => {
+    for (const lane of ["spec", "plan", "build", "check", "ship"] as const) {
+      const card = { ...detail, lane, state: "working" as const, waiting };
+      expect(laneActionsFor(card).map((a) => a.id)).toEqual(["stop"]);
+    }
+    expect(laneActionsFor({ ...detail, lane: "tryit", state: "working", waiting })).toEqual([]);
+  });
+
+  it("offers its usual actions again once the wait is gone", () => {
+    const actions = laneActionsFor({ ...detail, lane: "plan", state: "working", turnRunning: false });
+    expect(actions.map((a) => a.id)).not.toEqual(["stop"]);
+  });
+});
+
 describe("useLaneActionPress", () => {
   const wrap = (done: (id: string) => void) =>
     ({ children }: { children: ReactNode }) =>
@@ -304,5 +322,38 @@ describe("useLaneActionPress", () => {
     await waitFor(() => expect(result.current.busy).toBe(true));
     await act(async () => { finish(); await pressed; });
     expect(result.current.busy).toBe(false);
+  });
+
+  it("sends one request for a double press", async () => {
+    let finish: () => void = () => {};
+    const retry = vi.spyOn(api, "retry").mockImplementation(() => new Promise<never>((resolve) => { finish = () => resolve(undefined as never); }));
+    const { result } = renderHook(() => useLaneActionPress("c1", { onMoved: () => {} }));
+    let first: Promise<void> = Promise.resolve();
+    act(() => {
+      first = result.current.press("retry");
+      void result.current.press("retry");
+    });
+    expect(retry).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(); await first; });
+    expect(result.current.busy).toBe(false);
+  });
+});
+
+// docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, The confirmation
+describe("stillAsking", () => {
+  const asks = { id: "good" as const, label: "Good · on to Mockup", primary: true, enabled: true, reason: null,
+    confirm: "The product owner is waiting for your reply: the font" };
+
+  it("gives the live action while it still asks, so the row shows its current line", () => {
+    const now = { ...asks, confirm: "The product owner is waiting for your reply: the size" };
+    expect(stillAsking([now], asks)).toBe(now);
+    expect(stillAsking([asks], null)).toBeNull();
+  });
+
+  it("drops a held row once the session stops waiting, the action greys, or it's gone", () => {
+    const { confirm: _dropped, ...ready } = asks;
+    expect(stillAsking([ready], asks)).toBeNull();
+    expect(stillAsking([{ ...asks, enabled: false, reason: "Wait for the product owner to finish" }], asks)).toBeNull();
+    expect(stillAsking([], asks)).toBeNull();
   });
 });

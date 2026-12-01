@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
-import type { CardDetail, LaneActionState, ReviewState } from "@hive/shared";
+import { turnStatusLine, type CardDetail, type LaneActionState, type ReviewState } from "@hive/shared";
+import { ConfirmRow } from "./ConfirmRow";
+import { Icon } from "./ui/Icon";
 import { LaneActionButtons } from "./LaneActionButtons";
-import { greyedReason, useLaneActionPress, type LaneActionCalls } from "./laneActions";
+import { greyedReason, useLaneActionPress, useStillAsking, type LaneActionCalls } from "./laneActions";
 import styles from "./LaneBar.module.css";
 
 export const REVIEW_TEXT: Record<ReviewState, string> = {
@@ -37,6 +39,28 @@ export function ReviewStateLine({ detail }: { detail: CardDetail }) {
   );
 }
 
+/**
+ * The lane's status line while its session waits on you: "Brief ready", or what it's waiting for
+ * (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, The card page). Null while a turn runs, something is
+ * pending, the card isn't yours to move, or the session said neither.
+ */
+export function turnStatusText(detail: CardDetail): string | null {
+  if (detail.turnRunning || detail.pending !== null || detail.state !== "needs-you") return null;
+  return turnStatusLine(detail.lane, detail.turnStatus);
+}
+
+/** `turnStatusText` as a state line: "Spec ready" with the done circle, or what it waits for, with the hand. */
+export function TurnStatusLine({ detail }: { detail: CardDetail }) {
+  const line = turnStatusText(detail);
+  if (!line) return null;
+  return (
+    <p className={styles.state} data-turn-status={detail.turnStatus?.status} role="status">
+      <Icon name={detail.turnStatus?.status === "ready" ? "lanes.done" : "badges.needs-you"} size="md" className={styles.stateIcon} />
+      {line}
+    </p>
+  );
+}
+
 interface Props {
   cardId: string;
   /** The lane view's one list, as `laneActionsFor` gave it: the bar shows every action in it, Stop included. */
@@ -55,7 +79,8 @@ interface Props {
  * reason, never a prompt. With nothing to show it isn't drawn.
  */
 export function LaneBar({ cardId, actions, calls, onMoved, state }: Props) {
-  const { press, busy, error } = useLaneActionPress(cardId, { calls, onMoved });
+  const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(cardId, { calls, onMoved });
+  const asking = useStillAsking(actions, confirming, cancel);
   if (actions.length === 0 && !state) return null;
   const reason = greyedReason(actions);
   return (
@@ -64,6 +89,7 @@ export function LaneBar({ cardId, actions, calls, onMoved, state }: Props) {
         {state}
         <LaneActionButtons actions={actions} press={press} busy={busy} compact />
       </div>
+      {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}
       {reason ? <p className={styles.reason}>{reason}</p> : null}
       {error ? (
         <p className={styles.error} role="alert">

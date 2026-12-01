@@ -124,6 +124,20 @@
   font-weight: var(--weight-regular);
 }
 
+/* The title and, once the card it waited for is on main, the Needs you pill. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* Why Start is greyed, under the actions. */
+.reason {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 /* A phone: the tile's padding, Start and Edit fill the row, Delete is a full target, the field is 16px. */
 @media (max-width: 40rem) {
   .idea {

@@ -1,8 +1,10 @@
 // The card page's and For you's side of the lane actions (docs/specs/2026-11-28-for-you-actions.md): the definition in
 // packages/shared, read from the live CardDetail, the api call behind each action that takes no body, and the context
 // a card-page component reports a pressed action through.
-import { createContext, useContext, useState } from "react";
-import { laneActions, type CardDetail, type LaneActionId, type LaneActionState, type ShipPlan } from "@hive/shared";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  laneActions, type CardDetail, type LaneActionId, type LaneActionState, type ShipPlan, type WaitLink,
+} from "@hive/shared";
 import { api } from "../api/client";
 
 /** What the card page knows that the card doesn't carry: Ship's plan, once read, Try it's feedback box, and Ideas' fields. */
@@ -11,6 +13,11 @@ export interface LaneActionExtras {
   hasFeedback?: boolean;
   /** Ideas' title and text are both filled; left out, it reads as filled. */
   ideaFilled?: boolean;
+  /**
+   * The Idea panel's unsaved Waits for pick, which greys Start before you save
+   * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md). Left out, the card's own link is read.
+   */
+  waitsFor?: WaitLink | null;
 }
 
 /**
@@ -36,7 +43,35 @@ export function laneActionsFor(detail: CardDetail, extras: LaneActionExtras = {}
     ideaFilled: extras.ideaFilled,
     mockup: detail.mockup,
     sendBack: detail.sendBack !== null,
+    waiting: detail.waiting !== null,
+    turnStatus: detail.turnStatus,
+    waitsFor: extras.waitsFor !== undefined ? extras.waitsFor : detail.waitsFor,
   });
+}
+
+/**
+ * A held confirmation as the live list has it now: the action, while it's still enabled and still asks; null once a
+ * live update greyed it or the session stopped waiting, so a stale row never stays up.
+ */
+export function stillAsking(actions: readonly LaneActionState[], held: LaneActionState | null): LaneActionState | null {
+  if (!held) return null;
+  const now = actions.find((action) => action.id === held.id);
+  return now?.enabled && now.confirm ? now : null;
+}
+
+/**
+ * `stillAsking`, and once it finds nothing the held confirmation is dropped with `drop`, so a row a live update took
+ * down doesn't come back by itself when the session waits again: only a new press asks again.
+ */
+export function useStillAsking(
+  actions: readonly LaneActionState[], held: LaneActionState | null, drop: () => void,
+): LaneActionState | null {
+  const asking = stillAsking(actions, held);
+  const stale = held !== null && asking === null;
+  useEffect(() => {
+    if (stale) drop();
+  }, [stale, drop]);
+  return asking;
 }
 
 /** The action with this id, if it's on offer. */
@@ -111,17 +146,31 @@ function callFor(id: LaneActionId, cardId: string, calls: LaneActionCalls | unde
  * Press a lane action in one place (the lane bar, the Send row, Try it's feedback form): run its call, then reload the
  * card and report it to the page, only once the call succeeded. A refusal shows as `error` and reports nothing. `busy`
  * is true while a call pressed here runs, and the place greys all its buttons meanwhile.
+ *
+ * An action with `confirm` set isn't called by `press`: it's held as `confirming` (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md,
+ * The confirmation). The place draws a `ConfirmRow` for it; `confirm` runs the call, `cancel` drops it.
  */
 export function useLaneActionPress(
   cardId: string,
   { calls, onMoved }: { calls?: LaneActionCalls; onMoved: () => void },
-): { press: (action: LaneActionState | LaneActionId) => Promise<void>; busy: boolean; error: string | null } {
+): {
+  press: (action: LaneActionState | LaneActionId) => Promise<void>;
+  busy: boolean;
+  error: string | null;
+  confirming: LaneActionState | null;
+  confirm: () => Promise<void>;
+  cancel: () => void;
+} {
   const [busy, setBusy] = useState(false);
+  // A ref as well as state: a second click lands before the re-render that greys the button, and must send nothing.
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<LaneActionState | null>(null);
   const laneActionDone = useLaneActionDone();
 
-  async function press(action: LaneActionState | LaneActionId) {
-    const id = typeof action === "string" ? action : action.id;
+  async function run(id: LaneActionId) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setError(null);
     setBusy(true);
     try {
@@ -131,11 +180,30 @@ export function useLaneActionPress(
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
-  return { press, busy, error };
+  async function press(action: LaneActionState | LaneActionId) {
+    if (busyRef.current) return;
+    if (typeof action !== "string" && action.confirm) {
+      setError(null);
+      setConfirming(action);
+      return;
+    }
+    await run(typeof action === "string" ? action : action.id);
+  }
+
+  async function confirm() {
+    const action = confirming;
+    if (!action) return;
+    setConfirming(null);
+    await run(action.id);
+  }
+
+  const cancel = useCallback(() => setConfirming(null), []);
+  return { press, busy, error, confirming, confirm, cancel };
 }
 
 /**

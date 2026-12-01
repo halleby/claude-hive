@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -11,7 +12,8 @@ import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive } from "./hive";
 import { Notifier, Presence } from "./notifications";
-import { FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource } from "./testing";
+import { Rulebooks } from "./rulebook";
+import { FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, type TempRepo } from "./testing";
 import { UsageService } from "./usage";
 
 interface Reply {
@@ -86,7 +88,7 @@ describe("the API's local-only guard", () => {
   it("answers the held plan usage at once, and starts no read (docs/specs/2026-11-29-usage-status.md)", async () => {
     const r = await send("GET", "/api/usage", { host: `127.0.0.1:${port}` });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ status: "reading", windows: [], tips: null, readAt: null, error: null, nextReadAt: null });
+    expect(r.body).toEqual({ status: "reading", windows: [], tips: null, readAt: null, error: null, nextReadAt: null, limit: null });
     expect(usageSource.calls).toBe(0);
     // After a read, it answers what that read left.
     await usage.read();
@@ -101,6 +103,16 @@ describe("the API's local-only guard", () => {
     expect(usageSource.calls).toBe(1);
   });
 
+  // docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md: Retry all.
+  it("answers Retry all with the usage as it now stands, and refuses it from another origin", async () => {
+    const r = await send("POST", "/api/usage/retry-all", { host: `127.0.0.1:${port}` });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual(usage.info());
+    expect(r.body.limit).toBeNull();
+    const foreign = await send("POST", "/api/usage/retry-all", { host: `127.0.0.1:${port}`, origin: "https://example.com" });
+    expect(foreign.status).toBe(403);
+  });
+
   it("serves For you", async () => {
     const r = await send("GET", "/api/for-you", { host: `127.0.0.1:${port}` });
     expect(r.status).toBe(200);
@@ -110,6 +122,13 @@ describe("the API's local-only guard", () => {
   // docs/specs/2026-11-29-tokens-page-per-card-tokens-agents-and-d.md
   it("refuses the tokens of a card that doesn't exist with a 404", async () => {
     const r = await send("GET", "/api/cards/nope/tokens", { host: `127.0.0.1:${port}` });
+    expect(r.status).toBe(404);
+    expect(r.body).toEqual({ error: expect.any(String) });
+  });
+
+  // docs/specs/2026-12-01-a-card-s-lane-history-with-times.md
+  it("refuses the lane history of a card that doesn't exist with a 404", async () => {
+    const r = await send("GET", "/api/cards/nope/visits", { host: `127.0.0.1:${port}` });
     expect(r.status).toBe(404);
     expect(r.body).toEqual({ error: expect.any(String) });
   });
@@ -155,7 +174,7 @@ describe("the API's local-only guard", () => {
       expect(r.body).toEqual({
         notifications: {
           enabled: true,
-          kinds: { questions: true, stuck: true, "your-turn": true, ready: true, "chat-questions": true },
+          kinds: { questions: true, stuck: true, "usage-limit": true, "your-turn": true, ready: true, "chat-questions": true },
           sound: "default",
           quietInFront: true,
           texts: { title: "{project}", subtitle: "{card}", message: "{what}" },
@@ -548,6 +567,36 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
     expect(await send("GET", "/api/projects/nope/ideas")).toMatchObject({ status: 404, body: { error: "No such project." } });
   });
 
+  // Add & start (docs/specs/2026-11-30-add-start-in-new-idea.md, The server).
+  it("answers 400 for a start that isn't a boolean, adding nothing", async () => {
+    const bad = await send("POST", "/api/cards", { projectId: "p1", title: "Bigger font", text: "Make it bigger.", start: "yes" });
+    expect(bad).toMatchObject({ status: 400, body: { error: "start must be true or false." } });
+    expect(db.listCards()).toEqual([]);
+  });
+
+  it("adds a card under the page's id, and answers 409 for it again and 400 for an id that isn't a UUID", async () => {
+    const id = "5e1d9c7b-3a2f-4e6d-8c0b-1a2b3c4d5e6f";
+    const body = { projectId: "p1", title: "Bigger font", text: "Make it bigger.", start: true, id };
+    const first = await send("POST", "/api/cards", body);
+    expect(first).toMatchObject({ status: 200, body: { id, lane: "ideas" } });
+    expect(await send("POST", "/api/cards", body)).toMatchObject(
+      { status: 409, body: { error: "That idea was already added." } });
+    expect(await send("POST", "/api/cards", { ...body, start: undefined })).toMatchObject({ status: 409 });
+    expect(await send("POST", "/api/cards", { ...body, id: "nope" })).toMatchObject(
+      { status: 400, body: { error: "id must be a UUID." } });
+    expect(db.listCards().map((c) => c.id)).toEqual([id]);
+  });
+
+  it("answers a failed start with 200 and the card in Ideas with its reason", async () => {
+    // /nowhere/flux isn't a repo, so the worktree can't be made.
+    const r = await send("POST", "/api/cards", { projectId: "p1", title: "Bigger font", text: "Make it bigger.", start: true });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ projectId: "p1", title: "Bigger font", lane: "ideas" });
+    expect(r.body.moveError).toEqual(expect.any(String));
+    expect(r.body.moveError).not.toBe("");
+    expect(db.listCards().map((c) => [c.id, c.lane, c.moveError])).toEqual([[r.body.id, "ideas", r.body.moveError]]);
+  });
+
   it("answers 404 to everything about a project while it's being removed", async () => {
     (hive as unknown as { removingProjects: Set<string> }).removingProjects.add("p1");
     for (const [method, path, body] of [
@@ -559,6 +608,117 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
       expect([method, path, r.status, r.body]).toEqual([method, path, 404, { error: "No such project." }]);
     }
     expect((await send("GET", "/api/projects")).status).toBe(200);
+  });
+});
+
+describe("a project's rulebook (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md)", { timeout: 30_000 }, () => {
+  let server: Server;
+  let port: number;
+  let db: HiveDb;
+  let hive: Hive;
+  let notifier: Notifier;
+  let repo: TempRepo;
+  let originDir: string;
+  let bare: string;
+  /** Holds Save at its fetch while set, so a second Save meets the first one running. */
+  let gate: Promise<void> | null;
+
+  const sh = (cwd: string, ...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+
+  beforeEach(async () => {
+    repo = makeRepo();
+    originDir = mkdtempSync(join(tmpdir(), "hive-rulebook-route-"));
+    bare = join(originDir, "origin.git");
+    sh(originDir, "init", "-q", "--bare", "-b", "main", bare);
+    repo.git("remote", "add", "origin", bare);
+    repo.git("push", "-q", "origin", "main");
+    repo.git("fetch", "-q", "origin");
+    gate = null;
+    db = new HiveDb(":memory:");
+    db.insertProject({ id: "p1", name: "flux", path: repo.root, trustWarning: false, color: "blue", notify: true });
+    const hub = new EventHub();
+    const runner = new FakeRunner();
+    const role = (name: string) => ({ name, model: "opus", kind: "conversation", instructions: "" });
+    const rulebooks = new Rulebooks({
+      db, hub, roleOrder: () => ["designer"], log: () => {},
+      git: { ...git, mainBase: async (root: string) => { await gate; return git.mainBase(root); } },
+    });
+    const chats = new ProjectChats({ db, hub, runner, role });
+    const usage = new UsageService({ source: new FakeUsageSource(), hub });
+    hive = new Hive({ db, hub, git, runner, probe: new FakeProbe(), role, specFormatDir: "/nonexistent", chats, rulebooks });
+    const presence = new Presence();
+    notifier = new Notifier({ hive, chats, db, hub, sender: new FakeSender(), sounds: new FakeSounds(), presence, ports: [], hivePort: 4317, log: () => {} });
+    const options = { chats, usage, notifier, presence, rulebooks };
+    server = await new Promise<Server>((resolve) => {
+      const s = createApp(hive, hub, { ports: [0], ...options }).listen(0, "127.0.0.1", () => resolve(s));
+    });
+    port = (server.address() as AddressInfo).port;
+    server.close();
+    server = await new Promise<Server>((resolve) => {
+      const s = createApp(hive, hub, { ports: [port], ...options }).listen(port, "127.0.0.1", () => resolve(s));
+    });
+  });
+  afterEach(() => {
+    notifier.close();
+    server.close();
+    db.close();
+    repo.cleanup();
+    rmSync(originDir, { recursive: true, force: true });
+  });
+
+  const send = (method: string, path: string, body?: unknown) =>
+    new Promise<Reply>((resolve, reject) => {
+      const headers: Record<string, string> = { host: `127.0.0.1:${port}` };
+      if (body !== undefined) headers["content-type"] = "application/json";
+      const req = httpRequest({ host: "127.0.0.1", port, method, path, headers }, (res) => {
+        let text = "";
+        res.on("data", (c) => (text += c));
+        res.on("end", () => resolve({ status: res.statusCode!, body: text ? JSON.parse(text) : null, headers: res.headers }));
+      });
+      req.on("error", reject);
+      if (body !== undefined) req.write(JSON.stringify(body));
+      req.end();
+    });
+
+  const designer = (seen: string | null) => ({ groups: [{ role: "designer", rules: ["Put test data in every mockup."] }], seen });
+
+  it("reads an empty rulebook, and answers 404 for an unknown project", async () => {
+    expect(await send("GET", "/api/projects/p1/rulebook")).toMatchObject({
+      status: 200, body: { path: "docs/hive/rulebook.md", blob: null, groups: [], unread: 0, changed: null },
+    });
+    expect(await send("GET", "/api/projects/nope/rulebook")).toMatchObject({ status: 404, body: { error: "No such project." } });
+  });
+
+  it("saves, reads back, answers same for the same rulebook, and moved for a stale one", async () => {
+    const saved = await send("PUT", "/api/projects/p1/rulebook", designer(null));
+    expect(saved).toMatchObject({ status: 200, body: { kind: "saved", pushed: true, checkout: "updated" } });
+    const read = await send("GET", "/api/projects/p1/rulebook");
+    expect(read.body).toMatchObject({
+      blob: saved.body.rulebook.blob, groups: [{ role: "designer", rules: ["Put test data in every mockup."] }],
+      changed: { commit: saved.body.commit },
+    });
+    expect((await send("PUT", "/api/projects/p1/rulebook", designer(read.body.blob))).body).toMatchObject({ kind: "same" });
+    const stale = await send("PUT", "/api/projects/p1/rulebook", { groups: [], seen: null });
+    expect(stale).toMatchObject({ status: 200, body: { kind: "moved", commit: saved.body.commit } });
+    expect((await send("PUT", "/api/projects/p1/rulebook", { groups: "no" })).status).toBe(400);
+  });
+
+  it("answers 409 to a second Save while one runs", async () => {
+    let release!: () => void;
+    gate = new Promise((resolve) => (release = resolve));
+    const first = send("PUT", "/api/projects/p1/rulebook", designer(null));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const second = await send("PUT", "/api/projects/p1/rulebook", designer(null));
+    expect(second).toMatchObject({ status: 409, body: { error: "A Save of this rulebook is already under way." } });
+    release();
+    expect((await first).body).toMatchObject({ kind: "saved" });
+  });
+
+  it("answers 404 while the project is being removed", async () => {
+    (hive as unknown as { removingProjects: Set<string> }).removingProjects.add("p1");
+    expect((await send("GET", "/api/projects/p1/rulebook")).status).toBe(404);
+    expect((await send("PUT", "/api/projects/p1/rulebook", designer(null))).status).toBe(404);
   });
 });
 

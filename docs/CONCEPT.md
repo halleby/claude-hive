@@ -21,7 +21,7 @@ Lanes are the columns, and projects are the rows (swimlanes). The page can also 
 
 | Lane | Who | What happens | Moves on when |
 | --- | --- | --- | --- |
-| **Ideas** | you | You type an idea: a title, and a text of two sentences or so. Or you make it from a project chat (see Project chat). You can edit both until it starts. | You drag it to Refine, or press Start. |
+| **Ideas** | you | You type an idea: a title, and a text of two sentences or so. Or you make it from a project chat (see Project chat). You can edit both until it starts, and what it waits for (see Ideas that wait). | You drag it to Refine, or press Start. Or you press **Add & start** as you add it, in New idea or a chat's Make it an idea form. Neither while it waits for a card that isn't on main. |
 | **Refine** | you ⇄ product owner | A chat until the idea is clear. The product owner has already read the repo and the rulebook, and opens with a draft brief: the problem, who it's for, what done looks like, and what's out of scope. | You say **Good**: on to Mockup, or skip to Spec when there's nothing to show. |
 | **Mockup** | you ⇄ designer | A clickable mockup: plain HTML pages the designer makes in the card's own folder, never inside the app, or a mockup you make yourself in Claude Design and paste as a link. You comment by pointing at the screen. A real choice can be built as versions to compare side by side. | You say **Good**, and choose whether to keep the mockup. |
 | **Spec** | spec writer, then you | A full spec in the spec format, written in one go from the chats and the mockup. It includes the technical design, worked out by reading the code. A blind review reads it. Its decisions come to you, and its fixes are applied. | You **sign off**. An amendment signs off on its own unless you take over. |
@@ -35,6 +35,8 @@ Lanes are the columns, and projects are the rows (swimlanes). The page can also 
 ## Where You Come In
 
 **Refine and Mockup** are back-and-forth chats that go on until you say Good. The agent may say it thinks the card is ready, but only you move it on.
+
+**Every Refine, Mockup and Spec turn ends saying where the card stands:** the brief, mockup or spec is **ready**, or the session is **waiting for your reply** and on what ("Waiting for your reply: per printer or all printers"). Home and the card's lane bar show it, so you can tell "done for now" from "wants an answer" without reading the chat. While a session says it's waiting, Good, Keep, Don't keep, Review, Review & sign off and Sign off ask before they go ahead, naming what it waits for; on a ready card they go ahead at once. In Spec, a writer that ends its turn waiting also stops the card signing off by itself, after Review & sign off or for an amendment: the card stays in Spec and Sign off is yours. A ready or waiting never moves a card. A turn that says neither shows Home's usual line.
 
 **Any session's question** can be talked over before you answer it, with **Chat about this** on the question or by typing in the reply box. The question closes unanswered, and the session replies to what you wrote. In Refine, Mockup, Spec and project chats it then waits for you: talk as long as you like, and it asks again, reworded, once the talk has settled it. In Plan, Build and Check, and an amendment's own turn, it asks again at once, with its reply in the question. The spec keeper's questions, permissions and a question asked while a review is applied are answered as they are.
 
@@ -82,8 +84,10 @@ A **lane action** is something you can do to a card in a lane: a button that mov
 
 - **Retry, Back to Spec, Back to Build and Move on** come with an error line, when a turn failed or a card stopped, and only on the lane's newest line. **Stop** shows while a turn runs. Discard them and land shows when the card's worktree has uncommitted work.
 - **Leave the queue** shows while the card waits its turn to land.
+- **A card that waits for Claude's API offers only Stop** (see The plan's usage limit), in a lane that has Stop. A Try it card whose Send back is waiting offers nothing until its pick runs.
 - **A greyed action says why,** in the same words wherever it shows.
 - **The card page and Home offer the same actions.** Home leaves out Send back, which you write on the card page, and asks before Land on main.
+- **Start is greyed while the idea waits** for a card that isn't on main, with "Start waits until “…” is on main.", and the drag to Refine is refused with the same words.
 - **Delete and Drop are card controls,** not lane actions: they end the card from any lane. Chatting, answering a question and the app's own controls in Try it aren't lane actions either.
 
 ## Hands Off: What Still Reaches You
@@ -98,7 +102,9 @@ Between your sign-off and Try it, the hive works without you. Only these reach y
 
 Everything else is decided by the hive and written into the card's history as "decided for you". Try it lists these decisions. If you want one the other way, you say so in your feedback, like any other change.
 
-**What reaches you also arrives as a macOS notification,** whether or not the page is open: each time a card joins Home, and each time a project chat asks you something. It names the project and the card or chat, says what it wants as Home words it, carries the hive's icon, and a click opens the card or the chat. One notification per wait: a card that stays waiting doesn't notify again, and a restart doesn't notify what was already waiting. Settings turns them down, and changes the sound they play and the words they say (see The Page).
+**The plan's usage limit doesn't stop a card** (see The plan's usage limit). It waits ▶ working and off Home, and carries on by itself. One notification says the limit is hit, with when it resets, and nothing more reaches you while it holds.
+
+**What reaches you also arrives as a macOS notification,** whether or not the page is open: each time a card joins Home, each time a project chat asks you something, and once each time the plan's usage limit is hit. It names the project and the card or chat, says what it wants as Home words it, carries the hive's icon, and a click opens the card or the chat. One notification per wait: a card that stays waiting doesn't notify again, and a restart doesn't notify what was already waiting. Settings turns them down, and changes the sound they play and the words they say (see The Page).
 
 ## Key Concepts
 
@@ -111,13 +117,23 @@ A repository, added by its top folder; the Project path field completes folder n
 
 ### Project chat
 
-A conversation with Claude about a project, before any idea exists. It has no card and no lane. Claude reads the project's code, docs and git history as your checkout holds them, and changes nothing. When the talk has turned into something, **Make it an idea** asks the chat for a draft title and text. You edit them and add the card to the project's Ideas cell, and the chat goes on and can make more ideas. A question the chat asks you puts a ● on the project's Chat, on the Board and on the project's heading on Home, and never becomes a Home entry or counts in Home's count. Chats are kept per project and can be deleted.
+A conversation with Claude about a project, before any idea exists. It has no card and no lane. Claude reads the project's code, docs and git history as your checkout holds them, and changes nothing. When the talk has turned into something, **Make it an idea** asks the chat for a draft title and text. You edit them and add the card to the project's Ideas cell, or add and start it at once with **Add & start**, and the chat goes on and can make more ideas. **Make it phases**, beside it, turns the phases the chat settled into a list, one idea per phase in the chat's order, without planning any of its own. You edit, reorder, add or remove phases, and **Add** makes them ideas that each wait for the one before it; **Add & start** does the same and starts the first. A chat that settled no phases says why, above a list of one empty phase. A question the chat asks you puts a ● on the project's Chat, on the Board and on the project's heading on Home, and never becomes a Home entry or counts in Home's count. Chats are kept per project and can be deleted.
+
+### Ideas that wait
+
+An idea can **wait for one card** of its project that isn't on main yet: one it builds on, such as the phase before it. You pick it under **Waits for** in New idea, in a chat's Make it an idea form, and in an idea's Edit on the Ideas page and its card page; the picker greys a card that waits for this idea, since the two would wait for each other. While that card isn't on main, Start and the drag to Refine are refused, and the idea's tile, Ideas page entry and card page say "Waits for <card>" with its lane.
+
+- **When the card lands,** every idea that waits for it turns ● needs you and joins Home: "“<card>” is on main. Start it when you're ready.", with Start, The idea's text, and a notification under Ready for you. It stays there until you Start it, delete it, or set its Waits for to Nothing. Nothing starts by itself.
+- **Its product owner reads the earlier card** before writing the brief: that card's spec, now on main in the worktree, and your Try it feedback on it.
+- **The link stays after Start,** so a card's page says what it waited for, and which ideas wait for it.
+- **Only one card, and only in the same project.** What a card waits for can't change once it has started.
 
 ### Card
 
 One feature, from idea to Done. It carries everything:
 
 - the chat it came from, as a copy, when it began as a project chat;
+- the card it waits for, or waited for (see Ideas that wait);
 - the brief;
 - the mockup versions;
 - the spec;
@@ -142,6 +158,17 @@ Each lane's instructions and model. Every session has the same full access, in C
 - **One session for each project chat,** resumed on every message.
 - **Conversations continue the same session.** A card sent back to Spec resumes the spec writer that wrote its spec. A card sent back to Build resumes the developer that built it.
 - **Nothing runs between turns.** A kept session costs nothing.
+- **A turn stopped by Claude's API runs again in the same session,** told why it stopped, once the limit lifts or after a passing failure's wait (see The plan's usage limit).
+
+### The plan's usage limit
+
+A hands-off turn that hits the plan's 5-hour or weekly limit doesn't fail: the card **waits**, ▶ working and off Home, with "Waiting for the limit · resets 15:50" on its tiles and in its chat. The hands-off turns are the planner's, the developer's, the reviewer's, the blind review's, the committer's, and the spec writer's while it judges as the spec keeper, makes an amendment you haven't taken over, or applies a review.
+
+- **One limit for the whole hive.** The plan is one account, so the first limit hit holds every hands-off turn back, on every model, until it lifts. A turn that would start meanwhile waits instead of failing, and says so.
+- **It lifts by itself** at the reset, or as soon as a usage read (every minute while it holds) shows it lifted, for example after you switch account. **Retry all** in the header lifts it at once. Then every waiting card carries on, the one that waited longest first: the same session's turn runs again, told why it stopped.
+- **Chats aren't hands-off.** A Refine, Mockup or Spec reply, setup and a project chat that hit the limit end with one line and Retry: "The product owner hit the 5-hour limit. It resets at 15:50. Retry then, or after you switch account."
+- **A passing API failure** (overloaded, unreachable) is tried again after 30 s, 2 min and 5 min, on top of Claude Code's own retries, before the card stops with Retry as any failure does. The committer's tries run inside the landing, and Ship never lands a card with a fallback message because of Claude's API.
+- **Stop** ends a wait as if the turn had been stopped while it ran, with the role's own Retry.
 
 ### Amendment
 
@@ -156,11 +183,12 @@ An amendment stays open until the card is back in Try it, and a Back to Spec on 
 
 ### Rulebook
 
-What the hive knows about how you want things. Each project has one, plus one shared by all projects.
+What the hive knows about how you want things, in short rules in plain words.
 
-- **Choices you make become rules,** in plain words: *"flux: printer settings live in Preferences"*.
-- **You can write rules yourself, both ways:** rules that decide (*"use the existing button styles"*) and rules that make the hive ask (*"always ask before adding a library"*).
-- **Every session reads its project's rulebook first.**
+- **A project's rulebook is a file in its own repo,** `docs/hive/rulebook.md`, so everyone on the repo shares it and git keeps its history. You read and edit it in the project's panel on Projects, and **Save** commits only that file to main and pushes it, without touching your uncommitted changes. It can be edited by hand too (`docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md`).
+- **A rule is for every role, or for one role,** such as the designer: *"Put test data in every mockup, so each screen opens in the state I need to judge"*. Rules that decide (*"use the existing button styles"*) and rules that make the hive ask (*"always ask before adding a library"*) both work.
+- **Each new session reads it from main when it starts:** the rules for every role and the rules for its own role, after its role's instructions. A session already running keeps the rules it started with. A rule wins on how the work is done, never over a role's limits: which files it may change, the report it ends with, and asking through questions.
+- **Planned:** a rulebook shared by all projects, your choices becoming rules (*"flux: printer settings live in Preferences"*), and the manager's suggested rules.
 
 ## Mockups
 
@@ -234,9 +262,9 @@ It works down a ladder:
 - **Mockup versions get worktrees of their own.** The designer builds them one after another. When you pick one, the others are deleted.
 - **Each card has its own ports,** so its app runs beside your own copy. When the card leaves Build, Check or Try it, whatever still listens on them from its worktree is stopped.
 - **Lanes commit checkpoints freely** on the card's branch. The card shows how far it is behind main, and Build starts by bringing in the latest main.
-- **Parking a card** (back to Ideas) removes the worktree but keeps the branch. Moving the card forward again rebuilds the worktree.
-- **Dropping a card** removes the worktree and keeps the branch for a while.
-- **Deleting a card** is for test cards and dead ideas: it stops everything the card runs, removes its worktree and its branch, and erases the card and its history from the hive. Work that isn't on main is lost, and the page says so before you confirm.
+- **Parking a card** (back to Ideas) removes the worktree but keeps the branch. Moving the card forward again rebuilds the worktree. The ideas that wait for it go on waiting, since it isn't on main.
+- **Dropping a card** removes the worktree and keeps the branch for a while. It takes the ideas that wait for it with it, as Delete does.
+- **Deleting a card** is for test cards and dead ideas: it stops everything the card runs, removes its worktree and its branch, and erases the card and its history from the hive. Work that isn't on main is lost, and the page says so before you confirm. A card that isn't on main takes the ideas that wait for it with it, directly or through other ideas, and the question names each of them first; a Done card leaves its ideas, which are ready.
 
 ## Ship
 
@@ -271,6 +299,8 @@ Clean history: one commit per card, no merge commits, no branches left behind.
 
 It also shows every judgment, manager action and "decided for you", the time spent in each lane, and the commit the card landed as.
 
+**The card's History page lists every visit to a lane,** oldest first and grouped by day, with when the card came in, when it left and how long it stayed, so a lane it passed twice shows twice. A visit that came from a send-back says what sent it, after the Back to Build or Back to Spec icon ("From Check: 2 bugs", "From Try it: your feedback"). Each visit opens, read-only, on only its own chat and what it produced, with links to its sessions and its round on the Tokens page. The hive keeps a copy of the spec at every sign-off, so a Spec visit shows the spec as that visit left it, and a Done card keeps every version. A card from before the hive recorded visits says what wasn't recorded ("Times not recorded", "Came in before …"), and reads its early spec from the card's branch while the branch is there.
+
 **A lane has a history across all cards.** For example, the Plan lane shows every plan next to what actually happened: *"planned 3 chunks, built in 5 rounds, 2 departures"*. Over time this shows which role needs better instructions.
 
 **Done cards can be searched,** by a word or from a commit through its `Hive-Card:` trailer.
@@ -281,7 +311,7 @@ It also shows every judgment, manager action and "decided for you", the time spe
 
 One page, with several views:
 
-- **Home,** the page the hive opens on: everything waiting for you in the projects shown, oldest first. Each entry offers its lane's actions (see Lane Actions), except Send back. A Try it entry also links to the card's running app, or says it's starting, stopped or didn't start. A Mockup entry links to the designer's current mockup, or says there's none yet. An entry's card title opens the card. A card you open from an entry takes you back to Home after any of its lane actions but Stop, so the next thing waiting is one glance away. A column on its left has a heading for every project shown, in board order, with **Chat** (in the needs-you tint, with a hand in front of it, while one of the project's chats asks) and **Ideas** (with the project's number of ideas). Under each heading are the project's cards in progress, in lane order, as mini tiles that open the card as from Home, or "Nothing in progress."; the column is hidden on a narrow window. **On a phone** (below 40rem, by width alone, with no toggle) Home is one list you sort **By status** (Needs you, then Working, then the projects' headings) or **By project** (each project's entries, then its tiles), kept in this browser; you answer, chat about a question, press lane actions and open a mockup from it as on the desktop. The phone's header keeps Home with its count, New idea and ☰, which also holds Board, Usage, the Projects filter and the version.
+- **Home,** the page the hive opens on: everything waiting for you in the projects shown, oldest first. A Refine, Mockup or Spec card says what its session said as its turn ended: "Brief ready. Say Good, or reply to the product owner.", or "Waiting for your reply: …" in its words. Each entry offers its lane's actions (see Lane Actions), except Send back. A Try it entry also links to the card's running app, or says it's starting, stopped or didn't start. A Mockup entry links to the designer's current mockup, or says there's none yet. A Refine entry shows the brief's What done looks like, and a Spec entry the spec's What you get, or says there's none yet. An idea whose card is on main says so, as "Ideas · ready", with The idea's text and Start (see Ideas that wait). An entry's card title opens the card. A card you open from an entry takes you back to Home after any of its lane actions but Stop, so the next thing waiting is one glance away. With nothing waiting, **the comb** fills the window behind everything on Home: a Game of Life on a honeycomb of faint cells, ink over the page, that plays on its own and fades into the page at the window's edges, with Home's header see-through over it. A click on bare background brings a small cluster to life, and a pattern that dies out or stops changing gets new cells after a few seconds. An entry that arrives takes the top at once while the comb fades out and the header fills back in, and an emptied list grows a new one. A column on its left has a heading for every project shown, in board order, with **Chat** (in the needs-you tint, with a hand in front of it, while one of the project's chats asks) and **Ideas** (with the project's number of ideas). Under each heading are the project's cards in progress, in lane order, as mini tiles that open the card as from Home, or "Nothing in progress."; the column is hidden on a narrow window. **On a phone** (below 40rem, by width alone, with no toggle) Home is one list you sort **By status** (Needs you, then Working, then the projects' headings) or **By project** (each project's entries, then its tiles), kept in this browser; you answer, chat about a question, press lane actions and open a mockup from it as on the desktop. The phone's header keeps Home with its count, New idea and ☰, which also holds Board, Usage, the Projects filter and the version.
 - **Board,** in two layouts, one click apart:
   - **By lane:** lanes by projects. A **Compact** switch fits it to a smaller screen: the lanes share the window's width, the tiles get smaller, and Done becomes a count that opens the landed cards.
   - **By project:** a panel for each project, with no lane columns. The panels share the width, in balanced rows of equal panels, as many across as the projects and the screen allow. Each card shows which lane it's in, and a project's cards stay in lane order, so a card only moves when it changes lane.
@@ -291,19 +321,19 @@ One page, with several views:
   - A loader: Working
   - Two branches: Versions to compare
   - An octagon: Stopped
-- **Ideas,** one page per project, reached from Ideas on its Home heading: the project's ideas, oldest first, each with its title, its whole text and the chat it came from. **Start** sends one to Refine and you stay on the page, with a line linking to the card; **Edit** changes its title and text in place; **Delete** asks first. Its **Add an idea** field opens New idea for the project. The page works whatever the Projects filter says.
+- **Ideas,** one page per project, reached from Ideas on its Home heading: the project's ideas, oldest first, each with its title, its whole text and the chat it came from. **Start** sends one to Refine and you stay on the page, with a line linking to the card, and is greyed while the idea waits for a card that isn't on main; **Edit** changes its title, text and Waits for in place; **Delete** asks first, naming the ideas that wait for it. Its **Add an idea** field opens New idea for the project. The page works whatever the Projects filter says.
 - **Projects,** a filter in the header of every page, narrows the hive to the projects you tick: the Board in both layouts, Home and its count, and New idea's project list, which still keeps a hidden project that a project's own Add an idea field chose. All projects is the default, and one click away. While a filter is on, the board's summary says how many projects are shown and how many cards in hidden projects wait for you. The choice is kept in this browser.
 - **Card:** opens on the lane the card is in. The chat sits next to what that lane is producing (the brief, the mockup, the spec, or the developer's checklist), each half the width, with what sent the card back to the lane on top. Every lane action on offer sits at the top of the right column, and next to Send. The two halves scroll on their own, and the reply box stays in view. You comment by selecting text in the spec or clicking on the mockup. The lane strip at the top takes you back to any finished lane, read-only.
-- **The card's ☰ menu,** at the end of the card page's top band, holds Sessions with its count, Tokens with the card's estimated dollars, and Delete card. A card with no sessions yet shows only Delete card.
+- **The card's ☰ menu,** at the end of the card page's top band, holds History, Sessions with its count, Tokens with the card's estimated dollars, and Delete card. A card with no sessions yet shows History and Delete card.
+- **History:** reached from the card's ☰ menu, it lists every lane the card has been in, a visit at a time, with its times and what sent it back, beside the picked visit's own chat and what it produced (see History and Done).
 - **Sessions:** reached from the card's ☰ menu, it opens every session the card ran, oldest first, beside the picked one's whole transcript, read from Claude Code's own files: your messages and the hive's, the session's text and thinking, every tool call with its input and result, and subagents' steps under the call that started them. Turn lines say which turns were yours, which the hive's, and which were the spec keeper's in the spec writer's session. A running session's feed grows as it works. Each session shows its id and a command that opens a copy of it in your terminal, so the hive's own session is never touched.
 - **Tokens:** reached from the card's ☰ menu, it shows what the card's work used, by lane and round: each visit to a lane is its own round, and every session and subagent in it has a row with its input, cache write, cache read and output tokens and an estimated dollar figure at API list prices, from a price table in the hive's own code. Totals are shown for the card and for each lane. A turn still running says "Counted when the turn ends", and a turn from before the hive counted tokens says "Not recorded", never 0. A row links to its session's feed.
 - **Lane:** the lane's history across all cards.
-- **Project chat:** a Chat button on each project's heading opens the project's chats in a list, with the open chat beside it, a new chat, and Delete. **Make it an idea** fills a title and text for you to edit and add. A card made this way shows its chat in Ideas, with a link back, and the product owner reads it first in Refine.
-- **Rulebooks:** read and edit them.
-- **Usage,** read-only: a meter in the header on every view shows the plan's session and weekly windows, colored as Claude Code colors them, and how long until each resets, then Fable's week as just "Fable 2%". Clicking it opens the Usage page, with every window `/usage` reports, when each resets, and what's contributing to your usage over the last 24 hours and 7 days. It's read at startup, every 5 minutes and shortly after turns end, and a read that fails says so and greys the last numbers.
-- **Projects,** behind the ☰ menu: each project's color, its trust warning with Check again, and Remove project, which first says how many cards go, how many have work that isn't on main, and how many chats go with them.
+- **Project chat:** a Chat button on each project's heading opens the chat of that project you last opened in this browser, or the one that asks while one does; with none remembered, the most recently active chat, and with no chats a new one. Beside the open chat the page lists the project's chats, with a new chat and Delete. **Make it an idea** fills a title and text for you to edit and add, or add and start with Add & start. A card made this way shows its chat in Ideas, with a link back, and the product owner reads it first in Refine.
+- **Usage,** read-only: a meter in the header on every view shows the plan's session and weekly windows, colored as Claude Code colors them, and how long until each resets, then Fable's week as just "Fable 2%". While the plan's usage limit holds, the meter is one line in the critical tint instead, "5-hour limit hit · 3 cards wait · resets 15:50", with **Retry all** beside it. Clicking it opens the Usage page, with every window `/usage` reports, when each resets, and what's contributing to your usage over the last 24 hours and 7 days. It's read at startup, every 5 minutes (every minute while the limit holds) and shortly after turns end, and a read that fails says so and greys the last numbers.
+- **Projects,** behind the ☰ menu: each project's color, its trust warning with Check again, its **Rulebook** (the rules by role, Edit, Add a rule, Add rules for a role, and Save, which says when the file changed on main since you pressed Edit and offers Save over it), and Remove project, which first says how many cards go, how many have work that isn't on main, and how many chats go with them.
 - **Role prompts,** behind the ☰ menu: what each lane's sessions are told. For each role, its instructions and what its sessions get on top of them: the report they end with, and the hive's own tools.
-- **Settings,** behind the ☰ menu: the **Theme**, Light, Dark or Match system, kept in this browser; Match system follows macOS's appearance as it changes. Then macOS notifications, saved in the hive. One switch for all of them, one for each of five kinds (Questions, Stuck, Your turn in a chat, Ready for you, Project chat questions), one per project, a Sound picker (None, macOS default, or one of the macOS sounds, each with ▶ to hear it first), and Stay quiet while the hive's page is in front of you. All start on. **What a notification says** holds the title, subtitle and message every notification is built from, with placeholders for the project, the card, what it wants, its lane and its kind, and shows example notifications as you type; they start as today's text. It says when notifications can't reach you: not on macOS, `terminal-notifier` missing or too old, macOS blocking it, or the last send failed, each with its fix, and **Send a test notification** checks. While notifications are on and there's a problem, ☰ and its Settings item carry a warning mark on every page. **Remote access**, off by default, lets your phone in over NordVPN Meshnet: the hive also listens on this desktop's Meshnet address, over https with a certificate it makes itself, which each phone installs and trusts once from its own code on the panel. It shows the address to open on the phone, pairs a phone with a QR code or a four-word passphrase that work once, for 10 minutes, lists the paired phones and signs them all out. Only a paired phone gets in, and Remote access is managed only from the desktop. Turning it off signs out every phone.
+- **Settings,** behind the ☰ menu: the **Theme**, Light, Dark or Match system, kept in this browser; Match system follows macOS's appearance as it changes. **Animation**, one switch for Home's comb, on by default and kept in this browser like the Theme; when your system asks for less motion, the comb is one still picture, and the note under the switch says so. Then macOS notifications, saved in the hive. One switch for all of them, one for each of six kinds (Questions, Stuck, Usage limit, Your turn in a chat, Ready for you, Project chat questions), one per project, a Sound picker (None, macOS default, or one of the macOS sounds, each with ▶ to hear it first), and Stay quiet while the hive's page is in front of you. All start on. **What a notification says** holds the title, subtitle and message every notification is built from, with placeholders for the project, the card, what it wants, its lane and its kind, and shows example notifications as you type; they start as today's text. It says when notifications can't reach you: not on macOS, `terminal-notifier` missing or too old, macOS blocking it, or the last send failed, each with its fix, and **Send a test notification** checks. While notifications are on and there's a problem, ☰ and its Settings item carry a warning mark on every page. **Remote access**, off by default, lets your phone in over NordVPN Meshnet: the hive also listens on this desktop's Meshnet address, over https with a certificate it makes itself, which each phone installs and trusts once from its own code on the panel. It shows the address to open on the phone, pairs a phone with a QR code or a four-word passphrase that work once, for 10 minutes, lists the paired phones and signs them all out. Only a paired phone gets in, and Remote access is managed only from the desktop. Turning it off signs out every phone.
 
 You start an idea with New idea in the header, or by typing its title into a project's Ideas cell or panel, or into the Ideas page's Add an idea field, which opens New idea for that project. Closing the page loses nothing: sessions keep running on your machine, and anything waiting for you stays there until you're back. If the hive itself restarts, cut-off work picks up again, and your answers still reach the session that asked.
 
@@ -323,7 +353,7 @@ You start an idea with New idea in the header, or by typing its title into a pro
 
 - **Budgets.** The hive runs on your Claude subscription. Each card's Tokens page shows what it used, but nothing limits or paces it.
 - **A lead that coordinates across cards.** Two cards changing the same files can later be caught by a plain code check.
-- **Cards that depend on each other.**
+- **Waiting for several cards, or for a card in another project.**
 - **The hive proposing work on its own.**
 - **Access from other devices,** except a phone you paired over NordVPN Meshnet while Settings' Remote access is on; notifications on other devices, and sessions on other machines.
 
@@ -331,9 +361,9 @@ You start an idea with New idea in the header, or by typing its title into a pro
 
 1. **Lanes per project or card type:** e.g. a bugfix that skips Refine and Mockup.
 2. **Role instructions:** where they live, and how the lane histories feed back into them.
-3. **Where rulebooks live:** in the repo, or in the hive's own data.
+3. **Where rulebooks live:** settled for a project's rulebook: in its repo, read from main (see Rulebook). The shared rulebook is still open.
 4. **Sessions the hive didn't start:** should the overview also show your terminal sessions, read-only?
-5. **Subscription limits:** how should the hive behave near your plan's 5-hour and weekly usage limits? For example, pause the hands-off lanes first.
+5. **Subscription limits:** how should the hive pace itself near your plan's 5-hour and weekly usage limits, before they're hit? For example, pause the hands-off lanes first. What happens once a limit is hit is settled (see The plan's usage limit).
 
 ## Feasibility Notes
 
@@ -358,5 +388,9 @@ Tested on 2026-11-29, same versions:
 
 - **Your plan's usage comes from `/usage`.** Sent as the prompt of a one-off `query()`, it calls no model: $0 and 0 turns, about 4–7 s with startup. Its assistant message carries `usage_report`, with every window the server lists (session, all-models week, per-model weeks such as Fable) and the server's own severity, and its text holds the "What's contributing to your usage?" tips. With `settings: { disableAllHooks: true }`, `strictMcpConfig: true` and `tools: []`, no hook or MCP server ran and every row still came back.
 - **A turn's tokens can be counted from the stream, except a subagent's output.** With `forwardSubagentText: true`, every subagent message arrives tagged with the Agent call that started it (`parent_tool_use_id`). Each assistant message's `usage` holds its response's figures from the start: input and cache are final, output is not. The session's own final figures come with each response's `message_delta` stream event, and matched the result's `modelUsage` exactly. A subagent's stream events don't reach the host, so its output tokens are counted low: on a developer turn with two Explore subagents, 3,227 of 12,587 Opus output tokens.
+
+Checked on 2026-11-30, same versions, from Claude Code's own transcripts:
+
+- **A limit failure is recognisable by fields, not words.** The turn's failed message is a `<synthetic>` assistant message with `error: "rate_limit"` and Claude Code's words as its text ("You've hit your 5-hour limit · resets 8:30pm (Europe/Copenhagen)"). The transcript also keeps `apiErrorParams.rate_limit_info` on it, `{ status: "rejected", resetsAt, rateLimitType: "five_hour" }` with `resetsAt` in epoch seconds, which the SDK's type doesn't declare. Other failures carry `server_error` (a computer that slept, an unreachable server), `authentication_failed` and `unknown`. Whether the stream's `rate_limit_event` always comes before the failed message wasn't checked against a live limit: the hive reads the event, then the message's own `apiErrorParams`, then the usage read's window, then the words.
 
 The spec format is read from `~/.claude/skills/spec-format/` (`format.md` and `review.md`).

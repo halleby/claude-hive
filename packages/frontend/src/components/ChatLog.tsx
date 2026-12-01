@@ -1,6 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import type { ChatAuthor, ChatItem, LaneActionState, PendingItem } from "@hive/shared";
+import type { CardWaiting, ChatAuthor, ChatItem, LaneActionState, PendingItem } from "@hive/shared";
+import { apiWaitLine, limitWaitLine } from "./waitWords";
+import { ActivityLine } from "./ActivityLine";
 import { PendingCard, type AnswerFn } from "./PendingCard";
 import { Button } from "./ui/Button";
 import { ChatBubble } from "./ui/ChatBubble";
@@ -73,7 +75,11 @@ interface Props {
   /** Who the streaming bubble is from. */
   streamingFrom: ChatAuthor;
   activity: string | null;
+  /** The activity line is a wait (the committer's retry), not work: it shows still. */
+  activityWait?: boolean;
   turnRunning: boolean;
+  /** The card waits for the plan's limit or to try a failed turn again: its line sits where "Thinking…" does. */
+  waiting?: CardWaiting;
   pending: PendingItem | null;
   /** A question's answer failed to send. */
   onError: (message: string) => void;
@@ -93,16 +99,31 @@ export interface ChatLogHandle {
   jumpToBottom: () => void;
 }
 
+/** Now in ms, ticking each second while `active`, for a countdown. */
+function useSecondClock(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+}
+
 /**
  * A chat's log: its bubbles, the streaming one, the activity line and a waiting question. It follows the bottom while
  * you're there, and flags what arrived while you were scrolled up.
  */
 export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
-  { items, streaming, streamingFrom, activity, turnRunning, pending, onError, answer, lastActions, onAction, framed, emptyText },
+  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, onError, answer, lastActions, onAction, framed, emptyText },
   ref,
 ) {
-  // A tool's line wins; otherwise a running turn with no text streaming and no question waiting is thinking.
-  const line = activity ?? (turnRunning && !streaming && !pending ? WORKING : null);
+  const now = useSecondClock(waiting?.kind === "api");
+  // A wait's line wins, a tool's line comes next; otherwise a running turn with no text streaming and no question
+  // waiting is thinking.
+  const waitLine = waiting?.kind === "api" ? apiWaitLine(waiting.at, now) : limitWaitLine(waiting ?? undefined);
+  const line = waitLine ?? activity ?? (turnRunning && !streaming && !pending ? WORKING : null);
   const [unseen, setUnseen] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   // Whether the log was at its bottom before the latest content arrived; kept by the scroll listener.
@@ -177,11 +198,14 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
             {streamingFrom === "hive" ? streaming : <Markdown variant="chat">{streaming}</Markdown>}
           </ChatBubble>
         ) : null}
+        {/* A wait's line stands still, and so does a tool's line left above a question or permission that waits for
+            you, as the Sessions feed's line does while its session asks. */}
         {line ? (
-          <p className={styles.activity}>
-            <span className={styles.spark} data-pulse="" aria-hidden="true" />
-            {line}
-          </p>
+          <ActivityLine
+            text={line}
+            working={waitLine === null && !(activity && activityWait) && !pending}
+            wait={waitLine !== null || Boolean(activity && activityWait)}
+          />
         ) : null}
         {pending ? <PendingCard item={pending} onError={onError} answer={answer} /> : null}
         {empty && emptyText ? <p className={styles.empty}>{emptyText}</p> : null}

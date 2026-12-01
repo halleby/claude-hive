@@ -1,12 +1,13 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { UsageInfo, UsageWindow } from "@hive/shared";
+import { resetWords, type UsageInfo, type UsageWindow } from "@hive/shared";
 
 let current: UsageInfo;
 vi.mock("./usage", () => ({ useUsage: () => current }));
 
 import css from "./UsageMeter.module.css?raw";
+import { api } from "../api/client";
 import { UsageBar } from "./UsageBar";
 import { UsageMeter } from "./UsageMeter";
 
@@ -26,7 +27,7 @@ const week: UsageWindow = {
 };
 const scoped: UsageWindow = { ...week, kind: "weekly_scoped", label: "Current week (Fable)", percent: 1 };
 
-const base: UsageInfo = { status: "ok", windows: [], tips: null, readAt: null, error: null, nextReadAt: null };
+const base: UsageInfo = { status: "ok", windows: [], tips: null, readAt: null, error: null, nextReadAt: null, limit: null };
 
 function show(over: Partial<UsageInfo>) {
   current = { ...base, ...over };
@@ -198,11 +199,26 @@ describe("UsageMeter countdowns", () => {
       windows: [{ ...session, resetsAt: "2026-11-29T10:42:05Z" }, week],
     };
     render(tree());
-    // No countdown shows, but the note's "tries again" moves with the same clock.
+    // No reset countdown shows, but the tooltip's retry text moves with the same clock.
     expect(link().textContent).not.toContain("·");
-    expect(link().getAttribute("title")).toContain("tries again in 45 s");
+    expect(link().getAttribute("title")).toBe("Usage unavailable: timed out. Tries again in 44s.");
+    expect(link().getAttribute("aria-label")).toBe("Usage unavailable");
     advance(1_000);
-    expect(link().getAttribute("title")).toContain("tries again in 44 s");
+    expect(link().getAttribute("title")).toBe("Usage unavailable: timed out. Tries again in 43s.");
+    expect(link().textContent).not.toContain("·");
+    expect(link().getAttribute("aria-label")).toBe("Usage unavailable");
+  });
+
+  it("ends the failed tooltip at the error with no next read, and says Trying again… once it has passed", () => {
+    ticking("2026-11-29T10:30:00.300Z");
+    const failed = { ...base, status: "failed" as const, error: "timed out", windows: [session, week] };
+    const { unmount } = show({ ...failed, nextReadAt: null });
+    expect(link().getAttribute("title")).toBe("Usage unavailable: timed out.");
+    unmount();
+    show({ ...failed, nextReadAt: "2026-11-29T10:29:00Z" });
+    expect(link().getAttribute("title")).toBe("Usage unavailable: timed out. Trying again…");
+    expect(link().getAttribute("title")).not.toContain("The hive");
+    expect(link().getAttribute("aria-label")).toBe("Usage unavailable");
   });
 
   it("counts a reset 20 seconds out down to 1s, one second at a time, then says now", () => {
@@ -240,6 +256,80 @@ describe("UsageMeter countdowns", () => {
 
   it("hides the countdowns below 94rem", () => {
     expect(css).toMatch(/@media \(max-width: 94rem\)\s*\{\s*\.reset\s*\{[^}]*display:\s*none/);
+  });
+});
+
+describe("UsageMeter while the limit holds", () => {
+  const hit = (over: Partial<NonNullable<UsageInfo["limit"]>> = {}): Partial<UsageInfo> => ({
+    windows: [session, week],
+    limit: { name: "5-hour limit", resetsAt: "2026-11-29T14:50:00Z", waiting: 3, ...over },
+  });
+  const resets = () => resetWords("2026-11-29T14:50:00Z");
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("becomes one line to the Usage page, with the bars gone", () => {
+    show(hit());
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("href")).toBe("/usage");
+    expect(link.textContent).toBe(`5-hour limit hit · 3 cards wait · resets ${resets()}`);
+    expect(screen.queryByText("Session")).toBeNull();
+    expect(link.getAttribute("title")).toContain("carry on by themselves");
+    expect(link.getAttribute("title")).toContain("every minute");
+    expect(screen.getByRole("button", { name: "Retry all" }).getAttribute("title")).toContain("Start every waiting card's turn now");
+  });
+
+  it("is drawn in the critical tint with the hourglass, the figures in mono and a compact Retry all", () => {
+    show(hit());
+    const link = screen.getByRole("link");
+    expect(link.querySelector('svg[data-icon="badges.limit-wait"]')).not.toBeNull();
+    expect(link.querySelector('[class*="limitTime"]')).toHaveTextContent(resets());
+    expect(screen.getByRole("button", { name: "Retry all" })).toHaveAttribute("data-compact");
+    const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split("}")[0] ?? "";
+    expect(rule(".limitMeter")).toMatch(/background:\s*var\(--color-stopped-bg\)/);
+    expect(rule(".limitMeter")).toMatch(/border:[^;]*var\(--color-stopped-border\)/);
+    expect(rule(".limitMeter")).toMatch(/color:\s*var\(--color-stopped-text\)/);
+    expect(rule(".limitTime")).toMatch(/font-family:\s*var\(--font-mono\)/);
+    expect(rule(".limitTime")).toMatch(/tabular-nums/);
+  });
+
+  it("keeps Fable's week and the bars when no limit holds, with no hourglass", () => {
+    const fable: UsageWindow = { ...scoped, model: "Fable", percent: 2 };
+    const { container } = show({ windows: [session, week, fable], limit: null });
+    expect(screen.getByText("Fable")).toBeTruthy();
+    expect(container.querySelector('svg[data-icon="badges.limit-wait"]')).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry all" })).toBeNull();
+  });
+
+  it("capitalises the name, says 1 card waits, and leaves out a zero count and an unknown reset", () => {
+    const { unmount } = show(hit({ name: "weekly limit", waiting: 1 }));
+    expect(screen.getByRole("link").textContent).toMatch(/^Weekly limit hit · 1 card waits · resets /);
+    unmount();
+    show(hit({ waiting: 0, resetsAt: null }));
+    expect(screen.getByRole("link").textContent).toBe("5-hour limit hit");
+  });
+
+  it("brings the bars back when the limit is gone", () => {
+    const { unmount } = show(hit());
+    unmount();
+    show({ windows: [session, week], limit: null });
+    expect(screen.getByText("Session")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry all" })).toBeNull();
+  });
+
+  it("calls retry-all once for a double click, and greys the button while it runs", async () => {
+    let finish: () => void = () => {};
+    const retryAll = vi.spyOn(api, "retryAll").mockImplementation(
+      () => new Promise<UsageInfo>((resolve) => { finish = () => resolve({ ...base }); }),
+    );
+    show(hit());
+    const button = screen.getByRole("button", { name: "Retry all" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(retryAll).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(button).toBeDisabled());
+    await act(async () => finish());
+    await waitFor(() => expect(button).toBeEnabled());
   });
 });
 

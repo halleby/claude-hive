@@ -11,7 +11,7 @@ const fileNames = Object.keys(files).map((path) => path.replace(/^\.\/svg\//, ""
 
 const sources = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx"], { query: "?raw", import: "default", eager: true });
 
-const GROUPS = ["lanes", "laneActions", "cardControls", "navigation", "badges"] as const;
+const GROUPS = ["lanes", "laneActions", "cardControls", "navigation", "badges", "controls"] as const;
 const names = GROUPS.flatMap((group) => Object.keys(icons[group]).map((key) => `${group}.${key}` as IconName));
 
 /** The elements an icon file may hold. */
@@ -24,7 +24,7 @@ function parse(source: string): Document {
 describe("icons.json and svg/", () => {
   it("name each other: every value is a file in svg/, and every file is named by an id", () => {
     const values = GROUPS.flatMap((group) => Object.values(icons[group] as Record<string, string>));
-    expect(fileNames).toHaveLength(39);
+    expect(fileNames).toHaveLength(49);
     for (const value of values) expect(fileNames, `icons.json names ${value}`).toContain(value);
     for (const file of fileNames) expect(values, `svg/${file}.svg is named`).toContain(file);
   });
@@ -97,6 +97,29 @@ describe("iconMarkup", () => {
       expect(inner.trim(), name).not.toBe("");
     }
     expect(iconMarkup("lanes.build")).toBe(innerMarkup(files["./svg/hammer.svg"]!));
+  });
+
+  it("draws each id the screens added: history, rulebook, make-phases, back, limit-wait, waits-for and the controls group", () => {
+    const added = [
+      "navigation.history",
+      "navigation.rulebook",
+      "navigation.make-phases",
+      "navigation.back",
+      "badges.limit-wait",
+      "badges.waits-for",
+      "controls.earlier",
+      "controls.later",
+      "controls.move-up",
+      "controls.move-down",
+      "controls.add",
+      "controls.remove",
+    ] as const satisfies readonly IconName[];
+    expect(added).toHaveLength(12);
+    for (const name of added) {
+      const inner = iconMarkup(name);
+      expect(inner, name).not.toMatch(/<\/?svg\b/);
+      expect(inner.trim(), name).not.toBe("");
+    }
   });
 
   it("strips the outer svg from a checkout with CRLF and a trailing newline", () => {

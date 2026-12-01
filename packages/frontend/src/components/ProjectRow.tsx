@@ -1,5 +1,5 @@
 import { useId, useState, type DragEvent } from "react";
-import { LANES, type BoardResponse, type CardSummary, type Lane, type ProjectChatSummary, type ProjectSummary } from "@hive/shared";
+import { LANES, waitingChain, type BoardResponse, type CardSummary, type Lane, type ProjectChatSummary, type ProjectSummary } from "@hive/shared";
 import { AddIdea } from "./AddIdea";
 import { CardTile } from "./CardTile";
 import { Button } from "./ui/Button";
@@ -99,6 +99,7 @@ export function ProjectRow({
                   onDragEnd={onDragEnd}
                   onDeleted={onDeleted}
                   onStart={onStart}
+                  chain={waitingChain(card.id, cards)}
                 />
               ))
             )}
@@ -109,7 +110,7 @@ export function ProjectRow({
       {showStrip ? (
         <div id={stripId} role="group" aria-label={`${project.name}, landed`} className={styles.landed}>
           {landed.map((card) => (
-            <CardTile key={card.id} card={card} compact onOpen={onOpen} onDeleted={onDeleted} />
+            <CardTile key={card.id} card={card} compact onOpen={onOpen} onDeleted={onDeleted} chain={waitingChain(card.id, cards)} />
           ))}
         </div>
       ) : null}

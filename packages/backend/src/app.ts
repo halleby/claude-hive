@@ -6,6 +6,7 @@ import type { ProjectChats } from "./chats";
 import type { EventHub } from "./events";
 import type { Hive } from "./hive";
 import type { Notifier, Presence } from "./notifications";
+import type { Rulebooks } from "./rulebook";
 import { apiRouter } from "./routes/api";
 import type { RemoteAccess } from "./remote/access";
 import { localOnly } from "./security";
@@ -24,6 +25,8 @@ export interface AppOptions {
   notifier: Notifier;
   /** Which tabs of the page are open, and in front. */
   presence: Presence;
+  /** Each project's rulebook (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md); without it, no routes. */
+  rulebooks?: Pick<Rulebooks, "read" | "save">;
   /**
    * Remote access over Meshnet: the guard asks it about requests from its listener, and the routes manage it
    * (docs/specs/2026-12-01-mobile-view-over-meshnet.md). Without it, the hive answers on loopback only, as before.

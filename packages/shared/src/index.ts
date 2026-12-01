@@ -6,7 +6,13 @@ export * from "./laneActions";
 export * from "./projectChat";
 export * from "./notifications";
 export * from "./prices";
+export * from "./usageLimit";
+export * from "./visits";
+export * from "./rulebook";
+export * from "./specChapters";
+export * from "./waits";
 import type { ErrorAction, LaneActionState } from "./laneActions";
+import type { ChainEntry, WaitLink } from "./waits";
 import type { SettingsResponse } from "./notifications";
 
 // ---------- Lanes ----------
@@ -559,7 +565,38 @@ export interface CardSummary {
    * the tickets each time a summary is built, never stored.
    */
   queuePlace: number | null;
+  /**
+   * The card waits for Claude's API (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md): `limit` while it
+   * waits for the plan's usage limit to lift, named by `limitWords` and reset at `resetsAt` (null when unknown); `api`
+   * while a passing API failure is tried again at `at`. Null otherwise, and while the retried turn runs.
+   */
+  waiting: CardWaiting;
+  /**
+   * What the lane's session said as its last turn ended, through `set_status`: its work is ready to move on, or it
+   * waits for your reply (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md). Null when it said neither, while a
+   * turn runs, once a question opens, and in a new lane.
+   */
+  turnStatus: TurnStatus | null;
+  /**
+   * The card this one waits for, as it is now (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md): an
+   * idea's Start is refused while `stillWaits` says so. Kept after Start, so a card's page can say what it waited for.
+   * Null when it names none.
+   */
+  waitsFor: WaitLink | null;
 }
+
+/** A talk lane session's word on where the card stands: see `CardSummary.turnStatus`. */
+export interface TurnStatus {
+  status: "ready" | "waiting";
+  /** What it waits for, in a few words on one line; null for `ready`. */
+  waitingFor: string | null;
+}
+
+/** What a waiting card shows on its tiles and in its chat: see `CardSummary.waiting`. */
+export type CardWaiting =
+  | { kind: "limit"; name: string; resetsAt: string | null }
+  | { kind: "api"; attempt: 1 | 2 | 3; of: 3; at: string }
+  | null;
 
 /**
  * One idea on a project's Ideas page (docs/specs/2026-11-30-chat-and-ideas-on-home-s-project-heading.md): the card,
@@ -602,13 +639,31 @@ export interface ProjectChatSummary {
 
 /**
  * The draft Make it an idea asks for. drafting: the quiet draft turn runs · ready: title and text came back ·
- * failed: no draft came back, and `reason` says why; the form opens empty.
+ * failed: no draft came back, and `reason` says why; the form opens empty · start-failed: Add & start added the idea
+ * as card `cardId`, and the form waits on that card with Start and Close
+ * (docs/specs/2026-11-30-add-start-in-new-idea.md). It keeps the added idea's title and text; an empty `reason` means
+ * the start is still under way, otherwise `reason` says why it didn't start.
  */
 export interface IdeaDraft {
-  status: "drafting" | "ready" | "failed";
+  status: "drafting" | "ready" | "failed" | "start-failed";
+  /**
+   * Make it an idea, or Make it phases (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Make it
+   * phases). A stored draft without it reads as `idea`; a start-failed draft is always `idea`, on phase 1's card.
+   */
+  kind: "idea" | "phases";
   title: string;
   text: string;
+  /** A ready phases draft's phases, in the chat's order; empty for an idea, and for a failed draft. */
+  phases: PhaseDraft[];
   reason: string;
+  /** The card Add & start added: set only on start-failed. */
+  cardId?: string;
+}
+
+/** One phase of a phases draft, and of POST /api/chats/:id/phases. */
+export interface PhaseDraft {
+  title: string;
+  text: string;
 }
 
 /** GET /api/chats/:id: one chat as its page shows it. */
@@ -632,10 +687,12 @@ export interface ProjectChatList {
 /**
  * What a card waiting for you wants (docs/specs/2026-11-27-for-you.md, What each entry says). `question` and
  * `permission` are answered on the list; every other kind opens the card. `waiting` is the fallback that shouldn't
- * happen: a card that waits with nothing to say why.
+ * happen: a card that waits with nothing to say why. `ready` is a talk lane whose session said its brief, mockup or
+ * spec is ready (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md).
  */
 export type ForYouKind =
-  | "question" | "permission" | "stuck" | "your-turn" | "sign-off" | "review-again" | "try-it" | "land" | "waiting";
+  | "question" | "permission" | "stuck" | "your-turn" | "ready" | "sign-off" | "review-again" | "try-it" | "land"
+  | "waiting";
 
 /** One card waiting for you, as the For you page lists it. */
 export interface ForYouItem {
@@ -673,10 +730,30 @@ export interface ForYouItem {
    * (docs/specs/2026-11-30-mockup-entry-on-for-you-links-to-the-moc.md).
    */
   mockup: MockupInfo | null;
+  /**
+   * What the card will deliver: a Spec card's What you get from its Outcome, a Refine card's What done looks like from
+   * its brief, or the line that says there's none yet. Filled for a card in Refine or Spec whatever the entry's kind,
+   * null elsewhere, and worded on the server like `app` (docs/specs/2026-12-01-what-you-get-on-home-s-refine-and-spec-e.md).
+   */
+  whatYouGet: ForYouWhatYouGet | null;
+  /**
+   * The idea's text, on a card in Ideas: a ready idea's entry shows it in a panel labelled "The idea"
+   * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Ready, on Home). Null in every other lane.
+   */
+  idea: string | null;
 }
 
 /** The running app's address, or its state in one line: "App starting…", "App stopped" or "App didn't start". */
 export type ForYouApp = { url: string } | { line: string };
+
+/**
+ * A Home entry's What you get panel: the spec's Markdown as written, the brief's bullets, or a line when there's
+ * nothing to show yet ("No spec yet", "Nothing under What done looks like yet").
+ */
+export type ForYouWhatYouGet =
+  | { from: "spec"; markdown: string }
+  | { from: "brief"; bullets: string[] }
+  | { line: string };
 
 /** GET /api/for-you: every card waiting for you, the one waiting longest first. */
 export interface ForYouResponse {
@@ -878,6 +955,11 @@ export interface CardDetail extends CardSummary {
   fromChat: { id: string; title: string } | null;
   /** How many sessions the card has run: the card page's Sessions link shows it, and hides at 0. */
   sessionCount: number;
+  /**
+   * Every idea that waits for this card, directly or through other ideas, breadth-first; empty for a card in Done
+   * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md). Delete card names them, and takes them too.
+   */
+  waitedBy: ChainEntry[];
 }
 
 // ---------- Sessions (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md) ----------
@@ -895,6 +977,8 @@ export type RideRole = "spec keeper" | "spec amender" | "feedback reader";
 export interface SessionSummary {
   /** Claude Code's session id. */
   id: string;
+  /** An unanswered question or permission of this session waits for you. */
+  asking: boolean;
   /** The role's file name: "product-owner", "spec-reviewer", "committer", … */
   role: string;
   lane: Lane;
@@ -1056,12 +1140,47 @@ export interface NewCardBody {
   text: string;
   /** The project chat the idea was made from: the card gets a copy of its messages so far. */
   chatId?: string;
+  /**
+   * Add & start: add the idea, then make Start's move to Refine (docs/specs/2026-11-30-add-start-in-new-idea.md).
+   * The answer is the card as it then stands: in Refine, or in Ideas with its `moveError` when the start failed.
+   */
+  start?: boolean;
+  /**
+   * The id the page chose for the new card, a UUID, so a page whose answer was lost can look the card up and never
+   * add the idea twice. A card that already has it is refused with 409, adding and moving nothing.
+   */
+  id?: string;
+  /**
+   * The card the idea waits for: Start is refused until it's on main. Refused with 409 for a gone card, a card of
+   * another project, one in Done, and one that would make ideas wait for each other; refused together with `start`.
+   */
+  waitsFor?: string;
 }
 
-/** An idea's edit, allowed only while the card is in Ideas and not moving. Both fields trimmed and required. */
+/**
+ * An idea's edit, allowed only while the card is in Ideas and not moving. Both fields trimmed and required. `waitsFor`
+ * left out keeps the link, null clears it, and an id sets it, checked as an add checks it; the current one is never
+ * refused.
+ */
 export interface UpdateIdeaBody {
   title: string;
   text: string;
+  waitsFor?: string | null;
+}
+
+/**
+ * Make it phases' Add (POST /api/chats/:id/phases): every phase becomes an idea, in order, each waiting for the one
+ * before it, and phase 1 for `waitsFor`. `start` makes Start's move on phase 1; refused together with `waitsFor`.
+ */
+export interface NewPhasesBody {
+  phases: PhaseDraft[];
+  waitsFor?: string;
+  start?: boolean;
+}
+
+/** POST /api/chats/:id/phases: the cards added, in the phases' order. */
+export interface PhasesResponse {
+  cards: CardSummary[];
 }
 
 export interface MoveBody {
@@ -1247,6 +1366,11 @@ export interface UsageInfo {
   error: string | null;
   /** When the next read runs (ISO). */
   nextReadAt: string | null;
+  /**
+   * The plan's usage limit the hive holds for, while it holds (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md):
+   * its name from `limitWords`, when it resets (ISO, null when unknown) and how many cards wait for it. Null otherwise.
+   */
+  limit: { name: string; resetsAt: string | null; waiting: number } | null;
 }
 
 /** "What's contributing to your usage?" from `/usage`'s text: parsed, or the section's raw text when a line didn't parse. */
@@ -1289,8 +1413,11 @@ export type HiveEvent =
   | { type: "chat.delta"; cardId: string; text: string }
   /** A finished chat item (a text block, your message, or an error). Replaces any partial text. */
   | { type: "chat.message"; cardId: string; item: ChatItem }
-  /** A passing line such as "reading src/market.ts…". Null clears it. Never stored. */
-  | { type: "chat.activity"; cardId: string; text: string | null }
+  /**
+   * A passing line such as "reading src/market.ts…". Null clears it. Never stored. `wait: true` is sent only with the
+   * committer's "Trying the committer again in …": that line is a wait, not work, so the page shows it still.
+   */
+  | { type: "chat.activity"; cardId: string; text: string | null; wait?: true }
   | { type: "brief.updated"; cardId: string; brief: Brief }
   /** The designer named a mockup, you chose to keep it or not, or its pages were deleted at sign-off. */
   | { type: "mockup.updated"; cardId: string; mockup: MockupInfo }
@@ -1340,6 +1467,11 @@ export type HiveEvent =
   | { type: "usage.updated"; usage: UsageInfo }
   /** The notification switches changed, or whether a notification can reach you did: the whole response, status too. */
   | { type: "settings.updated"; settings: SettingsResponse }
+  /**
+   * A project's rulebook on the base changed: a Save, or a new blob a refresh found. The Projects page refetches it
+   * (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md).
+   */
+  | { type: "rulebook.updated"; projectId: string }
   /**
    * Remote access changed: the switch, the address, the offer or the phones. No body, so nothing about pairing reaches
    * a phone's stream; the desktop's Settings page refetches GET /api/remote.

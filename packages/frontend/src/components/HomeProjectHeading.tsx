@@ -1,4 +1,5 @@
 import type { ProjectChatSummary, ProjectSummary } from "@hive/shared";
+import { useLastChat } from "./lastChat";
 import { ASKING_LABEL, chatPath } from "./ProjectHeading";
 import { ButtonLink } from "./ui/Button";
 import { ProjectDot } from "./ui/ProjectDot";
@@ -6,7 +7,10 @@ import styles from "./HomeProjectHeading.module.css";
 
 interface Props {
   project: ProjectSummary;
-  /** The project's chats: Chat shows its asking form and opens the one that asks, while one does. */
+  /**
+   * The project's chats: Chat shows its asking form while one asks, and opens the chat that asks or the one last opened
+   * (see chatPath).
+   */
   chats: ProjectChatSummary[];
   /** How many of the project's cards are in Ideas. */
   ideas: number;
@@ -18,6 +22,7 @@ interface Props {
  */
 export function HomeProjectHeading({ project, chats, ideas }: Props) {
   const asking = chats.some((chat) => chat.state === "asking");
+  const lastId = useLastChat(project.id);
 
   return (
     <div className={styles.heading}>
@@ -28,7 +33,7 @@ export function HomeProjectHeading({ project, chats, ideas }: Props) {
       <ButtonLink
         size="sm"
         asking={asking}
-        to={chatPath(project.id, chats)}
+        to={chatPath(project.id, chats, lastId)}
         aria-label={asking ? ASKING_LABEL : undefined}
         title={asking ? ASKING_LABEL : undefined}
       >

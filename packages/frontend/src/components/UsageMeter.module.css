@@ -76,3 +76,42 @@
     display: none;
   }
 }
+
+/* While the plan's limit holds: one tinted line, still the link to the Usage page, with Retry all beside it. */
+.limit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.limitMeter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+  min-height: var(--control-height-compact);
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--color-stopped-border);
+  border-radius: var(--radius-md);
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+}
+
+.limitMeter:hover {
+  color: var(--color-stopped-text);
+  text-decoration: none;
+}
+
+.limitWhat {
+  font-weight: var(--weight-semibold);
+}
+
+/* The reset time: a mono tabular figure, like the Usage page's countdowns. */
+.limitTime {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

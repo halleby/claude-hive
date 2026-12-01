@@ -45,18 +45,20 @@ describe("Button", () => {
     expect(rule(".button")).toContain("min-height: var(--control-height)");
   });
 
-  it("marks the recommended option and the asking Chat", () => {
+  it("marks the asking Chat, and has no recommended look", () => {
+    // docs/specs/2026-12-01-bring-in-martin-s-18-new-commits-in-the.md: "(Recommended)" is in the button's words
+    // (Martin's 720153a), so the outline the restyle drew for it is gone.
     render(
       <>
-        <Button recommended aria-pressed={false}>12 pt</Button>
+        <Button aria-pressed={false}>12 pt (Recommended)</Button>
         <Button asking size="sm">Chat</Button>
       </>,
     );
-    expect(screen.getByRole("button", { name: "12 pt" })).toHaveAttribute("data-recommended");
+    expect(screen.getByRole("button", { name: "12 pt (Recommended)" })).not.toHaveAttribute("data-recommended");
+    expect(css).not.toContain("data-recommended");
+    expect(css).not.toContain(["--color", "recommended"].join("-"));
     const chat = screen.getByRole("button", { name: "Chat" });
     expect(chat).toHaveAttribute("data-asking");
-    expect(rule(".button[data-recommended]")).toContain("border-color: var(--color-recommended)");
-    expect(rule(".button[data-recommended]")).toContain("color: var(--color-accent-text)");
     expect(rule(".button[data-asking]:hover")).toContain("background: var(--color-needs-you-bg)");
     // The asking Chat's mark is the hand, in front of the words and in the needs-you ink; the drawn dot is gone
     const hand = chat.firstElementChild;

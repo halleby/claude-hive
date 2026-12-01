@@ -1,0 +1,40 @@
+/* The comb (docs/specs/2026-11-30-empty-home-animation.md, docs/specs/2026-12-01-home-s-comb-as-a-quiet-backdrop.md):
+   it fills the box Home fixes to the window, and fades into the page at all four of the window's edges. A mask reads
+   only alpha, so its transparent and black stops are not colors you see and get no token. The comb shows where both
+   gradients are opaque, so the corners fade too. It takes no clicks itself, so the cursor stays the default. */
+.comb {
+  position: absolute;
+  inset: 0;
+  mask-image:
+    linear-gradient(to right, transparent, black var(--comb-fade), black calc(100% - var(--comb-fade)), transparent),
+    linear-gradient(to bottom, transparent, black var(--comb-fade), black calc(100% - var(--comb-fade)), transparent);
+  mask-composite: intersect;
+}
+
+/* Both layers fill the host; the controller sets only their backing size. */
+.layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Probes: hidden spans whose computed color is a comb token, resolved by the browser (a color-mix() token comes back
+   unresolved from getPropertyValue). Comb.tsx adds one for a moment, reads its color and removes it. */
+.probe {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.probeCell {
+  color: var(--color-comb-cell);
+}
+
+.probeNew {
+  color: var(--color-comb-new);
+}
+
+.probeOld {
+  color: var(--color-comb-old);
+}

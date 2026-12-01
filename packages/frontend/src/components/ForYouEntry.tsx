@@ -1,18 +1,23 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router";
-import { LANES, type ForYouApp, type ForYouItem, type ForYouKind, type LaneActionState } from "@hive/shared";
+import {
+  LANES, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
+} from "@hive/shared";
+import { api } from "../api/client";
 import { ago } from "./ago";
 import { Badge } from "./ui/Badge";
 import { Button, ButtonLink } from "./ui/Button";
 import { ProjectDot } from "./ui/ProjectDot";
 import { useForYou } from "./forYou";
 import { FROM_FOR_YOU } from "./fromForYou";
-import { LANE_ACTION_CALLS, type LaneActionCall } from "./laneActions";
+import { LANE_ACTION_CALLS, useStillAsking, type LaneActionCall } from "./laneActions";
+import { ConfirmRow } from "./ConfirmRow";
 import { LandConfirm } from "./LandConfirm";
 import { usePhoneWidth } from "./phone";
 import { useRemote } from "./remote";
 import { OPEN_MOCKUP, openMockupHref } from "./mockupLink";
 import { PendingCard } from "./PendingCard";
+import { Markdown } from "./ui/Markdown";
 import styles from "./ForYouEntry.module.css";
 
 const KIND_LABEL: Partial<Record<ForYouKind, string>> = {
@@ -20,6 +25,7 @@ const KIND_LABEL: Partial<Record<ForYouKind, string>> = {
   permission: "permission",
   stuck: "stuck",
   "your-turn": "your turn",
+  ready: "ready",
   "sign-off": "sign off",
   "review-again": "review again",
   land: "land on main",
@@ -31,8 +37,11 @@ export function tagText(item: ForYouItem): string {
   return label ? `${lane} · ${label}` : lane;
 }
 
-function linkLabel(kind: ForYouKind): string {
-  if (kind === "your-turn" || kind === "sign-off" || kind === "review-again") return "Open the chat";
+function linkLabel(item: ForYouItem): string {
+  const { kind } = item;
+  // A ready idea has no chat: the link opens its card.
+  if (item.card.lane === "ideas") return "Open the card";
+  if (kind === "your-turn" || kind === "ready" || kind === "sign-off" || kind === "review-again") return "Open the chat";
   return "Open the card";
 }
 
@@ -78,6 +87,43 @@ function MockupLine({ cardId, mockup }: { cardId: string; mockup: ForYouItem["mo
   );
 }
 
+/**
+ * What a Refine or Spec card will deliver, open in a grey panel: the spec's What you get, drawn as the Spec view draws
+ * its Outcome, or the brief's What done looks like, listed as the brief does; or the muted line that says there's none
+ * yet. Nothing for other entries (docs/specs/2026-12-01-what-you-get-on-home-s-refine-and-spec-e.md).
+ */
+function WhatYouGet({ value }: { value: ForYouWhatYouGet | null }) {
+  if (!value) return null;
+  if ("line" in value) return <p className={styles.appLine}>{value.line}</p>;
+  const label = value.from === "spec" ? "What you get" : "What done looks like";
+  return (
+    <section className={styles.whatYouGet} aria-label={label}>
+      <h3 className={styles.whatYouGetLabel}>{label}</h3>
+      {/* The page look, as SpecView: the chat variant's line breaks would cut a hard-wrapped bullet. */}
+      {value.from === "spec" ? (
+        <Markdown>{value.markdown}</Markdown>
+      ) : (
+        <ul className={styles.whatYouGetList}>
+          {value.bullets.map((bullet, i) => (
+            <li key={i}>{bullet}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** A ready idea's text, in the same grey panel: the entry is where you decide to Start it. */
+function TheIdea({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <section className={styles.whatYouGet} aria-label="The idea">
+      <h3 className={styles.whatYouGetLabel}>The idea</h3>
+      <p className={styles.ideaText}>{text}</p>
+    </section>
+  );
+}
+
 export function ForYouEntry({
   item,
   nowMs,
@@ -97,16 +143,27 @@ export function ForYouEntry({
   const { reload } = useForYou();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // An action whose session says to wait asks first, in the same row the card page draws.
+  const [asking, setAsking] = useState<LaneActionState | null>(null);
+  const dropAsking = useCallback(() => setAsking(null), []);
   const actions = item.actions;
+  const asked = useStillAsking(actions, asking, dropAsking);
 
-  async function press(action: LaneActionState) {
+  async function press(action: LaneActionState, confirmed = false) {
     if (action.id === "land") {
       setConfirming(true);
       return;
     }
+    if (action.confirm && !confirmed) {
+      setAsking(action);
+      return;
+    }
+    setAsking(null);
     setBusy(true);
     try {
-      await LANE_ACTION_CALLS[action.id as LaneActionCall](item.card.id);
+      // Start has no lane-action call of its own: it's the idea's move to Refine, as on the Ideas page.
+      if (action.id === "start") await api.moveCard(item.card.id, { lane: "refine" });
+      else await LANE_ACTION_CALLS[action.id as LaneActionCall](item.card.id);
       reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : `Could not ${action.label.toLowerCase()}.`);
@@ -160,6 +217,8 @@ export function ForYouEntry({
       ) : null}
       {/* Decided on the lane, so a Mockup card with no stored mockup still says there's none yet. */}
       {item.card.lane === "mockup" ? <MockupLine cardId={item.card.id} mockup={item.mockup} /> : null}
+      <WhatYouGet value={item.whatYouGet} />
+      <TheIdea text={item.idea ?? null} />
       {error ? (
         <p className={styles.error} role="alert">
           {error}
@@ -197,9 +256,12 @@ export function ForYouEntry({
               compact
               variant={answered || actions.length > 0 ? "secondary" : "primary"}
             >
-              {linkLabel(item.kind)}
+              {linkLabel(item)}
             </ButtonLink>
           </div>
+          {asked ? (
+            <ConfirmRow action={asked} busy={busy} onConfirm={() => void press(asked, true)} onCancel={() => setAsking(null)} />
+          ) : null}
           {actions
             .filter((action) => !action.enabled && action.reason)
             .map((action) => (

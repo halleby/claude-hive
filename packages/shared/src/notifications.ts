@@ -5,8 +5,8 @@
 
 import type { ForYouKind } from "./index";
 
-/** The five switches under "What to notify about", in the Settings page's order. */
-export type NotifyKind = "questions" | "stuck" | "your-turn" | "ready" | "chat-questions";
+/** The six switches under "What to notify about", in the Settings page's order. */
+export type NotifyKind = "questions" | "stuck" | "usage-limit" | "your-turn" | "ready" | "chat-questions";
 
 export interface NotifyKindInfo {
   id: NotifyKind;
@@ -14,7 +14,10 @@ export interface NotifyKindInfo {
   description: string;
 }
 
-/** The five kinds, in the order Settings lists them, with the words it shows. */
+/**
+ * The six kinds, in the order Settings lists them, with the words it shows. Usage limit is the hive's own wait, never a
+ * For you entry (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md).
+ */
 export const NOTIFY_KINDS: readonly NotifyKindInfo[] = [
   { id: "questions", label: "Questions", description: "A session asks you something, or asks to do something" },
   {
@@ -22,11 +25,17 @@ export const NOTIFY_KINDS: readonly NotifyKindInfo[] = [
     label: "Stuck",
     description: "A turn failed or stopped, or nothing runs and the card needs you to carry on",
   },
+  {
+    id: "usage-limit",
+    label: "Usage limit",
+    description: "The plan's usage limit stops your cards: once each time it's hit, with when it resets",
+  },
   { id: "your-turn", label: "Your turn in a chat", description: "Refine, Mockup or Spec waits for your reply" },
   {
     id: "ready",
     label: "Ready for you",
-    description: "A spec to sign off or review again, an app to try, a card to land",
+    description:
+      "A brief, mockup or spec its session calls ready, a spec to sign off or review again, an app to try, a card to land, an idea whose card is on main",
   },
   { id: "chat-questions", label: "Project chat questions", description: "A project chat asks you something" },
 ];
@@ -38,6 +47,7 @@ export const NOTIFY_KIND_OF: Record<ForYouKind, NotifyKind> = {
   stuck: "stuck",
   waiting: "stuck",
   "your-turn": "your-turn",
+  ready: "ready",
   "sign-off": "ready",
   "review-again": "ready",
   "try-it": "ready",
@@ -106,7 +116,7 @@ export const NOTIFY_PLACEHOLDERS: readonly { key: NotifyPlaceholder; description
   { key: "kind", description: "the switch it falls under, such as Questions" },
 ];
 
-/** The two example notifications Settings draws, and the test notification reads as the first. */
+/** The example notifications Settings draws, and the test notification reads as the first. */
 export const NOTIFY_EXAMPLES: readonly { caption: string; values: NotifyValues }[] = [
   {
     caption: "A card's question in Build",
@@ -126,6 +136,17 @@ export const NOTIFY_EXAMPLES: readonly { caption: string; values: NotifyValues }
       what: "Should the old print dialog stay for now?",
       lane: "",
       kind: "Project chat questions",
+    },
+  },
+  {
+    caption:
+      "The usage limit stops a card. The first card it stops names the notification; nothing more while the limit holds.",
+    values: {
+      project: "claude-hive",
+      card: "Search Done cards by commit",
+      what: "5-hour limit hit · resets 15:50",
+      lane: "Check",
+      kind: "Usage limit",
     },
   },
 ];

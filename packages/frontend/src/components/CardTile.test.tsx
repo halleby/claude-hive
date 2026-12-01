@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary } from "@hive/shared";
 import { api } from "../api/client";
@@ -11,7 +12,7 @@ const base: CardSummary = {
   title: "Seed price history",
   lane: "ideas",
   state: "needs-you",
-  moveError: null, queuePlace: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
 };
 
 describe("CardTile", () => {
@@ -55,8 +56,26 @@ describe("CardTile", () => {
     const { rerender } = render(<CardTile projectColor="blue" card={queued} />);
     expect(screen.getByText("Working")).toBeInTheDocument();
     expect(screen.getByText("Queued · 2nd")).toBeInTheDocument();
-    rerender(<CardTile projectColor="blue" card={{ ...queued, queuePlace: null }} />);
+    rerender(<CardTile projectColor="blue" card={{ ...queued, queuePlace: null, waiting: null }} />);
     expect(screen.queryByText(/Queued/)).toBeNull();
+  });
+
+  it("says it waits for the limit, with the hourglass and the reset in mono, and still opens the card", () => {
+    const onOpen = vi.fn();
+    const waiting = { kind: "limit", name: "5-hour limit", resetsAt: new Date(Date.now() + 60_000).toISOString() } as const;
+    const { container, rerender } = render(<CardTile projectColor="blue" onOpen={onOpen} card={{ ...base, lane: "build", state: "working", waiting }} />);
+    const line = () => container.querySelector('p[class*="waiting"]');
+    expect(line()).toHaveTextContent(/^Waiting for the limit · resets (.+ )?\d\d:\d\d$/);
+    expect(line()!.querySelector('svg[data-icon="badges.limit-wait"]')).not.toBeNull();
+    expect(line()!.querySelector('[class*="time"]')).toHaveTextContent(/^\d\d:\d\d$/);
+    fireEvent.click(screen.getByText(/^Waiting for the limit/));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    rerender(<CardTile projectColor="blue" card={{ ...base, lane: "build", state: "working", waiting: { ...waiting, resetsAt: null } }} />);
+    expect(line()).toHaveTextContent(/^Waiting for the limit$/);
+    expect(line()!.querySelector('svg[data-icon="badges.limit-wait"]')).not.toBeNull();
+    rerender(<CardTile projectColor="blue" card={{ ...base, lane: "build", state: "working" }} />);
+    expect(screen.queryByText(/Waiting for the limit/)).toBeNull();
+    expect(container.querySelector('svg[data-icon="badges.limit-wait"]')).toBeNull();
   });
 
   it("puts the queue place in a Compact badge's title and name", () => {
@@ -152,7 +171,7 @@ describe("CardTile", () => {
       expect(screen.getByText("Delete this card and its branch? Work that isn't on main is lost.")).toBeInTheDocument();
       expect(deleted).not.toHaveBeenCalled();
       await userEvent.click(screen.getByRole("button", { name: "Delete" }));
-      expect(deleted).toHaveBeenCalledWith("c1");
+      expect(deleted).toHaveBeenCalledWith("c1", []);
       expect(onDeleted).toHaveBeenCalledWith(expect.objectContaining({ id: "c1" }));
     });
 
@@ -224,7 +243,7 @@ describe("CardTile, compact", () => {
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(screen.getByText("Delete this idea?")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(deleted).toHaveBeenCalledWith("c1");
+    expect(deleted).toHaveBeenCalledWith("c1", []);
     expect(onDeleted).toHaveBeenCalled();
     deleted.mockRestore();
   });
@@ -289,7 +308,7 @@ describe("CardTile, opening from anywhere on the tile", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(deleted).toHaveBeenCalledWith("c1");
+    expect(deleted).toHaveBeenCalledWith("c1", []);
     expect(onOpen).not.toHaveBeenCalled();
   });
 
@@ -343,5 +362,69 @@ describe("CardTile's icons", () => {
     render(<CardTile projectColor="blue" compact card={{ ...base, lane: "ship", state: "working", queuePlace: 2 }} />);
     const pill = screen.getByRole("img", { name: "Working · Queued · 2nd" });
     expect(pill.querySelector('svg[data-icon="badges.working"]')).not.toBeNull();
+  });
+});
+
+describe("CardTile, an idea that waits for another card", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const waiting: CardSummary = { ...base, waitsFor: { id: "w1", title: "Phase 1", lane: "build" } };
+  const tile = (card: CardSummary, extra: Partial<React.ComponentProps<typeof CardTile>> = {}) => (
+    <MemoryRouter>
+      <CardTile projectColor="blue" card={card} onStart={async () => {}} onDragStart={() => {}} {...extra} />
+    </MemoryRouter>
+  );
+
+  it("says what it waits for with the lane in a chip, linking the card", () => {
+    const { container } = render(tile(waiting));
+    expect(screen.getByText(/^Waits for/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Phase 1" })).toHaveAttribute("href", "/cards/w1");
+    expect(screen.getByText("Build")).toBeInTheDocument();
+    expect(container.querySelector('p svg[data-icon="badges.waits-for"]')).not.toBeNull();
+    expect(screen.queryByText("Needs you")).toBeNull();
+  });
+
+  it("greys Start with the reason as its tooltip, and can't be dragged", () => {
+    const { container } = render(tile(waiting));
+    const start = screen.getByRole("button", { name: "Start" });
+    expect(start).toBeDisabled();
+    expect(start).toHaveAttribute("title", "Start waits until “Phase 1” is on main.");
+    expect(container.querySelector("article")).toHaveAttribute("draggable", "false");
+  });
+
+  it("is ready once the card is on main: the done circle and its line, the Needs you pill, Start enabled, draggable", () => {
+    const { container } = render(tile({ ...waiting, waitsFor: { id: "w1", title: "Phase 1", lane: "done" } }));
+    const line = container.querySelector("p[data-ready]")!;
+    expect(line).toHaveTextContent(/^Phase 1 is on main$/);
+    expect(line.querySelector('svg[data-icon="lanes.done"]')).not.toBeNull();
+    expect(screen.getByText("Needs you").closest("span")!.querySelector('svg[data-icon="badges.needs-you"]')).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+    expect(container.querySelector("article")).toHaveAttribute("draggable", "true");
+  });
+
+  it("says the card it waited for is on main when that card is gone", () => {
+    const { container } = render(tile({ ...waiting, waitsFor: { id: "w1", title: null, lane: null } }));
+    expect(screen.getByText("The card it waited for is on main")).toBeInTheDocument();
+    expect(container.querySelector('p[data-ready] svg[data-icon="lanes.done"]')).not.toBeNull();
+  });
+
+  it("lists a chain of two in the delete question, marks the one that waits through another, and sends their ids", async () => {
+    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    const chain = [
+      { id: "i2", title: "Phase 2", through: null },
+      { id: "i3", title: "Phase 3", through: { id: "i2", title: "Phase 2" } },
+    ];
+    render(tile({ ...base, lane: "build" }, { chain }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByText(/These 2 ideas wait for it, and are deleted too:/)).toBeInTheDocument();
+    expect(screen.getByText("Phase 2")).toBeInTheDocument();
+    expect(screen.getByText("Phase 3 (waits for Phase 2)")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(deleted).toHaveBeenCalledWith("c1", ["i2", "i3"]);
+  });
+
+  it("says one idea in the singular", async () => {
+    render(tile({ ...base, lane: "build" }, { chain: [{ id: "i2", title: "Phase 2", through: null }] }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByText(/This idea waits for it, and is deleted too:/)).toBeInTheDocument();
   });
 });

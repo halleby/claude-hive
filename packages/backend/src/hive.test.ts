@@ -7,7 +7,7 @@ import type { HiveEvent } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { answerAsMessage, chatAsMessage, chatResult, Hive, HttpError } from "./hive";
+import { answerAsMessage, chatAsMessage, chatResult, Hive, HttpError, sayWaiting } from "./hive";
 import { FakeProbe, FakeRunner, makeRepo, settle, type TempRepo, waitFor } from "./testing";
 
 const brokenRoles = new Set<string>();
@@ -310,6 +310,95 @@ describe("Hive", () => {
       const { card } = await projectWithCard();
       await expect(hive.moveCard(card.id, "mockup")).rejects.toMatchObject({ status: 409 });
     });
+
+    // Add & start (docs/specs/2026-11-30-add-start-in-new-idea.md): the Ideas row's "or press Add & start".
+    describe("Add & start", () => {
+      async function project() {
+        const r = repo();
+        await hive.addProject(r.root);
+        return { r, projectId: hive.board().projects[0]!.id };
+      }
+      const updatesOf = (id: string) => events.flatMap((e) => (e.type === "card.updated" && e.card.id === id ? [e.card] : []));
+
+      it("adds the idea and moves it to Refine, quietly until the move, with the product owner started", async () => {
+        const { projectId } = await project();
+        events.length = 0;
+        const card = await hive.createAndStart(projectId, " Bigger font ", " Make it bigger. ");
+        expect(card).toMatchObject({ lane: "refine", state: "working", title: "Bigger font" });
+        const after = hive.card(card.id);
+        expect(after).toMatchObject({ lane: "refine", ideaTitle: "Bigger font", ideaText: "Make it bigger.", moveError: null });
+        const owner = runner.turns.find((t) => t.request.role.name === "product-owner")!;
+        expect(owner.request).toMatchObject({ resume: false, cwd: after.worktreePath });
+        expect(owner.request.message).toContain("Title: Bigger font");
+        // The page never hears of the idea in Ideas: the first thing it hears is the card in Refine.
+        const updates = updatesOf(card.id);
+        expect(updates.length).toBeGreaterThan(0);
+        expect(updates.some((c) => c.lane === "ideas")).toBe(false);
+        expect(updates[0]!.lane).toBe("refine");
+        await waitFor(() => hive.card(card.id).setup?.status === "done");
+      });
+
+      it("answers a failed start with the card in Ideas and git's reason, and Start later adds no second card", async () => {
+        const { r, projectId } = await project();
+        r.git("branch", "-m", "main", "trunk");
+        events.length = 0;
+        const card = await hive.createAndStart(projectId, "Bigger font", "Make it bigger.");
+        expect(card.lane).toBe("ideas");
+        expect(card.moveError).toMatch(/main/);
+        expect(hive.card(card.id)).toMatchObject({ lane: "ideas", moveError: card.moveError, worktreePath: null });
+        expect(updatesOf(card.id).at(-1)).toMatchObject({ lane: "ideas", moveError: card.moveError });
+        expect(runner.turns).toHaveLength(0);
+
+        r.git("branch", "-m", "trunk", "main");
+        await hive.moveCard(card.id, "refine");
+        expect(hive.card(card.id)).toMatchObject({ lane: "refine", moveError: null });
+        expect(hive.board().cards.filter((c) => c.projectId === projectId)).toHaveLength(1);
+        await waitFor(() => hive.card(card.id).setup?.status === "done");
+      });
+
+      it("stores the reason of a move that failed without storing one itself", async () => {
+        const { projectId } = await project();
+        vi.spyOn(hive, "moveCard").mockRejectedValueOnce(new Error("Something odd happened."));
+        events.length = 0;
+        const card = await hive.createAndStart(projectId, "Bigger font", "Make it bigger.");
+        expect(card).toMatchObject({ lane: "ideas", moveError: "Something odd happened." });
+        expect(hive.card(card.id).moveError).toBe("Something odd happened.");
+        expect(updatesOf(card.id)).toEqual([expect.objectContaining({ lane: "ideas", moveError: "Something odd happened." })]);
+      });
+
+      it("adds the card under an id the page chose, and refuses that id again, adding and moving nothing", async () => {
+        const { r, projectId } = await project();
+        r.git("branch", "-m", "main", "trunk");
+        const id = "0f2c6a3e-5b7d-4c1e-9a8b-2d4e6f8a0b1c";
+        const card = await hive.createAndStart(projectId, "Bigger font", "Make it bigger.", null, id);
+        expect(card).toMatchObject({ id, lane: "ideas" });
+        r.git("branch", "-m", "trunk", "main");
+        events.length = 0;
+        await expect(hive.createAndStart(projectId, "Bigger font", "Make it bigger.", null, id)).rejects.toMatchObject(
+          { status: 409, message: "That idea was already added." });
+        expect(() => hive.createCard(projectId, "Bigger font", "Make it bigger.", null, id)).toThrow(
+          expect.objectContaining({ status: 409 }));
+        expect(hive.board().cards).toHaveLength(1);
+        expect(hive.card(id).lane).toBe("ideas");
+        expect(events).toEqual([]);
+        expect(runner.turns).toHaveLength(0);
+
+        for (const bad of ["nope", 42, "0f2c6a3e-5b7d-4c1e-9a8b-2d4e6f8a0b1c/../x"]) {
+          await expect(hive.createAndStart(projectId, "T", "X.", null, bad as string)).rejects.toMatchObject(
+            { status: 400, message: "id must be a UUID." });
+        }
+        expect(hive.board().cards).toHaveLength(1);
+      });
+
+      it("refuses an empty title or text and an unknown project, adding no card", async () => {
+        const { projectId } = await project();
+        await expect(hive.createAndStart(projectId, " ", "Text.")).rejects.toMatchObject({ status: 400 });
+        await expect(hive.createAndStart(projectId, "Title", " ")).rejects.toMatchObject({ status: 400 });
+        await expect(hive.createAndStart("nope", "Title", "Text.")).rejects.toMatchObject({ status: 404 });
+        expect(hive.board().cards).toEqual([]);
+        expect(runner.turns).toHaveLength(0);
+      });
+    });
   });
 
   describe("history", () => {
@@ -525,7 +614,7 @@ describe("Hive", () => {
       expect(result).not.toHaveProperty("interrupt");
       const message = (result as { message: string }).message;
       expect(message).toContain("What would per printer mean here?");
-      expect(message).toBe(chatResult("What would per printer mean here?", "talk"));
+      expect(message).toBe(chatResult("What would per printer mean here?", "talk") + sayWaiting("talk"));
       expect(message.startsWith("The person wants to clarify these questions")).toBe(true);
       const after = hive.card(card.id);
       expect(after.pending).toBeNull();
@@ -570,7 +659,7 @@ describe("Hive", () => {
       expect(result).toMatchObject({ behavior: "deny" });
       expect(result).not.toHaveProperty("interrupt");
       const message = (result as { message: string }).message;
-      expect(message).toBe(chatResult("What would per printer mean here?", "talk"));
+      expect(message).toBe(chatResult("What would per printer mean here?", "talk") + sayWaiting("talk"));
       expect(message.startsWith("The person wants to clarify these questions")).toBe(true);
       const chat = hive.card(card.id).chat;
       expect(chat.filter((c) => c.kind === "message" && c.from === "you")).toHaveLength(1);
@@ -639,7 +728,7 @@ describe("Hive", () => {
       expect(request.message).toContain("haven't answered");
       expect(request.message).toContain("Why not 28?");
       expect(request.message.startsWith("Earlier you asked this")).toBe(true);
-      expect(request.message.endsWith(chatResult("Why not 28?", "talk"))).toBe(true);
+      expect(request.message.endsWith(chatResult("Why not 28?", "talk") + sayWaiting("talk"))).toBe(true);
       expect(restarted.card(card.id).chat.slice(-2)).toMatchObject([
         { from: "hive", text: "Not answered, to talk it over:\nMax size?" },
         { from: "you", text: "Why not 28?" },

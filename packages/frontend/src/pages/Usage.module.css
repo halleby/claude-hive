@@ -107,6 +107,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The retry countdown, in the same tabular figures as the reset countdowns */
+.retry {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 .message {
   display: flex;
   flex-direction: column;

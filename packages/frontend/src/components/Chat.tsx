@@ -1,8 +1,10 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { canChatAbout, type CardDetail, type ChatAuthor, type ChatItem, type Lane, type LaneActionId, type LaneActionState } from "@hive/shared";
 import { api } from "../api/client";
-import { LANE_ACTION_CALLS, actionOf, laneActionsFor, useLaneActionDone, type LaneActionCall } from "./laneActions";
+import { LANE_ACTION_CALLS, actionOf, laneActionsFor, useLaneActionDone, useLaneActionPress } from "./laneActions";
 import { ChatItems, ChatLog, isAtBottom, type ChatLogHandle } from "./ChatLog";
+import { comesBack, forgetSent, rememberSent, useEscToStop, usePutBack } from "./escToStop";
+import { useFocusOnArrival } from "./focusOnArrival";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
 import styles from "./Chat.module.css";
@@ -30,6 +32,8 @@ interface Props {
   detail: CardDetail;
   streaming: string;
   activity: string | null;
+  /** The activity line is a wait: it shows still. */
+  activityWait?: boolean;
   /** The five chat lanes: the log scrolls on its own between the panel's title and the footer. */
   framed?: boolean;
   /** Put at the right end of the Send row: the lane's actions, next to Send. */
@@ -67,7 +71,7 @@ export function PastChat({ items }: { items: ChatItem[] }) {
 
 export { isAtBottom };
 
-export function Chat({ detail, streaming, activity, framed, sendRowEnd, sendRowNote, footer, actions: given }: Props) {
+export function Chat({ detail, streaming, activity, activityWait, framed, sendRowEnd, sendRowNote, footer, actions: given }: Props) {
   const actions = given ?? laneActionsFor(detail);
   const stop = actionOf(actions, "stop");
   const laneActionDone = useLaneActionDone();
@@ -77,7 +81,11 @@ export function Chat({ detail, streaming, activity, framed, sendRowEnd, sendRowN
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<ChatLogHandle>(null);
+  const replyRef = useRef<HTMLTextAreaElement>(null);
   const canSend = !closed && text.trim() !== "";
+  // The lane's chat mounts afresh for each lane (it's keyed by lane), so this key is the arrival. Lanes without a reply
+  // box leave the ref null, and the hook does nothing there.
+  useFocusOnArrival(replyRef, `${detail.id}/${detail.lane}`, !closed && detail.pending === null);
 
   async function send() {
     const body = text.trim();
@@ -85,6 +93,7 @@ export function Chat({ detail, streaming, activity, framed, sendRowEnd, sendRowN
     setError(null);
     try {
       await api.sendMessage(detail.id, { text: body });
+      rememberSent(`card:${detail.id}`, body);
       setText("");
       logRef.current?.jumpToBottom();
     } catch (err) {
@@ -92,16 +101,38 @@ export function Chat({ detail, streaming, activity, framed, sendRowEnd, sendRowN
     }
   }
 
-  /** Run a call; a lane action's `id` is reported once the call succeeds. */
-  async function run(action: () => Promise<unknown>, id?: LaneActionId) {
+  // The error line's buttons press like the lane bar's: greyed while their call runs, one request per press.
+  const errorPress = useLaneActionPress(detail.id, { onMoved: () => {} });
+  const shownError = errorPress.error ?? error;
+  const errorActions = errorLineActions(detail.chat, actions).map((action) =>
+    errorPress.busy ? { ...action, enabled: false } : action,
+  );
+
+  /** Run a call; a lane action's `id` is reported once the call succeeds. Says whether it succeeded. */
+  async function run(action: () => Promise<unknown>, id?: LaneActionId): Promise<boolean> {
     setError(null);
     try {
       await action();
       if (id) laneActionDone(id);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
+      return false;
     }
   }
+
+  // Esc presses the Send row's Stop, and brings back the message the stopped reply was answering
+  // (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md). Only with this reply form drawn and open, and not while the card
+  // waits for Claude's API: Spec's hands-off turns and the waits are left to the Stop button.
+  const putBack = usePutBack(replyRef, setText);
+  useEscToStop(replyRef, !readOnly && !footer && stop !== undefined && !closed && detail.waiting === null, async () => {
+    const back = comesBack(`card:${detail.id}`, detail.chat);
+    if ((await run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")) && back !== null) putBack(back);
+  });
+  // What the box sent is forgotten once this lane's chat goes (it's keyed by lane). A card that leaves the lane and comes
+  // back, by Back to Spec or a parked card started again, gets a turn that writes no chat line of its own, so the walk
+  // back would pass the old replies and reach your old message.
+  useEffect(() => () => forgetSent(`card:${detail.id}`), [detail.id]);
 
   return (
     <div className={styles.chat} data-framed={framed || undefined}>
@@ -112,17 +143,19 @@ export function Chat({ detail, streaming, activity, framed, sendRowEnd, sendRowN
         streaming={streaming}
         streamingFrom={LANE_AUTHOR[detail.lane] ?? "product-owner"}
         activity={activity}
+        activityWait={activityWait}
         turnRunning={detail.turnRunning}
         pending={detail.pending}
         onError={setError}
-        lastActions={errorLineActions(detail.chat, actions)}
+        waiting={detail.waiting}
+        lastActions={errorActions}
         // An error line only carries error actions, and each has its call.
-        onAction={(action) => void run(() => LANE_ACTION_CALLS[action.id as LaneActionCall](detail.id), action.id)}
+        onAction={(action) => void errorPress.press(action)}
       />
       <div className={styles.footer}>
-        {error ? (
+        {shownError ? (
           <p className={styles.error} role="alert">
-            {error}
+            {shownError}
           </p>
         ) : null}
         {footer ? (
@@ -147,6 +180,7 @@ export function Chat({ detail, streaming, activity, framed, sendRowEnd, sendRowN
               Your reply
             </label>
             <TextBox
+              ref={replyRef}
               id="reply"
               className={styles.input}
               rows={3}

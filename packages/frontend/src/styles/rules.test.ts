@@ -182,7 +182,6 @@ describe("styling rules", () => {
     const light = tokenNames(tokens!, LIGHT);
     for (const name of [
       "--font-chat",
-      "--color-recommended",
       "--color-scheme",
       "--decoration-link",
       "--color-selected-bg",
