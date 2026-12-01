@@ -8,6 +8,7 @@ import { ProjectFilter } from "./ProjectFilter";
 import { UsageMeter } from "./UsageMeter";
 import styles from "./Header.module.css";
 
+/** The top bar, in the cockpit's order: the brand, Home and Board as tabs, Projects; on the right usage, New idea, ☰ and the version. */
 export function Header() {
   const { items } = useForYou();
   const waiting = items.length;
@@ -25,17 +26,19 @@ export function Header() {
           aria-label={waiting > 0 ? `Home, ${waiting} waiting` : undefined}
         >
           Home
-          {waiting > 0 ? <span className={styles.pill}>{waiting}</span> : null}
+          {waiting > 0 ? <span className={styles.count}>{waiting}</span> : null}
         </NavLink>
         <NavLink to="/board" className={styles.link}>
           Board
         </NavLink>
       </nav>
       <ProjectFilter />
-      <span className={styles.version}>{APP_VERSION}</span>
-      <UsageMeter />
-      <NewIdea />
-      <HeaderMenu />
+      <div className={styles.right}>
+        <UsageMeter />
+        <NewIdea />
+        <HeaderMenu />
+        <span className={styles.version}>{APP_VERSION}</span>
+      </div>
     </header>
   );
 }

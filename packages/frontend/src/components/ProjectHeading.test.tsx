@@ -36,19 +36,20 @@ describe("ProjectHeading", () => {
 });
 
 describe("ProjectHeading's Chat button", () => {
-  it("opens a new chat when none asks, with no ●", async () => {
+  it("opens a new chat when none asks, in its plain form", async () => {
     const onChat = renderHeading([chat("c1", "idle"), chat("c2", "working")]);
     const button = screen.getByRole("button", { name: "Chat" });
-    expect(button).not.toHaveTextContent("●");
+    expect(button).not.toHaveAttribute("data-asking");
     await userEvent.click(button);
     expect(onChat).toHaveBeenCalledWith("/projects/p1/chat");
   });
 
-  it("opens the chat that asks, with ● and 'Chat, a question waits'", async () => {
+  it("opens the chat that asks, in its asking form and 'Chat, a question waits'", async () => {
     const onChat = renderHeading([chat("c1", "idle"), chat("c2", "asking")]);
     const button = screen.getByRole("button", { name: "Chat, a question waits" });
     expect(button).toHaveAttribute("title", "Chat, a question waits");
-    expect(button).toHaveTextContent("●");
+    expect(button).toHaveAttribute("data-asking", "true");
+    expect(button).not.toHaveTextContent("●");
     await userEvent.click(button);
     expect(onChat).toHaveBeenCalledWith("/projects/p1/chat/c2");
   });

@@ -1,43 +1,134 @@
+/* The Instrument button: 32px, 28px compact, 24px small. Secondary is transparent with a strong hairline. */
 .button {
-  min-height: var(--target-min);
-  padding: 0 var(--space-6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: calc(var(--space-1) / 2) var(--space-6);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: transparent;
   color: var(--color-text);
   /* Its own font, so a button inside a chat doesn't take the chat's --font-chat through font: inherit */
   font-family: var(--font-ui);
   font-size: var(--text-base);
   font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  text-decoration: none;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast),
+    color var(--duration-fast);
+}
+
+/* :where() keeps hover below the picked, recommended and segmented looks */
+.button:where(:hover:not(:disabled)) {
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.button[data-compact] {
+  min-height: var(--control-height-compact);
+  padding: calc(var(--space-1) / 2) var(--space-5);
+}
+
+.button[data-size="sm"] {
+  min-height: var(--control-height-sm);
+  padding: calc(var(--space-1) / 2) var(--space-2);
+  font-size: var(--text-xs);
 }
 
 .button[data-variant="primary"] {
   background: var(--color-primary-bg);
-  border-color: var(--color-primary-bg);
+  border-color: transparent;
+  color: var(--color-primary-text);
+}
+
+.button[data-variant="primary"]:hover:not(:disabled) {
+  background: var(--color-primary-hover);
   color: var(--color-primary-text);
 }
 
 .button[data-variant="ghost"] {
   border-color: transparent;
-  background: transparent;
-  color: var(--color-link);
+  color: var(--color-accent-text);
   text-decoration-line: var(--decoration-link);
 }
 
-.button[data-compact] {
-  min-height: 0;
-  padding: var(--space-2) var(--space-5);
-  font-size: var(--text-md);
+.button[data-variant="ghost"]:hover:not(:disabled) {
+  color: var(--color-accent-text);
 }
 
+/* Delete and Remove */
+.button[data-variant="danger"] {
+  border-color: var(--color-danger-border);
+  color: var(--color-stopped-text);
+}
+
+.button[data-variant="danger"]:hover:not(:disabled) {
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+}
+
+/* Pressed, standing alone, is picked: a question's answer, a feed's answer, the picked sound */
 .button[aria-pressed="true"] {
-  background: var(--color-selected-bg);
-  border-color: var(--color-selected-bg);
-  color: var(--color-selected-text);
+  background: var(--color-picked-bg);
+  border-color: var(--color-picked-border);
+  color: var(--color-text);
 }
 
+/* A question's recommended option: outlined in the accent, its words in the accent's ink. It keeps the outline when
+   picked, since the picked border is the accent too. */
+.button[data-recommended] {
+  border-color: var(--color-recommended);
+  color: var(--color-accent-text);
+}
+
+/* Chat while a project chat asks: the needs-you tint with its dot */
+.button[data-asking],
+.button[data-asking]:hover {
+  background: var(--color-needs-you-bg);
+  border-color: var(--color-needs-you-border);
+  color: var(--color-needs-you-text);
+  font-weight: var(--weight-semibold);
+}
+
+.button[data-asking]::before {
+  content: "";
+  flex: none;
+  width: var(--pill-mark-size);
+  height: var(--pill-mark-size);
+  border-radius: var(--radius-pill);
+  background: var(--color-needs-you);
+}
+
+/* Inside a segmented control: borderless items, and the pressed one selected */
+[data-segmented] .button {
+  min-height: var(--segmented-item-height);
+  padding: 0 var(--space-5);
+  border-color: transparent;
+  border-radius: calc(var(--radius-md) - var(--segmented-inset));
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+[data-segmented] .button:where(:hover:not(:disabled)) {
+  background: transparent;
+  color: var(--color-text);
+}
+
+[data-segmented] .button[aria-pressed="true"] {
+  background: var(--color-selected-bg);
+  border-color: transparent;
+  color: var(--color-selected-text);
+  font-weight: var(--weight-semibold);
+}
+
+/* Disabled only dims: what it would look like enabled stays */
 .button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }

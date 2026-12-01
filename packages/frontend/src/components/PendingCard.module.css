@@ -1,16 +1,36 @@
+/* A question for you: a surface-1 card with a needs-you border and rail, as a waiting cockpit card. */
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-  padding: var(--space-6);
-  border: var(--border-width) solid var(--color-needs-you-text);
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6) var(--space-6) calc(var(--space-6) + var(--rail-width-wide));
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-needs-you-border);
   border-radius: var(--radius-lg);
-  background: var(--color-needs-you-bg);
+  background: var(--color-surface);
   color: var(--color-text);
-  /* UI text in a chat and in For you alike: the question's own words below take --font-chat */
+  /* UI text in a chat and on Home alike: the question's own words below take --font-chat */
   font-family: var(--font-ui);
-  /* Code in a question's Markdown sits on the surface, so it stands out on the needs-you ground */
-  --md-fill: var(--color-surface);
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--rail-width-wide);
+  background: var(--color-needs-you);
+}
+
+/* Inside a Home entry, whose own rail already says it waits for you: surface-2, a hairline, no rail */
+.card[data-placement="entry"] {
+  padding-left: var(--space-6);
+  border-color: var(--color-border);
+  background: var(--color-surface-muted);
+}
+
+.card[data-placement="entry"]::before {
+  display: none;
 }
 
 .question {
@@ -27,9 +47,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding: 0;
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
 .text {
@@ -51,70 +71,80 @@
 }
 
 .descriptions {
-  padding-left: var(--space-7);
+  padding-left: var(--space-6);
   font-family: var(--font-chat);
+}
+
+.descriptions strong {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
 }
 
 .options {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A field: at least 32px, on the page colour */
+.free,
+.message {
+  min-height: var(--control-height);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: var(--font-chat);
 }
 
 .free {
-  min-height: var(--target-min);
-  padding: 0 var(--space-5);
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  font-family: var(--font-chat);
+  padding: 0 var(--space-2);
+}
+
+.free::placeholder,
+.message::placeholder {
+  color: var(--color-text-muted);
 }
 
 .messageLabel {
-  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
 }
 
 .message {
-  padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  font-family: var(--font-chat);
+  padding: var(--space-2) var(--space-5);
+  line-height: var(--leading-body);
   resize: vertical;
 }
 
 .sendRow {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .fold {
   min-width: 0;
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-2) var(--space-5);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
   overflow-wrap: anywhere;
 }
 
 .fold[open] > .summary {
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-4);
 }
 
 .summary {
   cursor: pointer;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
   color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
 }
 
 .choice {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.recommended:not([aria-pressed="true"]) {
-  border-color: var(--color-recommended);
-  color: var(--color-recommended);
+  gap: var(--space-1);
 }

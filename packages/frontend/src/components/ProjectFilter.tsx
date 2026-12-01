@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useProjectFilter } from "./projectFilterContext";
 import { Button } from "./ui/Button";
+import { ProjectDot } from "./ui/ProjectDot";
 import styles from "./ProjectFilter.module.css";
 
 /**
@@ -39,6 +40,7 @@ export function ProjectFilter() {
       }}
     >
       <Button
+        compact
         className={styles.button}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -48,7 +50,9 @@ export function ProjectFilter() {
         onClick={() => setOpen(!open)}
       >
         <span className={styles.label}>{label}</span>
-        <span aria-hidden="true">▾</span>
+        <svg className={styles.caret} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          <path d="M4.5 6.5 8 10l3.5-3.5" />
+        </svg>
       </Button>
       {open && (
         <fieldset id={panelId} className={styles.panel}>
@@ -68,6 +72,7 @@ export function ProjectFilter() {
           {projects.map((project) => (
             <label key={project.id} className={styles.row}>
               <input type="checkbox" checked={filtered && isShown(project.id)} onChange={() => toggle(project.id)} />
+              <ProjectDot color={project.color} />
               <span className={styles.name}>{project.name}</span>
             </label>
           ))}

@@ -146,6 +146,7 @@ export function NewIdea() {
     >
       <Button
         variant="primary"
+        compact
         aria-expanded={open}
         aria-controls={open ? formId : undefined}
         onClick={() => (open ? close() : openNewIdea())}

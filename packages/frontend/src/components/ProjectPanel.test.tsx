@@ -88,14 +88,14 @@ describe("ProjectPanel", () => {
 });
 
 describe("ProjectPanel, project color", () => {
-  it("gives every tile its project's color, landed ones too, and the heading its dot", async () => {
+  it("gives no tile its project's color, landed ones too, and the heading its dot", async () => {
     const { container } = renderPanel(
       [card("r1", "refine"), card("i1", "ideas"), card("d1", "done")],
       { project: { ...project, color: "green" } },
     );
     await userEvent.click(screen.getByRole("button", { name: /1 landed/ }));
     const colors = [...container.querySelectorAll("article")].map((t) => t.getAttribute("data-project-color"));
-    expect(colors).toEqual(["green", "green", "green"]);
+    expect(colors).toEqual([null, null, null]);
     expect(container.querySelector("h2 [data-project-color]")).toHaveAttribute("data-project-color", "green");
   });
 });

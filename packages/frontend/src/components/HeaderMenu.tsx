@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { cantReach } from "./notifyProblems";
 import { useNotifySettings } from "./notifySettings";
+import { IconButton, MenuIcon } from "./ui/IconButton";
 import styles from "./HeaderMenu.module.css";
 
 /**
@@ -42,29 +43,16 @@ export function HeaderMenu() {
         wrapRef.current?.querySelector("button")?.focus();
       }}
     >
-      <button
-        type="button"
-        className={styles.button}
+      <IconButton
         aria-label={warning ? "More: notifications can't reach you" : "More"}
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         data-current={current || undefined}
-        data-warning={warning || undefined}
+        warning={warning}
         onClick={() => setOpen(!open)}
       >
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <path d="M3 5h14M3 10h14M3 15h14" />
-        </svg>
-      </button>
+        <MenuIcon />
+      </IconButton>
       {open && (
         <ul id={listId} className={styles.list}>
           <li>

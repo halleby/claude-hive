@@ -11,6 +11,7 @@ import { TextsPanel } from "../components/settings/TextsPanel";
 import { useTextDrafts } from "../components/settings/useTextDrafts";
 import { Button } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
+import { Segmented } from "../components/ui/Segmented";
 import { ProjectDot } from "../components/ui/ProjectDot";
 import { Switch } from "../components/ui/Switch";
 import { useTheme, type ThemeChoice } from "../components/theme";
@@ -266,13 +267,13 @@ export function Settings() {
         </div>
         {/* Needs nothing from the server, so it shows while the notification settings load or fail. */}
         <Panel title="Theme" className={styles.panel}>
-          <div role="group" aria-label="Theme" className={styles.themeChoice}>
+          <Segmented label="Theme" className={styles.themeChoice}>
             {THEMES.map((theme) => (
               <Button key={theme.choice} aria-pressed={choice === theme.choice} onClick={() => setChoice(theme.choice)}>
                 {theme.label}
               </Button>
             ))}
-          </div>
+          </Segmented>
           <p className={styles.note}>
             {choice === "system"
               ? `Follows macOS, and switches when macOS does. macOS is ${systemDark ? "dark" : "light"} now.`

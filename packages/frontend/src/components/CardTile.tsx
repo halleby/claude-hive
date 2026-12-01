@@ -10,8 +10,11 @@ import styles from "./CardTile.module.css";
 
 interface Props {
   card: CardSummary;
-  /** Its project's color: the stripe down the tile's left edge. */
-  projectColor: ProjectColor;
+  /**
+   * Its project's color. A tile no longer draws it: the project's color is the 7px dot by its name, and the tile sits
+   * under that name (a By lane row, a By project panel). Kept so callers don't change.
+   */
+  projectColor?: ProjectColor;
   onOpen?: (card: CardSummary) => void;
   /** Given only where an idea can be dropped on Refine (By lane): without it, no tile is draggable. */
   onDragStart?: (card: CardSummary, event: DragEvent<HTMLElement>) => void;
@@ -22,11 +25,11 @@ interface Props {
   showLane?: boolean;
   /** Start an idea: the same move to Refine as the drag. Shown on ideas only. */
   onStart?: (card: CardSummary) => Promise<void>;
-  /** The smaller tile of Board's Compact By lane: the badge as its symbol, the title clamped to two lines. */
+  /** The smaller tile of Board's Compact By lane: the pill as its mark alone, the title clamped to two lines. */
   compact?: boolean;
 }
 
-export function CardTile({ card, projectColor, onOpen, onDragStart, onDragEnd, onDeleted, showLane = false, onStart, compact = false }: Props) {
+export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, showLane = false, onStart, compact = false }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -36,6 +39,8 @@ export function CardTile({ card, projectColor, onOpen, onDragStart, onDragEnd, o
   const badge = cardBadge(card);
   const queued = queueLabel(card);
   const laneName = LANES.find((lane) => lane.id === card.lane)?.name ?? card.lane;
+  // The rail down the tile's left edge: its state, gray once it has landed, and none for an idea.
+  const state = badge?.tone ?? (card.lane === "done" ? "done" : undefined);
 
   async function start() {
     if (!onStart) return;
@@ -85,7 +90,7 @@ export function CardTile({ card, projectColor, onOpen, onDragStart, onDragEnd, o
   return (
     <article
       className={styles.tile}
-      data-project-color={projectColor}
+      data-state={state}
       data-compact={compact || undefined}
       data-draggable={draggable || undefined}
       data-opens={onOpen ? true : undefined}
@@ -114,10 +119,10 @@ export function CardTile({ card, projectColor, onOpen, onDragStart, onDragEnd, o
         <div className={styles.confirm} data-tile-keep role="group" aria-label="Delete this card">
           <p className={styles.question}>{deleteQuestion(card, "tile")}</p>
           <div className={styles.actions}>
-            <Button compact variant="primary" disabled={deleting} onClick={() => void remove()}>
+            <Button size="sm" variant="danger" disabled={deleting} onClick={() => void remove()}>
               {deleting ? "Deleting…" : "Delete"}
             </Button>
-            <Button compact disabled={deleting} onClick={() => { setConfirming(false); setDeleteError(null); }}>
+            <Button size="sm" disabled={deleting} onClick={() => { setConfirming(false); setDeleteError(null); }}>
               Cancel
             </Button>
           </div>
@@ -131,24 +136,23 @@ export function CardTile({ card, projectColor, onOpen, onDragStart, onDragEnd, o
         <div className={styles.meta}>
           {/* Start sits at the left and Delete at the far right, so aiming for one doesn't hit the other. */}
           {startable ? (
-            <Button compact variant="primary" className={styles.start} disabled={starting} onClick={() => void start()}>
+            <Button size="sm" variant="primary" className={styles.start} disabled={starting} onClick={() => void start()}>
               Start
             </Button>
           ) : null}
           {badge ? (
-            compact && badge.symbol ? (
+            compact ? (
               <Badge
-                compact
+                markOnly
                 tone={badge.tone}
-                role="img"
-                aria-label={queued ? `${badge.text} · ${queued}` : badge.text}
-                title={queued ? `${badge.text} · ${queued}` : badge.text}
+                aria-label={queued ? `${badge.label} · ${queued}` : badge.label}
+                title={queued ? `${badge.label} · ${queued}` : badge.label}
               >
-                {badge.symbol}
+                {badge.label}
               </Badge>
             ) : (
               <>
-                <Badge compact={compact} tone={badge.tone}>
+                <Badge size="sm" tone={badge.tone}>
                   {badge.label}
                 </Badge>
                 {queued ? <span className={styles.queued}>{queued}</span> : null}

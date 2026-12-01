@@ -21,15 +21,16 @@
 
 .label {
   font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
   color: var(--color-text-secondary);
 }
 
 .input {
   padding: var(--space-4) var(--space-5);
   border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  background: var(--color-page);
+  color: var(--color-text);
   font-family: var(--font-chat);
   resize: vertical;
 }
@@ -58,7 +59,7 @@
 .error {
   padding: var(--space-3) var(--space-5);
   border: var(--border-width) solid var(--color-stopped-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--color-stopped-bg);
   color: var(--color-stopped-text);
 }

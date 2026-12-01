@@ -111,7 +111,7 @@ export function LiveTestGuide({ detail, parts, text, addLine, removeLine, focusE
                   disabled={reading}
                   onClick={() => void press(bullet, n, "pass")}
                 >
-                  ✓ Pass
+                  Pass
                 </button>
                 <button
                   type="button"
@@ -121,7 +121,7 @@ export function LiveTestGuide({ detail, parts, text, addLine, removeLine, focusE
                   disabled={reading}
                   onClick={() => void press(bullet, n, "fail")}
                 >
-                  ✗ Fail
+                  Fail
                 </button>
               </span>
               <div className={styles.text}>

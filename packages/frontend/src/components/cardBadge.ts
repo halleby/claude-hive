@@ -3,23 +3,18 @@ import type { BadgeTone } from "./ui/Badge";
 
 export interface CardBadge {
   tone: BadgeTone;
+  /** The pill's sentence-case word: "Needs you" or "Working". Its mark is drawn from the tone, never written. */
   label: string;
-  /** The badge's symbol alone (● ▶), shown by a Compact tile; null when the badge has no symbol. */
-  symbol: string | null;
-  /** The badge's words without the symbol. */
-  text: string;
 }
 
 /**
- * The badge a card's tile shows, and the one rule the Board's "waiting for you" counts by
+ * The pill a card's tile shows, and the one rule the Board's "waiting for you" counts by
  * (docs/specs/2026-11-27-board-by-project.md): none in Ideas, which wait for Start rather than an answer, and none in
  * Done; otherwise the card's state.
  */
 export function cardBadge(card: CardSummary): CardBadge | null {
   if (card.lane === "ideas" || card.lane === "done") return null;
-  return card.state === "working"
-    ? { tone: "working", label: "▶ working", symbol: "▶", text: "working" }
-    : { tone: "needs-you", label: "● needs you", symbol: "●", text: "needs you" };
+  return card.state === "working" ? { tone: "working", label: "Working" } : { tone: "needs-you", label: "Needs you" };
 }
 
 /** "Queued · 2nd" for a card waiting its turn to land on main; null when it isn't queued. */

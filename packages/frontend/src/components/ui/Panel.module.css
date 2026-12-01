@@ -1,4 +1,6 @@
+/* The one bordered surface: surface-1, a hairline, and no shadow */
 .panel {
+  min-width: 0;
   background: var(--color-surface);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -7,12 +9,24 @@
 
 .panel[data-tone="warning"] {
   background: var(--color-needs-you-bg);
-  border-color: var(--color-needs-you-text);
+  border-color: var(--color-needs-you-border);
   color: var(--color-needs-you-text);
 }
 
+/* The head: at least 44px, a 16px semibold title, and a hairline under it across the panel's width */
 .title {
-  margin-bottom: var(--space-5);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--panel-head-min-height);
+  margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) var(--space-5);
+  padding: var(--space-2) var(--space-6);
+  border-bottom: var(--border-width) solid var(--color-border);
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.panel[data-tone="warning"] .title {
+  border-bottom-color: var(--color-needs-you-border);
 }

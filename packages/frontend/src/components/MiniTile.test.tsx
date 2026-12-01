@@ -33,22 +33,28 @@ describe("MiniTile", () => {
     const strip = container.querySelector("ol");
     expect(strip?.getAttribute("aria-hidden")).toBe("true");
     expect(strip?.querySelector('[data-status="current"]')).toBeTruthy();
-    expect(screen.getByText("● needs you").getAttribute("data-tone")).toBe("needs-you");
+    expect(screen.getByText("Needs you").getAttribute("data-tone")).toBe("needs-you");
     expect(screen.queryByText(/Queued/)).toBeNull();
   });
 
-  it("shows ▶ working, and the queue place only when the card is queued", () => {
+  it("shows the Working pill, and the queue place only when the card is queued", () => {
     show(card({ lane: "ship", state: "working", queuePlace: 2 }));
-    expect(screen.getByText("▶ working").getAttribute("data-tone")).toBe("working");
+    expect(screen.getByText("Working").getAttribute("data-tone")).toBe("working");
     expect(screen.getByText("Queued · 2nd")).toBeTruthy();
   });
 
-  it("is one link to the card, in the project's color, read as one sentence", () => {
+  it("is one link to the card, with its state's rail and no project color, read as one sentence", () => {
     const { container } = show(card({ title: "Title" }));
     const link = screen.getByRole("link", { name: "Title, Build, needs you" });
     expect(link.getAttribute("href")).toBe("/cards/c1");
-    expect(link.getAttribute("data-project-color")).toBe("green");
+    expect(link.getAttribute("data-state")).toBe("needs-you");
+    expect(container.querySelector("[data-project-color]")).toBeNull();
     expect(container.firstElementChild).toBe(link);
+  });
+
+  it("carries a working card's state for its rail", () => {
+    show(card({ title: "Title", state: "working" }));
+    expect(screen.getByRole("link", { name: "Title, Build, working" }).getAttribute("data-state")).toBe("working");
   });
 
   it("adds the queue place to its name", () => {

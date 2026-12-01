@@ -103,7 +103,7 @@ describe("Tokens", () => {
     const total = await screen.findByRole("region", { name: "This card" });
     expect(within(total).getByText("This card, what was recorded")).toBeInTheDocument();
     expect(within(total).getByText(/Not recorded: Refine and Plan\. They ran before the hive counted tokens/)).toBeInTheDocument();
-    expect(within(total).getByText("▶ 1 turn running in Check round 2. Their tokens are counted when they end.")).toBeInTheDocument();
+    expect(within(total).getByText("1 turn running in Check round 2. Their tokens are counted when they end.")).toBeInTheDocument();
     // Nothing recorded yet: the total says so, with no 0 anywhere.
     expect(within(total).getByText("Counted when the turns end")).toBeInTheDocument();
     expect(total.textContent).not.toMatch(/≈ \$0\.00|\b0 tokens/);
@@ -115,7 +115,7 @@ describe("Tokens", () => {
     expect(within(screen.getByRole("region", { name: "Plan" })).getByText("Not recorded: cut off by a restart")).toBeInTheDocument();
     const check = screen.getByRole("region", { name: "Check" });
     expect(within(check).getByText("Counted when the turn ends")).toBeInTheDocument();
-    expect(within(check).getByText("▶ running")).toBeInTheDocument();
+    expect(within(check).getByText("Running")).toBeInTheDocument();
     expect(within(check).getByText("Round 2").closest("tr")).toHaveTextContent(/since/);
     for (const name of ["Refine", "Plan", "Check"]) {
       for (const td of screen.getByRole("region", { name }).querySelectorAll("tbody td")) {

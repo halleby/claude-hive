@@ -7,6 +7,8 @@
   background: var(--color-stopped-bg);
   border: var(--border-width) solid var(--color-stopped-border);
   border-radius: var(--radius-md);
+  box-shadow: inset var(--rail-width-wide) 0 0 var(--color-stopped);
+  padding-left: calc(var(--rail-width-wide) + var(--space-5));
   color: var(--color-stopped-text);
 }
 

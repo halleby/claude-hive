@@ -21,8 +21,10 @@
   flex-basis: 100%;
   padding: var(--space-3) var(--space-5);
   border: var(--border-width) solid var(--color-stopped-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--color-stopped-bg);
+  box-shadow: inset var(--rail-width-wide) 0 0 var(--color-stopped);
+  padding-left: calc(var(--rail-width-wide) + var(--space-5));
   color: var(--color-stopped-text);
   font-size: var(--text-md);
 }

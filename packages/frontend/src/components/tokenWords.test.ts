@@ -97,7 +97,7 @@ describe("card notes", () => {
     expect(notRecordedNote(card, totals)).toBe(
       "Not recorded: Refine and Spec round 1. They ran before the hive counted tokens, so the card used more than this.",
     );
-    expect(runningNote(totals)).toBe("▶ 1 turn running in Check round 2. Their tokens are counted when they end.");
+    expect(runningNote(totals)).toBe("1 turn running in Check round 2. Their tokens are counted when they end.");
     expect(unpricedNote(card)).toBeNull();
   });
   it("says a restart cut the turns off when that's what lost them", () => {

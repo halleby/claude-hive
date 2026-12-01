@@ -81,34 +81,80 @@
   cursor: pointer;
 }
 
-.again:disabled {
-  cursor: default;
-  opacity: 0.6;
+.again:hover:not(:disabled) {
+  color: var(--color-link-hover);
+  text-decoration-line: underline;
+  text-underline-offset: var(--link-underline-offset);
 }
 
+.again:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/*
+ * Pass and Fail: a segmented pair (system.md, Segmented control), one hairline box with the items inset by 2px. Each
+ * item's mark is drawn in CSS from data-kind, never a glyph in the text. Pressed, Pass takes the done tint and Fail the
+ * stopped tint, as their pills would.
+ */
 .ticks {
   display: inline-flex;
   flex: none;
+  gap: var(--segmented-inset);
+  padding: var(--segmented-inset);
   border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  overflow: hidden;
+  border-radius: var(--radius-md);
 }
 
 .tick {
-  padding: var(--space-1) var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
   border: 0;
+  border-radius: calc(var(--radius-md) - var(--segmented-inset));
   background: transparent;
   color: var(--color-text-secondary);
   font-family: var(--font-ui);
   font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
   white-space: nowrap;
   cursor: pointer;
 }
 
-.tick + .tick {
-  border-left: var(--border-width) solid var(--color-border-strong);
+.tick::before {
+  content: "";
+  flex: none;
+}
+
+/* Pass: a drawn check, as the lane steps draw a past lane's */
+.tick[data-kind="pass"]::before {
+  width: calc(var(--tick-size) / 4);
+  height: calc(var(--tick-size) / 2);
+  margin: 0 calc(var(--space-1) / 2) calc(var(--space-1) / 2);
+  border: solid currentColor;
+  border-width: 0 var(--tick-line) var(--tick-line) 0;
+  transform: rotate(45deg);
+}
+
+/* Fail: a drawn cross, two lines across a box two thirds of a tick */
+.tick[data-kind="fail"]::before {
+  width: calc(var(--tick-size) * 2 / 3);
+  height: calc(var(--tick-size) * 2 / 3);
+  background:
+    linear-gradient(
+      45deg,
+      transparent calc(50% - var(--tick-line) / 2),
+      currentColor 0 calc(50% + var(--tick-line) / 2),
+      transparent 0
+    ),
+    linear-gradient(
+      -45deg,
+      transparent calc(50% - var(--tick-line) / 2),
+      currentColor 0 calc(50% + var(--tick-line) / 2),
+      transparent 0
+    );
 }
 
 .tick:hover:not(:disabled) {
@@ -117,17 +163,19 @@
 
 .tick:disabled {
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.45;
 }
 
 .tick[data-kind="pass"][aria-pressed="true"] {
   background: var(--color-done-bg);
   color: var(--color-done-text);
+  font-weight: var(--weight-semibold);
 }
 
 .tick[data-kind="fail"][aria-pressed="true"] {
   background: var(--color-stopped-bg);
   color: var(--color-stopped-text);
+  font-weight: var(--weight-semibold);
 }
 
 .error {

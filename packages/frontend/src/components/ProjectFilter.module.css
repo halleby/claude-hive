@@ -6,9 +6,10 @@
 .button {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
+/* A filter that hides projects shows it */
 .button[data-filtered] {
   background: var(--color-surface-muted);
 }
@@ -20,32 +21,42 @@
   white-space: nowrap;
 }
 
+.caret {
+  width: var(--space-5);
+  height: var(--space-5);
+  flex: none;
+}
+
+/* A popover: the popover ground, a strong hairline and the page's one shadow */
 .panel {
   position: absolute;
-  top: 100%;
+  top: calc(100% + var(--space-1));
   left: 0;
   z-index: 10;
   box-sizing: border-box;
-  min-width: calc(var(--lane-width) + var(--space-8) * 2);
-  margin: var(--space-3) 0 0;
-  padding: var(--space-2);
-  background: var(--color-surface);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-tile);
+  min-width: var(--menu-min-width);
+  margin: 0;
+  padding: var(--space-1);
+  background: var(--color-popover-bg);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   box-sizing: border-box;
-  min-height: var(--target-min);
-  padding: 0 var(--space-5);
-  border-radius: var(--radius-md);
+  min-height: var(--menu-row-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
   color: var(--color-text);
-  font-size: var(--text-base);
   cursor: pointer;
+}
+
+.row:hover {
+  background: var(--color-popover-hover);
 }
 
 .name {

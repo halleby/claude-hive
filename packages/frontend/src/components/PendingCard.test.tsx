@@ -232,7 +232,7 @@ describe("PendingCard", () => {
       questions: [{ question: "1. Order of the list", header: "Spec issue", multiSelect: false, options }],
     } as PendingItem;
 
-    it("shows the headline, the parts, each choice, and one Recommended badge beside the recommended button", () => {
+    it("shows the headline, the parts, each choice, and one Recommended chip beside the recommended button", () => {
       render(<PendingCard item={explained} onError={() => {}} answer={vi.fn()} />);
       expect(screen.getByText("1. Order of the list")).toBeInTheDocument();
       expect(screen.getByText("What the spec says")).toBeInTheDocument();
@@ -243,10 +243,10 @@ describe("PendingCard", () => {
       const badges = screen.getAllByText("Recommended");
       expect(badges).toHaveLength(1);
       const keep = screen.getByRole("button", { name: "Keep it as built" });
-      expect(keep.className).toMatch(/recommended/);
+      expect(keep).toHaveAttribute("data-recommended");
       expect(keep).toHaveAttribute("aria-describedby", badges[0]!.id);
       expect(keep.parentElement).toBe(badges[0]!.parentElement);
-      expect(screen.getByRole("button", { name: "Change the code" }).className).not.toMatch(/recommended/);
+      expect(screen.getByRole("button", { name: "Change the code" })).not.toHaveAttribute("data-recommended");
     });
 
     it("keeps the write-up in a closed Details and the issue id out of everything else", () => {
@@ -269,11 +269,12 @@ describe("PendingCard", () => {
       expect(answer).toHaveBeenCalledWith("k1", { answers: { "1. Order of the list": "Change the code" } });
     });
 
-    it("marks the recommended option pressed when picked", async () => {
+    it("marks the recommended option pressed when picked, and keeps it recommended", async () => {
       render(<PendingCard item={explained} onError={() => {}} answer={vi.fn()} />);
       const keep = screen.getByRole("button", { name: "Keep it as built" });
       await userEvent.click(keep);
       expect(keep).toHaveAttribute("aria-pressed", "true");
+      expect(keep).toHaveAttribute("data-recommended");
     });
 
     it("keeps a keeper question's text and descriptions plain: `1.` and `**` stay literal", () => {

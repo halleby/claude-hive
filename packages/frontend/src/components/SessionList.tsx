@@ -30,8 +30,8 @@ export function SessionList({
             <span className={styles.top}>
               <span className={styles.name}>{sessionName(s)}</span>
               {s.running ? (
-                <Badge tone="working" className={styles.small}>
-                  ▶ running
+                <Badge tone="working" size="sm">
+                  Running
                 </Badge>
               ) : null}
             </span>

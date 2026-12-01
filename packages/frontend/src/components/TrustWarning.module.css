@@ -1,8 +1,14 @@
+/* The panel's warning tone draws the needs-you tint and border; this lays out what's inside. */
 .warning {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-4);
+  color: var(--color-needs-you-text);
   font-size: var(--text-md);
+}
+
+.warning p {
+  margin: 0;
 }

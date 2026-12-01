@@ -4,11 +4,13 @@
   height: var(--logo-size);
 }
 
+/* The two lower cells: drawn in ink */
 .cell {
-  fill: var(--color-logo);
+  fill: none;
   stroke: var(--color-logo);
 }
 
+/* The top cell: filled in the accent */
 .accent {
   fill: var(--color-logo-accent);
   stroke: var(--color-logo-accent);

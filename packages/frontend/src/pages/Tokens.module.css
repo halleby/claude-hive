@@ -73,11 +73,12 @@
 .totalLabel,
 .kindLabel {
   color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
 }
 
 .totalFigure {
+  font-family: var(--font-mono);
   font-size: var(--tokens-figure-size);
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
@@ -103,11 +104,12 @@
   min-width: calc(var(--lane-width) / 2);
   padding: var(--space-3) var(--space-5);
   border-radius: var(--radius-md);
-  background: var(--color-surface-hands-off);
+  background: var(--color-surface-muted);
   border: var(--border-width) solid var(--color-border);
 }
 
 .kindValue {
+  font-family: var(--font-mono);
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
@@ -146,6 +148,17 @@
 
 .totalNote[data-tone="working"] {
   color: var(--color-working-text);
+}
+
+/* The working mark is drawn, not typed */
+.totalNote[data-tone="working"]::before {
+  content: "";
+  display: inline-block;
+  width: var(--status-dot-size);
+  height: var(--status-dot-size);
+  margin-right: var(--space-3);
+  border-radius: 50%;
+  background: var(--color-working);
 }
 
 /* A lane: its total on the heading, every round its own block below */
@@ -206,8 +219,8 @@
 .usage th {
   padding: 0 var(--space-3) var(--space-3);
   color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
   text-align: right;
   white-space: nowrap;
   border-bottom: var(--border-width) solid var(--color-border);
@@ -222,12 +235,14 @@
   padding: var(--space-3);
   text-align: right;
   vertical-align: top;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .usage td:first-child,
 .usage td:nth-child(2) {
+  font-family: var(--font-ui);
   text-align: left;
   white-space: normal;
 }
@@ -235,7 +250,7 @@
 /* A round's own row: shaded, with its name and its sums in every column */
 .roundRow td {
   padding-top: var(--space-5);
-  background: var(--color-surface-hands-off);
+  background: var(--color-surface-muted);
   border-bottom: var(--border-width) solid var(--color-border);
   font-weight: var(--weight-semibold);
 }
@@ -255,7 +270,7 @@
 
 .sessionRow td {
   color: var(--color-text-secondary);
-  border-bottom: var(--border-width) solid var(--color-surface-muted);
+  border-bottom: var(--border-width) solid var(--color-border);
 }
 
 .who {
@@ -329,7 +344,7 @@
 .roundEmpty td {
   color: var(--color-text-muted);
   font-style: italic;
-  border-bottom: var(--border-width) solid var(--color-surface-muted);
+  border-bottom: var(--border-width) solid var(--color-border);
 }
 
 /* How dollars are estimated */
@@ -352,6 +367,7 @@
 }
 
 .priceTable {
+  font-family: var(--font-mono);
   margin-top: var(--space-5);
   border-collapse: collapse;
   font-size: var(--text-md);
@@ -362,13 +378,14 @@
 .priceTable td {
   padding: var(--space-2) var(--space-5);
   text-align: right;
-  border-bottom: var(--border-width) solid var(--color-surface-muted);
+  border-bottom: var(--border-width) solid var(--color-border);
 }
 
 .priceTable th {
+  font-family: var(--font-ui);
   color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
 }
 
 .priceTable th:first-child,

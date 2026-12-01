@@ -158,7 +158,7 @@ function ProjectSettings({ project, onProject, onBoard, onRemoved }: SettingsPro
           <p>{question}</p>
           <div className={styles.actions}>
             {/* Remove waits for the count, or for its failure: the warning about lost work comes first. */}
-            <Button compact variant="primary" disabled={removing || count.state === "counting"} onClick={() => void remove()}>
+            <Button compact variant="danger" disabled={removing || count.state === "counting"} onClick={() => void remove()}>
               {removing ? "Removing…" : "Remove"}
             </Button>
             <Button compact disabled={removing} onClick={close}>
@@ -172,7 +172,7 @@ function ProjectSettings({ project, onProject, onBoard, onRemoved }: SettingsPro
           ) : null}
         </div>
       ) : (
-        <Button compact variant="ghost" className={styles.remove} onClick={() => setConfirming(true)}>
+        <Button compact variant="danger" className={styles.remove} onClick={() => setConfirming(true)}>
           Remove project
         </Button>
       )}

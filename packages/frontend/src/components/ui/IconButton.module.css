@@ -1,0 +1,42 @@
+.button {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    color var(--duration-fast);
+}
+
+.button:hover,
+.button[aria-expanded="true"],
+.button[data-current] {
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+.button svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+/* The warning mark: notifications can't reach you */
+.button[data-warning]::after {
+  content: "";
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  width: var(--warning-mark-size);
+  height: var(--warning-mark-size);
+  border-radius: var(--radius-pill);
+  background: var(--color-notify-warning);
+  box-shadow: 0 0 0 var(--focus-width) var(--color-page);
+}

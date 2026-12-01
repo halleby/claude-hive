@@ -12,8 +12,8 @@
 }
 
 .heading {
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
   color: var(--color-text-muted);
 }
 
@@ -22,6 +22,9 @@
 }
 
 .list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -42,6 +45,9 @@
 }
 
 .files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -55,27 +61,49 @@
 }
 
 .counts {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
   font-size: var(--text-md);
 }
 
 .fold {
   min-width: 0;
-  padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-top: var(--border-width) solid var(--color-border);
   overflow-wrap: anywhere;
 }
 
-.fold[open] > .summary {
-  margin-bottom: var(--space-5);
+.summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--fold-head-min-height);
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
 }
 
-.summary {
-  cursor: pointer;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  color: var(--color-text-secondary);
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary::before {
+  content: "";
+  width: var(--fold-chevron-size);
+  height: var(--fold-chevron-size);
+  border: solid var(--color-text-muted);
+  border-width: 0 var(--tick-line) var(--tick-line) 0;
+  transform: rotate(-45deg);
+}
+
+.fold[open] > .summary::before {
+  transform: rotate(45deg);
+}
+
+.fold[open] > .summary {
+  margin-bottom: var(--space-3);
 }
 
 .foldBody {

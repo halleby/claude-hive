@@ -4,6 +4,7 @@ import { cardTotals } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents } from "../api/events";
 import { approxDollars } from "./tokenWords";
+import { IconButton, MenuIcon } from "./ui/IconButton";
 import styles from "./CardMenu.module.css";
 
 interface Props {
@@ -92,18 +93,14 @@ export function CardMenu({ cardId, sessionCount, onDelete }: Props) {
         wrapRef.current?.querySelector("button")?.focus();
       }}
     >
-      <button
-        type="button"
-        className={styles.button}
+      <IconButton
         aria-label="Card menu"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         onClick={() => setOpen(!open)}
       >
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-          <path d="M3 5h14M3 10h14M3 15h14" />
-        </svg>
-      </button>
+        <MenuIcon />
+      </IconButton>
       {open && (
         <ul id={listId} className={styles.list}>
           {count > 0 ? (

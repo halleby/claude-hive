@@ -92,17 +92,17 @@ describe("ProjectRow, project color", () => {
   const tiles = () => [...document.querySelectorAll("article")].map((t) => t.getAttribute("data-project-color"));
   const pink = { ...project, color: "pink" as const };
 
-  it("gives each tile its project's color, and the heading its dot", () => {
+  it("gives no tile its project's color, and the heading its dot", () => {
     const { container } = render(<ProjectRow {...row([card("r1", "refine"), card("d1", "done")]).props} project={pink} />);
-    expect(tiles()).toEqual(["pink", "pink"]);
+    expect(tiles()).toEqual([null, null]);
     expect(container.querySelector("h2 [data-project-color]")).toHaveAttribute("data-project-color", "pink");
   });
 
   it("does the same in Compact, and in its landed strip", async () => {
     render(<ProjectRow {...row([card("r1", "refine"), card("d1", "done")], true).props} project={pink} />);
-    expect(tiles()).toEqual(["pink"]);
+    expect(tiles()).toEqual([null]);
     await userEvent.click(screen.getByRole("button", { name: "1 landed" }));
-    expect(tiles()).toEqual(["pink", "pink"]);
+    expect(tiles()).toEqual([null, null]);
   });
 });
 
@@ -111,12 +111,12 @@ describe("ProjectRow, opening a card from its tile", () => {
     const onOpen = vi.fn();
     const r = card("r1", "refine");
     const { unmount } = render(row([r], false, onOpen));
-    await userEvent.click(screen.getByText("● needs you"));
+    await userEvent.click(screen.getByText("Needs you"));
     expect(onOpen).toHaveBeenCalledWith(r);
     unmount();
     onOpen.mockClear();
     render(row([r], true, onOpen));
-    await userEvent.click(screen.getByRole("img", { name: "needs you" }));
+    await userEvent.click(screen.getByRole("img", { name: "Needs you" }));
     expect(onOpen).toHaveBeenCalledWith(r);
   });
 

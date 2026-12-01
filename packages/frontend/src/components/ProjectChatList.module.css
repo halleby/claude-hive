@@ -44,9 +44,10 @@
   background: var(--color-surface);
 }
 
+/* The open chat is drawn as picked: the accent tint with its border, as a lone pressed button is. */
 .item[data-current] {
-  border-color: var(--color-border-strong);
-  background: var(--color-surface-muted);
+  border-color: var(--color-picked-border);
+  background: var(--color-picked-bg);
 }
 
 .line {
@@ -79,23 +80,28 @@
 .ago {
   flex: none;
   color: var(--color-text-muted);
-  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
+/* A drawn needs-you dot: 7px, in the needs-you colour */
 .dot {
   flex: none;
-  color: var(--color-needs-you-text);
+  width: var(--project-dot-size);
+  height: var(--project-dot-size);
+  border-radius: var(--radius-pill);
+  background: var(--color-needs-you);
 }
 
 .delete {
   flex: none;
-  color: var(--color-text-subtle);
 }
 
 /* A slimmer Delete than a compact button's, so the title keeps most of the line (beats .button[data-compact]). */
 .item .line .delete {
   padding: var(--space-1) var(--space-2);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 
 .confirm {
@@ -121,5 +127,4 @@
 
 .empty {
   color: var(--color-text-muted);
-  font-style: italic;
 }

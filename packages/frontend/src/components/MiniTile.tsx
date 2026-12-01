@@ -8,7 +8,11 @@ import styles from "./MiniTile.module.css";
 
 interface Props {
   card: CardSummary;
-  projectColor: ProjectColor;
+  /**
+   * Its project's color. A mini tile no longer draws it: the project's color is the 7px dot by its name, in the
+   * heading the tile sits under. Kept so callers don't change.
+   */
+  projectColor?: ProjectColor;
 }
 
 /**
@@ -16,12 +20,12 @@ interface Props {
  * The whole tile is one link with For you's location state, so the card page goes back to For you after a lane action
  * as it does from an entry. With nothing to press inside it, it's one Tab stop, and Cmd-click opens a new tab.
  */
-export function MiniTile({ card, projectColor }: Props) {
+export function MiniTile({ card }: Props) {
   const laneName = LANES.find((lane) => lane.id === card.lane)?.name ?? card.lane;
   const badge = cardBadge(card);
   const queued = queueLabel(card);
   // Read as one sentence: "Title, Ship, working, queued 2nd". The strip is aria-hidden.
-  const label = [card.title, laneName, badge?.text, card.queuePlace == null ? null : `queued ${ordinal(card.queuePlace)}`]
+  const label = [card.title, laneName, badge?.label.toLowerCase(), card.queuePlace == null ? null : `queued ${ordinal(card.queuePlace)}`]
     .filter(Boolean)
     .join(", ");
 
@@ -30,7 +34,7 @@ export function MiniTile({ card, projectColor }: Props) {
       to={`/cards/${card.id}`}
       state={FROM_FOR_YOU}
       className={styles.tile}
-      data-project-color={projectColor}
+      data-state={badge?.tone}
       aria-label={label}
     >
       <span className={styles.title} title={card.title}>
@@ -40,7 +44,7 @@ export function MiniTile({ card, projectColor }: Props) {
         <span className={styles.lane}>{laneName}</span>
         <LaneSteps current={card.lane} compact />
         {badge ? (
-          <Badge tone={badge.tone} className={styles.badge}>
+          <Badge size="sm" tone={badge.tone}>
             {badge.label}
           </Badge>
         ) : null}

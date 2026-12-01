@@ -79,7 +79,7 @@ export function DeleteCard({ detail, gone, confirming, onClose }: Props) {
     <div className={styles.panel} role="group" aria-label="Delete this card">
       <p>{deleteQuestion(detail, "page")}</p>
       <div className={styles.actions}>
-        <Button compact variant="primary" disabled={deleting} onClick={() => void remove()}>
+        <Button compact variant="danger" disabled={deleting} onClick={() => void remove()}>
           {deleting ? "Deleting…" : "Delete"}
         </Button>
         <Button compact disabled={deleting} onClick={close}>

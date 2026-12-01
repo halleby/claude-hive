@@ -32,9 +32,7 @@
   margin: var(--space-3) 0 0;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  font-weight: var(--weight-regular);
 }
 
 .tile {
@@ -42,12 +40,12 @@
   align-items: stretch;
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-page);
 }
 
 .tile[data-picked] {
-  border-color: var(--color-selected-bg);
-  background: var(--color-surface-muted);
+  border-color: var(--color-picked-border);
+  background: var(--color-picked-bg);
 }
 
 .tile[data-playing] {
@@ -106,25 +104,16 @@
 
 .play {
   flex: none;
-  min-width: var(--target-min);
-  border: 0;
-  border-left: var(--border-width) solid var(--color-border);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  cursor: pointer;
+  align-self: center;
+  margin-right: var(--space-2);
 }
 
-.play:hover:not(:disabled) {
-  background: var(--color-surface-muted);
-}
-
-.play:disabled {
-  cursor: not-allowed;
-}
-
-.play:focus-visible {
-  outline: var(--focus-width) solid var(--color-focus);
-  outline-offset: calc(-1 * var(--focus-width));
+/* The play mark: a triangle drawn in the button's own text colour */
+.playMark {
+  display: block;
+  width: 0;
+  height: 0;
+  border-top: calc(var(--play-mark-height) / 2) solid transparent;
+  border-bottom: calc(var(--play-mark-height) / 2) solid transparent;
+  border-left: var(--play-mark-width) solid currentColor;
 }

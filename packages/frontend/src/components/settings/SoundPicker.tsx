@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Button } from "../ui/Button";
 import styles from "./SoundPicker.module.css";
 
 interface Props {
@@ -6,14 +7,14 @@ interface Props {
   sounds: string[];
   /** The picked tile: "none", "default" or a name. */
   picked: string;
-  /** The name whose ▶ call is running. */
+  /** The name whose play call is running. */
   playing: string | null;
   disabled: boolean;
   onPick: (sound: string) => void;
   onPlay: (sound: string) => void;
 }
 
-/** The Sound radio group under How: None, macOS default and a tile for each macOS sound, each with its own ▶. */
+/** The Sound radio group under How: None, macOS default and a tile for each macOS sound, each with its own play button. */
 export function SoundPicker({ sounds, picked, playing, disabled, onPick, onPlay }: Props) {
   const id = useId();
   const tile = (value: string, label: string, description?: string, play = false) => (
@@ -37,15 +38,15 @@ export function SoundPicker({ sounds, picked, playing, disabled, onPick, onPlay 
         {description ? <span className={styles.description}>{description}</span> : null}
       </label>
       {play ? (
-        <button
-          type="button"
+        <Button
+          size="sm"
           className={styles.play}
           aria-label={`Play ${value}`}
           disabled={disabled}
           onClick={() => onPlay(value)}
         >
-          ▶
-        </button>
+          <span className={styles.playMark} aria-hidden="true" />
+        </Button>
       ) : null}
     </div>
   );

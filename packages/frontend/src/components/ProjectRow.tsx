@@ -2,6 +2,7 @@ import { useId, useState, type DragEvent } from "react";
 import { LANES, type BoardResponse, type CardSummary, type Lane, type ProjectChatSummary, type ProjectSummary } from "@hive/shared";
 import { AddIdea } from "./AddIdea";
 import { CardTile } from "./CardTile";
+import { Button } from "./ui/Button";
 import { ProjectHeading } from "./ProjectHeading";
 import styles from "./ProjectRow.module.css";
 
@@ -75,25 +76,22 @@ export function ProjectRow({
           >
             {compact && lane.id === "done" ? (
               landed.length > 0 ? (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
                   className={styles.landedToggle}
                   aria-label={`${landed.length} landed`}
                   aria-expanded={landedOpen}
                   aria-controls={stripId}
                   onClick={() => setLandedOpen((open) => !open)}
                 >
-                  <span className={styles.landedCount}>{landed.length}</span>
-                  <span>
-                    landed <span aria-hidden="true">{landedOpen ? "▾" : "▸"}</span>
-                  </span>
-                </button>
+                  <span className={styles.landedCount}>{landed.length}</span> landed
+                </Button>
               ) : null
             ) : (
               laneCards.map((card) => (
                 <CardTile
                   key={card.id}
-                  projectColor={project.color}
+                 
                   card={card}
                   compact={compact}
                   onOpen={onOpen}
@@ -111,7 +109,7 @@ export function ProjectRow({
       {showStrip ? (
         <div id={stripId} role="group" aria-label={`${project.name}, landed`} className={styles.landed}>
           {landed.map((card) => (
-            <CardTile key={card.id} projectColor={project.color} card={card} compact onOpen={onOpen} onDeleted={onDeleted} />
+            <CardTile key={card.id} card={card} compact onOpen={onOpen} onDeleted={onDeleted} />
           ))}
         </div>
       ) : null}

@@ -4,8 +4,6 @@ import styles from "./LaneSteps.module.css";
 
 type Status = "past" | "current" | "future" | "skipped";
 
-const MARKER: Record<Status, string> = { past: "✓ ", current: "● ", future: "", skipped: "– " };
-
 interface Props {
   current: Lane;
   /** A thin strip without names, for a tile on the Board By project. */
@@ -16,7 +14,7 @@ interface Props {
    */
   viewing?: Lane | null;
   navigable?: boolean;
-  /** Lanes the card passed without entering (see skippedLanes): drawn as "– Mockup", never a link. */
+  /** Lanes the card passed without entering (see skippedLanes): struck through, never a link. */
   skipped?: Lane[];
   /**
    * The card page's location state, passed along by the strip's links so looking back at a lane keeps it
@@ -27,9 +25,10 @@ interface Props {
 }
 
 /**
- * The lanes, with the card's own marked. A past lane in `skipped` is drawn as skipped.
- * `compact` draws the lanes as a thin strip without names; the lane's name sits beside it there, so screen readers
- * skip the strip.
+ * The lanes as a segmented strip: past lanes are links with a drawn neutral tick, the card's own lane is selected,
+ * and a past lane in `skipped` is struck through. The marks are CSS on `data-status`, never text, so each lane reads
+ * as its name. `compact` draws the lanes as a thin strip without names; the lane's name sits beside it there, so
+ * screen readers skip the strip.
  */
 export function LaneSteps({
   current,
@@ -65,7 +64,7 @@ export function LaneSteps({
     <ol className={styles.steps} aria-label="Lanes">
       {LANES.map((lane, index) => {
         const status = statusOf(index);
-        const label = `${MARKER[status]}${lane.name}`;
+        const label = lane.name;
         const isViewing = viewing === lane.id;
         // Past lanes always link; the current lane links only as the way back from a past one.
         const target =

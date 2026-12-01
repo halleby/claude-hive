@@ -18,18 +18,6 @@ import { Sessions } from "./pages/Sessions";
 import { Tokens } from "./pages/Tokens";
 import { Settings } from "./pages/Settings";
 import { Usage } from "./pages/Usage";
-// The fonts ship with the page, so it looks the same with no network: the family names stay the ones --font-ui and
-// --font-mono name. Italic is for the dark theme's thinking entries and chat emphasis, which are set in JetBrains Mono.
-import "@fontsource/inter/400.css";
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/600.css";
-import "@fontsource/inter/700.css";
-import "@fontsource/inter/400-italic.css";
-import "@fontsource/jetbrains-mono/400.css";
-import "@fontsource/jetbrains-mono/500.css";
-import "@fontsource/jetbrains-mono/600.css";
-import "@fontsource/jetbrains-mono/700.css";
-import "@fontsource/jetbrains-mono/400-italic.css";
 import "./styles/tokens.css";
 import "./styles/global.css";
 

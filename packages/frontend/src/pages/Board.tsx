@@ -18,6 +18,8 @@ import { ProjectPathInput } from "../components/ProjectPathInput";
 import { ProjectRow } from "../components/ProjectRow";
 import { useProjectFilter } from "../components/projectFilterContext";
 import { Button } from "../components/ui/Button";
+import { Segmented } from "../components/ui/Segmented";
+import { Switch } from "../components/ui/Switch";
 import styles from "./Board.module.css";
 
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
@@ -230,19 +232,15 @@ export function Board() {
               {projects.length > 0 ? <p className={styles.summary}>{summary}</p> : null}
             </div>
             <div className={styles.switches}>
-              <div className={styles.switch} role="group" aria-label="Board layout">
+              <Segmented label="Board layout">
                 <Button aria-pressed={layout === "lane"} onClick={() => chooseLayout("lane")}>
                   By lane
                 </Button>
                 <Button aria-pressed={layout === "project"} onClick={() => chooseLayout("project")}>
                   By project
                 </Button>
-              </div>
-              {layout === "lane" ? (
-                <Button aria-pressed={compact} onClick={toggleCompact}>
-                  Compact
-                </Button>
-              ) : null}
+              </Segmented>
+              {layout === "lane" ? <Switch label="Compact" checked={compact} onChange={toggleCompact} /> : null}
             </div>
           </div>
           <form

@@ -1,7 +1,7 @@
 /* A notice Claude Code added itself: quieter than a prompt, like the thinking aside. */
 .notice {
   padding: var(--space-1) 0 var(--space-1) var(--space-5);
-  border-left: 3px solid var(--color-border-strong);
+  border-left: var(--feed-rule-width) solid var(--color-border-strong);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }

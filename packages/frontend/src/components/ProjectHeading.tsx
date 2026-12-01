@@ -9,7 +9,7 @@ interface Props {
   onBoard: (board: BoardResponse) => void;
   /** Board's Compact By lane: the path on one line, cut short, with the full path as its title. */
   compact?: boolean;
-  /** This project's chats: the Chat button shows ● while one of them asks. */
+  /** This project's chats: the Chat button takes its asking form while one of them asks. */
   chats?: ProjectChatSummary[];
   /** Open a path: the Chat button's page. */
   onChat?: (path: string) => void;
@@ -39,13 +39,13 @@ export function ProjectHeading({ project, onBoard, compact = false, chats = [], 
           <span className={styles.nameText}>{project.name}</span>
         </h2>
         <Button
-          compact
-          variant="ghost"
+          size="sm"
+          asking={asking}
           aria-label={asking ? ASKING_LABEL : undefined}
           title={asking ? ASKING_LABEL : undefined}
           onClick={() => onChat?.(chatPath(project.id, chats))}
         >
-          Chat{asking ? <span className={styles.dot}> ●</span> : null}
+          Chat
         </Button>
       </div>
       <p className={styles.path} title={compact ? project.path : undefined}>{project.path}</p>

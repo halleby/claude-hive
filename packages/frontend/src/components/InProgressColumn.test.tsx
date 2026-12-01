@@ -142,7 +142,9 @@ describe("InProgressColumn", () => {
       "Card h-spec, Spec, working",
       "Card h-tryit, Try it, needs you",
     ]);
-    expect(hiveSection.querySelector("ul a")!.getAttribute("data-project-color")).toBe("green");
+    // A tile never carries its project's colour: the dot by the heading's name does.
+    expect(hiveSection.querySelector("ul a")!.hasAttribute("data-project-color")).toBe(false);
+    expect(hiveSection.querySelector("ul a")!.getAttribute("data-state")).toBe("working");
   });
 
   it("says Nothing in progress. under a project with none, with its heading and Ideas count", async () => {
@@ -220,7 +222,7 @@ describe("InProgressColumn", () => {
       expect(Array.from(segments).findIndex((li) => li.getAttribute("data-status") === "current")).toBe(4);
     });
 
-    it("flips a badge to ● needs you without moving the tile within its lane", async () => {
+    it("flips a badge to Needs you without moving the tile within its lane", async () => {
       show();
       await screen.findByRole("region", { name: "hive" });
       emit({ type: "card.updated", card: card("h-spec2", "p2", "spec") });
@@ -230,7 +232,7 @@ describe("InProgressColumn", () => {
         "Card h-spec2, Spec, working",
         "Card h-tryit, Try it, needs you",
       ]);
-      expect(within(screen.getByRole("link", { name: "Card h-spec, Spec, needs you" })).getByText("● needs you")).toBeTruthy();
+      expect(within(screen.getByRole("link", { name: "Card h-spec, Spec, needs you" })).getByText("Needs you")).toBeTruthy();
     });
 
     it("drops a tile when its card lands, and the count follows", async () => {
@@ -268,13 +270,14 @@ describe("InProgressColumn", () => {
       expect(within(hiveSection).getByRole("link", { name: "Ideas" })).toBeTruthy();
     });
 
-    it("puts ● on Chat while a chat asks, pointing at it, and takes it off again", async () => {
+    it("draws Chat in its asking form while a chat asks, pointing at it, and takes it off again", async () => {
       show();
       const fluxSection = await screen.findByRole("region", { name: "flux" });
       emit({ type: "projectChat.updated", chat: chat("c-flux", "p1", "asking") });
       const asking = within(fluxSection).getByRole("link", { name: "Chat, a question waits" });
       expect(asking.getAttribute("href")).toBe("/projects/p1/chat/c-flux");
-      expect(asking.textContent).toBe("Chat ●");
+      expect(asking.textContent).toBe("Chat");
+      expect(asking.getAttribute("data-asking")).toBe("true");
       // Only that project's heading asks.
       expect(within(screen.getByRole("region", { name: "hive" })).getByRole("link", { name: "Chat" })).toBeTruthy();
       emit({ type: "projectChat.updated", chat: chat("c-flux", "p1", "idle") });

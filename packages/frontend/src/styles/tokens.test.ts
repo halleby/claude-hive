@@ -1,0 +1,216 @@
+// @vitest-environment node
+// tokens.css in two layers (docs/specs/2026-12-01-restyle-hive-fully-in-the-cockpit-s-inst.md): the Instrument
+// primitives under the cockpit's own names and values, and hive's role names pointing at them. The dark theme
+// redefines the primitives and only the few role tokens that really differ by theme. Files are read through Vite's
+// glob, as styles/rules.test.ts reads them, since this package's TypeScript has no Node types.
+import { describe, expect, it } from "vitest";
+
+const tokens = import.meta.glob<string>("./tokens.css", { query: "?raw", import: "default", eager: true })["./tokens.css"]!;
+const main = import.meta.glob<string>("../main.tsx", { query: "?raw", import: "default", eager: true })["../main.tsx"]!;
+
+const PRIMITIVES_MARKER = "/* Layer 1: Instrument primitives (cockpit v0.60.0 web/styles.css) */";
+const LIGHT = ":root";
+const DARK = ':root[data-theme="dark"]';
+
+const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** Every block as its selector and its declarations, in file order. */
+function blocks(source: string): { selector: string; decls: Map<string, string> }[] {
+  return [...stripComments(source).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    selector: m[1]!.trim(),
+    decls: new Map([...m[2]!.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((d) => [d[1]!, d[2]!.trim()])),
+  }));
+}
+
+/** The value a selector's blocks give a name, the last one winning. */
+function value(source: string, selector: string, name: string): string | undefined {
+  let found: string | undefined;
+  for (const block of blocks(source)) if (block.selector === selector && block.decls.has(name)) found = block.decls.get(name);
+  return found;
+}
+
+/** The primitives: the names in the :root block right after the marker comment. */
+function primitives(source: string): string[] {
+  const at = source.indexOf(PRIMITIVES_MARKER);
+  if (at === -1) return [];
+  const block = blocks(source.slice(at + PRIMITIVES_MARKER.length))[0];
+  return block && block.selector === LIGHT ? [...block.decls.keys()] : [];
+}
+
+const darkNames = () => blocks(tokens).filter((b) => b.selector === DARK).flatMap((b) => [...b.decls.keys()]);
+
+describe("tokens.css, layer 1: the Instrument primitives", () => {
+  it("is a :root block headed by its marker", () => {
+    expect(tokens).toContain(PRIMITIVES_MARKER);
+    expect(primitives(tokens).length).toBeGreaterThan(40);
+  });
+
+  it("carries the cockpit's names", () => {
+    const names = primitives(tokens);
+    for (const name of [
+      "--plane", "--surface-1", "--surface-2", "--surface-3", "--border", "--border-strong",
+      "--ink", "--ink-2", "--ink-muted", "--ink-faint", "--accent", "--accent-soft", "--on-accent",
+      "--st-running", "--st-waiting", "--st-idle", "--st-error", "--st-ended", "--st-paused",
+      "--sc-red", "--sc-blue", "--sc-green", "--sc-yellow", "--sc-purple", "--sc-orange", "--sc-pink", "--sc-cyan",
+      "--group-bg", "--knob", "--knob-on", "--shadow", "--row-hover",
+      "--fs-1", "--fs-5", "--fw-3", "--sp-1", "--sp-6", "--r-1", "--r-3", "--dur-1", "--dur-3",
+    ]) {
+      expect(names, name).toContain(name);
+    }
+  });
+
+  it("leaves out the cockpit's charts, model chips and heatmap", () => {
+    for (const name of ["--mc-rose", "--series-1", "--grid", "--axis", "--heat-hi", "--pop-bg", "--scrim", "--z-menu"]) {
+      expect(tokens).not.toContain(`${name}:`);
+    }
+  });
+
+  it("has the cockpit's light values in :root and its dark values in the dark block", () => {
+    expect(value(tokens, LIGHT, "--plane")).toBe("#eef1f5");
+    expect(value(tokens, DARK, "--plane")).toBe("#0b0e14");
+    expect(value(tokens, LIGHT, "--accent")).toBe("#2364c8");
+    expect(value(tokens, DARK, "--accent")).toBe("#3987e5");
+    expect(value(tokens, LIGHT, "--ink")).toBe("#141922");
+    expect(value(tokens, DARK, "--ink")).toBe("#e8ecf3");
+    expect(value(tokens, LIGHT, "--st-waiting")).toBe("#a86f00");
+    expect(value(tokens, DARK, "--st-waiting")).toBe("#f5b120");
+    expect(value(tokens, LIGHT, "--sc-cyan")).toBe("#0f7f8c");
+    expect(value(tokens, DARK, "--sc-cyan")).toBe("#3fc7d4");
+    expect(value(tokens, LIGHT, "--fs-2")).toBe("13px");
+    expect(value(tokens, LIGHT, "--sp-3")).toBe("12px");
+    expect(value(tokens, LIGHT, "--r-3")).toBe("10px");
+  });
+});
+
+describe("tokens.css, layer 2: hive's role names", () => {
+  it("points the role tokens at the primitives, as the spec's table maps them", () => {
+    const mapped: [string, string][] = [
+      ["--color-page", "var(--plane)"],
+      ["--color-surface", "var(--surface-1)"],
+      ["--color-surface-muted", "var(--surface-2)"],
+      ["--color-surface-hands-off", "var(--group-bg)"],
+      ["--color-border", "var(--border)"],
+      ["--color-border-strong", "var(--border-strong)"],
+      ["--color-text", "var(--ink)"],
+      ["--color-text-secondary", "var(--ink-2)"],
+      ["--color-text-muted", "var(--ink-muted)"],
+      ["--color-text-subtle", "var(--ink-muted)"],
+      ["--color-primary-bg", "var(--accent)"],
+      ["--color-primary-text", "var(--on-accent)"],
+      ["--color-focus", "var(--accent)"],
+      ["--color-recommended", "var(--accent)"],
+      ["--color-control-accent", "var(--accent)"],
+      ["--color-selected-bg", "var(--surface-3)"],
+      ["--color-selected-text", "var(--ink)"],
+      ["--color-picked-bg", "var(--accent-soft)"],
+      ["--color-picked-border", "var(--accent)"],
+      ["--color-working", "var(--st-running)"],
+      ["--color-needs-you", "var(--st-waiting)"],
+      ["--color-stopped", "var(--st-error)"],
+      ["--color-versions", "var(--st-paused)"],
+      ["--color-done", "var(--st-ended)"],
+      ["--color-project-blue", "var(--sc-blue)"],
+      ["--color-project-teal", "var(--sc-cyan)"],
+      ["--color-project-amber", "var(--sc-yellow)"],
+      ["--color-switch-on", "var(--accent)"],
+      ["--color-switch-off", "var(--surface-3)"],
+      ["--color-switch-thumb", "var(--knob)"],
+      ["--color-logo", "var(--color-text)"],
+      ["--color-logo-accent", "var(--accent)"],
+      ["--color-popover-bg", "var(--surface-1)"],
+      ["--shadow-popover", "var(--shadow)"],
+      ["--color-bubble-own-bg", "var(--accent-soft)"],
+      ["--text-xs", "var(--fs-1)"],
+      ["--text-base", "var(--fs-2)"],
+      ["--text-xl", "var(--fs-3)"],
+      ["--text-3xl", "var(--fs-4)"],
+      ["--tokens-figure-size", "var(--fs-5)"],
+      ["--space-2", "var(--sp-2)"],
+      ["--space-5", "var(--sp-3)"],
+      ["--space-8", "var(--sp-5)"],
+      ["--radius-sm", "var(--r-1)"],
+      ["--radius-md", "var(--r-2)"],
+      ["--radius-lg", "var(--r-3)"],
+    ];
+    for (const [name, expected] of mapped) expect(value(tokens, LIGHT, name), name).toBe(expected);
+  });
+
+  it("mixes each state's tint, ink and border from its one colour", () => {
+    for (const state of ["working", "needs-you", "stopped", "versions", "done"]) {
+      expect(value(tokens, LIGHT, `--color-${state}-bg`)).toBe(`color-mix(in srgb, var(--color-${state}) 14%, transparent)`);
+      expect(value(tokens, LIGHT, `--color-${state}-text`)).toBe(`color-mix(in srgb, var(--color-${state}) 70%, var(--ink))`);
+    }
+    for (const state of ["needs-you", "stopped"]) {
+      expect(value(tokens, LIGHT, `--color-${state}-border`)).toBe(`color-mix(in srgb, var(--color-${state}) 55%, transparent)`);
+    }
+    expect(value(tokens, LIGHT, "--color-accent-text")).toBe("color-mix(in srgb, var(--accent) 70%, var(--ink))");
+    expect(value(tokens, LIGHT, "--color-link")).toBe("var(--color-accent-text)");
+    expect(value(tokens, DARK, "--color-done-text")).toBe("color-mix(in srgb, var(--color-done) 60%, var(--ink))");
+  });
+
+  it("takes the cockpit's system fonts", () => {
+    expect(value(tokens, LIGHT, "--font-ui")).toMatch(/^"Segoe UI Variable Text", "Segoe UI", system-ui/);
+    expect(value(tokens, LIGHT, "--font-mono")).toMatch(/^"Cascadia Mono", ui-monospace/);
+    expect(value(tokens, LIGHT, "--font-chat")).toBe("var(--font-ui)");
+    expect(value(tokens, DARK, "--font-chat")).toBe("var(--font-mono)");
+  });
+
+  it("sets the scales the spec settles", () => {
+    expect(value(tokens, LIGHT, "--weight-bold")).toBe("var(--fw-3)");
+    expect(value(tokens, LIGHT, "--leading-body")).toBe("1.45");
+    expect(value(tokens, LIGHT, "--leading-tight")).toBe("1.25");
+    expect(value(tokens, LIGHT, "--tracking-label")).toBe("0");
+    expect(value(tokens, LIGHT, "--radius-pill")).toBe("999px");
+    expect(value(tokens, LIGHT, "--target-min")).toBe("32px");
+    expect(value(tokens, LIGHT, "--project-dot-size")).toBe("7px");
+    expect(value(tokens, LIGHT, "--shadow-tile")).toBe("none");
+    expect(value(tokens, LIGHT, "--shadow-tile-hover")).toBe("none");
+  });
+
+  it("keeps the retired tokens defined for upstream CSS", () => {
+    for (const name of [
+      "--project-stripe-width",
+      "--shadow-tile",
+      "--shadow-tile-hover",
+      "--tracking-label",
+      "--color-on-primary-code-bg",
+      "--color-on-primary-border",
+      "--color-on-primary-muted",
+      "--color-on-primary-link",
+    ]) {
+      expect(value(tokens, LIGHT, name), name).toBeDefined();
+    }
+  });
+});
+
+describe("tokens.css, the dark theme", () => {
+  it("redefines only primitives, plus the role tokens that differ by theme", () => {
+    const allowed = new Set([
+      ...primitives(tokens),
+      "--font-chat",
+      "--color-scheme",
+      "--color-popover-bg",
+      "--color-popover-hover",
+      "--color-done-text",
+      "--color-project-slate",
+    ]);
+    expect(darkNames().filter((name) => !allowed.has(name))).toEqual([]);
+  });
+
+  it("gives the slate project colour its own value in each theme", () => {
+    expect(value(tokens, LIGHT, "--color-project-slate")).toBe("#5b6b82");
+    expect(value(tokens, DARK, "--color-project-slate")).toBe("#9aa7ba");
+  });
+
+  it("raises the popovers a step in dark", () => {
+    expect(value(tokens, DARK, "--color-popover-bg")).toBe("var(--surface-2)");
+    expect(value(tokens, DARK, "--color-popover-hover")).toBe("var(--surface-3)");
+    expect(value(tokens, LIGHT, "--color-popover-hover")).toBe("var(--surface-2)");
+  });
+});
+
+describe("the fonts", () => {
+  it("load from the system: main.tsx imports no Fontsource package", () => {
+    expect(main).not.toMatch(/@fontsource/);
+  });
+});

@@ -1,24 +1,21 @@
 .heading {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.dot {
-  color: var(--color-needs-you-text);
+  gap: var(--space-2);
 }
 
 .name {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
 }

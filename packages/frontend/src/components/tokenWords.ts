@@ -114,11 +114,11 @@ const laneName = (lane: string) => LANES.find((l) => l.id === lane)?.name ?? lan
 const placeText = (ref: RoundRef) =>
   ref.n === null ? `${laneName(ref.lane)} before rounds were recorded` : `${laneName(ref.lane)} round ${ref.n}`;
 
-/** "▶ 2 turns running in Check round 2. Their tokens are counted when they end."; null when none runs. */
+/** "2 turns running in Check round 2. Their tokens are counted when they end."; null when none runs. */
 export function runningNote(totals: Pick<CardTokenTotals, "runningIn">): string | null {
   if (totals.runningIn.length === 0) return null;
   const turns = totals.runningIn.reduce((n, r) => n + r.turns, 0);
-  return `▶ ${turnWord(turns)} running in ${listText(totals.runningIn.map(placeText))}. Their tokens are counted when they end.`;
+  return `${turnWord(turns)} running in ${listText(totals.runningIn.map(placeText))}. Their tokens are counted when they end.`;
 }
 
 /**

@@ -1,22 +1,24 @@
 .row {
   display: grid;
   grid-template-columns: var(--board-columns);
-  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.row + .row {
+  border-top: var(--border-width) solid var(--color-border);
 }
 
 .project {
-  padding: var(--space-5);
-  background: var(--color-surface);
-  border-right: var(--border-width) solid var(--color-border);
+  min-width: 0;
+  padding: var(--space-4);
 }
 
 .cell {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-height: var(--target-min);
-  padding: var(--space-3);
-  border-right: var(--border-width) solid var(--color-border);
+  padding: var(--space-2);
+  border-left: var(--border-width) solid var(--color-border);
 }
 
 .cell[data-hands-off] {
@@ -28,7 +30,7 @@
 }
 
 .row[data-compact] .project {
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-4);
 }
 
 .row[data-compact] .cell {
@@ -40,26 +42,15 @@
   grid-row: 1 / span 2;
 }
 
+/* Compact's Done: a small "N landed" button. */
 .landedToggle {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: var(--space-1);
-  border: 0;
-  background: none;
+  align-self: flex-start;
   color: var(--color-done-text);
-  font-size: var(--text-xs);
-  cursor: pointer;
-}
-
-.landedToggle:focus-visible {
-  outline: var(--focus-width) solid var(--color-focus);
-  outline-offset: var(--focus-width);
 }
 
 .landedCount {
-  font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .landed {

@@ -176,7 +176,12 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
             {streamingFrom === "hive" ? streaming : <Markdown variant="chat">{streaming}</Markdown>}
           </ChatBubble>
         ) : null}
-        {line ? <p className={styles.activity}>{line}</p> : null}
+        {line ? (
+          <p className={styles.activity}>
+            <span className={styles.spark} data-pulse="" aria-hidden="true" />
+            {line}
+          </p>
+        ) : null}
         {pending ? <PendingCard item={pending} onError={onError} answer={answer} /> : null}
         {empty && emptyText ? <p className={styles.empty}>{emptyText}</p> : null}
       </div>

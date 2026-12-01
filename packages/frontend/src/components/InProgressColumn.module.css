@@ -7,7 +7,7 @@
   gap: var(--space-6);
   max-height: calc(100vh - 2 * var(--space-6));
   overflow-y: auto;
-  /* Room for the tiles' focus ring and hover shadow inside the scroll box. */
+  /* Room for the tiles' focus ring inside the scroll box. */
   margin: calc(-1 * var(--space-1));
   padding: var(--space-1);
 }
@@ -25,7 +25,9 @@
 
 .count {
   color: var(--color-text-muted);
+  font-family: var(--font-mono);
   font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
 }
 
 .note {

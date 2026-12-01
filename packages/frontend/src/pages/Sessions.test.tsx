@@ -79,7 +79,7 @@ describe("Sessions", () => {
     expect(within(entries[1]!).getByText(/ · transcript gone$/)).toBeInTheDocument();
     expect(within(entries[2]!).getByText(/ · 6 turns, 1 spec keeper turn, 2 spec amender turns$/)).toBeInTheDocument();
     expect(within(entries[3]!).getByText("Reviewer · Check · round 2")).toBeInTheDocument();
-    expect(within(entries[3]!).getByText("▶ running")).toBeInTheDocument();
+    expect(within(entries[3]!).getByText("Running")).toBeInTheDocument();
     expect(within(entries[3]!).getByText(/ · 1 turn$/)).toBeInTheDocument();
     expect(within(entries[4]!).getByText("Committer · Ship")).toBeInTheDocument();
     expect(entries[4]!.textContent).not.toMatch(/turn/);
@@ -94,7 +94,7 @@ describe("Sessions", () => {
     expect(back).toHaveAttribute("href", "/cards/c1");
     expect(back.querySelector("[data-project-color='orange']")).not.toBeNull();
     expect(document.title).toBe("Reviewer · Check · round 2 · Sessions · Claude Hive");
-    expect(screen.getByText("▶ turn running")).toBeInTheDocument();
+    expect(screen.getByText("Turn running")).toBeInTheDocument();
     for (const chip of ["Opus", "Work session", "1 turn"]) expect(screen.getAllByText(chip).length).toBeGreaterThan(0);
     expect(screen.getByText(/^Started \d/)).toBeInTheDocument();
     expect(screen.getByText("hello from rev")).toBeInTheDocument();
@@ -131,17 +131,17 @@ describe("Sessions", () => {
     ).toBeInTheDocument();
   });
 
-  it("drops ▶ turn running once the refetch says the turn ended", async () => {
+  it("drops Turn running once the refetch says the turn ended", async () => {
     vi.spyOn(api, "sessions").mockResolvedValue([{ ...reviewer, running: true }]);
     const feed = vi.spyOn(api, "sessionFeed").mockResolvedValue(feedOf([{ kind: "text", id: "t", text: "x" }], {}, { id: "rev", running: true }));
     page("/cards/c1/sessions/rev");
-    expect(await screen.findByText("▶ turn running")).toBeInTheDocument();
+    expect(await screen.findByText("Turn running")).toBeInTheDocument();
     expect(screen.getByText("Thinking…")).toBeInTheDocument();
     feed.mockResolvedValue(
       feedOf([{ kind: "text", id: "t", text: "x" }, { kind: "turn-end", id: "e", n: 1, durationMs: 5000, outcome: "report: done" }], {}, { id: "rev", running: false }),
     );
     emit({ type: "turn.ended", cardId: "c1" });
-    await waitFor(() => expect(screen.queryByText("▶ turn running")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("Turn running")).not.toBeInTheDocument());
     expect(screen.queryByText("Thinking…")).not.toBeInTheDocument();
     expect(screen.getByText("Turn 1 ended after 5 s · report: done")).toBeInTheDocument();
   });

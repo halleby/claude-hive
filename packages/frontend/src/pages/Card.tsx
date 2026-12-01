@@ -730,11 +730,11 @@ export function Card() {
                 {/* An idea waits for Start, and a landed card needs nothing from you: no badge, as on the board. */}
                 {live.detail.lane === "ideas" || live.detail.lane === "done" ? null : live.detail.state === "working" ? (
                   <>
-                    <Badge tone="working">▶ working</Badge>
+                    <Badge tone="working">Working</Badge>
                     {queueLabel(live.detail) ? <span className={styles.queued}>{queueLabel(live.detail)}</span> : null}
                   </>
                 ) : (
-                  <Badge tone="needs-you">● needs you</Badge>
+                  <Badge tone="needs-you">Needs you</Badge>
                 )}
               </div>
               <div className={styles.endGroup}>

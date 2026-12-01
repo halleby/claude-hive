@@ -121,7 +121,7 @@ describe("Board", () => {
     expect(screen.getByText("1 project · 2 cards in progress · 1 waiting for you")).toBeInTheDocument();
     emit({ type: "card.updated", card: card("b1", "build", "needs-you") });
     expect(screen.getByText("1 project · 2 cards in progress · 2 waiting for you")).toBeInTheDocument();
-    expect(screen.getAllByText("● needs you")).toHaveLength(2);
+    expect(screen.getAllByText("Needs you")).toHaveLength(2);
   });
 
   it("starts an idea from its panel with the same move as the drag, and shows a refusal above the board", async () => {
@@ -134,13 +134,14 @@ describe("Board", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("This card is already moving.");
   });
 
-  it("puts ● on the Chat button of the project whose chat asks, in both layouts, and leaves the For you count alone", async () => {
+  it("draws the Chat button of the project whose chat asks, in both layouts, and leaves the For you count alone", async () => {
     await renderBoard();
     const waiting = "1 project · 2 cards in progress · 1 waiting for you";
     expect(screen.queryByRole("button", { name: "Chat, a question waits" })).toBeNull();
     const chat = { id: "ch1", projectId: "p1", title: "How", state: "asking", updatedAt: "t" } as const;
     emit({ type: "projectChat.updated", chat });
-    expect(screen.getByRole("button", { name: "Chat, a question waits" })).toHaveTextContent("●");
+    expect(screen.getByRole("button", { name: "Chat, a question waits" })).toHaveAttribute("data-asking", "true");
+    expect(screen.getByRole("button", { name: "Chat, a question waits" })).not.toHaveTextContent("●");
     expect(screen.getByText(waiting)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Home, \d+ waiting/ })).toBeNull();
 
@@ -165,25 +166,25 @@ describe("Board", () => {
   });
 
   describe("Compact", () => {
-    it("is a button in By lane, off by default, and absent in By project", async () => {
+    it("is a switch in By lane, off by default, and absent in By project", async () => {
       await renderBoard();
-      expect(screen.getByRole("button", { name: "Compact" })).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByRole("switch", { name: "Compact" })).not.toBeChecked();
       await userEvent.click(screen.getByRole("button", { name: "By project" }));
-      expect(screen.queryByRole("button", { name: "Compact" })).toBeNull();
+      expect(screen.queryByRole("switch", { name: "Compact" })).toBeNull();
     });
 
     it("is remembered, across a remount and a trip to By project", async () => {
       const { unmount } = await renderBoard();
-      await userEvent.click(screen.getByRole("button", { name: "Compact" }));
-      expect(screen.getByRole("button", { name: "Compact" })).toHaveAttribute("aria-pressed", "true");
+      await userEvent.click(screen.getByRole("switch", { name: "Compact" }));
+      expect(screen.getByRole("switch", { name: "Compact" })).toBeChecked();
       expect(localStorage.getItem(COMPACT_KEY)).toBe("on");
       await userEvent.click(screen.getByRole("button", { name: "By project" }));
       await userEvent.click(screen.getByRole("button", { name: "By lane" }));
-      expect(screen.getByRole("button", { name: "Compact" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("switch", { name: "Compact" })).toBeChecked();
       unmount();
       await renderBoard();
-      expect(screen.getByRole("button", { name: "Compact" })).toHaveAttribute("aria-pressed", "true");
-      await userEvent.click(screen.getByRole("button", { name: "Compact" }));
+      expect(screen.getByRole("switch", { name: "Compact" })).toBeChecked();
+      await userEvent.click(screen.getByRole("switch", { name: "Compact" }));
       expect(localStorage.getItem(COMPACT_KEY)).toBe("off");
     });
 
@@ -195,9 +196,9 @@ describe("Board", () => {
         throw new Error("blocked");
       });
       await renderBoard();
-      expect(screen.getByRole("button", { name: "Compact" })).toHaveAttribute("aria-pressed", "false");
-      await userEvent.click(screen.getByRole("button", { name: "Compact" }));
-      expect(screen.getByRole("button", { name: "Compact" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("switch", { name: "Compact" })).not.toBeChecked();
+      await userEvent.click(screen.getByRole("switch", { name: "Compact" }));
+      expect(screen.getByRole("switch", { name: "Compact" })).toBeChecked();
     });
 
     it("shows each lane header as the lane's name alone, with who works in it as its title", async () => {

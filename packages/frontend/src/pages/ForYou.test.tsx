@@ -262,7 +262,7 @@ describe("ForYou page", () => {
     const review = screen.getByRole("button", { name: "Review" });
     const link = screen.getByRole("link", { name: "Open the chat" });
     expect(review.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(link.hasAttribute("data-secondary")).toBe(true);
+    expect(link.getAttribute("data-variant")).toBe("secondary");
     expect(review.getAttribute("data-variant")).toBe("primary");
     const signoff = screen.getByRole("button", { name: "Sign off" }) as HTMLButtonElement;
     expect(signoff.disabled).toBe(true);
@@ -376,7 +376,7 @@ describe("ForYou page", () => {
         </MemoryRouter>,
       );
       const tile = await screen.findByRole("link", { name: "Title w, Plan, working" });
-      fireEvent.click(within(tile).getByText("▶ working"));
+      fireEvent.click(within(tile).getByText("Working"));
       expect(await screen.findByText("at /cards/w from for you: true")).toBeTruthy();
     });
   });

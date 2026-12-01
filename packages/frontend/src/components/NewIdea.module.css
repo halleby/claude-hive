@@ -14,12 +14,12 @@
   box-sizing: border-box;
   width: var(--popover-width);
   max-width: calc(100vw - var(--space-8) * 2);
-  margin-top: var(--space-3);
-  padding: var(--space-6);
-  background: var(--color-surface);
+  margin-top: var(--space-2);
+  padding: var(--space-4);
+  background: var(--color-popover-bg);
   border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-tile);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
 }
 
 .field {
@@ -27,30 +27,27 @@
   flex-direction: column;
   gap: var(--space-2);
   color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
 }
 
 .control {
   box-sizing: border-box;
   width: 100%;
-  padding: var(--space-3) var(--space-4);
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-page);
   color: var(--color-text);
   font-family: inherit;
   font-size: var(--text-md);
   font-weight: var(--weight-regular);
 }
 
-select.control {
-  min-height: var(--target-min);
-}
-
 .actions {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .note {
@@ -62,6 +59,6 @@ select.control {
 .error {
   margin: 0;
   color: var(--color-stopped-text);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
 }

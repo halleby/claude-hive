@@ -23,7 +23,7 @@ export function CheckView({ check, round = check.round, issues = [], heading = t
       ) : (
         <ul className={styles.list}>
           {check.bugs.map((bug, index) => (
-            <li key={index} className={styles.item}>
+            <li key={index} className={`${styles.item} ${styles.bug}`} data-state="stopped">
               <Chip mono>{bug.where}</Chip>
               <p>{bug.problem}</p>
             </li>

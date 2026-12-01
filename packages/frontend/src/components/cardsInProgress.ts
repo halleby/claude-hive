@@ -11,7 +11,7 @@ export interface ProgressGroup {
   cards: CardSummary[];
   /** How many of the project's cards are in Ideas: the heading's Ideas count. */
   ideas: number;
-  /** The project's chats: the heading's Chat shows ● while one of them asks. */
+  /** The project's chats: the heading's Chat takes its asking form while one of them asks. */
   chats: ProjectChatSummary[];
 }
 

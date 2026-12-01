@@ -362,7 +362,7 @@ function SessionRow({ cardId, row }: { cardId: string; row: TokensRow }) {
             <Link className={styles.whoName} to={feedHref(cardId, row.sessionId)}>
               {row.ride ?? roleName(row.role)}
             </Link>
-            {row.running > 0 ? <Badge tone="working">▶ running</Badge> : null}
+            {row.running > 0 ? <Badge tone="working" size="sm">Running</Badge> : null}
           </span>
           {meta ? <span className={styles.whoMeta}>{meta}</span> : null}
         </div>

@@ -3,7 +3,6 @@ import { canChatAbout, type AnswerBody, type PendingItem } from "@hive/shared";
 import { api } from "../api/client";
 import { buildAnswers, isComplete, togglePick, type QuestionInput } from "./answers";
 import { IssueParts, IssueWriteUp } from "./IssueParts";
-import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { Markdown, markdownToPlain } from "./ui/Markdown";
@@ -16,13 +15,17 @@ type PermissionItem = Extract<PendingItem, { kind: "permission" }>;
 /** Where an answer goes. A card's questions go to For you's endpoint; a project chat sends its own. */
 export type AnswerFn = (itemId: string, body: AnswerBody) => Promise<unknown>;
 
+/** Where the card sits: in a chat, or inside a Home entry, where it drops its own frame and rail. */
+export type PendingPlacement = "chat" | "entry";
+
 interface CardProps<T> {
   item: T;
   onError: (message: string) => void;
   answer: AnswerFn;
+  placement: PendingPlacement;
 }
 
-function QuestionCard({ item, onError, answer: sendAnswer }: CardProps<QuestionItem>) {
+function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProps<QuestionItem>) {
   const [input, setInput] = useState<QuestionInput>({ picks: {}, free: {} });
   const [sending, setSending] = useState(false);
   const [chatting, setChatting] = useState(false);
@@ -58,7 +61,7 @@ function QuestionCard({ item, onError, answer: sendAnswer }: CardProps<QuestionI
   }
 
   return (
-    <div className={styles.card}>
+    <div className={styles.card} data-placement={placement}>
       {item.questions.map((q, n) => {
         const e = item.explained?.[n] ?? null;
         const picks = input.picks[q.question] ?? [];
@@ -100,7 +103,7 @@ function QuestionCard({ item, onError, answer: sendAnswer }: CardProps<QuestionI
                   <Button
                     key={option.label}
                     compact
-                    className={recommended ? styles.recommended : undefined}
+                    recommended={recommended}
                     aria-describedby={recommended ? `${badgeId}-${n}` : undefined}
                     aria-pressed={picks.includes(option.label)}
                     title={(plain ? option.description : markdownToPlain(option.description)) || undefined}
@@ -118,11 +121,13 @@ function QuestionCard({ item, onError, answer: sendAnswer }: CardProps<QuestionI
                   </Button>
                 );
                 if (!recommended) return button;
-                // The badge sits beside the button, so the button's name stays its label.
+                // The chip sits beside the button, so the button's name stays its label.
                 return (
                   <span key={option.label} className={styles.choice}>
                     {button}
-                    <Badge id={`${badgeId}-${n}`}>Recommended</Badge>
+                    <Chip tone="accent" id={`${badgeId}-${n}`}>
+                      Recommended
+                    </Chip>
                   </span>
                 );
               })}
@@ -213,7 +218,7 @@ function QuestionCard({ item, onError, answer: sendAnswer }: CardProps<QuestionI
   );
 }
 
-function PermissionCard({ item, onError, answer }: CardProps<PermissionItem>) {
+function PermissionCard({ item, onError, answer, placement }: CardProps<PermissionItem>) {
   const [sending, setSending] = useState(false);
 
   async function decide(allow: boolean) {
@@ -227,7 +232,7 @@ function PermissionCard({ item, onError, answer }: CardProps<PermissionItem>) {
   }
 
   return (
-    <div className={styles.card}>
+    <div className={styles.card} data-placement={placement}>
       <p className={styles.text}>
         Allow <Chip mono>{item.toolName}</Chip>?
       </p>
@@ -248,15 +253,18 @@ export function PendingCard({
   item,
   onError,
   answer = api.answer,
+  placement = "chat",
 }: {
   item: PendingItem;
   onError: (message: string) => void;
   answer?: AnswerFn;
+  /** `entry` inside a Home entry: the card sits on surface-2 with a hairline and no rail of its own. */
+  placement?: PendingPlacement;
 }) {
   // Keyed by id so a new item starts with fresh picks.
   return item.kind === "question" ? (
-    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} />
+    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} />
   ) : (
-    <PermissionCard key={item.id} item={item} onError={onError} answer={answer} />
+    <PermissionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} />
   );
 }

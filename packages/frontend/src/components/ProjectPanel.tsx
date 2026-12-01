@@ -4,7 +4,7 @@ import { AddIdea } from "./AddIdea";
 import { CardTile } from "./CardTile";
 import { byLane, inProgress } from "./cardBadge";
 import { ProjectHeading } from "./ProjectHeading";
-import { Panel } from "./ui/Panel";
+import { Button } from "./ui/Button";
 import styles from "./ProjectPanel.module.css";
 
 interface Props {
@@ -34,13 +34,13 @@ export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoa
   const landed = cards.filter((card) => card.lane === "done");
 
   return (
-    <Panel className={styles.panel} aria-label={project.name}>
+    <section className={styles.panel} aria-label={project.name}>
       <ProjectHeading project={project} onBoard={onBoard} chats={chats} onChat={onChat} />
 
       {going.length > 0 ? (
         <div className={styles.cards}>
           {going.map((card) => (
-            <CardTile key={card.id} projectColor={project.color} card={card} showLane onOpen={onOpen} onDeleted={onDeleted} />
+            <CardTile key={card.id} card={card} showLane onOpen={onOpen} onDeleted={onDeleted} />
           ))}
         </div>
       ) : null}
@@ -51,7 +51,7 @@ export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoa
         {ideas.length > 0 ? (
           <div className={styles.cards}>
             {ideas.map((card) => (
-              <CardTile key={card.id} projectColor={project.color} card={card} onOpen={onOpen} onStart={onStart} onDeleted={onDeleted} />
+              <CardTile key={card.id} card={card} onOpen={onOpen} onStart={onStart} onDeleted={onDeleted} />
             ))}
           </div>
         ) : null}
@@ -59,23 +59,23 @@ export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoa
 
       {landed.length > 0 ? (
         <div className={styles.landed}>
-          <button
-            type="button"
+          <Button
+            size="sm"
             className={styles.landedToggle}
             aria-expanded={landedOpen}
             onClick={() => setLandedOpen((open) => !open)}
           >
-            {landed.length} landed <span aria-hidden="true">{landedOpen ? "▾" : "▸"}</span>
-          </button>
+            <span className={styles.landedCount}>{landed.length}</span> landed
+          </Button>
           {landedOpen ? (
             <div className={styles.cards}>
               {landed.map((card) => (
-                <CardTile key={card.id} projectColor={project.color} card={card} onOpen={onOpen} onDeleted={onDeleted} />
+                <CardTile key={card.id} card={card} onOpen={onOpen} onDeleted={onDeleted} />
               ))}
             </div>
           ) : null}
         </div>
       ) : null}
-    </Panel>
+    </section>
   );
 }

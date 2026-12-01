@@ -168,9 +168,9 @@ describe("the live Build lane's right column", () => {
     });
     const rows = screen.getAllByRole("listitem").filter((r) => r.hasAttribute("data-status"));
     expect(rows.map((r) => [r.textContent, r.getAttribute("data-status")])).toEqual([
-      ["✓Done: Read", "completed"],
-      ["▶In progress: Write", "in_progress"],
-      ["○Waiting: Test", "pending"],
+      ["Done: Read", "completed"],
+      ["In progress: Write", "in_progress"],
+      ["Waiting: Test", "pending"],
     ]);
     expect(screen.queryByText("The developer's checklist shows here once it starts one.")).toBeNull();
   });
@@ -277,7 +277,7 @@ describe("looking back at the later lanes' rounds", () => {
       "/cards/c1?lane=build",
     );
     (foldOf("Round 1") as HTMLDetailsElement).open = true;
-    fireEvent.click(within(screen.getByRole("list", { name: "Lanes" })).getByRole("link", { name: "✓ Check" }));
+    fireEvent.click(within(screen.getByRole("list", { name: "Lanes" })).getByRole("link", { name: "Check" }));
     expect(screen.getByText("Older")).toBeInTheDocument();
     expect(foldOf("Round 1")).not.toHaveAttribute("open");
   });
@@ -458,16 +458,17 @@ describe("looking back at a finished lane", () => {
   it("links finished lanes in the strip, skips Mockup, and links the current lane only as the way back", () => {
     page(specCard, "/cards/c1");
     const strip = screen.getByRole("list", { name: "Lanes" });
-    expect(within(strip).getByRole("link", { name: "✓ Ideas" })).toHaveAttribute("href", "/cards/c1?lane=ideas");
-    expect(within(strip).getByRole("link", { name: "✓ Refine" })).toHaveAttribute("href", "/cards/c1?lane=refine");
-    expect(within(strip).getByText("– Mockup")).not.toHaveAttribute("href");
+    expect(within(strip).getByRole("link", { name: "Ideas" })).toHaveAttribute("href", "/cards/c1?lane=ideas");
+    expect(within(strip).getByRole("link", { name: "Refine" })).toHaveAttribute("href", "/cards/c1?lane=refine");
+    expect(within(strip).getByText("Mockup")).not.toHaveAttribute("href");
+    expect(within(strip).getByText("Mockup").closest("li")).toHaveAttribute("data-status", "skipped");
     expect(within(strip).queryByRole("link", { name: /Spec/ })).toBeNull();
     expect(within(strip).queryByRole("link", { name: /Plan/ })).toBeNull();
 
-    fireEvent.click(within(strip).getByRole("link", { name: "✓ Refine" }));
+    fireEvent.click(within(strip).getByRole("link", { name: "Refine" }));
     expect(screen.getByText(/Looking back at Refine/)).toBeInTheDocument();
-    expect(within(strip).getByText("✓ Refine")).toHaveAttribute("aria-current", "page");
-    fireEvent.click(within(strip).getByRole("link", { name: "● Spec" }));
+    expect(within(strip).getByText("Refine")).toHaveAttribute("aria-current", "page");
+    fireEvent.click(within(strip).getByRole("link", { name: "Spec" }));
     expect(screen.queryByText(/Looking back/)).toBeNull();
     expect(screen.getByRole("heading", { name: "Spec writer" })).toBeInTheDocument();
   });
@@ -476,7 +477,7 @@ describe("looking back at a finished lane", () => {
     page({ ...specCard, lane: "ideas", pastChats: {} }, "/cards/c1");
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Bigger font");
     expect(screen.getByRole("textbox", { name: "Idea" })).toHaveValue("Some users can't read the labels.");
-    expect(screen.queryByText("● needs you")).toBeNull();
+    expect(screen.queryByText("Needs you")).toBeNull();
   });
 
   it("counts every lane before the current one as finished, except a skipped one", () => {
@@ -501,8 +502,8 @@ describe("looking back at a finished lane", () => {
   it("links Mockup in the strip for a card that made one, and looks back at the Designer chat and the mockup", () => {
     page({ ...withMockup(), worktreePath: "/r/.claude/worktrees/c1" }, "/cards/c1");
     const strip = screen.getByRole("list", { name: "Lanes" });
-    expect(within(strip).getByRole("link", { name: "✓ Mockup" })).toHaveAttribute("href", "/cards/c1?lane=mockup");
-    fireEvent.click(within(strip).getByRole("link", { name: "✓ Mockup" }));
+    expect(within(strip).getByRole("link", { name: "Mockup" })).toHaveAttribute("href", "/cards/c1?lane=mockup");
+    fireEvent.click(within(strip).getByRole("link", { name: "Mockup" }));
     expect(screen.getByText(/Looking back at Mockup/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Designer" })).toBeInTheDocument();
     expect(screen.getByText("Here's a first mockup.")).toBeInTheDocument();
@@ -538,7 +539,7 @@ describe("the card page's top band", () => {
     expect(menu.parentElement!.parentElement).toBe(endGroup);
     expect(screen.queryByRole("button", { name: "Delete card" })).toBeNull();
     const titleGroup = screen.getByRole("heading", { level: 1, name: "T" }).closest("div")!.parentElement!;
-    expect(titleGroup).toContainElement(screen.getByText("● needs you"));
+    expect(titleGroup).toContainElement(screen.getByText("Needs you"));
     expect(titleGroup).not.toBe(endGroup);
     expect(titleGroup.parentElement).toBe(endGroup.parentElement);
   });
@@ -557,12 +558,12 @@ describe("the card page's top band", () => {
     expect(screen.getByRole("button", { name: "Delete card" })).toBeInTheDocument();
   });
 
-  it("shows the queue place beside ▶ working in the top band", () => {
+  it("shows the queue place beside the Working pill in the top band", () => {
     vi.spyOn(api, "shipPlan").mockResolvedValue({
       base: "origin/main", uncommitted: [], unpushed: 0, tests: "npm test", noTestsReason: null, checkoutBlocks: false, wouldQueue: null,
     });
     page({ ...kept, lane: "ship", state: "working", queuePlace: 2 }, "/cards/c1");
-    expect(screen.getByText("▶ working")).toBeInTheDocument();
+    expect(screen.getByText("Working")).toBeInTheDocument();
     expect(screen.getAllByText("Queued · 2nd").length).toBeGreaterThan(0);
   });
 
@@ -577,7 +578,7 @@ describe("the card page's top band", () => {
     page(done({}), "/cards/c1");
     expect(screen.queryByRole("button", { name: "T" })).toBeNull();
     expect(screen.queryByText("Click to copy the path")).toBeNull();
-    expect(screen.queryByText("● needs you")).toBeNull();
+    expect(screen.queryByText("Needs you")).toBeNull();
   });
 
   it("opens the delete confirm in the strip's group, after the strip", () => {
@@ -722,7 +723,7 @@ describe("back to For you after a lane action", () => {
   });
 
   it("keeps the memory while looking back at a lane, and goes back to For you after Review (How to verify 2)", async () => {
-    for (const way of ["Back to Spec link", "● Spec in the strip"]) {
+    for (const way of ["Back to Spec link", "Spec in the strip"]) {
       const forYou = vi
         .spyOn(api, "forYou")
         .mockResolvedValueOnce({ items: [entry("your-turn", "spec")] })
@@ -731,10 +732,10 @@ describe("back to For you after a lane action", () => {
       open(specCard, { forYou: <ForYou /> });
       await waitFor(() => expect(forYou).toHaveBeenCalledTimes(1));
       const strip = screen.getByRole("list", { name: "Lanes" });
-      fireEvent.click(within(strip).getByRole("link", { name: "✓ Refine" }));
+      fireEvent.click(within(strip).getByRole("link", { name: "Refine" }));
       expect(screen.getByText(/Looking back at Refine/)).toBeInTheDocument();
       if (way === "Back to Spec link") fireEvent.click(screen.getByRole("link", { name: "Back to Spec" }));
-      else fireEvent.click(within(strip).getByRole("link", { name: "● Spec" }));
+      else fireEvent.click(within(strip).getByRole("link", { name: "Spec" }));
       expect(screen.queryByText(/Looking back/)).toBeNull();
       await act(async () => fireEvent.click(laneBar().getByRole("button", { name: "Review" })));
       await waitFor(() => expect(where()).toBe("/"));
@@ -1119,7 +1120,7 @@ describe("the lane bar and the Send row", () => {
         },
       };
       const box = () => screen.getByRole("textbox", { name: "What you found" }) as HTMLTextAreaElement;
-      const fail = (n: number) => screen.getAllByRole("button", { name: "✗ Fail" })[n - 1]!;
+      const fail = (n: number) => screen.getAllByRole("button", { name: "Fail" })[n - 1]!;
 
       it("writes a Fail as its own line, focuses the box with the cursor at its end, and unmarking removes it", async () => {
         vi.spyOn(api, "setTick").mockResolvedValue({ ok: true });
@@ -1141,7 +1142,7 @@ describe("the lane bar and the Send row", () => {
         expect(box()).toHaveValue("✗ 1. Starts — it hangs");
         await userEvent.click(fail(2));
         expect(box()).toHaveValue("✗ 1. Starts — it hangs\n✗ 2. Second thing. — ");
-        await userEvent.click(screen.getAllByRole("button", { name: "✓ Pass" })[1]!);
+        await userEvent.click(screen.getAllByRole("button", { name: "Pass" })[1]!);
         expect(box()).toHaveValue("✗ 1. Starts — it hangs");
       });
 

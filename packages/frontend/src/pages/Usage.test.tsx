@@ -151,6 +151,27 @@ describe("Usage page", () => {
     expect(screen.getByText("Start fresh when you switch tasks")).toBeTruthy();
   });
 
+  it("greys the stale numbers by colour, in muted ink that keeps AA, never by opacity", () => {
+    // docs/specs/2026-12-01-restyle-hive-fully-in-the-cockpit-s-inst.md: no text below 4.5:1 but disabled controls.
+    // An opacity of 0.55 took the stale text to 2.6:1 in Dark; muted ink holds 4.5:1 on every surface.
+    const css = import.meta
+      .glob<string>("./Usage.module.css", { query: "?raw", import: "default", eager: true })["./Usage.module.css"]!
+      .replace(/\r\n/g, "\n")
+      .replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = (selector: string) => {
+      const start = css.indexOf(`${selector} {`);
+      return start === -1 ? "" : css.slice(start, css.indexOf("}", start));
+    };
+    expect(css).not.toMatch(/\[data-stale\][^{]*\{[^}]*opacity/);
+    const stale = rule(".limits[data-stale],\n.limits[data-stale] *,\n.tipsBody[data-stale],\n.tipsBody[data-stale] *");
+    expect(stale).toContain("color: var(--color-text-muted)");
+    // The warning and critical figures grey too, since their own rule has one class fewer than this one.
+    expect(rule(".limits[data-stale] .limit .limitPercent")).toContain("color: var(--color-text-muted)");
+    expect(css.indexOf(".limits[data-stale] .limit .limitPercent")).toBeGreaterThan(
+      css.indexOf('.limit[data-severity="critical"] .limitPercent'),
+    );
+  });
+
   it("on failed with no windows shows just the alert, with no spinner and never No plan limits", async () => {
     await show({
       ...base, status: "failed", windows: [], tips: null, readAt: null,

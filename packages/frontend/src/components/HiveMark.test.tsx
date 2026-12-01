@@ -46,12 +46,12 @@ describe("HiveMark", () => {
     }
   });
 
-  it("takes its colors from the logo tokens: the text color and the accent in Light, a lighter orange in Dark (Verify 1)", () => {
+  it("takes its colors from the logo tokens: ink and the accent, which follow the theme with no override of their own", () => {
     expect(tokenValues(tokens, LIGHT, "--color-logo")).toEqual(["var(--color-text)"]);
-    expect(tokenValues(tokens, LIGHT, "--color-logo-accent")).toEqual(["var(--color-accent)"]);
-    expect(tokenValues(tokens, LIGHT, "--logo-size")).toEqual(["24px"]);
-    expect(tokenValues(tokens, DARK, "--color-logo-accent")).toEqual(["#f0883e"]);
-    // The mark follows --color-text, which the dark block already redefines.
+    expect(tokenValues(tokens, LIGHT, "--color-logo-accent")).toEqual(["var(--accent)"]);
+    expect(tokenValues(tokens, LIGHT, "--logo-size")).toEqual(["20px"]);
+    // Both follow primitives the dark block already redefines: --ink and --accent.
+    expect(tokenValues(tokens, DARK, "--color-logo-accent")).toEqual([]);
     expect(tokenValues(tokens, DARK, "--color-logo")).toEqual([]);
   });
 });

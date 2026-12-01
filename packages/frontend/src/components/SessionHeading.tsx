@@ -15,7 +15,7 @@ export function SessionHeading({ feed }: { feed: SessionFeed }) {
     <div className={styles.head}>
       <div className={styles.heading}>
         <h2 className={styles.role}>{sessionName(session)}</h2>
-        {session.running ? <Badge tone="working">▶ turn running</Badge> : null}
+        {session.running ? <Badge tone="working" size="sm">Turn running</Badge> : null}
       </div>
       {session.title ? <p className={styles.title}>{session.title}</p> : null}
       <div className={styles.chips}>

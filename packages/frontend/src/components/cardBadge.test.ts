@@ -18,26 +18,25 @@ describe("cardBadge", () => {
   });
 
   it("gives a Mockup card its state badge", () => {
-    expect(cardBadge(card("mockup"))).toEqual({ tone: "needs-you", label: "● needs you", symbol: "●", text: "needs you" });
-    expect(cardBadge(card("mockup", "working"))).toEqual({ tone: "working", label: "▶ working", symbol: "▶", text: "working" });
+    expect(cardBadge(card("mockup"))).toEqual({ tone: "needs-you", label: "Needs you" });
+    expect(cardBadge(card("mockup", "working"))).toEqual({ tone: "working", label: "Working" });
   });
 
   it("follows the card's state everywhere else", () => {
-    expect(cardBadge(card("refine", "working"))).toEqual({ tone: "working", label: "▶ working", symbol: "▶", text: "working" });
+    expect(cardBadge(card("refine", "working"))).toEqual({ tone: "working", label: "Working" });
     expect(cardBadge(card("tryit"))).toEqual({
       tone: "needs-you",
-      label: "● needs you",
-      symbol: "●",
-      text: "needs you",
+      label: "Needs you",
     });
   });
 });
 
-describe("cardBadge symbol and text", () => {
-  it("splits the symbol from the words, and keeps the label", () => {
-    expect(cardBadge(card("tryit"))).toMatchObject({ symbol: "●", text: "needs you", label: "● needs you" });
-    expect(cardBadge(card("build", "working"))).toMatchObject({ symbol: "▶", text: "working", label: "▶ working" });
-    expect(cardBadge(card("mockup"))).toMatchObject({ symbol: "●", text: "needs you" });
+describe("cardBadge words", () => {
+  it("are sentence case, with no glyph: the pill draws its mark from the tone", () => {
+    expect(cardBadge(card("tryit"))).toMatchObject({ tone: "needs-you", label: "Needs you" });
+    expect(cardBadge(card("build", "working"))).toMatchObject({ tone: "working", label: "Working" });
+    expect(cardBadge(card("mockup"))?.label).not.toMatch(/[●▶■◆○]/);
+    expect(cardBadge(card("build", "working"))?.label).not.toMatch(/[●▶■◆○]/);
     expect(cardBadge(card("ideas"))).toBeNull();
     expect(cardBadge(card("done"))).toBeNull();
   });

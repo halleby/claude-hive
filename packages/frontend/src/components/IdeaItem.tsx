@@ -161,7 +161,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted }: 
             <div className={styles.confirm} role="group" aria-label="Delete this idea">
               <p className={styles.question}>{deleteQuestion(card, "tile")}</p>
               <div className={styles.actions}>
-                <Button compact variant="primary" disabled={deleting} onClick={() => void remove()}>
+                <Button compact variant="danger" disabled={deleting} onClick={() => void remove()}>
                   {deleting ? "Deleting…" : "Delete"}
                 </Button>
                 <Button compact disabled={deleting} onClick={() => onMode("view")}>

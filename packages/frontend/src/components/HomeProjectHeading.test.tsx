@@ -25,7 +25,7 @@ function show(chats: ProjectChatSummary[] = [], ideas = 0) {
 
 /** A CSS module's text, read as the styling rules test reads it. */
 const css = (name: string) =>
-  Object.entries(import.meta.glob<string>("./*.module.css", { query: "?raw", import: "default", eager: true })).find(
+  Object.entries(import.meta.glob<string>(["./*.module.css", "./ui/*.module.css"], { query: "?raw", import: "default", eager: true })).find(
     ([path]) => path.endsWith(name),
   )![1];
 
@@ -41,26 +41,25 @@ describe("HomeProjectHeading", () => {
     expect(heading.querySelector('[aria-hidden="true"][data-project-color="teal"]')).toBeTruthy();
   });
 
-  it("links Chat to a new chat, with no ●, while no chat asks", () => {
+  it("links Chat to a new chat, in its plain form, while no chat asks", () => {
     show([chat("c1", "idle"), chat("c2", "working")]);
     const link = screen.getByRole("link", { name: "Chat" });
     expect(link.getAttribute("href")).toBe("/projects/p1/chat");
     expect(link.textContent).toBe("Chat");
-    expect(link.hasAttribute("data-asks")).toBe(false);
+    expect(link.hasAttribute("data-asking")).toBe(false);
     expect(link.getAttribute("title")).toBeNull();
   });
 
-  it("links Chat to the chat that asks, with an aria-hidden ● and the Board's label", () => {
+  it("links Chat to the chat that asks, in its asking form with the Board's label and no ●", () => {
     show([chat("c1", "idle"), chat("c2", "asking")]);
     const link = screen.getByRole("link", { name: "Chat, a question waits" });
     expect(link.getAttribute("href")).toBe("/projects/p1/chat/c2");
     expect(link.getAttribute("title")).toBe("Chat, a question waits");
-    expect(link.hasAttribute("data-asks")).toBe(true);
-    expect(link.textContent).toBe("Chat ●");
-    expect(within(link).getByText("●").getAttribute("aria-hidden")).toBe("true");
+    expect(link.hasAttribute("data-asking")).toBe(true);
+    expect(link.textContent).toBe("Chat");
   });
 
-  it("links Ideas to the project's Ideas page, with the count in a pill when there are any", () => {
+  it("links Ideas to the project's Ideas page, with the count beside it when there are any", () => {
     show([], 2);
     const link = screen.getByRole("link", { name: "Ideas, 2" });
     expect(link.getAttribute("href")).toBe("/projects/p1/ideas");
@@ -79,9 +78,9 @@ describe("HomeProjectHeading", () => {
   describe("CSS", () => {
     const source = css("/HomeProjectHeading.module.css");
 
-    it("sets the name at the base size, semibold, in the text color, taking the free width", () => {
+    it("sets the name at the body size, semibold, in the text color, taking the free width", () => {
       const name = rule(source, ".name");
-      expect(name).toContain("font-size: var(--text-base)");
+      expect(name).toContain("font-size: var(--text-md)");
       expect(name).toContain("font-weight: var(--weight-semibold)");
       expect(name).toContain("color: var(--color-text)");
       expect(name).toContain("flex: 1");
@@ -90,14 +89,26 @@ describe("HomeProjectHeading", () => {
     });
 
     it("draws Chat and Ideas as small bordered links, and Chat in the needs-you colors while it asks", () => {
-      const link = rule(source, ".link");
-      expect(link).toContain("border: var(--border-width) solid var(--color-border-strong)");
-      expect(link).toContain("background: var(--color-surface)");
-      expect(link).toContain("text-decoration: none");
-      const asks = rule(source, ".link[data-asks]:hover");
-      expect(asks).toContain("background: var(--color-needs-you-bg)");
-      expect(asks).toContain("color: var(--color-needs-you-text)");
+      show([chat("c1", "asking")], 2);
+      for (const name of ["Chat, a question waits", "Ideas, 2"]) {
+        const link = screen.getByRole("link", { name });
+        // Button's small secondary look: a 24px control with the strong hairline (ui/Button.module.css).
+        expect(link.getAttribute("data-size"), name).toBe("sm");
+        expect(link.getAttribute("data-variant"), name).toBe("secondary");
+      }
+      // The asking form: the needs-you tint with its drawn dot (ui/Button.module.css, data-asking).
+      expect(screen.getByRole("link", { name: "Chat, a question waits" }).getAttribute("data-asking")).toBe("true");
+      expect(screen.getByRole("link", { name: "Ideas, 2" }).hasAttribute("data-asking")).toBe(false);
+      const button = css("/ui/Button.module.css");
+      expect(rule(button, ".button[data-asking]:hover")).toContain("background: var(--color-needs-you-bg)");
+      expect(rule(button, ".button[data-asking]:hover")).toContain("color: var(--color-needs-you-text)");
+      expect(rule(button, ".button")).toContain("border: var(--border-width) solid var(--color-border-strong)");
+    });
+
+    it("sets the Ideas count in mono, muted, with tabular figures", () => {
       const count = rule(source, ".count");
+      expect(count).toContain("font-family: var(--font-mono)");
+      expect(count).toContain("color: var(--color-text-muted)");
       expect(count).toContain("font-size: var(--text-xs)");
       expect(count).toContain("font-variant-numeric: tabular-nums");
     });

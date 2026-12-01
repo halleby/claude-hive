@@ -1,6 +1,7 @@
 /*
- * Colors come from where the Markdown sits: the container sets --md-fill, --md-border, --md-quote-text and --md-link,
- * as your own bubble does with the --color-on-primary-* tokens. Left unset, they fall back to today's tokens.
+ * Colors come from where the Markdown sits: a container may set --md-fill, --md-border, --md-quote-text and --md-link.
+ * Left unset, they fall back to the usual tokens: inline code on --color-code-bg, blocks on --color-code-block-bg.
+ * Your own bubble is an accent tint with ink text now, so it sets none of them.
  */
 
 /* The page look: a spec, a report's summary, the Try it guide, a role file */
@@ -8,7 +9,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  line-height: var(--leading-body);
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
@@ -18,15 +19,15 @@
 
 .markdown h1 {
   font-size: var(--text-2xl);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
 }
 
 .markdown h2 {
   margin-top: var(--space-5);
-  padding-bottom: var(--space-2);
+  padding-bottom: var(--space-1);
   border-bottom: var(--border-width) solid var(--color-border);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
 }
@@ -34,7 +35,7 @@
 .markdown h3,
 .markdown h4 {
   margin-top: var(--space-3);
-  font-size: var(--text-lg);
+  font-size: var(--text-base);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
 }
@@ -73,11 +74,11 @@
 }
 
 .markdown code {
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-1);
   border-radius: var(--radius-sm);
-  background: var(--md-fill, var(--color-surface-muted));
+  background: var(--md-fill, var(--color-code-bg));
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: 0.92em;
   font-style: normal;
 }
 
@@ -85,8 +86,10 @@
   padding: var(--space-5);
   border: var(--border-width) solid var(--md-border, var(--color-border));
   border-radius: var(--radius-md);
-  background: var(--md-fill, var(--color-surface-muted));
+  background: var(--md-fill, var(--color-code-block-bg));
   overflow-x: auto;
+  font-size: var(--text-xs);
+  line-height: 1.6;
   font-style: normal;
 }
 
@@ -109,17 +112,29 @@
   font-size: var(--text-md);
 }
 
+/* Rows on hairlines, with no column rules */
 .markdown th,
 .markdown td {
-  padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--md-border, var(--color-border));
+  padding: var(--space-2) var(--space-5) var(--space-2) 0;
+  border-bottom: var(--border-width) solid var(--md-border, var(--color-border));
   text-align: left;
   vertical-align: top;
 }
 
+.markdown td {
+  color: var(--color-text-secondary);
+}
+
+.markdown td:first-child {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+/* Headers: muted 11px regular */
 .markdown th {
-  background: var(--md-fill, var(--color-surface-muted));
-  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
 }
 
 .markdown hr {
@@ -157,7 +172,7 @@
 /* Modest headings: never bigger than the card page's panel titles. */
 .md h1 {
   font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
 }
 
@@ -225,9 +240,9 @@
 .md code {
   padding: 0 var(--space-1);
   border-radius: var(--radius-sm);
-  background: var(--md-fill, var(--color-surface-muted));
+  background: var(--md-fill, var(--color-code-bg));
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: 0.92em;
   font-style: normal;
 }
 
@@ -237,8 +252,10 @@
   padding: var(--space-4) var(--space-5);
   border: var(--border-width) solid var(--md-border, var(--color-border));
   border-radius: var(--radius-md);
-  background: var(--md-fill, var(--color-surface-muted));
+  background: var(--md-fill, var(--color-code-block-bg));
   overflow-x: auto;
+  font-size: var(--text-xs);
+  line-height: 1.6;
   white-space: pre;
   overflow-wrap: normal;
   font-style: normal;
@@ -259,7 +276,7 @@
   min-width: 0;
   border: var(--border-width) solid var(--md-border, var(--color-border));
   border-radius: var(--radius-md);
-  background: var(--md-fill, var(--color-surface-muted));
+  background: var(--md-fill, var(--color-code-block-bg));
 }
 
 /* Nested, so `.md > *` no longer takes the browser's margin off it. */
@@ -289,15 +306,16 @@
 
 .md th,
 .md td {
-  padding: var(--space-2) var(--space-4);
-  border: var(--border-width) solid var(--md-border, var(--color-border));
+  padding: var(--space-1) var(--space-5) var(--space-1) 0;
+  border-bottom: var(--border-width) solid var(--md-border, var(--color-border));
   text-align: left;
   vertical-align: top;
 }
 
 .md th {
-  background: var(--md-fill, var(--color-surface-muted));
-  font-weight: var(--weight-semibold);
+  color: var(--md-quote-text, var(--color-text-muted));
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
 }
 
 .md blockquote {

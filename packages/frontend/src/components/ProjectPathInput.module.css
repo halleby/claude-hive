@@ -8,10 +8,10 @@
   width: 100%;
   min-height: var(--target-min);
   min-width: var(--project-col-width);
-  padding: 0 var(--space-5);
+  padding: 0 var(--space-4);
   border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  background: var(--color-page);
 }
 
 .list {
@@ -21,32 +21,37 @@
   right: 0;
   z-index: 10;
   box-sizing: border-box;
-  max-height: calc(var(--target-min) * 8);
+  max-height: calc(var(--menu-row-height) * 8);
   overflow-y: auto;
-  margin: var(--space-3) 0 0;
-  padding: var(--space-2);
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
   list-style: none;
-  background: var(--color-surface);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-tile);
+  background: var(--color-popover-bg);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
 }
 
 .option {
-  padding: var(--space-3) var(--space-5);
-  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  min-height: var(--menu-row-height);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   font-family: var(--font-mono);
+  font-size: var(--text-xs);
   cursor: pointer;
   overflow-wrap: anywhere;
 }
 
 .option:hover,
 .option[aria-selected="true"] {
-  background: var(--color-surface-muted);
+  background: var(--color-popover-hover);
 }
 
 .more {
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-2) var(--space-4);
   color: var(--color-text-muted);
+  font-size: var(--text-xs);
 }

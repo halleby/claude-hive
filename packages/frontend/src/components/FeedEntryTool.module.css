@@ -17,8 +17,8 @@
 .name {
   flex: none;
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
 }
 
 .arg {
@@ -29,7 +29,7 @@
   text-overflow: ellipsis;
   color: var(--color-text-secondary);
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 
 .status {
@@ -39,9 +39,20 @@
   white-space: nowrap;
 }
 
+/* The state's mark is drawn: a dot in the state's color */
+.status::before {
+  content: "";
+  display: inline-block;
+  width: var(--status-dot-size);
+  height: var(--status-dot-size);
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: baseline;
+}
+
 .status[data-status="done"]::before {
-  content: "✓ ";
-  color: var(--color-done-text);
+  background: var(--color-done-text);
 }
 
 .status[data-status="error"] {
@@ -50,7 +61,7 @@
 }
 
 .status[data-status="error"]::before {
-  content: "✕ ";
+  background: var(--color-stopped-text);
 }
 
 .status[data-status="running"] {
@@ -59,7 +70,7 @@
 }
 
 .status[data-status="running"]::before {
-  content: "▶ ";
+  background: var(--color-working);
 }
 
 .toggle {
@@ -86,9 +97,7 @@
   padding: var(--space-2) var(--space-5) 0;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  font-weight: var(--weight-regular);
 }
 
 .tool pre {
@@ -96,14 +105,14 @@
   padding: var(--space-3) var(--space-5);
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   line-height: var(--leading-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .part[data-kind="result"] {
-  background: var(--color-surface-hands-off);
+  background: var(--color-code-block-bg);
   border-radius: 0 0 var(--radius-md) var(--radius-md);
 }
 
@@ -114,7 +123,7 @@
 
 /* A long result shows its first lines, faded, and a line that opens the rest. */
 .part[data-collapsed] pre {
-  max-height: calc(3 * var(--leading-body) * var(--text-sm) + 2 * var(--space-3));
+  max-height: calc(3 * var(--leading-body) * var(--text-xs) + 2 * var(--space-3));
   overflow: hidden;
   mask-image: linear-gradient(to bottom, black 40%, transparent);
 }
@@ -179,8 +188,9 @@
 }
 
 .askOption[data-picked] {
-  background: var(--color-selected-bg);
-  color: var(--color-selected-text);
+  background: var(--color-picked-bg);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-picked-border);
+  color: var(--color-accent-text);
 }
 
 .askAnswer {

@@ -4,25 +4,43 @@ This doc says how the page looks and behaves on every screen. New page-wide UI r
 
 ## Look
 
-The look comes from the mockup in `docs/mockups/`. The CSS is built so that the whole app can be restyled later without touching any component:
+The look is the cockpit's **Instrument** system (claude-code-cockpit v0.60.0), so the two tools that run side by side
+read as one. `.interface-design/system.md` records it: its tokens, every component pattern with its measurements, and
+what to do after an upstream merge. The reference is the approved mockup of
+`docs/specs/2026-12-01-restyle-hive-fully-in-the-cockpit-s-inst.md`, `docs/mockups/restyle-hive-in-the-cockpit-s-instrument-7c0b1a/`
+(its `#/sheet` shows the shared pieces). The token values in `docs/mockups/README.md` are the first look's history.
+The CSS is built so that the whole app can be restyled without touching any component:
 
-- **Design tokens are the only place a raw value lives.** Colors, fonts, font sizes, spacing, radii and shadows are CSS custom properties in one file, `packages/frontend/src/styles/tokens.css`. The starting values are listed in `docs/mockups/README.md`.
-- **Tokens are named by role, not by look:** `--color-needs-you-bg`, not `--orange-100`. Restyling changes the values and never the names.
+- **Design tokens are the only place a raw value lives.** Colors, fonts, font sizes, spacing, radii and shadows are CSS custom properties in one file, `packages/frontend/src/styles/tokens.css`.
+- **`tokens.css` has two layers.** The first holds the Instrument primitives under the cockpit's own names and values (`--plane`, `--surface-1`…`3`, `--ink`…, `--accent`, `--st-*`, `--sc-*`, `--fs-*`, `--sp-*`, `--r-*`, `--dur-*`), so a value the cockpit retunes copies over 1:1. The second is hive's role names, which point at the primitives with `var()`. **Components use only role names;** a primitive read anywhere but `tokens.css` fails the styling-rules test. Where the Instrument needs a role hive has no name for, it gets a new hive-style name, such as `--color-working` or `--shadow-popover`.
+- **Tokens are named by role, not by look:** `--color-needs-you-bg`, not `--orange-100`. Restyling changes the values and never the names, so CSS merged from upstream still resolves.
   - **The one exception is the project palette,** named by hue (`--color-project-blue` … `--color-project-slate`), since the Projects page names each color to you. A restyle still changes only the values: the shade changes, and blue stays blue.
   - **`[data-project-color="<key>"]` maps a project's key to its token** as `--project-color`, in `global.css`. A component sets the attribute on its root and styles with `var(--project-color)`.
-- **Markdown takes its colors from where it sits:** its fill, border, quote text and link colors come from `--md-fill`, `--md-border`, `--md-quote-text` and `--md-link`, which the container sets, as your own bubble does with the `--color-on-primary-*` tokens. Left unset, they fall back to the usual tokens. `Markdown.module.css` never names another component's class.
-- **Components are styled with CSS Modules:** one `.module.css` next to each component, using only `var(--…)` tokens. No hex codes, pixel font sizes or font names appear outside `tokens.css`.
+  - **`[data-state="<state>"]` maps a card state to its colours** in the same way: `--state-color`, `--state-tint`, `--state-ink` and `--state-border`, for `working`, `needs-you`, `stopped`, `versions` and `done`.
+- **A state's tint, text and border are mixes of its one colour,** in `tokens.css`: the tint is 14% over transparent, the text 70% mixed with ink, the border 55%. A component never writes `color-mix()`.
+- **Labels are sentence case.** No `text-transform: uppercase`, and no letter-spacing.
+- **A card's state is a status pill and a rail.** The pill (`ui/Badge`) draws its mark from the state (● needs you, ▶ working, ■ stopped, ◆ versions, ○ done) in CSS beside a sentence-case word ("Needs you", "Working"); Compact shows the mark alone, with the word as its name. Tiles and mini tiles carry a 3px rail on the leading edge in the state's colour, and Home entries a 4px one. A glyph never marks a state in text.
+- **Colour means status:** green, amber, red and violet mean working, needs you, stopped and versions, and nothing else.
+- **The project colour is a 7px dot** (`ui/ProjectDot`) by the project's name, never a stripe, a rail or a tile's border.
+- **Depth is hairlines and surface steps.** Panels and tiles have no shadow; menus and popovers are the only depth, on `--color-popover-bg` with `--shadow-popover`.
+- **Figures are mono with tabular numerals:** counts, percentages, tokens, money, ports and the version.
+- **Targets are 32, 28 and 24px** (a button, a compact one, a small one), which pass WCAG 2.2's 24px minimum. Text holds 4.5:1 in both themes; disabled controls are the only exception.
+- **Text in the accent uses `--color-accent-text`,** the accent 70% mixed with ink, never the raw accent: links, ghost buttons, a recommended option's words. Links have no underline until you hover them.
+- **Selected inside a group, picked when alone.** In a segmented control (`ui/Segmented`: By lane / By project, Settings' theme, the lane steps) the pressed item is selected: `--color-selected-bg` (surface-3) with ink at 600. A pressed thing that stands alone (a question's picked answer, a feed's picked answer, the picked sound) is picked: `--color-picked-bg` with a `--color-picked-border`. A picked recommended option keeps its outline.
+- **Markdown takes its colors from where it sits:** its fill, border, quote text and link colors come from `--md-fill`, `--md-border`, `--md-quote-text` and `--md-link` when the container sets them. Left unset, they fall back to the usual tokens. Your own bubble is an accent tint with ink text, so it needs no overrides, and the `--color-on-primary-*` tokens are retired. `Markdown.module.css` never names another component's class.
+- **Components are styled with CSS Modules:** one `.module.css` next to each component, using only `var(--…)` role tokens. No hex codes, pixel sizes or font names appear outside `tokens.css`; the visually hidden pattern's `width: 1px` and `height: 1px` are the one exception.
 - **No inline styles,** and no style objects in TSX. A state that changes the look (picked, needs you, stopped) is a class or a `data-` attribute that the CSS selects on.
-- **The hive's icon files keep fixed colors:** `packages/frontend/public/favicon.svg` and the notification image `packages/backend/assets/hive-icon.png` hold their colors as raw values, since a tab strip and a notification don't know the theme. The header's mark, `components/HiveMark.tsx`, takes its colors from the `--color-logo` tokens like any component.
-- **Shared building blocks live in `components/ui/`:** button, badge, panel, chip, chat bubble, text box. Pages are built from them.
-- **The dark theme is a second set of token values,** in a `:root[data-theme="dark"]` block at the end of `tokens.css`. It redefines only names the light `:root` blocks already have, and no other stylesheet mentions `data-theme`: a component never gets dark styles of its own. A rule that must look different in dark uses a role token whose two values differ:
-  - **`--font-chat`** is what a chat is written in: chat messages, the reply box and a question's text. The UI font in light, JetBrains Mono in dark. Bubble labels, buttons and a question card's chrome stay on `--font-ui`; inline code and tool calls on `--font-mono`.
-  - **`--color-recommended`** outlines a question's recommended option.
+- **The fonts are the system's:** `--font-ui` starts with Segoe UI Variable Text and `--font-mono` with Cascadia Mono, as in the cockpit, falling back to SF on macOS. Nothing is bundled and nothing loads from the network.
+- **The hive's icon files keep fixed colors:** `packages/frontend/public/favicon.svg` and the notification image `packages/backend/assets/hive-icon.png` hold their colors as raw values, since a tab strip and a notification don't know the theme. The header's mark, `components/HiveMark.tsx`, takes its colors from the `--color-logo` tokens like any component: the top cell in the accent, the others in ink.
+- **Shared building blocks live in `components/ui/`:** button, icon button, segmented control, badge, panel, chip, switch, chat bubble, text box. Pages are built from them.
+- **The dark theme is a second set of token values,** in the `:root[data-theme="dark"]` blocks at the end of `tokens.css`. They redefine the primitives, and only the role tokens that really differ by theme; no other stylesheet mentions `data-theme`, so a component never gets dark styles of its own. A rule that must look different in dark uses a role token whose two values differ:
+  - **`--font-chat`** is what a chat is written in: chat messages, the reply box and a question's text. The UI font in light, the mono stack in dark. Bubble labels, buttons and a question card's chrome stay on `--font-ui`; inline code and tool calls on `--font-mono`.
   - **`--color-scheme`** is `light` or `dark`; `global.css` sets `color-scheme` from it, so native scrollbars, inputs and checkboxes follow.
-  - **`--decoration-link`** is `none` in light and `underline` in dark, on every link and borderless button that colors its text with `--color-link` and has no underline of its own, since a soft white link would otherwise read as text. Card tile and mini tile titles go without: the whole tile is the click target.
-  - **`--color-selected-bg` and `--color-selected-text`** fill what's selected: a pressed button, the current lane step, a picked answer in a Sessions feed, the picked sound in Settings. They're the primary pair in light, and soft white with dark text in dark, where the gray primary stands too close to the panels around it. Primary buttons, chat bubbles and Home's Open link keep the primary pair.
-  - **`--color-control-accent`** is the accent of controls the browser draws itself, such as the Projects filter's checkboxes: `global.css` sets `accent-color` from it. It's `auto` in light, the browser's own, and the selected soft white in dark, where the browser's accent would be blue. Text selection keeps the system's highlight color, which is your own macOS setting.
-  - **`styles/rules.test.ts` guards it:** it fails on a dark name the light set lacks, and on `data-theme` in any stylesheet but `tokens.css`.
+  - **`--color-popover-bg` and `--color-popover-hover`:** a menu sits on surface-1 in light and a step up, surface-2, in dark.
+  - **`--color-done-text`** is a 60% mix in dark, where 70% falls under 4.5:1 on its tint.
+  - **`--color-project-slate`** has its own value in each theme; the cockpit has no slate.
+  - **`--color-recommended`, `--decoration-link`, `--color-selected-*` and `--color-control-accent` no longer differ by theme.** The names stay, since `styles/rules.test.ts` requires them in the light set.
+  - **`styles/rules.test.ts` guards it:** it fails on a dark name the light set lacks, on `data-theme` in any stylesheet but `tokens.css`, on a primitive read outside `tokens.css`, on a pixel size outside `tokens.css`, and on uppercase or letter-spacing.
 
 ## Keys
 

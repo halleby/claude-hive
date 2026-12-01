@@ -15,31 +15,45 @@ const base: CardSummary = {
 };
 
 describe("CardTile", () => {
-  it("shows ● needs you, and no error", () => {
+  it("shows the Needs you pill, and no error", () => {
     render(<CardTile projectColor="blue" card={{ ...base, lane: "refine" }} />);
-    expect(screen.getByText("● needs you")).toBeInTheDocument();
+    expect(screen.getByText("Needs you")).toHaveAttribute("data-tone", "needs-you");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows no badge for an idea: it waits for Start, not for an answer", () => {
     render(<CardTile projectColor="blue" card={base} />);
-    expect(screen.queryByText("● needs you")).toBeNull();
+    expect(screen.queryByText("Needs you")).toBeNull();
   });
 
   it("shows no badge for a landed card", () => {
     render(<CardTile projectColor="blue" card={{ ...base, lane: "done" }} />);
-    expect(screen.queryByText("● needs you")).toBeNull();
+    expect(screen.queryByText("Needs you")).toBeNull();
   });
 
-    it("shows ▶ working", () => {
+  it("shows the Working pill", () => {
     render(<CardTile projectColor="blue" card={{ ...base, lane: "refine", state: "working" }} />);
-    expect(screen.getByText("▶ working")).toBeInTheDocument();
+    expect(screen.getByText("Working")).toHaveAttribute("data-tone", "working");
   });
 
-  it("shows the queue place beside ▶ working, and nothing when not queued", () => {
+  it("carries its state as data-state for the rail: none on an idea, done once landed", () => {
+    const { container, rerender } = render(<CardTile projectColor="blue" card={{ ...base, lane: "refine" }} />);
+    const tile = () => container.querySelector("article")!;
+    expect(tile()).toHaveAttribute("data-state", "needs-you");
+    rerender(<CardTile projectColor="blue" card={{ ...base, lane: "build", state: "working" }} />);
+    expect(tile()).toHaveAttribute("data-state", "working");
+    rerender(<CardTile projectColor="blue" card={base} />);
+    expect(tile()).not.toHaveAttribute("data-state");
+    rerender(<CardTile projectColor="blue" card={{ ...base, lane: "done" }} />);
+    expect(tile()).toHaveAttribute("data-state", "done");
+    rerender(<CardTile projectColor="blue" compact card={{ ...base, lane: "refine" }} />);
+    expect(tile()).toHaveAttribute("data-state", "needs-you");
+  });
+
+  it("shows the queue place beside the Working pill, and nothing when not queued", () => {
     const queued = { ...base, lane: "ship" as const, state: "working" as const, queuePlace: 2 };
     const { rerender } = render(<CardTile projectColor="blue" card={queued} />);
-    expect(screen.getByText("▶ working")).toBeInTheDocument();
+    expect(screen.getByText("Working")).toBeInTheDocument();
     expect(screen.getByText("Queued · 2nd")).toBeInTheDocument();
     rerender(<CardTile projectColor="blue" card={{ ...queued, queuePlace: null }} />);
     expect(screen.queryByText(/Queued/)).toBeNull();
@@ -47,8 +61,8 @@ describe("CardTile", () => {
 
   it("puts the queue place in a Compact badge's title and name", () => {
     render(<CardTile projectColor="blue" compact card={{ ...base, lane: "ship", state: "working", queuePlace: 2 }} />);
-    const badge = screen.getByRole("img", { name: "working · Queued · 2nd" });
-    expect(badge).toHaveAttribute("title", "working · Queued · 2nd");
+    const badge = screen.getByRole("img", { name: "Working · Queued · 2nd" });
+    expect(badge).toHaveAttribute("title", "Working · Queued · 2nd");
     expect(screen.queryByText("Queued · 2nd")).toBeNull();
   });
 
@@ -73,12 +87,12 @@ describe("CardTile", () => {
     const { rerender } = render(<CardTile projectColor="blue" card={{ ...base, lane: "spec" }} />);
     expect(screen.getByRole("button", { name: "Seed price history" })).toBeInTheDocument();
     rerender(<CardTile projectColor="blue" card={{ ...base, lane: "plan", state: "working" }} />);
-    expect(screen.getByText("▶ working")).toBeInTheDocument();
+    expect(screen.getByText("Working")).toBeInTheDocument();
   });
 
   it("shows a Mockup card's state badge", () => {
     render(<CardTile projectColor="blue" card={{ ...base, lane: "mockup", state: "working" }} />);
-    expect(screen.getByText("▶ working")).toBeInTheDocument();
+    expect(screen.getByText("Working")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Seed price history" })).toBeInTheDocument();
   });
 
@@ -175,19 +189,21 @@ describe("CardTile", () => {
 });
 
 describe("CardTile, compact", () => {
-  it("shows a needs-you badge as its symbol alone, named and titled 'needs you'", () => {
+  it("shows a needs-you pill as its mark alone, named and titled 'Needs you'", () => {
     render(<CardTile projectColor="blue" compact card={{ ...base, lane: "refine" }} />);
-    const badge = screen.getByRole("img", { name: "needs you" });
-    expect(badge).toHaveTextContent("●");
-    expect(badge).toHaveAttribute("title", "needs you");
-    expect(screen.queryByText("● needs you")).toBeNull();
+    const badge = screen.getByRole("img", { name: "Needs you" });
+    expect(badge).toHaveTextContent("");
+    expect(badge).toHaveAttribute("data-mark-only");
+    expect(badge).toHaveAttribute("data-tone", "needs-you");
+    expect(badge).toHaveAttribute("title", "Needs you");
+    expect(screen.queryByText("Needs you")).toBeNull();
   });
 
-  it("shows ▶ for working, and a Mockup card's state like any other lane's", () => {
+  it("shows the working mark for working, and a Mockup card's state like any other lane's", () => {
     const { rerender } = render(<CardTile projectColor="blue" compact card={{ ...base, lane: "refine", state: "working" }} />);
-    expect(screen.getByRole("img", { name: "working" })).toHaveTextContent("▶");
+    expect(screen.getByRole("img", { name: "Working" })).toHaveAttribute("data-tone", "working");
     rerender(<CardTile projectColor="blue" compact card={{ ...base, lane: "mockup" }} />);
-    expect(screen.getByRole("img", { name: "needs you" })).toHaveTextContent("●");
+    expect(screen.getByRole("img", { name: "Needs you" })).toHaveAttribute("data-tone", "needs-you");
   });
 
   it("carries the full title as its title and keeps it as the button's name", () => {
@@ -221,11 +237,12 @@ describe("CardTile, compact", () => {
 });
 
 describe("CardTile, project color", () => {
-  it("carries its project's color on its root, in either size", () => {
-    const { container, rerender } = render(<CardTile projectColor="orange" card={base} />);
-    expect(container.querySelector("article")).toHaveAttribute("data-project-color", "orange");
-    rerender(<CardTile projectColor="teal" compact card={base} />);
-    expect(container.querySelector("article")).toHaveAttribute("data-project-color", "teal");
+  it("never draws its project's color, in either size: that's the dot by the project's name, which a tile sits under", () => {
+    const { container, rerender } = render(<CardTile projectColor="orange" card={{ ...base, lane: "refine" }} />);
+    expect(container.querySelector("article")).not.toHaveAttribute("data-project-color");
+    expect(container.querySelector("[data-project-color]")).toBeNull();
+    rerender(<CardTile projectColor="teal" compact card={{ ...base, lane: "refine" }} />);
+    expect(container.querySelector("[data-project-color]")).toBeNull();
   });
 });
 
@@ -240,7 +257,7 @@ describe("CardTile, opening from anywhere on the tile", () => {
     const working = { ...base, lane: "ship" as const, state: "working" as const, queuePlace: 2, moveError: "no worktree" };
     const { container, unmount } = render(<CardTile projectColor="blue" card={working} onOpen={onOpen} showLane />);
     fireEvent.click(container.querySelector("article")!);
-    fireEvent.click(screen.getByText("▶ working"));
+    fireEvent.click(screen.getByText("Working"));
     fireEvent.click(screen.getByText("Queued · 2nd"));
     fireEvent.click(screen.getByText("Ship"));
     fireEvent.click(screen.getByRole("alert"));
@@ -249,7 +266,7 @@ describe("CardTile, opening from anywhere on the tile", () => {
     unmount();
     onOpen.mockClear();
     render(<CardTile projectColor="blue" compact card={{ ...base, lane: "refine" }} onOpen={onOpen} />);
-    fireEvent.click(screen.getByRole("img", { name: "needs you" }));
+    fireEvent.click(screen.getByRole("img", { name: "Needs you" }));
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 

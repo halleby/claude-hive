@@ -20,8 +20,8 @@ const stateLabel = {
   stopped: "Stopped",
 } as const;
 const stateTone = {
-  starting: "working",
-  running: "done",
+  starting: "neutral",
+  running: "working",
   stopped: "stopped",
 } as const;
 
@@ -145,7 +145,7 @@ function TheApp({
         <div key={`${i}:${app.what}`} className={styles.command}>
           <div className={styles.appHead}>
             <span className={styles.what}>{app.what}</span>
-            <Badge tone={stateTone[app.state]}>{stateLabel[app.state]}</Badge>
+            <Badge tone={stateTone[app.state]} size="sm">{stateLabel[app.state]}</Badge>
           </div>
           {app.url ? (
             app.state === "running" ? (
@@ -187,7 +187,7 @@ function TheApp({
         <div className={styles.once}>
           <div className={styles.appHead}>
             <span className={styles.what}>{once.what}</span>
-            <Badge tone={onceTone[once.state]}>{onceLabel[once.state]}</Badge>
+            <Badge tone={onceTone[once.state]} size="sm">{onceLabel[once.state]}</Badge>
           </div>
           <code className={styles.mono}>{once.command}</code>
           {onceLine(once) ? (

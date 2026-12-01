@@ -71,9 +71,14 @@
   padding: 0 var(--space-4);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-page);
+  color: var(--color-text);
   font-family: var(--font-mono);
   font-size: var(--text-md);
+}
+
+.input::placeholder {
+  color: var(--color-text-muted);
 }
 
 .hints {
@@ -163,10 +168,10 @@
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-hands-off);
-  box-shadow: var(--shadow-tile-hover);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-popover-bg);
+  box-shadow: var(--shadow-popover);
   font-size: var(--text-md);
   overflow-wrap: anywhere;
 }

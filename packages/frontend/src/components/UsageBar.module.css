@@ -1,9 +1,11 @@
+/* A meter: a track of its fill colour over surface-3, at the smallest radius. 8px on the Usage page, as the
+   cockpit's gauges; 4px in the header. */
 .bar {
   display: block;
   width: 100%;
   height: var(--usage-bar-height);
   overflow: hidden;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
 }
 
 .bar[data-size="meter"] {
@@ -19,14 +21,23 @@
   fill: var(--color-usage-normal);
 }
 
+.bar[data-severity="warning"] .track {
+  fill: var(--color-usage-warning-track);
+}
+
 .bar[data-severity="warning"] .fill {
   fill: var(--color-usage-warning);
+}
+
+.bar[data-severity="critical"] .track {
+  fill: var(--color-usage-critical-track);
 }
 
 .bar[data-severity="critical"] .fill {
   fill: var(--color-usage-critical);
 }
 
+/* Numbers from an earlier read: the fill fades toward the track */
 .bar[data-stale] .fill {
-  fill: var(--color-border-strong);
+  fill: var(--color-usage-stale);
 }

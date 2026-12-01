@@ -1,0 +1,10 @@
+/* One hairline box with the items 2px inside it; each item's radius is the box's minus that inset. */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--segmented-inset);
+  padding: var(--segmented-inset);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}

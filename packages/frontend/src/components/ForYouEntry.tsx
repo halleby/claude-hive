@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { LANES, type ForYouApp, type ForYouItem, type ForYouKind, type LaneActionState } from "@hive/shared";
 import { ago } from "./ago";
-import { Button } from "./ui/Button";
+import { Badge } from "./ui/Badge";
+import { Button, ButtonLink } from "./ui/Button";
+import { ProjectDot } from "./ui/ProjectDot";
 import { useForYou } from "./forYou";
 import { FROM_FOR_YOU } from "./fromForYou";
 import { LANE_ACTION_CALLS, type LaneActionCall } from "./laneActions";
@@ -92,11 +94,16 @@ export function ForYouEntry({ item, nowMs }: { item: ForYouItem; nowMs: number }
 
   const cardPath = `/cards/${item.card.id}`;
   const answered = item.kind === "question" || item.kind === "permission";
+  // Every entry waits for you, a stuck card too: until a stopped state exists it is needs-you, as its tile shows it.
+  const state = "needs-you";
   return (
-    <article className={styles.entry} data-kind={item.kind} data-project-color={item.projectColor}>
+    <article className={styles.entry} data-kind={item.kind} data-state={state}>
       <div className={styles.top}>
-        <span className={styles.tag}>{tagText(item)}</span>
+        <Badge tone={state} className={styles.tag}>
+          {tagText(item)}
+        </Badge>
         <span className={styles.title}>
+          <ProjectDot color={item.projectColor} className={styles.dot} />
           {item.projectName} ·{" "}
           {/* The card page reads the state, and takes you back here after a lane action. */}
           <Link to={cardPath} state={FROM_FOR_YOU} className={styles.titleLink}>
@@ -107,7 +114,7 @@ export function ForYouEntry({ item, nowMs }: { item: ForYouItem; nowMs: number }
       </div>
       {/* The form asks the question itself, so the line would only repeat it. */}
       {answered && item.pending ? (
-        <PendingCard item={item.pending} onError={setError} />
+        <PendingCard item={item.pending} onError={setError} placement="entry" />
       ) : (
         <p className={styles.text}>{item.text}</p>
       )}
@@ -148,15 +155,15 @@ export function ForYouEntry({ item, nowMs }: { item: ForYouItem; nowMs: number }
                 {action.label}
               </Button>
             ))}
-            <Link
+            <ButtonLink
               to={cardPath}
               // The card page reads this, and takes you back here after a lane action.
               state={FROM_FOR_YOU}
-              className={styles.link}
-              data-secondary={answered || actions.length > 0 || undefined}
+              compact
+              variant={answered || actions.length > 0 ? "secondary" : "primary"}
             >
               {linkLabel(item.kind)}
-            </Link>
+            </ButtonLink>
           </div>
           {actions
             .filter((action) => !action.enabled && action.reason)

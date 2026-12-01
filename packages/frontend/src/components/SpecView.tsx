@@ -11,7 +11,7 @@ interface Props {
 /**
  * The spec's Outcome and Key decisions, open, then the whole spec under its path, folded shut: a click on the path
  * opens the rendered Markdown (docs/changelog/2026-11-28-spec-outcome-and-key-decisions.md). The brief isn't repeated
- * here, since ✓ Refine shows it (docs/specs/2026-11-27-card-lane-artifacts.md).
+ * here, since Refine shows it (docs/specs/2026-11-27-card-lane-artifacts.md).
  */
 export function SpecView({ spec }: Props) {
   if (spec.text === null) {

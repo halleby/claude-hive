@@ -2,7 +2,7 @@
 
 ## Styling
 
-- **The look is the mockup.** Before building a screen, read its `.dc.html` in `docs/mockups/` and the token table in `docs/mockups/README.md`.
+- **The look is the Instrument system.** Before building or restyling a screen, read `.interface-design/system.md` (its tokens, patterns and rules) and the approved mockup in `docs/mockups/restyle-hive-in-the-cockpit-s-instrument-7c0b1a/` (its `#/sheet` shows the shared pieces). Components use only hive's role tokens; `styles/rules.test.ts` refuses primitives, raw values, uppercase and letter-spacing.
 
 ## Testing
 

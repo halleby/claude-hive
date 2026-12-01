@@ -1,7 +1,7 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -9,14 +9,28 @@
 
 .item {
   position: relative;
+  padding: var(--space-2) 0;
+  border-top: var(--border-width) solid var(--color-border);
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: var(--space-3);
   overflow-wrap: anywhere;
+  line-height: var(--leading-body);
 }
 
+.item:first-child {
+  border-top: 0;
+}
+
+/* The mark sits in a tick-sized box, centred on the first line. */
 .mark {
   flex: none;
+  position: relative;
+  box-sizing: border-box;
+  width: var(--tick-size);
+  height: var(--tick-size);
+  margin-top: calc((1em * var(--leading-body) - var(--tick-size)) / 2);
+  border-radius: var(--radius-pill);
 }
 
 .hidden {
@@ -26,6 +40,38 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Todo: a ring in the faint hairline colour. */
+.item[data-status="pending"] .mark {
+  border: var(--tick-line) solid var(--color-faint);
+}
+
+/* Done: a filled working circle with a drawn check. */
+.item[data-status="completed"] .mark {
+  background: var(--color-working);
+}
+
+/* The check is drawn to the tick's size: 3 × 5 inside a 12px circle, 3.5 in from the left and 2 down. */
+.item[data-status="completed"] .mark::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--tick-size) * 7 / 24);
+  top: calc(var(--tick-size) / 6);
+  width: calc(var(--tick-size) / 4);
+  height: calc(var(--tick-size) * 5 / 12);
+  border: solid var(--color-surface);
+  border-width: 0 var(--tick-line) var(--tick-line) 0;
+  transform: rotate(45deg);
+}
+
+/* In progress: the working dot, which pulses. */
+.item[data-status="in_progress"] .mark {
+  width: var(--status-dot-size);
+  height: var(--status-dot-size);
+  margin-inline: calc((var(--tick-size) - var(--status-dot-size)) / 2);
+  margin-top: calc((1em * var(--leading-body) - var(--status-dot-size)) / 2);
+  background: var(--color-working);
 }
 
 .item[data-status="completed"] {

@@ -11,7 +11,7 @@
   gap: var(--space-2);
   padding: var(--space-3) var(--space-5);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--color-surface-muted);
 }
 
@@ -20,10 +20,11 @@
   min-height: 6rem;
   padding: var(--space-3) var(--space-4);
   border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  background: var(--color-page);
   color: var(--color-text);
   font: inherit;
+  font-family: var(--font-chat);
   resize: vertical;
 }
 

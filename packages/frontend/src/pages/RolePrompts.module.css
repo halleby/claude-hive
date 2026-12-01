@@ -55,9 +55,7 @@
   padding: var(--space-4) var(--space-4) var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  font-weight: var(--weight-regular);
 }
 
 .entry {
@@ -73,12 +71,17 @@
   text-decoration: none;
 }
 
+.entry:hover {
+  background: var(--color-row-hover);
+}
+
 .entry[aria-current="page"] {
-  background: var(--color-surface-muted);
+  background: var(--color-selected-bg);
+  color: var(--color-selected-text);
 }
 
 .entry[aria-current="page"] .entryName {
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-semibold);
 }
 
 .entry[data-planned] {
@@ -115,8 +118,9 @@
 }
 
 .roleName {
+  margin: 0;
   font-size: var(--text-xl);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-semibold);
 }
 
 .path {
@@ -133,8 +137,9 @@
 .note {
   margin: 0;
   padding: var(--space-4) var(--space-5);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
-  background: var(--color-surface-hands-off);
+  background: var(--color-surface-muted);
   color: var(--color-text-secondary);
   font-size: var(--text-md);
   line-height: var(--leading-body);
@@ -175,7 +180,7 @@
   margin: 0;
   padding: var(--space-3) var(--space-5);
   border: var(--border-width) solid var(--color-stopped-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--color-stopped-bg);
   color: var(--color-stopped-text);
 }

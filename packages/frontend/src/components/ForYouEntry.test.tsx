@@ -23,16 +23,32 @@ const item: ForYouItem = {
 };
 
 describe("ForYouEntry", () => {
-  it("carries its project's color as the stripe down its left edge, as a board tile does, with no dot", () => {
+  it("carries a status rail and shows its project's color only as the dot by its name", () => {
     const { container } = render(
       <MemoryRouter>
         <ForYouEntry item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     const entry = screen.getByRole("article");
-    expect(entry).toHaveAttribute("data-project-color", "amber");
-    expect(container.querySelectorAll("[data-project-color]")).toHaveLength(1);
+    expect(entry).toHaveAttribute("data-state", "needs-you");
+    expect(entry).not.toHaveAttribute("data-project-color");
+    const dots = container.querySelectorAll("[data-project-color]");
+    expect(dots).toHaveLength(1);
+    expect(dots[0]).toHaveAttribute("data-project-color", "amber");
+    expect(dots[0]).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("Try it", { selector: "span[data-tone]" })).toHaveAttribute("data-tone", "needs-you");
     expect(screen.getByRole("link", { name: "Seed it" }).parentElement).toHaveTextContent("flux · Seed it");
+  });
+
+  it("keeps a stuck card in the needs-you rail and pill, as its tile shows it, while Stopped doesn't exist", () => {
+    render(
+      <MemoryRouter>
+        <ForYouEntry item={{ ...item, kind: "stuck" }} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("article")).toHaveAttribute("data-state", "needs-you");
+    expect(screen.getByText("Try it · stuck")).toHaveAttribute("data-tone", "needs-you");
+    expect(document.querySelector('[data-state="stopped"], [data-tone="stopped"]')).toBeNull();
   });
 
   it("links the card's title to the card, and not the project's name", () => {

@@ -17,7 +17,7 @@ interface Props {
   onDeleted: (id: string) => void;
 }
 
-/** One chat in the list, on one line: its title, how long ago it was active, ● when it asks, and Delete, which confirms under the line. */
+/** One chat in the list, on one line: its title, how long ago it was active, a needs-you dot when it asks, and Delete, which confirms under the line. */
 function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; chat: ProjectChatSummary; current: boolean; onDeleted: (id: string) => void }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -45,12 +45,10 @@ function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; c
           <span className={styles.ago}>{ago(chat.updatedAt, Date.now())}</span>
         </Link>
         {chat.state === "asking" ? (
-          <span className={styles.dot} role="img" aria-label="A question waits" title="A question waits">
-            ●
-          </span>
+          <span className={styles.dot} role="img" aria-label="A question waits" title="A question waits" />
         ) : null}
         {confirming ? null : (
-          <Button compact variant="ghost" className={styles.delete} aria-label={`Delete ${chat.title}`} onClick={() => setConfirming(true)}>
+          <Button compact variant="danger" className={styles.delete} aria-label={`Delete ${chat.title}`} onClick={() => setConfirming(true)}>
             Delete
           </Button>
         )}
@@ -59,7 +57,7 @@ function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; c
         <div className={styles.confirm} role="group" aria-label="Delete this chat">
           <p>Delete this chat? Ideas made from it keep their copy.</p>
           <div className={styles.actions}>
-            <Button compact variant="primary" disabled={deleting} onClick={() => void remove()}>
+            <Button compact variant="danger" disabled={deleting} onClick={() => void remove()}>
               {deleting ? "Deleting…" : "Delete"}
             </Button>
             <Button compact disabled={deleting} onClick={() => setConfirming(false)}>

@@ -86,12 +86,14 @@ claude-hive/
 │   └── frontend/
 │       ├── public/            # Served at the page's root: favicon.svg, the hive's icon on its tile
 │       └── src/
-│           ├── styles/        # tokens.css: every color, font, size, spacing and radius, and nothing else
+│           ├── styles/        # tokens.css in two layers: the cockpit's Instrument primitives, then hive's role names that point at them; global.css
 │           ├── pages/         # Home, Board, Card, Ideas, Sessions, Tokens, Lane, Rulebooks, Projects, Role prompts, Usage, Settings
 │           ├── components/
-│           │   ├── ui/        # Button, badge, panel, chip, chat bubble, text box: the shared building blocks
+│           │   ├── ui/        # Button, icon button, segmented control, badge (the status pill), panel, chip, switch, chat bubble, text box
 │           │   └── ...        # Card tile, spec view with comments, mockup frame, version compare
 │           └── api/           # REST client and SSE subscription
+├── .interface-design/
+│   └── system.md              # The Instrument design system as hive uses it: tokens, patterns, rules, the after-a-merge steps
 ├── package.json               # npm workspaces
 └── tsconfig.base.json
 ```
@@ -191,7 +193,7 @@ query({
 | --- | --- | --- |
 | Ideas | You drag the card, or press Start | Refine, and the worktree is created. The card gets its ports, and the worktree's setup starts in the background. |
 | Refine | You say **Good · on to Mockup** | Mockup. The hive makes the card's folder, `docs/mockups/<card>/`, sets `Card.mockup`, and starts the designer. A designer role that can't be loaded refuses the move. |
-| Refine | You say **Good · skip to Spec** | Spec, with `Card.mockup` null: the lane strip shows "– Mockup". |
+| Refine | You say **Good · skip to Spec** | Spec, with `Card.mockup` null: the lane strip shows Mockup struck through. |
 | Mockup | You say **Good · keep in docs/mockups** | Spec, after committing the folder alone as `Mockup: <title>`, with a `README.md` holding the link for a Claude Design mockup. Refused until the designer has named a mockup with `set_mockup`, for a folder of pages that's empty, and while the designer works or asks. A git error leaves the card in Mockup. |
 | Mockup | You say **Good · don't keep** | Spec, with nothing committed. The folder stays in the worktree for the spec writer to read. |
 | Spec | You press **Keep it after all**, for a mockup you didn't keep whose folder still has files | Stays in Spec. The folder is committed as Keep would, and a note goes in the chat. No turn starts, and the review isn't touched. |
@@ -496,7 +498,7 @@ How the page looks and behaves, the styling rules and the keys, is in `docs/DESI
 - **The choice is kept in this browser,** in `localStorage` key `hive.theme` (`light`, `dark` or `system`; missing, unknown or unreadable is `system`). It isn't sent to the hive.
 - **`ThemeProvider`** (`components/theme.tsx`, outermost in `main.tsx`) holds the choice, writes `data-theme` in the same call as a pick, follows `prefers-color-scheme` the whole time it's mounted, and follows `storage` events for `hive.theme`, so other open tabs change too. `useTheme()` gives `{ choice, resolved, systemDark, setChoice }`.
 - **A pre-paint script** at the top of `index.html`'s `<head>`, inline and not a module, reads `hive.theme` and resolves Match system before the stylesheet loads, so the built page's first paint is already in the right theme. It's the theme module's twin: a change to how the choice is read or resolved goes in both. Under `npm run dev`, Vite adds the CSS from JavaScript, so a white first frame there is expected.
-- **The fonts ship with the page:** `main.tsx` imports Inter and JetBrains Mono from Fontsource, weights 400 to 700 and 400 italic, under the family names the font tokens already use. Nothing loads from the network.
+- **The fonts are the system's** (`docs/specs/2026-12-01-restyle-hive-fully-in-the-cockpit-s-inst.md`): `--font-ui` starts with Segoe UI Variable Text and `--font-mono` with Cascadia Mono, the cockpit's own stacks, falling back to SF on macOS. No font is bundled, and nothing loads from the network.
 
 ## Versioning
 
@@ -513,7 +515,7 @@ The version is `git describe --tags --long --always --dirty`, e.g. `v0.1.0-12-g3
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React, TypeScript, Vite, CSS Modules on design tokens (CSS custom properties); `react-markdown`, `remark-gfm` and `remark-breaks` render specs, chat messages, the Sessions feed and questions; Fontsource (`@fontsource/inter`, `@fontsource/jetbrains-mono`) bundles the fonts with the page |
+| Frontend | React, TypeScript, Vite, CSS Modules on design tokens (CSS custom properties), in the cockpit's Instrument look; `react-markdown`, `remark-gfm` and `remark-breaks` render specs, chat messages, the Sessions feed and questions; system fonts, none bundled |
 | Backend | Node.js, Express, TypeScript |
 | Claude | `@anthropic-ai/claude-agent-sdk` (tested with 0.3.332), on your Claude subscription login |
 | Live updates | Server-Sent Events |

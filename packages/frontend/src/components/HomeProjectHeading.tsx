@@ -1,12 +1,12 @@
 import type { ProjectChatSummary, ProjectSummary } from "@hive/shared";
-import { Link } from "react-router";
 import { ASKING_LABEL, chatPath } from "./ProjectHeading";
+import { ButtonLink } from "./ui/Button";
 import { ProjectDot } from "./ui/ProjectDot";
 import styles from "./HomeProjectHeading.module.css";
 
 interface Props {
   project: ProjectSummary;
-  /** The project's chats: Chat shows ● and opens the one that asks, while one does. */
+  /** The project's chats: Chat shows its asking form and opens the one that asks, while one does. */
   chats: ProjectChatSummary[];
   /** How many of the project's cards are in Ideas. */
   ideas: number;
@@ -25,22 +25,18 @@ export function HomeProjectHeading({ project, chats, ideas }: Props) {
         <ProjectDot color={project.color} className={styles.dot} />
         <span>{project.name}</span>
       </h3>
-      <Link
-        className={styles.link}
+      <ButtonLink
+        size="sm"
+        asking={asking}
         to={chatPath(project.id, chats)}
-        data-asks={asking || undefined}
         aria-label={asking ? ASKING_LABEL : undefined}
         title={asking ? ASKING_LABEL : undefined}
       >
-        Chat{asking ? <span aria-hidden="true"> ●</span> : null}
-      </Link>
-      <Link
-        className={styles.link}
-        to={`/projects/${project.id}/ideas`}
-        aria-label={ideas > 0 ? `Ideas, ${ideas}` : undefined}
-      >
+        Chat
+      </ButtonLink>
+      <ButtonLink size="sm" to={`/projects/${project.id}/ideas`} aria-label={ideas > 0 ? `Ideas, ${ideas}` : undefined}>
         Ideas{ideas > 0 ? <span className={styles.count}>{ideas}</span> : null}
-      </Link>
+      </ButtonLink>
     </div>
   );
 }
