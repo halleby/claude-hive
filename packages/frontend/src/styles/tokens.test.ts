@@ -209,10 +209,6 @@ describe("tokens.css, the dark theme", () => {
       "--color-popover-hover",
       "--color-done-text",
       "--color-project-slate",
-      // The comb's cells, a little stronger over the dark plane (docs/specs/2026-12-01-bring-in-martin-s-18-new-commits-in-the.md)
-      "--color-comb-cell",
-      "--color-comb-new",
-      "--color-comb-old",
     ]);
     expect(darkNames().filter((name) => !allowed.has(name))).toEqual([]);
   });

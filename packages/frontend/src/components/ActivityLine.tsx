@@ -2,7 +2,6 @@
 // or a tool's line. While a session works it has the hive's logo in front, its cells lighting up in turn, and a band of
 // ink sweeping the muted words; a wait's line has the hourglass instead and stands still, its times in mono figures.
 // CSS animation only. The system's reduced-motion setting sets `data-still` through the hook, so the CSS stops both.
-// Settings' Animation switch is the comb's alone and isn't read here.
 import { HIVE_CELLS } from "./HiveMark";
 import { useReducedMotion } from "./animation";
 import { Icon } from "./ui/Icon";

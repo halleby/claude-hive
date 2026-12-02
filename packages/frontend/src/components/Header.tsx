@@ -10,15 +10,13 @@ import styles from "./Header.module.css";
 
 /**
  * The top bar, in the cockpit's order: the brand, Home and Board as tabs, Projects; on the right usage, New idea, ☰ and
- * the version. Home gives it `clear` while its comb shows behind it
- * (docs/specs/2026-12-01-home-s-comb-as-a-quiet-backdrop.md): with no fill and no bottom line, filling back in as the
- * comb fades out. Every other page gives it nothing, and it renders no data-clear.
+ * the version.
  */
-export function Header({ clear }: { clear?: boolean } = {}) {
+export function Header() {
   const { items } = useForYou();
   const waiting = items.length;
   return (
-    <header className={styles.header} data-clear={clear === undefined ? undefined : String(clear)}>
+    <header className={styles.header}>
       <Link to="/" className={styles.name}>
         <HiveMark />
         <span className={styles.nameText}>Claude Hive</span>

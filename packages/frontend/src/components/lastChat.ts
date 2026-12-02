@@ -1,6 +1,6 @@
 /**
  * The last chat (docs/specs/2026-12-01-chat-opens-the-last-chat.md): which chat of each project you last opened, kept
- * in this browser like the theme and the animation switch. Hooks only, no provider: the chat page writes it, the
+ * in this browser like the theme. Hooks only, no provider: the chat page writes it, the
  * headings read it and follow other tabs through `storage` events. A map storage refused is kept in this module for
  * the rest of the visit, so the Board and Home still read what the chat page remembered.
  */

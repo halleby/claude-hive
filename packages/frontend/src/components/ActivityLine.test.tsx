@@ -140,14 +140,6 @@ describe("ActivityLine", () => {
     expect(container.querySelector("p")).toBe(p);
   });
 
-  it("ignores Settings' Animation switch", () => {
-    localStorage.setItem("hive.animation", "off");
-    const { container } = render(<ActivityLine text="Thinking…" working />);
-    const p = container.querySelector("p")!;
-    expect(p.hasAttribute("data-working")).toBe(true);
-    expect(p.hasAttribute("data-still")).toBe(false);
-  });
-
   it("draws HiveMark's own cells", () => {
     const { container } = render(<HiveMark />);
     expect([...container.querySelectorAll("polygon")].map((x) => x.getAttribute("points"))).toEqual(

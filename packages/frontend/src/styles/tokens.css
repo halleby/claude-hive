@@ -425,25 +425,6 @@
   --activity-sweep: 2600ms;
 }
 
-/* The empty Home's comb (docs/specs/2026-11-30-empty-home-animation.md, docs/specs/2026-12-01-home-s-comb-as-a-quiet-backdrop.md):
-   a Game of Life on hexagonal cells, Home's backdrop behind everything while nothing waits for you, fading into the page
-   at the window's edges. Its cells are ink over the plane; the canvas resolves these through a probe element, and again
-   on a theme change. */
-:root {
-  /* An empty cell, barely off the plane */
-  --color-comb-cell: color-mix(in srgb, var(--ink) 3%, var(--plane));
-  /* A cell just born, and one 5 generations old: a living cell fading from one toward the empty comb */
-  --color-comb-new: color-mix(in srgb, var(--ink) 13%, var(--plane));
-  --color-comb-old: color-mix(in srgb, var(--ink) 6%, var(--plane));
-  /* Centre to corner */
-  --comb-cell-size: 13px;
-  --comb-generation: 1400ms;
-  /* How far in from each of the window's edges the comb fades into the page */
-  --comb-fade: 64px;
-  /* How long a comb takes to fade out under an entry that arrives, and Home's header to fill back in */
-  --comb-leave: 300ms;
-}
-
 /* Martin's additions: Home and the card page */
 :root {
   /* How far down a line icon sits to centre on the first line of the words beside it, when they may wrap: the waits,
@@ -516,10 +497,6 @@
 /* Layer 2 in dark: only the role tokens that really differ by theme */
 :root[data-theme="dark"] {
   --color-scheme: dark;
-  /* The comb's cells a little stronger over the dark plane */
-  --color-comb-cell: color-mix(in srgb, var(--ink) 3.5%, var(--plane));
-  --color-comb-new: color-mix(in srgb, var(--ink) 15%, var(--plane));
-  --color-comb-old: color-mix(in srgb, var(--ink) 7%, var(--plane));
   /* Chats in mono */
   --font-chat: var(--font-mono);
   /* Menus sit a step up from the panels they open over */

@@ -80,16 +80,13 @@ New hive names the Instrument needed: `--color-accent-text`, `--color-picked-bg`
 
 **What differs by theme besides the primitives:** `--font-chat` (UI font in Light, mono in Dark), `--color-scheme`,
 `--color-popover-bg` (`--surface-1` / `--surface-2`), `--color-popover-hover` (`--surface-2` / `--surface-3`),
-`--color-done-text` (a 60% mix in Dark, which holds 4.99:1 where 70% measured 4.18:1), `--color-project-slate`, and
-the comb's three cells (`--color-comb-cell`, `-new`, `-old`: ink over the plane at 3.5, 15 and 7% in Dark, 3, 13 and
-6% in Light). Nothing else: `--decoration-link` (`none`), `--color-selected-*` and `--color-control-accent` are the
-same in both.
+`--color-done-text` (a 60% mix in Dark, which holds 4.99:1 where 70% measured 4.18:1) and `--color-project-slate`.
+Nothing else: `--decoration-link` (`none`), `--color-selected-*` and `--color-control-accent` are the same in both.
 
 **Martin's names stay.** His tokens keep his names in the role layer, with Instrument values, so his CSS modules
-resolve and later merges conflict less: `--color-comb-cell`, `--color-comb-new`, `--color-comb-old` (ink over the
-plane), `--comb-cell-size`, `--comb-generation`, `--comb-fade`, `--comb-leave`, `--color-activity-band` (ink),
-`--activity-logo-size` (16px), `--activity-logo-dim`, `--activity-logo-turn`, `--activity-sweep` and the
-`--history-*` sizes. None of his hex values is kept. What a restyle of his screens needs beyond them goes in the two
+resolve and later merges conflict less: `--color-activity-band` (ink), `--activity-logo-size` (16px),
+`--activity-logo-dim`, `--activity-logo-turn`, `--activity-sweep` and the `--history-*` sizes. None of his hex values
+is kept. What a restyle of his screens needs beyond them goes in the two
 blocks headed "Martin's additions" at the end of the light set.
 
 ### Radius
@@ -197,7 +194,7 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
 - An icon stands in front of words. It stands alone in four places, and its words stay its name: ☰ (`aria-label`),
   Compact's pill, the chat list's asking mark ("A question waits") and a sound's play button ("Play <name>").
 - Still drawn, not icons: the checklist's waiting ring, the Projects filter's caret, the warning dots on ☰ and its
-  Settings item, the activity line's logo (the header's mark), the comb, History's rail dots, the status rails and the
+  Settings item, the activity line's logo (the header's mark), History's rail dots, the status rails and the
   project dot.
 - **The rule:** ask `Icon` by hive's id, never import an SVG (`icons.test.ts` fails on it). `packages/frontend/src/icons/`
   is the set's master copy: a new icon is exported straight into its `svg/` with the icon skill's tools, run from a copy
@@ -265,7 +262,7 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
   shared `data-pulse` (`hive-pulse`, `--pulse-duration`, `--pulse-spread`, `--color-working-glow`) stays defined in
   `global.css` with no reader for now: a new mark of work under way takes it, never a loop of its own. Build's
   checklist marks progress with the `badges.working` loader icon, static: it doesn't pulse.
-- The other loops: the comb and the activity line, both still under the system's reduced-motion setting
+- The other loops: the activity line, still under the system's reduced-motion setting
   (`useReducedMotion()`, through `data-still`), and the Usage page's spinner while a read is being gathered, kept
   from main as it is. None of them is a mismatch to undo after a merge.
 
@@ -273,12 +270,6 @@ Figures are mono with `font-variant-numeric: tabular-nums`, set by the component
 His behaviour, drawn in this system. The approved mockup is
 `docs/mockups/update-from-the-original-claude-hive-94d39e/` (`upstream.css`, each block named by his commit).
 
-- **The comb** (`Comb`, behind an empty Home): a Game of Life on hexagonal cells, fixed behind the window and masked
-  into the page at its edges. Its cells are ink over the plane (`--color-comb-cell`, `-new`, `-old`). A canvas can't
-  read a `color-mix()` token: `getComputedStyle` hands it back unresolved. So each colour is read from a hidden probe
-  whose class sets `color` to the token, as `rgb()` or `color(srgb r g b)`. While it shows, Home gives `Header`
-  `clear`: no fill and no bottom line, filling back in over `--comb-leave`. Under reduced motion it is one still
-  picture that ignores clicks.
 - **The activity line** (`ActivityLine`, under a chat or a session's feed): the header's mark at
   `--activity-logo-size`, drawn as `HiveMark` draws it: the top cell filled in `--color-logo-accent`, the other two
   outlined in `--color-logo`. Its cells light in turn, and a band of `--color-activity-band` (ink) sweeps the muted
@@ -347,6 +338,10 @@ Kept defined, so upstream CSS still resolves; a new use is a mistake.
 4. Compare the new UI with the patterns here: buttons, pills, rails, panels, popovers, fields, sentence case, mono
    figures. Restyle it to them, in its CSS module, with role tokens.
 5. Check it in Light and Dark beside the cockpit and this card's mockup.
+6. Leave upstream's comb out: `Comb*`, `combLife*`, `ForYouComb.test.tsx`, `combBackdrop.test.ts`, and its hunks in
+   `ForYou`, `Header`, `Settings`, `animation.ts` and `tokens.css`, and its doc passages. Keep `useReducedMotion` in
+   `animation.ts`. Upstream's `7b6466b` (`silent-empty-home`) isn't part of the comb: take it, and Home's empty line
+   goes with it. See `docs/changelog/2026-12-02-home-comb-removed.md`.
 
 ## Decisions
 

@@ -691,7 +691,7 @@ describe("back to For you after a lane action", () => {
     const [pathname, search = ""] = url.split("?");
     // For you's In progress column loads the board: an empty one here, so nothing reaches fetch.
     vi.spyOn(api, "board").mockResolvedValue({ projects: [], cards: [], chats: [] });
-    // ThemeProvider, outermost as in main.tsx: Home's comb reads the theme.
+    // ThemeProvider, outermost as in main.tsx.
     render(
       <ThemeProvider>
         <MemoryRouter initialEntries={[{ pathname, search: search ? `?${search}` : "", state }]}>

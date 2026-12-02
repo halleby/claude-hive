@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoardResponse, CardSummary, ForYouItem } from "@hive/shared";
@@ -11,7 +11,7 @@ vi.mock("../api/events", () => ({
 }));
 
 import { api } from "../api/client";
-import { ForYouProvider } from "../components/forYou";
+import { ForYouProvider, useForYou } from "../components/forYou";
 import { ForYouEntry } from "../components/ForYouEntry";
 import { ThemeProvider } from "../components/theme";
 import { cameFromForYou } from "../components/fromForYou";
@@ -396,6 +396,65 @@ describe("ForYou page", () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
     show();
     expect(await screen.findByText("Nothing is waiting for you. Everything is running on its own.")).toBeTruthy();
+  });
+});
+
+// An empty Home is a still page under a solid header (docs/specs/2026-12-02-remove-home-s-comb-backdrop.md): no comb
+// behind it, no see-through header, and nothing for a click or an arriving entry to fade.
+describe("a still Home", () => {
+  const EMPTY = "Nothing is waiting for you. Everything is running on its own.";
+  const attributes = (el: Element) => [...el.attributes].map((a) => `${a.name}=${a.value}`).sort();
+
+  it("with nothing waiting: the line in <main>'s list, a header with no data-clear, no canvas, and a click on bare background changes nothing (Verify 1)", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    const { container } = show();
+    await screen.findByText(EMPTY);
+    await screen.findByText("No cards in progress.");
+    const main = container.querySelector("main")!;
+    const list = container.querySelector("main > div:last-child")!;
+    expect(list.textContent).toBe(EMPTY);
+    expect(container.querySelector("header")!.hasAttribute("data-clear")).toBe(false);
+    expect(container.querySelector("canvas")).toBeNull();
+    const before = container.innerHTML;
+    fireEvent.click(main);
+    fireEvent.click(list);
+    expect(container.innerHTML).toBe(before);
+  });
+
+  it("an entry that arrives takes the top at once, and the header stays as it was (Verify 2)", async () => {
+    const forYou = vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    let reloadHome: () => Promise<void> = async () => {};
+    function Reload() {
+      reloadHome = useForYou().reload;
+      return null;
+    }
+    const { container } = render(
+      <ThemeProvider>
+        <MemoryRouter>
+          <ForYouProvider>
+            <Reload />
+            <ForYou />
+          </ForYouProvider>
+        </MemoryRouter>
+      </ThemeProvider>,
+    );
+    await screen.findByText(EMPTY);
+    const header = container.querySelector("header")!;
+    const before = { className: header.className, attributes: attributes(header) };
+    expect(header.hasAttribute("data-clear")).toBe(false);
+
+    forYou.mockResolvedValue({ items: [base("a", "stuck", "build", "It stopped")] });
+    await act(async () => {
+      await reloadHome();
+    });
+    const list = container.querySelector("main > div:last-child")!;
+    expect(list.firstElementChild!.contains(screen.getByRole("link", { name: "Title a" }))).toBe(true);
+    expect(screen.queryByText(EMPTY)).toBeNull();
+    const after = container.querySelector("header")!;
+    expect(after).toBe(header);
+    expect({ className: after.className, attributes: attributes(after) }).toEqual(before);
+    expect(after.hasAttribute("data-clear")).toBe(false);
+    expect(container.querySelector("canvas")).toBeNull();
   });
 });
 
