@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PHONE_QUERY, usePhoneWidth } from "./phone";
+import { isStandalone, PHONE_QUERY, STANDALONE_QUERY, usePhoneWidth, useStandalone } from "./phone";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,6 +46,32 @@ describe("usePhoneWidth", () => {
     expect(result.current).toBe(true);
     act(() => stub.set(false));
     expect(result.current).toBe(false);
+    unmount();
+    expect(stub.listeners.size).toBe(0);
+  });
+});
+
+describe("the installed app (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md)", () => {
+  it("asks for display-mode standalone", () => {
+    expect(STANDALONE_QUERY).toBe("(display-mode: standalone)");
+    const stub = stubMatchMedia(true);
+    expect(isStandalone()).toBe(true);
+    expect(stub.matchMedia).toHaveBeenCalledWith(STANDALONE_QUERY);
+  });
+
+  it("is false where matchMedia is missing", () => {
+    vi.stubGlobal("matchMedia", undefined);
+    expect(isStandalone()).toBe(false);
+    const { result } = renderHook(() => useStandalone());
+    expect(result.current).toBe(false);
+  });
+
+  it("follows the display mode as it changes, and stops listening on unmount", () => {
+    const stub = stubMatchMedia(false);
+    const { result, unmount } = renderHook(() => useStandalone());
+    expect(result.current).toBe(false);
+    act(() => stub.set(true));
+    expect(result.current).toBe(true);
     unmount();
     expect(stub.listeners.size).toBe(0);
   });

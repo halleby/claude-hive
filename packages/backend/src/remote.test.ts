@@ -254,7 +254,10 @@ describe("remote access over Meshnet", () => {
       expect(h.events).toEqual([{ type: "remote.updated" }]);
       expect(h.remote.info().pairing).toBeNull();
       expect(h.remote.info().phones).toEqual([
-        { id: expect.any(String), name: "iPhone · Safari", pairedAt: expect.any(String), lastSeenAt: expect.any(String) },
+        {
+          id: expect.any(String), name: "iPhone · Safari", pairedAt: expect.any(String), lastSeenAt: expect.any(String),
+          app: null, notifications: "not-asked",
+        },
       ]);
 
       const cookie = line.split(";")[0]!.split("=").slice(1).join("=");
@@ -647,7 +650,10 @@ describe("remote access over Meshnet", () => {
         problem: null,
         pairing: { link: expect.any(String), passphrase: expect.any(String), expiresAt: expect.any(String) },
         certificate: { url: `http://${MESHNET_IP}:${h.remotePort}/`, fingerprint: expect.any(String) },
-        phones: [{ id: expect.any(String), name: "iPhone · Safari", pairedAt: expect.any(String), lastSeenAt: expect.any(String) }],
+        phones: [{
+          id: expect.any(String), name: "iPhone · Safari", pairedAt: expect.any(String), lastSeenAt: expect.any(String),
+          app: null, notifications: "not-asked",
+        }],
       });
       const remoteEvents = h.events.filter((e) => e.type === "remote.updated");
       expect(remoteEvents.length).toBeGreaterThan(0);

@@ -24,3 +24,32 @@ export function usePhoneWidth(): boolean {
   }, []);
   return phone;
 }
+
+/**
+ * The installed app: Chrome opens it in `standalone` display mode
+ * (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, The app on the phone).
+ */
+export const STANDALONE_QUERY = "(display-mode: standalone)";
+
+function standaloneQuery(): MediaQueryList | null {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(STANDALONE_QUERY) : null;
+}
+
+/** Whether the page runs as the installed app right now. False where `matchMedia` is missing. */
+export function isStandalone(): boolean {
+  return standaloneQuery()?.matches ?? false;
+}
+
+/** Whether the page runs as the installed app, following it as it changes. False where `matchMedia` is missing. */
+export function useStandalone(): boolean {
+  const [standalone, setStandalone] = useState(isStandalone);
+  useEffect(() => {
+    const list = standaloneQuery();
+    if (!list) return;
+    const update = () => setStandalone(list.matches);
+    update();
+    list.addEventListener?.("change", update);
+    return () => list.removeEventListener?.("change", update);
+  }, []);
+  return standalone;
+}

@@ -16,8 +16,22 @@
 // Express routes case-insensitively, and doesn't resolve dot segments or decode the path before matching. So what's
 // refused is classified broadly (decoded, any case, repeated slashes as one), and what's let through without a cookie
 // is matched narrowly, on the raw path, the way Express itself will route it.
+import type { IncomingMessage } from "node:http";
 import type { NextFunction, Request, Response } from "express";
+import type { PhoneRow } from "./db";
 import { CA_PATH, isRemote, isRemoteSecure, NOT_PAIRED, type RemoteAccess } from "./remote/access";
+
+/**
+ * The paired phone whose cookie the guard checked, per request (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md,
+ * The phone's row and routes). Module-private, as `isRemote`'s WeakSet is: only the guard's cookie check adds to it,
+ * never the keyed mockup read or /api/pair, so nothing in a request can name another phone.
+ */
+const phones = new WeakMap<IncomingMessage, PhoneRow>();
+
+/** The paired phone the request's cookie named, or null: loopback, and every request the guard let through without one. */
+export function phoneOf(req: IncomingMessage): PhoneRow | null {
+  return phones.get(req) ?? null;
+}
 
 /** A read of a card's mockup file, the only request an opaque origin (`Origin: null`) may make. */
 const MOCKUP_FILE = /^\/api\/cards\/[^/]+\/mockup\/./;
@@ -127,6 +141,7 @@ export function localOnly(ports: number[], remote?: RemoteAccess) {
       res.status(401).json({ error: NOT_PAIRED, paired: false, signedOut: check.signedOut });
       return;
     }
+    phones.set(req, check.phone);
     remote.renew(check, res);
     jsonOnly(req, res, next);
   };

@@ -6,6 +6,8 @@ import { ago } from "../components/ago";
 import { Header } from "../components/Header";
 import { notifyProblems } from "../components/notifyProblems";
 import { useNotifySettings } from "../components/notifySettings";
+import { useRemote } from "../components/remote";
+import { PhoneNotifications } from "../components/settings/PhoneNotifications";
 import { RemoteAccessPanel } from "../components/settings/RemoteAccessPanel";
 import { SoundPicker } from "../components/settings/SoundPicker";
 import { TextsPanel } from "../components/settings/TextsPanel";
@@ -32,13 +34,9 @@ const THEMES: { choice: ThemeChoice; label: string }[] = [
   { choice: "system", label: "Match system" },
 ];
 
-/**
- * The Settings page behind the ☰ menu: how the hive looks, kept in this browser, then whether notifications reach
- * you, and what they tell you about.
- */
-export function Settings() {
+/** The desktop's notification panels: whether notifications reach you, and what they tell you about. */
+function DesktopNotifications() {
   const { settings, reload, set } = useNotifySettings();
-  const { choice, systemDark, system, setChoice } = useTheme();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   // A switch you just flipped shows its new state while the save runs; a failure puts the stored one back.
@@ -239,7 +237,9 @@ export function Settings() {
           />
           <Switch
             label="Stay quiet while the hive's page is in front of you"
-            disabled={off}
+            description="Paired phones stay quiet too while it's in front of you here, and get what they held back once it isn't, or after 5 minutes."
+            // Never greyed: it holds paired phones' waits back whatever the desktop's own switches say
+            // (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, Delivering to phones).
             checked={shown("quietInFront", n.quietInFront)}
             onChange={(v) => void saveSetting("quietInFront", v, { quietInFront: v })}
           />
@@ -250,7 +250,9 @@ export function Settings() {
           saved={n.texts}
           draft={draft}
           setDraft={setDraft}
-          disabled={off}
+          // Never greyed: paired phones' notifications use these texts too, whatever the desktop's own switches say
+          // (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, Desktop Settings).
+          disabled={false}
           saving={"texts" in pending}
           onSave={() => {
             const texts: NotifyTexts = { ...draft };
@@ -266,13 +268,25 @@ export function Settings() {
     );
   }
 
+  return <>{body}</>;
+}
+
+/**
+ * The Settings page behind the ☰ menu: how the hive looks, kept in this browser, then whether notifications reach
+ * you, and what they tell you about. On a paired phone the notifications are the phone's own.
+ */
+export function Settings() {
+  const { remote } = useRemote();
+  const { choice, systemDark, system, setChoice } = useTheme();
   return (
     <>
       <Header />
       <main className={styles.main}>
         <div>
           <h1 className={styles.title}>Settings</h1>
-          <p className={styles.subtitle}>How the hive looks, and notifications when a card needs you.</p>
+          <p className={styles.subtitle}>
+            {remote ? "How the hive looks, and this phone's notifications." : "How the hive looks, and notifications when a card needs you."}
+          </p>
         </div>
         {/* Needs nothing from the server, so it shows while the notification settings load or fail. */}
         <Panel title="Theme" className={styles.panel}>
@@ -290,7 +304,7 @@ export function Settings() {
           </p>
         </Panel>
         <RemoteAccessPanel className={styles.panel} />
-        {body}
+        {remote ? <PhoneNotifications className={styles.panel} /> : <DesktopNotifications />}
       </main>
     </>
   );

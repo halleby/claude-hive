@@ -36,9 +36,11 @@ import { RemoteAccessPanel } from "./RemoteAccessPanel";
 const ADDRESS = "https://100.74.12.9:4317";
 const CERTIFICATE = { url: "http://100.74.12.9:4317/", fingerprint: "AB:CD:EF" };
 const base: RemoteInfo = { on: true, address: ADDRESS, problem: null, pairing: null, certificate: CERTIFICATE, phones: [] };
-const phone = (over = {}) => ({
+const phone = (over: Partial<RemoteInfo["phones"][number]> = {}): RemoteInfo["phones"][number] => ({
   id: "ph1",
   name: "iPhone · Safari",
+  app: null,
+  notifications: "not-asked",
   pairedAt: new Date(Date.now() - 3600_000).toISOString(),
   lastSeenAt: new Date(Date.now() - 5 * 60_000).toISOString(),
   ...over,
@@ -184,7 +186,7 @@ describe("RemoteAccessPanel", () => {
     expect(await screen.findByText("No phone is paired yet.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Sign out all phones" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Sign out all phones: no phone is paired.")).toBeTruthy();
-    expect(screen.getByText("Turning Remote access off signs out every paired phone too.")).toBeTruthy();
+    expect(screen.getByText("Turning Remote access off signs out every paired phone too, and stops their notifications.")).toBeTruthy();
   });
 
   it("lists paired phones, and Sign out all phones asks first, then signs out", async () => {
@@ -198,7 +200,7 @@ describe("RemoteAccessPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sign out all phones" }));
     expect(out).not.toHaveBeenCalled();
     const confirm = screen.getByRole("group", { name: "Sign out all phones" });
-    expect(within(confirm).getByText("Sign out all phones? Each one has to pair again before it gets back in.")).toBeTruthy();
+    expect(within(confirm).getByText("Sign out all phones? Each one has to pair again before it gets back in, and gets no more notifications.")).toBeTruthy();
     await userEvent.click(within(confirm).getByRole("button", { name: "Sign out all phones" }));
     expect(out).toHaveBeenCalled();
     expect(await screen.findByText("No phone is paired yet.")).toBeTruthy();
@@ -240,5 +242,36 @@ describe("RemoteAccessPanel", () => {
     expect(screen.getByText("Remote access is managed on your desktop.")).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(remote).not.toHaveBeenCalled();
+  });
+
+  it("each phone row says whether it's installed and what its notifications are, and where they're set", async () => {
+    show({
+      ...base,
+      phones: [
+        phone({ id: "a", name: "Pixel", app: "installed", notifications: "on" }),
+        phone({ id: "b", name: "Galaxy", app: "browser", notifications: "off" }),
+        phone({ id: "c", name: "Nokia", app: null, notifications: "not-asked" }),
+        phone({ id: "d", name: "Moto", app: "installed", notifications: "blocked" }),
+      ],
+    });
+    const rows = (await screen.findAllByRole("listitem")).filter((li) => li.textContent?.includes("Paired")) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    expect(rows).toHaveLength(4);
+    expect(within(rows[0]).getByText("Installed")).toBeTruthy();
+    expect(within(rows[0]).getByText("Notifications on")).toBeTruthy();
+    expect(within(rows[1]).getByText("In Chrome")).toBeTruthy();
+    expect(within(rows[1]).getByText("Notifications off")).toBeTruthy();
+    expect(within(rows[2]).queryByText("Installed")).toBeNull();
+    expect(within(rows[2]).queryByText("In Chrome")).toBeNull();
+    expect(within(rows[2]).getByText("Notifications not turned on")).toBeTruthy();
+    expect(within(rows[3]).getByText("Android blocks notifications").className).toMatch(/notifyWarning/);
+    expect(within(rows[0]).getByText("Its notifications are set on the phone.")).toBeTruthy();
+    expect(within(rows[0]).getByText("Notifications on").className).not.toMatch(/notifyWarning/);
+  });
+
+  it("says how notifications reach a phone", async () => {
+    show({ ...base, phones: [] });
+    expect(
+      await screen.findByText(/Notifications reach a phone through Google's push service, encrypted so Google can't read them\. The phone still\s+reaches the hive only over Meshnet\./),
+    ).toBeTruthy();
   });
 });

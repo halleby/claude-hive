@@ -15,6 +15,7 @@ import type { ProjectChats } from "../chats";
 import type { HiveDb } from "../db";
 import type { EventHub } from "../events";
 import type { Hive } from "../hive";
+import { statusText, type PhoneNotifier } from "./phones";
 import type { Presence } from "./presence";
 import { TerminalNotifierSender, type NotificationSender } from "./sender";
 import {
@@ -26,6 +27,7 @@ import { WindowsSounds, WindowsToastSender } from "./windows";
 import { HttpError } from "../hive";
 
 export { Presence } from "./presence";
+export { PhoneNotifier, statusText, type PhoneWait } from "./phones";
 export { TerminalNotifierSender, type NotificationSender, type Note } from "./sender";
 export { MacSystemSounds, type SystemSounds } from "./sounds";
 export { WindowsSounds, WindowsToastSender } from "./windows";
@@ -70,6 +72,12 @@ export interface NotifierDeps {
   hivePort: number;
   /** The limit hold's notice, null while no hold stands. Its changes come with usage.updated. */
   limit?: { notice(): LimitNotice | null };
+  /**
+   * Paired phones (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, Delivering to phones): each wait
+   * goes to them too, gated by their own switches and the desktop's Stay quiet only, and each check gives them the
+   * status. Without it, the desktop's notifications are as they were.
+   */
+  phones?: PhoneNotifier;
   /** How long a wait must last before it notifies. */
   settleMs?: number;
   log?: (message: string) => void;
@@ -111,6 +119,7 @@ export class Notifier {
   private shown = new Map<string, string>();
   private timer: NodeJS.Timeout | null = null;
   private unsubscribe: () => void;
+  private unsubscribePresence: () => void;
   private lastStatus: string | null = null;
   private closed = false;
 
@@ -130,6 +139,10 @@ export class Notifier {
     this.unsubscribe = deps.hub.subscribe((event) => {
       if (!QUIET_EVENTS.has(event.type)) this.schedule(this.settleMs);
     });
+    // A phone's held waits go once no tab is in front any more, within the settle delay; a held wait's or a status's
+    // timer asks for a check, since only a check knows what's current.
+    this.unsubscribePresence = deps.presence.onLeftFront(() => this.schedule(this.settleMs));
+    deps.phones?.onWake(() => this.schedule(0));
     // A wait that recovery after the restart creates is looked at even if no event follows.
     this.schedule(this.settleMs);
   }
@@ -145,6 +158,7 @@ export class Notifier {
   close(): void {
     this.closed = true;
     this.unsubscribe();
+    this.unsubscribePresence();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
@@ -169,6 +183,8 @@ export class Notifier {
   async patchSettings(patch: unknown): Promise<SettingsResponse> {
     const next = applyPatch(readNotificationSettings(this.deps.db), patch, this.deps.sounds.list());
     saveNotificationSettings(this.deps.db, next);
+    // Stay quiet switched off lets the phones' held waits go, within the settle delay.
+    if (this.deps.phones) this.schedule(this.settleMs);
     const status = await this.deps.sender.status({ fresh: false });
     this.lastStatus = JSON.stringify(status);
     const response = this.response(status);
@@ -253,8 +269,8 @@ export class Notifier {
   }
 
   /** Every wait now: For you's entries, and each chat's open question. */
-  private current(): Wait[] {
-    const waits: Wait[] = this.deps.hive.forYou().items.map((item) => ({
+  private current(forYou = this.deps.hive.forYou()): Wait[] {
+    const waits: Wait[] = forYou.items.map((item) => ({
       key: `card:${item.card.id}@${item.since}`,
       kind: NOTIFY_KIND_OF[item.kind],
       projectId: item.card.projectId,
@@ -304,7 +320,8 @@ export class Notifier {
     if (this.closed) return;
     try {
       const now = Date.now();
-      const waits = this.current();
+      const forYou = this.deps.hive.forYou();
+      const waits = this.current(forYou);
       const keys = new Set(waits.map((w) => w.key));
       // A wait that ended is forgotten, so a later one with a new key is new.
       for (const key of [...this.firstSeen.keys()]) if (!keys.has(key)) this.firstSeen.delete(key);
@@ -328,6 +345,15 @@ export class Notifier {
         ready.push(wait);
       }
       if (soonest !== null) this.schedule(soonest);
+      const phones = this.deps.phones;
+      if (phones) {
+        // The phones' pushes go first and run on their own, so they never wait for the desktop's send. The ready
+        // waits carry the status, so it isn't sent again on its own.
+        const settings = readNotificationSettings(this.deps.db);
+        const quiet = settings.quietInFront && this.deps.presence.anyInFront();
+        const status = this.statusLine(forYou.items.map((item) => item.card.id));
+        phones.check({ keys, quiet, status, ready });
+      }
       for (const wait of ready) await this.deliver(wait);
     } catch (error) {
       this.log(`Notifications: a check failed: ${(error as Error).message}`);
@@ -335,8 +361,18 @@ export class Notifier {
   }
 
   /**
-   * The gate, read now, then the send, with the templates and sound saved now: a save during the settle delay
-   * applies. A wait the gate stops is silenced for good.
+   * The phones' status line (The status notification): Home's count as needs you, and the cards outside Ideas and
+   * Done with no Home entry as working, across every project.
+   */
+  private statusLine(waitingCards: string[]): string {
+    const waiting = new Set(waitingCards);
+    const working = this.deps.db.listCards().filter((c) => c.lane !== "ideas" && c.lane !== "done" && !waiting.has(c.id));
+    return statusText(working.length, waitingCards.length);
+  }
+
+  /**
+   * The desktop's gate, read now, then the send, with the templates and sound saved now: a save during the settle
+   * delay applies. A wait the gate stops is silenced for good on the desktop; the phones have their own gate.
    */
   private async deliver(wait: Wait): Promise<void> {
     const settings = readNotificationSettings(this.deps.db);

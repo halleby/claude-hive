@@ -11,9 +11,11 @@ export * from "./visits";
 export * from "./rulebook";
 export * from "./specChapters";
 export * from "./waits";
+export * from "./phone";
 import type { ErrorAction, LaneActionState } from "./laneActions";
 import type { ChainEntry, WaitLink } from "./waits";
 import type { SettingsResponse } from "./notifications";
+import type { PhoneApp, PhoneNotifications } from "./phone";
 
 // ---------- Lanes ----------
 
@@ -1266,6 +1268,13 @@ export interface RemotePhone {
   /** ISO times. */
   pairedAt: string;
   lastSeenAt: string;
+  /** How the phone last said it runs: the installed app or a browser tab; null before it has reported. */
+  app: PhoneApp | null;
+  /**
+   * Its notifications, from its row: `blocked` when Android said no, `on` or `off` with a push subscription by its own
+   * switch, else `not-asked` (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md).
+   */
+  notifications: PhoneNotifications;
 }
 
 /** The open pairing offer: either the link or the passphrase pairs one phone, once, until `expiresAt`. */

@@ -18,8 +18,11 @@ import { HiveDb } from "../db";
 import { EventHub } from "../events";
 import * as git from "../git";
 import { Hive } from "../hive";
-import { Notifier, Presence } from "../notifications";
-import { FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource } from "../testing";
+import { Notifier, PhoneNotifier, Presence } from "../notifications";
+import { createPushKeys, memoryPushKeyStore, loadPushKeys, type PushKeyState } from "../notifications/webPush";
+import {
+  FakeProbe, FakePushService, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, fakeSubscription, type FakeSubscription,
+} from "../testing";
 import { UsageService } from "../usage";
 import { RemoteAccess } from "./access";
 
@@ -75,6 +78,12 @@ export interface Harness {
   hive: Hive;
   remote: RemoteAccess;
   presence: Presence;
+  /** The phones' notifier, with the harness's fake push service. */
+  phones: PhoneNotifier;
+  /** The push service every phone's pushes go to: it records each request and answers 201 unless told otherwise. */
+  pushService: FakePushService;
+  /** The notifier, so a test can close it and start another as a restart would. */
+  notifier: Notifier;
   /** Every event the hub sent, in order. */
   events: HiveEvent[];
   /** Every line the remote service logged. */
@@ -89,6 +98,8 @@ export interface Harness {
   clock: { now: number; advance(ms: number): void };
   /** A card in Mockup with a folder of pages: index.html and style.css. */
   card: { id: string; folder: string };
+  /** The built page's folder the app serves: index.html and app.css, and whatever a test writes there. */
+  pageDir: string;
   cookieName: string;
   /** A request to the 127.0.0.1 listener, as the desktop's page makes it. */
   local(method: string, path: string, options?: RequestOptions): Promise<Reply>;
@@ -103,10 +114,17 @@ export interface Harness {
   raw(port: number, text: string): Promise<string>;
   /** Turn the switch on, open an offer and pair a phone with its link: the cookie's value and the mockup key. */
   pairPhone(userAgent?: string): Promise<{ cookie: string; mockupKey: string }>;
+  /**
+   * Pair a phone and turn its notifications on, as its Turn on notifications press does: the subscription is one whose
+   * keys the test holds, so `pushService.opened(sub)` reads what the hive sent it.
+   */
+  pairSubscribedPhone(userAgent?: string): Promise<{ cookie: string; mockupKey: string; sub: FakeSubscription }>;
   close(): Promise<void>;
 }
 
-export async function startHarness(options: { remoteOn?: boolean; intervalMs?: number } = {}): Promise<Harness> {
+export async function startHarness(
+  options: { remoteOn?: boolean; intervalMs?: number; pushKeys?: PushKeyState; settleMs?: number } = {},
+): Promise<Harness> {
   const base = mkdtempSync(join(tmpdir(), "hive-remote-"));
   const pageDir = join(base, "page");
   mkdirSync(pageDir, { recursive: true });
@@ -144,9 +162,14 @@ export async function startHarness(options: { remoteOn?: boolean; intervalMs?: n
   const presence = new Presence();
   const localPort = await freePort();
   const remotePort = await freePort();
+  const pushService = new FakePushService();
+  const phones = new PhoneNotifier({
+    db, hub, keys: options.pushKeys ?? loadPushKeys(memoryPushKeyStore(createPushKeys())), fetch: pushService.fetch,
+    settleMs: options.settleMs, log: () => {},
+  });
   const notifier = new Notifier({
-    hive, chats, db, hub, sender: new FakeSender(), sounds: new FakeSounds(), presence, ports: [localPort],
-    hivePort: localPort, log: () => {},
+    hive, chats, db, hub, sender: new FakeSender(), sounds: new FakeSounds(), presence, phones, ports: [localPort],
+    hivePort: localPort, settleMs: options.settleMs, log: () => {},
   });
 
   const interfaces = { current: meshnetInterfaces(MESHNET_IP) };
@@ -157,9 +180,10 @@ export async function startHarness(options: { remoteOn?: boolean; intervalMs?: n
     intervalMs: options.intervalMs ?? 3_600_000, bindHost: () => "127.0.0.1",
     // The harness's phones connect from 127.0.0.1, which no Meshnet peer is.
     peerAllowed: (address) => address === "127.0.0.1",
+    signedOut: (rows) => phones.signedOut(rows),
     log: (line) => logs.push(line),
   });
-  const app = createApp(hive, hub, { ports: [localPort], pageDir, chats, usage, notifier, presence, remote });
+  const app = createApp(hive, hub, { ports: [localPort], pageDir, chats, usage, notifier, presence, remote, phones });
   remote.attach(app);
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(localPort, "127.0.0.1", () => resolve(s));
@@ -206,8 +230,9 @@ export async function startHarness(options: { remoteOn?: boolean; intervalMs?: n
     });
 
   const harness: Harness = {
-    db, hub, hive, remote, presence, events, logs, localPort, remotePort, interfaces, clock,
+    db, hub, hive, remote, presence, phones, pushService, notifier, events, logs, localPort, remotePort, interfaces, clock,
     card: { id: cardId, folder },
+    pageDir,
     cookieName: remote.cookieName,
     local: (method, path, o) => send(localPort, `127.0.0.1:${localPort}`, method, path, o),
     phone: (method, path, o) => send(remotePort, `${remote.current()?.ip ?? MESHNET_IP}:${remotePort}`, method, path, o, true),
@@ -233,9 +258,17 @@ export async function startHarness(options: { remoteOn?: boolean; intervalMs?: n
       const cookie = setCookie.split(";")[0]!.split("=").slice(1).join("=");
       return { cookie, mockupKey: r.body.mockupKey };
     },
+    async pairSubscribedPhone(userAgent = "Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/131.0 Mobile Safari/537.36") {
+      const paired = await harness.pairPhone(userAgent);
+      const sub = fakeSubscription();
+      const r = await harness.phone("PUT", "/api/phone/push", { cookie: paired.cookie, json: sub.json });
+      if (r.status !== 200) throw new Error(`subscribing failed: ${r.status} ${r.text}`);
+      return { ...paired, sub };
+    },
     async close() {
       await remote.stop();
-      notifier.close();
+      harness.notifier.close();
+      phones.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       db.close();

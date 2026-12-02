@@ -63,4 +63,34 @@
     background: var(--color-stopped-bg);
     color: var(--color-stopped-text);
   }
+
+  .offer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .offerText,
+  .allowed,
+  .offerError {
+    margin: 0;
+  }
+
+  .allowed {
+    color: var(--color-done-text);
+    font-weight: var(--weight-semibold);
+  }
+
+  .offerActions {
+    display: flex;
+    gap: var(--space-3);
+  }
+
+  .offerActions > * {
+    flex: 1;
+  }
+
+  .offerError {
+    color: var(--color-stopped-text);
+  }
 }

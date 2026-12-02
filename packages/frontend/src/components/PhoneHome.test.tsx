@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +15,8 @@ import { api } from "../api/client";
 import { ForYouProvider } from "./forYou";
 import { PhoneHome, HOME_BY_KEY } from "./PhoneHome";
 import { ProjectFilterProvider } from "./projectFilterContext";
+import { RemoteContext } from "./remote";
+import { NOTIFY_OFFER_KEY } from "./PhoneHome";
 
 const project = (id: string, name: string, color: ProjectSummary["color"]): ProjectSummary => ({
   id,
@@ -151,5 +153,101 @@ describe("PhoneHome by project", () => {
     show();
     await waitFor(() => expect(screen.getByRole("button", { name: "By project" })).toHaveAttribute("aria-pressed", "true"));
     expect(screen.getByRole("button", { name: "By status" })).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("PhoneHome notification offer", () => {
+  const settings = (subscribed = false) => ({
+    publicKey: "AQID",
+    subscribed,
+    notify: { enabled: true, kinds: {} as never, projects: {}, status: true },
+    problem: null as string | null,
+  });
+
+  function showOffer(permission: NotificationPermission | null, opts: { remote?: boolean; standalone?: boolean; subscribed?: boolean } = {}) {
+    const { remote = true, standalone = true, subscribed = false } = opts;
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("display-mode") ? standalone : true,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    vi.stubGlobal("Notification", permission === null ? undefined : Object.assign(vi.fn(), { permission, requestPermission: vi.fn().mockResolvedValue(permission) }));
+    vi.spyOn(api, "phone").mockResolvedValue(settings(subscribed));
+    mockData([], {});
+    return render(
+      <RemoteContext.Provider value={{ remote, mockupKey: remote ? "k" : null }}>
+        <MemoryRouter>
+          <ProjectFilterProvider>
+            <ForYouProvider>
+              <PhoneHome nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+            </ForYouProvider>
+          </ProjectFilterProvider>
+        </MemoryRouter>
+      </RemoteContext.Provider>,
+    );
+  }
+
+  it("heads Home in the installed app while the permission is default, and Not now hides it through hive.notifyOffer", async () => {
+    showOffer("default");
+    expect(await screen.findByText("Notifications on this phone")).toBeInTheDocument();
+    expect(screen.getByText("Get a notification when a card needs you, even with the app closed.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn on notifications" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByText("Notifications on this phone")).toBeNull();
+    expect(localStorage.getItem(NOTIFY_OFFER_KEY)).toBe("hidden");
+  });
+
+  it("stays hidden once set aside", async () => {
+    localStorage.setItem(NOTIFY_OFFER_KEY, "hidden");
+    showOffer("default");
+    await screen.findByRole("button", { name: "By status" });
+    await waitFor(() => expect(api.phone).toHaveBeenCalled());
+    expect(screen.queryByText("Notifications on this phone")).toBeNull();
+  });
+
+  it("offers it again when the permission is granted but the hive holds no subscription", async () => {
+    showOffer("granted", { subscribed: false });
+    expect(await screen.findByText("Notifications on this phone")).toBeInTheDocument();
+  });
+
+  it("no offer when granted and subscribed", async () => {
+    showOffer("granted", { subscribed: true });
+    await screen.findByRole("button", { name: "By status" });
+    await waitFor(() => expect(api.phone).toHaveBeenCalled());
+    expect(screen.queryByText("Notifications on this phone")).toBeNull();
+  });
+
+  it("denied: the Android-blocks warning takes its place", async () => {
+    showOffer("denied");
+    expect(await screen.findByText("Android blocks notifications from Claude Hive")).toBeInTheDocument();
+    expect(screen.getByText(/Allow them in Android's Settings › Apps › Claude Hive › Notifications\. Android won't ask again from here\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Turn on notifications" })).toBeNull();
+  });
+
+  it("after Allow, the offer becomes the on line", async () => {
+    const put = vi.fn().mockResolvedValue(settings(true));
+    vi.stubGlobal("PushManager", class {});
+    const subscription = { endpoint: "https://fcm.googleapis.com/x", toJSON: () => ({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "a", auth: "b" } }) };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { ready: Promise.resolve({ pushManager: { getSubscription: async () => null, subscribe: async () => subscription } }) },
+    });
+    showOffer("granted");
+    vi.spyOn(api, "patchPhone").mockResolvedValue(settings(false));
+    vi.spyOn(api, "putPhonePush").mockImplementation(put);
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on notifications" }));
+    expect(await screen.findByText("✓ Notifications are on for this phone.")).toBeInTheDocument();
+    expect(put).toHaveBeenCalled();
+    delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+  });
+
+  it("no offer in a browser tab, or on the desktop", async () => {
+    showOffer("default", { standalone: false });
+    await screen.findByRole("button", { name: "By status" });
+    expect(screen.queryByText("Notifications on this phone")).toBeNull();
+    cleanup();
+    showOffer("default", { remote: false });
+    await screen.findByRole("button", { name: "By status" });
+    expect(screen.queryByText("Notifications on this phone")).toBeNull();
   });
 });

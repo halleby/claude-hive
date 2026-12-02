@@ -1,10 +1,12 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { APP_VERSION, type BoardResponse, type ProjectSummary, type SettingsResponse } from "@hive/shared";
 import { HeaderMenu } from "./HeaderMenu";
 import { NotifySettingsProvider } from "./notifySettings";
+import { startPhoneApp, stopPhoneApp } from "./phoneApp";
+import { RemoteContext } from "./remote";
 import { ProjectFilterProvider } from "./projectFilterContext";
 import { UsageProvider } from "./usage";
 import { api } from "../api/client";
@@ -171,6 +173,26 @@ describe("HeaderMenu", () => {
       await showWith(settings(true, true));
       expect(screen.getByRole("button", { name: "More" })).not.toHaveAttribute("data-warning");
     });
+
+    it("is absent on a paired phone's page, whatever the desktop's notifications say", async () => {
+      vi.spyOn(api, "settings").mockResolvedValue(settings(true, false));
+      render(
+        <MemoryRouter>
+          <RemoteContext.Provider value={{ remote: true, mockupKey: null }}>
+            <NotifySettingsProvider>
+              <HeaderMenu />
+            </NotifySettingsProvider>
+          </RemoteContext.Provider>
+        </MemoryRouter>,
+      );
+      await new Promise((r) => setTimeout(r, 0));
+      const button = screen.getByRole("button", { name: "More" });
+      expect(button).not.toHaveAttribute("data-warning");
+      await userEvent.click(button);
+      const item = screen.getByRole("link", { name: /Settings/ });
+      expect(item).not.toHaveAttribute("data-warning");
+      expect(item.textContent).not.toMatch(/can't reach you/);
+    });
   });
 });
 
@@ -261,5 +283,98 @@ describe("HeaderMenu on a phone", () => {
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     expect(screen.queryByTestId("menu-scrim")).toBeNull();
     expect(screen.queryByRole("link", { name: "Board" })).toBeNull();
+  });
+});
+
+describe("HeaderMenu: Install as an app and a remote page", () => {
+  const stubMedia = (phone: boolean, standalone: boolean) =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 40rem)" ? phone : query === "(display-mode: standalone)" ? standalone : false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+
+  function showMenu(remote = false) {
+    vi.spyOn(api, "board").mockResolvedValue({ projects: [], cards: [], chats: [] } as unknown as BoardResponse);
+    vi.spyOn(api, "usage").mockResolvedValue({
+      status: "ok",
+      windows: [],
+      tips: null,
+      readAt: null,
+      error: null,
+      nextReadAt: null,
+      limit: null,
+    });
+    return render(
+      <MemoryRouter>
+        <RemoteContext.Provider value={{ remote, mockupKey: null }}>
+          <ProjectFilterProvider>
+            <UsageProvider>
+              <HeaderMenu />
+            </UsageProvider>
+          </ProjectFilterProvider>
+        </RemoteContext.Provider>
+      </MemoryRouter>,
+    );
+  }
+
+  function holdOffer() {
+    vi.spyOn(api, "patchPhone").mockResolvedValue({} as never);
+    startPhoneApp(() => {});
+    const prompt = vi.fn(async () => ({}));
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), { prompt }));
+    });
+    return prompt;
+  }
+
+  afterEach(() => {
+    stopPhoneApp();
+    document.head.innerHTML = "";
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("on a phone, offers Install as an app while an offer is held, and pressing it prompts and closes the menu", async () => {
+    stubMedia(true, false);
+    showMenu(true);
+    const prompt = holdOffer();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    const install = screen.getByRole("button", { name: /Install as an app/ });
+    expect(install.textContent).toContain("Its own icon, full screen, and notifications");
+    await userEvent.click(install);
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("link")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.queryByRole("button", { name: /Install as an app/ })).toBeNull();
+  });
+
+  it("doesn't offer it without a held offer, in the installed app, or at desktop width", async () => {
+    stubMedia(true, false);
+    showMenu(true);
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.queryByRole("button", { name: /Install as an app/ })).toBeNull();
+    cleanup();
+    stubMedia(true, true);
+    showMenu(true);
+    holdOffer();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.queryByRole("button", { name: /Install as an app/ })).toBeNull();
+    cleanup();
+    stubMedia(false, false);
+    showMenu(true);
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.queryByRole("button", { name: /Install as an app/ })).toBeNull();
+  });
+
+  it("on a remote page Settings' note reads Theme and this phone's notifications; on the desktop it keeps its own", async () => {
+    stubMedia(false, false);
+    showMenu(true);
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Theme and this phone's notifications");
+    cleanup();
+    showMenu(false);
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Theme, notifications and remote access");
   });
 });

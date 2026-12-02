@@ -1,0 +1,47 @@
+.line,
+.note,
+.problem {
+  margin: 0;
+}
+
+.line {
+  font-size: var(--text-md);
+}
+
+.problem {
+  font-weight: var(--weight-semibold);
+}
+
+/* A note under a section: ink-2, since muted ink falls under 4.5:1 on the warning tint */
+.note {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.ok {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-semibold);
+}
+
+.projectName {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.error {
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--color-stopped-border);
+  border-radius: var(--radius-md);
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+}

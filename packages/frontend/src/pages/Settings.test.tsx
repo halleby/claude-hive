@@ -31,6 +31,7 @@ vi.mock("../api/events", async () => {
 });
 
 import { api } from "../api/client";
+import { RemoteContext } from "../components/remote";
 import { NotifySettingsProvider } from "../components/notifySettings";
 import { THEME_KEY, ThemeProvider } from "../components/theme";
 import { Settings } from "./Settings";
@@ -338,17 +339,40 @@ describe("Settings page", () => {
     expect(
       screen.getByRole("switch", { name: "Send notifications" }),
     ).toBeEnabled();
-    for (const name of [/Questions/, /flux/, /Stay quiet/]) {
+    for (const name of [/Questions/, /flux/]) {
       expect(screen.getByRole("switch", { name })).toBeDisabled();
     }
+    // Stay quiet also holds paired phones' waits back, so it stays settable while the desktop's notifications are off.
+    expect(screen.getByRole("switch", { name: /Stay quiet/ })).toBeEnabled();
     for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
     expect(screen.getByRole("button", { name: "Play Glass" })).toBeDisabled();
-    for (const name of ["Title", "Subtitle", "Message"]) expect(screen.getByRole("textbox", { name })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "{card}" })).toBeDisabled();
+    // What a notification says stays editable: paired phones use these texts too.
+    for (const name of ["Title", "Subtitle", "Message"]) expect(screen.getByRole("textbox", { name })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "{card}" })).toBeEnabled();
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("{what}");
     expect(screen.getByText("what it wants, as Home words it")).toBeInTheDocument();
     expect(screen.queryByText(/For you's words/)).toBeNull();
+  });
+
+  it("lets Stay quiet be turned off while the desktop's notifications are off, since it holds the phones back too", async () => {
+    await show(make({ enabled: false }));
+    const patch = vi.spyOn(api, "patchSettings").mockResolvedValue(make({ enabled: false, quietInFront: false }));
+    const stayQuiet = screen.getByRole("switch", { name: /Stay quiet/ });
+    expect(stayQuiet).toBeChecked();
+    await userEvent.click(stayQuiet);
+    expect(patch).toHaveBeenCalledWith({ quietInFront: false });
+    await waitFor(() => expect(screen.getByRole("switch", { name: /Stay quiet/ })).not.toBeChecked());
+  });
+
+  it("lets the texts be edited and saved while the desktop's notifications are off, since phones use them too", async () => {
+    await show(make({ enabled: false }));
+    const patch = vi.spyOn(api, "patchSettings").mockResolvedValue(
+      make({ enabled: false, texts: { title: "T", subtitle: "{card}", message: "{what}" } }),
+    );
+    await userEvent.clear(field("Title"));
+    await userEvent.type(field("Title"), "T");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(patch).toHaveBeenCalledWith({ texts: { title: "T", subtitle: "{card}", message: "{what}" } });
   });
 
   it("follows settings.updated and project.updated", async () => {
@@ -667,6 +691,52 @@ describe("Theme note by browser system", () => {
     await note("Linux x86_64");
     expect(
       screen.getByText("Follows your system, and switches when your system does. Your system is light now."),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Settings on a paired phone and on the desktop", () => {
+  it("on a remote page: Theme, the Remote access line and the phone's panels, in place of the desktop's, under the new subtitle", async () => {
+    vi.spyOn(api, "phone").mockResolvedValue({
+      publicKey: "AQID",
+      subscribed: false,
+      notify: { enabled: true, kinds: {} as never, projects: {}, status: true },
+      problem: null,
+    });
+    vi.spyOn(api, "listProjects").mockResolvedValue({ projects: [flux] });
+    vi.spyOn(api, "settings").mockResolvedValue(make());
+    render(
+      <ThemeProvider>
+        <MemoryRouter>
+          <RemoteContext.Provider value={{ remote: true, mockupKey: "k" }}>
+            <NotifySettingsProvider>
+              <Settings />
+            </NotifySettingsProvider>
+          </RemoteContext.Provider>
+        </MemoryRouter>
+      </ThemeProvider>,
+    );
+    expect(screen.getByText("How the hive looks, and this phone's notifications.")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Theme" })).toBeInTheDocument();
+    expect(screen.getByText("Remote access is managed on your desktop.")).toBeInTheDocument();
+    expect(await screen.findByText("Off. Android asks you once, when you turn them on.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What to notify about" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "In the notification shade" })).toBeInTheDocument();
+    expect(screen.queryByText("Can notifications reach you?")).toBeNull();
+    expect(screen.queryByText("What a notification says")).toBeNull();
+    expect(screen.queryByText("Send notifications")).toBeNull();
+  });
+
+  it("on the desktop: Stay quiet and What a notification says mention the paired phones", async () => {
+    await show();
+    expect(screen.getByText("How the hive looks, and notifications when a card needs you.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Paired phones stay quiet too while it's in front of you here, and get what they held back once it isn't, or after 5 minutes.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Paired phones use these texts too: the title is Android's title, and the subtitle and the message are its text."),
     ).toBeInTheDocument();
   });
 });

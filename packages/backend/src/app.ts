@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { ProjectChats } from "./chats";
 import type { EventHub } from "./events";
 import type { Hive } from "./hive";
-import type { Notifier, Presence } from "./notifications";
+import type { Notifier, PhoneNotifier, Presence } from "./notifications";
 import type { Rulebooks } from "./rulebook";
 import { apiRouter } from "./routes/api";
 import type { RemoteAccess } from "./remote/access";
@@ -32,6 +32,11 @@ export interface AppOptions {
    * (docs/specs/2026-12-01-mobile-view-over-meshnet.md). Without it, the hive answers on loopback only, as before.
    */
   remote?: RemoteAccess;
+  /**
+   * A paired phone's own notifications, behind the guard's cookie check
+   * (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md).
+   */
+  phones?: PhoneNotifier;
 }
 
 export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {
@@ -66,7 +71,9 @@ export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {
 function bodyError(error: unknown): { status: number; message: string } | null {
   const e = error as { status?: unknown; expose?: unknown; type?: unknown } | null;
   if (!e || typeof e.status !== "number" || e.status < 400 || e.status >= 500 || e.expose !== true) return null;
-  if (typeof e.type !== "string") return null;
+  // A body that isn't the gzip, deflate or br it claims to be: the parser wraps the decoder's own error in a 400 with
+  // no `type`. It's the sender's mistake too, and over Meshnet an unpaired peer could otherwise write to the log.
+  if (typeof e.type !== "string") return { status: e.status, message: "The request body couldn't be read." };
   if (e.type === "entity.parse.failed") return { status: e.status, message: "The request body isn't valid JSON." };
   if (e.type === "entity.too.large") return { status: e.status, message: "The request body is too large." };
   return { status: e.status, message: "The request body couldn't be read." };

@@ -73,6 +73,9 @@ export function TextsPanel({ platform, saved, draft, setDraft, disabled, saving,
         <p className={styles.note}>
           One set of texts for every notification. The placeholders are filled in when it's sent.
         </p>
+        <p className={styles.note}>
+          Paired phones use these texts too: the title is Android's title, and the subtitle and the message are its text.
+        </p>
         <div className={styles.layout}>
           <div className={styles.editor}>
             <form

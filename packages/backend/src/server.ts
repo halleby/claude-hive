@@ -13,7 +13,8 @@ import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive } from "./hive";
-import { Notifier, platformNotifications, Presence } from "./notifications";
+import { Notifier, PhoneNotifier, platformNotifications, Presence } from "./notifications";
+import { filePushKeyStore, loadPushKeys } from "./notifications/webPush";
 import { RemoteAccess } from "./remote/access";
 import { fileCaStore } from "./remote/tls";
 import { processApps } from "./preview/apps";
@@ -76,8 +77,13 @@ const presence = new Presence();
 // Windows' toasts on Windows, terminal-notifier on macOS (docs/specs/2026-12-02-notifications-on-windows.md). The
 // database's path names this hive's own toasts, so a second hive never withdraws them.
 const { sender, sounds } = platformNotifications(process.platform, dbPath);
+// Paired phones' notifications, through Web Push: the hive's own VAPID key pair lives beside the database, in a file
+// only you can read, made only when missing (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md).
+const phones = new PhoneNotifier({
+  db, hub, keys: loadPushKeys(filePushKeyStore(join(dirname(dbPath), "remote-push.json")), (message) => console.log(message)),
+});
 const notifier = new Notifier({
-  hive, chats, db, hub, presence, sender, sounds,
+  hive, chats, db, hub, presence, sender, sounds, phones,
   ports: [port, devPagePort], hivePort: port,
   limit: { notice: () => hive.limitNotice() },
 });
@@ -85,13 +91,17 @@ const notifier = new Notifier({
 await rulebooks.refreshAll();
 // The Meshnet listener, off until Settings turns it on; it serves the same app as the 127.0.0.1 listener.
 // Its own CA lives beside the database, in a file only you can read, so a phone trusts it once for good.
-const remote = new RemoteAccess({ db, hub, port, caStore: fileCaStore(join(dirname(dbPath), "remote-ca.json")) });
+const remote = new RemoteAccess({
+  db, hub, port, caStore: fileCaStore(join(dirname(dbPath), "remote-ca.json")), signedOut: (rows) => phones.signedOut(rows),
+});
 hive.recoverAfterRestart();
 chats.recoverAfterRestart();
 usage.start();
 rulebooks.start();
 
-const app = createApp(hive, hub, { ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote });
+const app = createApp(hive, hub, {
+  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones,
+});
 remote.attach(app);
 app.listen(port, "127.0.0.1", () => {
   console.log(`Claude Hive ${APP_VERSION} on http://127.0.0.1:${port} (data: ${dbPath})`);

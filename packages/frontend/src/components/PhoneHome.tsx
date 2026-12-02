@@ -4,7 +4,12 @@ import { useCardsInProgress } from "./cardsInProgress";
 import { ForYouEntry } from "./ForYouEntry";
 import { HomeProjectHeading } from "./HomeProjectHeading";
 import { MiniTile } from "./MiniTile";
+import { BLOCKED_FIX } from "./settings/PhoneNotifications";
+import { readPermission, turnOn, usePhoneSettings } from "./phonePush";
+import { useStandalone } from "./phone";
+import { useRemote } from "./remote";
 import { Button } from "./ui/Button";
+import { Panel } from "./ui/Panel";
 import styles from "./PhoneHome.module.css";
 
 /** Where this browser remembers Home's grouping on a phone, as the Board remembers `hive.boardLayout`. */
@@ -21,6 +26,91 @@ function readBy(): By {
   }
 }
 
+/** Where this browser remembers that Home's notification offer was set aside. */
+export const NOTIFY_OFFER_KEY = "hive.notifyOffer";
+
+function offerHidden(): boolean {
+  try {
+    return localStorage.getItem(NOTIFY_OFFER_KEY) === "hidden";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Home's notification offer (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, The phone's screens):
+ * in the installed app only. It asks nothing until you press Turn on notifications.
+ */
+function NotifyOffer() {
+  const { settings, set } = usePhoneSettings();
+  const [permission, setPermission] = useState(readPermission);
+  const [hidden, setHidden] = useState(offerHidden);
+  const [allowed, setAllowed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (allowed) {
+    return (
+      <p className={styles.allowed} role="status">
+        ✓ Notifications are on for this phone.
+      </p>
+    );
+  }
+  if (!settings) return null;
+  if (permission === "denied") {
+    return (
+      <Panel title="Android blocks notifications from Claude Hive" tone="warning" className={styles.offer}>
+        <p className={styles.offerText}>{BLOCKED_FIX}</p>
+      </Panel>
+    );
+  }
+  const wanted = permission === "default" || (permission === "granted" && !settings.subscribed);
+  if (!wanted || hidden) return null;
+
+  async function press() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await turnOn(settings!.publicKey);
+      setPermission(readPermission());
+      if (result.kind === "on") {
+        set(result.settings);
+        setAllowed(true);
+      } else if (result.kind === "failed") setError(result.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function notNow() {
+    setHidden(true);
+    try {
+      localStorage.setItem(NOTIFY_OFFER_KEY, "hidden");
+    } catch {
+      // Hidden for this visit only.
+    }
+  }
+
+  return (
+    <Panel title="Notifications on this phone" className={styles.offer}>
+      <p className={styles.offerText}>Get a notification when a card needs you, even with the app closed.</p>
+      <div className={styles.offerActions}>
+        <Button variant="primary" disabled={busy} onClick={() => void press()}>
+          Turn on notifications
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={notNow}>
+          Not now
+        </Button>
+      </div>
+      {error ? (
+        <p className={styles.offerError} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </Panel>
+  );
+}
+
 const NOTHING_WAITING = "Nothing is waiting for you. Everything is running on its own.";
 
 /**
@@ -31,6 +121,8 @@ export function PhoneHome({ nowMs = Date.now() }: { nowMs?: number }) {
   const { items, loaded, error } = useForYou();
   const { groups, loaded: boardLoaded } = useCardsInProgress();
   const [by, setBy] = useState<By>(readBy);
+  const { remote } = useRemote();
+  const standalone = useStandalone();
 
   function choose(next: By) {
     setBy(next);
@@ -53,6 +145,7 @@ export function PhoneHome({ nowMs = Date.now() }: { nowMs?: number }) {
 
   return (
     <main className={styles.home} data-by={by}>
+      {remote && standalone ? <NotifyOffer /> : null}
       <div className={styles.by} role="group" aria-label="Sort Home">
         <Button aria-pressed={by === "status"} onClick={() => choose("status")}>
           By status

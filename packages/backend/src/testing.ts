@@ -1,6 +1,7 @@
 // Test doubles: the session runner and trust probe as fakes (tests never call the real Claude API), plus
 // throwaway git repos in a temp folder (tests never touch a real project repo).
 import { execFileSync } from "node:child_process";
+import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,6 +14,7 @@ import type {
   RunningTurn, SessionRunner, TranscriptMessage, TranscriptReader, TrustProbe, TurnHandlers, TurnOutcome, TurnRequest,
 } from "./sessions/types";
 import type { NotificationSender, Note } from "./notifications/sender";
+import type { PushFetch } from "./notifications/webPush";
 import type { SystemSounds } from "./notifications/sounds";
 import type { UsageRead } from "./usage/classify";
 import type { UsageSource } from "./usage/sdkUsage";
@@ -420,4 +422,96 @@ export function makeSpecFormat(): { dir: string; cleanup(): void } {
   writeFileSync(join(dir, "format.md"), "# What a spec contains\nWrite a spec.\n");
   writeFileSync(join(dir, "review.md"), "# The fresh-eyes review\n## For the reviewer\nReview it.\n");
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+// ---------- Web Push (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md) ----------
+
+/** A phone's push subscription whose ECDH key and auth secret the test holds, so it can read what the hive sent. */
+export interface FakeSubscription {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  /** The `PushSubscription.toJSON()` shape a phone PUTs. */
+  json: { endpoint: string; keys: { p256dh: string; auth: string } };
+  /** An aes128gcm body sealed for this subscription, opened as the phone's browser would. */
+  decrypt(body: Uint8Array): Buffer;
+}
+
+export function fakeSubscription(endpoint = `https://fcm.googleapis.com/fcm/send/${randomBytes(8).toString("hex")}`,
+  fixed: { privateKey?: Buffer; auth?: Buffer } = {}): FakeSubscription {
+  const ecdh = createECDH("prime256v1");
+  if (fixed.privateKey) ecdh.setPrivateKey(fixed.privateKey);
+  else ecdh.generateKeys();
+  const auth = fixed.auth ?? randomBytes(16);
+  const p256dh = ecdh.getPublicKey().toString("base64url");
+  return {
+    endpoint, p256dh, auth: auth.toString("base64url"),
+    json: { endpoint, keys: { p256dh, auth: auth.toString("base64url") } },
+    decrypt: (body) => decryptPush(Buffer.from(body), ecdh.getPrivateKey(), auth),
+  };
+}
+
+/**
+ * The receiving side of RFC 8291 and RFC 8188: the header's salt and the sender's key, the same key schedule, one
+ * record, and its padding and 0x02 delimiter taken off. Throws when the body doesn't open.
+ */
+export function decryptPush(body: Buffer, uaPrivateKey: Buffer, authSecret: Buffer): Buffer {
+  const salt = body.subarray(0, 16);
+  const recordSize = body.readUInt32BE(16);
+  const idLength = body.readUInt8(20);
+  const asPublic = body.subarray(21, 21 + idLength);
+  const record = body.subarray(21 + idLength);
+  if (record.length > recordSize) throw new Error("the record is longer than its size");
+  const ecdh = createECDH("prime256v1");
+  ecdh.setPrivateKey(uaPrivateKey);
+  const uaPublic = ecdh.getPublicKey();
+  const secret = ecdh.computeSecret(asPublic);
+  const keyInfo = Buffer.concat([Buffer.from("WebPush: info\0", "latin1"), uaPublic, asPublic]);
+  const ikm = Buffer.from(hkdfSync("sha256", secret, authSecret, keyInfo, 32));
+  const cek = Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0", "latin1"), 16));
+  const nonce = Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: nonce\0", "latin1"), 12));
+  const decipher = createDecipheriv("aes-128-gcm", cek, nonce);
+  decipher.setAuthTag(record.subarray(record.length - 16));
+  const padded = Buffer.concat([decipher.update(record.subarray(0, record.length - 16)), decipher.final()]);
+  let end = padded.length - 1;
+  while (end >= 0 && padded[end] === 0) end--;
+  if (padded[end] !== 0x02) throw new Error("the last record has no 0x02 delimiter");
+  return padded.subarray(0, end);
+}
+
+/** One request the fake push service took. */
+export interface PushRequest {
+  url: string;
+  headers: Record<string, string>;
+  body: Uint8Array;
+  redirect: string;
+  signal: AbortSignal;
+}
+
+/**
+ * A push service for tests: it records each POST and answers 201, or what `answer` says for that request (a status,
+ * or "hang" to wait until the request's signal gives up). `opened(sub)` decrypts every message sent to a subscription.
+ */
+export class FakePushService {
+  requests: PushRequest[] = [];
+  answer: (request: PushRequest) => number | "hang" = () => 201;
+
+  readonly fetch: PushFetch = async (url, init) => {
+    const request: PushRequest = { url, headers: init.headers, body: init.body, redirect: init.redirect, signal: init.signal };
+    this.requests.push(request);
+    const answer = this.answer(request);
+    if (answer === "hang") {
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener("abort", () => reject(init.signal.reason ?? new Error("aborted")));
+      });
+    }
+    return { status: answer, body: null };
+  };
+
+  /** The requests to one subscription, each with its payload decrypted and parsed. */
+  opened(sub: FakeSubscription): { request: PushRequest; payload: any }[] {
+    return this.requests
+      .filter((r) => r.url === new URL(sub.endpoint).href)
+      .map((request) => ({ request, payload: JSON.parse(sub.decrypt(request.body).toString("utf8")) }));
+  }
 }

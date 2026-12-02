@@ -8,7 +8,7 @@ import { isProjectColor, nextProjectColor } from "./projectColor";
 import type {
   Brief, BuildReport, CardState, ChatItem, ChecklistItem, CheckRound, Decision, IssueAnswer, IssueJudgment, IssueStatus,
   IdeaDraft, Landed, MockupRef, SetupReport, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectSummary, SendBackPoint,
-  SpecIssue, TickMark, TurnStatus,
+  SpecIssue, TickMark, TurnStatus, PhoneApp, PhoneNotifyPatch, PhonePermission,
 } from "@hive/shared";
 import type { TurnUsage } from "../sessions/types";
 
@@ -154,7 +154,12 @@ CREATE TABLE IF NOT EXISTS phones (
   secret_hash TEXT NOT NULL,
   mockup_key TEXT NOT NULL UNIQUE,
   paired_at TEXT NOT NULL,
-  last_seen_at TEXT NOT NULL
+  last_seen_at TEXT NOT NULL,
+  push TEXT,
+  notify TEXT,
+  app TEXT,
+  permission TEXT,
+  push_error TEXT
 );
 `;
 
@@ -216,6 +221,13 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // (docs/specs/2026-11-29-tokens-page-per-card-tokens-agents-and-d.md, What the hive stores).
   { table: "turns", column: "visit_id", type: "TEXT" },
   { table: "turns", column: "usage", type: "TEXT" },
+  // A phone's push subscription and switches as JSON, what it last reported, and why its last push was refused
+  // (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, The phone's row and routes).
+  { table: "phones", column: "push", type: "TEXT" },
+  { table: "phones", column: "notify", type: "TEXT" },
+  { table: "phones", column: "app", type: "TEXT" },
+  { table: "phones", column: "permission", type: "TEXT" },
+  { table: "phones", column: "push_error", type: "TEXT" },
 ];
 
 /**
@@ -304,7 +316,20 @@ export interface MockupState {
  * A project chat as stored (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md, Data). A chat has one
  * session for its whole life, so the session lives on its row.
  */
-/** A phone paired over Meshnet. The secret itself is never stored, only its SHA-256 in hex. */
+/** A phone's push subscription as stored: where its browser's push service takes messages, and the phone's keys. */
+export interface PhonePush {
+  endpoint: string;
+  /** The phone's ECDH P-256 public key, the uncompressed point, base64url. */
+  p256dh: string;
+  /** Its 16-byte auth secret, base64url. */
+  auth: string;
+}
+
+/**
+ * A phone paired over Meshnet. The secret itself is never stored, only its SHA-256 in hex. The fields after
+ * `lastSeenAt` are missing until set (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md): pairing
+ * starts with none, and deleting the row deletes its subscription with it.
+ */
 export interface PhoneRow {
   id: string;
   name: string;
@@ -313,6 +338,15 @@ export interface PhoneRow {
   mockupKey: string;
   pairedAt: string;
   lastSeenAt: string;
+  /** The push subscription the phone handed over when it turned notifications on. */
+  push?: PhonePush;
+  /** Its switches as set on the phone: any subset, a missing key read as on. */
+  notify?: PhoneNotifyPatch;
+  /** What it last reported: the installed app or a browser tab, and `Notification.permission`. */
+  app?: PhoneApp;
+  permission?: PhonePermission;
+  /** Why the last push to it was refused; cleared by the next one that goes through. */
+  pushError?: string;
 }
 
 export interface ChatRow {
@@ -666,6 +700,31 @@ export class HiveDb {
 
   touchPhone(id: string, at: string): void {
     this.db.prepare("UPDATE phones SET last_seen_at = ? WHERE id = ?").run(at, id);
+  }
+
+  /** The phone's push subscription, or none. Answers whether the row was there. */
+  setPhonePush(id: string, push: PhonePush | null): boolean {
+    return this.db.prepare("UPDATE phones SET push = ? WHERE id = ?")
+      .run(push ? JSON.stringify(push) : null, id).changes > 0;
+  }
+
+  /** The phone's switches, stored whole. */
+  setPhoneNotify(id: string, notify: PhoneNotifyPatch): boolean {
+    return this.db.prepare("UPDATE phones SET notify = ? WHERE id = ?").run(JSON.stringify(notify), id).changes > 0;
+  }
+
+  /** What the phone reports about itself; a field left out stays as it is. */
+  setPhoneReport(id: string, report: { app?: PhoneApp; permission?: PhonePermission }): boolean {
+    const phone = this.phone(id);
+    if (!phone) return false;
+    this.db.prepare("UPDATE phones SET app = ?, permission = ? WHERE id = ?")
+      .run(report.app ?? phone.app ?? null, report.permission ?? phone.permission ?? null, id);
+    return true;
+  }
+
+  /** Why the last push to the phone was refused, or null once one went through. */
+  setPhonePushError(id: string, error: string | null): boolean {
+    return this.db.prepare("UPDATE phones SET push_error = ? WHERE id = ?").run(error, id).changes > 0;
   }
 
   /** Sign out every phone. */
@@ -1266,10 +1325,30 @@ function toDraft(d: any): IdeaDraft {
 }
 
 function toPhone(r: any): PhoneRow {
-  return {
+  const phone: PhoneRow = {
     id: r.id, name: r.name, secretHash: r.secret_hash, mockupKey: r.mockup_key, pairedAt: r.paired_at,
     lastSeenAt: r.last_seen_at,
   };
+  const push = parseJson<PhonePush>(r.push);
+  if (push && typeof push.endpoint === "string" && typeof push.p256dh === "string" && typeof push.auth === "string") {
+    phone.push = { endpoint: push.endpoint, p256dh: push.p256dh, auth: push.auth };
+  }
+  const notify = parseJson<PhoneNotifyPatch>(r.notify);
+  if (notify && typeof notify === "object" && !Array.isArray(notify)) phone.notify = notify;
+  if (r.app === "installed" || r.app === "browser") phone.app = r.app;
+  if (r.permission === "default" || r.permission === "granted" || r.permission === "denied") phone.permission = r.permission;
+  if (typeof r.push_error === "string") phone.pushError = r.push_error;
+  return phone;
+}
+
+/** A JSON column, or undefined when it's empty or isn't JSON. */
+function parseJson<T>(text: unknown): T | undefined {
+  if (typeof text !== "string") return undefined;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return undefined;
+  }
 }
 
 function toProject(r: any): ProjectRow {

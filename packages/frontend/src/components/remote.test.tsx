@@ -18,6 +18,9 @@ vi.mock("../api/events", () => ({
   },
 }));
 
+const startPhoneApp = vi.fn();
+vi.mock("./phoneApp", () => ({ startPhoneApp: (...args: unknown[]) => startPhoneApp(...args) }));
+
 import * as client from "../api/client";
 import { api } from "../api/client";
 import { RemoteGate, isLoopbackHost, useRemote } from "./remote";
@@ -51,6 +54,7 @@ function show(path = "/", hostname = PHONE, strict = false, protocol = "https:")
 beforeEach(() => {
   streamOpen.clear();
   streamError.clear();
+  startPhoneApp.mockClear();
 });
 afterEach(() => {
   cleanup();
@@ -193,6 +197,46 @@ describe("RemoteGate", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(status.mock.calls.length).toBe(before + 2);
+  });
+
+  it("starts the phone app once paired, and never on loopback, unpaired or on a remote: false answer", async () => {
+    const status = vi.spyOn(api, "pairStatus").mockResolvedValue(unpaired);
+    show();
+    await screen.findByRole("heading", { name: "Pair this phone" });
+    expect(startPhoneApp).not.toHaveBeenCalled();
+    cleanup();
+    status.mockResolvedValue({ remote: false, paired: false, signedOut: false });
+    show();
+    await screen.findByText("app remote=false key=null");
+    cleanup();
+    show("/", "localhost");
+    expect(startPhoneApp).not.toHaveBeenCalled();
+    cleanup();
+    status.mockResolvedValue(paired);
+    show();
+    await screen.findByText("app remote=true key=key1");
+    expect(startPhoneApp).toHaveBeenCalledTimes(1);
+    expect(startPhoneApp).toHaveBeenCalledWith(expect.any(Function));
+  });
+
+  it("reads the first status with a 4 s limit, and shows Can't reach the hive with Try again when it gives up", async () => {
+    const status = vi.spyOn(api, "pairStatus").mockRejectedValue(new Error("timed out"));
+    show();
+    expect(status).toHaveBeenCalledWith({ timeoutMs: 4000 });
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("Try again reads again with the same limit and shows the app once the hive answers", async () => {
+    const status = vi.spyOn(api, "pairStatus").mockRejectedValue(new Error("down"));
+    show();
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByText(/Can't reach the hive/)).toBeTruthy();
+    status.mockResolvedValue(paired);
+    await userEvent.click(again);
+    expect(status).toHaveBeenCalledTimes(2);
+    expect(status).toHaveBeenLastCalledWith({ timeoutMs: 4000 });
+    expect(await screen.findByText("app remote=true key=key1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("treats a remote: false answer as the desktop", async () => {

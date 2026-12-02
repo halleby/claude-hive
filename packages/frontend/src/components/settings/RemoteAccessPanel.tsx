@@ -1,12 +1,13 @@
 // Settings › Remote access (docs/specs/2026-12-01-mobile-view-over-meshnet.md, Settings: Remote access; the look is
 // docs/mockups/mobile-view-0f9098/settings.html). Managed from the desktop only: over Meshnet it says so and asks nothing.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RemoteInfo } from "@hive/shared";
+import type { PhoneNotifications, RemoteInfo } from "@hive/shared";
 import { api } from "../../api/client";
 import { useHiveEvents, useStreamOpen } from "../../api/events";
 import { ago } from "../ago";
 import { useRemote } from "../remote";
 import { Button } from "../ui/Button";
+import { Chip } from "../ui/Chip";
 import { Panel } from "../ui/Panel";
 import { Switch } from "../ui/Switch";
 import { QrCode } from "./QrCode";
@@ -23,6 +24,13 @@ export function RemoteAccessPanel({ className }: { className?: string }) {
   }
   return <DesktopPanel className={className} />;
 }
+
+const NOTIFICATIONS: Record<PhoneNotifications, string> = {
+  on: "Notifications on",
+  off: "Notifications off",
+  "not-asked": "Notifications not turned on",
+  blocked: "Android blocks notifications",
+};
 
 function clock(totalSeconds: number): string {
   const s = Math.max(0, totalSeconds);
@@ -261,15 +269,26 @@ function DesktopPanel({ className }: { className?: string }) {
               <span className={styles.phoneWhen}>
                 Paired {when(phone.pairedAt, now)} · last seen {ago(phone.lastSeenAt, now)}
               </span>
+              <span className={styles.chips}>
+                {phone.app ? <Chip>{phone.app === "installed" ? "Installed" : "In Chrome"}</Chip> : null}
+                <Chip className={phone.notifications === "blocked" ? styles.notifyWarning : undefined}>
+                  {NOTIFICATIONS[phone.notifications] ?? NOTIFICATIONS["not-asked"]}
+                </Chip>
+              </span>
+              <span className={styles.phoneWhen}>Its notifications are set on the phone.</span>
             </li>
           ))}
         </ul>
       ) : (
         <p className={styles.note}>No phone is paired yet.</p>
       )}
+      <p className={styles.note}>
+        Notifications reach a phone through Google's push service, encrypted so Google can't read them. The phone still
+        reaches the hive only over Meshnet.
+      </p>
       {confirming ? (
         <div className={styles.confirm} role="group" aria-label="Sign out all phones">
-          <p>Sign out all phones? Each one has to pair again before it gets back in.</p>
+          <p>Sign out all phones? Each one has to pair again before it gets back in, and gets no more notifications.</p>
           <div className={styles.actions}>
             <Button
               compact
@@ -297,7 +316,7 @@ function DesktopPanel({ className }: { className?: string }) {
           {phones.length > 0 ? null : <p className={styles.note}>Sign out all phones: no phone is paired.</p>}
         </>
       )}
-      <p className={styles.note}>Turning Remote access off signs out every paired phone too.</p>
+      <p className={styles.note}>Turning Remote access off signs out every paired phone too, and stops their notifications.</p>
       {errorLine}
     </Panel>
   );

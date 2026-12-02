@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { Pair } from "./Pair";
+import { CantReach, Pair } from "./Pair";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -64,5 +64,17 @@ describe("Pair", () => {
     expect(screen.getByRole("heading", { name: "This phone is paired" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Go to Home" }));
     expect(onHome).toHaveBeenCalled();
+  });
+});
+
+describe("CantReach", () => {
+  it("keeps its words and offers Try again, which reads again", async () => {
+    const onRetry = vi.fn();
+    render(<CantReach onRetry={onRetry} />);
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Can't reach the hive. Check that Meshnet is on, on this phone and on your desktop.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

@@ -5,12 +5,13 @@ import { APP_VERSION, type HealthResponse, type UpdateIdeaBody, type UpdateProje
 import type { ProjectChats } from "../chats";
 import type { EventHub } from "../events";
 import { HttpError, type Hive } from "../hive";
-import type { Notifier, Presence } from "../notifications";
+import type { Notifier, PhoneNotifier, Presence } from "../notifications";
 import { completeFolders } from "../projects/folders";
 import type { Rulebooks } from "../rulebook";
 import { isRemote, type RemoteAccess } from "../remote/access";
 import type { UsageService } from "../usage";
 import { chatRoutes } from "./chats";
+import { phoneRoutes } from "./phone";
 import { remoteRoutes } from "./remote";
 import { body, param, route } from "./route";
 import { rulebookRoutes } from "./rulebook";
@@ -25,6 +26,11 @@ export interface ApiParts {
   rulebooks?: Pick<Rulebooks, "read" | "save">;
   /** Remote access over Meshnet; tests may leave it out (docs/specs/2026-12-01-mobile-view-over-meshnet.md). */
   remote?: RemoteAccess;
+  /**
+   * A paired phone's own notifications, /api/phone (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md);
+   * without it, every /api/phone route answers 404 as on loopback.
+   */
+  phones?: PhoneNotifier;
 }
 
 export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
@@ -229,6 +235,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   chatRoutes(r, chats);
   settingsRoutes(r, notifier);
   remoteRoutes(r, remote);
+  phoneRoutes(r, parts.phones);
 
   r.use((_req, res) => res.status(404).json({ error: "No such endpoint." }));
   return r;

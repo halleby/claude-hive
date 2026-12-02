@@ -7,6 +7,7 @@ import type { PairResult, PairStatus } from "@hive/shared";
 import { api, onNotPaired, setMockupKey } from "../api/client";
 import { onStreamError, onStreamOpen } from "../api/events";
 import { CantReach, Pair, Trust } from "../pages/Pair";
+import { startPhoneApp } from "./phoneApp";
 
 export interface RemoteState {
   /** The page was opened over Meshnet, by a paired phone. */
@@ -25,6 +26,9 @@ export function useRemote(): RemoteState {
 export function isLoopbackHost(hostname: string): boolean {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 }
+
+/** The worker gives a navigation 4 s; the gate's first read and Try again give the hive the same. */
+const FIRST_READ_MS = 4000;
 
 const PAIR_PATH = /^\/pair\/([^/]+)\/?$/;
 
@@ -71,7 +75,7 @@ function PhoneGate({ children }: { children: ReactNode }) {
   const read = useCallback(async () => {
     let next: PairStatus;
     try {
-      next = await api.pairStatus();
+      next = await api.pairStatus({ timeoutMs: FIRST_READ_MS });
     } catch {
       if (!shown.current) setUnreachable(true);
       return;
@@ -128,6 +132,12 @@ function PhoneGate({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [read]);
 
+  // Once paired, the phone becomes an installable app: manifest, worker, install offer, status bar colour.
+  const active = status?.remote === true && paired && !justPaired;
+  useEffect(() => {
+    if (active) startPhoneApp(navigate);
+  }, [active, navigate]);
+
   const mockupKey = status?.paired ? (status.mockupKey ?? null) : null;
   const value = useMemo<RemoteState>(() => ({ remote: true, mockupKey }), [mockupKey]);
 
@@ -142,7 +152,7 @@ function PhoneGate({ children }: { children: ReactNode }) {
     void read();
   }
 
-  if (status === null) return unreachable ? <CantReach /> : null;
+  if (status === null) return unreachable ? <CantReach onRetry={() => void read()} /> : null;
   // Loopback's own answer on a non-loopback name (an alias of this machine): the desktop, as it is.
   if (!status.remote) return <>{children}</>;
   if (paired && !justPaired) return <RemoteContext.Provider value={value}>{children}</RemoteContext.Provider>;

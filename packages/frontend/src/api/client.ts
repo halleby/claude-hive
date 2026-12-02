@@ -54,6 +54,9 @@ import type {
   PairStatus,
   RemoteInfo,
   RemotePatchBody,
+  PhonePatchBody,
+  PhonePushBody,
+  PhoneSettings,
 } from "@hive/shared";
 
 /** The hive answered with an error status. A failed fetch, with no answer at all, is a plain error. */
@@ -78,11 +81,29 @@ export function onNotPaired(listener: () => void): () => void {
   };
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** How long a read may take before it gives up, and throws as a fetch with no answer does. */
+export interface RequestOptions {
+  timeoutMs?: number;
+}
+
+async function request<T>(method: string, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
+  // A connection to the Meshnet address with Meshnet off usually hangs rather than being refused, so the phone's first
+  // read gives up by itself (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, Can't reach the hive).
+  const controller = options.timeoutMs !== undefined && typeof AbortController === "function" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), options.timeoutMs) : null;
+  try {
+    return await send<T>(method, path, body, controller?.signal);
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
+async function send<T>(method: string, path: string, body: unknown, signal: AbortSignal | undefined): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    ...(signal ? { signal } : {}),
   });
   const text = await res.text();
   let data: unknown;
@@ -246,6 +267,15 @@ export const api = {
   cancelPairing: () => request<RemoteInfo>("DELETE", "/remote/pairing"),
   signOutPhones: () => request<RemoteInfo>("DELETE", "/remote/phones"),
   // The phone's way in: whether this browser is paired, and pairing it with the link's code or the passphrase.
-  pairStatus: () => request<PairStatus>("GET", "/pair"),
+  // `timeoutMs`: the gate's first read and Try again give up after it, so an app opened without Meshnet shows Can't
+  // reach the hive instead of hanging (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md).
+  pairStatus: (options: RequestOptions = {}) => request<PairStatus>("GET", "/pair", undefined, options),
   pair: (body: PairBody) => request<PairResult>("POST", "/pair", body),
+  // A paired phone's own notifications (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, The
+  // phone's row and routes). Loopback gets 404 "Only a paired phone has these."
+  phone: () => request<PhoneSettings>("GET", "/phone"),
+  patchPhone: (body: PhonePatchBody) => request<PhoneSettings>("PATCH", "/phone", body),
+  putPhonePush: (subscription: PhonePushBody) => request<PhoneSettings>("PUT", "/phone/push", subscription),
+  deletePhonePush: () => request<PhoneSettings>("DELETE", "/phone/push"),
+  testPhonePush: () => request<TestNotificationResult>("POST", "/phone/test"),
 };

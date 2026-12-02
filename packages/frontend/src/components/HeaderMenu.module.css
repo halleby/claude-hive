@@ -47,6 +47,34 @@
   background: var(--color-popover-hover);
 }
 
+/* Install as an app is a button that looks like an item */
+.install {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.install:hover {
+  background: var(--color-popover-hover);
+}
+
+/* Install as an app is a button that looks like an item */
+.install {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.install:hover {
+  background: var(--color-popover-hover);
+}
+
 .itemIcon {
   grid-column: 1;
   grid-row: 1;
@@ -114,6 +142,11 @@
     inset: 0;
     z-index: 5;
     background: var(--color-scrim);
+  }
+
+  .install {
+    min-height: var(--target-touch);
+    padding: var(--space-3) var(--space-5);
   }
 
   .section {

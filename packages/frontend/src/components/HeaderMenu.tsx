@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { APP_VERSION } from "@hive/shared";
 import { cantReach } from "./notifyProblems";
-import { usePhoneWidth } from "./phone";
+import { usePhoneWidth, useStandalone } from "./phone";
+import { useInstallOffer } from "./phoneApp";
+import { useRemote } from "./remote";
 import { useProjectFilter } from "./projectFilterContext";
 import { useUsage } from "./usage";
 import { UsageBar } from "./UsageBar";
@@ -81,7 +83,14 @@ export function HeaderMenu() {
   const onSettings = pathname === "/settings";
   const current = onRoles || onProjects || onSettings;
   const { settings } = useNotifySettings();
-  const warning = cantReach(settings);
+  const { remote } = useRemote();
+  // The mark is about the desktop's own notifications (terminal-notifier, Windows toasts). A paired phone's Settings
+  // shows only the phone's panels, so on a remote page there's nothing there to explain or fix it: no mark. The
+  // phone's own problem shows in its Notifications on this phone panel
+  // (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, The phone's screens).
+  const warning = !remote && cantReach(settings);
+  const standalone = useStandalone();
+  const { canInstall, install } = useInstallOffer();
 
   // A click anywhere outside closes it. On a phone the scrim, inside the wrap, closes it by its own click.
   useEffect(() => {
@@ -133,6 +142,21 @@ export function HeaderMenu() {
                 <PhoneProjects />
               </li>
               <li className={styles.version}>{APP_VERSION}</li>
+              {canInstall && !standalone ? (
+                <li>
+                  <button
+                    type="button"
+                    className={`${styles.item} ${styles.install}`}
+                    onClick={() => {
+                      setOpen(false);
+                      void install();
+                    }}
+                  >
+                    <span className={styles.itemName}>Install as an app</span>
+                    <span className={styles.itemNote}>Its own icon, full screen, and notifications</span>
+                  </button>
+                </li>
+              ) : null}
             </>
           ) : null}
           <li>
@@ -156,7 +180,9 @@ export function HeaderMenu() {
                 Settings
                 {warning ? <span className={styles.hidden}> (notifications can't reach you)</span> : null}
               </span>
-              <span className={styles.itemNote}>Theme, notifications and remote access</span>
+              <span className={styles.itemNote}>
+                {remote ? "Theme and this phone's notifications" : "Theme, notifications and remote access"}
+              </span>
             </Link>
           </li>
         </ul>

@@ -38,7 +38,7 @@ The CSS is built so that the whole app can be restyled without touching any comp
 - **Components are styled with CSS Modules:** one `.module.css` next to each component, using only `var(--…)` role tokens. No hex codes, pixel sizes or font names appear outside `tokens.css`; the visually hidden pattern's `width: 1px` and `height: 1px` are the one exception.
 - **No inline styles,** and no style objects in TSX. A state that changes the look (picked, needs you, stopped) is a class or a `data-` attribute that the CSS selects on.
 - **The fonts are the system's:** `--font-ui` starts with Segoe UI Variable Text and `--font-mono` with Cascadia Mono, as in the cockpit, falling back to SF on macOS. Nothing is bundled and nothing loads from the network.
-- **The hive's icon files keep fixed colors:** `packages/frontend/public/favicon.svg` and the notification image `packages/backend/assets/hive-icon.png` hold their colors as raw values, since a tab strip and a notification don't know the theme. The header's mark, `components/HiveMark.tsx`, takes its colors from the `--color-logo` tokens like any component: the top cell in the accent, the others in ink.
+- **The hive's icon files keep fixed colors:** `packages/frontend/public/favicon.svg`, the phone app's `manifest.webmanifest` and its PNGs (`hive-icon-192.png`, `hive-icon-512.png`, `hive-icon-maskable-512.png`, `hive-badge-96.png`), and the notification image `packages/backend/assets/hive-icon.png` hold their colors as raw values, since a tab strip and a notification don't know the theme. The header's mark, `components/HiveMark.tsx`, takes its colors from the `--color-logo` tokens like any component: the top cell in the accent, the others in ink.
 - **Shared building blocks live in `components/ui/`:** button, icon button, segmented control, badge, panel, chip, switch, chat bubble, text box. Pages are built from them.
 - **A canvas reads its colors and sizes from tokens,** with `getComputedStyle` on its host element, and reads them again when `useTheme().resolved` changes, so the theme rule below holds for a canvas too. Its CSS size comes from its module; code sets only its backing size, from its CSS size.
 - **A mask's `transparent` and `black` stops need no token:** a mask reads only alpha, so they aren't colors you see.
@@ -85,6 +85,9 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
 - **The phone header** keeps the hive mark, Home with its count, New idea and ☰, and sticks to the top. Board, the
   Projects filter, the usage meter and the version move into ☰. ☰ and New idea open across the width, over
   `--color-scrim`, and a tap on the scrim or Escape closes them.
+- **The app files load only on Meshnet.** The manifest link and the worker are added and registered only once a phone is
+  paired over https (`components/phoneApp.ts`), so desktop Chrome never offers to install the hive on localhost. Android
+  is asked for notification permission only on a press of **Turn on notifications**, never on a page load.
 - **No secure-context API on the phone's way in:** the phone opens the hive over https, but the Trust page that
   hands out the hive's certificate runs on plain http, before the phone trusts it. So no `crypto.randomUUID`, and every
   `navigator.clipboard` call is guarded.

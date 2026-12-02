@@ -74,12 +74,17 @@ export function Trust({ host, path }: { host: string; path: string }) {
 }
 
 /** The only thing on a first load that can't reach the hive: the cause is nearly always Meshnet being off. */
-export function CantReach() {
+export function CantReach({ onRetry }: { onRetry?: () => void }) {
   return (
     <main className={styles.page}>
       <p className={styles.unreachable} role="alert">
         Can't reach the hive. Check that Meshnet is on, on this phone and on your desktop.
       </p>
+      {onRetry ? (
+        <Button compact onClick={onRetry}>
+          Try again
+        </Button>
+      ) : null}
     </main>
   );
 }

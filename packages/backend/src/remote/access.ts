@@ -16,6 +16,7 @@ import type { PairResult, PairStatus, RemoteInfo, RemotePhone } from "@hive/shar
 import type { HiveDb, PhoneRow } from "../db";
 import type { EventHub } from "../events";
 import { HttpError } from "../hive";
+import { phoneNotifications } from "../notifications/phoneNotify";
 import { inMeshnetRange, meshnetAddress } from "./meshnet";
 import { PairingOffer, phoneName, type PairingRandom } from "./pairing";
 import {
@@ -86,6 +87,11 @@ export interface RemoteAccessDeps {
    * Without one it lasts only this run, and a phone would have to trust a new CA after each restart.
    */
   caStore?: CaStore;
+  /**
+   * Told the rows about to go, before Sign out all phones or Remote access off deletes them, so each phone with its
+   * status line on gets one last status (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md).
+   */
+  signedOut?: (rows: PhoneRow[]) => void;
   log?: (message: string) => void;
 }
 
@@ -196,7 +202,8 @@ export class RemoteAccess {
         ? { url: `http://${at.ip}:${at.port}/`, fingerprint: caFingerprint(this.listenerCa ?? this.ca()) }
         : null,
       phones: this.deps.db.listPhones().map((p): RemotePhone => ({
-        id: p.id, name: p.name, pairedAt: p.pairedAt, lastSeenAt: p.lastSeenAt,
+        id: p.id, name: p.name, pairedAt: p.pairedAt, lastSeenAt: p.lastSeenAt, app: p.app ?? null,
+        notifications: phoneNotifications(p),
       })),
     };
   }
@@ -210,7 +217,7 @@ export class RemoteAccess {
     } else {
       this.stopTimer();
       this.dropOffer();
-      this.deps.db.deletePhones();
+      this.deletePhones();
       await this.enqueue(async () => {
         this.closeServer();
         this.problem = null;
@@ -255,11 +262,22 @@ export class RemoteAccess {
    * offer goes too, so whoever saw its code or passphrase can't pair back in with it.
    */
   signOutAll(): RemoteInfo {
-    this.deps.db.deletePhones();
+    this.deletePhones();
     this.dropOffer();
     this.endConnections();
     this.changed();
     return this.info();
+  }
+
+  /** Every phone's row goes, its push subscription with it; the phones' notifier hears of them first. */
+  private deletePhones(): void {
+    const rows = this.deps.db.listPhones();
+    try {
+      if (rows.length) this.deps.signedOut?.(rows);
+    } catch (error) {
+      this.log(`Remote access: the phones' last status wasn't sent: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    this.deps.db.deletePhones();
   }
 
   /**
