@@ -12,10 +12,12 @@ export * from "./rulebook";
 export * from "./specChapters";
 export * from "./waits";
 export * from "./phone";
+export * from "./restart";
 import type { ErrorAction, LaneActionState } from "./laneActions";
 import type { ChainEntry, WaitLink } from "./waits";
 import type { SettingsResponse } from "./notifications";
 import type { PhoneApp, PhoneNotifications } from "./phone";
+import type { RestartingScreen } from "./restart";
 
 // ---------- Lanes ----------
 
@@ -598,6 +600,11 @@ export interface TurnStatus {
 export type CardWaiting =
   | { kind: "limit"; name: string; resetsAt: string | null }
   | { kind: "api"; attempt: 1 | 2 | 3; of: 3; at: string }
+  /**
+   * The card holds a turn until the hive restarts (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md):
+   * "Waits for the restart". Wins over any other wait.
+   */
+  | { kind: "restart" }
   | null;
 
 /**
@@ -1485,4 +1492,11 @@ export type HiveEvent =
    * Remote access changed: the switch, the address, the offer or the phones. No body, so nothing about pairing reaches
    * a phone's stream; the desktop's Settings page refetches GET /api/remote.
    */
-  | { type: "remote.updated" };
+  | { type: "remote.updated" }
+  /**
+   * Restart and update changed: its phase, a step, what runs, what's held, or the last restart
+   * (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md). No body, so the desktop page refetches GET
+   * /api/restart; the one exception is `restarting`, sent as the hive hands over, with what the restarting screen needs
+   * once the hive is gone.
+   */
+  | { type: "restart.updated"; restarting?: RestartingScreen };

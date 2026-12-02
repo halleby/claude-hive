@@ -3,6 +3,7 @@ import { Header } from "../components/Header";
 import { ForYouEntry } from "../components/ForYouEntry";
 import { InProgressColumn } from "../components/InProgressColumn";
 import { useForYou } from "../components/forYou";
+import { RestartLine } from "../components/RestartLine";
 import { PhoneHome } from "../components/PhoneHome";
 import { usePhoneWidth } from "../components/phone";
 import styles from "./ForYou.module.css";
@@ -32,6 +33,7 @@ export function ForYou() {
   return (
     <>
       <Header />
+      <RestartLine />
       <main className={styles.main}>
         <InProgressColumn />
         <div className={styles.list}>

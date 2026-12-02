@@ -9,6 +9,7 @@ import type { Notifier, PhoneNotifier, Presence } from "./notifications";
 import type { Rulebooks } from "./rulebook";
 import { apiRouter } from "./routes/api";
 import type { RemoteAccess } from "./remote/access";
+import type { RestartController } from "./restart/controller";
 import { localOnly } from "./security";
 import type { UsageService } from "./usage";
 
@@ -37,6 +38,8 @@ export interface AppOptions {
    * (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md).
    */
   phones?: PhoneNotifier;
+  /** Restart and update (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md); without it, no routes. */
+  restart?: RestartController;
 }
 
 export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {

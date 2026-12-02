@@ -180,6 +180,11 @@ export class SdkRunner implements SessionRunner {
     input.push(request.message);
     let current: ReturnType<typeof query> | null = null;
     let interruptRequested = false;
+    // kill(): ends the Claude Code process through the SDK's `abortController`, without `interrupt()`'s clean end, so
+    // the hive can exit with the turn still marked running (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md,
+    // Stopping and handing over). Nothing more reaches the handlers once it's called.
+    const abort = new AbortController();
+    let killed = false;
 
     const done = (async (): Promise<TurnOutcome> => {
       // A first turn that failed before creating the session can still start; one that got as far as
@@ -192,6 +197,7 @@ export class SdkRunner implements SessionRunner {
       const q = query({
         prompt: input,
         options: {
+          abortController: abort,
           cwd: request.cwd,
           model: request.role.model,
           systemPrompt: { type: "preset", preset: "claude_code", append },
@@ -246,6 +252,7 @@ export class SdkRunner implements SessionRunner {
       const openTools = new Set<string>(); // the session's own tool calls still waiting for a result
       try {
         for await (const m of q as AsyncIterable<SDKMessage>) {
+          if (killed) break;
           // Every message, the subagents' included, before anything below skips them.
           tokens.message(m);
           if (m.type === "stream_event") {
@@ -316,7 +323,7 @@ export class SdkRunner implements SessionRunner {
           }
         }
       } catch (error) {
-        if (interruptRequested) {
+        if (interruptRequested || killed) {
           outcome = { kind: "ok", interrupted: true };
         } else if (!failedOnResult) {
           // "Claude Code returned an error result: …" after the error result keeps the result's outcome and its cause.
@@ -326,7 +333,7 @@ export class SdkRunner implements SessionRunner {
         }
       } finally {
         input.end();
-        handlers.onActivity(null);
+        if (!killed) handlers.onActivity(null);
       }
       // A stopped or failed turn records what it streamed too.
       return { ...outcome, usage: tokens.usage() };
@@ -337,6 +344,11 @@ export class SdkRunner implements SessionRunner {
       interrupt: async () => {
         interruptRequested = true;
         if (current) await current.interrupt();
+      },
+      kill: () => {
+        killed = true;
+        input.end();
+        abort.abort();
       },
       done,
     };

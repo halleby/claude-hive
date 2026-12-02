@@ -17,6 +17,7 @@ import type {
   LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, PendingItem, Plan, ProjectColor, ProjectIdeas, ProjectRemoval, ProjectsResponse,
   ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
+  RestartHeld, RestartRunning,
 } from "@hive/shared";
 import {
   CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, lanesBefore, limitWords, ordinal, resetWords, startWaitReason, stillWaits,
@@ -30,8 +31,8 @@ import { entryApp, entryOnce, entryWhatYouGet, forYouActions, waitsForYou, whatI
 import { LOOP, waitPickRefusal } from "./board/waits";
 import { chatSummary } from "./chats/summary";
 import {
-  HiveDb, projectSummary, type AmendmentRow, type CardRow, type CardWait, type KeeperJudging, type MockupState, type PendingRow,
-  type SessionRow, type TurnOrigin, type TurnRow,
+  HiveDb, projectSummary, type AmendmentRow, type CardRow, type CardWait, type HeldTurnRow, type KeeperJudging, type MockupState,
+  type PendingRow, type SessionRow, type TurnOrigin, type TurnRow,
 } from "./db";
 import { isProjectColor, nextProjectColor } from "./db/projectColor";
 import type { EventHub } from "./events";
@@ -63,6 +64,7 @@ import type { LimitNotice } from "./notifications";
 import { LimitHold, realSchedule, type Hold, type LiftReason, type Schedule } from "./usage/limitHold";
 import { riderRules, rulesBlock } from "./rulebook/format";
 import type { Rulebooks } from "./rulebook";
+import type { RestartGate } from "./restart/gate";
 
 /** The git service's API (packages/backend/src/git). */
 export interface GitService {
@@ -218,7 +220,21 @@ export interface HiveDeps {
    * server.ts passes the real one; without it, no project has a rulebook and every session gets what it got before.
    */
   rulebooks?: Pick<Rulebooks, "get" | "refresh" | "forget">;
+  /**
+   * The restart's gate (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md): while it's up, every turn
+   * that would start is held, and the work in flight is counted. Without it, nothing is ever held.
+   */
+  gate?: RestartGate;
 }
+
+/** Why held turns carry on: the hive restarted, you cancelled the restart, or the update's checks failed. */
+export type HeldWhy = "restart" | "cancel" | "failed";
+
+const HELD_LEAD: Record<HeldWhy, string> = {
+  restart: "The hive restarted",
+  cancel: "The restart was cancelled",
+  failed: "The update didn't pass its checks",
+};
 
 /** The role whose session a lane talks to. */
 const LANE_ROLE: Partial<Record<Lane, string>> = {
@@ -696,6 +712,9 @@ export class Hive {
   private readonly hold: LimitHold;
   private readonly schedule: Schedule;
   private apiTimers = new Map<string, () => void>(); // card id → the cancel of its API wait's timer
+  // Turns ended by kill() as the hive exits to restart: their end runs nothing, so they stay marked running.
+  private killed = new Set<RunningTurn>();
+  private landingEnded: ((root: string) => void) | null = null;
   // Landings that waited for the limit press Land on main one after another, so they queue in the order they waited.
   private landingCarryOn: Promise<void> = Promise.resolve();
 
@@ -756,8 +775,10 @@ export class Hive {
         const cards = this.db.listCards();
         const places = queuePlaces(cards);
         const byId = new Map(cards.map((card) => [card.id, card]));
-        return cards.map((card) =>
-          cardSummary(card, places.get(card.id) ?? null, this.hold.standing(), waitLink(card, (id) => byId.get(id))));
+        const held = new Set(this.db.listHeld().flatMap((row) => (row.cardId ? [row.cardId] : [])));
+        return cards.map((card) => withHeld(
+          cardSummary(card, places.get(card.id) ?? null, this.hold.standing(), waitLink(card, (id) => byId.get(id))),
+          held.has(card.id)));
       })(),
       chats: this.db.listChats().map(chatSummary),
     };
@@ -1258,6 +1279,15 @@ export class Hive {
       throw new HttpError(409, "A card of this project is being deleted. Try again in a moment.");
     }
     this.removingProjects.add(projectId);
+    const endWork = this.inFlight();
+    try {
+      return await this.removeProjectNow(projectId, cards);
+    } finally {
+      endWork();
+    }
+  }
+
+  private async removeProjectNow(projectId: string, cards: CardRow[]): Promise<{ left: string[] }> {
     // Every card is marked as going, and every running turn of every card is interrupted now, not when the loop below
     // reaches its card: a later card's sessions would otherwise keep writing in a worktree that's about to go.
     for (const card of cards) this.markDeleting(card.id);
@@ -1631,10 +1661,12 @@ export class Hive {
   private async oneMoveAtATime<T>(id: string, move: () => Promise<T>): Promise<T> {
     if (this.moving.has(id)) throw new HttpError(409, "This card is already moving.");
     this.moving.add(id);
+    const endWork = this.inFlight();
     try {
       return await move();
     } finally {
       this.moving.delete(id);
+      endWork();
     }
   }
 
@@ -2114,7 +2146,12 @@ export class Hive {
     if (chain.some((id) => this.moving.has(id))) throw new HttpError(409, "An idea that waits for it is moving. Try again in a moment.");
     // In the same tick as the card's own mark, so Home and the Ideas page drop them at once. Ideas run nothing.
     for (const id of chain) this.deleting.add(id);
-    return this.deleteCardNow(card, chain);
+    const endWork = this.inFlight();
+    try {
+      return await this.deleteCardNow(card, chain);
+    } finally {
+      endWork();
+    }
   }
 
   /**
@@ -2236,7 +2273,7 @@ export class Hive {
     const card = this.requireCard(cardId);
     if (!CHAT_LANES.includes(card.lane)) throw new HttpError(409, "Nobody to chat with in this lane.");
     this.refuseWhileMoving(cardId);
-    this.refuseWhileWaiting(card);
+    this.refuseWhileWaiting(card, { message: true });
     const session = this.requireLaneSession(cardId);
     const open = this.db.openPendingFor(cardId);
     const answersQuestion = open?.item.kind === "question";
@@ -2396,6 +2433,10 @@ export class Hive {
   async stop(cardId: string): Promise<void> {
     const card = this.requireCard(cardId);
     if (this.starting.has(cardId)) throw new HttpError(409, "Build is bringing in main. Stop once the developer runs.");
+    // A card that holds turns for the restart drops them, and each role's stopped handling runs, as for a waiting card
+    // (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, No new turn starts).
+    const held = this.db.heldForCard(cardId);
+    if (held.length > 0 && !this.liveTurnOn(cardId)) return this.stopHeld(cardId, held);
     // A card that waits for Claude's API has no turn to interrupt: its wait ends as a stopped turn would
     // (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md, The wait).
     if (card.waiting && !this.anyTurnRunning(cardId)) return this.stopWaiting(cardId);
@@ -2505,6 +2546,14 @@ export class Hive {
     this.refuseWhileWaiting(card);
 
     const role = this.deps.role(SPEC_REVIEWER);
+    // While the restart's gate is up, the review is held with its sign-off request, and starts after as a review that
+    // waited does (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, No new turn starts).
+    if (this.deps.gate?.up) {
+      this.db.updateCard(cardId, { signoffAfterReview: !!opts.signoff, signoffAfterAnswers: false });
+      this.holdReviewForRestart(cardId);
+      this.refreshSpec(cardId);
+      return;
+    }
     // While the plan's limit holds, the review waits, and starts as Review would once it lifts
     // (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md, Holding back new turns).
     if (this.hold.standing()) {
@@ -3514,9 +3563,20 @@ export class Hive {
     if (this.landingProjects.get(card.projectId) === cardId) throw new HttpError(409, "The card is landing.");
     if (card.queueTicket !== null) throw new HttpError(409, "The card is already queued to land.");
     this.refuseWhilePressing(cardId);
+    // While the restart hands over, nothing may start git the exit would cut off: a landing that waited for the limit
+    // and carries on now queues without its checks, which run again when its turn comes after the restart
+    // (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md).
+    if (this.deps.gate?.closing) {
+      this.db.updateCard(cardId, { queueTicket: this.db.nextQueueTicket(), state: "working" });
+      const place = this.summary(cardId).queuePlace ?? 1;
+      this.addNote(cardId, "ship", `The hive is about to restart, so the card lands after it: ${ordinal(place)} in line.`);
+      this.renumber(card.projectId);
+      return;
+    }
     // Marked in the same tick as the refusals, so a second press, a Delete or Back to Try it can't slip in while the
     // checks below await git. The project's lock stays free, so another card's landing can end meanwhile.
     this.pressing.add(cardId);
+    const endWork = this.inFlight();
     try {
       const root = this.db.getProject(card.projectId)!.path;
       const discard = body?.discard === true;
@@ -3531,7 +3591,10 @@ export class Hive {
       const now = this.db.getCard(cardId);
       if (!now || now.lane !== "ship" || this.deleting.has(cardId)) throw new HttpError(409, "The card has left Ship.");
       const projectId = card.projectId;
-      if (!this.landingProjects.has(projectId) && this.queuedCards(projectId).length === 0) {
+      // While the restart's gate is up nothing starts landing: the card queues as if another card were landing, and
+      // lands after the restart (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, No new turn starts).
+      const gateUp = !!this.deps.gate?.up;
+      if (!gateUp && !this.landingProjects.has(projectId) && this.queuedCards(projectId).length === 0) {
         this.landingProjects.set(projectId, cardId);
         this.setState(cardId, "working");
         void this.runLanding(cardId);
@@ -3539,12 +3602,15 @@ export class Hive {
       }
       this.db.updateCard(cardId, { queueTicket: this.db.nextQueueTicket(), state: "working" });
       const place = this.summary(cardId).queuePlace ?? 1;
-      this.addNote(cardId, "ship", `Queued to land on main: ${ordinal(place)} in line.`);
+      this.addNote(cardId, "ship", gateUp
+        ? `The hive is about to restart, so the card lands after it: ${ordinal(place)} in line.`
+        : `Queued to land on main: ${ordinal(place)} in line.`);
       this.renumber(projectId);
       // Nothing lands, yet a card waits: the queue stalled, so start it again.
       if (!this.landingProjects.has(projectId)) this.landNext(projectId);
     } finally {
       this.pressing.delete(cardId);
+      endWork();
     }
   }
 
@@ -3604,6 +3670,9 @@ export class Hive {
         const after = this.db.getCard(cardId);
         if (after && !after.waiting && !this.anyTurnRunning(cardId)) this.setState(cardId, "needs-you");
         if (projectId) this.landNext(projectId);
+        // A landing fetched origin and may have moved your main: the restart's count of new commits is read again.
+        const root = projectId ? this.db.getProject(projectId)?.path : undefined;
+        if (root) this.landingEnded?.(root);
       } catch (error) {
         // the database closed under a test
         this.log(`Ending the landing of card ${cardId} failed: ${String(error)}`);
@@ -3616,7 +3685,8 @@ export class Hive {
    * nothing while something does, so it's safe to call from anywhere. A card being deleted drops out of the queue.
    */
   private landNext(projectId: string): void {
-    if (this.landingProjects.has(projectId)) return;
+    // The queue waits for the restart; it carries on after it, or on Cancel (afterGateDown).
+    if (this.landingProjects.has(projectId) || this.deps.gate?.up) return;
     for (const card of this.queuedCards(projectId)) {
       if (this.deleting.has(card.id) || card.lane !== "ship") {
         this.db.updateCard(card.id, { queueTicket: null });
@@ -3964,6 +4034,7 @@ export class Hive {
     if (this.gone(cardId)) return;
     const roleName = LANE_ROLE.build!;
     this.starting.add(cardId);
+    const endWork = this.inFlight();
     this.setState(cardId, "working");
     this.deps.hub.emit({ type: "turn.started", cardId }); // so a start with no lane change shows the line during the merge
     try {
@@ -4162,6 +4233,7 @@ export class Hive {
       if (!this.gone(cardId)) this.addError(cardId, "build", `Build couldn't start: ${(error as Error).message}`, ["retry"]);
     } finally {
       this.starting.delete(cardId);
+      endWork();
       this.settle(cardId);
     }
   }
@@ -4922,44 +4994,28 @@ export class Hive {
         } else {
           this.addError(card.id, "spec", "The review was cut off when the hive stopped. Press Review again.", ["review"]);
         }
-      } else if (RESUMED[session.role]) {
-        const { who } = RESUMED[session.role]!;
-        // A missing spec format or role file must not stop the hive from starting; the session waits for Retry.
+      } else if (this.resumesAfterRestart(card, session)) {
+        // A hands-off turn is resumed once: the planner's, developer's, reviewer's or setup's, a keeper turn, or an
+        // amendment you haven't taken over. A missing spec format or role file must not stop the hive from starting;
+        // the session waits for Retry.
+        const keeper = session.role === LANE_ROLE.spec && !!card.judging;
+        const amendment = !keeper && session.role === LANE_ROLE.spec;
         try {
+          // Read inside the try: a missing spec format fails here, and the session waits for Retry.
+          const options = keeper ? this.keeperOptions(card.judging!)
+            : amendment ? this.amendmentOptions() : this.turnOptions(session.role);
           // A turn cut off before Claude Code created its session left nothing to resume: send its message again.
           const resend = !session.existsYet && session.lastMessage;
           this.startTurn(card.id, session.id,
             resend || this.carryOnMessage(card, session, "restart")!,
-            { ...this.turnOptions(session.role), resumedAfterRestart: true });
+            { ...options, resumedAfterRestart: true });
         } catch (error) {
           this.db.updateSession(session.id, { turnRunning: false });
           this.db.updateCard(card.id, { state: "needs-you" });
-          this.addError(card.id, session.lane, `The ${who} couldn't restart: ${(error as Error).message}`, ["retry"]);
-        }
-      } else if (session.role === LANE_ROLE.spec && card.judging) {
-        // A keeper turn is hands-off: resumed, as a planner's or developer's is.
-        const judging = card.judging;
-        try {
-          const resend = !session.existsYet && session.lastMessage;
-          this.startTurn(card.id, session.id,
-            resend || this.carryOnMessage(card, session, "restart")!,
-            { ...this.keeperOptions(judging), resumedAfterRestart: true });
-        } catch (error) {
-          this.db.updateSession(session.id, { turnRunning: false });
-          this.db.updateCard(card.id, { state: "needs-you" });
-          this.keeperFailed(card.id, `The spec keeper couldn't restart: ${(error as Error).message}`);
-        }
-      } else if (session.role === LANE_ROLE.spec && this.amending(card) && !this.amending(card)!.takenOver) {
-        // An amendment's turn runs without you, unless you took over: resumed once, like a keeper turn.
-        try {
-          const resend = !session.existsYet && session.lastMessage;
-          this.startTurn(card.id, session.id,
-            resend || this.carryOnMessage(card, session, "restart")!,
-            { ...this.amendmentOptions(), resumedAfterRestart: true });
-        } catch (error) {
-          this.db.updateSession(session.id, { turnRunning: false });
-          this.db.updateCard(card.id, { state: "needs-you" });
-          this.addError(card.id, "spec", `The amendment couldn't restart: ${(error as Error).message}`, ["retry"]);
+          const why = (error as Error).message;
+          if (keeper) this.keeperFailed(card.id, `The spec keeper couldn't restart: ${why}`);
+          else if (amendment) this.addError(card.id, "spec", `The amendment couldn't restart: ${why}`, ["retry"]);
+          else this.addError(card.id, session.lane, `The ${RESUMED[session.role]!.who} couldn't restart: ${why}`, ["retry"]);
         }
       } else if (session.role === LANE_ROLE.spec && card.reviewApplying) {
         // Retry continues the same review, so a kept Review & sign off request still applies. While a question that
@@ -4979,7 +5035,11 @@ export class Hive {
       // A setup the hive was still starting when it stopped has no turn to resume. It's marked failed, and a Build
       // waiting for it gets its Retry line below rather than starting by itself.
       const setup = this.db.getSessionFor(card.id, "refine", SETUP);
-      if (card.setup?.status === "running" && !(setup && this.turns.has(setup.id))) {
+      // A card that holds a turn for the restart is ▶ working with nothing running on purpose too: its held turns carry
+      // on once this recovery is done (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, After the
+      // restart), so every sweep below passes it by, as it passes a waiting card.
+      const held = this.db.heldForCard(card.id).length > 0;
+      if (card.setup?.status === "running" && !(setup && (this.turns.has(setup.id) || this.db.heldForSession(setup.id)))) {
         this.endSetup(card.id, { reason: "The hive stopped before it finished." }, { continueBuild: false });
       }
       if (card.lane === "spec" && card.specPath) this.watchSpec(card.id);
@@ -4998,7 +5058,7 @@ export class Hive {
       // mid-hand-off: an auto sign-off, or an amendment on its way to the blind review. With a fresh or skipped review
       // afterReviewFresh signs off again, in its own hand-off. Any other such card left ▶ working waits for you, and
       // nothing starts a review by itself (docs/specs/2026-11-29-card-popping-in-and-out-of-for-you.md, Restarts).
-      if (!waiting && card.lane === "spec" && !this.anyTurnRunning(card.id) && (card.signoffAfterReview || card.state === "working")) {
+      if (!waiting && !held && card.lane === "spec" && !this.anyTurnRunning(card.id) && (card.signoffAfterReview || card.state === "working")) {
         const review = this.refreshSpec(card.id)?.review;
         const signable = review === "fresh" || review === "skipped";
         const started = signable && this.afterReviewFresh(card.id);
@@ -5010,11 +5070,11 @@ export class Hive {
           this.setState(card.id, "needs-you");
         }
       }
-      if (!waiting && card.lane === "build") this.offerBuildWayOn(this.requireCard(card.id));
+      if (!waiting && !held && card.lane === "build") this.offerBuildWayOn(this.requireCard(card.id));
       // A landing runs in this process only: a card left marked working in Ship has nothing running any more. A queued
       // card keeps ▶ working: it still waits its turn. One whose turn had started but stored no landing was cut off
       // before its squash, so nothing reached main.
-      if (!waiting && card.lane === "ship" && card.state === "working" && card.queueTicket === null) {
+      if (!waiting && !held && card.lane === "ship" && card.state === "working" && card.queueTicket === null) {
         this.setState(card.id, "needs-you");
         if (!card.landing) this.addError(card.id, "ship", "Landing was cut off. Nothing reached main.", ["retry"]);
       }
@@ -5026,7 +5086,7 @@ export class Hive {
       } else if (card.lane === "tryit" && card.onceActive) {
         this.db.updateCard(card.id, { onceActive: false });
       }
-      if (!waiting && card.lane === "check") this.offerCheckWayOn(card);
+      if (!waiting && !held && card.lane === "check") this.offerCheckWayOn(card);
     }
     this.recoverLandings();
     // The limit hold's timer again; one whose reset passed while the hive was down lifts now, and its cards carry on.
@@ -5177,11 +5237,19 @@ export class Hive {
    * turn: the page shows no wait line and its usual actions, so nothing here treats it as waiting.
    */
   private isWaiting(card: CardRow): boolean {
+    if (this.db.heldForCard(card.id).length > 0) return true;
     return !!card.waiting && !(card.waiting.kind === "api" && card.waiting.running);
   }
 
-  /** A message to a waiting card, and anything else it isn't waiting for, is refused until you stop it. */
-  private refuseWhileWaiting(card: CardRow): void {
+  /**
+   * A message to a waiting card, and anything else it isn't waiting for, is refused until you stop it. A card that
+   * holds a turn for the restart takes a message, which joins the held one (`message`).
+   */
+  private refuseWhileWaiting(card: CardRow, opts: { message?: boolean } = {}): void {
+    if (this.db.heldForCard(card.id).length > 0) {
+      if (opts.message) return;
+      throw new HttpError(409, "The card waits for the restart. Stop it first.");
+    }
     if (!card.waiting || !this.isWaiting(card)) return;
     throw new HttpError(409, card.waiting.kind === "limit"
       ? `The card waits for the ${limitWords(this.hold.standing()?.type)}. Stop it first.`
@@ -5246,6 +5314,8 @@ export class Hive {
     this.cancelApiWait(cardId);
     const cancel = this.schedule(Math.max(0, Date.parse(at) - Date.now()), () => {
       this.apiTimers.delete(cardId);
+      // While the restart's gate is up the wait stays stored: its timer is set again on Cancel, or at startup.
+      if (this.deps.gate?.up) return;
       try {
         this.carryOn(cardId, null);
       } catch (error) {
@@ -5402,6 +5472,7 @@ export class Hive {
 
   /** A blind review that waited starts again as Review starts it, with the card's sign-off request and its amendment. */
   private async reviewAgain(cardId: string): Promise<void> {
+    const endWork = this.inFlight();
     try {
       const card = this.requireCard(cardId);
       const amendment = this.openAmendment(card);
@@ -5413,6 +5484,8 @@ export class Hive {
       this.db.updateCard(cardId, { signoffAfterReview: false });
       this.addError(cardId, "spec", `The review couldn't start again: ${sentence((error as Error).message)}`, ["review"]);
       this.settle(cardId);
+    } finally {
+      endWork();
     }
   }
 
@@ -5437,6 +5510,276 @@ export class Hive {
       }
     }
     this.settle(cardId);
+  }
+
+  // ---------- the restart's gate (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md) ----------
+
+  /** Work in flight starts: the returned function ends it. Without a gate, nothing is counted. */
+  private inFlight(): () => void {
+    return this.deps.gate?.begin() ?? (() => {});
+  }
+
+  /** Told after every landing, with the project's folder: the restart reads its count of new commits again. */
+  onLandingEnded(listener: (root: string) => void): void {
+    this.landingEnded = listener;
+  }
+
+  /**
+   * A card turn that would start while the gate is up: it waits in a held row. A session that holds one already gets
+   * the message added to it, so nothing you type is lost, and only the first gets a note.
+   */
+  private holdForRestart(
+    card: CardRow, session: SessionRow, lane: Lane, message: string, origin: TurnOrigin, background: boolean,
+  ): void {
+    const existing = this.db.heldForSession(session.id);
+    if (existing) {
+      this.db.appendHeld(existing.id, message, origin);
+      return;
+    }
+    this.db.insertHeld({ cardId: card.id, sessionId: session.id, what: "turn", message, origin, background });
+    const keeper = session.role === LANE_ROLE.spec && !!card.judging;
+    // A talk session's ready or waiting spoke for its last turn, and the held one comes next.
+    if (!background && !keeper && this.saysStatus(session.role) && card.turnStatus) {
+      this.db.updateCard(card.id, { turnStatus: null });
+    }
+    if (!background) {
+      const who = this.whoOf(card, session);
+      if (origin === "you") {
+        const n = this.deps.gate?.liveCount() ?? 0;
+        const lead = n > 0
+          ? `The hive restarts once ${n} ${n === 1 ? "session finishes" : "sessions finish"}, so your message waits.`
+          : "The hive is about to restart, so your message waits.";
+        this.addNote(card.id, lane, `${lead} The ${who} gets it after the restart.`);
+      } else {
+        this.addNote(card.id, lane, `The hive is about to restart, so the ${who} starts after it.`);
+      }
+    }
+    this.setState(card.id, "working");
+  }
+
+  /** The blind review, held before its session exists: one per card. */
+  private holdReviewForRestart(cardId: string): void {
+    if (!this.db.heldForCard(cardId).some((row) => row.what === "review")) {
+      this.db.insertHeld({ cardId, sessionId: null, what: "review", message: "", origin: "hive" });
+      this.addNote(cardId, "spec", "The hive is about to restart, so the spec reviewer starts after it.");
+    }
+    this.setState(cardId, "working");
+  }
+
+  /**
+   * A turn Stop would interrupt runs now, or the card's developer is being started. The same sessions Stop interrupts
+   * (cardSessions): a setup running in the background outside Build doesn't count, so Stop on a card that holds your
+   * reply while its setup still installs drops the held turns instead of finding nothing to stop.
+   */
+  private liveTurnOn(cardId: string): boolean {
+    return this.starting.has(cardId) || this.cardSessions(cardId).some((s) => this.turns.has(s.id));
+  }
+
+  /**
+   * Stop on a card that holds turns for the restart: its rows go, and each role's stopped handling runs, as if the turn
+   * had been stopped while it ran (as stopWaiting does for a wait).
+   */
+  private async stopHeld(cardId: string, held: HeldTurnRow[]): Promise<void> {
+    for (const row of held) this.db.deleteHeld(row.id);
+    for (const row of held) {
+      if (row.what === "review") {
+        this.onReviewEnded(cardId, { kind: "ok", interrupted: true }, true);
+        continue;
+      }
+      const session = row.sessionId ? this.db.getSession(row.sessionId) : undefined;
+      if (!session) continue;
+      const keeper = session.role === LANE_ROLE.spec && !!this.requireCard(cardId).judging;
+      await this.dispatchTurnEnd(cardId, session, keeper, { kind: "ok", interrupted: true }, true, false);
+    }
+    this.emitCard(cardId);
+    this.settle(cardId);
+  }
+
+  /**
+   * Whether a turn of this session, cut off by a restart, is resumed by itself at the next start: the planner's,
+   * developer's, reviewer's and setup's, the spec keeper's, and an amendment you haven't taken over. The rest (a talk
+   * reply, a blind review, a review being applied) get their cut-off line and wait for you. recoverAfterRestart and the
+   * restart panel's counts both read it, so they can't disagree.
+   */
+  resumesAfterRestart(card: CardRow, session: SessionRow): boolean {
+    if (session.role === SPEC_REVIEWER || session.role === COMMITTER) return false;
+    if (RESUMED[session.role]) return true;
+    if (session.role !== LANE_ROLE.spec) return false;
+    if (card.judging) return true;
+    const amendment = this.amending(card);
+    return !!amendment && !amendment.takenOver;
+  }
+
+  /** Every live card turn, oldest first, for the restart panel's Running now and what restarting waits for. */
+  liveWork(): RestartRunning[] {
+    const out: RestartRunning[] = [];
+    for (const [sessionId, turn] of this.turns) {
+      if (this.killed.has(turn)) continue;
+      const session = this.db.getSession(sessionId);
+      const card = session ? this.db.getCard(session.cardId) : undefined;
+      if (!session || !card) continue;
+      const row = this.db.lastTurnFor(sessionId);
+      out.push({
+        kind: "card", id: card.id, projectId: card.projectId, lane: card.lane, who: this.whoOf(card, session),
+        title: card.title, startedAt: row && !row.endedAt ? row.startedAt : null,
+        asks: this.db.openPendingFor(card.id)?.sessionId === sessionId,
+        resumes: this.resumesAfterRestart(card, session),
+      });
+    }
+    return out.sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
+  }
+
+  /** The landing under way, if any: a restart always waits for it. */
+  landingNow(): { cardId: string; title: string } | null {
+    for (const cardId of this.landingProjects.values()) {
+      const card = this.db.getCard(cardId);
+      if (card) return { cardId, title: card.title };
+    }
+    return null;
+  }
+
+  /** Whether a landing runs in the repo at `root`: a fetch there would fight it over origin/main's lock. */
+  landingIn(root: string): boolean {
+    const same = (a: string, b: string) => process.platform === "win32"
+      ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
+    for (const projectId of this.landingProjects.keys()) {
+      const path = this.db.getProject(projectId)?.path;
+      if (path && same(path, root)) return true;
+    }
+    return false;
+  }
+
+  /** The card turns the gate holds, oldest first, for the panel's "Waiting for the restart". */
+  heldList(): RestartHeld[] {
+    return this.db.listHeld().flatMap((row): RestartHeld[] => {
+      if (!row.cardId) return [];
+      const card = this.db.getCard(row.cardId);
+      if (!card) return [];
+      const session = row.sessionId ? this.db.getSession(row.sessionId) ?? null : null;
+      const who = row.what === "review" || session ? this.whoOf(card, session) : "session";
+      return [{ kind: "card", id: card.id, title: card.title, who, since: row.since }];
+    });
+  }
+
+  /**
+   * As the hive exits to restart: each session's messages that missed an ending turn become held rows, so they start
+   * after the restart. Returns how many rows it made.
+   */
+  holdFollowUps(): number {
+    let made = 0;
+    for (const [sessionId, messages] of this.followUps) {
+      const session = this.db.getSession(sessionId);
+      if (!session || !this.db.getCard(session.cardId)) continue;
+      const text = messages.join("\n\n");
+      const existing = this.db.heldForSession(sessionId);
+      if (existing) {
+        this.db.appendHeld(existing.id, text, "you");
+      } else {
+        this.db.insertHeld({ cardId: session.cardId, sessionId, what: "turn", message: text, origin: "you" });
+        made++;
+      }
+    }
+    this.followUps.clear();
+    return made;
+  }
+
+  /**
+   * As the hive exits to restart: every running turn's Claude Code process is ended with its end handlers turned off.
+   * Their rows stay open and their sessions marked running, which the next start reads as cut off. Returns how many.
+   */
+  standDownAll(): number {
+    let killed = 0;
+    for (const [sessionId, turn] of this.turns) {
+      if (this.killed.has(turn)) continue;
+      this.killed.add(turn);
+      killed++;
+      try {
+        turn.kill();
+      } catch (error) {
+        this.log(`Ending session ${sessionId}'s process failed: ${String(error)}`);
+      }
+    }
+    for (const timer of this.setupTimers.values()) clearTimeout(timer);
+    return killed;
+  }
+
+  /**
+   * The held card turns carry on, oldest first: after the restart, on Cancel, or after a failed check. A turn goes as a
+   * waiting turn's carry-on goes, with the options it would get and who started it; a review as a review that waited
+   * starts. Returns how many started.
+   */
+  carryOnHeld(why: HeldWhy): number {
+    const lead = HELD_LEAD[why];
+    let started = 0;
+    for (const row of this.db.listHeld()) {
+      if (!row.cardId) continue;
+      this.db.deleteHeld(row.id);
+      const card = this.db.getCard(row.cardId);
+      if (!card || this.deleting.has(card.id)) continue;
+      started++;
+      if (row.what === "review") {
+        this.addNote(card.id, "spec", `${lead}, so the spec reviewer starts now.`);
+        void this.reviewAgain(card.id);
+        continue;
+      }
+      const session = row.sessionId ? this.db.getSession(row.sessionId) : undefined;
+      if (!session) {
+        this.addError(card.id, card.lane, "The turn that waited for the restart is gone. Retry starts it again.", ["retry"]);
+        this.settle(card.id);
+        continue;
+      }
+      this.startHeld(card, session, row, lead);
+    }
+    return started;
+  }
+
+  private startHeld(card: CardRow, session: SessionRow, row: HeldTurnRow, lead: string): void {
+    const keeper = session.role === LANE_ROLE.spec && !!card.judging;
+    const lane = keeper ? card.lane : session.lane;
+    const who = this.whoOf(card, session);
+    if (!row.background) {
+      this.addNote(card.id, lane, row.origin === "you"
+        ? `${lead}, so the ${who} gets your message now.`
+        : `${lead}, so the ${who} starts now.`);
+    }
+    // The session's turn already runs again (resumed after the restart): the message joins it, as yours would.
+    const running = this.turns.get(session.id);
+    if (running) {
+      if (!running.push(row.message)) this.followUps.set(session.id, [...(this.followUps.get(session.id) ?? []), row.message]);
+      return;
+    }
+    try {
+      // Read inside the try: a missing spec format becomes the turn's error line, not a failed carry-on of the rest.
+      const options = keeper ? this.keeperOptions(card.judging!)
+        : session.role === LANE_ROLE.spec && this.amending(card) ? this.amendmentOptions() : this.turnOptions(session.role);
+      this.startTurn(card.id, session.id, row.message, { ...options, origin: row.origin });
+    } catch (error) {
+      const line = `The ${who} couldn't start: ${sentence((error as Error).message)}`;
+      if (keeper) this.keeperFailed(card.id, line);
+      else this.addError(card.id, lane, line, ["retry"]);
+      this.settle(card.id);
+    }
+  }
+
+  /**
+   * The gate came down without a restart (Cancel, or a failed check): stored API waits get their timers again, the
+   * held turns start, and every queue of Land on main carries on. Returns how many held turns started.
+   */
+  afterGateDown(why: Exclude<HeldWhy, "restart">): number {
+    for (const card of this.db.listCards()) {
+      const wait = card.waiting;
+      if (wait?.kind === "api" && !wait.running && !this.apiTimers.has(card.id)) this.armApiWait(card.id, wait.at);
+    }
+    const started = this.carryOnHeld(why);
+    const queued = new Set(this.db.listCards().filter((card) => card.queueTicket !== null).map((card) => card.projectId));
+    for (const projectId of queued) {
+      try {
+        this.landNext(projectId);
+      } catch (error) {
+        this.log(`Starting the next landing of project ${projectId} failed: ${String(error)}`);
+      }
+    }
+    return started;
   }
 
   // ---------- turns ----------
@@ -5498,6 +5841,13 @@ export class Hive {
     this.db.updateSession(sessionId, { lastMessage: message });
     // Resolved before the turn is marked running, so a broken role file leaves no running turn behind.
     const role = this.deps.role(session.role);
+    // While the restart's gate is up, every turn waits in a held row, talk and setup included, and starts after the
+    // restart, on Cancel, or after a failed check (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md,
+    // No new turn starts). The blind review is held in review(), before its session exists.
+    if (this.deps.gate?.up) {
+      this.holdForRestart(card, session, chatLane, message, origin, !!background);
+      return;
+    }
     // While the plan's limit holds, a hands-off turn waits with its message stored, and starts when the limit lifts
     // (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md, Holding back new turns). The blind review is held
     // back in review(), before its session exists.
@@ -5582,69 +5932,78 @@ export class Hive {
         message: error instanceof Error ? error.message : String(error),
       }))
       .then(async (outcome) => {
-        if (this.turns.get(sessionId) === turn) this.turns.delete(sessionId);
-        // Before the deleting card's early return: an update that may find no row, once the card's rows are gone.
-        this.endTurnRow(
-          cardId, turnRow.id, turnOutcomeLine(outcome, this.stopping.has(sessionId), !!turnOptions.outputFormat),
-          outcome.usage ?? null,
-        );
-        // A card being deleted: nothing is written back, only this turn's bookkeeping goes.
-        if (this.deleting.has(cardId)) return this.standDown(cardId, sessionId);
-        const stopped = this.stopping.delete(sessionId);
-        this.db.updateSession(sessionId, { turnRunning: false });
-        this.pulse.now(cardId, sessionId);
-        this.dropOpenPending(cardId, sessionId);
-        const withdrew = this.withdrawn.delete(sessionId);
+        // A turn killed as the hive exits to restart runs nothing: it stays marked running with its row open, so the
+        // next start reads it as cut off (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md).
+        if (this.killed.has(turn)) return;
+        // From here to the follow-up's start, the end is work in flight: the restart waits for it.
+        const endWork = this.inFlight();
+        try {
+          if (this.turns.get(sessionId) === turn) this.turns.delete(sessionId);
+          // Before the deleting card's early return: an update that may find no row, once the card's rows are gone.
+          this.endTurnRow(
+            cardId, turnRow.id, turnOutcomeLine(outcome, this.stopping.has(sessionId), !!turnOptions.outputFormat),
+            outcome.usage ?? null,
+          );
+          // A card being deleted: nothing is written back, only this turn's bookkeeping goes.
+          if (this.deleting.has(cardId)) return this.standDown(cardId, sessionId);
+          const stopped = this.stopping.delete(sessionId);
+          this.db.updateSession(sessionId, { turnRunning: false });
+          this.pulse.now(cardId, sessionId);
+          this.dropOpenPending(cardId, sessionId);
+          const withdrew = this.withdrawn.delete(sessionId);
 
-        // A hands-off turn that hit the plan's limit, or a passing API failure, waits instead of failing: its role's
-        // handler doesn't run, so nothing it would clear is cleared (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md).
-        const handsOff = !background && this.waitsOnApi(this.requireCard(cardId), session);
-        const apiError = !stopped && outcome.kind === "error" ? outcome.apiError : undefined;
-        let ended = outcome;
-        let waits = false;
-        if (handsOff && (apiError?.kind === "limit" || apiError?.kind === "passing")) {
-          const gaveUp = this.waitOrStop(cardId, session, chatLane, apiError);
-          if (gaveUp === null) waits = true;
-          else ended = { ...(outcome as Extract<TurnOutcome, { kind: "error" }>), line: gaveUp };
-        } else if (handsOff) {
-          // A turn that ended without an API failure ends any wait it carried on from.
-          this.endWait(cardId);
-          this.hold.turnEndedWithoutLimit();
-        } else {
-          // A retried turn that stopped being hands-off meanwhile (you took its amendment over) ends its wait too.
-          const wait = this.db.getCard(cardId)?.waiting;
-          if (wait?.kind === "api" && wait.sessionId === sessionId) this.endWait(cardId);
-          if (apiError?.kind === "limit" && outcome.kind === "error") {
-            ended = { ...outcome, line: this.plainLimitLine(this.requireCard(cardId), session, apiError) };
+          // A hands-off turn that hit the plan's limit, or a passing API failure, waits instead of failing: its role's
+          // handler doesn't run, so nothing it would clear is cleared (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md).
+          const handsOff = !background && this.waitsOnApi(this.requireCard(cardId), session);
+          const apiError = !stopped && outcome.kind === "error" ? outcome.apiError : undefined;
+          let ended = outcome;
+          let waits = false;
+          if (handsOff && (apiError?.kind === "limit" || apiError?.kind === "passing")) {
+            const gaveUp = this.waitOrStop(cardId, session, chatLane, apiError);
+            if (gaveUp === null) waits = true;
+            else ended = { ...(outcome as Extract<TurnOutcome, { kind: "error" }>), line: gaveUp };
+          } else if (handsOff) {
+            // A turn that ended without an API failure ends any wait it carried on from.
+            this.endWait(cardId);
+            this.hold.turnEndedWithoutLimit();
+          } else {
+            // A retried turn that stopped being hands-off meanwhile (you took its amendment over) ends its wait too.
+            const wait = this.db.getCard(cardId)?.waiting;
+            if (wait?.kind === "api" && wait.sessionId === sessionId) this.endWait(cardId);
+            if (apiError?.kind === "limit" && outcome.kind === "error") {
+              ended = { ...outcome, line: this.plainLimitLine(this.requireCard(cardId), session, apiError) };
+            }
           }
-        }
-        // Before the role's handler, which may sign the card off by itself: a talk turn that failed or stopped leaves no
-        // status, and a spec writer's `waiting` ends the hive's own sign-off
-        // (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, The hive's own sign-off).
-        if (!waits && !keeper && this.saysStatus(session.role)) {
-          const clean = ended.kind === "ok" && !ended.interrupted && !stopped && !withdrew;
-          if (!clean) this.clearTurnStatus(cardId);
-          else if (session.role === LANE_ROLE.spec) this.waitingEndsSignoff(cardId);
-        }
-        if (!waits) await this.dispatchTurnEnd(cardId, session, keeper, ended, stopped, withdrew);
-        // The designer may have changed the folder's files without naming a new mockup (exports copied in beside a
-        // link, pages removed), so the page's file list and Good's hints are read again once its turn ends.
-        if (session.role === LANE_ROLE.mockup) this.emitMockup(cardId);
-
-        if (!background) this.deps.hub.emit({ type: "chat.activity", cardId, text: null });
-        // A handler above may have started the next turn (a review's findings go straight to the spec writer), or a
-        // move the hive makes on its own (an auto sign-off): turn.ended then would tell the page nothing runs.
-        this.settle(cardId);
-        if (this.requireCard(cardId).specPath) this.refreshSpec(cardId);
-
-        const next = this.followUps.get(sessionId);
-        if (next) {
-          this.followUps.delete(sessionId);
-          try {
-            this.startTurn(cardId, sessionId, next.join("\n\n"), { ...this.turnOptions(session.role), origin: "you" });
-          } catch (error) {
-            this.addError(cardId, session.lane, `Your last message couldn't be sent: ${(error as Error).message}`, []);
+          // Before the role's handler, which may sign the card off by itself: a talk turn that failed or stopped leaves no
+          // status, and a spec writer's `waiting` ends the hive's own sign-off
+          // (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, The hive's own sign-off).
+          if (!waits && !keeper && this.saysStatus(session.role)) {
+            const clean = ended.kind === "ok" && !ended.interrupted && !stopped && !withdrew;
+            if (!clean) this.clearTurnStatus(cardId);
+            else if (session.role === LANE_ROLE.spec) this.waitingEndsSignoff(cardId);
           }
+          if (!waits) await this.dispatchTurnEnd(cardId, session, keeper, ended, stopped, withdrew);
+          // The designer may have changed the folder's files without naming a new mockup (exports copied in beside a
+          // link, pages removed), so the page's file list and Good's hints are read again once its turn ends.
+          if (session.role === LANE_ROLE.mockup) this.emitMockup(cardId);
+
+          if (!background) this.deps.hub.emit({ type: "chat.activity", cardId, text: null });
+          // A handler above may have started the next turn (a review's findings go straight to the spec writer), or a
+          // move the hive makes on its own (an auto sign-off): turn.ended then would tell the page nothing runs.
+          this.settle(cardId);
+          if (this.requireCard(cardId).specPath) this.refreshSpec(cardId);
+
+          const next = this.followUps.get(sessionId);
+          if (next) {
+            this.followUps.delete(sessionId);
+            try {
+              this.startTurn(cardId, sessionId, next.join("\n\n"), { ...this.turnOptions(session.role), origin: "you" });
+            } catch (error) {
+              this.addError(cardId, session.lane, `Your last message couldn't be sent: ${(error as Error).message}`, []);
+            }
+          }
+        } finally {
+          endWork();
         }
       })
       // Nothing thrown while handling a turn's end may become an unhandled rejection, which would stop the hive.
@@ -6132,8 +6491,8 @@ export class Hive {
   private summaryOf(card: CardRow): CardSummary {
     const limit = this.hold.standing();
     const link = waitLink(card, (id) => this.db.getCard(id));
-    if (card.queueTicket === null) return cardSummary(card, null, limit, link);
-    return cardSummary(card, queuePlaces(this.queuedCards(card.projectId)).get(card.id) ?? null, limit, link);
+    const place = card.queueTicket === null ? null : queuePlaces(this.queuedCards(card.projectId)).get(card.id) ?? null;
+    return withHeld(cardSummary(card, place, limit, link), this.db.heldForCard(card.id).length > 0);
   }
 
   /** The project's cards that hold a Land on main ticket, lowest ticket first. */
@@ -6197,6 +6556,7 @@ export class Hive {
    */
   private async handOff(cardId: string, work: () => Promise<void>): Promise<void> {
     this.handingOff.add(cardId);
+    const endWork = this.inFlight();
     try {
       const card = this.db.getCard(cardId);
       if (card && card.state !== "working") this.setState(cardId, "working");
@@ -6206,6 +6566,7 @@ export class Hive {
       this.log(`Moving card ${cardId} on by itself failed: ${String(error)}`);
     } finally {
       this.handingOff.delete(cardId);
+      endWork();
       this.settle(cardId);
     }
   }
@@ -6292,6 +6653,14 @@ export function waitLink(card: CardRow, lookup: (id: string) => CardRow | undefi
   if (!card.waitsFor) return null;
   const named = lookup(card.waitsFor);
   return { id: card.waitsFor, title: named?.title ?? null, lane: named?.lane ?? null };
+}
+
+/**
+ * A card that holds a turn until the hive restarts shows "Waits for the restart", over any other wait
+ * (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, No new turn starts).
+ */
+export function withHeld(summary: CardSummary, holds: boolean): CardSummary {
+  return holds ? { ...summary, waiting: { kind: "restart" } } : summary;
 }
 
 /** What the page shows of a card's wait: an `api` wait whose retried turn runs shows as an ordinary running turn. */

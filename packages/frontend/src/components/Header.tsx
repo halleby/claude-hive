@@ -5,6 +5,8 @@ import { HeaderMenu } from "./HeaderMenu";
 import { HiveMark } from "./HiveMark";
 import { NewIdea } from "./NewIdea";
 import { ProjectFilter } from "./ProjectFilter";
+import { RestartControl } from "./RestartControl";
+import { RestartPanel } from "./RestartPanel";
 import { UsageMeter } from "./UsageMeter";
 import styles from "./Header.module.css";
 
@@ -41,12 +43,14 @@ export function Header() {
       </span>
       <div className={styles.right}>
         <span className={styles.wide}>
+          <RestartControl />
           <UsageMeter />
         </span>
         <NewIdea />
         <HeaderMenu />
         <span className={styles.version}>{APP_VERSION}</span>
       </div>
+      <RestartPanel />
     </header>
   );
 }

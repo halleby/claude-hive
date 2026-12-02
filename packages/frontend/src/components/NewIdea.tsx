@@ -7,6 +7,7 @@ import { useNewIdea, type NewIdeaPreset } from "./newIdeaContext";
 import { useProjectFilter } from "./projectFilterContext";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
+import { registerUnsent, takeUnsent } from "./unsentText";
 import { WaitsForPicker } from "./WaitsForPicker";
 import styles from "./NewIdea.module.css";
 
@@ -94,6 +95,17 @@ export function NewIdea() {
     }
     if (preset.title) setTitle(preset.title);
   }, [preset]);
+
+  // Unsent words survive a restart's reload (components/unsentText.ts): the title is kept here, the idea's text by its
+  // TextBox, and both come back, once, the next time the form opens.
+  const titleNow = useRef(title);
+  titleNow.current = title;
+  useEffect(() => registerUnsent("new-idea:title", () => titleNow.current).off, []);
+  useEffect(() => {
+    if (!open) return;
+    const saved = takeUnsent("new-idea:title");
+    if (saved !== null && titleNow.current === "") setTitle(saved);
+  }, [open]);
 
   // Every page has its own header, so leaving a page closes the form, as it did before the provider held it open.
   const mounted = useRef(true);
@@ -417,6 +429,7 @@ export function NewIdea() {
               <label className={styles.field}>
                 Idea
                 <TextBox
+                  keep="new-idea:text"
                   ref={textRef}
                   className={styles.control}
                   rows={3}

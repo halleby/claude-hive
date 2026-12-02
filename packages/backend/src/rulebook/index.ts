@@ -32,6 +32,11 @@ export interface RulebooksDeps {
   /** Role prompts' order of role names, which the file's role headings follow. */
   roleOrder: () => string[];
   log?: (message: string) => void;
+  /**
+   * The restart's gate: a Save is work in flight, which a restart waits for, since it pushes and moves your main
+   * (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, Waiting for what's running).
+   */
+  gate?: { begin(): () => void };
   /** How often every project's rulebook is read again. A minute unless a test says otherwise. */
   refreshMs?: number;
 }
@@ -167,6 +172,7 @@ export class Rulebooks {
     if (typeof body === "string") throw new HttpError(400, body);
     if (this.saving.has(projectId)) throw new HttpError(409, SAVE_RUNNING);
     this.saving.add(projectId);
+    const endWork = this.deps.gate?.begin();
     try {
       return await this.saveIn(projectId, project.path, body);
     } catch (error) {
@@ -174,6 +180,7 @@ export class Rulebooks {
       throw new HttpError(409, error instanceof Error ? error.message : String(error));
     } finally {
       this.saving.delete(projectId);
+      endWork?.();
     }
   }
 

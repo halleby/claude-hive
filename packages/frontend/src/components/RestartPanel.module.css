@@ -1,0 +1,219 @@
+/* A popover under the header: the popover ground, a strong hairline and the page's one shadow. */
+.panel {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: var(--space-8);
+  z-index: 10;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(calc(var(--popover-width) + var(--space-8) * 4), calc(100vw - var(--space-8) * 2));
+  max-height: calc(100vh - var(--space-8) * 4);
+  overflow-y: auto;
+  padding: var(--space-5);
+  background: var(--color-popover-bg);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.line,
+.muted {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.heading {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.commits,
+.rows,
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.sha,
+.age,
+.time {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.sha,
+.age {
+  color: var(--color-text-muted);
+}
+
+.subject {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.more {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.who {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.rowTitle {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-medium);
+}
+
+.flag {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-needs-you-bg);
+  color: var(--color-needs-you-text);
+  font-size: var(--text-xs);
+}
+
+.step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.2em;
+  height: 1.2em;
+  color: var(--color-text-muted);
+}
+
+.mark[data-state="done"] {
+  color: var(--color-done-text);
+}
+
+.mark[data-state="running"] {
+  color: var(--color-working-text);
+}
+
+.mark[data-state="failed"] {
+  color: var(--color-stopped-text);
+}
+
+/* A step that isn't reached, skipped or moved: a quiet dot */
+.quiet {
+  width: 0.6em;
+  height: 0.6em;
+  box-sizing: border-box;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+}
+
+.stepLabel {
+  display: flex;
+  flex-direction: column;
+}
+
+.step[data-state="todo"] .stepLabel {
+  color: var(--color-text-muted);
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.time {
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.refusal,
+.failure {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--color-stopped-border);
+  border-radius: var(--radius-md);
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+}
+
+.output {
+  box-sizing: border-box;
+  max-height: calc(var(--popover-width) * 0.75);
+  margin: 0;
+  overflow: auto;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.footer {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

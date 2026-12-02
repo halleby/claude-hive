@@ -55,6 +55,8 @@ function pathForms(raw: string): string[] {
 
 const isApiPath = (forms: string[]) => forms.some((p) => p === "/api" || p.startsWith("/api/"));
 const isRemoteAdminPath = (forms: string[]) => forms.some((p) => p.startsWith("/api/remote"));
+/** Restart and update is the desktop's too (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md). */
+const isRestartPath = (forms: string[]) => forms.some((p) => p.startsWith("/api/restart"));
 
 export function localOnly(ports: number[], remote?: RemoteAccess) {
   const hosts = new Set(ports.flatMap((p) => [`127.0.0.1:${p}`, `localhost:${p}`]));
@@ -95,6 +97,10 @@ export function localOnly(ports: number[], remote?: RemoteAccess) {
     // Remote access is managed only on the desktop, paired phone or not, before any cookie is read.
     if (isRemoteAdminPath(forms)) {
       res.status(403).json({ error: "Remote access is managed on your desktop." });
+      return;
+    }
+    if (isRestartPath(forms)) {
+      res.status(403).json({ error: "Restart and update is on your desktop." });
       return;
     }
     // The hive's CA certificate, for a phone to install and trust: it's public, and the phone checks its fingerprint.

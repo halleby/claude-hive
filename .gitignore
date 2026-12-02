@@ -5,6 +5,12 @@ packages/shared/src/version.ts
 node_modules/
 packages/frontend/dist/
 
+# Restart and update: the page built beside the live one, and what the restart helper moves aside for a rollback
+# (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md)
+packages/frontend/dist-next/
+packages/frontend/dist-prev/
+node_modules-prev/
+
 # The icon preview scripts/build-icon-preview.mjs writes beside the icons
 packages/frontend/src/icons/preview.html
 

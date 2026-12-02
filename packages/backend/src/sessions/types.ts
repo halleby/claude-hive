@@ -116,6 +116,11 @@ export interface RunningTurn {
    */
   push(text: string): boolean;
   interrupt(): Promise<void>;
+  /**
+   * Ends the turn's Claude Code process at once, without a clean end: used only as the hive exits to restart
+   * (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md). `done` still settles, but the hive ignores it.
+   */
+  kill(): void;
   readonly done: Promise<TurnOutcome>;
 }
 

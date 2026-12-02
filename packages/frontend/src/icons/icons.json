@@ -53,7 +53,9 @@
     "history": "history",
     "rulebook": "book-open",
     "make-phases": "list-plus",
-    "back": "arrow-left"
+    "back": "arrow-left",
+    "update": "arrow-down",
+    "restart": "rotate-cw"
   },
   "badges": {
     "needs-you": "hand",
@@ -61,7 +63,9 @@
     "versions": "git-compare",
     "stopped": "octagon-x",
     "limit-wait": "hourglass",
-    "waits-for": "link"
+    "waits-for": "link",
+    "restart-wait": "hourglass",
+    "step-done": "circle-check"
   },
   "controls": {
     "earlier": "chevron-left",

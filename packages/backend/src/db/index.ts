@@ -161,6 +161,17 @@ CREATE TABLE IF NOT EXISTS phones (
   permission TEXT,
   push_error TEXT
 );
+CREATE TABLE IF NOT EXISTS held_turns (
+  id TEXT PRIMARY KEY,
+  card_id TEXT REFERENCES cards(id) ON DELETE CASCADE,
+  chat_id TEXT REFERENCES chats(id) ON DELETE CASCADE,
+  session_id TEXT,
+  what TEXT NOT NULL,
+  message TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  background INTEGER NOT NULL DEFAULT 0,
+  since TEXT NOT NULL
+);
 `;
 
 /** Columns added after the first slice; added to an existing database on open. */
@@ -538,6 +549,28 @@ export interface VisitRow {
   amendmentId: string | null;
   /** Unused for now: the Lane history page will fill it. */
   outcome: string | null;
+}
+
+/**
+ * A turn the restart's gate holds (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, No new turn
+ * starts): a card's or a project chat's, with the message it starts with. It starts after the restart, on Cancel, or
+ * after a failed check, oldest first.
+ */
+export interface HeldTurnRow {
+  id: string;
+  /** Exactly one of the two is set. */
+  cardId: string | null;
+  chatId: string | null;
+  /** The card's session it starts in; null for a blind review, held before its session exists, and for a chat. */
+  sessionId: string | null;
+  /** A turn in the session, or the blind review, which starts as Review starts it. */
+  what: "turn" | "review";
+  message: string;
+  /** Who started it: `you` once any message of yours is in it. */
+  origin: TurnOrigin;
+  /** Setup's quiet turn in the background. */
+  background: boolean;
+  since: string;
 }
 
 export interface PendingRow {
@@ -1298,6 +1331,67 @@ export class HiveDb {
       .map(toCard);
   }
 
+  // ---------- held turns (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md) ----------
+
+  insertHeld(row: {
+    cardId?: string | null; chatId?: string | null; sessionId: string | null; what: HeldTurnRow["what"]; message: string;
+    origin: TurnOrigin; background?: boolean;
+  }): HeldTurnRow {
+    const id = randomUUID();
+    this.db
+      .prepare(
+        `INSERT INTO held_turns (id, card_id, chat_id, session_id, what, message, origin, background, since)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, row.cardId ?? null, row.chatId ?? null, row.sessionId, row.what, row.message, row.origin,
+        row.background ? 1 : 0, now());
+    return this.getHeld(id)!;
+  }
+
+  getHeld(id: string): HeldTurnRow | undefined {
+    const r = this.db.prepare("SELECT * FROM held_turns WHERE id = ?").get(id);
+    return r ? toHeld(r) : undefined;
+  }
+
+  /**
+   * Another message for a held turn: joined with a blank line, as messages that miss an ending turn are. A message of
+   * yours makes the whole turn yours.
+   */
+  appendHeld(id: string, text: string, origin: TurnOrigin): void {
+    this.db
+      .prepare(
+        `UPDATE held_turns SET message = message || char(10) || char(10) || ?,
+           origin = CASE WHEN ? = 'you' THEN 'you' ELSE origin END WHERE id = ?`,
+      )
+      .run(text, origin, id);
+  }
+
+  /** The card's held turns, oldest first. */
+  heldForCard(cardId: string): HeldTurnRow[] {
+    return (this.db.prepare("SELECT * FROM held_turns WHERE card_id = ? ORDER BY since, rowid").all(cardId) as any[]).map(toHeld);
+  }
+
+  /** The chat's held turn: a chat has one session, so at most one. */
+  heldForChat(chatId: string): HeldTurnRow | undefined {
+    const r = this.db.prepare("SELECT * FROM held_turns WHERE chat_id = ? ORDER BY since, rowid LIMIT 1").get(chatId);
+    return r ? toHeld(r) : undefined;
+  }
+
+  /** The held turn of a card's session, at most one. */
+  heldForSession(sessionId: string): HeldTurnRow | undefined {
+    const r = this.db.prepare("SELECT * FROM held_turns WHERE session_id = ? ORDER BY since, rowid LIMIT 1").get(sessionId);
+    return r ? toHeld(r) : undefined;
+  }
+
+  /** Every held turn, cards' and chats', oldest first: the order they carry on in. */
+  listHeld(): HeldTurnRow[] {
+    return (this.db.prepare("SELECT * FROM held_turns ORDER BY since, rowid").all() as any[]).map(toHeld);
+  }
+
+  deleteHeld(id: string): void {
+    this.db.prepare("DELETE FROM held_turns WHERE id = ?").run(id);
+  }
+
   /**
    * Deletes a chat in one transaction: its rows, then the chat, then the link from the cards made from it. Those cards
    * keep their copy of the chat.
@@ -1309,6 +1403,13 @@ export class HiveDb {
       this.db.prepare("UPDATE cards SET chat_id = NULL WHERE chat_id = ?").run(id);
     });
   }
+}
+
+function toHeld(r: any): HeldTurnRow {
+  return {
+    id: r.id, cardId: r.card_id ?? null, chatId: r.chat_id ?? null, sessionId: r.session_id ?? null, what: r.what,
+    message: r.message, origin: r.origin, background: !!r.background, since: r.since,
+  };
 }
 
 function toChat(r: any): ChatRow {

@@ -4,14 +4,15 @@
 import { randomUUID } from "node:crypto";
 import {
   IDEA_DRAFTING, PHASES_DRAFTING, ideaDraftBlock, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
-  type ProjectChatList, type ProjectChatSummary, type Rulebook,
+  type ProjectChatList, type ProjectChatSummary, type RestartHeld, type RestartRunning, type Rulebook,
 } from "@hive/shared";
 import type { ChatRow, HiveDb } from "../db";
 import { titleFromIdea } from "../db/titleFromIdea";
 import type { EventHub } from "../events";
 import {
-  answerAsMessage, chatAsMessage, chatNote, chatResult, HttpError, ROLE_TURNS, summarizeAnswers, toQuestions,
+  answerAsMessage, chatAsMessage, chatNote, chatResult, HttpError, ROLE_TURNS, summarizeAnswers, toQuestions, type HeldWhy,
 } from "../hive";
+import type { RestartGate } from "../restart/gate";
 import type { Role, RunningTurn, SessionRunner, ToolDecision, TurnOutcome } from "../sessions/types";
 import { riderRules, rulesBlock } from "../rulebook/format";
 import { parseIdeaDraftReport, parsePhasesDraftReport } from "../spec/reports";
@@ -29,7 +30,22 @@ export interface ProjectChatsDeps {
    */
   rulebook?: (projectId: string) => Rulebook | null;
   log?: (message: string) => void;
+  /**
+   * The restart's gate (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md): while it's up, a chat's
+   * message is held until the restart, and a draft is refused. Without it, nothing is held.
+   */
+  gate?: RestartGate;
 }
+
+/** Why held chat turns carry on, in the chat's note. */
+const HELD_LEAD: Record<HeldWhy, string> = {
+  restart: "The hive restarted",
+  cancel: "The restart was cancelled",
+  failed: "The update didn't pass its checks",
+};
+
+/** Make it an idea and Make it phases while the gate is up: a draft is one click to redo. */
+export const DRAFT_BEFORE_RESTART = "The hive is about to restart. Try again after it.";
 
 type DraftKind = "idea" | "phases";
 
@@ -41,6 +57,8 @@ const PHASES_ROLE = "phases-draft";
 interface ChatTurn {
   turn: RunningTurn;
   draft: DraftKind | null;
+  /** When it started, ISO: the restart panel's minutes running. */
+  startedAt: string;
 }
 
 /** What a waiting question gets: your answers, or your words to talk it over (Chat about this). */
@@ -64,6 +82,8 @@ export class ProjectChats {
   private stopping = new Set<string>(); // chats whose turn you stopped, or Cancel stopped while drafting
   private followUps = new Map<string, string[]>(); // messages that missed a turn already ending
   private deleting = new Set<string>(); // chats being deleted: late callbacks for them stand down
+  // Turns ended by kill() as the hive exits to restart: their end writes nothing, so the chat stays marked running.
+  private killed = new Set<RunningTurn>();
 
   constructor(private deps: ProjectChatsDeps) {}
 
@@ -197,6 +217,7 @@ export class ProjectChats {
    */
   draft(chatId: string, kind: DraftKind = "idea"): void {
     const row = this.requireChat(chatId);
+    if (this.deps.gate?.up) throw new HttpError(409, DRAFT_BEFORE_RESTART);
     const reason = ideaDraftBlock({
       hasReply: this.db.chatItems(chatId).some((item) => item.kind === "message" && item.from === "project-chat"),
       turnRunning: row.turnRunning || this.turns.has(chatId),
@@ -337,6 +358,103 @@ export class ProjectChats {
     }
   }
 
+  // ---------- the restart's gate (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md) ----------
+
+  /** A message while the gate is up: the chat's held row takes it, with one note for the first. */
+  private holdForRestart(chatId: string, message: string): void {
+    const existing = this.db.heldForChat(chatId);
+    if (existing) {
+      this.db.appendHeld(existing.id, message, "you");
+    } else {
+      this.db.insertHeld({ chatId, sessionId: null, what: "turn", message, origin: "you" });
+      const n = this.deps.gate?.liveCount() ?? 0;
+      const lead = n > 0
+        ? `The hive restarts once ${n} ${n === 1 ? "session finishes" : "sessions finish"}, so your message waits.`
+        : "The hive is about to restart, so your message waits.";
+      this.addChat(chatId, "hive", `${lead} The project chat gets it after the restart.`);
+    }
+    this.db.updateChat(chatId, { turnRunning: false });
+    this.emitUpdated(chatId);
+  }
+
+  /** Every live chat turn, drafts included, for the restart panel. A chat reply never resumes after a restart. */
+  liveWork(): RestartRunning[] {
+    const out: RestartRunning[] = [];
+    for (const [chatId, running] of this.turns) {
+      if (this.killed.has(running.turn)) continue;
+      const row = this.db.getChat(chatId);
+      if (!row) continue;
+      out.push({
+        kind: "chat", id: chatId, projectId: row.projectId, lane: null,
+        who: running.draft ? (running.draft === "phases" ? "phases draft" : "idea draft") : "project chat",
+        title: row.title, startedAt: running.startedAt, asks: row.pending !== null, resumes: false,
+      });
+    }
+    return out;
+  }
+
+  /** The chat turns the gate holds, oldest first. */
+  heldList(): RestartHeld[] {
+    return this.db.listHeld().flatMap((row): RestartHeld[] => {
+      if (!row.chatId) return [];
+      const chat = this.db.getChat(row.chatId);
+      return chat ? [{ kind: "chat", id: chat.id, title: chat.title, who: "project chat", since: row.since }] : [];
+    });
+  }
+
+  /** As the hive exits to restart: messages that missed an ending turn become held rows. Returns how many rows it made. */
+  holdFollowUps(): number {
+    let made = 0;
+    for (const [chatId, messages] of this.followUps) {
+      if (!this.db.getChat(chatId) || this.deleting.has(chatId)) continue;
+      const text = messages.join("\n\n");
+      const existing = this.db.heldForChat(chatId);
+      if (existing) {
+        this.db.appendHeld(existing.id, text, "you");
+      } else {
+        this.db.insertHeld({ chatId, sessionId: null, what: "turn", message: text, origin: "you" });
+        made++;
+      }
+    }
+    this.followUps.clear();
+    return made;
+  }
+
+  /** As the hive exits to restart: every chat turn's process ends with nothing written back. Returns how many. */
+  standDownAll(): number {
+    let killed = 0;
+    for (const [chatId, running] of this.turns) {
+      if (this.killed.has(running.turn)) continue;
+      this.killed.add(running.turn);
+      killed++;
+      try {
+        running.turn.kill();
+      } catch (error) {
+        this.log(`Ending chat ${chatId}'s process failed: ${String(error)}`);
+      }
+    }
+    return killed;
+  }
+
+  /**
+   * The held chat turns carry on, oldest first, each with a note: after the restart (once recoverAfterRestart has run),
+   * on Cancel, or after a failed check. Returns how many started.
+   */
+  carryOnHeld(why: HeldWhy): number {
+    let started = 0;
+    for (const row of this.db.listHeld()) {
+      if (!row.chatId) continue;
+      this.db.deleteHeld(row.id);
+      const chatId = row.chatId;
+      if (!this.db.getChat(chatId) || this.deleting.has(chatId)) continue;
+      started++;
+      this.addChat(chatId, "hive", `${HELD_LEAD[why]}, so the project chat gets your message now.`);
+      this.deliver(chatId, row.message);
+      this.emitUpdated(chatId);
+    }
+    return started;
+  }
+
   // ---------- turns ----------
 
   /** A message for the session: it joins the running turn, or waits for it to end, or starts a new turn. */
@@ -361,6 +479,12 @@ export class ProjectChats {
     const row = this.db.getChat(chatId)!;
     const project = this.db.getProject(row.projectId)!;
     this.db.updateChat(chatId, { lastMessage: message });
+    // While the restart's gate is up, your message waits in the chat's held row, and its session gets it after the
+    // restart, on Cancel, or after a failed check (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md).
+    if (this.deps.gate?.up && draft === null) {
+      this.holdForRestart(chatId, message);
+      return;
+    }
     // Resolved before the turn is marked running, so a broken role file leaves no running turn behind.
     const role = this.deps.role(CHAT_ROLE);
     const rules = rulesBlock(this.deps.rulebook?.(row.projectId) ?? null, CHAT_ROLE);
@@ -407,7 +531,7 @@ export class ProjectChats {
       this.emitUpdated(chatId);
       throw error;
     }
-    this.turns.set(chatId, { turn, draft });
+    this.turns.set(chatId, { turn, draft, startedAt: new Date().toISOString() });
 
     void turn.done
       .catch((error: unknown): TurnOutcome => ({
@@ -416,7 +540,15 @@ export class ProjectChats {
       }))
       .then((outcome) => {
         live = false;
-        this.onTurnEnded(chatId, turn, draft, outcome);
+        // A turn killed as the hive exits to restart writes nothing: the chat stays marked running, and the next start
+        // gives it its cut-off line.
+        if (this.killed.has(turn)) return;
+        const endWork = this.deps.gate?.begin();
+        try {
+          this.onTurnEnded(chatId, turn, draft, outcome);
+        } finally {
+          endWork?.();
+        }
       })
       // Nothing thrown while handling a turn's end may become an unhandled rejection, which would stop the hive.
       .catch((error: unknown) => this.log(`Handling the end of a turn in chat ${chatId} failed: ${String(error)}`));

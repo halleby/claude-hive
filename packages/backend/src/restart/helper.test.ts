@@ -1,0 +1,601 @@
+// The restart helper, scripts/restart-hive.mjs (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md,
+// The restart helper). It's plain JavaScript that runs from a copy beside hive.db, so it's imported here by path and
+// typed by the interfaces below. Everything runs in temp folders: a throwaway checkout from makeRepo, and a throwaway
+// folder standing in for the hive's data folder. The flow tests fake npm, the processes and the port; git, the files
+// and, in the last tests, the start of a tiny server through npm are real.
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { HELPER_LIMITS, type HelperStep, type RestartRecord } from "@hive/shared";
+import { acceptsConnections, makeRepo, removeTemp, waitForAsync, type TempRepo } from "../testing";
+
+// ---------- The helper's shape, as these tests use it ----------
+
+type Limits = { -readonly [K in keyof typeof HELPER_LIMITS]: number };
+
+interface Command {
+  name: string;
+  display: string;
+  file: string;
+  args: string[];
+  verbatim?: boolean;
+}
+
+interface RunOptions {
+  cwd: string;
+  timeoutMs: number;
+  onOutput: (text: string) => void;
+  env: NodeJS.ProcessEnv;
+}
+
+interface RunResult {
+  code: number | null;
+  timedOut: boolean;
+  error?: string;
+}
+
+interface StartOptions {
+  checkout: string;
+  outFile: string;
+  errFile: string;
+  env: NodeJS.ProcessEnv;
+}
+
+interface Started {
+  pid: number;
+  exited(): { code: number | null } | null;
+}
+
+interface Deps {
+  platform: NodeJS.Platform;
+  limits: Limits;
+  env: NodeJS.ProcessEnv;
+  sleep(ms: number): Promise<void>;
+  alive(pid: number): boolean;
+  killPid(pid: number): Promise<string>;
+  killTree(pid: number): Promise<string>;
+  portFree(port: number): Promise<boolean>;
+  health(port: number): Promise<boolean>;
+  run(command: Command, options: RunOptions): Promise<RunResult>;
+  start(options: StartOptions): Promise<Started>;
+  rename(from: string, to: string): void;
+}
+
+interface Context {
+  record: RestartRecord;
+  deps: Deps;
+  logPath: string;
+  state: { started: Started | null };
+}
+
+interface Helper {
+  LIMITS: Limits;
+  OUTPUT_LINES: number;
+  EXIT: { started: number; rolledBack: number; down: number };
+  defaultDeps(platform?: NodeJS.Platform): Deps;
+  createContext(recordPath: string, deps?: Deps): Context;
+  stopOld(ctx: Context): Promise<void>;
+  startAndWait(ctx: Context, which: string): Promise<void>;
+  runHelper(recordPath: string, deps?: Deps): Promise<number>;
+  launcherStamp(date: Date): string;
+}
+
+const HELPER = fileURLToPath(new URL("../../../../scripts/restart-hive.mjs", import.meta.url));
+let helper: Helper;
+
+beforeAll(async () => {
+  const url = pathToFileURL(HELPER).href;
+  helper = (await import(/* @vite-ignore */ url)) as Helper;
+});
+
+// ---------- Throwaway folders ----------
+
+const temps: string[] = [];
+const repos: TempRepo[] = [];
+
+afterEach(() => {
+  for (const repo of repos.splice(0)) repo.cleanup();
+  for (const dir of temps.splice(0)) removeTemp(dir);
+});
+
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  temps.push(dir);
+  return dir;
+}
+
+function put(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+const read = (path: string): string | null => (existsSync(path) ? readFileSync(path, "utf8") : null);
+
+const readRecord = (path: string): RestartRecord => JSON.parse(readFileSync(path, "utf8")) as RestartRecord;
+
+/** restart.json in `data`, as the hive writes it; the fields a test doesn't give are a plain restart's. */
+function writeRecord(data: string, fields: Partial<RestartRecord> & Pick<RestartRecord, "checkout">) {
+  const record: RestartRecord = {
+    v: 1, oldCommit: "a".repeat(40), newCommit: "a".repeat(40), oldVersion: "v0.1.0-1-gaaaaaaa",
+    db: join(data, "hive.db"), port: 1, pid: 1, lockChanged: false, oldLockHash: null, newCommits: [], count: 0,
+    cutOff: 0, resumes: 0, held: 0, log: join(data, "logs", "restart-20261202-120000.log"), at: new Date().toISOString(),
+    ...fields,
+  };
+  const recordPath = join(data, "restart.json");
+  writeFileSync(recordPath, JSON.stringify(record, null, 2));
+  return { recordPath, record };
+}
+
+interface World {
+  repo: TempRepo;
+  checkout: string;
+  frontend: string;
+  data: string;
+  db: string;
+  stamp: string;
+  recordPath: string;
+  record: RestartRecord;
+  oldCommit: string;
+  newCommit: string;
+}
+
+/**
+ * A hive just before its helper runs: a checkout on its new commit (or on the old one for a plain restart), with
+ * node_modules in the root and in packages/x, the old page in dist and, unless the lock changed, the new page the hive
+ * built in dist-next; and a data folder with hive.db, its -wal, the launcher's stamp and restart.json.
+ */
+function makeWorld(options: { lockChanged: boolean; update?: boolean; oldLockHash?: string | null }): World {
+  const repo = makeRepo();
+  repos.push(repo);
+  const checkout = repo.root;
+  const frontend = join(checkout, "packages", "frontend");
+  writeFileSync(join(checkout, ".gitignore"), "node_modules/\nnode_modules-prev/\ndist/\ndist-prev/\ndist-next/\n");
+  writeFileSync(join(checkout, "package-lock.json"), '{ "lock": "old" }\n');
+  repo.git("add", "-A");
+  repo.git("commit", "-q", "-m", "old");
+  const oldCommit = repo.git("rev-parse", "HEAD");
+  let newCommit = oldCommit;
+  if (options.update) {
+    writeFileSync(join(checkout, "package-lock.json"), '{ "lock": "new" }\n');
+    writeFileSync(join(checkout, "app.txt"), "new\n");
+    repo.git("commit", "-q", "-am", "new");
+    newCommit = repo.git("rev-parse", "HEAD");
+  }
+  put(join(checkout, "node_modules", "marker.txt"), "old root");
+  put(join(checkout, "packages", "x", "node_modules", "marker.txt"), "old x");
+  put(join(frontend, "dist", "index.html"), "old page");
+  if (!options.lockChanged) put(join(frontend, "dist-next", "index.html"), "new page");
+
+  const data = tempDir("hive-restart-data-");
+  const db = join(data, "hive.db");
+  writeFileSync(db, "old db");
+  writeFileSync(`${db}-wal`, "old wal");
+  const stamp = join(data, "installed-package-lock.sha256");
+  writeFileSync(stamp, "PREVIOUS");
+  const { recordPath, record } = writeRecord(data, {
+    checkout, oldCommit, newCommit, lockChanged: options.lockChanged, oldLockHash: options.oldLockHash ?? null,
+    count: options.update ? 1 : 0,
+  });
+  return { repo, checkout, frontend, data, db, stamp, recordPath, record, oldCommit, newCommit };
+}
+
+type StartBehaviour = "answers" | "ends" | "silent";
+
+/**
+ * The helper's dependencies with npm, the processes, the port and the health check faked: the old hive has ended, the
+ * port is free, every command but git succeeds unless `run` says otherwise, and each start behaves as `starts` says
+ * (by default it answers). `calls` lists the commands (by name, git left out), starts and kills, in order.
+ */
+function fakeDeps(options: {
+  run?: (command: Command, run: RunOptions) => RunResult | undefined;
+  starts?: Array<(start: StartOptions) => StartBehaviour>;
+  overrides?: Partial<Deps>;
+} = {}) {
+  const real = helper.defaultDeps();
+  const calls: string[] = [];
+  let answering = false;
+  let count = 0;
+  const deps: Deps = {
+    ...real,
+    limits: { ...helper.LIMITS, pidWaitMs: 50, portWaitMs: 50, healthMs: 300 },
+    sleep: (ms) => new Promise((done) => setTimeout(done, Math.min(ms, 5))),
+    alive: () => false,
+    killPid: async (pid) => {
+      calls.push(`killPid ${pid}`);
+      return "";
+    },
+    killTree: async (pid) => {
+      calls.push(`killTree ${pid}`);
+      answering = false;
+      return "";
+    },
+    portFree: async () => true,
+    health: async () => answering,
+    run: async (command, run) => {
+      if (command.name === "git") return real.run(command, run);
+      calls.push(command.name);
+      return options.run?.(command, run) ?? { code: 0, timedOut: false };
+    },
+    start: async (start) => {
+      const behaviour = options.starts?.[count]?.(start) ?? "answers";
+      count += 1;
+      const pid = 1000 + count;
+      calls.push(`start ${pid}`);
+      answering = behaviour === "answers";
+      return { pid, exited: () => (behaviour === "ends" ? { code: 1 } : null) };
+    },
+    ...options.overrides,
+  };
+  return { deps, calls };
+}
+
+const installNames = () => (process.platform === "win32" ? ["npm ci", "esbuild"] : ["npm ci"]);
+
+// ---------- The contract ----------
+
+describe("the restart helper's contract", () => {
+  it("copies HELPER_LIMITS literally", () => {
+    expect(helper.LIMITS).toEqual(HELPER_LIMITS);
+  });
+
+  it("names its logs as the hive launcher does", () => {
+    expect(helper.launcherStamp(new Date(2026, 11, 2, 9, 5, 7))).toBe("20261202-090507");
+  });
+});
+
+// ---------- The whole run, with npm and the processes faked ----------
+
+describe("a restart", () => {
+  it("writes the outcome into restart.json before it starts the new version, and swaps the page", async () => {
+    const world = makeWorld({ lockChanged: false });
+    const seen: { record?: RestartRecord } = {};
+    const { deps, calls } = fakeDeps({
+      starts: [() => {
+        seen.record = readRecord(world.recordPath);
+        return "answers";
+      }],
+    });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.started);
+
+    expect(seen.record?.outcome).toEqual({
+      result: "started", failedStep: null, output: [], log: world.record.log, at: expect.any(String),
+    });
+    expect(seen.record).toMatchObject({ oldCommit: world.oldCommit, checkout: world.checkout, port: 1, pid: 1 });
+    expect(calls).toEqual(["start 1001"]);
+    expect(read(join(world.frontend, "dist", "index.html"))).toBe("new page");
+    expect(read(join(world.frontend, "dist-prev", "index.html"))).toBe("old page");
+    expect(existsSync(join(world.frontend, "dist-next"))).toBe(false);
+    // The database stays as it is, and its copies go once the new version answers.
+    expect(read(world.db)).toBe("old db");
+    expect(readdirSync(join(world.data, "restart"))).toEqual([]);
+    // No install, so node_modules and the stamp are untouched.
+    expect(read(join(world.checkout, "node_modules", "marker.txt"))).toBe("old root");
+    expect(read(world.stamp)).toBe("PREVIOUS");
+    // The log starts by naming the record it read.
+    expect(readFileSync(world.record.log, "utf8").split("\n")[0]).toContain(`read ${world.recordPath}`);
+  });
+
+  it("with a changed lock, moves node_modules aside and removes the stamp before installing, and writes it only after", async () => {
+    const world = makeWorld({ lockChanged: true });
+    const newHash = createHash("sha256").update(readFileSync(join(world.checkout, "package-lock.json"))).digest("hex").toUpperCase();
+    const at: { install?: unknown; typecheck?: string | null } = {};
+    const { deps, calls } = fakeDeps({
+      run: (command) => {
+        if (command.name === "npm ci") {
+          at.install = {
+            root: existsSync(join(world.checkout, "node_modules")),
+            rootPrev: read(join(world.checkout, "node_modules-prev", "marker.txt")),
+            x: existsSync(join(world.checkout, "packages", "x", "node_modules")),
+            xPrev: read(join(world.checkout, "packages", "x", "node_modules-prev", "marker.txt")),
+            stamp: existsSync(world.stamp),
+          };
+          put(join(world.checkout, "node_modules", "marker.txt"), "new root");
+        }
+        if (command.name === "typecheck") at.typecheck = read(world.stamp);
+        if (command.name === "vite build") put(join(world.frontend, "dist-next", "index.html"), "new page");
+        return undefined;
+      },
+    });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.started);
+
+    expect(at.install).toEqual({ root: false, rootPrev: "old root", x: false, xPrev: "old x", stamp: false });
+    expect(at.typecheck).toBe(newHash);
+    expect(read(world.stamp)).toBe(newHash);
+    expect(calls).toEqual([...installNames(), "typecheck", "gen-version", "vite build", "start 1001"]);
+    expect(read(join(world.checkout, "node_modules", "marker.txt"))).toBe("new root");
+    expect(existsSync(join(world.checkout, "node_modules-prev"))).toBe(false);
+    expect(existsSync(join(world.checkout, "packages", "x", "node_modules-prev"))).toBe(false);
+    expect(read(join(world.frontend, "dist", "index.html"))).toBe("new page");
+  });
+
+  it("doesn't write the new lock's hash after a failed install, and goes back", async () => {
+    const world = makeWorld({ lockChanged: true, oldLockHash: null });
+    const { deps, calls } = fakeDeps({
+      run: (command, run) => {
+        if (command.name !== "npm ci") return undefined;
+        put(join(world.checkout, "node_modules", "half.txt"), "half");
+        run.onOutput("npm error code E404\nnpm error 404 Not Found\n");
+        return { code: 1, timedOut: false };
+      },
+    });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.rolledBack);
+
+    expect(existsSync(world.stamp)).toBe(false);
+    const outcome = readRecord(world.recordPath).outcome;
+    expect(outcome).toMatchObject({ result: "rolled-back", failedStep: "install" });
+    expect(outcome?.output.slice(0, 2)).toEqual(["npm error code E404", "npm error 404 Not Found"]);
+    expect(outcome?.output.at(-1)).toMatch(/^npm ci.* failed with exit code 1\.$/);
+    expect(calls).toEqual(["npm ci", "start 1001"]);
+    expect(read(join(world.checkout, "node_modules", "marker.txt"))).toBe("old root");
+    expect(existsSync(join(world.checkout, "node_modules", "half.txt"))).toBe(false);
+    expect(read(join(world.checkout, "packages", "x", "node_modules", "marker.txt"))).toBe("old x");
+    expect(existsSync(join(world.checkout, "node_modules-prev"))).toBe(false);
+  });
+
+  it("rolls back a new version that doesn't start: the database, the page, node_modules, main and the stamp", async () => {
+    const world = makeWorld({ lockChanged: true, update: true, oldLockHash: "ab12cd" });
+    const atOld: { head?: string; db?: string | null; outcome?: RestartRecord["outcome"] } = {};
+    const { deps, calls } = fakeDeps({
+      run: (command) => {
+        if (command.name === "npm ci") {
+          put(join(world.checkout, "node_modules", "marker.txt"), "new root");
+          put(join(world.frontend, "node_modules", "marker.txt"), "new frontend");
+        }
+        if (command.name === "vite build") put(join(world.frontend, "dist-next", "index.html"), "new page");
+        return undefined;
+      },
+      starts: [
+        (start) => {
+          // The new version: it writes to the database, takes restart.json as it starts, says why it fails, and ends.
+          writeFileSync(world.db, "new db");
+          writeFileSync(`${world.db}-wal`, "new wal");
+          writeFileSync(`${world.db}-shm`, "new shm");
+          rmSync(world.recordPath);
+          writeFileSync(start.errFile, `${Array.from({ length: 100 }, (_, i) => `error line ${i + 1}`).join("\n")}\n`);
+          return "ends";
+        },
+        () => {
+          atOld.head = world.repo.git("rev-parse", "HEAD");
+          atOld.db = read(world.db);
+          atOld.outcome = readRecord(world.recordPath).outcome;
+          return "answers";
+        },
+      ],
+    });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.rolledBack);
+
+    // The old version started on the old commit and database, with the record saying what failed.
+    expect(atOld).toMatchObject({ head: world.oldCommit, db: "old db", outcome: { result: "rolled-back", failedStep: "start" } });
+    expect(calls).toEqual([...installNames(), "typecheck", "gen-version", "vite build", "start 1001", "killTree 1001", "start 1002"]);
+    const record = readRecord(world.recordPath);
+    expect(record).toMatchObject({ oldCommit: world.oldCommit, newCommit: world.newCommit, checkout: world.checkout });
+    const outcome = record.outcome!;
+    expect(outcome).toMatchObject({ result: "rolled-back", failedStep: "start", log: world.record.log });
+    expect(outcome.output).toHaveLength(helper.OUTPUT_LINES);
+    expect(outcome.output[0]).toBe("error line 62");
+    expect(outcome.output.at(-2)).toBe("error line 100");
+    expect(outcome.output.at(-1)).toBe("It ended with exit code 1 before GET /api/health answered.");
+    // The database as it was: what the failed version wrote is gone, a -shm it made included.
+    expect(read(world.db)).toBe("old db");
+    expect(read(`${world.db}-wal`)).toBe("old wal");
+    expect(existsSync(`${world.db}-shm`)).toBe(false);
+    expect(readdirSync(join(world.data, "restart"))).toEqual([]);
+    // The old page.
+    expect(read(join(world.frontend, "dist", "index.html"))).toBe("old page");
+    expect(existsSync(join(world.frontend, "dist-prev"))).toBe(false);
+    expect(existsSync(join(world.frontend, "dist-next"))).toBe(false);
+    // The old node_modules, and none where the install made one.
+    expect(read(join(world.checkout, "node_modules", "marker.txt"))).toBe("old root");
+    expect(read(join(world.checkout, "packages", "x", "node_modules", "marker.txt"))).toBe("old x");
+    expect(existsSync(join(world.checkout, "node_modules-prev"))).toBe(false);
+    expect(existsSync(join(world.checkout, "packages", "x", "node_modules-prev"))).toBe(false);
+    expect(existsSync(join(world.frontend, "node_modules"))).toBe(false);
+    // main is back on the old commit, and the stamp says the old lock is installed.
+    expect(world.repo.git("rev-parse", "HEAD")).toBe(world.oldCommit);
+    expect(read(join(world.checkout, "package-lock.json"))).toBe('{ "lock": "old" }\n');
+    expect(read(world.stamp)).toBe("AB12CD");
+  });
+
+  it("puts node_modules back at once when one can't be moved aside", async () => {
+    const world = makeWorld({ lockChanged: true, oldLockHash: null });
+    const xModules = join(world.checkout, "packages", "x", "node_modules");
+    const { deps, calls } = fakeDeps({
+      overrides: {
+        rename: (from, to) => {
+          if (from === xModules) throw new Error("refused");
+          renameSync(from, to);
+        },
+      },
+    });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.rolledBack);
+
+    const outcome = readRecord(world.recordPath).outcome;
+    expect(outcome).toMatchObject({ result: "rolled-back", failedStep: "install" });
+    expect(outcome?.output.at(-1)).toMatch(/^Couldn't move packages.x.node_modules aside to node_modules-prev: refused$/);
+    expect(calls).toEqual(["start 1001"]);
+    expect(read(join(world.checkout, "node_modules", "marker.txt"))).toBe("old root");
+    expect(read(join(xModules, "marker.txt"))).toBe("old x");
+    expect(existsSync(join(world.checkout, "node_modules-prev"))).toBe(false);
+    expect(existsSync(join(world.checkout, "packages", "x", "node_modules-prev"))).toBe(false);
+    expect(read(world.stamp)).toBe("PREVIOUS");
+  });
+
+  it("starts nothing when the old hive won't end, and puts main back", async () => {
+    const world = makeWorld({ lockChanged: false, update: true });
+    const { deps, calls } = fakeDeps({ overrides: { alive: () => true } });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.down);
+
+    const outcome = readRecord(world.recordPath).outcome;
+    expect(outcome).toMatchObject({ result: "down", failedStep: "stop" });
+    expect(outcome?.output).toEqual(["The old hive (process 1) didn't end, even by force."]);
+    expect(calls).toEqual(["killPid 1"]);
+    expect(world.repo.git("rev-parse", "HEAD")).toBe(world.oldCommit);
+    expect(read(join(world.frontend, "dist", "index.html"))).toBe("old page");
+    expect(existsSync(join(world.frontend, "dist-next"))).toBe(false);
+    expect(read(world.db)).toBe("old db");
+  });
+
+  it("leaves restart.json saying down when the old version doesn't answer either", async () => {
+    const world = makeWorld({ lockChanged: false, update: true });
+    const { deps, calls } = fakeDeps({ starts: [() => "ends", () => "silent"] });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.down);
+
+    expect(readRecord(world.recordPath).outcome).toMatchObject({ result: "down", failedStep: "start" });
+    expect(calls).toEqual(["start 1001", "killTree 1001", "start 1002", "killTree 1002"]);
+    expect(world.repo.git("rev-parse", "HEAD")).toBe(world.oldCommit);
+    expect(readFileSync(world.record.log, "utf8")).toContain("Start it by hand");
+  });
+});
+
+// ---------- Step 1 and the start, for real ----------
+
+/** The pid of a process that has ended. */
+async function deadPid(): Promise<number> {
+  const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+  await new Promise((done) => child.once("exit", done));
+  return child.pid!;
+}
+
+/** A port nothing listens on. */
+function freePort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const server = createServer();
+    server.once("error", fail);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => done(typeof address === "object" && address ? address.port : 0));
+    });
+  });
+}
+
+describe("stopping the old hive", () => {
+  it("passes at once when its pid has ended and its port is free", async () => {
+    const data = tempDir("hive-restart-data-");
+    const { recordPath } = writeRecord(data, { checkout: data, pid: await deadPid(), port: await freePort() });
+    const ctx = helper.createContext(recordPath, helper.defaultDeps());
+    const begun = Date.now();
+    await helper.stopOld(ctx);
+    expect(Date.now() - begun).toBeLessThan(2_000);
+  });
+
+  it("ends its pid, and only it, when it doesn't end by itself", async () => {
+    const sleeper = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    const ended = new Promise((done) => sleeper.once("exit", done));
+    const data = tempDir("hive-restart-data-");
+    const { recordPath } = writeRecord(data, { checkout: data, pid: sleeper.pid!, port: await freePort() });
+    const deps = { ...helper.defaultDeps(), limits: { ...helper.LIMITS, pidWaitMs: 300, portWaitMs: 10_000 } };
+    try {
+      await helper.stopOld(helper.createContext(recordPath, deps));
+      await ended;
+    } finally {
+      sleeper.kill();
+    }
+  });
+
+  it("fails as stop while its port stays taken", async () => {
+    const server = createServer();
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    const data = tempDir("hive-restart-data-");
+    const { recordPath } = writeRecord(data, { checkout: data, pid: await deadPid(), port });
+    const deps = { ...helper.defaultDeps(), limits: { ...helper.LIMITS, portWaitMs: 300 } };
+    try {
+      await expect(helper.stopOld(helper.createContext(recordPath, deps))).rejects.toMatchObject({ step: "stop" });
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe("starting the hive", () => {
+  const scratch: Context[] = [];
+
+  // A test that times out never reaches its own finally: what it started still ends before its folders go.
+  afterEach(async () => {
+    for (const ctx of scratch.splice(0)) await stopStarted(ctx);
+  });
+
+  /** A scratch project whose `npm start -w packages/backend` runs `server`, and its record. */
+  function scratchHive(server: string, port: number, limits: Partial<Limits> = {}) {
+    const checkout = tempDir("hive-restart-checkout-");
+    put(join(checkout, "package.json"), JSON.stringify({ name: "scratch-hive", private: true, workspaces: ["packages/*"] }));
+    put(
+      join(checkout, "packages", "backend", "package.json"),
+      JSON.stringify({ name: "@scratch/backend", private: true, scripts: { start: "node server.cjs" } }),
+    );
+    put(join(checkout, "packages", "backend", "server.cjs"), server);
+    const data = tempDir("hive-restart-data-");
+    const { recordPath } = writeRecord(data, { checkout, port });
+    const deps = { ...helper.defaultDeps(), limits: { ...helper.LIMITS, ...limits } };
+    const ctx = helper.createContext(recordPath, deps);
+    scratch.push(ctx);
+    return { ctx, data };
+  }
+
+  /** Ends what the helper started, and waits for its port and process to be gone, so its folders can be removed. */
+  async function stopStarted(ctx: Context): Promise<void> {
+    const started = ctx.state.started;
+    if (!started) return;
+    ctx.state.started = null;
+    await ctx.deps.killTree(started.pid);
+    await waitForAsync(async () => !ctx.deps.alive(started.pid) && !(await acceptsConnections(ctx.record.port)));
+  }
+
+  const answering = (port: number) =>
+    `require("http").createServer((req, res) => {
+       if (req.url === "/api/health") { res.writeHead(200, { "content-type": "application/json" }); res.end('{"status":"ok"}'); }
+       else { res.writeHead(404); res.end(); }
+     }).listen(${port}, "127.0.0.1");`;
+
+  it("passes once what it started answers GET /api/health, with its output in the launcher's log files", async () => {
+    const port = await freePort();
+    const { ctx, data } = scratchHive(answering(port), port);
+    try {
+      await helper.startAndWait(ctx, "new");
+      expect(await acceptsConnections(port)).toBe(true);
+      const logs = readdirSync(join(data, "logs")).filter((name) => name.startsWith("hive-")).sort();
+      expect(logs).toHaveLength(2);
+      expect(logs[0]).toMatch(/^hive-\d{8}-\d{6}\.err\.log$/);
+      expect(logs[1]).toMatch(/^hive-\d{8}-\d{6}\.log$/);
+    } finally {
+      await stopStarted(ctx);
+    }
+  });
+
+  it("fails as start when what it started ends before it answers", async () => {
+    const port = await freePort();
+    const { ctx } = scratchHive(`console.error("Error: the new version is broken"); process.exit(3);`, port);
+    try {
+      const failure = await helper.startAndWait(ctx, "new").then(() => null, (error: unknown) => error);
+      expect(failure).toMatchObject({ step: "start" satisfies HelperStep });
+      const output = (failure as { output: string[] }).output;
+      expect(output).toContain("Error: the new version is broken");
+      expect(output.at(-1)).toMatch(/^It ended.* before GET \/api\/health answered\.$/);
+    } finally {
+      await stopStarted(ctx);
+    }
+  });
+
+  it("fails as health when what it started never answers", async () => {
+    const port = await freePort();
+    const { ctx } = scratchHive("setInterval(() => {}, 1000);", port, { healthMs: 2_500 });
+    try {
+      await expect(helper.startAndWait(ctx, "new")).rejects.toMatchObject({ step: "health" satisfies HelperStep });
+    } finally {
+      await stopStarted(ctx);
+    }
+  });
+});

@@ -3,7 +3,7 @@ import { LANES, startWaitReason, stillWaits, type CardSummary, type ChainEntry, 
 import { api } from "../api/client";
 import { cardBadge, queueLabel } from "./cardBadge";
 import { deleteQuestion } from "./deleteText";
-import { limitWaitLine } from "./waitWords";
+import { limitWaitLine, restartWaitLine } from "./waitWords";
 import { WaitText } from "./ActivityLine";
 import { Icon } from "./ui/Icon";
 import { LaneSteps } from "./LaneSteps";
@@ -47,7 +47,8 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
   const startable = card.lane === "ideas" && onStart !== undefined;
   const badge = cardBadge(card);
   const queued = queueLabel(card);
-  const waitLine = limitWaitLine(card.waiting);
+  const waitLine = limitWaitLine(card.waiting) ?? restartWaitLine(card.waiting);
+  const waitIcon = card.waiting?.kind === "restart" ? "badges.restart-wait" : "badges.limit-wait";
   const laneName = LANES.find((lane) => lane.id === card.lane)?.name ?? card.lane;
   // The rail down the tile's left edge: its state, gray once it has landed, and none for an idea.
   const state = badge?.tone ?? (card.lane === "done" ? "done" : undefined);
@@ -186,7 +187,7 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
       )}
       {waitLine ? (
         <p className={styles.waiting}>
-          <Icon name="badges.limit-wait" size="sm" className={styles.waitingIcon} />
+          <Icon name={waitIcon} size="sm" className={styles.waitingIcon} />
           <span>
             <WaitText text={waitLine} />
           </span>

@@ -16,6 +16,7 @@ import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { Icon } from "./ui/Icon";
 import { TextBox } from "./ui/TextBox";
+import { registerUnsent, takeUnsent } from "./unsentText";
 import styles from "./Rulebook.module.css";
 
 interface DraftRule {
@@ -104,14 +105,37 @@ export function Rulebook({ project }: { project: ProjectSummary }) {
     if (event.type === "rulebook.updated" && event.projectId === project.id && !busy.current) void load();
   });
 
+  // An edit that was open when the page reloaded for a restart is kept in sessionStorage (components/unsentText.ts)
+  // and comes back, once, when Edit is pressed next. The boxes keep nothing themselves: this keeps the whole draft.
+  const editingNow = useRef(editing);
+  editingNow.current = editing;
+  const unsentKey = `rulebook:${project.id}`;
+  useEffect(() => {
+    return registerUnsent(unsentKey, () => {
+      const e = editingNow.current;
+      if (!e || JSON.stringify(cleanDraft(e.groups)) === e.base) return "";
+      return JSON.stringify(e.groups.map((g) => ({ role: g.role, rules: g.rules.map((r) => r.text) })));
+    }).off;
+  }, [unsentKey]);
+  function restoredDraft(): DraftGroup[] | null {
+    const saved = takeUnsent(unsentKey);
+    if (saved === null) return null;
+    try {
+      const parsed = JSON.parse(saved) as { role: string | null; rules: string[] }[];
+      return parsed.map((g) => ({ key: nextKey(), role: g.role, rules: g.rules.map((text) => ({ key: nextKey(), text })) }));
+    } catch {
+      return null;
+    }
+  }
+
   function startEdit(from: RulebookGroup[], seen: string | null) {
-    const groups = from.map((g) => ({ key: nextKey(), role: g.role, rules: g.rules.map((text) => ({ key: nextKey(), text })) }));
+    const groups = restoredDraft() ?? from.map((g) => ({ key: nextKey(), role: g.role, rules: g.rules.map((text) => ({ key: nextKey(), text })) }));
     setEditing({ groups, seen, base: JSON.stringify(clean(from)) });
     setOutcome(null);
   }
   function startEmpty() {
     setEditing({
-      groups: [{ key: nextKey(), role: null, rules: [{ key: nextKey(), text: "" }] }],
+      groups: restoredDraft() ?? [{ key: nextKey(), role: null, rules: [{ key: nextKey(), text: "" }] }],
       seen: view?.blob ?? null,
       base: "[]",
     });
@@ -247,6 +271,7 @@ export function Rulebook({ project }: { project: ProjectSummary }) {
             {g.rules.map((r) => (
               <div key={r.key} className={styles.editRule}>
                 <TextBox
+                  keep={false}
                   className={styles.box}
                   rows={2}
                   aria-label={`Rule for ${groupName(g.role)}`}

@@ -1,0 +1,95 @@
+/* Home's line about the last restart: full width above the list, a hairline panel; the stopped tint for a rollback. */
+.line {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-8) var(--space-8) 0;
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.line[data-tone="stopped"] {
+  background: var(--color-stopped-bg);
+  border-color: var(--color-stopped-border);
+  color: var(--color-stopped-text);
+}
+
+.text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+.icon {
+  flex: none;
+}
+
+.words {
+  flex: 1 1 var(--popover-width);
+  min-width: 0;
+  margin: 0;
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.commits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.sha,
+.age {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.output {
+  margin: 0;
+  max-height: calc(var(--popover-width) * 0.75);
+  overflow: auto;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log {
+  margin: 0;
+}
+
+.code {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .line {
+    margin: var(--space-3);
+  }
+}

@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { CardWaiting, ChatAuthor, ChatItem, LaneActionState, PendingItem } from "@hive/shared";
-import { apiWaitLine, limitWaitLine } from "./waitWords";
+import { apiWaitLine, limitWaitLine, restartWaitLine } from "./waitWords";
 import { ActivityLine } from "./ActivityLine";
 import { PendingCard, type AnswerFn } from "./PendingCard";
 import { Button } from "./ui/Button";
@@ -122,7 +122,7 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
   const now = useSecondClock(waiting?.kind === "api");
   // A wait's line wins, a tool's line comes next; otherwise a running turn with no text streaming and no question
   // waiting is thinking.
-  const waitLine = waiting?.kind === "api" ? apiWaitLine(waiting.at, now) : limitWaitLine(waiting ?? undefined);
+  const waitLine = waiting?.kind === "api" ? apiWaitLine(waiting.at, now) : (limitWaitLine(waiting ?? undefined) ?? restartWaitLine(waiting));
   const line = waitLine ?? activity ?? (turnRunning && !streaming && !pending ? WORKING : null);
   const [unseen, setUnseen] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);

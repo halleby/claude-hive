@@ -17,3 +17,8 @@ export function apiWaitLine(at: string, nowMs: number): string {
   if (left >= 60) return `Trying again in ${Math.ceil(left / 60)} min`;
   return `Trying again in ${left} s`;
 }
+
+/** "Waits for the restart": a turn the hive holds until it restarts. Null unless the wait is a restart. */
+export function restartWaitLine(waiting: CardWaiting | undefined | null): string | null {
+  return waiting?.kind === "restart" ? "Waits for the restart" : null;
+}

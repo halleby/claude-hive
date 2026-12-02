@@ -13,6 +13,8 @@ import type { UsageService } from "../usage";
 import { chatRoutes } from "./chats";
 import { phoneRoutes } from "./phone";
 import { remoteRoutes } from "./remote";
+import { restartRoutes } from "./restart";
+import { RESTARTING_NOW, type RestartController } from "../restart/controller";
 import { body, param, route } from "./route";
 import { rulebookRoutes } from "./rulebook";
 import { isTabId, settingsRoutes } from "./settings";
@@ -31,11 +33,31 @@ export interface ApiParts {
    * without it, every /api/phone route answers 404 as on loopback.
    */
   phones?: PhoneNotifier;
+  /** Restart and update; without it, no /api/restart routes (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md). */
+  restart?: RestartController;
+}
+
+/**
+ * What the API still answers while the restart hands over (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md,
+ * Waiting for what's running): the event stream, the health read and presence, the restart's own routes, and reads
+ * that run no git that could leave a lock behind (Land on main's plan and a project's removal read `git status`).
+ */
+export function allowedWhileRestarting(method: string, path: string): boolean {
+  const p = path.toLowerCase().replace(/\/+$/, "") || "/";
+  if (p === "/events" || p === "/health" || p === "/presence" || p === "/restart" || p.startsWith("/restart/")) return true;
+  if (method !== "GET" && method !== "HEAD") return false;
+  return !/^\/cards\/[^/]+\/ship$/.test(p) && !/^\/projects\/[^/]+\/removal$/.test(p);
 }
 
 export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   const { chats, usage, notifier, presence, remote } = parts;
   const r = Router();
+
+  // Once the restart hands over, nothing new starts: the exit would cut it off mid-git.
+  r.use((req, res, next) => {
+    if (!parts.restart?.closing || allowedWhileRestarting(req.method, req.path)) return next();
+    res.status(409).json({ error: RESTARTING_NOW });
+  });
 
   /** A file of the card's mockup folder, sandboxed and never cached. */
   const serveMockup = (req: Request, res: Response, _next?: NextFunction) => {
@@ -236,6 +258,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   settingsRoutes(r, notifier);
   remoteRoutes(r, remote);
   phoneRoutes(r, parts.phones);
+  restartRoutes(r, parts.restart);
 
   r.use((_req, res) => res.status(404).json({ error: "No such endpoint." }));
   return r;

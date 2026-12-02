@@ -357,7 +357,7 @@ describe("refreshUsageAfterTurns", () => {
   it("calls afterTurn when the turn's done rejects, and leaves the rejection to the caller", async () => {
     let reject!: (err: Error) => void;
     const done = new Promise<TurnOutcome>((_, r) => (reject = r));
-    const turn: RunningTurn = { push: () => true, interrupt: async () => {}, done };
+    const turn: RunningTurn = { push: () => true, interrupt: async () => {}, kill: () => {}, done };
     const runner: SessionRunner = { start: () => turn };
     const afterTurn = vi.fn();
     const wrapped = refreshUsageAfterTurns(runner, { afterTurn });

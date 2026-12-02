@@ -106,6 +106,31 @@
   background: var(--color-notify-warning);
 }
 
+/* Restart and update is a button, not a link: the item's look on a reset button */
+.itemButton {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.itemButton:disabled {
+  cursor: default;
+  color: var(--color-text-muted);
+}
+
+.itemButton:disabled:hover {
+  background: transparent;
+}
+
+.separator {
+  height: var(--border-width);
+  margin: var(--space-1) 0;
+  background: var(--color-border);
+}
+
 .hidden {
   position: absolute;
   width: 1px;

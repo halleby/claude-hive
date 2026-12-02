@@ -20,6 +20,10 @@ import { fileCaStore } from "./remote/tls";
 import { processApps } from "./preview/apps";
 import { lsofPorts } from "./preview/ports";
 import { Rulebooks } from "./rulebook";
+import { LAST_RESTART, RestartController } from "./restart/controller";
+import { RestartGate } from "./restart/gate";
+import { commitOf, ownCheckout } from "./restart/git";
+import { takeRestartRecord } from "./restart/startup";
 import { listRoles, loadRole } from "./sessions/roles";
 import { SdkRunner } from "./sessions/sdkRunner";
 import { SdkTranscripts } from "./sessions/sdkTranscripts";
@@ -33,6 +37,11 @@ const dbPath = process.env.HIVE_DB ?? join(homedir(), ".claude-hive", "hive.db")
 const pageDir = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../frontend/dist");
 
 const db = new HiveDb(dbPath);
+// Restart and update (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md): the hive's own checkout and
+// the commit it runs, read once at startup, and the gate that holds every turn from the press until the exit.
+const checkout = await ownCheckout(fileURLToPath(new URL(".", import.meta.url)));
+const runningCommit = checkout ? await commitOf(checkout, "HEAD") : null;
+const gate = new RestartGate();
 const hub = new EventHub();
 const specFormatDir = process.env.HIVE_SPEC_FORMAT_DIR ?? join(homedir(), ".claude", "skills", "spec-format");
 const apps = processApps();
@@ -56,10 +65,10 @@ const role = (name: string) => loadRole(name);
 // (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md). The role order is Role prompts', read when a Save
 // writes the file.
 const rulebooks = new Rulebooks({
-  db, hub, git, roleOrder: () => hiveRef?.roles().roles.map((r) => r.name) ?? [], log: (message) => console.log(message),
+  db, hub, git, roleOrder: () => hiveRef?.roles().roles.map((r) => r.name) ?? [], log: (message) => console.log(message), gate,
 });
 // Project chats run beside the hive, on the same database, event stream and session runner.
-const chats = new ProjectChats({ db, hub, runner, role, rulebook: (projectId) => rulebooks.get(projectId) });
+const chats = new ProjectChats({ db, hub, runner, role, rulebook: (projectId) => rulebooks.get(projectId), gate });
 const hive = new Hive({
   db, hub, git, runner, probe: new SdkTrustProbe(), role,
   listRoles: () => listRoles(), specFormatDir,
@@ -69,6 +78,7 @@ const hive = new Hive({
   transcripts: new SdkTranscripts(),
   limit,
   rulebooks,
+  gate,
 });
 hiveRef = hive;
 // Built before either recovers after the restart: what was already waiting is seeded as seen, while a turn the
@@ -94,13 +104,23 @@ await rulebooks.refreshAll();
 const remote = new RemoteAccess({
   db, hub, port, caStore: fileCaStore(join(dirname(dbPath), "remote-ca.json")), signedOut: (rows) => phones.signedOut(rows),
 });
+// What the last restart did, from the helper's record, before anything resumes: Home's line until you close it.
+const lastRestart = takeRestartRecord(dirname(resolve(dbPath)), db, { commit: runningCommit, version: APP_VERSION });
 hive.recoverAfterRestart();
 chats.recoverAfterRestart();
+// The turns the gate held carry on once recovery is done: the cards', then the chats', oldest first.
+const heldStarted = hive.carryOnHeld("restart") + chats.carryOnHeld("restart");
+if (lastRestart && heldStarted > 0) db.setSetting(LAST_RESTART, { ...lastRestart, heldStarted });
 usage.start();
 rulebooks.start();
+const restart = new RestartController({
+  hive, chats, gate, hub, db, checkout, runningCommit, version: APP_VERSION, dbPath: resolve(dbPath), port,
+  lifecycle: process.env.npm_lifecycle_event, log: (message) => console.log(message),
+});
+restart.start();
 
 const app = createApp(hive, hub, {
-  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones,
+  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart,
 });
 remote.attach(app);
 app.listen(port, "127.0.0.1", () => {

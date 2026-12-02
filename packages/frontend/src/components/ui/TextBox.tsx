@@ -1,18 +1,46 @@
-import type { ComponentPropsWithRef, KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, type ComponentPropsWithRef, type KeyboardEvent } from "react";
+import { registerUnsent, setFieldValue, takeUnsent } from "../unsentText";
 
 interface Props extends ComponentPropsWithRef<"textarea"> {
   /** What the box's button does. */
   onSend: () => void;
   /** Whether the box's button is enabled right now: the same value its `disabled` is worked out from. */
   canSend: boolean;
+  /**
+   * The key its unsent words are kept under across a restart's reload. Left out, it's the page's path and the box's
+   * label, name or placeholder. `false` keeps nothing: for a box whose owner keeps its words another way.
+   */
+  keep?: string | false;
 }
 
 /**
  * Every multi-line text box on the page (docs/DESIGN-PRINCIPLES.md, Keys). Enter, and Cmd/Ctrl/Alt+Enter, press the
  * box's button; Shift+Enter makes a new line. While the button is greyed out, Enter does nothing at all, and while an
  * input method is picking a word, its Enter only picks the word. It adds no class: each box keeps its own look.
+ * It also registers its words for a reload (components/unsentText.ts): an empty box takes its saved words back once.
  */
-export function TextBox({ onSend, canSend, onKeyDown, ...rest }: Props) {
+export function TextBox({ onSend, canSend, onKeyDown, keep, ref, ...rest }: Props) {
+  const own = useRef<HTMLTextAreaElement | null>(null);
+  const setRef = useCallback(
+    (element: HTMLTextAreaElement | null) => {
+      own.current = element;
+      if (typeof ref === "function") ref(element);
+      else if (ref) ref.current = element;
+    },
+    [ref],
+  );
+
+  const label = rest["aria-label"] ?? rest.name ?? rest.placeholder ?? "box";
+  const base = keep === false ? null : (keep ?? `${window.location.pathname}|${label}`);
+  useEffect(() => {
+    if (base === null) return;
+    const { key, off } = registerUnsent(base, () => own.current?.value ?? "");
+    const saved = takeUnsent(key);
+    const element = own.current;
+    if (saved !== null && element && element.value === "") setFieldValue(element, saved);
+    return off;
+  }, [base]);
+
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
@@ -23,5 +51,5 @@ export function TextBox({ onSend, canSend, onKeyDown, ...rest }: Props) {
     if (canSend) onSend();
   }
 
-  return <textarea {...rest} onKeyDown={keyDown} />;
+  return <textarea {...rest} ref={setRef} onKeyDown={keyDown} />;
 }

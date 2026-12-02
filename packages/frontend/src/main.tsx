@@ -6,6 +6,7 @@ import { NewIdeaProvider } from "./components/newIdeaContext";
 import { ProjectFilterProvider } from "./components/projectFilterContext";
 import { NotifySettingsProvider } from "./components/notifySettings";
 import { RemoteGate } from "./components/remote";
+import { RestartProvider } from "./components/restart";
 import { ThemeProvider } from "./components/theme";
 import { UsageProvider } from "./components/usage";
 import { Board } from "./pages/Board";
@@ -31,6 +32,7 @@ createRoot(document.getElementById("root")!).render(
       <ProjectFilterProvider>
         <ForYouProvider>
           <UsageProvider>
+            <RestartProvider>
             <NotifySettingsProvider>
             <NewIdeaProvider>
               <Routes>
@@ -56,6 +58,7 @@ createRoot(document.getElementById("root")!).render(
               </Routes>
             </NewIdeaProvider>
             </NotifySettingsProvider>
+          </RestartProvider>
           </UsageProvider>
         </ForYouProvider>
       </ProjectFilterProvider>

@@ -6,6 +6,8 @@ import { usePhoneWidth, useStandalone } from "./phone";
 import { useInstallOffer } from "./phoneApp";
 import { useRemote } from "./remote";
 import { useProjectFilter } from "./projectFilterContext";
+import { useRestart } from "./restart";
+import { menuNote } from "./restartWords";
 import { useUsage } from "./usage";
 import { UsageBar } from "./UsageBar";
 import { resetShort, useCountdownNow } from "./usageTime";
@@ -91,6 +93,7 @@ export function HeaderMenu() {
   const warning = !remote && cantReach(settings);
   const standalone = useStandalone();
   const { canInstall, install } = useInstallOffer();
+  const { info: restart, openPanel } = useRestart();
 
   // A click anywhere outside closes it. On a phone the scrim, inside the wrap, closes it by its own click.
   useEffect(() => {
@@ -185,6 +188,27 @@ export function HeaderMenu() {
               </span>
             </Link>
           </li>
+          {restart && !phone ? (
+            <>
+              <li className={styles.separator} role="separator" />
+              <li>
+                <button
+                  type="button"
+                  className={`${styles.item} ${styles.itemButton}`}
+                  data-restart-opener
+                  disabled={!restart.on}
+                  onClick={() => {
+                    setOpen(false);
+                    openPanel();
+                  }}
+                >
+                  <Icon name="navigation.restart" className={styles.itemIcon} />
+                  <span className={styles.itemName}>Restart and update</span>
+                  <span className={styles.itemNote}>{menuNote(restart)}</span>
+                </button>
+              </li>
+            </>
+          ) : null}
         </ul>
       )}
     </div>

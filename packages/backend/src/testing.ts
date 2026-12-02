@@ -40,6 +40,14 @@ export class FakeTurn implements RunningTurn {
     this.finish({ kind: "ok", interrupted: true });
   }
 
+  /** Set by kill(): the hive ended the turn's process as it exits to restart. */
+  killed = false;
+
+  kill(): void {
+    this.killed = true;
+    this.finish({ kind: "ok", interrupted: true });
+  }
+
   /** End the turn; resolves once the hive has handled the outcome. */
   async end(outcome: TurnOutcome = { kind: "ok" }): Promise<void> {
     this.finish(outcome);
