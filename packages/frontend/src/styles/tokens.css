@@ -404,6 +404,7 @@
   --notify-example-width: 320px;
   --notify-field-label-width: 80px;
   --notify-banner-time-gap: 12px;
+  --notify-toast-icon-size: 16px;
 }
 
 /* The hive's icon in the header (docs/specs/2026-11-30-hive-icon-in-the-header-as-favicon-and-i.md): the top cell in

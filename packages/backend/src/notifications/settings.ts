@@ -15,7 +15,7 @@ const TEXT_KEYS = ["title", "subtitle", "message"] as const;
 /** The longest template a patch may save. */
 export const TEXT_LIMIT = 500;
 
-/** A missing row means every switch on, Stay quiet included, macOS default's sound and the default texts. */
+/** A missing row means every switch on, Stay quiet included, the system's default sound and the default texts. */
 export function defaultNotificationSettings(): NotificationSettings {
   return {
     enabled: true,
@@ -27,9 +27,9 @@ export function defaultNotificationSettings(): NotificationSettings {
 }
 
 /**
- * The stored sound. The old switch's `false` is None and `true` macOS default; any other non-empty string stays as
- * stored, unchecked against the folder: patchSettings saves the whole object it reads, so a fallback here would
- * overwrite a saved choice for good. Anything else is macOS default.
+ * The stored sound. The old switch's `false` is None and `true` the default; any other non-empty string stays as
+ * stored, unchecked against the system's sounds: patchSettings saves the whole object it reads, so a fallback here
+ * would overwrite a saved choice for good. Anything else is the default.
  */
 function readSound(stored: unknown): NotifySound {
   if (stored === false) return "none";
@@ -59,8 +59,8 @@ export function readNotificationSettings(db: HiveDb): NotificationSettings {
 }
 
 /**
- * The sound that will actually play: a stored name that isn't among the system sounds plays, and shows, as macOS
- * default. The stored name stays, and comes back if the sound does.
+ * The sound that will actually play: a stored name that isn't among the system sounds plays, and shows, as the
+ * default, as a macOS name does on Windows. The stored name stays, and comes back if the sound does.
  */
 export function effectiveSound(sound: NotifySound, sounds: readonly string[]): NotifySound {
   return sound === "none" || sound === "default" || sounds.includes(sound) ? sound : "default";
@@ -87,7 +87,7 @@ export function applyPatch(current: NotificationSettings, patch: unknown, sounds
       }
     } else if (key === "sound") {
       if (typeof value !== "string" || (value !== "none" && value !== "default" && !sounds.includes(value))) {
-        throw new HttpError(400, "sound must be none, default or the name of a macOS sound.");
+        throw new HttpError(400, "sound must be none, default or the name of a system sound.");
       }
       next.sound = value;
     } else if (key === "texts") {

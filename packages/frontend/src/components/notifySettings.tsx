@@ -5,7 +5,7 @@ import { useHiveEvents, useStreamOpen } from "../api/events";
 
 interface NotifySettings {
   settings: SettingsResponse | null;
-  reload: () => Promise<void>;
+  reload: (options?: { check?: boolean }) => Promise<void>;
   set: (settings: SettingsResponse) => void;
 }
 
@@ -22,10 +22,10 @@ export function NotifySettingsProvider({ children }: { children: ReactNode }) {
   // An event that lands while a load is in flight is newer than that load's answer.
   const counter = useRef(0);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (options?: { check?: boolean }) => {
     const mine = ++counter.current;
     try {
-      const next = await api.settings();
+      const next = await api.settings(options?.check ? { check: true } : undefined);
       if (mine === counter.current) setSettings(next);
     } catch {
       // Keeps what it has; the next event or reconnect brings the state.

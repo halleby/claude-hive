@@ -25,6 +25,20 @@ export function readTheme(): ThemeChoice {
   }
 }
 
+/** The system the browser runs on, named for the Theme note: Windows, macOS, else "your system". */
+export function systemName(): "Windows" | "macOS" | "your system" {
+  try {
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+    const platform = nav.userAgentData?.platform || nav.platform || "";
+    // userAgentData says "Windows" or "macOS"; navigator.platform "Win32" or "MacIntel".
+    if (/^win/i.test(platform)) return "Windows";
+    if (/^mac/i.test(platform)) return "macOS";
+  } catch {
+    // Unreadable: the generic name.
+  }
+  return "your system";
+}
+
 export function storeTheme(choice: ThemeChoice) {
   try {
     localStorage.setItem(THEME_KEY, choice);
@@ -55,8 +69,10 @@ export interface ThemeValue {
   choice: ThemeChoice;
   /** What the page shows now. */
   resolved: ResolvedTheme;
-  /** Whether macOS is dark now, whatever the choice. */
+  /** Whether the system is dark now, whatever the choice. */
   systemDark: boolean;
+  /** The browser's system: Windows, macOS or "your system". */
+  system: "Windows" | "macOS" | "your system";
   setChoice: (choice: ThemeChoice) => void;
 }
 
@@ -107,6 +123,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [systemDark],
   );
 
-  const value = useMemo(() => ({ choice, resolved, systemDark, setChoice }), [choice, resolved, systemDark, setChoice]);
+  const system = systemName();
+  const value = useMemo(
+    () => ({ choice, resolved, systemDark, system, setChoice }),
+    [choice, resolved, systemDark, system, setChoice],
+  );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

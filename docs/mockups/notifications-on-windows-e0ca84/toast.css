@@ -1,0 +1,503 @@
+/*
+ * Windows 11 itself, not the hive: the toast as Windows draws it, Notification Center and the taskbar. Windows picks
+ * these colours from its own light or dark mode, so they are fixed values here, never the hive's tokens. The mockup
+ * follows the page's Light / Dark, as the hive's Match system follows Windows.
+ */
+
+.win {
+  --w-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --w-small: "Segoe UI Variable Small", "Segoe UI", system-ui, sans-serif;
+  --w-bg: rgba(243, 243, 243, 0.96);
+  --w-border: rgba(0, 0, 0, 0.08);
+  --w-text: #1a1a1a;
+  --w-text-2: #5d5d5d;
+  --w-button: rgba(255, 255, 255, 0.7);
+  --w-button-hover: rgba(249, 249, 249, 0.5);
+  --w-button-border: rgba(0, 0, 0, 0.0578);
+  --w-button-border-bottom: rgba(0, 0, 0, 0.1622);
+  --w-hover: rgba(0, 0, 0, 0.0373);
+  --w-shadow: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
+  --w-taskbar: rgba(238, 238, 238, 0.92);
+  --w-accent: #005fb8;
+  --w-wall: radial-gradient(120% 90% at 70% 110%, #9cc3ee 0%, #cfe0f3 45%, #e9eef5 100%);
+  font-family: var(--w-font);
+  color: var(--w-text);
+}
+
+html[data-theme="dark"] .win {
+  --w-bg: rgba(44, 44, 44, 0.96);
+  --w-border: rgba(255, 255, 255, 0.08);
+  --w-text: #ffffff;
+  --w-text-2: #c5c5c5;
+  --w-button: rgba(255, 255, 255, 0.0605);
+  --w-button-hover: rgba(255, 255, 255, 0.0837);
+  --w-button-border: rgba(255, 255, 255, 0.0698);
+  --w-button-border-bottom: rgba(255, 255, 255, 0.0698);
+  --w-hover: rgba(255, 255, 255, 0.0605);
+  --w-shadow: 0 8px 16px rgba(0, 0, 0, 0.26), 0 0 2px rgba(0, 0, 0, 0.3);
+  --w-taskbar: rgba(28, 28, 28, 0.92);
+  --w-accent: #60cdff;
+  --w-wall: radial-gradient(120% 90% at 70% 110%, #1d4f86 0%, #0f2742 50%, #0a1220 100%);
+}
+
+/* ---------- One toast ---------- */
+.toast {
+  position: relative;
+  width: 364px;
+  border: 1px solid var(--w-border);
+  border-radius: 8px;
+  background: var(--w-bg);
+  box-shadow: var(--w-shadow);
+  backdrop-filter: blur(30px);
+  font-size: 14px;
+  line-height: 20px;
+  cursor: default;
+  text-align: left;
+}
+
+.toast-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 4px 0 16px;
+  font-family: var(--w-small);
+  font-size: 12px;
+  color: var(--w-text-2);
+}
+
+.toast-head img {
+  width: 16px;
+  height: 16px;
+}
+
+.toast-app {
+  flex: 1;
+}
+
+.toast-time {
+  margin-right: 4px;
+}
+
+.toast-ctl {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--w-text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.toast:hover .toast-ctl {
+  visibility: visible;
+}
+
+.toast-ctl:hover {
+  background: var(--w-hover);
+}
+
+.toast-body {
+  padding: 0 16px 16px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.toast-title {
+  font-weight: 600;
+  color: var(--w-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.toast-line {
+  color: var(--w-text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.toast-actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+
+.toast-button {
+  flex: 1;
+  height: 32px;
+  border: 1px solid var(--w-button-border);
+  border-bottom-color: var(--w-button-border-bottom);
+  border-radius: 4px;
+  background: var(--w-button);
+  color: var(--w-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.toast-button:hover {
+  background: var(--w-button-hover);
+}
+
+/* A toast that pops up over the corner, above the taskbar */
+.toast-pop {
+  position: fixed;
+  right: 12px;
+  bottom: calc(var(--mock-h) + 60px);
+  z-index: 90;
+  animation: toast-in 0.33s cubic-bezier(0, 0, 0, 1);
+}
+
+.toast-pop[data-leaving] {
+  animation: toast-out 0.25s ease-in forwards;
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateX(110%);
+  }
+}
+
+@keyframes toast-out {
+  to {
+    transform: translateX(110%);
+    opacity: 0;
+  }
+}
+
+/* On the Settings page there's no taskbar: the toast sits in the window's corner, as it would over the screen's */
+.page-toast .toast-pop {
+  bottom: calc(var(--mock-h) + 16px);
+}
+
+/* ---------- The desktop ---------- */
+.desktop {
+  position: fixed;
+  inset: 0 0 var(--mock-h) 0;
+  background: var(--w-wall);
+  overflow: hidden;
+}
+
+.desktop-hint {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  max-width: 440px;
+  padding: 14px 16px;
+  border: 1px solid var(--w-border);
+  border-radius: 8px;
+  background: var(--w-bg);
+  box-shadow: var(--w-shadow);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.desktop-hint h1 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.desktop-hint p {
+  margin: 0 0 6px;
+  color: var(--w-text-2);
+}
+
+.desktop-hint p:last-child {
+  margin: 0;
+}
+
+/* A browser window the click opens: only a sketch of where you land */
+.browser {
+  position: absolute;
+  top: 80px;
+  left: 50%;
+  width: min(760px, 70vw);
+  transform: translateX(-50%);
+  border: 1px solid var(--w-border);
+  border-radius: 8px;
+  background: var(--w-bg);
+  box-shadow: var(--w-shadow);
+  overflow: hidden;
+  animation: browser-in 0.2s ease-out;
+}
+
+.browser[hidden] {
+  display: none;
+}
+
+@keyframes browser-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--w-border);
+  font-size: 12px;
+}
+
+.browser-url {
+  flex: 1;
+  padding: 4px 10px;
+  border-radius: 14px;
+  background: var(--w-hover);
+  color: var(--w-text-2);
+  font-family: "Cascadia Mono", Consolas, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.browser-page {
+  padding: 22px 24px 26px;
+  color: var(--w-text-2);
+  font-size: 13px;
+}
+
+.browser-page strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--w-text);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* ---------- Taskbar ---------- */
+.taskbar {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  border-top: 1px solid var(--w-border);
+  background: var(--w-taskbar);
+  backdrop-filter: blur(30px);
+}
+
+.taskbar-apps {
+  display: flex;
+  gap: 4px;
+}
+
+.taskbar-app {
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+}
+
+.taskbar-app span {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--w-text-2);
+  opacity: 0.35;
+}
+
+/* Start: four squares in Windows' accent */
+.taskbar-app.start span {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 0;
+  background: transparent;
+  opacity: 1;
+}
+
+.taskbar-app.start i {
+  border-radius: 1px;
+  background: var(--w-accent);
+}
+
+.tray {
+  position: absolute;
+  right: 8px;
+  top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--w-text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: right;
+  cursor: pointer;
+}
+
+.tray:hover,
+.tray[aria-expanded="true"] {
+  background: var(--w-hover);
+}
+
+.tray-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--w-accent);
+  color: #000000;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+html:not([data-theme="dark"]) .tray-count {
+  color: #ffffff;
+}
+
+.tray-dnd {
+  font-size: 14px;
+}
+
+/* ---------- Notification Center ---------- */
+.center {
+  position: absolute;
+  right: 12px;
+  bottom: 60px;
+  width: 382px;
+  max-height: calc(100% - 80px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--w-border);
+  border-radius: 8px;
+  background: var(--w-bg);
+  box-shadow: var(--w-shadow);
+  backdrop-filter: blur(30px);
+  overflow: hidden;
+  animation: center-in 0.25s cubic-bezier(0, 0, 0, 1);
+}
+
+.center[hidden] {
+  display: none;
+}
+
+@keyframes center-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+.center-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 8px 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.center-clear {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--w-text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.center-clear:hover {
+  background: var(--w-hover);
+}
+
+.center-dnd {
+  margin: 0 16px 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--w-hover);
+  color: var(--w-text-2);
+  font-size: 12px;
+}
+
+.center-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+}
+
+.center-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  color: var(--w-text-2);
+  font-family: var(--w-small);
+  font-size: 12px;
+}
+
+.center-group img {
+  width: 16px;
+  height: 16px;
+}
+
+.center-empty {
+  padding: 24px 16px 32px;
+  color: var(--w-text-2);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* A toast inside the center: the same card, at the center's width, with its time in the head */
+.center .toast {
+  width: auto;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.center .toast[data-fresh] {
+  animation: center-new 1.2s ease-out;
+}
+
+.center .toast[data-leaving] {
+  animation: center-gone 0.35s ease-in forwards;
+}
+
+@keyframes center-new {
+  0% {
+    box-shadow: 0 0 0 2px var(--w-accent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes center-gone {
+  to {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}

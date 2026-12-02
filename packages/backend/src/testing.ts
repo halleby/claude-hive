@@ -6,7 +6,9 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKUsageReport } from "@anthropic-ai/claude-agent-sdk";
-import type { HiveEvent, NotifyStatus, PlainIssue, PlaySoundResult, TestNotificationResult } from "@hive/shared";
+import type {
+  HiveEvent, NotifyPlatform, NotifyStatus, PlainIssue, PlaySoundResult, TestNotificationResult,
+} from "@hive/shared";
 import type {
   RunningTurn, SessionRunner, TranscriptMessage, TranscriptReader, TrustProbe, TurnHandlers, TurnOutcome, TurnRequest,
 } from "./sessions/types";
@@ -190,19 +192,41 @@ export const waitedForYou = (events: HiveEvent[], cardId: string): boolean =>
 
 /**
  * The notification sender as a fake: records every note it's asked to send, and answers with `next` (default ok). The
- * test scripts its status; a send that fails sets `lastFailure`, as the real sender does.
+ * test scripts its status; a send that fails sets `lastFailure`, as the real sender does. By default it's macOS's
+ * sender, with no withdraw or prune. `{ toasts: true }` makes it Windows': it can withdraw and prune, recording each,
+ * and `calls` holds its sends, withdrawals and prunes in the order they were asked for.
  */
 export class FakeSender implements NotificationSender {
   sent: Note[] = [];
   next: TestNotificationResult = { ok: true };
-  statusCalls: { fresh: boolean }[] = [];
+  statusCalls: { fresh: boolean | "page" }[] = [];
   state: NotifyStatus = {
-    macos: true, helper: { path: "/opt/homebrew/bin/terminal-notifier", version: "3.1.0" }, helperTooOld: false,
-    lastFailure: null, lastSentAt: null,
+    platform: "macos", canSend: true, helper: { path: "/opt/homebrew/bin/terminal-notifier", version: "3.1.0" },
+    helperTooOld: false, windows: null, lastFailure: null, lastSentAt: null,
   };
+  /** `send:<group>`, `withdraw:<group>` and `prune:<groups>`, in call order. */
+  calls: string[] = [];
+  withdrawn: string[] = [];
+  pruned: string[][] = [];
+  withdraw?: (group: string) => Promise<void>;
+  prune?: (keepGroups: string[]) => Promise<void>;
+
+  constructor(options: { toasts?: boolean } = {}) {
+    if (!options.toasts) return;
+    this.state = { ...this.state, platform: "windows", helper: null, windows: { setting: "on", doNotDisturb: false } };
+    this.withdraw = async (group) => {
+      this.calls.push(`withdraw:${group}`);
+      this.withdrawn.push(group);
+    };
+    this.prune = async (keepGroups) => {
+      this.calls.push(`prune:${keepGroups.join(",")}`);
+      this.pruned.push([...keepGroups]);
+    };
+  }
 
   async send(note: Note): Promise<TestNotificationResult> {
-    if (!this.state.macos || !this.state.helper) return { ok: false, message: "Can't send." };
+    if (!this.current().canSend) return { ok: false, message: "Can't send." };
+    this.calls.push(`send:${note.group}`);
     this.sent.push(note);
     const result = this.next;
     const at = new Date().toISOString();
@@ -211,21 +235,33 @@ export class FakeSender implements NotificationSender {
     return result;
   }
 
-  async status(options: { fresh: boolean }): Promise<NotifyStatus> {
+  async status(options: { fresh: boolean | "page" }): Promise<NotifyStatus> {
     this.statusCalls.push(options);
-    return structuredClone(this.state);
+    return this.current();
+  }
+
+  /** The scripted status, read as the real macOS sender reads it: with no helper found, nothing can be sent. */
+  private current(): NotifyStatus {
+    const status = structuredClone(this.state);
+    if (status.platform === "macos" && status.helper === null) status.canSend = false;
+    return status;
   }
 }
 
 /** The system sounds, faked: a settable list and platform, plays recorded and answered from `next`. */
 export class FakeSounds implements SystemSounds {
-  macos = true;
+  platform: NotifyPlatform = "macos";
   sounds: string[] = ["Basso", "Glass", "Hero", "Tink"];
   played: string[] = [];
   next: PlaySoundResult = { ok: true };
 
   list(): string[] {
     return [...this.sounds];
+  }
+
+  /** A listed name, and Windows default on Windows, as the real sounds decide. */
+  playable(sound: string): boolean {
+    return this.sounds.includes(sound) || (this.platform === "windows" && sound === "default");
   }
 
   async play(sound: string): Promise<PlaySoundResult> {

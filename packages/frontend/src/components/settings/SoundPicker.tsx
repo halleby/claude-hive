@@ -1,9 +1,12 @@
 import { useId } from "react";
+import type { NotifyPlatform } from "@hive/shared";
 import { Button } from "../ui/Button";
 import styles from "./SoundPicker.module.css";
 
 interface Props {
-  /** The macOS sound names, sorted. */
+  /** The system the hive runs on. */
+  platform: NotifyPlatform;
+  /** The system sound names: macOS's sorted, Windows' three. */
   sounds: string[];
   /** The picked tile: "none", "default" or a name. */
   picked: string;
@@ -14,8 +17,8 @@ interface Props {
   onPlay: (sound: string) => void;
 }
 
-/** The Sound radio group under How: None, macOS default and a tile for each macOS sound, each with its own play button. */
-export function SoundPicker({ sounds, picked, playing, disabled, onPick, onPlay }: Props) {
+/** The Sound radio group under How: None, the system default and a tile for each system sound, each with its own play button. */
+export function SoundPicker({ platform, sounds, picked, playing, disabled, onPick, onPlay }: Props) {
   const id = useId();
   const tile = (value: string, label: string, description?: string, play = false) => (
     <div
@@ -53,12 +56,22 @@ export function SoundPicker({ sounds, picked, playing, disabled, onPick, onPlay 
     <div className={styles.picker}>
       <div className={styles.heading}>
         <span id={`${id}-label`} className={styles.label}>Sound</span>
-        <span className={styles.line}>Played with every notification.</span>
+        <span className={styles.line}>
+          {platform === "windows"
+            ? "Played by the toast itself, so Do not disturb mutes it with the toast."
+            : "Played with every notification."}
+        </span>
       </div>
       <div role="radiogroup" aria-labelledby={`${id}-label`} className={styles.group}>
         {tile("none", "None")}
-        {tile("default", "macOS default", "macOS's own notification sound")}
-        {sounds.length > 0 ? <p className={styles.sectionLabel}>macOS sounds</p> : null}
+        {platform === "windows"
+          ? tile("default", "Windows default", "Windows' own notification sound", true)
+          : platform === "macos"
+            ? tile("default", "macOS default", "macOS's own notification sound")
+            : tile("default", "Default")}
+        {sounds.length > 0 && platform !== "other" ? (
+          <p className={styles.sectionLabel}>{platform === "windows" ? "Windows sounds" : "macOS sounds"}</p>
+        ) : null}
         {sounds.map((name) => tile(name, name, undefined, true))}
       </div>
     </div>

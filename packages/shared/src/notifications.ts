@@ -1,7 +1,8 @@
-// macOS notifications when a card needs you (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md): the five
-// kinds the Settings page switches and the notifier reads, the settings as stored and served, and what Settings shows
-// about whether a notification can reach you. The sound and the texts, with the one fill function the notifier and the
-// page's examples share: docs/specs/2026-11-30-notification-sounds-and-texts.md.
+// Notifications when a card needs you, on macOS and Windows (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md,
+// docs/specs/2026-12-02-notifications-on-windows.md): the kinds the Settings page switches and the notifier reads, the
+// settings as stored and served, and what Settings shows about whether a notification can reach you. The sound and the
+// texts, with the one fill function the notifier and the page's examples share:
+// docs/specs/2026-11-30-notification-sounds-and-texts.md.
 
 import type { ForYouKind } from "./index";
 
@@ -55,8 +56,10 @@ export const NOTIFY_KIND_OF: Record<ForYouKind, NotifyKind> = {
 };
 
 /**
- * The sound every notification plays (docs/specs/2026-11-30-notification-sounds-and-texts.md): none, macOS's own
- * notification sound, or the name of a sound in /System/Library/Sounds, without its `.aiff`.
+ * The sound every notification plays (docs/specs/2026-11-30-notification-sounds-and-texts.md): none, the system's own
+ * notification sound, or the name of one of `SettingsResponse.sounds`: on macOS a sound in /System/Library/Sounds,
+ * without its `.aiff`; on Windows a sound event's name, such as Email
+ * (docs/specs/2026-12-02-notifications-on-windows.md, Sounds).
  */
 export type NotifySound = "none" | "default" | string;
 
@@ -72,7 +75,7 @@ export const DEFAULT_NOTIFY_TEXTS: Readonly<NotifyTexts> = { title: "{project}",
 
 /**
  * The notification settings, saved in the hive's `settings` table: the switches, the sound and the texts. A missing
- * row means every switch on, macOS default's sound and the default texts.
+ * row means every switch on, the system's default sound and the default texts.
  */
 export interface NotificationSettings {
   /** Send notifications at all. Off greys the other switches and keeps their values. */
@@ -205,17 +208,42 @@ export interface SettingsPatchBody {
   notifications: NotificationSettingsPatch;
 }
 
-/** Whether a notification can reach you: what the Settings page's first panel and the ☰ mark read. */
+/** The system the hive runs on, as notifications see it: macOS, Windows, or anything else, where nothing is sent. */
+export type NotifyPlatform = "macos" | "windows" | "other";
+
+/** Windows' own say over a toast (docs/specs/2026-12-02-notifications-on-windows.md, Can a toast reach you). */
+export interface WindowsNotifyStatus {
+  /**
+   * `ToastNotifier.Setting` for Claude Hive: Enabled is `on`, DisabledForApplication `off-for-app`, DisabledForUser
+   * `off-for-every-app`. Group policy, a manifest and a failed read are `unknown`.
+   */
+  setting: "on" | "off-for-app" | "off-for-every-app" | "unknown";
+  /** Do not disturb, from the shell's quiet-hours state; null when it couldn't be read. */
+  doNotDisturb: boolean | null;
+}
+
+/**
+ * Whether a notification can reach you: what the Settings page's first panel and the ☰ mark read. On Windows, a page
+ * load reuses a read up to a minute old, and Check again (`GET /api/settings?check=1`) and the test read afresh.
+ */
 export interface NotifyStatus {
-  /** The hive runs on macOS. */
-  macos: boolean;
-  /** terminal-notifier, where it was found, and its version when the helper says it; null when it isn't installed. */
+  /** The system the hive runs on. */
+  platform: NotifyPlatform;
+  /** A notification can be sent: on macOS when terminal-notifier was found, on Windows always, elsewhere never. */
+  canSend: boolean;
+  /**
+   * terminal-notifier, where it was found, and its version when the helper says it; null when it isn't installed.
+   * macOS only: null elsewhere.
+   */
   helper: { path: string; version: string | null } | null;
-  /** The helper's version is below 3.0: it still sends, but a click may not open the card on macOS 26. */
+  /** The helper's version is below 3.0: it still sends, but a click may not open the card on macOS 26. macOS only. */
   helperTooOld: boolean;
+  /** Windows only: whether Windows shows Claude Hive's toasts, and Do not disturb. Null elsewhere. */
+  windows: WindowsNotifyStatus | null;
   /**
    * The last send that failed (ISO time and what went wrong); cleared by the next good send. `blocked`: macOS doesn't
-   * allow terminal-notifier's notifications (its exit code 3, "Notifications are not authorized").
+   * allow terminal-notifier's notifications (its exit code 3, "Notifications are not authorized"); always false on
+   * Windows.
    */
   lastFailure: { at: string; message: string; blocked: boolean } | null;
   /** When the last notification went out (ISO), or null when none has in this run. */
@@ -226,7 +254,11 @@ export interface NotifyStatus {
 export interface SettingsResponse {
   notifications: NotificationSettings;
   status: NotifyStatus;
-  /** The macOS system sounds a notification can play, sorted; empty off macOS or when the folder can't be read. */
+  /**
+   * The system sounds a notification can play, besides None and the default. On macOS the sounds in
+   * /System/Library/Sounds, sorted, empty when the folder can't be read; on Windows `["Email", "Messaging",
+   * "Calendar reminder"]`, in that order; empty elsewhere.
+   */
   sounds: string[];
 }
 
@@ -237,10 +269,16 @@ export interface PresenceBody {
   inFront: boolean;
 }
 
-/** POST /api/settings/test: how the test notification's send went. */
-export type TestNotificationResult = { ok: true } | { ok: false; message: string };
+/**
+ * POST /api/settings/test: how the test notification's send went. `doNotDisturb`: Windows' Do not disturb was on when
+ * it was sent, so Windows put it straight in Notification Center, without a sound.
+ */
+export type TestNotificationResult = { ok: true; doNotDisturb?: boolean } | { ok: false; message: string };
 
-/** POST /api/settings/sound: play one of `SettingsResponse.sounds` on the Mac. */
+/**
+ * POST /api/settings/sound: play a system sound on the machine the hive runs on: one of `SettingsResponse.sounds`, or
+ * `default` on Windows, which plays Windows' own notification sound.
+ */
 export interface PlaySoundBody {
   sound: string;
 }

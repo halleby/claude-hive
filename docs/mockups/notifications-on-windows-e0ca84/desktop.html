@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Claude Hive · Notifications on Windows · Toasts on the desktop</title>
+    <link rel="icon" href="hive-icon.svg" />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="toast.css" />
+    <link rel="stylesheet" href="mockup.css" />
+  </head>
+  <body>
+    <!-- Windows' own corner of the screen, with the hive's page in the background. The toast is drawn by Windows from
+         the hive's toast XML, so only its words, icon, sound and Open button are the hive's. -->
+    <div class="desktop win" id="desktop">
+      <div class="desktop-hint win">
+        <h1>Toasts from the hive, on Windows 11</h1>
+        <p>Use the buttons in the bar below. A toast pops up in the corner, then waits in Notification Center: click the clock.</p>
+        <p>Click a toast, or its Open button, and your browser opens the card or the chat.</p>
+        <p>Hover a toast for Windows' own ··· and ✕.</p>
+      </div>
+
+      <div class="browser win" id="browser" hidden>
+        <div class="browser-bar">
+          <span class="browser-url" id="browser-url"></span>
+          <button type="button" class="toast-ctl" id="browser-close" aria-label="Close" style="visibility: visible">✕</button>
+        </div>
+        <div class="browser-page" id="browser-page"></div>
+      </div>
+
+      <div class="center win" id="center" hidden>
+        <div class="center-head">
+          <span>Notifications</span>
+          <button type="button" class="center-clear" id="clear">Clear all</button>
+        </div>
+        <div class="center-dnd" id="center-dnd" hidden>Do not disturb is on. Notifications come here without a banner or a sound.</div>
+        <div class="center-list" id="center-list"></div>
+      </div>
+
+      <div class="taskbar win">
+        <div class="taskbar-apps">
+          <span class="taskbar-app start"><span><i></i><i></i><i></i><i></i></span></span>
+          <span class="taskbar-app"><span></span></span>
+          <span class="taskbar-app"><span></span></span>
+          <span class="taskbar-app"><span></span></span>
+        </div>
+        <button type="button" class="tray" id="tray" aria-expanded="false" aria-controls="center">
+          <span id="tray-dnd" class="tray-dnd" hidden>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2a4 4 0 0 0-4 4v2.6L2.9 11h10.2L12 8.8V6.2a4 4 0 0 0-4-4ZM6.4 12.6a1.7 1.7 0 0 0 3.2 0M2.5 2.5l11 11" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </span>
+          <span><span id="tray-time">14:31</span><br />02-12-2026</span>
+          <span class="tray-count" id="tray-count" hidden>0</span>
+        </button>
+      </div>
+    </div>
+
+    <script src="shared.js"></script>
+    <script src="desktop.js"></script>
+  </body>
+</html>

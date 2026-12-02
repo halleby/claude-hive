@@ -99,9 +99,16 @@ describe("MacSystemSounds.play", () => {
     await expect(missing).resolves.toEqual({ ok: false, message: "afplay couldn't run: spawn /usr/bin/afplay ENOENT" });
   });
 
+  it("reports platform macos, and may play only a listed name", () => {
+    const { sounds } = fake({ files: ["Glass.aiff", "Hero.aiff"] });
+    expect(sounds.platform).toBe("macos");
+    expect(sounds.playable("Glass")).toBe(true);
+    for (const name of ["default", "none", "Loud", "Email"]) expect(sounds.playable(name)).toBe(false);
+  });
+
   it("answers that sounds need macOS off macOS, and runs nothing", async () => {
     const { sounds, runs } = fake({ platform: "linux" });
-    expect(sounds.macos).toBe(false);
+    expect(sounds.platform).toBe("other");
     await expect(sounds.play("Glass")).resolves.toEqual({ ok: false, message: "Sounds need macOS." });
     expect(runs).toHaveLength(0);
   });

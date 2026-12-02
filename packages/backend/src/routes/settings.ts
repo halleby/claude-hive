@@ -10,10 +10,13 @@ import { body, route } from "./route";
 export const isTabId = (tab: unknown): tab is string => typeof tab === "string" && tab.length > 0 && tab.length <= 100;
 
 export function settingsRoutes(r: Router, notifier: Notifier): void {
-  r.get("/settings", route(() => notifier.settings()));
+  // A page load; `?check=1` is Check again, which reads whether a notification can reach you afresh on every system
+  // (docs/specs/2026-12-02-notifications-on-windows.md, Can a toast reach you).
+  r.get("/settings", route((req) => notifier.settings({ check: req.query.check === "1" })));
   r.patch("/settings", route((req) => notifier.patchSettings(body(req).notifications)));
   r.post("/settings/test", route(() => notifier.test()));
-  // Plays a macOS sound on the Mac (docs/specs/2026-11-30-notification-sounds-and-texts.md, Playing a sound).
+  // Plays a system sound on the machine the hive runs on (docs/specs/2026-11-30-notification-sounds-and-texts.md,
+  // Playing a sound; docs/specs/2026-12-02-notifications-on-windows.md, Sounds).
   r.post("/settings/sound", route((req) => notifier.playSound(body(req))));
   // The Origin header has passed localOnly: it's the hive's own page, on one of this run's ports. A phone over Meshnet
   // never counts as the page in front, and its origin never becomes the notifications' links, so its post records

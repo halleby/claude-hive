@@ -9,7 +9,10 @@ import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive } from "./hive";
-import { Notifier, Presence, TerminalNotifierSender, type LimitNotice } from "./notifications";
+import {
+  MacSystemSounds, Notifier, platformNotifications, Presence, TerminalNotifierSender, WindowsSounds, WindowsToastSender,
+  type LimitNotice,
+} from "./notifications";
 import type { RunResult } from "./notifications/sender";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
@@ -355,7 +358,7 @@ describe("notifications", () => {
       start();
       const before = await notifier!.settings();
       expect(before.notifications.enabled).toBe(true);
-      expect(sender.statusCalls.at(-1)).toEqual({ fresh: true });
+      expect(sender.statusCalls.at(-1)).toEqual({ fresh: "page" });
       events.length = 0;
       const after = await notifier!.patchSettings({ sound: "none" });
       expect(after.notifications.sound).toBe("none");
@@ -536,10 +539,10 @@ describe("notifications", () => {
       expect(sounds.played).toEqual([]);
     });
 
-    it("answers that sounds need macOS off macOS", async () => {
-      sounds.macos = false;
+    it("answers that sounds need macOS or Windows elsewhere", async () => {
+      sounds.platform = "other";
       start();
-      expect(await notifier!.playSound({ sound: "Glass" })).toEqual({ ok: false, message: "Sounds need macOS." });
+      expect(await notifier!.playSound({ sound: "Glass" })).toEqual({ ok: false, message: "Sounds need macOS or Windows." });
       expect(sounds.played).toEqual([]);
     });
   });
@@ -682,6 +685,178 @@ describe("notifications", () => {
       current = notice({ projectId: p.id });
       hub.emit(usageEvent());
       await waitFor(() => sender.sent.length === 1);
+    });
+  });
+
+  describe("Windows toasts (docs/specs/2026-12-02-notifications-on-windows.md)", () => {
+    let items: ForYouItem[];
+    /** How many times the notifier has read For you: once at startup, then once a check. */
+    let reads: number;
+    const listing = () => ({ forYou: () => { reads++; return { items }; } }) as unknown as Hive;
+    const question = (id: string, since = "2026-12-02T08:00:00.000Z"): ForYouItem => ({
+      card: { id, projectId: "p1", title: `Card ${id}`, lane: "build", state: "needs-you", moveError: null, queuePlace: null },
+      projectName: "flux",
+      projectColor: "blue",
+      since,
+      kind: "question",
+      text: "Round the font size up or down?",
+      pending: null,
+      actions: [],
+    } as unknown as ForYouItem);
+    const look = () => hub.emit({ type: "turn.ended", cardId: "c1" });
+    /** The notifier on a Windows sender, over a For you the test lists. */
+    const startToasts = (settleMs = SETTLE) => {
+      sender = new FakeSender({ toasts: true });
+      return start(listing(), settleMs);
+    };
+
+    beforeEach(() => {
+      items = [];
+      reads = 0;
+    });
+
+    it("sends when the status says canSend, with no helper, and silences when it says it can't (How to verify 1)", async () => {
+      startToasts();
+      items.push(question("c1"));
+      look();
+      await waitFor(() => sender.sent.length === 1);
+      expect(sender.sent[0]).toMatchObject({ group: "hive-c1", open: "http://127.0.0.1:4317/cards/c1" });
+      notifier!.close();
+      sender.state = { ...sender.state, canSend: false };
+      items = [question("c2")];
+      start(listing());
+      items.push(question("c3"));
+      look();
+      await quiet();
+      expect(sender.sent.map((n) => n.group)).toEqual(["hive-c1"]);
+    });
+
+    it("withdraws a sent wait once it ends, asked before that check's sends (How to verify 2)", async () => {
+      startToasts(SETTLE * 3);
+      items.push(question("c1"));
+      look();
+      await waitFor(() => sender.sent.length === 1);
+      // c2 is met in one check while c1 still waits; c1 ends before the next, which withdraws c1 and sends c2.
+      items.push(question("c2"));
+      const before = reads;
+      look();
+      await waitFor(() => reads > before);
+      items = items.filter((i) => i.card.id !== "c1");
+      await waitFor(() => sender.sent.length === 2);
+      expect(sender.calls).toEqual(["prune:", "send:hive-c1", "withdraw:hive-c1", "send:hive-c2"]);
+      expect(sender.withdrawn).toEqual(["hive-c1"]);
+      await quiet();
+      expect(sender.withdrawn).toEqual(["hive-c1"]);
+    });
+
+    it("withdraws the old toast and sends the new one when a card's wait ends and its next starts at once", async () => {
+      startToasts();
+      items.push(question("c1"));
+      look();
+      await waitFor(() => sender.sent.length === 1);
+      items = [question("c1", "2026-12-02T09:00:00.000Z")];
+      look();
+      await waitFor(() => sender.sent.length === 2);
+      expect(sender.calls).toEqual(["prune:", "send:hive-c1", "withdraw:hive-c1", "send:hive-c1"]);
+    });
+
+    it("prunes at startup, keeping the waits seeded then, and withdraws a seeded wait once it ends", async () => {
+      items = [question("c1"), question("c2")];
+      startToasts();
+      expect(sender.pruned).toEqual([["hive-c1", "hive-c2"]]);
+      items = [question("c2")];
+      look();
+      await waitFor(() => sender.withdrawn.length === 1);
+      expect(sender.withdrawn).toEqual(["hive-c1"]);
+      expect(sender.sent).toEqual([]);
+    });
+
+    it("never withdraws a wait it silenced or failed to send", async () => {
+      startToasts();
+      await notifier!.patchSettings({ kinds: { questions: false } });
+      items.push(question("c1"));
+      look();
+      await quiet();
+      await notifier!.patchSettings({ kinds: { questions: true } });
+      sender.next = { ok: false, message: "PowerShell stopped with \"boom\"" };
+      items.push(question("c2"));
+      look();
+      await waitFor(() => sender.sent.length === 1);
+      items = [];
+      look();
+      await quiet();
+      expect(sender.withdrawn).toEqual([]);
+    });
+
+    it("calls nothing on macOS's sender, which can't withdraw or prune, and nothing throws", async () => {
+      items = [question("c1")];
+      start(listing());
+      items = [question("c2")];
+      look();
+      await waitFor(() => sender.sent.length === 1);
+      items = [];
+      look();
+      await quiet();
+      expect(sender.calls).toEqual(["send:hive-c2"]);
+    });
+
+    it("sends no test while Windows has notifications off for Claude Hive or for every app, and says so (How to verify 4)", async () => {
+      startToasts();
+      sender.state = { ...sender.state, windows: { setting: "off-for-app", doNotDisturb: false } };
+      expect(await notifier!.test()).toEqual({
+        ok: false, message: "The test didn't show: Windows has notifications turned off for Claude Hive.",
+      });
+      sender.state = { ...sender.state, windows: { setting: "off-for-every-app", doNotDisturb: false } };
+      expect(await notifier!.test()).toEqual({
+        ok: false, message: "The test didn't show: Windows has notifications turned off for every app.",
+      });
+      expect(sender.sent).toEqual([]);
+      expect(sender.statusCalls).toContainEqual({ fresh: true });
+    });
+
+    it("sends the test under Do not disturb and says so, and sends it while the setting is unknown (How to verify 3)", async () => {
+      startToasts();
+      sender.state = { ...sender.state, windows: { setting: "on", doNotDisturb: true } };
+      expect(await notifier!.test()).toEqual({ ok: true, doNotDisturb: true });
+      sender.state = { ...sender.state, windows: { setting: "unknown", doNotDisturb: null } };
+      expect(await notifier!.test()).toEqual({ ok: true });
+      expect(sender.sent.map((n) => n.group)).toEqual(["hive-test", "hive-test"]);
+    });
+
+    it("reads the status as a page load, and afresh for Check again (How to verify 3)", async () => {
+      startToasts();
+      await notifier!.settings();
+      expect(sender.statusCalls.at(-1)).toEqual({ fresh: "page" });
+      await notifier!.settings({ check: true });
+      expect(sender.statusCalls.at(-1)).toEqual({ fresh: true });
+    });
+
+    it("plays Windows default and a listed sound, and refuses None and unknown names in system-sound words (How to verify 3)", async () => {
+      sounds.platform = "windows";
+      sounds.sounds = ["Email", "Messaging", "Calendar reminder"];
+      startToasts();
+      expect(await notifier!.playSound({ sound: "default" })).toEqual({ ok: true });
+      expect(await notifier!.playSound({ sound: "Email" })).toEqual({ ok: true });
+      expect(sounds.played).toEqual(["default", "Email"]);
+      for (const sound of ["none", "Glass"]) {
+        await expect(notifier!.playSound({ sound })).rejects.toMatchObject({
+          status: 400, message: `There's no system sound called ${sound} to play.`,
+        });
+      }
+      await expect(notifier!.playSound({})).rejects.toMatchObject({
+        status: 400, message: "Send { sound } with the name of a system sound.",
+      });
+    });
+
+    it("picks Windows' sender and sounds on win32, and terminal-notifier's elsewhere", () => {
+      const windows = platformNotifications("win32", "C:\\hive\\hive.db");
+      expect(windows.sender).toBeInstanceOf(WindowsToastSender);
+      expect(windows.sounds).toBeInstanceOf(WindowsSounds);
+      for (const platform of ["darwin", "linux"] as const) {
+        const picked = platformNotifications(platform, "/tmp/hive.db");
+        expect(picked.sender).toBeInstanceOf(TerminalNotifierSender);
+        expect(picked.sounds).toBeInstanceOf(MacSystemSounds);
+      }
     });
   });
 

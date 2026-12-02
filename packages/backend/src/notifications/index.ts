@@ -1,9 +1,11 @@
-// The notifier: a macOS notification each time a card joins For you, or a project chat asks you something
-// (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md, The notifier). For you decides what notifies, in its
-// own words; the hub's events only say when to look again. A wait is a card plus its waitingSince, or a chat's pending
-// item. One notification per wait: what was waiting at startup is seeded as seen, a wait must last the settle delay,
-// and a wait the switches or the page silence is never sent later. A wait carries the placeholders' values, and the
-// saved templates and sound are read when it's sent (docs/specs/2026-11-30-notification-sounds-and-texts.md).
+// The notifier: a notification, on macOS or as a Windows toast, each time a card joins For you, or a project chat asks
+// you something (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md, The notifier;
+// docs/specs/2026-12-02-notifications-on-windows.md). For you decides what notifies, in its own words; the hub's events
+// only say when to look again. A wait is a card plus its waitingSince, or a chat's pending item. One notification per
+// wait: what was waiting at startup is seeded as seen, a wait must last the settle delay, and a wait the switches or the
+// page silence is never sent later. A wait carries the placeholders' values, and the saved templates and sound are read
+// when it's sent (docs/specs/2026-11-30-notification-sounds-and-texts.md). Where the sender can withdraw (Windows), a
+// shown notification leaves Notification Center once its wait ends.
 import {
   fillNotification, LANES, NOTIFY_EXAMPLES, NOTIFY_KIND_OF, NOTIFY_KINDS, type HiveEvent, type NotifyKind, type NotifyStatus,
   type NotifyValues, type PlaySoundResult, type SettingsResponse, type TestNotificationResult,
@@ -14,17 +16,30 @@ import type { HiveDb } from "../db";
 import type { EventHub } from "../events";
 import type { Hive } from "../hive";
 import type { Presence } from "./presence";
-import type { NotificationSender } from "./sender";
+import { TerminalNotifierSender, type NotificationSender } from "./sender";
 import {
   applyPatch, dropForeignOrigin, effectiveSound, readNotificationSettings, readPageOrigin, saveNotificationSettings,
   savePageOrigin,
 } from "./settings";
-import type { SystemSounds } from "./sounds";
+import { MacSystemSounds, type SystemSounds } from "./sounds";
+import { WindowsSounds, WindowsToastSender } from "./windows";
 import { HttpError } from "../hive";
 
 export { Presence } from "./presence";
 export { TerminalNotifierSender, type NotificationSender, type Note } from "./sender";
 export { MacSystemSounds, type SystemSounds } from "./sounds";
+export { WindowsSounds, WindowsToastSender } from "./windows";
+
+/**
+ * The sender and the sounds for the system the hive runs on: Windows' toasts on Windows, terminal-notifier and the
+ * macOS sounds elsewhere, which send nothing off macOS. `dbPath` names this hive's own toast group on Windows.
+ */
+export function platformNotifications(
+  platform: NodeJS.Platform, dbPath: string,
+): { sender: NotificationSender; sounds: SystemSounds } {
+  if (platform === "win32") return { sender: new WindowsToastSender({ dbPath }), sounds: new WindowsSounds() };
+  return { sender: new TerminalNotifierSender(), sounds: new MacSystemSounds() };
+}
 
 /**
  * The standing usage-limit notice: the hive-wide limit hold, as one wait. `key` is `limit:<type>@<resetsAt or
@@ -46,7 +61,7 @@ export interface NotifierDeps {
   db: HiveDb;
   hub: EventHub;
   sender: NotificationSender;
-  /** The macOS system sounds: the names a notification can play, and playing one. */
+  /** The system's sounds: the names a notification can play, and playing one. */
   sounds: SystemSounds;
   presence: Presence;
   /** This run's ports, localOnly's list: a saved page origin on another port is dropped at startup. */
@@ -89,6 +104,11 @@ export class Notifier {
   private seen = new Set<string>();
   /** Waits met but not yet old enough, with when they were first met. */
   private firstSeen = new Map<string, number>();
+  /**
+   * Waits whose notification may still be in Notification Center, with its group: each one sent, and each one seeded
+   * at startup, since the last run may have left its toast. Withdrawn when the wait ends, where the sender can.
+   */
+  private shown = new Map<string, string>();
   private timer: NodeJS.Timeout | null = null;
   private unsubscribe: () => void;
   private lastStatus: string | null = null;
@@ -96,7 +116,17 @@ export class Notifier {
 
   constructor(private deps: NotifierDeps) {
     dropForeignOrigin(deps.db, deps.ports);
-    for (const wait of this.current()) this.seen.add(wait.key);
+    const waits = this.current();
+    for (const wait of waits) {
+      this.seen.add(wait.key);
+      this.shown.set(wait.key, wait.group);
+    }
+    // Clears the toasts of waits that ended while the hive was down, and the last run's test. It goes first in the
+    // sender's queue, before any withdrawal or send.
+    if (deps.sender.prune) {
+      deps.sender.prune(waits.map((w) => w.group))
+        .catch((error: unknown) => this.log(`Notifications: old notifications weren't cleared: ${(error as Error).message}`));
+    }
     this.unsubscribe = deps.hub.subscribe((event) => {
       if (!QUIET_EVENTS.has(event.type)) this.schedule(this.settleMs);
     });
@@ -121,9 +151,12 @@ export class Notifier {
 
   // ---------- Settings (GET/PATCH /api/settings, POST /api/settings/test, POST /api/presence) ----------
 
-  /** The switches, and whether a notification can reach you, looking for the helper afresh. */
-  async settings(): Promise<SettingsResponse> {
-    const status = await this.deps.sender.status({ fresh: true });
+  /**
+   * The switches, and whether a notification can reach you: a page load (GET /api/settings) as the sender reads one,
+   * which on Windows reuses a read under a minute old, and Check again (`?check=1`, `check`) afresh on every system.
+   */
+  async settings(options: { check?: boolean } = {}): Promise<SettingsResponse> {
+    const status = await this.deps.sender.status({ fresh: options.check ? true : "page" });
     this.emitIfChanged(status);
     return this.response(status);
   }
@@ -146,12 +179,19 @@ export class Notifier {
   /**
    * Sends a test notification that opens Settings, whatever the switches say, and answers with its outcome. It reads
    * as the card example under What a notification says: the saved texts filled with its values, and the saved sound.
-   * It looks for the helper afresh first, so an install or uninstall since the page loaded counts: the send itself
-   * would reuse a look up to a minute old.
+   * It reads the status afresh first, so an install or uninstall since the page loaded counts: the send itself would
+   * reuse a look up to a minute old. On Windows, while Windows has notifications off for Claude Hive or for every app,
+   * it sends nothing and says so; with Do not disturb on, it sends and says Windows kept the toast quiet.
    */
   async test(): Promise<TestNotificationResult> {
     const settings = readNotificationSettings(this.deps.db);
-    await this.deps.sender.status({ fresh: true });
+    const status = await this.deps.sender.status({ fresh: true });
+    const setting = status.platform === "windows" ? status.windows?.setting : undefined;
+    if (setting === "off-for-app" || setting === "off-for-every-app") {
+      this.emitIfChanged(status);
+      const who = setting === "off-for-app" ? "Claude Hive" : "every app";
+      return { ok: false, message: `The test didn't show: Windows has notifications turned off for ${who}.` };
+    }
     const result = await this.deps.sender.send({
       ...fillNotification(settings.texts, NOTIFY_EXAMPLES[0]!.values),
       open: `${this.origin()}/settings`,
@@ -159,20 +199,20 @@ export class Notifier {
       sound: effectiveSound(settings.sound, this.deps.sounds.list()),
     });
     this.emitIfChanged(await this.deps.sender.status({ fresh: false }));
+    if (result.ok && status.windows?.doNotDisturb === true) return { ok: true, doNotDisturb: true };
     return result;
   }
 
   /**
-   * Plays one of the system sounds on the Mac (POST /api/settings/sound), whatever the switches say: it's not a
-   * notification. Only a named sound can be played: macOS default has no file, and None is silence.
+   * Plays a system sound on the machine the hive runs on (POST /api/settings/sound), whatever the switches say: it's
+   * not a notification. Only what the sounds call playable: a listed name, and Windows default on Windows. macOS
+   * default has no file, and None is silence.
    */
   async playSound(body: unknown): Promise<PlaySoundResult> {
     const sound = (body as { sound?: unknown } | null)?.sound;
-    if (typeof sound !== "string") throw new HttpError(400, "Send { sound } with the name of a macOS sound.");
-    if (!this.deps.sounds.macos) return { ok: false, message: "Sounds need macOS." };
-    if (sound === "none" || sound === "default" || !this.deps.sounds.list().includes(sound)) {
-      throw new HttpError(400, `There's no macOS sound called ${sound} to play.`);
-    }
+    if (typeof sound !== "string") throw new HttpError(400, "Send { sound } with the name of a system sound.");
+    if (this.deps.sounds.platform === "other") return { ok: false, message: "Sounds need macOS or Windows." };
+    if (!this.deps.sounds.playable(sound)) throw new HttpError(400, `There's no system sound called ${sound} to play.`);
     return this.deps.sounds.play(sound);
   }
 
@@ -269,6 +309,8 @@ export class Notifier {
       // A wait that ended is forgotten, so a later one with a new key is new.
       for (const key of [...this.firstSeen.keys()]) if (!keys.has(key)) this.firstSeen.delete(key);
       for (const key of [...this.seen]) if (!keys.has(key)) this.seen.delete(key);
+      // Its notification is withdrawn, asked before this check's sends, so the sender's queue runs it first.
+      this.withdrawEnded(keys);
       const ready: Wait[] = [];
       let soonest: number | null = null;
       for (const wait of waits) {
@@ -305,13 +347,41 @@ export class Notifier {
     if (settings.quietInFront && this.deps.presence.anyInFront()) return silenced("the hive's page is in front");
     const status = await this.deps.sender.status({ fresh: false });
     this.emitIfChanged(status);
-    if (!status.macos || !status.helper) return silenced("terminal-notifier can't be used");
-    await this.deps.sender.send({
+    if (!status.canSend) return silenced("notifications can't be sent here");
+    const result = await this.deps.sender.send({
       ...fillNotification(settings.texts, wait.values),
       open: `${this.origin()}${wait.path}`,
       group: wait.group,
       sound: effectiveSound(settings.sound, this.deps.sounds.list()),
     });
+    if (result.ok) {
+      // A wait that ended while it was being sent is withdrawn at once: the check that saw it end didn't know of it.
+      if (this.seen.has(wait.key)) this.shown.set(wait.key, wait.group);
+      else this.withdraw(wait.group);
+    }
     this.emitIfChanged(await this.deps.sender.status({ fresh: false }));
+  }
+
+  /**
+   * Forgets each shown wait that ended, and withdraws its notification, unless a shown wait that's still current carries
+   * the same group: that one's newer notification replaced it, and would go with it.
+   */
+  private withdrawEnded(current: Set<string>): void {
+    const ended = new Set<string>();
+    for (const [key, group] of [...this.shown]) {
+      if (current.has(key)) continue;
+      this.shown.delete(key);
+      ended.add(group);
+    }
+    for (const group of ended) {
+      const replaced = [...this.shown].some(([key, g]) => g === group && current.has(key));
+      if (!replaced) this.withdraw(group);
+    }
+  }
+
+  private withdraw(group: string): void {
+    if (!this.deps.sender.withdraw) return;
+    this.deps.sender.withdraw(group)
+      .catch((error: unknown) => this.log(`Notifications: ${group} wasn't withdrawn: ${(error as Error).message}`));
   }
 }

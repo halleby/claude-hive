@@ -91,6 +91,16 @@ describe("notification settings", () => {
     expect(applyPatch(current, { sound: "Glass" }, SOUNDS).sound).toBe("Glass");
   });
 
+  it("accepts Windows' Email where it's listed, and refuses an unknown sound in system-sound words (docs/specs/2026-12-02-notifications-on-windows.md)", () => {
+    const current = defaultNotificationSettings();
+    const windows = ["Email", "Messaging", "Calendar reminder"];
+    expect(applyPatch(current, { sound: "Email" }, windows).sound).toBe("Email");
+    expect(applyPatch(current, { sound: "Calendar reminder" }, windows).sound).toBe("Calendar reminder");
+    expect(() => applyPatch(current, { sound: "Glass" }, windows)).toThrow(expect.objectContaining({
+      status: 400, message: "sound must be none, default or the name of a system sound.",
+    }));
+  });
+
   it("merges a partial texts patch over the current texts, an empty one and 500 characters included", () => {
     const current = { ...defaultNotificationSettings(), texts: { title: "{project} · {lane}", subtitle: "{card}", message: "{what}" } };
     const next = applyPatch(current, { texts: { subtitle: "", message: "m".repeat(500) } }, SOUNDS);

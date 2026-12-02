@@ -1,12 +1,13 @@
-// The macOS system sounds a notification can play, and playing one on the Mac
-// (docs/specs/2026-11-30-notification-sounds-and-texts.md, Settings, stored and served; Playing a sound). The names are
-// what terminal-notifier's -sound accepts: the files in /System/Library/Sounds. The page can't play them itself, since
-// Chrome doesn't play .aiff, so afplay does.
+// The system sounds a notification can play, and playing one on the machine the hive runs on
+// (docs/specs/2026-11-30-notification-sounds-and-texts.md, Settings, stored and served; Playing a sound). On macOS the
+// names are what terminal-notifier's -sound accepts: the files in /System/Library/Sounds. The page can't play them
+// itself, since Chrome doesn't play .aiff, so afplay does. Windows' sounds are WindowsSounds, in ./windows.ts
+// (docs/specs/2026-12-02-notifications-on-windows.md, Sounds).
 import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
 // posix: these are macOS paths wherever the hive runs, so they never take Windows' backslashes.
 import { posix } from "node:path";
-import type { PlaySoundResult } from "@hive/shared";
+import type { NotifyPlatform, PlaySoundResult } from "@hive/shared";
 
 export const SOUNDS_DIR = "/System/Library/Sounds";
 export const AFPLAY = "/usr/bin/afplay";
@@ -15,10 +16,16 @@ const EXTENSION = ".aiff";
 
 /** The system sounds, as the notifier uses them. Tests use a fake, so they never touch the folder or the speakers. */
 export interface SystemSounds {
-  /** The hive runs on macOS. */
-  readonly macos: boolean;
-  /** The sound names, without `.aiff`, sorted; read afresh on every call. Empty off macOS or when the folder can't be read. */
+  /** The system the hive runs on. */
+  readonly platform: NotifyPlatform;
+  /**
+   * The sound names a notification can play besides None and the default: on macOS the names without `.aiff`, sorted,
+   * read afresh on every call, and empty when the folder can't be read; on Windows Email, Messaging and Calendar
+   * reminder; empty elsewhere.
+   */
   list(): string[];
+  /** Whether ▶ may play this sound: a listed name, plus `default` on Windows. */
+  playable(sound: string): boolean;
   /** Plays one by name, answering once it has finished. A newer play cuts it short, and it then answers ok. */
   play(sound: string): Promise<PlaySoundResult>;
 }
@@ -74,16 +81,22 @@ export class MacSystemSounds implements SystemSounds {
 
   constructor(private deps: SoundDeps = defaultSoundDeps()) {}
 
-  get macos(): boolean {
-    return this.deps.platform === "darwin";
+  /** `macos` on macOS. Windows has WindowsSounds, so anywhere else this is `other`. */
+  get platform(): NotifyPlatform {
+    return this.deps.platform === "darwin" ? "macos" : "other";
   }
 
   list(): string[] {
     return listSystemSounds(this.deps);
   }
 
+  /** Only a listed name: macOS default has no file, and None is silence. */
+  playable(sound: string): boolean {
+    return this.list().includes(sound);
+  }
+
   play(sound: string): Promise<PlaySoundResult> {
-    if (!this.macos) return Promise.resolve({ ok: false, message: "Sounds need macOS." });
+    if (this.platform !== "macos") return Promise.resolve({ ok: false, message: "Sounds need macOS." });
     const previous = this.current;
     if (previous) {
       previous.cut = true;

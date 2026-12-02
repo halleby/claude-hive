@@ -129,7 +129,8 @@ export const api = {
   forYou: () => request<ForYouResponse>("GET", "/for-you"),
   usage: () => request<UsageInfo>("GET", "/usage"),
   retryAll: () => request<UsageInfo>("POST", "/usage/retry-all"),
-  settings: () => request<SettingsResponse>("GET", "/settings"),
+  settings: (options?: { check?: boolean }) =>
+    request<SettingsResponse>("GET", options?.check ? "/settings?check=1" : "/settings"),
   patchSettings: (patch: NotificationSettingsPatch) =>
     request<SettingsResponse>("PATCH", "/settings", { notifications: patch } satisfies SettingsPatchBody),
   testNotification: () => request<TestNotificationResult>("POST", "/settings/test"),

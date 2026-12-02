@@ -7,6 +7,7 @@ import {
   NOTIFY_PLACEHOLDERS,
   fillNotification,
   unknownPlaceholders,
+  type NotifyPlatform,
   type NotifyTexts,
 } from "@hive/shared";
 import { Button } from "../ui/Button";
@@ -22,6 +23,8 @@ const FIELDS: { key: Field; label: string }[] = [
 ];
 
 interface Props {
+  /** The system the hive runs on: Windows draws each example as a toast, the others as a macOS banner. */
+  platform: NotifyPlatform;
   saved: NotifyTexts;
   draft: NotifyTexts;
   setDraft: Dispatch<SetStateAction<NotifyTexts>>;
@@ -35,7 +38,7 @@ const same = (a: NotifyTexts, b: NotifyTexts) =>
   a.title === b.title && a.subtitle === b.subtitle && a.message === b.message;
 
 /** What a notification says: the three templates, the placeholders to put in them, and two example banners. */
-export function TextsPanel({ saved, draft, setDraft, disabled, saving, onSave, className }: Props) {
+export function TextsPanel({ platform, saved, draft, setDraft, disabled, saving, onSave, className }: Props) {
   const id = useId();
   const inputs = useRef<Record<Field, HTMLInputElement | null>>({ title: null, subtitle: null, message: null });
   // The field you were last in; null before you've been in any, when an insert goes at the end of Message.
@@ -143,14 +146,29 @@ export function TextsPanel({ saved, draft, setDraft, disabled, saving, onSave, c
               const filled = fillNotification(draft, example.values);
               return (
                 <figure key={example.caption} className={styles.example}>
-                  <div className={styles.banner}>
-                    <div className={styles.bannerTitle}>
-                      <span className={styles.bannerTitleText}>{filled.title}</span>
-                      <span className={styles.bannerTime}>now</span>
+                  {platform === "windows" ? (
+                    <div className={styles.toast}>
+                      <div className={styles.toastApp}>
+                        <img src="/favicon.svg" alt="" className={styles.toastIcon} />
+                        <span>Claude Hive</span>
+                      </div>
+                      <div className={styles.toastTitle}>{filled.title}</div>
+                      {filled.subtitle ? <div className={styles.toastLine}>{filled.subtitle}</div> : null}
+                      <div className={styles.toastLine}>{filled.message}</div>
+                      <Button compact tabIndex={-1} aria-hidden="true" className={styles.toastOpen}>
+                        Open
+                      </Button>
                     </div>
-                    {filled.subtitle ? <div className={styles.bannerSubtitle}>{filled.subtitle}</div> : null}
-                    <div className={styles.bannerMessage}>{filled.message}</div>
-                  </div>
+                  ) : (
+                    <div className={styles.banner}>
+                      <div className={styles.bannerTitle}>
+                        <span className={styles.bannerTitleText}>{filled.title}</span>
+                        <span className={styles.bannerTime}>now</span>
+                      </div>
+                      {filled.subtitle ? <div className={styles.bannerSubtitle}>{filled.subtitle}</div> : null}
+                      <div className={styles.bannerMessage}>{filled.message}</div>
+                    </div>
+                  )}
                   <figcaption className={styles.caption}>{example.caption}</figcaption>
                 </figure>
               );

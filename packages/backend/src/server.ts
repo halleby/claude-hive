@@ -13,7 +13,7 @@ import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive } from "./hive";
-import { MacSystemSounds, Notifier, Presence, TerminalNotifierSender } from "./notifications";
+import { Notifier, platformNotifications, Presence } from "./notifications";
 import { RemoteAccess } from "./remote/access";
 import { fileCaStore } from "./remote/tls";
 import { processApps } from "./preview/apps";
@@ -73,8 +73,11 @@ hiveRef = hive;
 // Built before either recovers after the restart: what was already waiting is seeded as seen, while a turn the
 // restart cut off still notifies (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md, The notifier).
 const presence = new Presence();
+// Windows' toasts on Windows, terminal-notifier on macOS (docs/specs/2026-12-02-notifications-on-windows.md). The
+// database's path names this hive's own toasts, so a second hive never withdraws them.
+const { sender, sounds } = platformNotifications(process.platform, dbPath);
 const notifier = new Notifier({
-  hive, chats, db, hub, presence, sender: new TerminalNotifierSender(), sounds: new MacSystemSounds(),
+  hive, chats, db, hub, presence, sender, sounds,
   ports: [port, devPagePort], hivePort: port,
   limit: { notice: () => hive.limitNotice() },
 });

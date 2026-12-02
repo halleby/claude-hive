@@ -186,6 +186,14 @@ describe("the API's local-only guard", () => {
       });
     });
 
+    it("reads the status as a page load, and afresh for ?check=1 (docs/specs/2026-12-02-notifications-on-windows.md)", async () => {
+      await send("GET", "/api/settings", { host: `127.0.0.1:${port}` });
+      expect(sender.statusCalls.at(-1)).toEqual({ fresh: "page" });
+      const checked = await send("GET", "/api/settings?check=1", { host: `127.0.0.1:${port}` });
+      expect(checked.status).toBe(200);
+      expect(sender.statusCalls.at(-1)).toEqual({ fresh: true });
+    });
+
     it("serves the sound that will actually play: a stored name missing from the folder as macOS default", async () => {
       db.setSetting("notifications", { sound: "Submarine" });
       const r = await send("GET", "/api/settings", { host: `127.0.0.1:${port}` });
@@ -200,7 +208,7 @@ describe("the API's local-only guard", () => {
       expect(r.body.notifications.kinds.stuck).toBe(false);
       expect(seen).toEqual([{ type: "settings.updated", settings: r.body }]);
       const bad = await send("PATCH", "/api/settings", own(), JSON.stringify({ notifications: { sound: "loud" } }));
-      expect(bad).toMatchObject({ status: 400, body: { error: "sound must be none, default or the name of a macOS sound." } });
+      expect(bad).toMatchObject({ status: 400, body: { error: "sound must be none, default or the name of a system sound." } });
       expect((await send("GET", "/api/settings", { host: `127.0.0.1:${port}` })).body.notifications.sound).toBe("default");
       const glass = await send("PATCH", "/api/settings", own(), JSON.stringify({
         notifications: { sound: "Glass", texts: { title: "{project} · {lane}" } },

@@ -25,7 +25,7 @@ const make = (sound: string): SettingsResponse => ({
     texts: { title: "{project}", subtitle: "{card}", message: "{what}" },
     quietInFront: true,
   },
-  status: { macos: true, helper: null, helperTooOld: false, lastFailure: null, lastSentAt: null },
+  status: { platform: "macos", canSend: true, windows: null, helper: null, helperTooOld: false, lastFailure: null, lastSentAt: null },
   sounds: ["Glass"],
 });
 
@@ -51,6 +51,28 @@ describe("NotifySettingsProvider", () => {
     await screen.findByText("sound default");
     act(() => onOpen!());
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+  });
+
+  it("reloads with check only when asked: mount and stream open stay plain", async () => {
+    const spy = vi.spyOn(api, "settings").mockResolvedValue(make("default"));
+    let reload!: (options?: { check?: boolean }) => Promise<void>;
+    function Grab() {
+      reload = useNotifySettings().reload;
+      return null;
+    }
+    render(
+      <NotifySettingsProvider>
+        <Grab />
+        <Probe />
+      </NotifySettingsProvider>,
+    );
+    await screen.findByText("sound default");
+    expect(spy).toHaveBeenLastCalledWith(undefined);
+    act(() => onOpen!());
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+    expect(spy).toHaveBeenLastCalledWith(undefined);
+    await act(async () => reload({ check: true }));
+    expect(spy).toHaveBeenLastCalledWith({ check: true });
   });
 
   it("takes a settings.updated event over an older load still in flight", async () => {

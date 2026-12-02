@@ -38,7 +38,7 @@ const THEMES: { choice: ThemeChoice; label: string }[] = [
  */
 export function Settings() {
   const { settings, reload, set } = useNotifySettings();
-  const { choice, systemDark, setChoice } = useTheme();
+  const { choice, systemDark, system, setChoice } = useTheme();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   // A switch you just flipped shows its new state while the save runs; a failure puts the stored one back.
@@ -100,11 +100,16 @@ export function Settings() {
         const saved = now?.notifications.texts;
         const unsaved =
           saved && (typed.title !== saved.title || typed.subtitle !== saved.subtitle || typed.message !== saved.message);
-        const withSound = sound === "none" ? "no sound" : sound === "default" ? "the macOS default sound" : `the ${sound} sound`;
+        const platform = now?.status.platform;
+        const defaultName = platform === "windows" ? "the Windows default sound" : platform === "macos" ? "the macOS default sound" : "the default sound";
+        const withSound = sound === "none" ? "no sound" : sound === "default" ? defaultName : `the ${sound} sound`;
         setTest({
           ok: true,
           text:
-            `Test notification sent, with ${withSound}. It reads as the card example under What a notification says.` +
+            `Test notification sent, with ${withSound}.` +
+            (result.doNotDisturb
+              ? " Do not disturb is on, so Windows put it straight in Notification Center, without a sound."
+              : " It reads as the card example under What a notification says.") +
             (unsaved ? " It used the saved texts, not what you typed." : ""),
         });
       } else setTest({ ok: false, text: result.message });
@@ -161,7 +166,7 @@ export function Settings() {
             <Button compact disabled={testing} onClick={() => void sendTest()}>
               Send a test notification
             </Button>
-            <Button compact variant="ghost" onClick={() => void reload()}>
+            <Button compact variant="ghost" onClick={() => void reload({ check: true })}>
               Check again
             </Button>
           </div>
@@ -171,8 +176,9 @@ export function Settings() {
             </p>
           ) : null}
           <p className={styles.note}>
-            If the test doesn't show, macOS may be blocking it: System Settings › Notifications › terminal-notifier ›
-            Allow notifications. A Focus mode holds them back too.
+            {status.platform === "windows"
+              ? "If the test doesn't show, look in Notification Center (Windows key + N): Windows keeps toasts there without showing them while Do not disturb or a focus session is on."
+              : "If the test doesn't show, macOS may be blocking it: System Settings › Notifications › terminal-notifier › Allow notifications. A Focus mode holds them back too."}
           </p>
         </Panel>
         <Panel title="Notifications" className={styles.panel}>
@@ -223,6 +229,7 @@ export function Settings() {
         </Panel>
         <Panel title="How" className={styles.panel}>
           <SoundPicker
+            platform={status.platform}
             sounds={settings.sounds}
             picked={String(pending.sound ?? n.sound)}
             playing={playing}
@@ -238,6 +245,7 @@ export function Settings() {
           />
         </Panel>
         <TextsPanel
+          platform={status.platform}
           className={styles.panel}
           saved={n.texts}
           draft={draft}
@@ -277,7 +285,7 @@ export function Settings() {
           </Segmented>
           <p className={styles.note}>
             {choice === "system"
-              ? `Follows macOS, and switches when macOS does. macOS is ${systemDark ? "dark" : "light"} now.`
+              ? `Follows ${system}, and switches when ${system} does. ${system === "your system" ? "Your system" : system} is ${systemDark ? "dark" : "light"} now.`
               : "Kept in this browser, like the board's layout."}
           </p>
         </Panel>

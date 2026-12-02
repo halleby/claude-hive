@@ -36,7 +36,9 @@ import { THEME_KEY, ThemeProvider } from "../components/theme";
 import { Settings } from "./Settings";
 
 const good: NotifyStatus = {
-  macos: true,
+  platform: "macos",
+  canSend: true,
+  windows: null,
   helper: { path: "/x", version: "3.0.0" },
   helperTooOld: false,
   lastFailure: null,
@@ -137,7 +139,13 @@ beforeEach(() => {
   localStorage.clear();
   delete document.documentElement.dataset.theme;
 });
+/** The browser's own platform string, as the Theme note reads it. */
+function stubPlatform(platform: string) {
+  Object.defineProperty(navigator, "platform", { configurable: true, value: platform });
+}
+
 afterEach(() => {
+  delete (navigator as { platform?: string }).platform;
   vi.restoreAllMocks();
   delete (window as { matchMedia?: unknown }).matchMedia;
 });
@@ -216,6 +224,7 @@ describe("Theme panel", () => {
   });
 
   it("says what macOS is now under Match system, live", async () => {
+    stubPlatform("MacIntel");
     const system = fakeSystem(true);
     await show();
     await userEvent.click(screen.getByRole("button", { name: "Match system" }));
@@ -515,3 +524,149 @@ describe("Settings page", () => {
 
 const radio = (name: string) => screen.getByRole("radio", { name: new RegExp(`^${name}`) });
 const field = (name: string) => screen.getByRole("textbox", { name });
+
+describe("Settings page on Windows", () => {
+  const windowsStatus = (
+    windows: NotifyStatus["windows"] = { setting: "on", doNotDisturb: false },
+  ): NotifyStatus => ({
+    platform: "windows",
+    canSend: true,
+    helper: null,
+    helperTooOld: false,
+    windows,
+    lastFailure: null,
+    lastSentAt: null,
+  });
+  const makeWindows = (over: Partial<SettingsResponse["notifications"]> = {}, status = windowsStatus()) => ({
+    ...make(over, status),
+    sounds: ["Email", "Messaging", "Calendar reminder"],
+  });
+  const sendTest = async () => {
+    await userEvent.click(screen.getByRole("button", { name: "Send a test notification" }));
+    return screen.findByRole("status");
+  };
+
+  it("Check again reads afresh with check=1, and a plain load does not", async () => {
+    const spy = vi.spyOn(api, "settings").mockResolvedValue(makeWindows());
+    vi.spyOn(api, "listProjects").mockResolvedValue({ projects: [flux] });
+    renderPage();
+    await screen.findByText("Send notifications");
+    expect(spy).toHaveBeenLastCalledWith(undefined);
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(spy).toHaveBeenLastCalledWith({ check: true }));
+  });
+
+  it("sends GET /settings?check=1 through the client for a check", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(JSON.stringify(makeWindows()), { status: 200, headers: { "content-type": "application/json" } }),
+    );
+    await api.settings({ check: true });
+    await api.settings();
+    const urls = fetchSpy.mock.calls.map((call) => String(call[0]));
+    expect(urls[0]).toMatch(/\/settings\?check=1$/);
+    expect(urls[1]).toMatch(/\/settings$/);
+  });
+
+  it("points at Notification Center instead of macOS's blocking note", async () => {
+    await show(makeWindows());
+    expect(
+      screen.getByText(/look in Notification Center \(Windows key \+ N\): Windows keeps toasts there/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/terminal-notifier › Allow notifications/)).toBeNull();
+  });
+
+  it("names the Windows default sound, or the Email sound, in the test line", async () => {
+    await show(makeWindows());
+    vi.spyOn(api, "testNotification").mockResolvedValue({ ok: true });
+    expect(await sendTest()).toHaveTextContent(
+      "Test notification sent, with the Windows default sound. It reads as the card example under What a notification says.",
+    );
+    emit({ type: "settings.updated", settings: makeWindows({ sound: "Email" }) });
+    await userEvent.click(screen.getByRole("button", { name: "Send a test notification" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("with the Email sound."));
+  });
+
+  it("adds the Do not disturb sentence when the test went to Notification Center", async () => {
+    await show(makeWindows());
+    vi.spyOn(api, "testNotification").mockResolvedValue({ ok: true, doNotDisturb: true });
+    expect(await sendTest()).toHaveTextContent(
+      "Test notification sent, with the Windows default sound. Do not disturb is on, so Windows put it straight in Notification Center, without a sound.",
+    );
+  });
+
+  it("shows a turned-off app with its fix path, and Do not disturb with its own", async () => {
+    await show(makeWindows({}, windowsStatus({ setting: "off-for-app", doNotDisturb: true })));
+    expect(screen.getByText("Windows has notifications turned off for Claude Hive.")).toBeInTheDocument();
+    expect(screen.getByText("Settings › System › Notifications › Claude Hive").tagName).toBe("CODE");
+    expect(screen.getByText(/Do not disturb is on: toasts go straight to Notification Center/)).toBeInTheDocument();
+    expect(screen.getByText("Settings › System › Notifications › Do not disturb").tagName).toBe("CODE");
+  });
+
+  it("shows a failed test's message", async () => {
+    await show(makeWindows());
+    vi.spyOn(api, "testNotification").mockResolvedValue({ ok: false, message: "PowerShell stopped" });
+    await userEvent.click(screen.getByRole("button", { name: "Send a test notification" }));
+    expect(await screen.findByText("PowerShell stopped")).toBeInTheDocument();
+  });
+
+  it("offers the Windows sounds, and plays the default with its play button", async () => {
+    await show(makeWindows());
+    expect(radio("Windows default")).toBeChecked();
+    expect(screen.getByText("Windows sounds")).toBeInTheDocument();
+    const play = vi.spyOn(api, "playSound").mockResolvedValue({ ok: true });
+    await userEvent.click(screen.getByRole("button", { name: "Play default" }));
+    expect(play).toHaveBeenCalledWith("default");
+    await userEvent.click(screen.getByRole("button", { name: "Play Email" }));
+    expect(play).toHaveBeenCalledWith("Email");
+  });
+
+  it("draws each example as a toast, and leaves an empty subtitle out", async () => {
+    await show(makeWindows());
+    const toasts = document.querySelectorAll("img[src='/favicon.svg']");
+    expect(toasts).toHaveLength(3);
+    const toast = toasts[0]!.closest("div")!.parentElement!;
+    expect(toasts[0]).toHaveAttribute("alt", "");
+    expect(within(toast).getByText("Claude Hive")).toBeInTheDocument();
+    expect(within(toast).getByText("Round the font size up or down?")).toBeInTheDocument();
+    expect(within(toast).getByText("Adjustable printer font size")).toBeInTheDocument();
+    const open = within(toast).getByText("Open");
+    expect(open.closest("button")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByText("now")).toBeNull();
+    await userEvent.clear(field("Subtitle"));
+    expect(screen.queryByText("Adjustable printer font size")).toBeNull();
+    expect(screen.queryByText("Search Done cards by commit")).toBeNull();
+  });
+
+  it("keeps the macOS banner on macOS", async () => {
+    await show();
+    expect(document.querySelectorAll("img[src='/favicon.svg']")).toHaveLength(0);
+    expect(screen.getAllByText("now")).toHaveLength(3);
+  });
+});
+
+describe("Theme note by browser system", () => {
+  async function note(platform: string) {
+    stubPlatform(platform);
+    fakeSystem(false);
+    await show();
+    await userEvent.click(screen.getByRole("button", { name: "Match system" }));
+  }
+
+  it("follows Windows on a Windows browser", async () => {
+    await note("Win32");
+    expect(screen.getByText("Follows Windows, and switches when Windows does. Windows is light now.")).toBeInTheDocument();
+  });
+
+  it("follows macOS on a Mac browser", async () => {
+    await note("MacIntel");
+    expect(screen.getByText("Follows macOS, and switches when macOS does. macOS is light now.")).toBeInTheDocument();
+  });
+
+  it("says your system otherwise, capitalised at a sentence start", async () => {
+    await note("Linux x86_64");
+    expect(
+      screen.getByText("Follows your system, and switches when your system does. Your system is light now."),
+    ).toBeInTheDocument();
+  });
+});

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +23,9 @@ const settings = (enabled: boolean, helper: boolean): SettingsResponse => ({
     quietInFront: true,
   },
   status: {
-    macos: true,
+    platform: "macos",
+    canSend: true,
+    windows: null,
     helper: helper ? { path: "/x", version: "3.0.0" } : null,
     helperTooOld: false,
     lastFailure: null,
@@ -143,6 +145,21 @@ describe("HeaderMenu", () => {
       // The mark stays on the name, beside the icon, which is the menu's icon and not a warning of its own
       expect(item.querySelector("svg")).toHaveAttribute("data-icon", "navigation.settings");
       expect(item.querySelector("svg + span")?.textContent).toBe("Settings (notifications can't reach you)");
+    });
+
+    it("is absent for Do not disturb alone on Windows, and shows for a turned-off app", async () => {
+      const win = (setting: "on" | "off-for-app", doNotDisturb: boolean): SettingsResponse => {
+        const base = settings(true, false);
+        return { ...base, status: { ...base.status, platform: "windows", windows: { setting, doNotDisturb } } };
+      };
+      await showWith(win("on", true));
+      expect(screen.getByRole("button", { name: "More" })).not.toHaveAttribute("data-warning");
+      cleanup();
+      await showWith(win("off-for-app", false));
+      expect(await screen.findByRole("button", { name: "More: notifications can't reach you" })).toHaveAttribute(
+        "data-warning",
+        "true",
+      );
     });
 
     it("is absent when notifications are off", async () => {

@@ -87,7 +87,8 @@ describe("finding the helper", () => {
     ]);
     const nowhere = fake({ files: [] });
     expect(await nowhere.sender.status({ fresh: true })).toEqual({
-      macos: true, helper: null, helperTooOld: false, lastFailure: null, lastSentAt: null,
+      platform: "macos", canSend: false, helper: null, helperTooOld: false, windows: null, lastFailure: null,
+      lastSentAt: null,
     });
   });
 
@@ -127,14 +128,34 @@ describe("finding the helper", () => {
     expect(sends()).toHaveLength(3);
   });
 
-  it("reports macos false on another platform and sends nothing", async () => {
+  it("reports platform other on another platform and sends nothing", async () => {
     const linux = fake({ platform: "linux" });
     expect(await linux.sender.status({ fresh: true })).toEqual({
-      macos: false, helper: null, helperTooOld: false, lastFailure: null, lastSentAt: null,
+      platform: "other", canSend: false, helper: null, helperTooOld: false, windows: null, lastFailure: null,
+      lastSentAt: null,
     });
     expect(await linux.sender.send(note)).toEqual({ ok: false, message: "Notifications need macOS." });
     expect(linux.calls).toEqual([]);
     expect((await linux.sender.status({ fresh: true })).lastFailure).toBeNull();
+  });
+
+  it("reports platform macos with canSend while the helper is there, windows null, and no withdraw or prune", async () => {
+    const { sender, files } = fake();
+    expect(await sender.status({ fresh: true })).toMatchObject({ platform: "macos", canSend: true, windows: null });
+    files.clear();
+    expect(await sender.status({ fresh: true })).toMatchObject({ platform: "macos", canSend: false, helper: null });
+    // macOS's notifications stay as they are: nothing withdraws or prunes them.
+    expect("withdraw" in sender).toBe(false);
+    expect("prune" in sender).toBe(false);
+  });
+
+  it("looks afresh for a page load, as for a fresh status", async () => {
+    const { sender, looked, files } = fake();
+    await sender.status({ fresh: "page" });
+    const afterFirst = looked.length;
+    files.clear();
+    expect((await sender.status({ fresh: "page" })).helper).toBeNull();
+    expect(looked.length).toBeGreaterThan(afterFirst);
   });
 
   it("sends nothing without the helper, and records no failure", async () => {

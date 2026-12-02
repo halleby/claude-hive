@@ -3,7 +3,9 @@ import type { NotifyStatus, SettingsResponse } from "@hive/shared";
 import { cantReach, notifyProblems } from "./notifyProblems";
 
 const good: NotifyStatus = {
-  macos: true,
+  platform: "macos",
+  canSend: true,
+  windows: null,
   helper: { path: "/opt/homebrew/bin/terminal-notifier", version: "2.0.0" },
   helperTooOld: false,
   lastFailure: null,
@@ -26,8 +28,8 @@ describe("notifyProblems", () => {
     expect(notifyProblems(good)).toEqual([]);
   });
   it("names each problem with its fix", () => {
-    expect(notifyProblems({ ...good, macos: false, helper: null })).toEqual([
-      { id: "macos", text: "Notifications need macOS.", fix: null },
+    expect(notifyProblems({ ...good, platform: "other", helper: null })).toEqual([
+      { id: "platform", text: "Notifications need macOS or Windows.", fix: null },
     ]);
     expect(notifyProblems({ ...good, helper: null })).toEqual([
       { id: "helper", text: "terminal-notifier isn't installed, so nothing is sent.", fix: "brew install terminal-notifier" },
@@ -61,6 +63,67 @@ describe("notifyProblems", () => {
   it("lists several at once", () => {
     const problems = notifyProblems({ ...good, helper: null, lastFailure: { at: "t", message: "x", blocked: false } });
     expect(problems.map((p) => p.id)).toEqual(["helper", "failure"]);
+  });
+});
+
+const win: NotifyStatus = {
+  platform: "windows",
+  canSend: true,
+  helper: null,
+  helperTooOld: false,
+  windows: { setting: "on", doNotDisturb: false },
+  lastFailure: null,
+  lastSentAt: null,
+};
+const withWindows = (windows: NotifyStatus["windows"]): NotifyStatus => ({ ...win, windows });
+
+describe("notifyProblems on Windows", () => {
+  it("has none when Windows lets toasts through", () => {
+    expect(notifyProblems(win)).toEqual([]);
+    expect(notifyProblems(withWindows({ setting: "unknown", doNotDisturb: null }))).toEqual([]);
+  });
+  it("names each Windows line with its fix path", () => {
+    expect(notifyProblems(withWindows({ setting: "off-for-app", doNotDisturb: false }))).toEqual([
+      {
+        id: "off-for-app",
+        text: "Windows has notifications turned off for Claude Hive.",
+        fix: "Settings › System › Notifications › Claude Hive",
+      },
+    ]);
+    expect(notifyProblems(withWindows({ setting: "off-for-every-app", doNotDisturb: false }))).toEqual([
+      {
+        id: "off-for-every-app",
+        text: "Windows has notifications turned off for every app.",
+        fix: "Settings › System › Notifications › Notifications",
+      },
+    ]);
+    expect(notifyProblems(withWindows({ setting: "on", doNotDisturb: true }))).toEqual([
+      {
+        id: "dnd",
+        text: "Do not disturb is on: toasts go straight to Notification Center, with no banner and no sound.",
+        fix: "Settings › System › Notifications › Do not disturb",
+      },
+    ]);
+  });
+  it("keeps the last failure's line, with when and no fix", () => {
+    expect(
+      notifyProblems({ ...win, lastFailure: { at: "2026-12-02T10:00:00Z", message: "boom", blocked: false } }),
+    ).toEqual([{ id: "failure", text: "The last notification didn't go out: boom", fix: null, at: "2026-12-02T10:00:00Z" }]);
+  });
+  it("lists them in order", () => {
+    const status: NotifyStatus = {
+      ...withWindows({ setting: "off-for-app", doNotDisturb: true }),
+      lastFailure: { at: "t", message: "x", blocked: false },
+    };
+    expect(notifyProblems(status).map((p) => p.id)).toEqual(["off-for-app", "dnd", "failure"]);
+  });
+});
+
+describe("cantReach on Windows", () => {
+  it("ignores Do not disturb alone, and counts a turned-off app", () => {
+    expect(cantReach(response(true, withWindows({ setting: "on", doNotDisturb: true })))).toBe(false);
+    expect(cantReach(response(true, withWindows({ setting: "off-for-app", doNotDisturb: false })))).toBe(true);
+    expect(cantReach(response(true, withWindows({ setting: "off-for-app", doNotDisturb: true })))).toBe(true);
   });
 });
 

@@ -1,12 +1,13 @@
-// Sending a macOS notification through terminal-notifier 3.x from Homebrew
+// The sender interface, and sending a macOS notification through terminal-notifier 3.x from Homebrew
 // (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md, Sending). It's the one helper that opens a URL on
 // click (-open) and replaces a card's earlier notification (-group). It isn't bundled, so the sender finds it, reads
-// its version, and reports whether a notification can reach you.
+// its version, and reports whether a notification can reach you. Windows' sender is in ./windows.ts
+// (docs/specs/2026-12-02-notifications-on-windows.md).
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { NotifySound, NotifyStatus, TestNotificationResult } from "@hive/shared";
+import type { NotifyPlatform, NotifySound, NotifyStatus, TestNotificationResult } from "@hive/shared";
 
 /** One notification, as the notifier builds it. */
 export interface Note {
@@ -18,7 +19,7 @@ export interface Note {
   open: string;
   /** A card's newer notification replaces its older one in Notification Center. */
   group: string;
-  /** None, macOS's own notification sound, or a sound in /System/Library/Sounds by name. */
+  /** None, the system's own notification sound, or one of the system's sounds by name. */
   sound: NotifySound;
 }
 
@@ -43,10 +44,15 @@ function noteName(note: Note): string {
 export interface NotificationSender {
   send(note: Note): Promise<TestNotificationResult>;
   /**
-   * What Settings shows. `fresh` looks for the helper again now; otherwise it looks again only when the last look is
-   * over a minute old.
+   * What Settings shows. `fresh: true` (Check again, the test) reads afresh; `false` reads again only when the last
+   * read is over a minute old. `"page"` is a page load: terminal-notifier's sender looks afresh, as for `true`, and
+   * Windows' reuses a read under a minute old.
    */
-  status(options: { fresh: boolean }): Promise<NotifyStatus>;
+  status(options: { fresh: boolean | "page" }): Promise<NotifyStatus>;
+  /** Takes a note group's notification out of Notification Center once its wait ends. Windows only. */
+  withdraw?(group: string): Promise<void>;
+  /** At startup: removes every notification this hive left but those of `keepGroups`. Windows only. */
+  prune?(keepGroups: string[]): Promise<void>;
 }
 
 /** How a run of the helper ended. `code` is null when it was killed, as after a timeout. */
@@ -87,7 +93,8 @@ const NOT_AUTHORIZED = 3;
 /** execFile with no shell, never rejecting: every outcome comes back as a RunResult. */
 export function execRun(file: string, args: string[], options: { timeout: number }): Promise<RunResult> {
   return new Promise((resolve) => {
-    execFile(file, args, { timeout: options.timeout, encoding: "utf8" }, (error, stdout, stderr) => {
+    // windowsHide: on Windows a console child gets a console of its own, with no window, rather than the hive's.
+    execFile(file, args, { timeout: options.timeout, encoding: "utf8", windowsHide: true }, (error, stdout, stderr) => {
       const failed = error as (NodeJS.ErrnoException & { killed?: boolean; signal?: string; code?: unknown }) | null;
       const timedOut = !!failed && failed.killed === true && failed.signal === "SIGTERM";
       const code = !failed ? 0 : typeof failed.code === "number" ? failed.code : null;
@@ -146,16 +153,27 @@ export class TerminalNotifierSender implements NotificationSender {
 
   constructor(private deps: SenderDeps = defaultSenderDeps()) {}
 
-  async status(options: { fresh: boolean }): Promise<NotifyStatus> {
-    if (this.deps.platform !== "darwin") {
-      return { macos: false, helper: null, helperTooOld: false, lastFailure: this.lastFailure, lastSentAt: this.lastSentAt };
+  /** `macos` on macOS. Windows has its own sender, so anywhere else this one sends nothing. */
+  private get platform(): NotifyPlatform {
+    return this.deps.platform === "darwin" ? "macos" : "other";
+  }
+
+  /** A page load (`"page"`) looks afresh, as `true` does: a look costs next to nothing here. */
+  async status(options: { fresh: boolean | "page" }): Promise<NotifyStatus> {
+    if (this.platform !== "macos") {
+      return {
+        platform: this.platform, canSend: false, helper: null, helperTooOld: false, windows: null,
+        lastFailure: this.lastFailure, lastSentAt: this.lastSentAt,
+      };
     }
     const stale = this.lookedAt === null || this.deps.now().getTime() - this.lookedAt > LOOK_AGAIN_MS;
-    if (options.fresh || stale) await this.look();
+    if (options.fresh !== false || stale) await this.look();
     return {
-      macos: true,
+      platform: "macos",
+      canSend: this.helper !== null,
       helper: this.helper ? { ...this.helper } : null,
       helperTooOld: tooOld(this.helper?.version ?? null),
+      windows: null,
       lastFailure: this.lastFailure ? { ...this.lastFailure } : null,
       lastSentAt: this.lastSentAt,
     };
@@ -164,7 +182,7 @@ export class TerminalNotifierSender implements NotificationSender {
   async send(note: Note): Promise<TestNotificationResult> {
     const status = await this.status({ fresh: false });
     // Nothing can be sent: not a failure of a send, so lastFailure stays as it was.
-    if (!status.macos) return { ok: false, message: "Notifications need macOS." };
+    if (status.platform !== "macos") return { ok: false, message: "Notifications need macOS." };
     if (!status.helper) return { ok: false, message: "terminal-notifier isn't installed, so nothing is sent." };
     // Looked for on every send, not cached with the helper: a missing image only means no image.
     let image = this.deps.image;

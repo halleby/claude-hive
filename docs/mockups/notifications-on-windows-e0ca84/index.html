@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-platform="win">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Claude Hive · Notifications on Windows · Settings</title>
+    <link rel="icon" href="hive-icon.svg" />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="toast.css" />
+    <link rel="stylesheet" href="mockup.css" />
+  </head>
+  <body class="page-toast">
+    <!-- Settings on the desktop, as on Windows. The header, Animation, Remote access and the switches are today's.
+         What this card changes: the Theme note's words, Can notifications reach you?, the Sound picker, the test, and
+         the examples under What a notification says. -->
+    <header class="header">
+      <a href="#" class="header-name">
+        <svg class="hive-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <polygon class="accent" points="16.00,2.63 22.06,6.13 22.06,13.13 16.00,16.63 9.94,13.13 9.94,6.13" stroke-width="1.5" stroke-linejoin="round" />
+          <polygon class="cell" points="8.64,15.38 14.70,18.88 14.70,25.88 8.64,29.38 2.58,25.88 2.58,18.88" stroke-width="1.5" stroke-linejoin="round" />
+          <polygon class="cell" points="23.36,15.38 29.42,18.88 29.42,25.88 23.36,29.38 17.30,25.88 17.30,18.88" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+        <span>Claude Hive</span>
+      </a>
+      <nav aria-label="Main" class="header-nav">
+        <a href="#" class="header-link" aria-label="Home, 3 waiting">Home <span class="header-count">3</span></a>
+        <a href="#" class="header-link">Board</a>
+      </nav>
+      <button type="button" class="button" data-compact>All projects <span aria-hidden="true">▾</span></button>
+      <div class="header-right">
+        <a href="#" class="meter" aria-label="Usage: session 34% used, week 61% used">
+          <span class="meter-window"><span class="meter-label">Session</span><span class="meter-bar"><i class="w34"></i></span><span class="meter-percent">34%</span></span>
+          <span class="meter-window"><span class="meter-label">Week</span><span class="meter-bar"><i class="w61"></i></span><span class="meter-percent">61%</span></span>
+        </a>
+        <button type="button" class="button" data-variant="primary" data-compact>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4L12 20M4 12L20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          New idea
+        </button>
+        <div class="menu-wrap">
+          <button type="button" class="icon-button" id="menu-button" aria-label="More" aria-expanded="false" aria-controls="menu">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5L20 5M4 12L20 12M4 19L20 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          </button>
+          <ul class="menu-list" id="menu" hidden>
+            <li><a href="#" class="menu-item"><span class="menu-name">Projects</span><span class="menu-note">Colors, rulebooks, trust and removing a project</span></a></li>
+            <li><a href="#" class="menu-item"><span class="menu-name">Role prompts</span><span class="menu-note">What each lane's sessions are told</span></a></li>
+            <li>
+              <a href="#" class="menu-item" id="menu-settings" data-current>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+                <span class="menu-name">Settings</span>
+                <span class="menu-note">Theme, notifications and remote access</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+        <span class="header-version">v0.1.0-131-g26f6b54</span>
+      </div>
+    </header>
+
+    <main class="settings">
+      <div>
+        <h1 class="settings-title">Settings</h1>
+        <p class="settings-subtitle">How the hive looks, and notifications when a card needs you.</p>
+      </div>
+
+      <section class="panel">
+        <h2 class="panel-title">Theme</h2>
+        <div class="segmented" data-segmented role="group" aria-label="Theme">
+          <button type="button" class="button" aria-pressed="false">Light</button>
+          <button type="button" class="button" aria-pressed="false">Dark</button>
+          <button type="button" class="button" aria-pressed="true">Match system</button>
+        </div>
+        <p class="note" data-new>
+          <span data-os="win">Follows Windows, and switches when Windows does. Windows is <span class="os-theme">light</span> now.</span>
+          <span data-os="mac">Follows macOS, and switches when macOS does. macOS is <span class="os-theme">light</span> now.</span>
+        </p>
+      </section>
+
+      <section class="panel">
+        <h2 class="panel-title">Animation</h2>
+        <label class="switch">
+          <input type="checkbox" role="switch" checked />
+          <span class="switch-track" aria-hidden="true"></span>
+          <span class="switch-text">
+            <span class="switch-label">Animate Home while nothing waits for you</span>
+            <span class="switch-description">A Game of Life on a honeycomb fills the empty list. Click it to add cells.</span>
+          </span>
+        </label>
+        <p class="note">Kept in this browser, like the theme.</p>
+      </section>
+
+      <section class="panel">
+        <h2 class="panel-title">Remote access</h2>
+        <label class="switch">
+          <input type="checkbox" role="switch" />
+          <span class="switch-track" aria-hidden="true"></span>
+          <span class="switch-text">
+            <span class="switch-label">Let your phone in over Meshnet</span>
+            <span class="switch-description">The hive also answers on this desktop's Meshnet address, and only to a phone you've paired. The Wi-Fi and the LAN still can't reach it. Here on localhost nothing changes.</span>
+          </span>
+        </label>
+        <p class="note">Off: the hive answers only on this desktop.</p>
+      </section>
+
+      <!-- Can notifications reach you? Drawn by settings.js from the state the mockup bar picks. -->
+      <section class="panel" id="reach"></section>
+
+      <section class="panel">
+        <h2 class="panel-title">Notifications</h2>
+        <label class="switch">
+          <input type="checkbox" role="switch" id="enabled" checked />
+          <span class="switch-track" aria-hidden="true"></span>
+          <span class="switch-text"><span class="switch-label">Send notifications</span></span>
+        </label>
+      </section>
+
+      <section class="panel" id="kinds">
+        <h2 class="panel-title">What to notify about</h2>
+      </section>
+
+      <section class="panel" id="projects">
+        <h2 class="panel-title">Projects</h2>
+      </section>
+
+      <section class="panel" id="how">
+        <h2 class="panel-title">How</h2>
+        <div class="picker" id="picker"></div>
+        <label class="switch" data-off-greys>
+          <input type="checkbox" role="switch" checked />
+          <span class="switch-track" aria-hidden="true"></span>
+          <span class="switch-text"><span class="switch-label">Stay quiet while the hive's page is in front of you</span></span>
+        </label>
+      </section>
+
+      <section class="panel" id="texts">
+        <h2 class="panel-title">What a notification says</h2>
+        <p class="texts-note">One set of texts for every notification. The placeholders are filled in when it's sent.</p>
+        <div class="texts-layout">
+          <div class="texts-editor">
+            <form class="texts-form" id="texts-form">
+              <label class="field-row"><span class="field-label">Title</span><input class="input" name="title" value="{project}" /></label>
+              <label class="field-row"><span class="field-label">Subtitle</span><input class="input" name="subtitle" value="{card}" /></label>
+              <label class="field-row"><span class="field-label">Message</span><input class="input" name="message" value="{what}" /></label>
+              <p class="texts-note">An empty title reads "Claude Hive", an empty subtitle leaves it out, and an empty message reads "Open the hive to see what it needs."</p>
+              <div class="actions">
+                <button type="submit" class="button" data-variant="primary" data-compact disabled>Save</button>
+                <button type="button" class="button" data-variant="ghost" data-compact disabled>Reset to defaults</button>
+              </div>
+            </form>
+            <ul class="placeholders">
+              <li class="placeholder"><span class="chip">{project}</span><span class="placeholder-what">the project's name</span></li>
+              <li class="placeholder"><span class="chip">{card}</span><span class="placeholder-what">the card's title, or "Chat: " and the chat's title for a project chat</span></li>
+              <li class="placeholder"><span class="chip">{what}</span><span class="placeholder-what">what it wants, as Home words it</span></li>
+              <li class="placeholder"><span class="chip">{lane}</span><span class="placeholder-what">the card's lane, such as Build or Try it; empty for a project chat</span></li>
+              <li class="placeholder"><span class="chip">{kind}</span><span class="placeholder-what">the switch it falls under, such as Questions</span></li>
+            </ul>
+          </div>
+          <div class="examples" id="examples" data-new></div>
+        </div>
+      </section>
+    </main>
+
+    <script src="shared.js"></script>
+    <script src="settings.js"></script>
+  </body>
+</html>
