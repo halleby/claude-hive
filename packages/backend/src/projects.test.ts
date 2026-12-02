@@ -1,7 +1,7 @@
 // Project colors, the removal preview and removing a project
 // (docs/specs/2026-11-28-project-colors-on-a-new-projects-page.md), driven through a fake runner on throwaway repos.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -16,6 +16,25 @@ import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role, TrustProbe } from "./sessions/types";
 import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, removeTemp, settle, waitFor, type TempRepo } from "./testing";
+
+/**
+ * The file databases a test opened, closed (open or not) before its folder is deleted: Windows can't delete an open
+ * file, and the EBUSY from the delete would then hide the assertion that failed.
+ */
+const fileDbs: { close(): void }[] = [];
+function track<T extends { close(): void }>(db: T): T {
+  fileDbs.push(db);
+  return db;
+}
+function closeFileDbs(): void {
+  for (const db of fileDbs.splice(0)) {
+    try {
+      db.close();
+    } catch {
+      // the test closed it already
+    }
+  }
+}
 
 type Internals = { landingProjects: Map<string, string>; moving: Set<string>; deleting: Set<string> };
 
@@ -144,23 +163,26 @@ describe("project colors and removing a project", () => {
     beforeEach(() => {
       dir = mkdtempSync(join(tmpdir(), "hive-colors-"));
     });
-    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+    afterEach(() => {
+      closeFileDbs();
+      removeTemp(dir);
+    });
 
     it("gives projects from before this change distinct colors in created_at order", () => {
       const path = join(dir, "hive.db");
-      const old = new HiveDb(path);
+      const old = track(new HiveDb(path));
       // Inserted newest first, so created_at, not insertion order, decides.
       old.insertProject({ id: "later", name: "later", path: "/later", trustWarning: false, color: "blue", notify: true });
       old.insertProject({ id: "earlier", name: "earlier", path: "/earlier", trustWarning: false, color: "blue", notify: true });
       old.close();
       // As the database was before this change.
-      const raw = new Database(path);
+      const raw = track(new Database(path));
       raw.prepare("UPDATE projects SET created_at = ? WHERE id = 'earlier'").run("2026-11-01T08:00:00.000Z");
       raw.prepare("UPDATE projects SET created_at = ? WHERE id = 'later'").run("2026-11-02T08:00:00.000Z");
       raw.exec("ALTER TABLE projects DROP COLUMN color");
       raw.close();
 
-      const reopened = new HiveDb(path);
+      const reopened = track(new HiveDb(path));
       expect(reopened.getProject("earlier")!.color).toBe("blue");
       expect(reopened.getProject("later")!.color).toBe("orange");
       reopened.close();
@@ -168,18 +190,18 @@ describe("project colors and removing a project", () => {
 
     it("replaces an invalid key and keeps a valid one, counting the valid ones already stored", () => {
       const path = join(dir, "hive.db");
-      const old = new HiveDb(path);
+      const old = track(new HiveDb(path));
       old.insertProject({ id: "a", name: "a", path: "/a", trustWarning: false, color: "blue", notify: true });
       old.insertProject({ id: "b", name: "b", path: "/b", trustWarning: false, color: "blue", notify: true });
       old.insertProject({ id: "c", name: "c", path: "/c", trustWarning: false, color: "green", notify: true });
       old.close();
-      const raw = new Database(path);
+      const raw = track(new Database(path));
       raw.prepare("UPDATE projects SET created_at = ?, color = 'crimson' WHERE id = 'a'").run("2026-11-01T08:00:00.000Z");
       raw.prepare("UPDATE projects SET created_at = ?, color = NULL WHERE id = 'b'").run("2026-11-02T08:00:00.000Z");
       raw.prepare("UPDATE projects SET created_at = ? WHERE id = 'c'").run("2026-11-03T08:00:00.000Z");
       raw.close();
 
-      const reopened = new HiveDb(path);
+      const reopened = track(new HiveDb(path));
       // c's green was stored, so a (first) gets blue and b gets orange; c keeps green.
       expect(["a", "b", "c"].map((id) => reopened.getProject(id)!.color)).toEqual(["blue", "orange", "green"]);
       reopened.close();
@@ -248,17 +270,18 @@ describe("project colors and removing a project", () => {
       const dir = mkdtempSync(join(tmpdir(), "hive-notify-"));
       try {
         const path = join(dir, "hive.db");
-        const old = new HiveDb(path);
+        const old = track(new HiveDb(path));
         old.insertProject({ id: "p", name: "flux", path: "/flux", trustWarning: false, color: "blue", notify: false });
         old.close();
-        const raw = new Database(path);
+        const raw = track(new Database(path));
         raw.exec("ALTER TABLE projects DROP COLUMN notify");
         raw.close();
-        const reopened = new HiveDb(path);
+        const reopened = track(new HiveDb(path));
         expect(reopened.getProject("p")!.notify).toBe(true);
         reopened.close();
       } finally {
-        rmSync(dir, { recursive: true, force: true });
+        closeFileDbs();
+        removeTemp(dir);
       }
     });
   });
