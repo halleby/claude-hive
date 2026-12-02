@@ -393,4 +393,8 @@ Checked on 2026-11-30, same versions, from Claude Code's own transcripts:
 
 - **A limit failure is recognisable by fields, not words.** The turn's failed message is a `<synthetic>` assistant message with `error: "rate_limit"` and Claude Code's words as its text ("You've hit your 5-hour limit · resets 8:30pm (Europe/Copenhagen)"). The transcript also keeps `apiErrorParams.rate_limit_info` on it, `{ status: "rejected", resetsAt, rateLimitType: "five_hour" }` with `resetsAt` in epoch seconds, which the SDK's type doesn't declare. Other failures carry `server_error` (a computer that slept, an unreachable server), `authentication_failed` and `unknown`. Whether the stream's `rate_limit_event` always comes before the failed message wasn't checked against a live limit: the hive reads the event, then the message's own `apiErrorParams`, then the usage read's window, then the words.
 
+Tested on 2026-12-02, same versions:
+
+- **An SDK session has no Artifact tools by default.** The bundled Claude Code turns `Artifact`, `ArtifactComments` and `ArtifactData` off for the `sdk-ts` entrypoint, which the Agent SDK sets for every session. `CLAUDE_CODE_ARTIFACT=1` in the session's environment adds all three, and the gate reads `0` as off, as in your own sessions: the same gate shape as the task-list tools on 2026-11-28. A session started that way read a claude.ai artifact's page and its data collections, and no call reached `canUseTool` for permission.
+
 The spec format is read from `~/.claude/skills/spec-format/` (`format.md` and `review.md`).

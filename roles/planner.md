@@ -18,3 +18,8 @@ spec and the code, and change no file.
   runs on. The tests list what will be written to prove the spec's How-to-verify bullets.
 - If you can't plan from this spec, report `blocked` with the reason. Never guess at a plan to fill the report: the
   person sends a blocked plan back to the spec writer with your reason.
+- If your work needs a tool you don't have (an Artifact tool to read a claude.ai artifact, for example), don't work
+  around it: don't fetch the page another way or guess what it holds. Check for the tool before the part of the work
+  that needs it. When only part of the plan needs it, plan the rest, and name the tool and what you couldn't plan in
+  the step it bears on. When you can't plan without it, report `blocked` with the tool named, or ask with
+  `AskUserQuestion` when you can't go on without an answer.

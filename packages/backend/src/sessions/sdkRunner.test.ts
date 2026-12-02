@@ -1,5 +1,5 @@
 // The runner's activity line, driven through a mocked query(): the tests never call the real Claude API.
-import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { SdkRunner } from "./sdkRunner";
 import type { TurnHandlers, TurnRequest } from "./types";
@@ -185,6 +185,60 @@ describe("SdkRunner token count", () => {
       kind: "ok",
       usage: { own: { "claude-opus-5-5": opus }, subagents: [{ id: "t1", label: "Subagent", type: null, models: { "claude-sonnet-5-5": opus } }] },
     });
+  });
+});
+
+// The environment every turn gets (docs/specs/2026-12-02-artifact-tools-in-hive-sessions.md, The runner). Each case
+// stubs CLAUDE_CODE_ARTIFACT itself, so a value in the developer's own shell can't change the result.
+describe("SdkRunner environment", () => {
+  const request: TurnRequest = {
+    sessionId: "s", resume: false, cwd: "/work", message: "hi",
+    role: { name: "developer", model: "opus", kind: "work", instructions: "Build it." },
+  };
+
+  const envOf = async (overrides: Partial<TurnRequest> = {}) => {
+    const { query } = await import("@anthropic-ai/claude-agent-sdk");
+    script.messages = [resultMessage];
+    const handlers: TurnHandlers = {
+      onTextDelta: () => {}, onTextBlock: () => {}, onActivity: () => {}, onChecklist: () => {}, onSessionCreated: () => {},
+      onMessage: () => {}, canUseTool: async (_name, input) => ({ behavior: "allow", updatedInput: input }),
+    };
+    await new SdkRunner().start({ ...request, ...overrides }, handlers).done;
+    return (query as unknown as Mock).mock.calls.at(-1)![0].options.env as Record<string, string | undefined>;
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("gives every query() CLAUDE_CODE_ARTIFACT=1 when the hive's environment has none", async () => {
+    vi.stubEnv("CLAUDE_CODE_ARTIFACT", undefined);
+    expect((await envOf()).CLAUDE_CODE_ARTIFACT).toBe("1");
+  });
+
+  it("passes the hive's own CLAUDE_CODE_ARTIFACT on, so 0 turns the tools off", async () => {
+    vi.stubEnv("CLAUDE_CODE_ARTIFACT", "0");
+    expect((await envOf()).CLAUDE_CODE_ARTIFACT).toBe("0");
+  });
+
+  it("treats an empty CLAUDE_CODE_ARTIFACT as unset and passes 1", async () => {
+    vi.stubEnv("CLAUDE_CODE_ARTIFACT", "");
+    expect((await envOf()).CLAUDE_CODE_ARTIFACT).toBe("1");
+  });
+
+  it("still forces PLAYWRIGHT_MCP_HEADLESS=true, passes the rest of the hive's environment on, and sets CLAUDE_CODE_ENABLE_TODO_TOOLS only with taskTools", async () => {
+    vi.stubEnv("CLAUDE_CODE_ARTIFACT", undefined);
+    vi.stubEnv("PLAYWRIGHT_MCP_HEADLESS", "false");
+    vi.stubEnv("HIVE_TEST_PASSTHROUGH", "kept");
+    vi.stubEnv("CLAUDE_CODE_ENABLE_TODO_TOOLS", undefined);
+    const plain = await envOf();
+    expect(plain.PLAYWRIGHT_MCP_HEADLESS).toBe("true");
+    expect(plain.HIVE_TEST_PASSTHROUGH).toBe("kept");
+    expect(plain.CLAUDE_CODE_ENABLE_TODO_TOOLS).toBeUndefined();
+    const withTasks = await envOf({ taskTools: true });
+    expect(withTasks.CLAUDE_CODE_ENABLE_TODO_TOOLS).toBe("1");
+    expect(withTasks.PLAYWRIGHT_MCP_HEADLESS).toBe("true");
+    expect(withTasks.CLAUDE_CODE_ARTIFACT).toBe("1");
   });
 });
 

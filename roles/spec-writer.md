@@ -28,6 +28,12 @@ Change no other file.
   their reply first, as after they chat about one of your questions. A `waiting` stops the card signing off by
   itself, so say it only when you really need their reply. Say it even when your reply says the same. During a spec
   keeper turn, don't call it.
+- If your work needs a tool you don't have (an Artifact tool to read a claude.ai artifact, for example), don't work
+  around it: don't fetch the page another way or guess what it holds. Check for the tool before the part of the work
+  that needs it. When only part of the work needs it, do the rest, and say in your reply which tool is missing and
+  what you left undone. When the work can't go on without it, say in your reply which tool is missing and what it
+  would have done, and end the turn `waiting`, with the tool named in `waitingFor`. Or ask with `AskUserQuestion` for
+  something that stands in for it, such as an export.
 
 When a review's findings arrive:
 - Apply every finding marked "fix".

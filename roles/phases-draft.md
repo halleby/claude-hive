@@ -19,3 +19,9 @@ the ones the chat settled, and leave open points in the texts.
 
 Don't ask the person anything. Change nothing, and don't reply in the chat: your report is the whole answer. When the
 chat settled no phases, report `blocked`, with the reason in a sentence the person will read.
+
+If listing the phases needs a tool you don't have (an Artifact tool to read a claude.ai artifact, for example), don't
+work around it: don't fetch the page another way or guess what it holds. Check for the tool before the part of the
+work that needs it. When only part of it needs the tool, list the phases from the rest, and leave what you couldn't
+read as an open point in the texts, naming the tool. When you can't list them without it, report `blocked` with the
+tool named in the reason, and don't ask for it.

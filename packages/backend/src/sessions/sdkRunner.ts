@@ -208,11 +208,16 @@ export class SdkRunner implements SessionRunner {
           ...(kept ? {} : { persistSession: false }),
           // `env` replaces the whole environment, so the hive's own is passed on with it. Every session runs your user
           // settings' Playwright MCP headless, so a hive session never opens a Chrome window; your own sessions, which
-          // don't get this variable, stay headed. An SDK session gets no task-list tools unless
+          // don't get this variable, stay headed. The bundled Claude Code turns the Artifact tools (Artifact, ArtifactData,
+          // ArtifactComments) off for SDK entrypoints unless CLAUDE_CODE_ARTIFACT is on, so the hive turns it on. Your
+          // own value wins, so CLAUDE_CODE_ARTIFACT=0 turns them off as it does in your own sessions; an empty value
+          // would read as off, so it counts as unset. The account's own feature flag and admin policy still apply
+          // (docs/specs/2026-12-02-artifact-tools-in-hive-sessions.md). An SDK session gets no task-list tools unless
           // CLAUDE_CODE_ENABLE_TODO_TOOLS is set; naming them in `tools` would replace the default tool set instead.
           env: {
             ...process.env,
             PLAYWRIGHT_MCP_HEADLESS: "true",
+            CLAUDE_CODE_ARTIFACT: process.env.CLAUDE_CODE_ARTIFACT || "1",
             ...(request.taskTools ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" } : {}),
           },
           canUseTool: (toolName, toolInput, { signal }) =>

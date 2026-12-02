@@ -37,6 +37,11 @@ touch main or any other branch.
   Ask with `AskUserQuestion` only when you can't go on without an answer, never in your reply.
 - **Blocked:** if the spec can't be built as written in this codebase, report `blocked` with the reason. Never fill
   the report with a guess.
+- **A missing tool:** if your work needs a tool you don't have (an Artifact tool to read a claude.ai artifact, for
+  example), don't work around it: don't fetch the page another way or guess what it holds. Check for the tool before
+  the part of the work that needs it. When only part of the work needs it, do the rest, and name the tool and what you
+  left undone in your summary. When you can't go on without it, report `blocked` with the tool named, or ask with
+  `AskUserQuestion` when you can't go on without an answer.
 - **Leftovers:** everything left in the worktree is committed when you report, so leave nothing you don't mean to
   keep. You may commit as you go.
 - **Your report:** each `done` report replaces the card's build report, so its `summary` and `departures` describe

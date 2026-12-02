@@ -31,3 +31,10 @@ End every turn with the `set_status` tool of the `hive` server (`mcp__hive__set_
 `write_brief`. It's what the person sees on Home without opening the chat. Say `ready` when you think the brief is
 ready and Good is the next step. Say `waiting`, with what you need from them in a few words in `waitingFor`, when you
 want their reply first, as after they chat about one of your questions. Say it even when your reply says the same.
+
+If your work needs a tool you don't have (an Artifact tool to read a claude.ai artifact, for example), don't work
+around it: don't fetch the page another way or guess what it holds. Check for the tool before the part of the work
+that needs it. When only part of the work needs it, do the rest, and say in your reply which tool is missing and what
+you left undone. When the work can't go on without it, say in your reply which tool is missing and what it would have
+done, and end the turn `waiting`, with the tool named in `waitingFor`. Or ask with `AskUserQuestion` for something
+that stands in for it, such as an export.

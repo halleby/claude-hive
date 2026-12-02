@@ -86,6 +86,86 @@ describe("the real role files and the ask rule", () => {
   });
 });
 
+// docs/specs/2026-12-02-artifact-tools-in-hive-sessions.md, What a role does when a tool is missing. Read through
+// listRoles(), the reader the Role prompts page uses, so what passes here is what the page shows.
+describe("the missing-tool rule", () => {
+  const MARKER = "a tool you don't have";
+  const NO_WORKAROUND = "don't work around it";
+  // The files wrap at about 118 characters, so a phrase can break across a line.
+  const flat = (text: string) => text.replace(/\s+/g, " ");
+  // The paragraph or bullet that holds the marker: from a blank line or a line-starting "- " to the next one.
+  const blocks = (text: string): string[] => {
+    const out: string[][] = [];
+    for (const line of text.split(/\r?\n/)) {
+      if (line.trim() === "") out.push([]);
+      else if (line.startsWith("- ") || out.length === 0) out.push([line]);
+      else out.at(-1)!.push(line);
+    }
+    return out.filter((b) => b.length > 0).map((b) => flat(b.join("\n")));
+  };
+  const roles = () =>
+    listRoles().map((entry) => {
+      if (!("role" in entry)) throw new Error(`${entry.name}: ${entry.error}`);
+      return entry;
+    });
+  const lineOf = (name: string) => {
+    const entry = roles().find((e) => e.name === name);
+    if (!entry) throw new Error(`no role file ${name}`);
+    const held = blocks(entry.role.instructions).filter((b) => b.includes(MARKER));
+    expect(held, name).toHaveLength(1);
+    return held[0]!;
+  };
+
+  const TALK = ["product-owner", "designer", "spec-writer"];
+  const CHAT = ["project-chat"];
+  const BLOCKS = [
+    "planner", "developer", "spec-amender", "reviewer", "setup", "committer", "spec-reviewer", "spec-keeper",
+    "feedback-reader", "idea-draft", "phases-draft",
+  ];
+
+  it("every role file the Role prompts page reads (listRoles, all 15) carries the missing-tool line", () => {
+    const entries = roles();
+    expect(entries).toHaveLength(15);
+    expect(entries.map((e) => e.name).sort()).toEqual([...TALK, ...CHAT, ...BLOCKS].sort());
+    for (const { name, role } of entries) {
+      expect(flat(role.instructions), name).toContain(MARKER);
+      expect(flat(role.instructions), name).toContain(NO_WORKAROUND);
+    }
+  });
+
+  it("each role's line names its own way out: waiting/waitingFor for product-owner, designer and spec-writer; AskUserQuestion for project-chat; blocked for the rest", () => {
+    for (const name of TALK) {
+      const line = lineOf(name);
+      expect(line, name).toContain("`waiting`");
+      expect(line, name).toContain("`waitingFor`");
+      expect(line, name).toContain(NO_WORKAROUND);
+    }
+    for (const name of CHAT) {
+      const line = lineOf(name);
+      expect(line, name).toContain("`AskUserQuestion`");
+      expect(line, name).toContain(NO_WORKAROUND);
+    }
+    for (const name of BLOCKS) {
+      const line = lineOf(name);
+      expect(line, name).toContain("`blocked`");
+      expect(line, name).toContain(NO_WORKAROUND);
+    }
+  });
+
+  it("reviewer, setup and committer keep their 'only if' blocked rules word for word", () => {
+    const text = (name: string) => flat(roles().find((e) => e.name === name)!.role.instructions);
+    expect(text("reviewer")).toContain("only if you can't review at all");
+    expect(text("setup")).toContain("only if nothing can be done");
+    expect(text("committer")).toContain("only if you can't read the spec or the changes at all");
+  });
+
+  it("the designer says no session can open Claude Design, no longer claude.ai", () => {
+    const designer = flat(roles().find((e) => e.name === "designer")!.role.instructions);
+    expect(designer).not.toContain("No session can open claude.ai");
+    expect(designer).toContain("No session can open Claude Design");
+  });
+});
+
 describe("Hive.roles()", () => {
   const files = (names: Record<string, string>): RoleEntry[] =>
     Object.entries(names).map(([name, lane]) => ({ name, role: parseRole(name, role(lane)) }));

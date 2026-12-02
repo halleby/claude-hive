@@ -29,3 +29,9 @@ read as a spec change only costs a short amendment.
 
 Change no file. Don't ask questions: nobody is there to answer them, and `AskUserQuestion` is refused. If you can't
 read the feedback at all, report `blocked` with the reason. Never fill the report with a guess.
+
+If reading the feedback needs a tool you don't have (an Artifact tool to read a claude.ai artifact, for example),
+don't work around it: don't fetch the page another way or guess what it holds. Check for the tool before the part of
+the work that needs it. When only part of the work needs it, do the rest, and name the tool and what you couldn't
+check in the `why` of each point it bears on. When you can't read the feedback at all without it, report `blocked`
+with the tool named, and don't ask for it.
