@@ -1,0 +1,32 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "docs/mockups/skins-and-card-state/compare.html"
+        ],
+        "createdAt": "2026-12-02T20:49:58.059Z",
+        "reason": "user confirmed 2026-12-02: the sketch shows the four card-state styles, rails included, which the owner chose to offer as a Settings choice"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          "docs/mockups/skins-and-card-state/compare.html"
+        ],
+        "createdAt": "2026-12-02T20:49:58.547Z",
+        "reason": "false positive: sizes are calc(var(--fs) + 1px) and calc(var(--fs-read) + 3px), which the detector reads as 1px and 3px; real text is 11-20px"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "createdAt": "2026-12-02T20:49:58.975Z",
+        "reason": "user confirmed 2026-12-02: picked Geist Mono 800 for the Swiss skin's headings over Martian Mono, JetBrains Mono and IBM Plex Mono"
+      }
+    ]
+  }
+}

@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Hive · four directions (sketch)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@600;700&display=swap">
+<style>
+/* ---------- the sketch's own chrome (not part of any direction) ---------- */
+html, body { margin: 0; }
+body { font: 14px/1.4 system-ui, sans-serif; background: #d9d9d9; color: #111; }
+.jam { position: sticky; top: 0; z-index: 9; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+  padding: 10px 16px; background: #111; color: #eee; }
+.jam button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #444; background: #222; color: #eee; cursor: pointer; }
+.jam button[aria-pressed="true"] { background: #eee; color: #111; border-color: #eee; }
+.jam .sep { width: 1px; height: 24px; background: #444; }
+.about { padding: 12px 16px 0; max-width: 1280px; margin: 0 auto; color: #222; }
+.about h2 { margin: 0 0 4px; font-size: 18px; }
+.about p { margin: 2px 0; max-width: 110ch; }
+.about .src { color: #555; font-size: 12.5px; }
+.stage { padding: 12px 16px 32px; }
+
+/* ---------- direction tokens ---------- */
+.app {
+  --font-ui: system-ui, sans-serif; --font-head: var(--font-ui); --font-read: var(--font-ui); --font-mono: ui-monospace, monospace;
+  --r: 4px; --r-card: 4px; --r-pill: 4px; --pad: 10px; --gap: 10px; --fs: 13px; --fs-s: 11.5px; --fs-read: 14px; --lh-read: 1.55;
+  --shadow: none; --head-w: 600; --tile-gap: 6px; --control-h: 32px;
+}
+/* 1 · Swiss precision: Minimalism & Swiss + Developer Tool / IDE palette + Developer Mono pairing */
+[data-dir="swiss"] .app { --font-ui: "IBM Plex Sans", system-ui, sans-serif; --font-head: "JetBrains Mono", ui-monospace, monospace;
+  --font-read: "IBM Plex Sans", sans-serif; --font-mono: "JetBrains Mono", monospace;
+  --r: 2px; --r-card: 2px; --r-pill: 2px; --pad: 8px; --gap: 8px; --fs: 13px; --fs-s: 11.5px; --fs-read: 14px; --tile-gap: 4px; }
+[data-dir="swiss"][data-theme="light"] .app { --bg: #F8FAFC; --surface: #FFFFFF; --surface-2: #F1F5F9; --line: #CBD5E1; --ink: #0F172A; --ink-2: #475569;
+  --accent: #0F172A; --on-accent: #FFFFFF; --link: #0F172A; --working: #15803D; --needs: #B45309; --stopped: #B91C1C; --versions: #6D28D9; }
+[data-dir="swiss"][data-theme="dark"] .app { --bg: #0F172A; --surface: #1B2336; --surface-2: #272F42; --line: #334155; --ink: #F8FAFC; --ink-2: #94A3B8;
+  --accent: #F8FAFC; --on-accent: #0F172A; --link: #F8FAFC; --working: #22C55E; --needs: #F59E0B; --stopped: #EF4444; --versions: #A78BFA; }
+
+/* 2 · Paper: E-Ink / Paper + monochrome with one ink-blue + Source Serif 4 for reading, Inter for the controls */
+[data-dir="paper"] .app { --font-ui: "Inter", system-ui, sans-serif; --font-head: "Source Serif 4", Georgia, serif;
+  --font-read: "Source Serif 4", Georgia, serif; --font-mono: "JetBrains Mono", monospace;
+  --r: 0; --r-card: 0; --r-pill: 0; --pad: 12px; --gap: 14px; --fs: 13.5px; --fs-s: 12px; --fs-read: 16px; --lh-read: 1.6; --tile-gap: 0; }
+[data-dir="paper"][data-theme="light"] .app { --bg: #FDFBF7; --surface: #FFFEFB; --surface-2: #F5F2EA; --line: #E0DCD2; --ink: #1A1A1A; --ink-2: #4A4A4A;
+  --accent: #1A1A1A; --on-accent: #FDFBF7; --link: #1D4ED8; --working: #2F7D4F; --needs: #A35F00; --stopped: #B3261E; --versions: #6B4FA0; }
+[data-dir="paper"][data-theme="dark"] .app { --bg: #1B1A17; --surface: #222120; --surface-2: #2B2A27; --line: #3A3833; --ink: #ECE8DF; --ink-2: #A9A397;
+  --accent: #ECE8DF; --on-accent: #1B1A17; --link: #8AB4F8; --working: #7BC59A; --needs: #E0A64B; --stopped: #F08A80; --versions: #B9A2E8; }
+
+/* 3 · Dense board: Data-Dense Dashboard + Analytics Dashboard palette (blue data, amber highlights) + Dashboard Data pairing */
+[data-dir="dense"] .app { --font-ui: "Fira Sans", system-ui, sans-serif; --font-head: "Fira Sans", sans-serif;
+  --font-read: "Fira Sans", sans-serif; --font-mono: "Fira Code", monospace;
+  --r: 3px; --r-card: 3px; --r-pill: 3px; --pad: 10px; --gap: 10px; --fs: 13px; --fs-s: 11.5px; --fs-read: 14.5px; --lh-read: 1.55; --tile-gap: 4px; }
+[data-dir="dense"][data-theme="light"] .app { --bg: #F8FAFC; --surface: #FFFFFF; --surface-2: #E9EEF6; --line: #D5DEEC; --ink: #1E3A8A; --ink-2: #475569;
+  --accent: #1E40AF; --on-accent: #FFFFFF; --link: #1E40AF; --working: #15803D; --needs: #B45309; --stopped: #B91C1C; --versions: #6D28D9; }
+[data-dir="dense"][data-theme="dark"] .app { --bg: #0B1220; --surface: #111A2E; --surface-2: #18233B; --line: #22304D; --ink: #DCE6FA; --ink-2: #8EA0C2;
+  --accent: #60A5FA; --on-accent: #0B1220; --link: #93C5FD; --working: #4ADE80; --needs: #FBBF24; --stopped: #F87171; --versions: #C4B5FD; }
+
+/* 4 · Fluent calm: Fluent 2 (neutral palette, one brand blue, status tokens), Segoe UI Variable and Cascadia, which Windows already has */
+[data-dir="fluent"] .app { --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --font-head: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font-read: "Segoe UI Variable Text", "Segoe UI", sans-serif; --font-mono: "Cascadia Mono", Consolas, monospace;
+  --r: 4px; --r-card: 8px; --r-pill: 999px; --pad: 12px; --gap: 12px; --fs: 14px; --fs-s: 12px; --fs-read: 14px; --lh-read: 1.5; --tile-gap: 8px;
+  --shadow: 0 0 2px rgba(0,0,0,.12), 0 2px 4px rgba(0,0,0,.14); }
+[data-dir="fluent"][data-theme="light"] .app { --bg: #F5F5F5; --surface: #FFFFFF; --surface-2: #FAFAFA; --line: #E0E0E0; --ink: #242424; --ink-2: #616161;
+  --accent: #0F6CBD; --on-accent: #FFFFFF; --link: #115EA3; --working: #0E700E; --needs: #BC4B09; --stopped: #C50F1F; --versions: #5C2E91; }
+[data-dir="fluent"][data-theme="dark"] .app { --bg: #1F1F1F; --surface: #292929; --surface-2: #333333; --line: #3D3D3D; --ink: #FFFFFF; --ink-2: #ADADAD;
+  --accent: #479EF5; --on-accent: #0A0A0A; --link: #62ABF5; --working: #54B054; --needs: #FAA06B; --stopped: #DC626D; --versions: #B696E2;
+  --shadow: 0 0 2px rgba(0,0,0,.24), 0 2px 4px rgba(0,0,0,.28); }
+
+
+/* 5 · Hyperlegible: Accessible & Ethical style (7:1 text, 16px+ reading, strong focus) + the Accessibility First pairing (Atkinson Hyperlegible) */
+[data-dir="legible"] .app { --font-ui: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif; --font-head: var(--font-ui);
+  --font-read: var(--font-ui); --font-mono: "Atkinson Hyperlegible Mono", "Cascadia Mono", monospace;
+  --r: 6px; --r-card: 8px; --r-pill: 6px; --pad: 12px; --gap: 12px; --fs: 15px; --fs-s: 13px; --fs-read: 17px; --lh-read: 1.65; --tile-gap: 8px; --head-w: 700; }
+[data-dir="legible"][data-theme="light"] .app { --bg: #F4F5F7; --surface: #FFFFFF; --surface-2: #EEF0F3; --line: #C9CED6; --ink: #111418; --ink-2: #3F4650;
+  --accent: #1747B5; --on-accent: #FFFFFF; --link: #1747B5; --working: #11713A; --needs: #9A4D00; --stopped: #B42318; --versions: #6236B5; }
+[data-dir="legible"][data-theme="dark"] .app { --bg: #121417; --surface: #1B1E23; --surface-2: #23272D; --line: #3A4049; --ink: #F1F3F5; --ink-2: #C2C8D0;
+  --accent: #8AB4FF; --on-accent: #0B1020; --link: #9EC1FF; --working: #5DD58B; --needs: #FFB547; --stopped: #FF8A80; --versions: #C3A6FF; }
+
+/* 6 · Calm reader: low-glare neutrals, chrome that recedes, Lexend (built for reading fluency) for headings + Source Sans 3 to read in */
+[data-dir="reader"] .app { --font-ui: "Source Sans 3", system-ui, sans-serif; --font-head: "Lexend", "Source Sans 3", sans-serif;
+  --font-read: "Source Sans 3", sans-serif; --font-mono: "Source Code Pro", monospace;
+  --r: 6px; --r-card: 10px; --r-pill: 999px; --pad: 14px; --gap: 14px; --fs: 14.5px; --fs-s: 12.5px; --fs-read: 17px; --lh-read: 1.7; --tile-gap: 8px; --head-w: 500; }
+[data-dir="reader"][data-theme="light"] .app { --bg: #F3F2EE; --surface: #FBFAF7; --surface-2: #EFEDE7; --line: #E1DED6; --ink: #2B2B29; --ink-2: #6A6862;
+  --accent: #2F6F73; --on-accent: #FFFFFF; --link: #2F6F73; --working: #3D7A4E; --needs: #A15C07; --stopped: #A8382E; --versions: #6A4C93; }
+[data-dir="reader"][data-theme="dark"] .app { --bg: #1A1B1C; --surface: #202123; --surface-2: #27292B; --line: #33363A; --ink: #D9D7D1; --ink-2: #9A978F;
+  --accent: #7FB8B5; --on-accent: #10201F; --link: #8CC7C3; --working: #86C79A; --needs: #E3A955; --stopped: #E58A80; --versions: #B6A0DA; }
+
+/* Compact: its own switch, on any skin. Lists and the board tighten; what you read keeps its size. */
+[data-density="compact"] .app { --pad: 6px; --gap: 6px; --fs: 12.5px; --fs-s: 11px; --tile-gap: 2px; --control-h: 26px; }
+
+/* Swiss headings: heavier monos */
+[data-dir="swiss"] .app { --head-w: 700; }
+[data-dir="swiss"][data-head="martian"] .app { --font-head: "Martian Mono", "JetBrains Mono", monospace; --head-w: 700; }
+[data-dir="swiss"][data-head="geist"] .app { --font-head: "Geist Mono", "JetBrains Mono", monospace; --head-w: 800; }
+[data-dir="swiss"][data-head="plexmono"] .app { --font-head: "IBM Plex Mono", "JetBrains Mono", monospace; --head-w: 700; }
+[data-dir="swiss"][data-head="jetbrains"] .app { --font-head: "JetBrains Mono", monospace; --head-w: 800; }
+[data-dir="swiss"] .brand { font-weight: var(--head-w); }
+.jam .swiss-only { display: none; }
+[data-dir="swiss"] .jam .swiss-only { display: contents; }
+
+/* Card signals: one channel per meaning */
+.st { display: none; color: var(--st); margin-right: 6px; vertical-align: -2px; }
+.title .st, .t .st { --st: inherit; }
+.entry .title .st { color: var(--st); }
+/* Rail + icon: the rail carries the state, a bare coloured icon names it; no project dot, no filled pill */
+[data-signals="rail"] .tile .dot, [data-signals="rail"] .entry .dot { display: none; }
+[data-signals="rail"] .app .tile, [data-signals="rail"] .app .entry { border-left: 3px solid var(--st); }
+[data-signals="rail"] .tile .pill, [data-signals="rail"] .entry .where .pill { background: transparent; padding: 0; font-size: 0; gap: 0; }
+[data-signals="rail"] .tile .pill .i-s, [data-signals="rail"] .entry .where .pill .i-s { width: 16px; height: 16px; }
+/* Outline pill: no rail, no dot; the pill is a quiet outline in the state colour */
+[data-signals="outline"] .tile, [data-signals="outline"] .entry { border-left: 1px solid var(--line); }
+[data-signals="outline"] .tile .dot, [data-signals="outline"] .entry .dot { display: none; }
+[data-signals="outline"] .tile .pill, [data-signals="outline"] .entry .where .pill { background: transparent; border: 1px solid color-mix(in srgb, var(--st) 55%, transparent); }
+/* Icon by title: the state is one coloured icon before the title; no rail, no pill, no dot */
+[data-signals="icon"] .tile, [data-signals="icon"] .entry { border-left: 1px solid var(--line); }
+[data-signals="icon"] .tile .dot, [data-signals="icon"] .entry .dot, [data-signals="icon"] .tile .pill, [data-signals="icon"] .entry .where .pill { display: none; }
+[data-signals="icon"] .st { display: inline-block; }
+
+/* ---------- the hive, drawn once ---------- */
+.app { max-width: 1280px; margin: 0 auto; background: var(--bg); color: var(--ink); font: 400 var(--fs)/1.45 var(--font-ui);
+  border: 1px solid var(--line); position: relative; overflow: hidden; }
+[data-theme="dark"] .app { color-scheme: dark; }
+.app * { box-sizing: border-box; }
+.i { width: 16px; height: 16px; flex: none; }
+.i-s { width: 14px; height: 14px; flex: none; }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.flux { background: #3B82F6; } .dot.hive { background: #D946EF; }
+.mono, .fig { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+.top { display: flex; align-items: center; gap: 16px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.brand { font: 600 15px/1 var(--font-head); display: flex; align-items: center; gap: 8px; }
+.nav { display: flex; gap: 4px; }
+.nav a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: var(--r); color: var(--ink-2); text-decoration: none; }
+.nav a[aria-current] { color: var(--ink); background: var(--surface-2); font-weight: 600; }
+.count { font: 500 var(--fs-s)/1 var(--font-mono); padding: 2px 6px; border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--needs) 18%, transparent); color: color-mix(in srgb, var(--needs) 70%, var(--ink)); }
+.meter { margin-left: auto; display: flex; gap: 12px; color: var(--ink-2); font-size: var(--fs-s); align-items: center; }
+.bar { width: 56px; height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; display: inline-block; vertical-align: middle; margin-left: 4px; }
+.bar i { display: block; height: 100%; background: var(--ink-2); }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: var(--control-h); padding: 0 10px; border-radius: var(--r); border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font: 500 var(--fs)/1 var(--font-ui); cursor: pointer; white-space: nowrap; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--link); }
+
+.grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--gap); padding: var(--gap); }
+.col-h { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 8px; }
+.col-h h2 { font: var(--head-w) 15px/1.2 var(--font-head); margin: 0; }
+.col-h span { color: var(--ink-2); font-size: var(--fs-s); }
+
+/* Home entries */
+.entries { display: flex; flex-direction: column; gap: var(--gap); }
+.entry { --st: var(--needs); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: var(--pad) calc(var(--pad) + 4px);
+  border-left: 3px solid var(--st); box-shadow: var(--shadow); display: grid; gap: 6px; }
+.entry.stopped { --st: var(--stopped); }
+.tile .t .st { color: var(--st); }
+.entry .where { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-s); }
+.entry .title { font: 600 calc(var(--fs) + 1px)/1.3 var(--font-ui); }
+.entry .says { color: var(--ink); }
+.entry .extra { color: var(--ink-2); font-size: var(--fs-s); border-top: 1px dashed var(--line); padding-top: 6px; }
+.entry .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.pill { --st: var(--needs); display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: var(--r-pill);
+  font: 500 var(--fs-s)/1 var(--font-ui); white-space: nowrap;
+  color: color-mix(in srgb, var(--st) 72%, var(--ink)); background: color-mix(in srgb, var(--st) 14%, transparent); }
+.pill .i-s { width: 12px; height: 12px; }
+.pill.working, .tile.working { --st: var(--working); } .pill.stopped, .tile.stopped { --st: var(--stopped); }
+.pill.versions, .tile.versions { --st: var(--versions); } .pill.needs, .tile.needs { --st: var(--needs); }
+
+/* Card page excerpt */
+.cardpage { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow);
+  display: grid; grid-template-columns: 1fr 1fr; flex: 1; }
+.grid > section { display: flex; flex-direction: column; min-width: 0; }
+.cardpage > div { padding: var(--pad) calc(var(--pad) + 4px); min-width: 0; }
+.cardpage .chat { border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.lanebar { display: flex; align-items: center; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; flex-wrap: wrap; }
+.lanebar .lb-name { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; margin-right: auto; }
+.msg { font: 400 var(--fs-read)/var(--lh-read) var(--font-read); }
+.msg .who { display: block; font: 500 var(--fs-s)/1.2 var(--font-ui); color: var(--ink-2); margin-bottom: 2px; }
+.msg.you { align-self: flex-end; max-width: 85%; background: color-mix(in srgb, var(--accent) 10%, transparent); padding: 8px 10px; border-radius: var(--r-card); }
+.q { border: 1px solid var(--line); border-radius: var(--r-card); padding: 10px; display: grid; gap: 8px; background: var(--surface-2); }
+.q .qt { font: 600 var(--fs-read)/1.35 var(--font-read); }
+.opt { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); cursor: pointer; text-align: left; color: var(--ink); font: inherit; }
+.opt b { font-weight: 600; }
+.opt span { color: var(--ink-2); font-size: var(--fs-s); }
+.opt.picked { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.activity { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: var(--fs-s); }
+.reply { margin-top: auto; display: flex; gap: 6px; }
+.reply .box { flex: 1; height: var(--control-h); display: flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r); padding: 0 10px; white-space: nowrap; overflow: hidden; color: var(--ink-2); background: var(--surface); }
+.spec h3 { font: 600 calc(var(--fs-read) + 3px)/1.25 var(--font-head); margin: 2px 0 8px; }
+.spec h4 { font: 600 var(--fs-read)/1.3 var(--font-head); margin: 14px 0 4px; }
+.spec p, .spec li { font: 400 var(--fs-read)/var(--lh-read) var(--font-read); margin: 0 0 8px; }
+.spec ul { padding-left: 18px; margin: 0 0 8px; }
+.app { --measure: 72ch; }
+.spec p, .spec li, .msg { max-width: var(--measure); }
+.spec code { font: 0.88em var(--font-mono); background: var(--surface-2); padding: 1px 4px; border-radius: var(--r); }
+
+/* Board strip */
+.board { margin: 0 var(--gap) var(--gap); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow); padding: var(--pad); }
+.lanes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); }
+.lane h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font: 600 var(--fs-s)/1.2 var(--font-ui); color: var(--ink-2); }
+.lane h4 .fig { margin-left: auto; }
+.tiles { display: grid; gap: var(--tile-gap); }
+.tile { --st: var(--line); display: grid; gap: 6px; padding: 8px; border: 1px solid var(--line); border-left: 3px solid var(--st);
+  border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
+.tile .t { font-weight: 500; line-height: 1.3; }
+.tile .m { display: flex; align-items: center; gap: 6px; justify-content: space-between; color: var(--ink-2); font-size: var(--fs-s); }
+
+/* ---------- what changes beyond the tokens ---------- */
+/* Swiss: hairline grid, sharp, mono headings and figures, ink buttons */
+[data-dir="swiss"] .lane h4 { font-family: var(--font-mono); font-weight: 500; }
+[data-dir="swiss"] .entry { box-shadow: none; }
+/* Paper: ruled lines instead of boxes, stamps instead of filled pills, no shadow, no motion, grain */
+[data-dir="paper"] .app::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+[data-dir="paper"] .entries { gap: 0; border-top: 1px solid var(--ink); }
+[data-dir="paper"] .entry { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; padding: 12px 2px; }
+[data-dir="paper"] .entry .title { font: 600 17px/1.3 var(--font-head); }
+[data-dir="paper"] .pill { background: transparent; border: 1px solid currentColor; padding: 2px 6px; }
+[data-dir="paper"] .cardpage, [data-dir="paper"] .board { background: transparent; border-color: var(--ink); }
+[data-dir="paper"] .tile { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; padding: 8px 2px; }
+[data-dir="paper"] .tile .t { font: 600 14px/1.3 var(--font-head); }
+[data-dir="paper"] .lanes { gap: 0; } [data-dir="paper"] .lane { padding: 0 10px; border-left: 1px solid var(--line); } [data-dir="paper"] .lane:first-child { border-left: 0; }
+[data-dir="paper"] .q { background: transparent; border-color: var(--ink); }
+[data-dir="paper"] .btn.primary { background: var(--ink); }
+/* Compact (was Dense): rows over tiles, columns line up, more on one screen */
+[data-density="compact"] .entries { gap: 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+[data-density="compact"] .entry { border: 0; border-bottom: 1px solid var(--line); border-left: 3px solid var(--st); border-radius: 0;
+  grid-template-columns: 150px 1fr auto; align-items: center; column-gap: 10px; padding: 6px 8px; }
+[data-density="compact"] .entry .where { grid-column: 1; grid-row: 1 / span 2; flex-wrap: wrap; align-content: center; gap: 4px 6px; }
+[data-density="compact"] .entry .title { grid-column: 2; font-size: var(--fs); }
+[data-density="compact"] .entry .says { grid-column: 2; color: var(--ink-2); font-size: var(--fs-s); }
+[data-density="compact"] .entry .acts { grid-column: 3; grid-row: 1 / span 2; }
+[data-density="compact"] .entry .extra { display: none; }
+[data-density="compact"] .entry:hover, [data-density="compact"] .tile:hover { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+[data-density="compact"] .btn { padding: 0 8px; }
+[data-density="compact"] .lanes { grid-template-columns: 1fr; gap: 0; }
+[data-density="compact"] .lane { display: grid; grid-template-columns: 110px 1fr; align-items: center; border-bottom: 1px solid var(--line); padding: 3px 0; }
+[data-density="compact"] .lane h4 { margin: 0; padding-right: 12px; }
+[data-density="compact"] .tiles { grid-auto-flow: column; justify-content: start; gap: 4px; }
+[data-density="compact"] .tile { grid-template-columns: auto auto; align-items: center; padding: 3px 8px; gap: 10px; box-shadow: none; }
+[data-density="compact"] .tile .m .dot ~ span { display: none; }
+/* Fluent: layered cards with soft depth, rounded, filled pills, calm accent */
+[data-dir="fluent"] .entry { border-left: 1px solid var(--line); }
+[data-dir="fluent"] .entry .where .pill { order: -1; }
+[data-dir="fluent"] .tile { border-left: 1px solid var(--line); }
+[data-dir="fluent"] .tile .t { font-weight: 600; }
+[data-dir="fluent"] .board { background: var(--surface-2); }
+[data-dir="fluent"] .lane { background: var(--surface-2); }
+[data-dir="fluent"] .top { box-shadow: var(--shadow); border-bottom: 0; }
+
+/* Calm reader: the reading column gets the room, chrome steps back */
+[data-dir="reader"] .cardpage { grid-template-columns: 2fr 3fr; }
+[data-dir="reader"] .top { background: transparent; }
+[data-dir="reader"] .nav a, [data-dir="reader"] .meter, [data-dir="reader"] .lane h4 { color: var(--ink-2); }
+[data-dir="reader"] .entry { border-left-width: 2px; }
+[data-dir="reader"] .q { background: transparent; }
+/* Hyperlegible: a focus ring you can't miss */
+[data-dir="legible"] .opt.picked { outline: 3px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+</style>
+</head>
+<body data-dir="fluent" data-theme="dark" data-density="comfortable" data-signals="icon" data-head="geist">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12.757V6.5A1.5 1.5 0 0 1 11 6.5V5.5A1.5 1.5 0 0 1 14 5.5V6.5A1.5 1.5 0 0 1 17 6.5V8.5A1.5 1.5 0 0 1 20 8.5V14A6 6 0 0 1 14 20H11L4.438 13.438A1.5 1.5 0 0 1 6.559 11.317Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 6.5L11 12M14 6.5L14 12M17 8.5L17 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-loader" viewBox="0 0 24 24"><path d="M12 6.5L12 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.889 8.111L18.364 5.636" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.5 12L21 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.889 15.889L18.364 18.364" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 17.5L12 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.111 15.889L5.636 18.364" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 12L3 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.111 8.111L5.636 5.636" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-octagon-x" viewBox="0 0 24 24"><path d="M14.61 3C15.071 3 15.405 3 15.681 3.114C15.956 3.228 16.192 3.464 16.519 3.791L20.209 7.481C20.536 7.808 20.772 8.044 20.886 8.319C21 8.595 21 8.929 21 9.39L21 14.61C21 15.071 21 15.405 20.886 15.681C20.772 15.956 20.536 16.192 20.209 16.519L16.519 20.209C16.192 20.536 15.956 20.772 15.681 20.886C15.405 21 15.071 21 14.61 21L9.39 21C8.929 21 8.595 21 8.319 20.886C8.044 20.772 7.808 20.536 7.481 20.209L3.791 16.519C3.464 16.192 3.228 15.956 3.114 15.681C3 15.405 3 15.071 3 14.61L3 9.39C3 8.929 3 8.595 3.114 8.319C3.228 8.044 3.464 7.808 3.791 7.481L7.481 3.791C7.808 3.464 8.044 3.228 8.319 3.114C8.595 3 8.929 3 9.39 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.4 8.4L15.6 15.6M15.6 8.4L8.4 15.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-git-compare" viewBox="0 0 24 24"><path d="M18 15.75V9A3 3 0 0 0 15 6H13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 8.25V15A3 3 0 0 0 9 18H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.75 6A2.25 2.25 0 1 1 8.25 6A2.25 2.25 0 1 1 3.75 6Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.75 18A2.25 2.25 0 1 1 20.25 18A2.25 2.25 0 1 1 15.75 18Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-thumbs-up" viewBox="0 0 24 24"><path d="M4 10.8C4 10.057 4 9.586 4.293 9.293C4.586 9 5.057 9 5.8 9L6.925 9C7.369 9 7.679 9 7.915 8.859C8.152 8.717 8.299 8.444 8.51 8.053L10.451 4.449C10.639 4.1 11.037 3.361 11.729 3.095C12.421 2.829 13.211 3.111 13.584 3.244L13.584 3.244C13.838 3.335 14.386 3.531 14.662 3.965C14.938 4.4 14.883 4.978 14.857 5.246L14.637 7.565C14.583 8.132 14.547 8.509 14.77 8.755C14.993 9 15.372 9 15.941 9L15.941 9C17.545 9 18.595 9 19.193 9.695C19.792 10.39 19.636 11.428 19.398 13.014L18.96 15.934C18.77 17.2 18.645 18.031 18.083 18.515C17.52 19 16.679 19 15.4 19L5.8 19C5.057 19 4.586 19 4.293 18.707C4 18.414 4 17.943 4 17.2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 9L8 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M5 6C5 5.585 5 4.879 5.439 4.439C5.879 4 6.585 4 7 4L7 4C7.415 4 8.121 4 8.561 4.439C9 4.879 9 5.585 9 6L9 18C9 18.415 9 19.121 8.561 19.561C8.121 20 7.415 20 7 20L7 20C6.585 20 5.879 20 5.439 19.561C5 19.121 5 18.415 5 18Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 6C15 5.585 15 4.879 15.439 4.439C15.879 4 16.585 4 17 4L17 4C17.415 4 18.121 4 18.561 4.439C19 4.879 19 5.585 19 6L19 18C19 18.415 19 19.121 18.561 19.561C18.121 20 17.415 20 17 20L17 20C16.585 20 15.879 20 15.439 19.561C15 19.121 15 18.415 15 18Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M4 11.785L9.617 17.402L20 5.998" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-message-square-reply" viewBox="0 0 24 24"><path d="M3 11.3C3 8.7 3 7.05 4.025 6.025C5.05 5 6.7 5 9.3 5L14.7 5C17.3 5 18.95 5 19.975 6.025C21 7.05 21 8.7 21 11.3L21 12.7C21 15.3 21 16.95 19.975 17.975C18.95 19 17.3 19 14.7 19L3 19Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 11H13.5A2.5 2.5 0 0 1 16 13.5V15M9.5 8.5L7 11L9.5 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-rotate-cw" viewBox="0 0 24 24"><path d="M19.471 13.05A7.75 7.75 0 1 1 16.195 6.027" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.047 2.72L16.195 6.027L12.889 7.175" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-skip-forward" viewBox="0 0 24 24"><path d="M4 11.272C4 7.948 4 6.227 5.28 5.511C6.561 4.796 8.027 5.698 10.858 7.44L12.041 8.167C14.612 9.749 15.999 10.603 15.999 12C15.999 13.397 14.612 14.251 12.041 15.833L10.858 16.56C8.027 18.302 6.561 19.204 5.28 18.489C4 17.773 4 16.052 4 12.728Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 5L20 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-message-square-text" viewBox="0 0 24 24"><path d="M3 11.3C3 8.7 3 7.05 4.025 6.025C5.05 5 6.7 5 9.3 5L14.7 5C17.3 5 18.95 5 19.975 6.025C21 7.05 21 8.7 21 11.3L21 12.7C21 15.3 21 16.95 19.975 17.975C18.95 19 17.3 19 14.7 19L3 19Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10L16 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 14L12 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-file-text" viewBox="0 0 24 24"><path d="M5 8.4C5 6.171 5 4.757 5.879 3.879C6.757 3 8.171 3 10.4 3L13.6 3C15.829 3 17.243 3 18.121 3.879C19 4.757 19 6.171 19 8.4L19 15.6C19 17.829 19 19.243 18.121 20.121C17.243 21 15.829 21 13.6 21L10.4 21C8.171 21 6.757 21 5.879 20.121C5 19.243 5 17.829 5 15.6Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 8L15 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 12L15 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 16L12.3 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-hammer" viewBox="0 0 24 24"><path d="M2.749 21.251L13.744 10.256" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.623 8.135C10.966 7.478 10.549 7.061 10.549 6.544C10.549 6.026 10.966 5.609 11.623 4.953L11.623 4.953C12.279 4.296 12.696 3.879 13.214 3.879C13.731 3.879 14.148 4.296 14.805 4.953L19.047 9.195C19.704 9.852 20.121 10.269 20.121 10.786C20.121 11.304 19.704 11.721 19.047 12.377L19.047 12.377C18.391 13.034 17.974 13.451 17.456 13.451C16.939 13.451 16.522 13.034 15.865 12.377Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-search-check" viewBox="0 0 24 24"><path d="M4 10A6 6 0 1 1 16 10A6 6 0 1 1 4 10Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.243 14.243L20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.856 10.391L9.361 11.897L12.144 8.84" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-mouse-pointer-click" viewBox="0 0 24 24"><path d="M12.216 14.79C11.508 13.019 11.184 12.21 11.697 11.697C12.21 11.184 13.019 11.508 14.79 12.216L17.859 13.444C20.049 14.32 20.982 14.693 20.922 15.497C20.861 16.301 19.883 16.531 17.587 17.071L17.587 17.071C17.424 17.109 17.3 17.139 17.219 17.219C17.139 17.3 17.109 17.424 17.071 17.587L17.071 17.587C16.531 19.883 16.301 20.861 15.497 20.922C14.693 20.982 14.32 20.049 13.444 17.859Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 5L10 2.75M6.464 6.464L4.873 4.873M5 10L2.75 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4L12 20M4 12L20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 5L20 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 12L20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 19L20 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-message-circle" viewBox="0 0 24 24"><path d="M3 12A9 9 0 1 1 12 21H3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.84 12A1.46 1.46 0 1 1 8.76 12A1.46 1.46 0 1 1 5.84 12Z" fill="currentColor"/><path d="M10.54 12A1.46 1.46 0 1 1 13.46 12A1.46 1.46 0 1 1 10.54 12Z" fill="currentColor"/><path d="M15.24 12A1.46 1.46 0 1 1 18.16 12A1.46 1.46 0 1 1 15.24 12Z" fill="currentColor"/></symbol><symbol id="i-layout-template" viewBox="0 0 24 24"><path d="M4 5.8C4 5.057 4 4.586 4.293 4.293C4.586 4 5.057 4 5.8 4L18.2 4C18.943 4 19.414 4 19.707 4.293C20 4.586 20 5.057 20 5.8L20 8.2C20 8.943 20 9.414 19.707 9.707C19.414 10 18.943 10 18.2 10L5.8 10C5.057 10 4.586 10 4.293 9.707C4 9.414 4 8.943 4 8.2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15.8C4 15.057 4 14.586 4.293 14.293C4.586 14 5.057 14 5.8 14L10.2 14C10.943 14 11.414 14 11.707 14.293C12 14.586 12 15.057 12 15.8L12 18.2C12 18.943 12 19.414 11.707 19.707C11.414 20 10.943 20 10.2 20L5.8 20C5.057 20 4.586 20 4.293 19.707C4 19.414 4 18.943 4 18.2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 14.9C16 14.528 16 14.293 16.146 14.146C16.293 14 16.529 14 16.9 14L19.1 14C19.471 14 19.707 14 19.854 14.146C20 14.293 20 14.528 20 14.9L20 19.1C20 19.471 20 19.707 19.854 19.854C19.707 20 19.471 20 19.1 20L16.9 20C16.529 20 16.293 20 16.146 19.854C16 19.707 16 19.471 16 19.1Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-hexes" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8 3.5l3.5 2v4L8 11.5l-3.5-2v-4z"/><path d="M16 3.5l3.5 2v4L16 11.5l-3.5-2v-4z"/><path d="M12 11l3.5 2v4L12 19l-3.5-2v-4z"/></g></symbol></svg>
+<div class="jam" role="toolbar" aria-label="Sketch controls">
+  <strong>Skin · theme · density</strong>
+  <button data-set-dir="swiss">1 · Swiss precision</button>
+  <button data-set-dir="paper">2 · Paper</button>
+  <button data-set-dir="dense">3 · Dense navy</button>
+  <button data-set-dir="fluent">4 · Fluent calm (default)</button>
+  <button data-set-dir="legible">5 · Hyperlegible</button>
+  <button data-set-dir="reader">6 · Calm reader</button>
+  <span class="sep"></span>
+  <button data-set-theme="light">Light</button>
+  <button data-set-theme="dark">Dark</button>
+  <span class="sep"></span>
+  <button data-set-density="comfortable">Comfortable</button>
+  <button data-set-density="compact">Compact</button>
+  <span class="sep"></span>
+  <span>Cards:</span>
+  <button data-set-signals="today">Pill, rail and dot</button>
+  <button data-set-signals="rail">Rail and icon</button>
+  <button data-set-signals="outline">Outlined pill</button>
+  <button data-set-signals="icon">Icon by title (default)</button>
+  <span class="swiss-only"><span class="sep"></span><span>Swiss headings:</span>
+  <button data-set-head="jetbrains">JetBrains 800</button>
+  <button data-set-head="martian">Martian Mono</button>
+  <button data-set-head="geist">Geist Mono (chosen)</button>
+  <button data-set-head="plexmono">Plex Mono</button></span>
+</div>
+<div class="about"><h2 id="about-h"></h2><p id="about-p"></p><p class="src" id="about-src"></p></div>
+
+<div class="stage">
+<div class="app">
+  <header class="top">
+    <span class="brand"><svg class="i"><use href="#i-hexes"/></svg>Claude Hive</span>
+    <nav class="nav">
+      <a href="#" aria-current="page"><svg class="i-s"><use href="#i-hand"/></svg>Home <span class="count">3</span></a>
+      <a href="#"><svg class="i-s"><use href="#i-layout-template"/></svg>Board</a>
+    </nav>
+    <div class="meter">
+      <span>5-hour <span class="fig">42%</span><span class="bar"><i style="width:42%"></i></span></span>
+      <span>Week <span class="fig">18%</span><span class="bar"><i style="width:18%"></i></span></span>
+      <span>Fable <span class="fig">2%</span></span>
+    </div>
+    <button class="btn primary"><svg class="i-s"><use href="#i-plus"/></svg>New idea</button>
+    <button class="btn ghost" aria-label="Menu"><svg class="i-s"><use href="#i-menu"/></svg></button>
+  </header>
+
+  <div class="grid">
+    <section>
+      <div class="col-h"><h2>Waiting for you</h2><span>oldest first</span></div>
+      <div class="entries">
+        <article class="entry">
+          <div class="where"><span class="dot flux"></span>flux · <svg class="i-s"><use href="#i-message-square-text"/></svg>Refine <span class="pill needs"><svg class="i-s"><use href="#i-hand"/></svg>Needs you</span></div>
+          <div class="title"><svg class="st i-s"><use href="#i-hand"/></svg>Adjustable printer font</div>
+          <div class="says">Waiting for your reply: per printer, or all printers?</div>
+          <div class="extra">What done looks like: each printer keeps its own size, 8–24 pt, and the print dialog shows the one in use.</div>
+          <div class="acts"><button class="btn"><svg class="i-s"><use href="#i-thumbs-up"/></svg>Good</button><button class="btn ghost"><svg class="i-s"><use href="#i-pause"/></svg>Park</button></div>
+        </article>
+        <article class="entry">
+          <div class="where"><span class="dot flux"></span>flux · <svg class="i-s"><use href="#i-mouse-pointer-click"/></svg>Try it <span class="pill needs"><svg class="i-s"><use href="#i-hand"/></svg>Needs you</span></div>
+          <div class="title"><svg class="st i-s"><use href="#i-hand"/></svg>Export the board as CSV</div>
+          <div class="says">Ready to try: the app runs on <span class="fig">:5213</span>, with 6 checks to tick.</div>
+          <div class="extra">Decided for you: dates as ISO 8601; empty lanes are left out.</div>
+          <div class="acts"><button class="btn primary"><svg class="i-s"><use href="#i-check"/></svg>Accept</button><button class="btn"><svg class="i-s"><use href="#i-message-square-reply"/></svg>Send back</button></div>
+        </article>
+        <article class="entry stopped">
+          <div class="where"><span class="dot hive"></span>hive · <svg class="i-s"><use href="#i-search-check"/></svg>Check <span class="pill stopped"><svg class="i-s"><use href="#i-octagon-x"/></svg>Stopped</span></div>
+          <div class="title"><svg class="st i-s"><use href="#i-octagon-x"/></svg>Archive sessions at Done</div>
+          <div class="says">The reviewer failed 4 times in 8 min: Claude's API is overloaded.</div>
+          <div class="acts"><button class="btn"><svg class="i-s"><use href="#i-rotate-cw"/></svg>Retry</button><button class="btn ghost"><svg class="i-s"><use href="#i-skip-forward"/></svg>Move on</button></div>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <div class="col-h"><h2>Adjustable printer font</h2><span class="fig">flux · hive/adjustable-printer-font</span></div>
+      <div class="cardpage">
+        <div class="chat">
+          <div class="msg"><span class="who">Product owner</span>Here's a draft brief. One choice shapes the rest of it, so I'd like to settle it first.</div>
+          <div class="q">
+            <div class="qt">Should the size be per printer, or one size for all printers?</div>
+            <button class="opt picked"><b>Per printer (Recommended)</b><span>Each printer keeps its own size; the dialog shows the one in use.</span></button>
+            <button class="opt"><b>All printers</b><span>One size everywhere. Simpler, but labels on the small printer overflow.</span></button>
+            <div><button class="btn ghost"><svg class="i-s"><use href="#i-message-circle"/></svg>Chat about this</button></div>
+          </div>
+          <div class="msg you"><span class="who">You</span>The label printer is the one that's too small.</div>
+          <div class="activity"><svg class="i-s"><use href="#i-loader"/></svg>Thinking…</div>
+          <div class="reply"><div class="box">Reply to the product owner</div><button class="btn primary">Send</button></div>
+        </div>
+        <div class="spec">
+          <div class="lanebar"><span class="lb-name"><svg class="i-s"><use href="#i-file-text"/></svg>Brief</span><span class="pill needs"><svg class="i-s"><use href="#i-hand"/></svg>Waiting for your reply</span><button class="btn"><svg class="i-s"><use href="#i-thumbs-up"/></svg>Good</button></div>
+          <h3>Adjustable printer font</h3>
+          <h4>The problem</h4>
+          <p>Some users can't read the printed labels: the font is fixed at 9 pt, and the label printer prints it smaller still.</p>
+          <h4>What done looks like</h4>
+          <ul><li>Each printer has its own size, from 8 to 24 pt, set in its settings.</li><li>Existing printers start at 12 pt.</li><li>The print dialog shows the size it will use.</li></ul>
+          <h4>Out of scope</h4>
+          <p>Fonts other than the label font, and a per-user size. Stored as <code>printer.fontSize</code>.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="board" aria-label="Board">
+    <div class="lanes">
+      <div class="lane"><h4><svg class="i-s"><use href="#i-message-square-text"/></svg>Refine <span class="fig">1</span></h4><div class="tiles">
+        <div class="tile needs"><div class="t"><svg class="st i-s"><use href="#i-hand"/></svg>Adjustable printer font</div><div class="m"><span><span class="dot flux"></span> <span>flux</span></span><span class="pill needs"><svg class="i-s"><use href="#i-hand"/></svg>Needs you</span></div></div></div></div>
+      <div class="lane"><h4><svg class="i-s"><use href="#i-layout-template"/></svg>Mockup <span class="fig">1</span></h4><div class="tiles">
+        <div class="tile versions"><div class="t"><svg class="st i-s"><use href="#i-git-compare"/></svg>Usage page by model</div><div class="m"><span><span class="dot hive"></span> <span>hive</span></span><span class="pill versions"><svg class="i-s"><use href="#i-git-compare"/></svg>Versions</span></div></div></div></div>
+      <div class="lane"><h4><svg class="i-s"><use href="#i-file-text"/></svg>Spec <span class="fig">1</span></h4><div class="tiles">
+        <div class="tile working"><div class="t"><svg class="st i-s"><use href="#i-loader"/></svg>Rulebook for every project</div><div class="m"><span><span class="dot hive"></span> <span>hive</span></span><span class="pill working"><svg class="i-s"><use href="#i-loader"/></svg>Working</span></div></div></div></div>
+      <div class="lane"><h4><svg class="i-s"><use href="#i-hammer"/></svg>Build <span class="fig">2</span></h4><div class="tiles">
+        <div class="tile working"><div class="t"><svg class="st i-s"><use href="#i-loader"/></svg>Queue for Land on main</div><div class="m"><span><span class="dot hive"></span> <span>hive</span></span><span class="pill working"><svg class="i-s"><use href="#i-loader"/></svg>Working</span></div></div>
+        <div class="tile working"><div class="t"><svg class="st i-s"><use href="#i-loader"/></svg>Dark label preview</div><div class="m"><span><span class="dot flux"></span> <span>flux</span></span><span class="pill working"><svg class="i-s"><use href="#i-loader"/></svg>Working</span></div></div></div></div>
+      <div class="lane"><h4><svg class="i-s"><use href="#i-search-check"/></svg>Check <span class="fig">1</span></h4><div class="tiles">
+        <div class="tile stopped"><div class="t"><svg class="st i-s"><use href="#i-octagon-x"/></svg>Archive sessions at Done</div><div class="m"><span><span class="dot hive"></span> <span>hive</span></span><span class="pill stopped"><svg class="i-s"><use href="#i-octagon-x"/></svg>Stopped</span></div></div></div></div>
+      <div class="lane"><h4><svg class="i-s"><use href="#i-mouse-pointer-click"/></svg>Try it <span class="fig">1</span></h4><div class="tiles">
+        <div class="tile needs"><div class="t"><svg class="st i-s"><use href="#i-hand"/></svg>Export the board as CSV</div><div class="m"><span><span class="dot flux"></span> <span>flux</span></span><span class="pill needs"><svg class="i-s"><use href="#i-hand"/></svg>Needs you</span></div></div></div></div>
+    </div>
+  </section>
+</div>
+</div>
+
+<script>
+const about = {
+  swiss: ["1 · Swiss precision",
+    "The board as a precise instrument. Dark first, hairline grid, sharp 2px corners, ink-white buttons, mono headings and figures. The one colour is status: green means running. The closest of the four to today's look, but stricter: no tints for depth, type does the hierarchy.",
+    "From ui-ux-pro-max: style Minimalism & Swiss · palette Developer Tool / IDE (\"code dark + run green\") · fonts Developer Mono (JetBrains Mono + IBM Plex Sans). Risk: least change from today; mono headings can read cold."],
+  paper: ["2 · Paper",
+    "Built for what you do most: reading specs, briefs and chats. Matte paper, ink-black text, a serif for everything you read and a quiet sans for the controls. Ruled lines instead of boxes, status as ink stamps, no shadows and no motion beyond what tells you something. The most change from today.",
+    "From ui-ux-pro-max: style E-Ink / Paper · palette monochrome + one ink-blue for links · fonts Source Serif 4 for reading, Inter for controls. Risk: the catalogue marks Dark as not recommended for paper; this night-paper Dark is my extension. Less dense than today."],
+  dense: ["3 · Dense navy",
+    "Dense's palette and fonts as a skin: navy data ink, blue for actions, amber only where something needs you. Its row layout is now the Compact switch, which works with every skin.",
+    "From ui-ux-pro-max: style Data-Dense Dashboard · palette Analytics Dashboard (\"blue data + amber highlights\") · fonts Dashboard Data (Fira Sans + Fira Code). Risk: a BI-tool feel; cramped for long reading, so the card page would need its own, calmer density."],
+  fluent: ["4 · Fluent calm",
+    "Native on Windows 11, beside the toasts the hive already sends: rounded controls, soft layered cards with real depth, filled status pills, one brand blue. Segoe UI Variable and Cascadia ship with Windows, so nothing is bundled.",
+    "From ui-ux-pro-max: style Fluent 2 (Microsoft's design language; its neutral palette, brand blue and status tokens) · fonts the system's. Risk: looks like every Microsoft 365 app, so little identity of its own; on macOS it falls back to SF."],
+  legible: ["5 · Hyperlegible",
+    "Every letter unmistakable. Atkinson Hyperlegible was drawn by the Braille Institute so that l, I and 1, or O and 0, never blur, and it has a matching mono for code and figures. Text holds 7:1 rather than 4.5:1, reading text is 17px, focus rings are thick. Sober, clear, no decoration.",
+    "From ui-ux-pro-max: style Accessible & Ethical (7:1 contrast, 16px+ text, 3-4px focus) · fonts Accessibility First (Atkinson Hyperlegible; its Next and Mono cuts are the newer family, OFL). Risk: plain to the point of austere; it reads as an accessibility look."],
+  reader: ["6 · Calm reader",
+    "For a whole day of reading: low-glare warm neutrals instead of pure white or black, the chrome steps back so specs and chats lead, the reading column gets the most room and a 72-character measure. Lexend, designed to make reading easier, sets the headings; Source Sans 3 is what you read.",
+    "From ui-ux-pro-max: fonts Corporate Trust (Lexend + Source Sans 3, 'accessible, readable') · palette low-glare neutrals with a muted teal, my own mix. Risk: soft contrast in the chrome can feel washed out next to Swiss."]
+};
+function set(attr, val) {
+  document.body.dataset[attr] = val;
+  document.querySelectorAll(`[data-set-${attr}]`).forEach(b => b.setAttribute("aria-pressed", String(b.dataset[`set${attr[0].toUpperCase()}${attr.slice(1)}`] === val)));
+  const a = about[document.body.dataset.dir];
+  document.getElementById("about-h").textContent = a[0]; document.getElementById("about-p").textContent = a[1]; document.getElementById("about-src").textContent = a[2];
+}
+document.querySelectorAll("[data-set-dir]").forEach(b => b.onclick = () => set("dir", b.dataset.setDir));
+document.querySelectorAll("[data-set-theme]").forEach(b => b.onclick = () => set("theme", b.dataset.setTheme));
+document.querySelectorAll("[data-set-density]").forEach(b => b.onclick = () => set("density", b.dataset.setDensity));
+document.querySelectorAll("[data-set-signals]").forEach(b => b.onclick = () => set("signals", b.dataset.setSignals));
+document.querySelectorAll("[data-set-head]").forEach(b => b.onclick = () => set("head", b.dataset.setHead));
+const p = new URLSearchParams(location.search);
+set("theme", p.get("theme") || "dark"); set("density", p.get("density") || "comfortable"); set("signals", p.get("signals") || "icon"); set("head", p.get("head") || "geist"); set("dir", p.get("dir") || "fluent");
+</script>
+</body>
+</html>

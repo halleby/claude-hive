@@ -39,8 +39,8 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 
 ## Operating Context
 
-- Runs locally on the owner's machine, Windows or macOS, bound to 127.0.0.1, on their own Claude subscription. Light,
-  Dark or Match system.
+- Runs locally on the owner's machine, Windows or macOS, bound to 127.0.0.1, on their own Claude subscription. The
+  owner picks a skin, Light or Dark, and a density in Settings, per browser.
 - Long stretches of reading and writing: chats in Refine, Mockup, Spec and project chats, specs that run to many
   screens, whole session transcripts, test guides.
 - Many cards at once across several projects, in the lanes Ideas, Refine, Mockup, Spec, Plan, Build, Check, Try it,
@@ -61,8 +61,10 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 - The repo is public: anything bundled, such as a font, an icon or an image, must be licensed for redistribution.
 - The look changes through tokens, never component by component: raw values live only in
   `packages/frontend/src/styles/tokens.css`, and `styles/rules.test.ts` enforces DESIGN-PRINCIPLES.md's styling rules.
-- Open: the visual world. Today's look, the cockpit's Instrument system, is to be replaced, and its replacement isn't
-  chosen yet.
+- The page is skinnable: Settings picks one of three skins (one is the default), Light or Dark, Comfortable or Compact
+  (Compact tightens lists and the Board; what the owner reads keeps its size), and how a card shows its state. Every
+  skin shares one structure and differs only in token values. Today's look, the cockpit's Instrument system, gives way
+  to the skins; CONCEPT.md's Settings names them, and DESIGN.md will record them once they're built.
 
 ## Brand Commitments
 
@@ -93,6 +95,6 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 
 ## Accessibility & Inclusion
 
-WCAG 2.2 AA in both Light and Dark: text at 4.5:1, and targets of at least 24px (44px at phone width). Motion follows
+WCAG 2.2 AA in every skin, Light and Dark, Comfortable and Compact: text at 4.5:1, and targets of at least 24px (44px at phone width). Motion follows
 the system's reduced-motion setting, with a still form for anything that moves. Chats work from the keyboard: Enter
 sends, Shift+Enter breaks a line, Esc stops a reply. DESIGN-PRINCIPLES.md holds the detail.
