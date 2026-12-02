@@ -1,10 +1,16 @@
 // Each card's own block of ports, and stopping what still listens on them when the card leaves Build, Check or Try it
 // (docs/specs/2026-11-27-worktree-setup-and-try-it.md). The preview service will grow here.
+//
+// "From inside its worktree" is a listener's working folder. macOS gives it through lsof. On Windows the folder is
+// read from the process itself, through a C# reader that PowerShell compiles (windowsProcesses.ts), and the command
+// line and the parents still decide when it can't be read or lies elsewhere
+// (docs/specs/2026-12-02-stop-stray-listeners-on-windows-by-their.md).
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { sep } from "node:path";
 import { promisify } from "node:util";
 import { CARD_PORTS } from "@hive/shared";
+import { makeProcessReader, startedAt, type WinProcess } from "./windowsProcesses";
 
 const run = promisify(execFile);
 
@@ -51,13 +57,18 @@ export function netstatListeners(stdout: string, port: number): number[] {
   return [...pids];
 }
 
+/** `netstat -ano` for TCP and TCPv6 together; a TCPv6 read that fails counts as empty. Throws when TCP's fails. */
+async function readNetstat(): Promise<string> {
+  const { stdout } = await run("netstat", ["-ano", "-p", "TCP"], { windowsHide: true });
+  const v6 = await run("netstat", ["-ano", "-p", "TCPv6"], { windowsHide: true }).catch(() => ({ stdout: "" }));
+  return `${stdout}\n${v6.stdout}`;
+}
+
 /** The ids of the processes listening on a TCP port. */
 export async function listeners(port: number): Promise<number[]> {
   if (WINDOWS) {
     try {
-      const { stdout } = await run("netstat", ["-ano", "-p", "TCP"], { windowsHide: true });
-      const v6 = await run("netstat", ["-ano", "-p", "TCPv6"], { windowsHide: true }).catch(() => ({ stdout: "" }));
-      return netstatListeners(`${stdout}\n${v6.stdout}`, port);
+      return netstatListeners(await readNetstat(), port);
     } catch {
       return [];
     }
@@ -70,47 +81,39 @@ export async function listeners(port: number): Promise<number[]> {
   }
 }
 
-/** One row of Windows' process list, as far as the worktree check needs it. */
-interface WinProcess {
-  ProcessId: number;
-  ParentProcessId: number;
-  CommandLine: string | null;
-  ExecutablePath: string | null;
-  /** When it started, as Windows PowerShell writes a date in JSON: `/Date(1796049908661)/`. */
-  CreationDate?: string | null;
-}
-
-/** When a process started, in milliseconds, or null when Windows didn't say. */
-function startedAt(row: WinProcess): number | null {
-  const ms = /^\/Date\((\d+)\)\/$/.exec(row.CreationDate ?? "")?.[1];
-  return ms ? Number(ms) : null;
-}
+/** The process list and the listeners' folders, one PowerShell call per sweep; logs once a start if it can't read. */
+const readProcesses = makeProcessReader();
 
 /**
- * Every process on Windows with its parent, command line, program path and start time; empty when it can't be read.
- * PowerShell writes to a pipe in the console's old code page unless told otherwise, which turns the `ø` of a folder
- * name into `?`, so the output is set to UTF-8 first.
+ * Whether a working folder is a folder or inside it, as NTFS compares names: without case, with `/` read as `\`,
+ * and with Windows' trailing `\` dropped. `card-1` doesn't hold `card-10`. A folder that wasn't read is inside nothing.
  */
-async function windowsProcesses(): Promise<Map<number, WinProcess>> {
-  try {
-    const { stdout } = await run("powershell", [
-      "-NoProfile", "-NonInteractive", "-Command",
-      "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
-        + "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,ExecutablePath,CreationDate | ConvertTo-Json -Compress",
-    ], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-    const rows = JSON.parse(stdout) as WinProcess | WinProcess[];
-    return new Map((Array.isArray(rows) ? rows : [rows]).map((r) => [r.ProcessId, r]));
-  } catch {
-    return new Map();
-  }
+export function folderInside(folder: string | null, inside: string): boolean {
+  const plain = (path: string) => path.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+  if (!folder) return false;
+  const [at, root] = [plain(folder), plain(inside)];
+  if (!at || !root) return false;
+  return at === root || at.startsWith(`${root}\\`);
 }
 
 /**
- * Whether a Windows process was started from inside a folder. Windows doesn't say what a process's working folder
- * is, so this reads what it does say: the process, or one of the processes above it, names the folder in its command
+ * Whether a Windows listener is the card's: its working folder is inside the worktree, or else it, or a process above
+ * it, names the worktree as `windowsStartedInside` reads it. Either one is enough, so whatever the command-line match
+ * stopped before the folder could be read is still stopped.
+ */
+export function windowsListenerInside(
+  pid: number, folder: string | null, inside: string, processes: Map<number, WinProcess>,
+): boolean {
+  return folderInside(folder, inside) || windowsStartedInside(pid, inside, processes);
+}
+
+/**
+ * Whether a Windows process was started from inside a folder, as its command line and its parents tell it: the
+ * fallback for a listener whose working folder couldn't be read (another user's, elevated, a PowerShell that couldn't
+ * run the reader) or lies elsewhere. The process, or one of the processes above it, names the folder in its command
  * line or runs a program from inside it. A dev server started through its package's own script does. One that names
- * no path, such as `python -m http.server`, isn't recognised and is left running: the safe way to be wrong, since the
- * other way would stop the person's own copy.
+ * no path, such as `python -m http.server`, isn't recognised by this alone: the safe way to be wrong, since the other
+ * way would stop the person's own copy.
  *
  * The folder is looked for as written by Windows (`C:\repo\card`), with `/` (`C:/repo/card`) and as Git Bash writes
  * it (`/c/repo/card`), and only as a whole name: `card-1` isn't found in `card-10`. A parent that started after its
@@ -166,6 +169,38 @@ const alive = (pid: number) => {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * The Windows sweep: netstat is read once for every port, and a sweep that finds no listener starts no PowerShell.
+ * Then one PowerShell call reads the process list and the listeners' folders, and each listener that is the card's
+ * (`windowsListenerInside`) has its tree ended at once, since taskkill without `/F` only asks a window to close.
+ */
+async function stopWindowsListeners(ports: number[], inside: string): Promise<StoppedListener[]> {
+  let netstat: string;
+  try {
+    netstat = await readNetstat();
+  } catch {
+    return [];
+  }
+  const listening: StoppedListener[] = [];
+  for (const port of ports) {
+    for (const pid of netstatListeners(netstat, port)) {
+      if (pid === process.pid || listening.some((l) => l.pid === pid)) continue;
+      listening.push({ port, pid });
+    }
+  }
+  if (listening.length === 0) return [];
+  const report = await readProcesses(listening.map((l) => l.pid));
+  const folders = new Map(await Promise.all(listening.map(async ({ pid }) => {
+    const folder = report.folders.get(pid) ?? null;
+    return [pid, folder ? await realpath(folder).catch(() => folder) : null] as const;
+  })));
+  const found = listening.filter(({ pid }) =>
+    windowsListenerInside(pid, folders.get(pid) ?? null, inside, report.processes));
+  await Promise.all(found.map(({ pid }) =>
+    run("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }).catch(() => undefined)));
+  return found;
+}
+
 export const lsofPorts: PortService = {
   async assign(taken) {
     const used = new Set(taken);
@@ -179,26 +214,17 @@ export const lsofPorts: PortService = {
 
   async stopListeners(ports, worktree, graceMs = 5000) {
     const inside = await realpath(worktree).catch(() => worktree);
+    // No gentle stop on Windows: taskkill ends each listener's whole tree at once.
+    if (WINDOWS) return stopWindowsListeners(ports, inside);
     const found: StoppedListener[] = [];
-    const processes = WINDOWS ? await windowsProcesses() : null;
     for (const port of ports) {
       for (const pid of await listeners(port)) {
         if (pid === process.pid || found.some((f) => f.pid === pid)) continue;
-        if (processes) {
-          if (windowsStartedInside(pid, inside, processes)) found.push({ port, pid });
-          continue;
-        }
         const cwd = await workingFolder(pid);
         if (!cwd) continue;
         const real = await realpath(cwd).catch(() => cwd);
         if (real === inside || real.startsWith(inside + sep)) found.push({ port, pid });
       }
-    }
-    if (WINDOWS) {
-      // No gentle stop on Windows: taskkill ends each listener's whole tree at once.
-      await Promise.all(found.map(({ pid }) =>
-        run("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }).catch(() => undefined)));
-      return found;
     }
     for (const { pid } of found) {
       try {

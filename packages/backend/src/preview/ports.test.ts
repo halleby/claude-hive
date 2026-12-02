@@ -38,10 +38,7 @@ describe("card ports", () => {
     expect(await ports.assign([5200, 5210])).toBe(5220);
   });
 
-  it("stops a listener started inside the worktree, and leaves one started elsewhere alone", async ({ skip }) => {
-    // A known gap, not the test's: the hive reads a listener's working folder with lsof, which Windows lacks, so it
-    // stops no stray listeners there yet (docs/changelog/2026-12-02-backend-suite-passes-on-windows.md).
-    skip(process.platform === "win32", "the hive can't read a process's working folder on Windows yet");
+  it("stops a listener started inside the worktree, and leaves one started elsewhere alone", async () => {
     const worktree = folder();
     const elsewhere = folder();
     const [inside, outside] = [5987, 5988];

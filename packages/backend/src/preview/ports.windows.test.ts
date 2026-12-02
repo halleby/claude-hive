@@ -1,7 +1,8 @@
 // The Windows side of card ports, as pure functions over text, so it is tested on every platform: reading
 // `netstat -ano` output, and telling whether a process was started from inside a worktree.
-import { describe, expect, it } from "vitest";
-import { netstatListeners, windowsStartedInside } from "./ports";
+import { describe, expect, it, vi } from "vitest";
+import { folderInside, netstatListeners, windowsListenerInside, windowsStartedInside } from "./ports";
+import { encodeCommand, makeProcessReader, parseProcessReport, processScript, type Exec } from "./windowsProcesses";
 
 const NETSTAT = [
   "",
@@ -100,5 +101,198 @@ describe("windowsStartedInside", () => {
     ]);
     expect(windowsStartedInside(60, worktree, processes)).toBe(false);
     expect(windowsStartedInside(70, worktree, processes)).toBe(true);
+  });
+});
+
+describe("folderInside", () => {
+  const worktree = "C:\\Users\\me\\repo\\.claude\\worktrees\\card-1";
+
+  it("knows the worktree itself and a folder inside it, with Windows' trailing slash, in any case and either slash", () => {
+    expect(folderInside(worktree, worktree)).toBe(true);
+    expect(folderInside(`${worktree}\\src\\server`, worktree)).toBe(true);
+    expect(folderInside(`${worktree}\\`, worktree)).toBe(true);
+    expect(folderInside(worktree.toUpperCase(), worktree)).toBe(true);
+    expect(folderInside("c:/users/me/repo/.claude/worktrees/card-1/src", worktree)).toBe(true);
+    expect(folderInside(`${worktree}\\src`, `${worktree}\\`)).toBe(true);
+  });
+
+  it("leaves out a worktree whose name only starts the same, and a folder that wasn't read", () => {
+    expect(folderInside(`${worktree}0`, worktree)).toBe(false);
+    expect(folderInside(`${worktree}-2\\src`, worktree)).toBe(false);
+    expect(folderInside("C:\\Users\\me\\repo", worktree)).toBe(false);
+    expect(folderInside(null, worktree)).toBe(false);
+    expect(folderInside("", worktree)).toBe(false);
+  });
+});
+
+describe("windowsListenerInside", () => {
+  const worktree = "C:\\Users\\me\\repo\\.claude\\worktrees\\card-1";
+  const elsewhere = "C:\\Users\\me\\repo\\";
+  const processes = new Map([
+    [10, { ProcessId: 10, ParentProcessId: 1, CommandLine: "python -m http.server 5200", ExecutablePath: null }],
+    [11, { ProcessId: 11, ParentProcessId: 1, CommandLine: `node ${worktree}\\listen.js`, ExecutablePath: null }],
+  ]);
+
+  it("stops a listener whose folder is inside the worktree, though its command line names no path", () => {
+    expect(windowsListenerInside(10, `${worktree}\\`, worktree, processes)).toBe(true);
+  });
+
+  it("stops a listener whose folder is elsewhere when its command line names the worktree, as before", () => {
+    expect(windowsListenerInside(11, elsewhere, worktree, processes)).toBe(true);
+  });
+
+  it("leaves alone a listener whose folder is elsewhere and which names no path: the person's own copy", () => {
+    expect(windowsListenerInside(10, elsewhere, worktree, processes)).toBe(false);
+  });
+
+  it("lets the command line decide when the folder couldn't be read", () => {
+    expect(windowsListenerInside(11, null, worktree, processes)).toBe(true);
+    expect(windowsListenerInside(10, null, worktree, processes)).toBe(false);
+  });
+});
+
+describe("the Windows process script", () => {
+  it("puts only positive whole process ids into the script's text", () => {
+    const script = processScript([12, 3.5, -1, 0, Number.NaN, 1e21, "1); Stop-Computer; (" as unknown as number, 12, 40]);
+    expect(script.split("\n")[0]).toBe("$ids = @(12,40)");
+    expect(processScript([]).split("\n")[0]).toBe("$ids = @()");
+    expect(script).toContain("Add-Type");
+    expect(script).not.toContain("Stop-Computer");
+  });
+
+  it("encodes a script as base64 of its UTF-16LE text, quotes and all", () => {
+    const script = processScript([7]);
+    expect(Buffer.from(encodeCommand(script), "base64").toString("utf16le")).toBe(script);
+    const odd = 'Write-Output "ø" \'x\'\n$a = @{}';
+    expect(Buffer.from(encodeCommand(odd), "base64").toString("utf16le")).toBe(odd);
+  });
+});
+
+describe("parseProcessReport", () => {
+  const row = { ProcessId: 10, ParentProcessId: 1, CommandLine: "node server.js", ExecutablePath: null, CreationDate: "/Date(1000)/" };
+
+  it("reads the processes, each listener's folder and the reader's reason", () => {
+    const report = parseProcessReport(JSON.stringify({
+      processes: [row, { ...row, ProcessId: 11 }],
+      folders: { "10": "C:\\Users\\me\\card-1\\", "11": null },
+      reader: null,
+    }));
+    expect([...report!.processes.keys()]).toEqual([10, 11]);
+    expect(report!.processes.get(10)).toEqual(row);
+    expect(report!.folders.get(10)).toBe("C:\\Users\\me\\card-1\\");
+    expect(report!.folders.get(11)).toBeNull();
+    expect(report!.reader).toBeNull();
+  });
+
+  it("reads a single process in place of a list, and keeps the reason the reader didn't run", () => {
+    const why = "Cannot add type. Definition of new types is not supported in this language mode.";
+    const report = parseProcessReport(JSON.stringify({ processes: row, folders: { "10": null }, reader: why }));
+    expect([...report!.processes.keys()]).toEqual([10]);
+    expect(report!.folders.get(10)).toBeNull();
+    expect(report!.reader).toBe(why);
+  });
+
+  it("gives null for output that isn't the report", () => {
+    expect(parseProcessReport("")).toBeNull();
+    expect(parseProcessReport("not json")).toBeNull();
+    expect(parseProcessReport("[]")).toBeNull();
+    expect(parseProcessReport(JSON.stringify([row]))).toBeNull();
+    expect(parseProcessReport(JSON.stringify({ folders: {}, reader: null }))).toBeNull();
+    expect(parseProcessReport(JSON.stringify({ processes: "junk", folders: {}, reader: null }))).toBeNull();
+  });
+});
+
+describe("the Windows process reader", () => {
+  const row = { ProcessId: 10, ParentProcessId: 1, CommandLine: "node server.js", ExecutablePath: null };
+  const ok = (value: unknown) => async () => ({ stdout: JSON.stringify(value) });
+  const fail = (error: object) => async (): Promise<{ stdout: string }> => {
+    throw Object.assign(new Error("Command failed: powershell -NoProfile -NonInteractive -EncodedCommand JABpAGQAcwA="), error);
+  };
+  const BLOCKED = '#< CLIXML\r\n<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><S S="Error">'
+    + "This script contains malicious content and has been blocked by your antivirus software._x000D__x000A_</S>"
+    + '<S S="Error">At line:1 char:1_x000D__x000A_</S></Objs>';
+
+  /** A fake PowerShell: the combined call answers one way, today's plain call another. */
+  function fakeExec(combined: () => Promise<{ stdout: string }>, plain: () => Promise<{ stdout: string }>) {
+    const calls: string[][] = [];
+    const exec: Exec = async (file, args) => {
+      calls.push([file, ...args]);
+      return args.includes("-EncodedCommand") ? combined() : plain();
+    };
+    return { exec, calls };
+  }
+
+  it("reads the processes and folders in one call, with the ids in the encoded script", async () => {
+    const { exec, calls } = fakeExec(ok({ processes: [row], folders: { "10": "C:\\card\\" }, reader: null }), ok([]));
+    const log = vi.fn();
+    const report = await makeProcessReader({ exec, log })([10, 11]);
+    expect(report.folders.get(10)).toBe("C:\\card\\");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.slice(0, 4)).toEqual(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand"]);
+    expect(Buffer.from(calls[0]![4]!, "base64").toString("utf16le").split("\n")[0]).toBe("$ids = @(10,11)");
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("falls back on the plain process list, with no folders, when the combined call fails", async () => {
+    const { exec, calls } = fakeExec(fail({ code: 1, stderr: BLOCKED }), ok([row]));
+    const report = await makeProcessReader({ exec, log: () => {} })([10]);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.slice(0, 4)).toEqual(["powershell", "-NoProfile", "-NonInteractive", "-Command"]);
+    expect([...report.processes.keys()]).toEqual([10]);
+    expect(report.folders.size).toBe(0);
+    expect(report.reader).toContain("blocked by your antivirus software");
+  });
+
+  it("falls back too when the combined call's output isn't the report", async () => {
+    const { exec, calls } = fakeExec(async () => ({ stdout: "Warning: something\n" }), ok(row));
+    const report = await makeProcessReader({ exec, log: () => {} })([10]);
+    expect(calls).toHaveLength(2);
+    expect([...report.processes.keys()]).toEqual([10]);
+    expect(report.reader).toBe("PowerShell's output wasn't the process report");
+  });
+
+  it("keeps the processes when the script says why the reader didn't run, without the plain call", async () => {
+    const why = "Cannot add type. Definition of new types is not supported in this language mode.";
+    const { exec, calls } = fakeExec(ok({ processes: [row], folders: { "10": null }, reader: why }), ok([]));
+    const report = await makeProcessReader({ exec, log: () => {} })([10]);
+    expect(calls).toHaveLength(1);
+    expect([...report.processes.keys()]).toEqual([10]);
+    expect(report.folders.get(10)).toBeNull();
+    expect(report.reader).toBe(why);
+  });
+
+  it("gives an empty list when the plain call fails too, so nothing is stopped", async () => {
+    const { exec } = fakeExec(fail({ code: "ENOENT" }), fail({ code: "ENOENT" }));
+    const report = await makeProcessReader({ exec, log: () => {} })([10]);
+    expect(report.processes.size).toBe(0);
+    expect(report.folders.size).toBe(0);
+    expect(report.reader).not.toBeNull();
+  });
+
+  it("says why in the log once a start, word for word and with one full stop", async () => {
+    const log = vi.fn();
+    const read = makeProcessReader({ exec: fakeExec(fail({ code: 1, stderr: BLOCKED }), ok([row])).exec, log });
+    await read([10]);
+    await read([10]);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith("The Windows folder reader didn't run: PowerShell exited with code 1: This script "
+      + "contains malicious content and has been blocked by your antivirus software. Listeners are matched by their "
+      + "command line only.");
+
+    const quiet = vi.fn();
+    const why = "Cannot add type. Definition of new types is not supported in this language mode.";
+    const readOnce = makeProcessReader({ exec: fakeExec(ok({ processes: [row], folders: {}, reader: why }), ok([])).exec, log: quiet });
+    await readOnce([10]);
+    await readOnce([10]);
+    expect(quiet).toHaveBeenCalledTimes(1);
+    expect(quiet).toHaveBeenCalledWith("The Windows folder reader didn't run: Cannot add type. Definition of new types "
+      + "is not supported in this language mode. Listeners are matched by their command line only.");
+  });
+
+  it("never puts the encoded script in the log, when PowerShell exits without a word", async () => {
+    const log = vi.fn();
+    await makeProcessReader({ exec: fakeExec(fail({ code: 1, stderr: "" }), ok([row])).exec, log })([10]);
+    expect(log).toHaveBeenCalledWith(
+      "The Windows folder reader didn't run: PowerShell exited with code 1. Listeners are matched by their command line only.");
   });
 });
