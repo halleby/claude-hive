@@ -2,6 +2,8 @@
 
 Claude Hive is a kanban board for Claude Code work, in one web page on your machine. An idea goes in as two sentences. You shape it with Claude in conversation: what it is, how it looks, and the spec. Then you let go. Claude plans, builds and checks it on its own, and hands it back for you to try. When you accept it, it lands on main as one clean commit. Every repo you work in is a row on the same board.
 
+It's a tool for one person, you, and your main work window, open all day: you chat with the sessions there, answer them, read the specs, and try and land the cards. It began as a fork of Martin's Claude Hive, which he runs as his own, and still borrows ideas and features from it, fitted to this one.
+
 ## Goals
 
 1. **As much automation as possible, with you in the loop for what's important.**

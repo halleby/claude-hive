@@ -1,0 +1,98 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+This is impeccable's record of the product, written from `docs/CONCEPT.md`. CONCEPT.md is the source of truth for
+what the hive does: a product fact goes there first, and this file changes with it. Where the two disagree,
+CONCEPT.md wins.
+
+## Platform
+
+web
+
+## Users
+
+One person: the hive's owner, a developer fluent in Claude Code who runs several pieces of Claude work at once across
+their own repos. Nobody else uses this copy. It's a fork of Martin's Claude Hive, which he runs as his own; the two
+share nothing but ideas and features borrowed across.
+
+The hive is the owner's main work window, open all day. It's where they chat with the sessions, answer their
+questions, read briefs, specs and transcripts, try the finished cards and land them.
+
+## Product Purpose
+
+Claude Hive is a kanban board for Claude Code work, in one web page on the owner's machine. An idea goes in as two
+sentences and is shaped with Claude in conversation: the brief, the mockup, the spec. Then Claude plans, builds and
+checks it on its own and hands it back to try. Accepted, it lands on main as one commit. Every repo is a row on the
+same board.
+
+Success is the owner's attention spent only on shaping an idea and trying the result, with everything in between
+running without them, and nothing important lost or hidden on the way.
+
+## Positioning
+
+Claude's work is cheap and runs in parallel; the owner's attention is the scarce thing. The hive is built around
+that. The board coordinates by plain rules, with no Claude session in the middle passing messages. Each lane has a
+role, and the card carries everything, so nothing important lives only inside a session. Between sign-off and Try it,
+only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everything else is decided and written down as
+"decided for you".
+
+## Operating Context
+
+- Runs locally on the owner's machine, Windows or macOS, bound to 127.0.0.1, on their own Claude subscription. Light,
+  Dark or Match system.
+- Long stretches of reading and writing: chats in Refine, Mockup, Spec and project chats, specs that run to many
+  screens, whole session transcripts, test guides.
+- Many cards at once across several projects, in the lanes Ideas, Refine, Mockup, Spec, Plan, Build, Check, Try it,
+  Ship and Done. A card in progress is Working, Needs you, Stopped, or has Versions to compare.
+- Away from the page, notifications (macOS notifications, Windows toasts) bring the owner back. Away from the desk, a
+  phone paired over NordVPN Meshnet shows Home, where they answer and press lane actions.
+- Features borrowed from Martin's hive arrive as upstream merges and are fitted to this hive's look and voice.
+
+## Capabilities and Constraints
+
+- Views: Home (everything waiting for you), Board (by lane or by project), the card page (the chat beside what the
+  lane produces), Ideas, project chats, History, Sessions, Tokens, Usage, Projects with their rulebooks, Role prompts
+  and Settings. CONCEPT.md's The Page describes each.
+- The UI's own words, defined in CONCEPT.md: card, lane, lane action, project chat, brief, mockup, spec, sign-off,
+  amendment, spec keeper, Try it, Send back, Land on main, decided for you, needs you.
+- Local only: never reachable from the network except by a paired phone, and nothing on the page loads from the
+  network.
+- The repo is public: anything bundled, such as a font, an icon or an image, must be licensed for redistribution.
+- The look changes through tokens, never component by component: raw values live only in
+  `packages/frontend/src/styles/tokens.css`, and `styles/rules.test.ts` enforces DESIGN-PRINCIPLES.md's styling rules.
+- Open: the visual world. Today's look, the cockpit's Instrument system, is to be replaced, and its replacement isn't
+  chosen yet.
+
+## Brand Commitments
+
+- **The line icon set** in `packages/frontend/src/icons/` (MIT, `LICENSE-ICONS`) stays. Icons stand in front of words,
+  and a new icon joins that set.
+- **The plain-words voice** stays: sentence-case labels, and short plain sentences that speak to "you" ("Needs you",
+  "Waiting for your reply: …"). A greyed action says why, in the same words wherever it shows.
+- **Not binding:** the name "Claude Hive", the hive mark, and matching claude-code-cockpit. A redesign may change any of
+  them.
+
+## Evidence on Hand
+
+- The owner's own board, in `~/.claude-hive/hive.db`: real projects, cards, chats, specs and transcripts to judge a
+  design against. A scratch database (`HIVE_DB=…`) starts empty.
+- Approved mockups and their history in `docs/mockups/`, every spec in `docs/specs/`, every change in
+  `docs/changelog/`.
+- No committed visual-regression screenshots.
+
+## Product Principles
+
+1. **Attention goes where it matters.** What needs the owner is unmistakable; what's working stays quiet.
+2. **One window.** Everything happens in one page, with no terminals to juggle.
+3. **Every state says itself.** A card says where it stands, a session says whether it's ready or waiting and for
+   what, and a greyed action says why.
+4. **The card carries the whole story.** Every lane's history stays readable, so nothing important lives only in a
+   session.
+5. **Hands off means hands off.** Between sign-off and Try it, only what CONCEPT.md lists reaches the owner.
+
+## Accessibility & Inclusion
+
+WCAG 2.2 AA in both Light and Dark: text at 4.5:1, and targets of at least 24px (44px at phone width). Motion follows
+the system's reduced-motion setting, with a still form for anything that moves. Chats work from the keyboard: Enter
+sends, Shift+Enter breaks a line, Esc stops a reply. DESIGN-PRINCIPLES.md holds the detail.

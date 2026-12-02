@@ -8,6 +8,8 @@ These three docs are the source of truth for what we're building and how it's bu
 - @docs/ARCHITECTURE.md — how it's built.
 - @docs/DESIGN-PRINCIPLES.md — how the page looks and behaves.
 
+`PRODUCT.md`, at the root, is impeccable's record of the product, written from CONCEPT.md. A product fact goes into CONCEPT.md first, and PRODUCT.md changes with it in the same change. Where they disagree, CONCEPT.md wins.
+
 ## Changelog
 
 Every change gets its own file in `docs/changelog/`, named `YYYY-MM-DD-<slug>.md` and written as part of the same change. There is no `CHANGELOG.md`, no entry numbers and no digest file.
