@@ -122,3 +122,60 @@ describe("the reload on a stream reconnect", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 });
+
+// docs/specs/2026-12-03-phone-app-shows-the-current-state-when-o.md, Following a new version.
+describe("at phone width", () => {
+  function phoneWidth() {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 40rem)",
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  }
+  function mountAtPhoneWidth() {
+    render(
+      <RestartProvider>
+        <p>The page</p>
+      </RestartProvider>,
+    );
+  }
+
+  it("reloads once when /api/health reports another version, and never reads /api/restart", async () => {
+    phoneWidth();
+    vi.spyOn(api, "health").mockResolvedValue({ status: "ok", version: "v9.9.9-1-gabcdef0" });
+    mountAtPhoneWidth();
+    act(() => stream.open());
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(sessionStorage.getItem(RELOADED_KEY)).toBe("v9.9.9-1-gabcdef0");
+    act(() => stream.open());
+    await waitFor(() => expect(api.health).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(api.restart).not.toHaveBeenCalled();
+  });
+
+  it("doesn't reload on the page's own version", async () => {
+    phoneWidth();
+    vi.spyOn(api, "health").mockResolvedValue({ status: "ok", version: APP_VERSION });
+    mountAtPhoneWidth();
+    act(() => stream.open());
+    await waitFor(() => expect(api.health).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(reload).not.toHaveBeenCalled();
+    expect(api.restart).not.toHaveBeenCalled();
+  });
+
+  it("shows no restarting screen for a restart.updated that carries one", async () => {
+    phoneWidth();
+    vi.spyOn(api, "health").mockResolvedValue({ status: "ok", version: APP_VERSION });
+    mountAtPhoneWidth();
+    act(() => stream.fire({ type: "restart.updated", restarting: screenPayload }));
+    expect(screen.queryByText("Restarting the hive")).toBeNull();
+    // No screen showed, so the same version's reconnect doesn't reload either.
+    act(() => stream.open());
+    await waitFor(() => expect(api.health).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(reload).not.toHaveBeenCalled();
+    expect(api.restart).not.toHaveBeenCalled();
+  });
+});

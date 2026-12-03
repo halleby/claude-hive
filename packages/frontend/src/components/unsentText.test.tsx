@@ -307,3 +307,36 @@ describe("Home's line", () => {
     expect(screen.queryByLabelText("The last restart")).toBeNull();
   });
 });
+
+// docs/specs/2026-12-03-phone-app-shows-the-current-state-when-o.md, Following a new version.
+describe("unsent text at phone width", () => {
+  it("is saved before the version reload", async () => {
+    const { stream } = await import("./restartTest");
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 40rem)",
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    let savedAtReload: number | null = null;
+    const reload = vi.fn(() => {
+      savedAtReload = sessionStorage.length;
+    });
+    vi.stubGlobal("location", { ...window.location, pathname: "/", reload });
+    vi.spyOn(api, "health").mockResolvedValue({ status: "ok", version: "v9.9.9-1-gabcdef0" });
+    const restart = vi.spyOn(api, "restart").mockResolvedValue(restartInfo());
+    const user = userEvent.setup();
+    render(
+      <RestartProvider>
+        <Box />
+      </RestartProvider>,
+    );
+    await user.type(screen.getByRole("textbox", { name: "Reply" }), "half a reply");
+    act(() => stream.open());
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    // The reply's copy plus the reload mark.
+    expect(savedAtReload).toBe(2);
+    const values = Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.getItem(sessionStorage.key(i)!));
+    expect(values).toContain("half a reply");
+    expect(restart).not.toHaveBeenCalled();
+  });
+});

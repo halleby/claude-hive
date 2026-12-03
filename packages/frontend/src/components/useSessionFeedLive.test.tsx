@@ -15,7 +15,9 @@ vi.mock("../api/events", () => ({
   },
 }));
 
+import type { ReactNode } from "react";
 import { api } from "../api/client";
+import { RemoteContext } from "./remote";
 import { feedOf, summary } from "./sessionFixtures";
 import { remainingStream, useSessionFeedLive, useSessionList } from "./useSessionFeedLive";
 
@@ -232,5 +234,121 @@ describe("remainingStream", () => {
   it("leaves the bubble alone for a landed block it never showed, or a short accidental overlap", () => {
     expect(remainingStream("Running the tests", ["An earlier block."])).toBe("Running the tests");
     expect(remainingStream("e tests are next", ["Ends with e"])).toBe("e tests are next");
+  });
+});
+
+describe("useSessionFeedLive, after a gap", () => {
+  const open = (first: boolean) => act(() => openListeners.forEach((l) => (l as (o: { first: boolean }) => void)({ first })));
+  const delta = (t: string): HiveEvent => ({ type: "session.delta", cardId: "c1", sessionId: "s1", text: t });
+  const running = (...ids: string[]) => feedOf(ids.map(text), {}, { running: true });
+
+  it("holds nothing at the page's first open", async () => {
+    const { hook } = await mount();
+    emit(delta("Typing"));
+    open(true);
+    await act(async () => {});
+    expect(hook.result.current.streaming).toBe("Typing");
+  });
+
+  it("empties the bubble and hides deltas; the open's own refetch does not end the hold", async () => {
+    const { fetchFeed, hook } = await mount();
+    emit(delta("Old block"));
+    expect(hook.result.current.streaming).toBe("Old block");
+    fetchFeed.mockResolvedValue(running("a", "b"));
+    open(false);
+    expect(hook.result.current.streaming).toBe("");
+    await act(async () => {});
+    emit(delta("rest of b"));
+    expect(hook.result.current.streaming).toBe("");
+  });
+
+  it("ends the hold on a later refetch that lands a block, and shows the next block from its start", async () => {
+    const { fetchFeed, hook } = await mount();
+    open(false);
+    await act(async () => {});
+    emit(delta("Block B done."));
+    emit(delta("Block C starts"));
+    expect(hook.result.current.streaming).toBe("");
+    await act(async () => void vi.advanceTimersByTime(2000));
+    fetchFeed.mockResolvedValue(feedOf([text("a"), { kind: "text", id: "b", text: "Block B done." }], {}, { running: true }));
+    emit(updated());
+    await act(async () => {});
+    expect(hook.result.current.streaming).toBe("Block C starts");
+    emit(delta(" and goes on"));
+    expect(hook.result.current.streaming).toBe("Block C starts and goes on");
+  });
+
+  it("keeps the hold through a later refetch that lands nothing", async () => {
+    const { fetchFeed, hook } = await mount();
+    open(false);
+    await act(async () => {});
+    emit(delta("text"));
+    await act(async () => void vi.advanceTimersByTime(2000));
+    fetchFeed.mockResolvedValue(running("a"));
+    emit(updated());
+    await act(async () => {});
+    expect(hook.result.current.streaming).toBe("");
+  });
+
+  it("ends the hold, with an empty bubble, on a refetch that finds the session not running", async () => {
+    const { fetchFeed, hook } = await mount();
+    open(false);
+    await act(async () => {});
+    emit(delta("text"));
+    await act(async () => void vi.advanceTimersByTime(2000));
+    fetchFeed.mockResolvedValue(feedOf([text("a")], {}, { running: false }));
+    emit(updated());
+    await act(async () => {});
+    expect(hook.result.current.streaming).toBe("");
+    emit(delta("Next turn"));
+    expect(hook.result.current.streaming).toBe("Next turn");
+  });
+});
+
+// docs/specs/2026-12-03-phone-app-shows-the-current-state-when-o.md: on the paired phone, the page's first open holds a
+// reply being written too, while the session runs.
+describe("useSessionFeedLive, the phone app's first open", () => {
+  const open = (first: boolean) => act(() => openListeners.forEach((l) => (l as (o: { first: boolean }) => void)({ first })));
+  const delta = (t: string): HiveEvent => ({ type: "session.delta", cardId: "c1", sessionId: "s1", text: t });
+  const phone = ({ children }: { children: ReactNode }) => (
+    <RemoteContext.Provider value={{ remote: true, mockupKey: null }}>{children}</RemoteContext.Provider>
+  );
+  async function mountOnPhone(first = feedOf([text("a")], {}, { running: true })) {
+    const fetchFeed = vi.spyOn(api, "sessionFeed").mockResolvedValue(first);
+    const hook = renderHook(() => useSessionFeedLive("c1", "s1"), { wrapper: phone });
+    await act(async () => {});
+    return { fetchFeed, hook };
+  }
+
+  it("holds at the page's first open while the session runs, then shows the next block from its start", async () => {
+    const { fetchFeed, hook } = await mountOnPhone();
+    open(true);
+    await act(async () => {});
+    emit(delta("Block B done."));
+    emit(delta("Block C starts"));
+    expect(hook.result.current.streaming).toBe("");
+    await act(async () => void vi.advanceTimersByTime(2000));
+    fetchFeed.mockResolvedValue(feedOf([text("a"), { kind: "text", id: "b", text: "Block B done." }], {}, { running: true }));
+    emit(updated());
+    await act(async () => {});
+    expect(hook.result.current.streaming).toBe("Block C starts");
+  });
+
+  it("holds nothing once the first open's refetch finds the session not running", async () => {
+    const { hook } = await mountOnPhone(feedOf([text("a")], {}, { running: false }));
+    open(true);
+    await act(async () => {});
+    emit(delta("A new turn"));
+    expect(hook.result.current.streaming).toBe("A new turn");
+  });
+
+  it("never holds at the page's first open on the desktop, even while the session runs", async () => {
+    vi.spyOn(api, "sessionFeed").mockResolvedValue(feedOf([text("a")], {}, { running: true }));
+    const hook = renderHook(() => useSessionFeedLive("c1", "s1"));
+    await act(async () => {});
+    open(true);
+    await act(async () => {});
+    emit(delta("Typing"));
+    expect(hook.result.current.streaming).toBe("Typing");
   });
 });

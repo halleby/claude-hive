@@ -6,6 +6,17 @@ export interface ProjectChatLive {
   streaming: string;
   /** The passing activity line. */
   activity: string | null;
+  /**
+   * A stream open after a gap lost the deltas, so the block being written would show from its middle: deltas are
+   * dropped until a message that isn't yours or an idle chat ends it. Missing means not held.
+   */
+  held?: boolean;
+}
+
+/** The state without its hold, and without the key. */
+function released(state: ProjectChatLive): ProjectChatLive {
+  const { held: _held, ...rest } = state;
+  return rest;
 }
 
 /** Apply one event to a project chat page's state, the way `applyCardEvent` does for a card. Other chats' events change nothing. */
@@ -23,6 +34,7 @@ export function applyProjectChatEvent(state: ProjectChatLive, event: HiveEvent):
     }
     case "projectChat.delta":
       if (event.chatId !== id) return state;
+      if (state.held) return state;
       return { ...state, streaming: state.streaming + event.text };
     case "projectChat.message": {
       if (event.chatId !== id) return state;
@@ -30,7 +42,8 @@ export function applyProjectChatEvent(state: ProjectChatLive, event: HiveEvent):
       const chat = exists ? state.detail.chat : [...state.detail.chat, event.item];
       // Your own message, sent mid-turn, doesn't finish the block being written.
       const yours = event.item.kind === "message" && event.item.from === "you";
-      return { ...state, streaming: yours ? state.streaming : "", detail: { ...state.detail, chat } };
+      const base = yours ? state : released(state);
+      return { ...base, streaming: yours ? state.streaming : "", detail: { ...state.detail, chat } };
     }
     case "projectChat.activity":
       if (event.chatId !== id) return state;

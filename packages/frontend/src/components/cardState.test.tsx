@@ -407,3 +407,41 @@ describe("applyCardEvent, project.updated", () => {
     expect(applyCardEvent(start, { type: "project.updated", project: { ...project, id: "p2" } })).toBe(start);
   });
 });
+
+describe("applyCardEvent, held after a gap", () => {
+  const held: CardLive = { ...start, held: true };
+  const delta = { type: "chat.delta" as const, cardId: "c1", text: "mid-sentence" };
+  const message = (from: "you" | "product-owner") => ({
+    type: "chat.message" as const,
+    cardId: "c1",
+    item: { kind: "message" as const, id: `m-${from}`, at: "t", from, text: "x" },
+  });
+
+  it("drops a delta while held", () => {
+    expect(applyCardEvent(held, delta)).toBe(held);
+  });
+
+  it("ends the hold with a message that is not yours, and the next delta shows", () => {
+    const landed = applyCardEvent(held, message("product-owner"));
+    expect("held" in landed).toBe(false);
+    expect(applyCardEvent(landed, delta).streaming).toBe("mid-sentence");
+  });
+
+  it("ends the hold when the turn ends", () => {
+    const ended = applyCardEvent(held, { type: "turn.ended", cardId: "c1" });
+    expect("held" in ended).toBe(false);
+    expect(applyCardEvent(ended, delta).streaming).toBe("mid-sentence");
+  });
+
+  it("keeps the hold through your own message", () => {
+    const next = applyCardEvent(held, message("you"));
+    expect(next.held).toBe(true);
+    expect(applyCardEvent(next, delta)).toBe(next);
+  });
+
+  it("leaves a state that never held as it was, with no held key", () => {
+    expect(applyCardEvent(start, delta).streaming).toBe("mid-sentence");
+    expect("held" in applyCardEvent(start, message("product-owner"))).toBe(false);
+    expect("held" in applyCardEvent(start, { type: "turn.ended", cardId: "c1" })).toBe(false);
+  });
+});

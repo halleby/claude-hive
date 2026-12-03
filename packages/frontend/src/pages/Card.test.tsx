@@ -1590,3 +1590,31 @@ describe("Esc on the card page (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.m
     expect(stop).not.toHaveBeenCalled();
   });
 });
+
+// docs/specs/2026-12-03-phone-app-shows-the-current-state-when-o.md, Key decisions: a reopen remounts nothing.
+describe("unsent words across a refetch", () => {
+  it("keeps the words typed in the reply box when the card's live state is replaced by a refetch of the same card", async () => {
+    const tree = () => (
+      <MemoryRouter initialEntries={["/cards/c1"]}>
+        <Routes>
+          <Route path="/cards/:id" element={<Card />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    liveCard.current = { detail: { ...specCard, lane: "refine", chat: [] }, streaming: "", activity: null, activityWait: false };
+    const { rerender } = render(tree());
+    const reply = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your reply" });
+    await userEvent.type(reply(), "half a reply");
+
+    // A stream open refetched the card: a new detail object, with the reply that landed while the stream was down.
+    liveCard.current = {
+      detail: { ...specCard, lane: "refine", chat: [chat("product-owner", "Here's the brief.", "r9")] },
+      streaming: "",
+      activity: null,
+      activityWait: false,
+    };
+    rerender(tree());
+    expect(screen.getByText("Here's the brief.")).toBeInTheDocument();
+    expect(reply()).toHaveValue("half a reply");
+  });
+});

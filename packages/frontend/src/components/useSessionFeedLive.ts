@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FeedEntry, SessionFeed, SessionSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { onStreamOpen, subscribe } from "../api/events";
+import { useRemote } from "./remote";
 
 /** The shortest time between two refetches of the feed, and the one for a feed over `BIG_FEED` entries. */
 export const REFETCH_MS = 1000;
@@ -59,13 +60,24 @@ export interface SessionFeedLive {
  * One session's feed, live. It refetches when the session says its transcript grew, at most once a second (every 3 s
  * once the feed is big), and when a turn starts or ends, the reconnecting stream, so a pending refetch always runs at
  * the end of a turn. Text being written and the activity line come from the stream and are not stored anywhere else.
+ *
+ * A stream open that isn't the page's first follows a gap that lost deltas, so the block being written would show from
+ * its middle. Then the bubble is empty and held: deltas still add to a hidden bubble, and `remainingStream` still trims
+ * it on every refetch, but `streaming` is "" until a refetch that started after the open's own refetch (the open's run,
+ * and one already in flight, don't count) lands a text block, which leaves the next block whole, or finds the session
+ * not running. In the paired phone app the page's first open holds the same way, so it holds only while the session
+ * runs (docs/specs/2026-12-03-phone-app-shows-the-current-state-when-o.md).
  */
 export function useSessionFeedLive(cardId: string | undefined, sessionId: string | undefined): SessionFeedLive {
   const [feed, setFeed] = useState<SessionFeed | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState("");
   const [activity, setActivity] = useState<string | null>(null);
+  const [held, setHeld] = useState(false);
   const feedRef = useRef<SessionFeed | null>(null);
+  const { remote } = useRemote();
+  const remoteRef = useRef(remote);
+  remoteRef.current = remote;
 
   useEffect(() => {
     feedRef.current = null;
@@ -73,11 +85,17 @@ export function useSessionFeedLive(cardId: string | undefined, sessionId: string
     setError(null);
     setStreaming("");
     setActivity(null);
+    setHeld(false);
     if (!cardId || !sessionId) return;
     let alive = true;
     let inFlight = false;
     let again = false;
     let lastStart = -Infinity;
+    /** Runs started so far; a run's number is its count at its start. */
+    let started = 0;
+    let holding = false;
+    /** A run numbered above this ends the hold if it lands a text block. */
+    let clearAfter = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const run = async () => {
@@ -91,6 +109,7 @@ export function useSessionFeedLive(cardId: string | undefined, sessionId: string
       }
       inFlight = true;
       lastStart = Date.now();
+      const number = ++started;
       try {
         const next = await api.sessionFeed(cardId, sessionId);
         if (!alive) return;
@@ -101,7 +120,12 @@ export function useSessionFeedLive(cardId: string | undefined, sessionId: string
         setError(null);
         // A refetch for an earlier block (a finished thinking block, a tool result) doesn't hold the one being
         // written: the bubble keeps it. Once the turn is over, every block is in the feed.
-        setStreaming((current) => (next.session.running ? remainingStream(current, landed) : ""));
+        const running = next.session.running;
+        setStreaming((current) => (running ? remainingStream(current, landed) : ""));
+        if (holding && (!running || (number > clearAfter && landed.length > 0))) {
+          holding = false;
+          setHeld(false);
+        }
         if (!next.session.running) setActivity(null);
       } catch (err) {
         if (alive && !feedRef.current) setError(err instanceof Error ? err.message : "Could not load the session.");
@@ -141,7 +165,16 @@ export function useSessionFeedLive(cardId: string | undefined, sessionId: string
         void run();
       }
     });
-    const unsubscribeOpen = onStreamOpen(() => void run());
+    const unsubscribeOpen = onStreamOpen((open) => {
+      // The page's first open on the phone app holds too; the open's own refetch ends it when nothing runs.
+      if (open?.first !== true || remoteRef.current) {
+        holding = true;
+        clearAfter = started + 1;
+        setStreaming("");
+        setHeld(true);
+      }
+      void run();
+    });
     void run();
     return () => {
       alive = false;
@@ -151,7 +184,7 @@ export function useSessionFeedLive(cardId: string | undefined, sessionId: string
     };
   }, [cardId, sessionId]);
 
-  return { feed, error, streaming, activity };
+  return { feed, error, streaming: held ? "" : streaming, activity };
 }
 
 /**

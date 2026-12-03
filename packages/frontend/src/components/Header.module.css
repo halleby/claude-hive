@@ -91,6 +91,12 @@
   white-space: nowrap;
 }
 
+/* The paired phone's "Catching up…" line takes a row of its own under the header's; hidden, the row is as before.
+   At any width, since a phone held sideways is wider than 40rem. */
+.header:has(> [data-catching-up]) {
+  flex-wrap: wrap;
+}
+
 /* Wrappers that add no box on a wide window, so the header lays out as before. */
 .wide {
   display: contents;

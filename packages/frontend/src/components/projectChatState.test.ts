@@ -36,3 +36,39 @@ describe("applyProjectChatEvent", () => {
     expect(applyProjectChatEvent(withNotes, { type: "card.deleted", cardId: "k9" })).toBe(withNotes);
   });
 });
+
+describe("applyProjectChatEvent, held after a gap", () => {
+  const held: ProjectChatLive = { detail, streaming: "", activity: null, held: true };
+  const delta = { type: "projectChat.delta" as const, chatId: "c1", text: "mid-sentence" };
+  const message = (from: "you" | "project-chat") => ({
+    type: "projectChat.message" as const,
+    chatId: "c1",
+    item: { kind: "message" as const, id: `m-${from}`, at: "t", from, text: "x" },
+  });
+
+  it("drops a delta while held", () => {
+    expect(applyProjectChatEvent(held, delta)).toBe(held);
+  });
+
+  it("ends the hold with a message that is not yours, and the next delta shows", () => {
+    const landed = applyProjectChatEvent(held, message("project-chat"));
+    expect("held" in landed).toBe(false);
+    expect(applyProjectChatEvent(landed, delta).streaming).toBe("mid-sentence");
+  });
+
+  it("ends the hold when the chat goes idle, and keeps it while the chat works", () => {
+    const working = applyProjectChatEvent(held, { type: "projectChat.updated", chat: { ...detail, updatedAt: "later" } });
+    expect(working.held).toBe(true);
+    const idle = applyProjectChatEvent(held, { type: "projectChat.updated", chat: { ...detail, state: "idle" } });
+    expect("held" in idle).toBe(false);
+  });
+
+  it("keeps the hold through your own message", () => {
+    expect(applyProjectChatEvent(held, message("you")).held).toBe(true);
+  });
+
+  it("leaves a state that never held with no held key", () => {
+    expect(applyProjectChatEvent(live, delta).streaming).toBe("Through movmid-sentence");
+    expect("held" in applyProjectChatEvent(live, message("project-chat"))).toBe(false);
+  });
+});

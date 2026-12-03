@@ -15,7 +15,9 @@ vi.mock("../api/events", () => ({
   },
 }));
 
+import type { ReactNode } from "react";
 import { api } from "../api/client";
+import { RemoteContext } from "./remote";
 import { useProjectChatLive } from "./useProjectChatLive";
 
 const detail: ProjectChatDetail = {
@@ -101,7 +103,10 @@ describe("useProjectChatLive", () => {
       emit({ type: "projectChat.delta", chatId: "ch1", text: "half a sent" });
       emit({ type: "projectChat.activity", chatId: "ch1", text: "reading…" });
     });
-    await act(async () => openListeners.forEach((l) => l()));
+    // A refetch after a stream open starts the bubble empty and held; a refetch for a change to the chat keeps it
+    // (docs/specs/2026-12-03-phone-app-shows-the-current-state-when-o.md).
+    const working = { id: "ch1", projectId: "p1", title: "t", state: "working", updatedAt: "later" } as const;
+    await act(async () => emit({ type: "projectChat.updated", chat: working }));
     expect(fetchChat).toHaveBeenCalledTimes(2);
     expect(result.current.live!.streaming).toBe("half a sent");
     expect(result.current.live!.activity).toBe("reading…");
@@ -142,5 +147,136 @@ describe("useProjectChatLive", () => {
     vi.spyOn(api, "projectChat").mockRejectedValue(new Error("No such chat."));
     const { result } = renderHook(() => useProjectChatLive("ch1"));
     await waitFor(() => expect(result.current.error).toBe("No such chat."));
+  });
+});
+
+describe("useProjectChatLive, after a gap", () => {
+  const open = (first: boolean) => openListeners.forEach((l) => (l as (o: { first: boolean }) => void)({ first }));
+  const delta = (text: string): HiveEvent => ({ type: "projectChat.delta", chatId: "ch1", text });
+
+  it("holds nothing at the page's first open", async () => {
+    vi.spyOn(api, "projectChat").mockResolvedValue(detail);
+    const { result } = renderHook(() => useProjectChatLive("ch1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    act(() => emit(delta("half")));
+    await act(async () => open(true));
+    expect(result.current.live!.streaming).toBe("half");
+    expect("held" in result.current.live!).toBe(false);
+  });
+
+  it("starts the bubble empty after a gap, holds deltas until a reply lands, then shows the next block", async () => {
+    vi.spyOn(api, "projectChat").mockResolvedValue(detail);
+    const { result } = renderHook(() => useProjectChatLive("ch1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    act(() => {
+      emit(delta("half a sent"));
+      emit({ type: "projectChat.activity", chatId: "ch1", text: "reading…" });
+    });
+    await act(async () => open(false));
+    // The activity line starts empty too, as the card's does: the chat's idle may be among what the gap lost.
+    expect(result.current.live!).toMatchObject({ streaming: "", held: true, activity: null });
+    act(() => emit(delta("rest")));
+    expect(result.current.live!.streaming).toBe("");
+    act(() => emit({ type: "projectChat.message", chatId: "ch1", item: { kind: "message", id: "m9", at: "t", from: "you", text: "hm" } }));
+    expect(result.current.live!.held).toBe(true);
+    act(() => emit(reply("m10", "done")));
+    expect("held" in result.current.live!).toBe(false);
+    act(() => emit(delta("Next")));
+    expect(result.current.live!.streaming).toBe("Next");
+  });
+
+  it("ends the hold when the chat goes idle", async () => {
+    const fetchChat = vi.spyOn(api, "projectChat").mockResolvedValue(detail);
+    const { result } = renderHook(() => useProjectChatLive("ch1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => open(false));
+    expect(result.current.live!.held).toBe(true);
+    fetchChat.mockResolvedValue({ ...detail, state: "idle", turnRunning: false });
+    await act(async () =>
+      emit({ type: "projectChat.updated", chat: { id: "ch1", projectId: "p1", title: "t", state: "idle", updatedAt: "t" } }),
+    );
+    await waitFor(() => expect("held" in result.current.live!).toBe(false));
+  });
+
+  it("keeps the bubble and the hold across a projectChat.updated refetch", async () => {
+    const fetchChat = vi.spyOn(api, "projectChat").mockResolvedValue(detail);
+    const { result } = renderHook(() => useProjectChatLive("ch1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    act(() => emit(delta("shown text")));
+    const working = { id: "ch1", projectId: "p1", title: "t", state: "working", updatedAt: "later" } as const;
+    await act(async () => emit({ type: "projectChat.updated", chat: working }));
+    expect(fetchChat).toHaveBeenCalledTimes(2);
+    expect(result.current.live!.streaming).toBe("shown text");
+    expect("held" in result.current.live!).toBe(false);
+
+    await act(async () => open(false));
+    await act(async () => emit({ type: "projectChat.updated", chat: { ...working, updatedAt: "later 2" } }));
+    expect(result.current.live!).toMatchObject({ streaming: "", held: true });
+  });
+});
+
+// docs/specs/2026-12-03-phone-app-shows-the-current-state-when-o.md: after a gap the activity line starts empty, as the
+// card's does, and on the paired phone the page's first load holds a reply being written while a turn runs.
+describe("useProjectChatLive, the activity line after a gap and the phone app's first load", () => {
+  const open = (first: boolean) => openListeners.forEach((l) => (l as (o: { first: boolean }) => void)({ first }));
+  const delta = (text: string): HiveEvent => ({ type: "projectChat.delta", chatId: "ch1", text });
+  const phone = ({ children }: { children: ReactNode }) => (
+    <RemoteContext.Provider value={{ remote: true, mockupKey: null }}>{children}</RemoteContext.Provider>
+  );
+
+  it("drops the old activity line when the chat's turn ended during the gap", async () => {
+    const fetchChat = vi.spyOn(api, "projectChat").mockResolvedValue(detail);
+    const { result } = renderHook(() => useProjectChatLive("ch1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    act(() => emit({ type: "projectChat.activity", chatId: "ch1", text: "Reading files…" }));
+    fetchChat.mockResolvedValue({ ...detail, state: "idle", turnRunning: false });
+    await act(async () => open(false));
+    expect(result.current.live!.activity).toBeNull();
+    expect(result.current.live!.detail.turnRunning).toBe(false);
+  });
+
+  it("shows an activity line that arrives during the after-gap load", async () => {
+    let resolve!: (d: ProjectChatDetail) => void;
+    const fetchChat = vi.spyOn(api, "projectChat").mockResolvedValue(detail);
+    const { result } = renderHook(() => useProjectChatLive("ch1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    act(() => emit({ type: "projectChat.activity", chatId: "ch1", text: "old line" }));
+    fetchChat.mockImplementation(() => new Promise<ProjectChatDetail>((r) => void (resolve = r)));
+    await act(async () => open(false));
+    act(() => emit({ type: "projectChat.activity", chatId: "ch1", text: "new line" }));
+    await act(async () => resolve(detail));
+    expect(result.current.live!.activity).toBe("new line");
+  });
+
+  it("holds at the page's first open on the phone while a turn runs, until a reply lands", async () => {
+    vi.spyOn(api, "projectChat").mockResolvedValue(detail);
+    const { result } = renderHook(() => useProjectChatLive("ch1"), { wrapper: phone });
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => open(true));
+    expect(result.current.live!).toMatchObject({ streaming: "", held: true });
+    act(() => emit(delta("middle of a block")));
+    expect(result.current.live!.streaming).toBe("");
+    act(() => emit(reply("m9", "the block")));
+    expect("held" in result.current.live!).toBe(false);
+    act(() => emit(delta("Next")));
+    expect(result.current.live!.streaming).toBe("Next");
+  });
+
+  it("holds nothing at the page's first open on the phone when no turn runs", async () => {
+    vi.spyOn(api, "projectChat").mockResolvedValue({ ...detail, state: "idle", turnRunning: false });
+    const { result } = renderHook(() => useProjectChatLive("ch1"), { wrapper: phone });
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => open(true));
+    expect("held" in result.current.live!).toBe(false);
+  });
+
+  it("never holds at the page's first open on the desktop, even while a turn runs", async () => {
+    vi.spyOn(api, "projectChat").mockResolvedValue(detail);
+    const { result } = renderHook(() => useProjectChatLive("ch1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => open(true));
+    expect("held" in result.current.live!).toBe(false);
+    act(() => emit(delta("typing")));
+    expect(result.current.live!.streaming).toBe("typing");
   });
 });

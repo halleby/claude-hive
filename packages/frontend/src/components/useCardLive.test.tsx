@@ -15,7 +15,9 @@ vi.mock("../api/events", () => ({
   },
 }));
 
+import type { ReactNode } from "react";
 import { api } from "../api/client";
+import { RemoteContext } from "./remote";
 import { useCardLive } from "./useCardLive";
 
 const detail: CardDetail = {
@@ -199,5 +201,165 @@ describe("useCardLive", () => {
     expect(result.current.gone).toBe(false);
     act(() => emit({ type: "card.deleted", cardId: "c1" }));
     expect(result.current.gone).toBe(true);
+  });
+});
+
+describe("useCardLive, after a gap", () => {
+  const open = (first: boolean) => openListeners.forEach((l) => (l as (o: { first: boolean }) => void)({ first }));
+  const message = (id: string, from: "you" | "product-owner" = "product-owner"): HiveEvent => ({
+    type: "chat.message",
+    cardId: "c1",
+    item: { kind: "message", id, at: "t", from, text: id },
+  });
+  const delta = (text: string): HiveEvent => ({ type: "chat.delta", cardId: "c1", text });
+
+  it("holds nothing at the page's first open", async () => {
+    const fetchCard = vi.spyOn(api, "card").mockResolvedValue(detail);
+    const { result } = renderHook(() => useCardLive("c1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => open(true));
+    expect(fetchCard).toHaveBeenCalledTimes(2);
+    expect("held" in result.current.live!).toBe(false);
+    act(() => emit(delta("typing")));
+    expect(result.current.live!.streaming).toBe("typing");
+  });
+
+  it("starts empty and drops deltas after a gap until the block lands, then shows the next block from its start", async () => {
+    vi.spyOn(api, "card").mockResolvedValue(detail);
+    const { result } = renderHook(() => useCardLive("c1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    act(() => emit(delta("earlier text")));
+    await act(async () => open(false));
+    expect(result.current.live!).toMatchObject({ streaming: "", held: true });
+    act(() => emit(delta("rest of the block")));
+    expect(result.current.live!.streaming).toBe("");
+    act(() => emit(message("m2")));
+    expect("held" in result.current.live!).toBe(false);
+    act(() => emit(delta("Next block")));
+    expect(result.current.live!.streaming).toBe("Next block");
+  });
+
+  it("drops buffered deltas, and a buffered landing clears the hold", async () => {
+    let resolve!: (d: CardDetail) => void;
+    vi.spyOn(api, "card")
+      .mockResolvedValueOnce(detail)
+      .mockImplementationOnce(() => new Promise<CardDetail>((r) => (resolve = r)));
+    const { result } = renderHook(() => useCardLive("c1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => void open(false));
+    act(() => {
+      emit(delta("lost start"));
+      emit(message("m2"));
+      emit(delta("Next"));
+    });
+    await act(async () => resolve(detail));
+    expect("held" in result.current.live!).toBe(false);
+    expect(result.current.live!.streaming).toBe("Next");
+  });
+
+  it("drops buffered deltas when no landing follows", async () => {
+    let resolve!: (d: CardDetail) => void;
+    vi.spyOn(api, "card")
+      .mockResolvedValueOnce(detail)
+      .mockImplementationOnce(() => new Promise<CardDetail>((r) => (resolve = r)));
+    const { result } = renderHook(() => useCardLive("c1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => void open(false));
+    act(() => emit(delta("mid")));
+    await act(async () => resolve(detail));
+    expect(result.current.live!).toMatchObject({ streaming: "", held: true });
+  });
+
+  it("keeps a hold through reload() and a lane-change load, and never starts one", async () => {
+    const fetchCard = vi.spyOn(api, "card").mockResolvedValue(detail);
+    const { result } = renderHook(() => useCardLive("c1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => void result.current.reload());
+    expect("held" in result.current.live!).toBe(false);
+
+    await act(async () => open(false));
+    expect(result.current.live!.held).toBe(true);
+    await act(async () => void result.current.reload());
+    expect(result.current.live!.held).toBe(true);
+    fetchCard.mockResolvedValue({ ...detail, lane: "spec" });
+    await act(async () =>
+      emit({
+        type: "card.updated",
+        card: { id: "c1", projectId: "p1", title: "T", lane: "spec", state: "working", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
+      }),
+    );
+    await waitFor(() => expect(result.current.live!.detail.lane).toBe("spec"));
+    expect(result.current.live!.held).toBe(true);
+  });
+
+  it("holds a load that replaces an after-gap load still in flight", async () => {
+    const resolvers: Array<(d: CardDetail) => void> = [];
+    vi.spyOn(api, "card")
+      .mockResolvedValueOnce(detail)
+      .mockImplementation(() => new Promise<CardDetail>((r) => void resolvers.push(r)));
+    const { result } = renderHook(() => useCardLive("c1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => void open(false));
+    await act(async () => void result.current.reload());
+    await act(async () => resolvers.forEach((r) => r(detail)));
+    expect(result.current.live!).toMatchObject({ streaming: "", held: true });
+  });
+});
+
+// docs/specs/2026-12-03-phone-app-shows-the-current-state-when-o.md: on the paired phone, the page's first load holds
+// a reply being written too, while the card has a turn running.
+describe("useCardLive, the phone app's first load", () => {
+  const open = (first: boolean) => openListeners.forEach((l) => (l as (o: { first: boolean }) => void)({ first }));
+  const delta = (text: string): HiveEvent => ({ type: "chat.delta", cardId: "c1", text });
+  const message = (id: string): HiveEvent => ({
+    type: "chat.message",
+    cardId: "c1",
+    item: { kind: "message", id, at: "t", from: "product-owner", text: id },
+  });
+  const phone = ({ children }: { children: ReactNode }) => (
+    <RemoteContext.Provider value={{ remote: true, mockupKey: null }}>{children}</RemoteContext.Provider>
+  );
+
+  it("holds at the page's first open while a turn runs, until the block lands", async () => {
+    vi.spyOn(api, "card").mockResolvedValue(detail);
+    const { result } = renderHook(() => useCardLive("c1"), { wrapper: phone });
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => open(true));
+    expect(result.current.live!).toMatchObject({ streaming: "", held: true });
+    act(() => emit(delta("middle of a block")));
+    expect(result.current.live!.streaming).toBe("");
+    act(() => emit(message("m2")));
+    expect("held" in result.current.live!).toBe(false);
+    act(() => emit(delta("Next block")));
+    expect(result.current.live!.streaming).toBe("Next block");
+  });
+
+  it("holds nothing at the page's first open when no turn runs", async () => {
+    vi.spyOn(api, "card").mockResolvedValue({ ...detail, turnRunning: false });
+    const { result } = renderHook(() => useCardLive("c1"), { wrapper: phone });
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => open(true));
+    expect("held" in result.current.live!).toBe(false);
+    act(() => emit(delta("A new turn")));
+    expect(result.current.live!.streaming).toBe("A new turn");
+  });
+
+  it("holds when the first open's load replaces the mount's load still in flight", async () => {
+    const resolvers: Array<(d: CardDetail) => void> = [];
+    vi.spyOn(api, "card").mockImplementation(() => new Promise<CardDetail>((r) => void resolvers.push(r)));
+    const { result } = renderHook(() => useCardLive("c1"), { wrapper: phone });
+    await act(async () => open(true));
+    await act(async () => resolvers.forEach((r) => r(detail)));
+    expect(result.current.live!).toMatchObject({ streaming: "", held: true });
+  });
+
+  it("never holds at the page's first open on the desktop, even while a turn runs", async () => {
+    vi.spyOn(api, "card").mockResolvedValue(detail);
+    const { result } = renderHook(() => useCardLive("c1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    await act(async () => open(true));
+    expect("held" in result.current.live!).toBe(false);
+    act(() => emit(delta("typing")));
+    expect(result.current.live!.streaming).toBe("typing");
   });
 });

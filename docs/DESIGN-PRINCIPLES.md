@@ -85,6 +85,9 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
 - **The phone header** keeps the hive mark, Home with its count, New idea and ☰, and sticks to the top. Board, the
   Projects filter, the usage meter and the version move into ☰. ☰ and New idea open across the width, over
   `--color-scrim`, and a tap on the scrim or Escape closes them.
+- **"Catching up…"** is a still line under the paired phone's header, in muted ink on the page's ground with
+  `role="status"`, while a reopened event stream waits more than 2 s (`components/CatchingUpLine.tsx`). It has no status
+  colour, since it isn't a card's state.
 - **The app files load only on Meshnet.** The manifest link and the worker are added and registered only once a phone is
   paired over https (`components/phoneApp.ts`), so desktop Chrome never offers to install the hive on localhost. Android
   is asked for notification permission only on a press of **Turn on notifications**, never on a page load.

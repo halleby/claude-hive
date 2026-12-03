@@ -1,10 +1,12 @@
 import { Link, NavLink } from "react-router";
 import { APP_VERSION } from "@hive/shared";
+import { CatchingUpLine } from "./CatchingUpLine";
 import { useForYou } from "./forYou";
 import { HeaderMenu } from "./HeaderMenu";
 import { HiveMark } from "./HiveMark";
 import { NewIdea } from "./NewIdea";
 import { ProjectFilter } from "./ProjectFilter";
+import { useRemote } from "./remote";
 import { RestartControl } from "./RestartControl";
 import { RestartPanel } from "./RestartPanel";
 import { UsageMeter } from "./UsageMeter";
@@ -12,10 +14,11 @@ import styles from "./Header.module.css";
 
 /**
  * The top bar, in the cockpit's order: the brand, Home and Board as tabs, Projects; on the right usage, New idea, ☰ and
- * the version.
+ * the version. In the paired phone app, a "Catching up…" line under the row while a reopened stream waits.
  */
 export function Header() {
   const { items } = useForYou();
+  const { remote } = useRemote();
   const waiting = items.length;
   return (
     <header className={styles.header}>
@@ -51,6 +54,7 @@ export function Header() {
         <span className={styles.version}>{APP_VERSION}</span>
       </div>
       <RestartPanel />
+      {remote ? <CatchingUpLine /> : null}
     </header>
   );
 }

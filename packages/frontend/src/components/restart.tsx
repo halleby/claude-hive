@@ -1,6 +1,8 @@
 // Restart and update the hive from its page (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, The page).
 // One provider holds what GET /api/restart says, the panel's open state, the restarting screen, and the reload rule.
-// It fetches on the desktop only: a phone over Meshnet gets 403 from /api/restart and shows nothing.
+// It reads /api/restart and shows the restarting screen on the desktop only: a phone over Meshnet gets 403 from
+// /api/restart. The reload onto a new version runs on every page, a phone's too, since a paired phone may read
+// /api/health (docs/specs/2026-12-03-phone-app-shows-the-current-state-when-o.md, Following a new version).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { APP_VERSION, type RestartInfo, type RestartingScreen } from "@hive/shared";
 import { api, HttpError } from "../api/client";
@@ -115,10 +117,10 @@ export function RestartProvider({ children }: { children: ReactNode }) {
     void load();
   });
 
-  // On every reconnect of the event stream: read the version. Reload when the restarting screen showed, or when the
-  // hive runs another version than this page, at most once per server version.
+  // On every reconnect of the event stream, at any width: read the version. Reload when the restarting screen showed,
+  // or when the hive runs another version than this page, at most once per server version. load() itself returns at
+  // once at phone width.
   useStreamOpen(() => {
-    if (phoneRef.current) return;
     void load();
     void api
       .health()

@@ -8,6 +8,18 @@ export interface CardLive {
   activity: string | null;
   /** The activity line is a wait, not work (the committer's retry): it shows still. */
   activityWait: boolean;
+  /**
+   * A stream open after a gap lost events, the text deltas among them, so the block being written would show from its
+   * middle. While held its deltas are dropped, and the page shows the activity line. The block landing (a message that
+   * isn't yours) or the turn ending ends it. Missing means not held: a state that never held has no key.
+   */
+  held?: boolean;
+}
+
+/** The state without its hold, and without the key. */
+function released(state: CardLive): CardLive {
+  const { held: _held, ...rest } = state;
+  return rest;
 }
 
 /** Apply one event to the card page's state. Events for other cards change nothing. */
@@ -26,6 +38,7 @@ export function applyCardEvent(state: CardLive, event: HiveEvent): CardLive {
       };
     case "chat.delta":
       if (event.cardId !== id) return state;
+      if (state.held) return state;
       return { ...state, streaming: state.streaming + event.text };
     case "chat.message": {
       if (event.cardId !== id) return state;
@@ -33,7 +46,8 @@ export function applyCardEvent(state: CardLive, event: HiveEvent): CardLive {
       const chat = exists ? state.detail.chat : [...state.detail.chat, event.item];
       // Your own message, sent mid-turn, doesn't finish the block being written.
       const yours = event.item.kind === "message" && event.item.from === "you";
-      return { ...state, streaming: yours ? state.streaming : "", detail: { ...state.detail, chat } };
+      const base = yours ? state : released(state);
+      return { ...base, streaming: yours ? state.streaming : "", detail: { ...state.detail, chat } };
     }
     case "chat.activity":
       if (event.cardId !== id) return state;
@@ -81,7 +95,7 @@ export function applyCardEvent(state: CardLive, event: HiveEvent): CardLive {
       return { ...state, detail: { ...state.detail, turnRunning: true } };
     case "turn.ended":
       if (event.cardId !== id) return state;
-      return { ...state, streaming: "", activity: null, activityWait: false, detail: { ...state.detail, turnRunning: false } };
+      return { ...released(state), streaming: "", activity: null, activityWait: false, detail: { ...state.detail, turnRunning: false } };
     default:
       return state;
   }

@@ -1,7 +1,9 @@
 // The phone as an installed app (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, The app on the
 // phone). PhoneGate starts it once a phone is paired over https; on loopback nothing here runs. Every browser API is
 // feature-detected, as the rest of the phone's way in is, and nothing needs a secure context beyond what the https
-// page already has.
+// page already has. The app also keeps its event stream only while it's in front, and opens a fresh one when it comes
+// back or a notification is tapped, so it catches up
+// (docs/specs/2026-12-03-phone-app-shows-the-current-state-when-o.md, When the phone app reopens its stream).
 //
 // What the hive is on this phone, a real app, a Chrome shortcut or a tab, comes from Chrome's
 // `getInstalledRelatedApps()` (docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md, Telling which one
@@ -10,6 +12,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { PhoneApp, PhonePatchBody } from "@hive/shared";
 import { api } from "../api/client";
+import { pauseStream, reopenStream } from "../api/events";
 import { isStandalone } from "./phone";
 
 /** Chrome's install offer: not in TypeScript's DOM types. */
@@ -188,8 +191,8 @@ function setThemeColor() {
 
 /**
  * Starts the app side of the phone once: the manifest link, the worker, the status report, Chrome's install offer, the
- * status bar's colour and the worker's open-this-path messages. Running it again only hands it the latest `navigate`,
- * so StrictMode's second effect and a remount change nothing.
+ * status bar's colour, the worker's open-this-path messages and the stream's pause and reopen. Running it again only
+ * hands it the latest `navigate`, so StrictMode's second effect and a remount change nothing.
  */
 export function startPhoneApp(navigate: (path: string) => void): void {
   navigateTo = navigate;
@@ -202,11 +205,23 @@ export function startPhoneApp(navigate: (path: string) => void): void {
     void container.register(WORKER_URL).catch(() => {});
     const onMessage = (event: MessageEvent) => {
       const open = (event.data as { open?: unknown } | null)?.open;
-      if (typeof open === "string" && open.startsWith("/")) navigateTo?.(open);
+      if (typeof open !== "string" || !open.startsWith("/")) return;
+      navigateTo?.(open);
+      // A tap on the page already showing changes no visibility: the fresh stream's open loads it again.
+      reopenStream();
     };
     container.addEventListener("message", onMessage);
     stopFns.push(() => container.removeEventListener("message", onMessage));
   }
+
+  // The stream lives only while the app is in front: Android can leave a background stream that looks open but is
+  // dead. Visible always asks for a reopen, since Android doesn't always report hidden before it freezes the page.
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") pauseStream();
+    else if (document.visibilityState === "visible") reopenStream();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  stopFns.push(() => document.removeEventListener("visibilitychange", onVisibility));
 
   // Held, never cancelled: Chrome's own offer still shows, and ☰'s Install as an app is a second way to it.
   const onOffer = (event: Event) => {

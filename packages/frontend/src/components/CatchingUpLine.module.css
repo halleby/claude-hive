@@ -1,0 +1,10 @@
+/* A quiet strip across the header's width, under its row: muted ink on the page's ground, and still. */
+.line {
+  flex-basis: 100%;
+  margin: 0;
+  padding: var(--space-1) 0;
+  background: var(--color-page);
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+}
