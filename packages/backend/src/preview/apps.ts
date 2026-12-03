@@ -596,35 +596,69 @@ export function fakeApps(): AppRunner & {
 /** How long a command killed at its time limit may take to let go of its output before `runToEnd` stops waiting. */
 const LINGER_MS = 10_000;
 
+/** The most lines that name a failure `runToEnd` keeps from one run: the first ones. */
+const FAILURE_LINES = 40;
+
 /**
- * Runs a command to its end in a folder, as Ship runs the tests on the squash: whether it passed, why not, and its last
- * lines of output. Past the time limit its whole process group is killed, and that counts as a failure.
+ * A line that names a failure, in words most test runners print, so it stays project-agnostic: vitest's and jest's
+ * `FAIL` lines and their `×`, `✕` or `✗` lines, a line that starts with `FAILED` (pytest) or ends with it (cargo,
+ * gradle), go's `--- FAIL:`, and summaries such as `1 failed` or mocha's `2 failing`. A count of 0 isn't a failure.
+ * FAIL counts only where runners put it, so a passing test named "shows the FAIL badge" isn't one.
  */
-export function runToEnd(
-  command: string, cwd: string, timeoutMs: number,
-): Promise<{ ok: boolean; reason: string | null; output: string[] }> {
+const FAILURE = /^\s*(?:FAIL(?:ED)?\b|--- FAIL:)|\bFAILED\s*$|^\s*[×✕✗✖]\s|\b[1-9]\d* (?:failed|failing)\b/;
+
+/** How a command `runToEnd` ran ended. */
+export type RunResult =
+  | { ok: true; reason: null; output: string[] }
+  | {
+      ok: false; reason: string; output: string[];
+      /** Its exit code when it exited by itself; null when it couldn't start, ran too long or a signal stopped it. */
+      code: number | null;
+      /** The lines that name a failure, from the whole run and not only its last lines: trimmed, each once, in order. */
+      failures: string[];
+    };
+
+/** A run that failed. */
+export type FailedRun = Extract<RunResult, { ok: false }>;
+
+/**
+ * Runs a command to its end in a folder, as Ship runs the tests on the squash: whether it passed, why not, its last
+ * lines of output, and for a failed run the lines that name its failures, wherever they were. Past the time limit its
+ * whole process group is killed, and that counts as a failure.
+ */
+export function runToEnd(command: string, cwd: string, timeoutMs: number): Promise<RunResult> {
   return new Promise((resolve) => {
     const output: string[] = [];
+    const failures: string[] = [];
     let partial = "";
     let timedOut = false;
     let child: ChildProcess;
     try {
       child = spawnShell(command, cwd);
     } catch (error) {
-      resolve({ ok: false, reason: `It couldn't start: ${(error as Error).message}`, output });
+      resolve({ ok: false, reason: `It couldn't start: ${(error as Error).message}`, output, code: null, failures });
       return;
     }
+    const keep = (lines: string[]) => {
+      output.push(...lines);
+      if (output.length > OUTPUT_LINES) output.splice(0, output.length - OUTPUT_LINES);
+      for (const line of lines) {
+        if (failures.length >= FAILURE_LINES) break;
+        const text = line.trim();
+        if (FAILURE.test(line) && !failures.includes(text)) failures.push(text);
+      }
+    };
     const take = (chunk: Buffer) => {
       const lines = (partial + chunk.toString()).replace(ANSI, "").split(/\r?\n/);
       partial = lines.pop() ?? "";
-      output.push(...lines);
-      if (output.length > OUTPUT_LINES) output.splice(0, output.length - OUTPUT_LINES);
+      keep(lines);
     };
     child.stdout?.on("data", take);
     child.stderr?.on("data", take);
-    const tooLong = () => {
+    const tooLong = (): FailedRun => {
       const minutes = Math.round(timeoutMs / 60_000) || 1;
-      return { ok: false, reason: `It ran longer than ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`, output };
+      const reason = `It ran longer than ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
+      return { ok: false, reason, output, code: null, failures };
     };
     let lingering: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
@@ -641,15 +675,18 @@ export function runToEnd(
     child.on("error", (error) => {
       clearTimeout(timer);
       clearTimeout(lingering);
-      resolve({ ok: false, reason: `It couldn't start: ${error.message}`, output });
+      resolve({ ok: false, reason: `It couldn't start: ${error.message}`, output, code: null, failures });
     });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
       clearTimeout(lingering);
-      if (partial) output.push(partial);
+      if (partial) keep([partial]);
       if (timedOut) resolve(tooLong());
       else if (code === 0) resolve({ ok: true, reason: null, output });
-      else resolve({ ok: false, reason: code !== null ? `It exited with ${code}.` : `It was stopped by ${signal}.`, output });
+      else {
+        const reason = code !== null ? `It exited with ${code}.` : `It was stopped by ${signal}.`;
+        resolve({ ok: false, reason, output, code, failures });
+      }
     });
   });
 }

@@ -26,3 +26,17 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   horizontally, and By project keeps its panels; the phone layout reworked Home only. A phone Board could list each
   project's cards with their tracks, as the phone's Home does. Surfaced by the finish review of
   `2026-12-03-coupon-track-on-tiles-and-home`.
+- **Backend tests that fail under load on Windows** — in a full run they fail about one run in two, and pass when run
+  alone: `packages/backend/src/preview/apps.test.ts`, `src/preview/windowsProcesses.test.ts`, and at times
+  `src/restart/helper.test.ts`, `src/rulebook/index.test.ts` and `src/remote.attack.test.ts`. Ship's second test run
+  only hides them from a landing; each wants its root cause found and fixed. Surfaced by
+  `2026-12-03-ship-runs-failing-tests-once-more`.
+- **Three look questions for the owner, from the hand landing of 2026-12-03** — the owner asked to keep them for a
+  later decision, so don't change them unasked:
+  1. "Size each card and recommend its route" draws its recommended "Good · skip to Spec (Recommended)" as the
+     primary button; DESIGN-PRINCIPLES' "a recommended option is drawn plain until picked" may cover only question
+     options.
+  2. Its size chip's and title's hover cards sit on `--color-surface` with no shadow, while DESIGN-PRINCIPLES puts
+     popovers on `--color-popover-bg` with `--shadow-popover`: code and docs disagree.
+  3. History's time figures wrap onto two or three lines at 390 ("1 h / 20 / min").
+  Surfaced by the hand-merge review of `2026-12-03-route-lanes-on-every-coupon-track`.

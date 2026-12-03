@@ -28,6 +28,15 @@
         "value": "geist mono",
         "createdAt": "2026-12-02T20:49:58.975Z",
         "reason": "user confirmed 2026-12-02: picked Geist Mono 800 for the Swiss skin's headings over Martian Mono, JetBrains Mono and IBM Plex Mono"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          "docs/mockups/skins-and-card-state/source/template.html"
+        ],
+        "createdAt": "2026-12-03T22:08:11.112Z",
+        "reason": "sketch source of the 2026-12-02 direction jam: it shows the candidate directions' fonts, kept as a reference by the owner; not the app"
       }
     ]
   }

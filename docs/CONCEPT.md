@@ -280,7 +280,7 @@ Clean history: one commit per card, no merge commits, no branches left behind.
 
 1. **Approve:** you press **Land on main**, and the rest runs without stopping. A rule can turn this step off for a project.
 2. Squash the card into one commit on top of the latest main, without touching any working folder. A short session writes the message in the repo's commit style, and the hive ends it with the spec's path and a `Hive-Card:` trailer that links back to the card.
-3. Re-run the checks: the tests the worktree's setup found, run on the squash.
+3. Re-run the checks: the tests the worktree's setup found, run on the squash. A run that fails runs once more on the same squash, and the card lands only if that run passes.
 4. Push that commit to main. If main has moved since step 1, start again from step 1.
 5. Bring your checkout's main up to date, when that's safe.
 6. Remove the worktree and the branch.

@@ -8,6 +8,15 @@
         "value": "geist mono",
         "createdAt": "2026-12-03T19:57:21.766Z",
         "reason": "user confirmed: picked Geist Mono 800 for Swiss precision's headings (2026-12-02 picker)"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/components/ProjectRow.module.css"
+        ],
+        "createdAt": "2026-12-03T22:08:15.305Z",
+        "reason": "false positive: L15 is the 1px neutral hairline between By lane's columns, no radius or colour; predates the redesign"
       }
     ]
   }

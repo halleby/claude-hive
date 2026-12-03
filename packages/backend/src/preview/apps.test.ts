@@ -100,6 +100,58 @@ describe("the app runner", () => {
     const slow = await runToEnd("echo start; sleep 30", worktree, 300);
     expect(slow).toMatchObject({ ok: false, reason: expect.stringMatching(/^It ran longer than/) });
   }, 15000);
+
+  // docs/changelog/2026-12-03-ship-runs-failing-tests-once-more.md: Ship names the failures, which the last lines miss.
+  it("keeps the lines that name a failure from the whole run, each once, and the exit code", async () => {
+    make();
+    const lines = [
+      " ✓ src/ok.test.ts (3 tests) 12ms",
+      "   × suite > breaks 1234ms",
+      "    ✕ jest breaks (5 ms)",
+      "  ✗ other breaks",
+      " FAIL  src/a.test.ts > suite > breaks",
+      "FAILED tests/test_x.py::test_y - AssertionError",
+      "--- FAIL: TestX (0.00s)",
+      " Test Files  1 failed | 2 passed (3)",
+      "  2 failing",
+      "test result: ok. 5 passed; 0 failed; 0 ignored",
+      "npm error Lifecycle script `test` failed with error:",
+      "5 × 3 = 15",
+      " ✓ src/badge.test.ts > shows the FAIL badge 3ms",
+      "test parses::odd ... FAILED",
+      " FAIL  src/a.test.ts > suite > breaks",
+      ...Array.from({ length: 300 }, (_, i) => `line ${i}`),
+    ];
+    writeFileSync(join(worktree, "print.js"),
+      `process.stdout.write(${JSON.stringify(lines.join("\n") + "\n")}); process.exitCode = 2;`);
+    const result = await runToEnd(`"${process.execPath}" print.js`, worktree, 10000);
+    expect(result).toMatchObject({
+      ok: false, reason: "It exited with 2.", code: 2,
+      failures: [
+        "× suite > breaks 1234ms",
+        "✕ jest breaks (5 ms)",
+        "✗ other breaks",
+        "FAIL  src/a.test.ts > suite > breaks",
+        "FAILED tests/test_x.py::test_y - AssertionError",
+        "--- FAIL: TestX (0.00s)",
+        "Test Files  1 failed | 2 passed (3)",
+        "2 failing",
+        "test parses::odd ... FAILED",
+      ],
+    });
+    // The last lines no longer hold any of them.
+    expect(result.output).toHaveLength(200);
+    expect(result.output[0]).toBe("line 100");
+  }, 15000);
+
+  it("keeps the first 40 failure lines, and a run past its time limit has no exit code", async () => {
+    make();
+    const many = await runToEnd("i=0; while [ $i -lt 50 ]; do echo \"FAIL case $i\"; i=$((i+1)); done; exit 1", worktree, 10000);
+    expect(many).toMatchObject({ ok: false, code: 1 });
+    expect(many.ok ? [] : many.failures).toEqual(Array.from({ length: 40 }, (_, i) => `FAIL case ${i}`));
+    const slow = await runToEnd("echo start; sleep 30", worktree, 300);
+    expect(slow).toMatchObject({ ok: false, code: null });
+  }, 15000);
 });
 
 // The setup's command that runs once (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md, The run-once

@@ -59,7 +59,8 @@ import {
 } from "./spec/reports";
 import type { CopyOutcome, LocalFileList, MainBase, MergeResult, PushResult, RepoAt, SquashResult } from "./git";
 import {
-  fakeApps, openableUrl, portFromUrl, runToEnd, type AppEntry, type AppRunner, type OnceChange, type OnceEntry,
+  fakeApps, openableUrl, portFromUrl, runToEnd, type AppEntry, type AppRunner, type FailedRun, type OnceChange,
+  type OnceEntry, type RunResult,
 } from "./preview/apps";
 import { cardPorts, fakePorts, type PortService } from "./preview/ports";
 import type { LimitNotice } from "./notifications";
@@ -4019,12 +4020,18 @@ export class Hive {
           await this.deps.git.switchWorktree(worktree, { commit });
           switched = true;
           note(`Running the tests on it: ${test.command}`);
-          const result = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS);
-          if (!result.ok) {
-            const tail = result.output.slice(-30).join("\n");
-            return await stop(`The tests failed on the squash. ${result.reason}${tail ? `\n\n${tail}` : ""}`, ["retry", "back-to-build"]);
+          let result: RunResult = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS);
+          // A run that exited failing goes once more on the same squash, each with the whole limit: some tests fail
+          // only under load (docs/changelog/2026-12-03-ship-runs-failing-tests-once-more.md). A run that ran too long
+          // or couldn't start doesn't.
+          let first: FailedRun | null = null;
+          if (!result.ok && result.code !== null) {
+            first = result;
+            note(`The tests failed. ${result.reason} Running them once more on the same squash.`);
+            result = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS);
           }
-          note("The tests passed.");
+          if (!result.ok) return await stop(testsFailed(result, first), ["retry", "back-to-build"]);
+          note(first ? passedOnSecondRun(first) : "The tests passed.");
         } else {
           note(`No tests ran: ${test.why}.`);
         }
@@ -7126,6 +7133,40 @@ function turnRefusal(check: Exclude<LandingCheck, { kind: "ok" }>): string {
   }
   return "Landing didn't start: your checkout has main checked out with uncommitted changes, and without a remote main " +
     "can only move through it. Commit or stash them, then press Retry.";
+}
+
+/** A run's failure lines under a label, or nothing when no line named a failure. */
+const failedLines = (label: string, failures: string[]) => (failures.length ? [`${label}\n${failures.join("\n")}`] : []);
+
+/** A time a test runner prints beside a test or a file, such as `1234ms`, `12 ms` or `0.50s`. */
+const RUN_TIME = /\b\d+(?:\.\d+)?\s?m?s\b/g;
+
+/** Two runs named the same failures, whatever their order and the times printed beside them. */
+function sameFailures(a: string[], b: string[]): boolean {
+  const key = (lines: string[]) => lines.map((line) => line.replace(RUN_TIME, "")).sort().join("\n");
+  return key(a) === key(b);
+}
+
+/**
+ * Ship's error line when the tests failed on the squash: the run's failures, then its last 30 lines of output. After
+ * a second run it also names the first run's failures when they differ. With no failure named, it's the reason and
+ * the last lines alone.
+ */
+function testsFailed(run: FailedRun, first: FailedRun | null): string {
+  const tail = run.output.slice(-30).join("\n");
+  const firstDiffers = first !== null && !sameFailures(first.failures, run.failures);
+  return [
+    `The tests failed on the squash. ${run.reason}`,
+    ...failedLines("Failed:", run.failures),
+    ...(firstDiffers ? failedLines("Failed in the first run:", first.failures) : []),
+    ...(tail ? [tail] : []),
+  ].join("\n\n");
+}
+
+/** Ship's note when the tests failed and then passed on the same squash: the first run's failures stay in its history. */
+function passedOnSecondRun(first: FailedRun): string {
+  const lead = "The tests passed on the second run, so a test may be flaky.";
+  return [lead, ...failedLines("Failed in the first run:", first.failures)].join("\n\n");
 }
 
 /** git's reason as a sentence, so the hive's next sentence doesn't run on from it. */

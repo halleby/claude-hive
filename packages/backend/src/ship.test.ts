@@ -309,6 +309,64 @@ describe("Ship lane", { timeout: 30_000 }, () => {
     expect(hive.card(id)).toMatchObject({ lane: "build", feedback: expect.stringMatching(/^The tests failed on the squash/) });
   });
 
+  // docs/changelog/2026-12-03-ship-runs-failing-tests-once-more.md: a run that exits failing goes once more on the same
+  // squash, and the error line names the failures from the whole output.
+  describe("a failing test run, once more", () => {
+    /** A test command that runs `first` the first time and `then` every time after, by a mark beside the origin repo. */
+    const firstThen = (first: string, then: string) => {
+      const mark = join(bare, "..", "tests-ran").replace(/\\/g, "/");
+      return `if [ -f '${mark}' ]; then ${then}; else touch '${mark}'; ${first}; fi`;
+    };
+    const failedOnce = "The tests failed. It exited with 1. Running them once more on the same squash.";
+    const stopped = (id: string) => hive.card(id).state === "needs-you" && shipChat(id).some((l) => l.startsWith("ERROR"));
+
+    it("lands when the second run passes, with a note naming the first run's failures", async () => {
+      const { id } = await inShip({
+        test: firstThen("echo ' FAIL  src/flaky.test.ts > flakes under load'; echo 'Tests  1 failed | 9 passed (10)'; exit 1",
+          "echo tests ok"),
+      });
+      await land(id);
+      await waitFor(() => hive.card(id).lane === "done", 30_000);
+      expect(sh(bare, "rev-list", "--count", "main")).toBe("2");
+      const chat = shipChat(id);
+      const flaky = "The tests passed on the second run, so a test may be flaky.\n\nFailed in the first run:\n" +
+        "FAIL  src/flaky.test.ts > flakes under load\nTests  1 failed | 9 passed (10)";
+      expect(chat.indexOf(failedOnce)).toBeGreaterThan(-1);
+      expect(chat.indexOf(flaky)).toBeGreaterThan(chat.indexOf(failedOnce));
+      expect(chat).not.toContain("The tests passed.");
+      expect(chat.some((l) => l.startsWith("ERROR"))).toBe(false);
+    }, 60_000);
+
+    it("stops when the second run fails too, naming its failures and the first run's that differ", async () => {
+      const { id, worktree, branch } = await inShip({
+        test: firstThen("echo ' FAIL  src/a.test.ts > breaks first'; exit 1", "echo ' FAIL  src/b.test.ts > breaks second'; exit 1"),
+      });
+      await land(id);
+      await waitFor(() => stopped(id), 30_000);
+      expect(shipChat(id)).toContain(failedOnce);
+      expect(shipChat(id).at(-1)).toBe(
+        "ERROR The tests failed on the squash. It exited with 1.\n\nFailed:\nFAIL  src/b.test.ts > breaks second\n\n" +
+        "Failed in the first run:\nFAIL  src/a.test.ts > breaks first\n\n FAIL  src/b.test.ts > breaks second [retry,back-to-build]",
+      );
+      expect(sh(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(branch);
+      expect(sh(bare, "rev-list", "--count", "main")).toBe("1");
+    }, 60_000);
+
+    it("names a failure from early in a long output, and not the first run's when only its time differs", async () => {
+      const noise = "i=0; while [ $i -lt 300 ]; do echo \"line $i\"; i=$((i+1)); done";
+      const failing = (time: string) => `echo ' FAIL  src/early.test.ts > breaks early ${time}'; ${noise}; exit 1`;
+      const { id } = await inShip({ test: firstThen(failing("12ms"), failing("34ms")) });
+      await land(id);
+      await waitFor(() => stopped(id), 30_000);
+      const error = shipChat(id).at(-1)!;
+      expect(error).toMatch(
+        /^ERROR The tests failed on the squash\. It exited with 1\.\n\nFailed:\nFAIL {2}src\/early\.test\.ts > breaks early 34ms\n\nline 270\n/,
+      );
+      expect(error).toMatch(/\nline 299 \[retry,back-to-build\]$/);
+      expect(error).not.toContain("first run");
+    }, 60_000);
+  });
+
   it("writes the message from the card when the committer fails", async () => {
     const { id } = await inShip();
     await land(id, {}, { status: "blocked", blockedReason: "x", subject: "", body: "" });
