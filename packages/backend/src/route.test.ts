@@ -8,7 +8,7 @@ import type { PendingItem, SendBackPoint, SkipLane } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { Hive, HttpError, NO_PLAN } from "./hive";
+import { Hive, HttpError, NO_PLAN, routeAfterSizing } from "./hive";
 import type { Role, SizeCardInput } from "./sessions/types";
 import {
   FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo,
@@ -454,5 +454,20 @@ describe("a route that leaves out lanes", () => {
     await lastOf("reviewer").end({ kind: "ok", report: passing });
     await waitFor(() => hive.card(id).lane === "ship");
     expect(hive.card(id).visited).toEqual(["ideas", "refine", "spec", "build", "check", "ship"]);
+  });
+});
+
+// A route stored before Amendment 1 has no recommendation; switches set on it since are yours, and a later size_card
+// keeps them (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Lanes a route leaves out).
+describe("routeAfterSizing on a route stored before Amendment 1", () => {
+  const next = { route: "spec" as const, reason: "Nothing to see.", recommended: [{ lane: "plan" as const, reason: "Plain." }, { lane: "tryit" as const, reason: "Docs only." }] };
+
+  it("takes the recommendation when you set no switch", () => {
+    expect(routeAfterSizing({ route: "spec", reason: "Old." }, next)).toMatchObject({ skip: ["plan", "tryit"], flipped: [] });
+  });
+
+  it("keeps the lanes you set yourself, and follows the recommendation for the rest", () => {
+    const previous = { route: "spec" as const, reason: "Old.", skip: ["check" as const], flipped: ["check" as const, "tryit" as const] };
+    expect(routeAfterSizing(previous, next)).toMatchObject({ skip: ["plan", "check"], flipped: ["check", "tryit"] });
   });
 });

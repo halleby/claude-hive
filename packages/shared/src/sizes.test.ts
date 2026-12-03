@@ -45,6 +45,14 @@ describe("past figures in words", () => {
     expect(minutesText(160 * MIN)).toBe("2 h 40 min");
     expect(tokenCount(12_400_000)).toBe("12.4M");
   });
+
+  it("moves to the next step where the one below would round up into it", () => {
+    expect(tokenCount(9_949)).toBe("9.9k");
+    expect(tokenCount(9_999)).toBe("10k");
+    expect(tokenCount(999_499)).toBe("999k");
+    expect(tokenCount(999_999)).toBe("1.00M");
+    expect(tokenCount(9_999_999)).toBe("10.0M");
+  });
 });
 
 // docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Lanes a route leaves out

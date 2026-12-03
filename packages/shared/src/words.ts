@@ -1,11 +1,15 @@
 // Figures in words, for the page and for the messages the backend writes to sessions alike
 // (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md): the size's past figures are worded on both sides.
 
-/** "850", "1.2k", "148k", "1.72M", "12.4M". */
+/**
+ * "850", "1.2k", "148k", "1.72M", "12.4M". Each step starts where the one below would round up into it, so 9,999 reads
+ * "10k", never "10.0k", and 999,999 reads "1.00M", never "1000k".
+ */
 export function tokenCount(n: number): string {
   if (n < 1000) return String(n);
-  if (n < 1e6) return `${n < 1e4 ? (n / 1000).toFixed(1) : Math.round(n / 1000)}k`;
-  return `${(n / 1e6).toFixed(n < 1e7 ? 2 : 1)}M`;
+  if (n < 9_950) return `${(n / 1000).toFixed(1)}k`;
+  if (n < 999_500) return `${Math.round(n / 1000)}k`;
+  return `${(n / 1e6).toFixed(n < 9_995_000 ? 2 : 1)}M`;
 }
 
 /** "< 1 min", "2 min", "48 min", "1 h 31 min", "2 h", and past 24 h "1 d 2 h", "1 d". */

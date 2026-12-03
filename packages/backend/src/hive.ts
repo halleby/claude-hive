@@ -438,9 +438,11 @@ export function routeAfterSizing(
   previous: CardRoute | null, next: { route: "mockup" | "spec"; reason: string; recommended: RouteSkip[] },
 ): CardRoute {
   const lanes = next.recommended.map((r) => r.lane);
-  if (!previous?.recommended) return { ...next, skip: lanes, flipped: [] };
-  const flipped = previous.flipped ?? [];
-  const before = previous.recommended.map((r) => r.lane);
+  // A route with no recommendation but switches you set yourself (one stored before Amendment 1, then changed in
+  // Refine) keeps them: only the lanes you never touched follow the new recommendation.
+  const flipped = previous?.flipped ?? [];
+  if (!previous?.recommended && flipped.length === 0) return { ...next, skip: lanes, flipped: [] };
+  const before = (previous?.recommended ?? []).map((r) => r.lane);
   const current = routeSkip(previous);
   const skip = SKIP_LANES.filter((lane) =>
     before.includes(lane) !== lanes.includes(lane) && !flipped.includes(lane) ? lanes.includes(lane) : current.includes(lane));
