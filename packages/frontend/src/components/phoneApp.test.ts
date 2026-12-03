@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { startPhoneApp, stopPhoneApp, useInstallOffer } from "./phoneApp";
+import { APP_KIND_CAP_MS, appKind, startPhoneApp, stopPhoneApp, useAppKind, useInstallOffer } from "./phoneApp";
 
 interface FakeWorker {
   register: ReturnType<typeof vi.fn>;
@@ -61,7 +61,7 @@ describe("phoneApp", () => {
     expect(patch).toHaveBeenCalledWith({ app: "browser", permission: "default" });
   });
 
-  it("reports installed while display-mode standalone matches", () => {
+  it("reports shortcut while display-mode standalone matches and no real app is listed", () => {
     installWorker();
     setGlobal("matchMedia", (query: string) => ({
       matches: query === "(display-mode: standalone)",
@@ -70,10 +70,10 @@ describe("phoneApp", () => {
     }));
     window.matchMedia = globalThis.matchMedia;
     startPhoneApp(vi.fn());
-    expect(patch).toHaveBeenCalledWith({ app: "installed", permission: "default" });
+    expect(patch).toHaveBeenCalledWith({ app: "shortcut", permission: "default" });
   });
 
-  it("reports again as installed on appinstalled, and drops the held offer", () => {
+  it("reports again on appinstalled as what the read gives, browser in a tab, and drops the held offer", () => {
     installWorker();
     startPhoneApp(vi.fn());
     patch.mockClear();
@@ -85,7 +85,7 @@ describe("phoneApp", () => {
     act(() => {
       window.dispatchEvent(new Event("appinstalled"));
     });
-    expect(patch).toHaveBeenCalledWith({ app: "installed", permission: "default" });
+    expect(patch).toHaveBeenCalledWith({ app: "browser", permission: "default" });
     expect(result.current.canInstall).toBe(false);
   });
 
@@ -150,5 +150,192 @@ describe("phoneApp", () => {
     patch.mockRejectedValue(new Error("down"));
     expect(() => startPhoneApp(vi.fn())).not.toThrow();
     await Promise.resolve();
+  });
+});
+
+// ---- what the hive is on this phone (docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md) ----
+
+describe("appKind and useAppKind", () => {
+  type Related = Array<{ platform: string; url?: string; id?: string }>;
+  const WEBAPP: Related = [{ platform: "webapp", url: "https://100.74.12.9:4317/manifest.webmanifest" }];
+
+  /** Chrome's related-apps read, answering `apps`; replaced by the next call. */
+  function listing(apps: Related | (() => Promise<Related>)) {
+    const read = vi.fn(typeof apps === "function" ? apps : async () => apps);
+    Object.defineProperty(navigator, "getInstalledRelatedApps", { value: read, configurable: true, writable: true });
+    return read;
+  }
+
+  function standalone(on: boolean) {
+    setGlobal("matchMedia", (query: string) => ({
+      matches: on && query === "(display-mode: standalone)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  }
+
+  function visible(state: "visible" | "hidden") {
+    Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(navigator, "getInstalledRelatedApps");
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+
+  it("is app whenever a webapp entry is listed, standalone or not", async () => {
+    listing(WEBAPP);
+    standalone(true);
+    await expect(appKind()).resolves.toBe("app");
+    standalone(false);
+    await expect(appKind()).resolves.toBe("app");
+    listing([{ platform: "play", id: "com.example" }, ...WEBAPP]);
+    await expect(appKind()).resolves.toBe("app");
+  });
+
+  it("is shortcut when standalone with nothing listed, and tab when not standalone", async () => {
+    listing([]);
+    standalone(true);
+    await expect(appKind()).resolves.toBe("shortcut");
+    standalone(false);
+    await expect(appKind()).resolves.toBe("tab");
+    listing([{ platform: "play", id: "com.example" }]);
+    standalone(true);
+    await expect(appKind()).resolves.toBe("shortcut");
+  });
+
+  it("without the API: shortcut when standalone, tab otherwise", async () => {
+    standalone(true);
+    await expect(appKind()).resolves.toBe("shortcut");
+    standalone(false);
+    await expect(appKind()).resolves.toBe("tab");
+  });
+
+  it("falls back when the read rejects or throws", async () => {
+    standalone(true);
+    listing(() => Promise.reject(new Error("no")));
+    await expect(appKind()).resolves.toBe("shortcut");
+    listing(() => {
+      throw new Error("no");
+    });
+    await expect(appKind()).resolves.toBe("shortcut");
+    standalone(false);
+    await expect(appKind()).resolves.toBe("tab");
+  });
+
+  it("falls back when the read hangs past 3 s", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    standalone(true);
+    listing(() => new Promise<Related>(() => {}));
+    let answer: string | null = null;
+    void appKind().then((k) => (answer = k));
+    await vi.advanceTimersByTimeAsync(APP_KIND_CAP_MS - 1);
+    expect(answer).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answer).toBe("shortcut");
+  });
+
+  it("start reports shortcut, browser or installed from the read, each with the permission", async () => {
+    installWorker();
+    listing([]);
+    standalone(true);
+    startPhoneApp(vi.fn());
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith({ app: "shortcut", permission: "default" }));
+    stopPhoneApp();
+    patch.mockClear();
+
+    standalone(false);
+    startPhoneApp(vi.fn());
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith({ app: "browser", permission: "default" }));
+    stopPhoneApp();
+    patch.mockClear();
+
+    listing(WEBAPP);
+    setGlobal("Notification", { permission: "granted" });
+    startPhoneApp(vi.fn());
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith({ app: "installed", permission: "granted" }));
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  it("without the API, start reports a standalone page as shortcut before it returns", () => {
+    installWorker();
+    standalone(true);
+    startPhoneApp(vi.fn());
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith({ app: "shortcut", permission: "default" });
+  });
+
+  it("re-reads when the page comes back to the front, and reports once when the kind changed", async () => {
+    installWorker();
+    listing([]);
+    standalone(true);
+    startPhoneApp(vi.fn());
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith({ app: "shortcut", permission: "default" }));
+    patch.mockClear();
+
+    // Reinstalled as a real app while the page was away.
+    const read = listing(WEBAPP);
+    visible("hidden");
+    expect(read).not.toHaveBeenCalled();
+    visible("visible");
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith({ app: "installed", permission: "default" }));
+    expect(patch).toHaveBeenCalledTimes(1);
+
+    // Back again with nothing changed: read, and not reported.
+    visible("visible");
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  it("appinstalled in a tab reports browser, since Google hasn't built the app yet", async () => {
+    installWorker();
+    listing([]);
+    startPhoneApp(vi.fn());
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith({ app: "browser", permission: "default" }));
+    patch.mockClear();
+    act(() => {
+      window.dispatchEvent(new Event("appinstalled"));
+    });
+    await vi.waitFor(() => expect(patch).toHaveBeenCalledWith({ app: "browser", permission: "default" }));
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  it("useAppKind is null until the first answer, then the kind, and follows a reinstall without a reload", async () => {
+    let answer: (apps: Related) => void = () => {};
+    listing(() => new Promise<Related>((resolve) => (answer = resolve)));
+    standalone(true);
+    const { result, unmount } = renderHook(() => useAppKind());
+    expect(result.current).toBeNull();
+    await act(async () => answer([]));
+    expect(result.current).toBe("shortcut");
+
+    listing(WEBAPP);
+    await act(async () => visible("visible"));
+    await vi.waitFor(() => expect(result.current).toBe("app"));
+    // The hook alone reads; only the started app side reports.
+    expect(patch).not.toHaveBeenCalled();
+
+    unmount();
+    const read = listing([]);
+    visible("visible");
+    await Promise.resolve();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("stopPhoneApp forgets the kind and the visibility listener", async () => {
+    installWorker();
+    standalone(false);
+    startPhoneApp(vi.fn());
+    const { result } = renderHook(() => useAppKind());
+    expect(result.current).toBe("tab");
+    act(() => stopPhoneApp());
+    expect(result.current).toBeNull();
+    const read = listing([]);
+    visible("visible");
+    await Promise.resolve();
+    expect(read).not.toHaveBeenCalled();
   });
 });

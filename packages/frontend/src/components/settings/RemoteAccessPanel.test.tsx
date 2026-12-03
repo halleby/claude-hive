@@ -268,6 +268,44 @@ describe("RemoteAccessPanel", () => {
     expect(within(rows[0]).getByText("Notifications on").className).not.toMatch(/notifyWarning/);
   });
 
+  // docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md, The desktop's Remote access panel.
+  it("names a Chrome shortcut with its line, and words the blocked chip by what the phone runs as", async () => {
+    show({
+      ...base,
+      phones: [
+        phone({ id: "a", name: "Pixel", app: "shortcut", notifications: "on" }),
+        phone({ id: "b", name: "Galaxy", app: "installed", notifications: "on" }),
+        phone({ id: "c", name: "Moto", app: "browser", notifications: "on" }),
+        phone({ id: "d", name: "Nokia", app: "shortcut", notifications: "blocked" }),
+        phone({ id: "e", name: "Oppo", app: "browser", notifications: "blocked" }),
+        phone({ id: "f", name: "Sony", app: null, notifications: "blocked" }),
+        phone({ id: "g", name: "Vivo", app: "installed", notifications: "blocked" }),
+      ],
+    });
+    const rows = (await screen.findAllByRole("listitem")).filter((li) => li.textContent?.includes("Paired"));
+    expect(rows).toHaveLength(7);
+    const [shortcut, installed, browser, ...blocked] = rows as [HTMLElement, HTMLElement, HTMLElement, ...HTMLElement[]];
+    const LINE = "Its Settings has steps to try for a real app.";
+    expect(within(shortcut).getByText("Chrome shortcut")).toBeTruthy();
+    expect(within(shortcut).getByText(LINE)).toBeTruthy();
+    const where = within(shortcut).getByText("Its notifications are set on the phone.");
+    expect(where.compareDocumentPosition(within(shortcut).getByText(LINE)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(installed).getByText("Installed")).toBeTruthy();
+    expect(within(installed).queryByText(LINE)).toBeNull();
+    expect(within(browser).getByText("In Chrome")).toBeTruthy();
+    expect(within(browser).queryByText(LINE)).toBeNull();
+
+    for (const row of blocked.slice(0, 3)) {
+      const chip = within(row).getByText("Chrome blocks notifications");
+      expect(chip.className).toMatch(/notifyWarning/);
+      expect(within(row).queryByText("Android blocks notifications")).toBeNull();
+    }
+    expect(within(blocked[3]!).getByText("Android blocks notifications").className).toMatch(/notifyWarning/);
+    expect(within(blocked[2]!).queryByText("Chrome shortcut")).toBeNull();
+    expect(within(blocked[2]!).queryByText("In Chrome")).toBeNull();
+    expect(within(blocked[2]!).queryByText("Installed")).toBeNull();
+  });
+
   it("says how notifications reach a phone", async () => {
     show({ ...base, phones: [] });
     expect(

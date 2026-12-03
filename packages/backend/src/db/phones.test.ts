@@ -109,4 +109,15 @@ describe("a phone's notifications on its row", () => {
     expect(db.db.prepare("SELECT COUNT(*) AS n FROM phones WHERE push IS NOT NULL").get()).toEqual({ n: 0 });
     db.close();
   });
+
+  it("round-trips a Chrome shortcut as the phone's app (docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md)", () => {
+    const db = new HiveDb(":memory:");
+    db.insertPhone(phone("a"));
+    expect(db.setPhoneReport("a", { app: "shortcut" })).toBe(true);
+    expect(db.phone("a")?.app).toBe("shortcut");
+    expect(db.listPhones()[0]?.app).toBe("shortcut");
+    expect(db.setPhoneReport("a", { app: "installed" })).toBe(true);
+    expect(db.phone("a")?.app).toBe("installed");
+    db.close();
+  });
 });

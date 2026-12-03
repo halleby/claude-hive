@@ -7,6 +7,7 @@ import { Header } from "../components/Header";
 import { notifyProblems } from "../components/notifyProblems";
 import { useNotifySettings } from "../components/notifySettings";
 import { useRemote } from "../components/remote";
+import { PhoneAppPanel } from "../components/settings/PhoneAppPanel";
 import { PhoneNotifications } from "../components/settings/PhoneNotifications";
 import { RemoteAccessPanel } from "../components/settings/RemoteAccessPanel";
 import { SoundPicker } from "../components/settings/SoundPicker";
@@ -304,6 +305,7 @@ export function Settings() {
           </p>
         </Panel>
         <RemoteAccessPanel className={styles.panel} />
+        {remote ? <PhoneAppPanel className={styles.panel} /> : null}
         {remote ? <PhoneNotifications className={styles.panel} /> : <DesktopNotifications />}
       </main>
     </>

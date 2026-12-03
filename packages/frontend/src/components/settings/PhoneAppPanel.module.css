@@ -1,0 +1,48 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.line,
+.note {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.note {
+  color: var(--color-text-secondary);
+}
+
+.sub {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding-left: var(--space-7);
+  font-size: var(--text-md);
+}
+
+.step {
+  display: block;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+/* The address to type when copying fails: mono, selectable whole, and free to wrap on a narrow phone */
+.address {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

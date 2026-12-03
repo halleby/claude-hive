@@ -33,6 +33,7 @@ vi.mock("../api/events", async () => {
 import { api } from "../api/client";
 import { RemoteContext } from "../components/remote";
 import { NotifySettingsProvider } from "../components/notifySettings";
+import { stopPhoneApp } from "../components/phoneApp";
 import { THEME_KEY, ThemeProvider } from "../components/theme";
 import { Settings } from "./Settings";
 
@@ -696,7 +697,19 @@ describe("Theme note by browser system", () => {
 });
 
 describe("Settings on a paired phone and on the desktop", () => {
+  // What the hive is on this phone is read once per test (docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md).
+  afterEach(() => {
+    stopPhoneApp();
+    Reflect.deleteProperty(navigator, "getInstalledRelatedApps");
+  });
+
   it("on a remote page: Theme, the Remote access line and the phone's panels, in place of the desktop's, under the new subtitle", async () => {
+    // A real app, which Chrome lists: the Android texts are a real app's.
+    Object.defineProperty(navigator, "getInstalledRelatedApps", {
+      value: async () => [{ platform: "webapp", url: "https://100.74.12.9:4317/manifest.webmanifest" }],
+      configurable: true,
+      writable: true,
+    });
     vi.spyOn(api, "phone").mockResolvedValue({
       publicKey: "AQID",
       subscribed: false,
@@ -725,6 +738,41 @@ describe("Settings on a paired phone and on the desktop", () => {
     expect(screen.queryByText("Can notifications reach you?")).toBeNull();
     expect(screen.queryByText("What a notification says")).toBeNull();
     expect(screen.queryByText("Send notifications")).toBeNull();
+  });
+
+  // docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md, The phone's Settings.
+  it("on a remote page, the panel that says what the hive is on this phone follows the Remote access line", async () => {
+    vi.spyOn(api, "phone").mockResolvedValue({
+      publicKey: "AQID",
+      subscribed: false,
+      notify: { enabled: true, kinds: {} as never, projects: {}, status: true },
+      problem: null,
+    });
+    vi.spyOn(api, "listProjects").mockResolvedValue({ projects: [flux] });
+    vi.spyOn(api, "settings").mockResolvedValue(make());
+    render(
+      <ThemeProvider>
+        <MemoryRouter>
+          <RemoteContext.Provider value={{ remote: true, mockupKey: "k" }}>
+            <NotifySettingsProvider>
+              <Settings />
+            </NotifySettingsProvider>
+          </RemoteContext.Provider>
+        </MemoryRouter>
+      </ThemeProvider>,
+    );
+    const remote = screen.getByText("Remote access is managed on your desktop.").closest("section")!;
+    // No related-apps read and no standalone window here: a Chrome tab.
+    const panel = (await screen.findByRole("heading", { name: "Claude Hive is open in Chrome" })).closest("section")!;
+    expect(remote.nextElementSibling).toBe(panel);
+  });
+
+  it("on the desktop, no panel says what the hive is on a phone", async () => {
+    vi.spyOn(api, "remote").mockResolvedValue({ on: false, address: null, problem: null, pairing: null, certificate: null, phones: [] });
+    await show();
+    await screen.findByText("Off: the hive answers only on this desktop.");
+    expect(screen.queryByRole("heading", { name: /^Claude Hive is / })).toBeNull();
+    expect(screen.queryByText(/Tap to copy the URL for this app/)).toBeNull();
   });
 
   it("on the desktop: Stay quiet and What a notification says mention the paired phones", async () => {

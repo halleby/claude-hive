@@ -113,6 +113,24 @@ describe("a paired phone's notifications", () => {
     });
   });
 
+  describe("PATCH /api/phone app: shortcut (docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md)", () => {
+    it("stores a Chrome shortcut, and GET /api/remote lists it", async () => {
+      const { cookie } = await h.pairPhone(ANDROID);
+      const r = await h.phone("PATCH", "/api/phone", { cookie, json: { app: "shortcut", permission: "default" } });
+      expect(r.status).toBe(200);
+      expect(h.db.listPhones()[0]!.app).toBe("shortcut");
+      expect((await h.local("GET", "/api/remote")).body.phones[0]).toMatchObject({ app: "shortcut" });
+    });
+
+    it("refuses an unknown app with 400 \"app must be installed, shortcut or browser.\"", async () => {
+      const { cookie } = await h.pairPhone(ANDROID);
+      const r = await h.phone("PATCH", "/api/phone", { cookie, json: { app: "other" } });
+      expect(r.status).toBe(400);
+      expect(r.body).toEqual({ error: "app must be installed, shortcut or browser." });
+      expect(h.db.listPhones()[0]!.app).toBeUndefined();
+    });
+  });
+
   describe("PUT and DELETE /api/phone/push", () => {
     it.each([
       "http://fcm.googleapis.com/fcm/send/x",

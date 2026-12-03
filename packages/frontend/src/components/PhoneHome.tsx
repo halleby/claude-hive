@@ -4,7 +4,8 @@ import { useCardsInProgress } from "./cardsInProgress";
 import { ForYouEntry } from "./ForYouEntry";
 import { HomeProjectHeading } from "./HomeProjectHeading";
 import { MiniTile } from "./MiniTile";
-import { BLOCKED_FIX } from "./settings/PhoneNotifications";
+import { blockedFix, blockedTitle } from "./settings/PhoneNotifications";
+import { useAppKind } from "./phoneApp";
 import { readPermission, turnOn, usePhoneSettings } from "./phonePush";
 import { useStandalone } from "./phone";
 import { useRemote } from "./remote";
@@ -43,6 +44,7 @@ function offerHidden(): boolean {
  */
 function NotifyOffer() {
   const { settings, set } = usePhoneSettings();
+  const kind = useAppKind();
   const [permission, setPermission] = useState(readPermission);
   const [hidden, setHidden] = useState(offerHidden);
   const [allowed, setAllowed] = useState(false);
@@ -58,9 +60,12 @@ function NotifyOffer() {
   }
   if (!settings) return null;
   if (permission === "denied") {
+    // Once the kind is known, so the warning never names the wrong settings path first
+    // (docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md, The blocked hint).
+    if (!kind) return null;
     return (
-      <Panel title="Android blocks notifications from Claude Hive" tone="warning" className={styles.offer}>
-        <p className={styles.offerText}>{BLOCKED_FIX}</p>
+      <Panel title={blockedTitle(kind)} tone="warning" className={styles.offer}>
+        <p className={styles.offerText}>{blockedFix(kind, window.location.origin)}</p>
       </Panel>
     );
   }

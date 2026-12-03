@@ -353,7 +353,7 @@ export interface PhoneRow {
   push?: PhonePush;
   /** Its switches as set on the phone: any subset, a missing key read as on. */
   notify?: PhoneNotifyPatch;
-  /** What it last reported: the installed app or a browser tab, and `Notification.permission`. */
+  /** What it last reported: a real app, a Chrome shortcut or a browser tab, and `Notification.permission`. */
   app?: PhoneApp;
   permission?: PhonePermission;
   /** Why the last push to it was refused; cleared by the next one that goes through. */
@@ -1436,7 +1436,7 @@ function toPhone(r: any): PhoneRow {
   }
   const notify = parseJson<PhoneNotifyPatch>(r.notify);
   if (notify && typeof notify === "object" && !Array.isArray(notify)) phone.notify = notify;
-  if (r.app === "installed" || r.app === "browser") phone.app = r.app;
+  if (r.app === "installed" || r.app === "shortcut" || r.app === "browser") phone.app = r.app;
   if (r.permission === "default" || r.permission === "granted" || r.permission === "denied") phone.permission = r.permission;
   if (typeof r.push_error === "string") phone.pushError = r.push_error;
   return phone;

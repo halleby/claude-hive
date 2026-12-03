@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { NOTIFY_KINDS, type PhoneNotifyPatch, type PhoneSettings, type ProjectSummary } from "@hive/shared";
 import { api } from "../../api/client";
 import { useHiveEvents, useStreamOpen } from "../../api/events";
+import { type AppKind, useAppKind } from "../phoneApp";
 import { closeStatusNotification, readPermission, turnOn, usePhoneSettings } from "../phonePush";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
@@ -11,9 +12,26 @@ import { ProjectDot } from "../ui/ProjectDot";
 import { Switch } from "../ui/Switch";
 import styles from "./PhoneNotifications.module.css";
 
-/** Where Android's own switch for the hive is, as Home's warning words it. */
-export const BLOCKED_FIX =
-  "Allow them in Android's Settings › Apps › Claude Hive › Notifications. Android won't ask again from here.";
+// Who keeps the hive's notifications follows what the hive is on this phone
+// (docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md, The blocked hint): a real app's are Android's,
+// under Claude Hive; a shortcut's and a tab's are Chrome's, for the page's origin.
+
+/** The blocked warning's title, as Home's warning words it. */
+export function blockedTitle(kind: AppKind): string {
+  return kind === "app" ? "Android blocks notifications from Claude Hive" : "Chrome blocks notifications from the hive";
+}
+
+/** Where the switch that unblocks the hive's notifications is, on Home and in Settings. */
+export function blockedFix(kind: AppKind, origin: string): string {
+  return kind === "app"
+    ? "Allow them in Android's Settings › Apps › Claude Hive › Notifications. Android won't ask again from here."
+    : `Allow them in Chrome: ⋮ › Settings › Site settings › Notifications › ${origin}. If that's already allowed, turn on Chrome's notifications in Android's Settings › Apps › Chrome › Notifications. Chrome won't ask again from here.`;
+}
+
+/** Who asks for the permission, and who grants it: Android for a real app, Chrome otherwise. */
+function asker(kind: AppKind): string {
+  return kind === "app" ? "Android" : "Chrome";
+}
 
 type Stage = "not-asked" | "blocked" | "on";
 
@@ -27,6 +45,7 @@ function upsert(list: ProjectSummary[], item: ProjectSummary): ProjectSummary[] 
 
 export function PhoneNotifications({ className }: { className?: string }) {
   const { settings, set } = usePhoneSettings();
+  const kind = useAppKind();
   const [permission, setPermission] = useState(readPermission);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [pending, setPending] = useState<Record<string, boolean>>({});
@@ -51,7 +70,8 @@ export function PhoneNotifications({ className }: { className?: string }) {
     else if (event.type === "project.deleted") setProjects((prev) => prev.filter((p) => p.id !== event.projectId));
   });
 
-  if (!settings) {
+  // Until the kind is known too, so the panel never names the wrong settings path first.
+  if (!settings || !kind) {
     return (
       <Panel title="Notifications on this phone" className={className}>
         <p className={styles.note}>Loading this phone's notifications…</p>
@@ -130,7 +150,7 @@ export function PhoneNotifications({ className }: { className?: string }) {
         ) : null}
         {stage === "not-asked" ? (
           <>
-            <p className={styles.line}>Off. Android asks you once, when you turn them on.</p>
+            <p className={styles.line}>Off. {asker(kind)} asks you once, when you turn them on.</p>
             <div className={styles.actions}>
               <Button compact variant="primary" disabled={busy || Boolean(problem)} onClick={() => void press()}>
                 Turn on notifications
@@ -141,7 +161,7 @@ export function PhoneNotifications({ className }: { className?: string }) {
         ) : null}
         {stage === "blocked" ? (
           <>
-            <p className={styles.line}>{BLOCKED_FIX}</p>
+            <p className={styles.line}>{blockedFix(kind, window.location.origin)}</p>
             <div className={styles.actions}>
               <Button compact disabled={busy} onClick={() => void checkAgain()}>
                 Check again
@@ -159,7 +179,7 @@ export function PhoneNotifications({ className }: { className?: string }) {
                 if (!v) void closeStatusNotification();
               }}
             />
-            <p className={styles.line}>✓ Android lets the hive notify this phone.</p>
+            <p className={styles.line}>✓ {asker(kind)} lets the hive notify this phone.</p>
           </>
         ) : null}
         {stage === "on" || problem ? (

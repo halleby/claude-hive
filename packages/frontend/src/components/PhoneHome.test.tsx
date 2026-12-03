@@ -17,6 +17,7 @@ import { PhoneHome, HOME_BY_KEY } from "./PhoneHome";
 import { ProjectFilterProvider } from "./projectFilterContext";
 import { RemoteContext } from "./remote";
 import { NOTIFY_OFFER_KEY } from "./PhoneHome";
+import { stopPhoneApp } from "./phoneApp";
 
 const project = (id: string, name: string, color: ProjectSummary["color"]): ProjectSummary => ({
   id,
@@ -157,6 +158,12 @@ describe("PhoneHome by project", () => {
 });
 
 describe("PhoneHome notification offer", () => {
+  // What the hive is on this phone is read once per test (docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md).
+  afterEach(() => {
+    stopPhoneApp();
+    Reflect.deleteProperty(navigator, "getInstalledRelatedApps");
+  });
+
   const settings = (subscribed = false) => ({
     publicKey: "AQID",
     subscribed,
@@ -218,6 +225,12 @@ describe("PhoneHome notification offer", () => {
   });
 
   it("denied: the Android-blocks warning takes its place", async () => {
+    // A real app, which Chrome lists: the Android warning is a real app's.
+    Object.defineProperty(navigator, "getInstalledRelatedApps", {
+      value: async () => [{ platform: "webapp", url: "https://100.74.12.9:4317/manifest.webmanifest" }],
+      configurable: true,
+      writable: true,
+    });
     showOffer("denied");
     expect(await screen.findByText("Android blocks notifications from Claude Hive")).toBeInTheDocument();
     expect(screen.getByText(/Allow them in Android's Settings › Apps › Claude Hive › Notifications\. Android won't ask again from here\./)).toBeInTheDocument();
@@ -249,5 +262,42 @@ describe("PhoneHome notification offer", () => {
     showOffer("default", { remote: false });
     await screen.findByRole("button", { name: "By status" });
     expect(screen.queryByText("Notifications on this phone")).toBeNull();
+  });
+
+  // docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md, The blocked hint. The offer shows only
+  // standalone, so on Home the kind is a real app or a shortcut; a tab's wording is Settings' alone.
+  describe("the blocked warning follows what the hive is on this phone", () => {
+    function listing(apps: Array<{ platform: string; url: string }>) {
+      Object.defineProperty(navigator, "getInstalledRelatedApps", {
+        value: vi.fn(async () => apps),
+        configurable: true,
+        writable: true,
+      });
+    }
+
+    it("denied on a shortcut: Chrome blocks notifications from the hive, with Chrome's path for this origin", async () => {
+      listing([]);
+      showOffer("denied");
+      expect(await screen.findByText("Chrome blocks notifications from the hive")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          `Allow them in Chrome: ⋮ › Settings › Site settings › Notifications › ${window.location.origin}. If that's already allowed, turn on Chrome's notifications in Android's Settings › Apps › Chrome › Notifications. Chrome won't ask again from here.`,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Android blocks notifications from Claude Hive")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Turn on notifications" })).toBeNull();
+    });
+
+    it("denied on a real app keeps Android blocks notifications from Claude Hive", async () => {
+      listing([{ platform: "webapp", url: "https://100.74.12.9:4317/manifest.webmanifest" }]);
+      showOffer("denied");
+      expect(await screen.findByText("Android blocks notifications from Claude Hive")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Allow them in Android's Settings › Apps › Claude Hive › Notifications. Android won't ask again from here.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Chrome blocks notifications from the hive")).toBeNull();
+    });
   });
 });

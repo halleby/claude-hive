@@ -148,8 +148,8 @@ export class PhoneNotifier {
       if (key !== "notify" && key !== "app" && key !== "permission") throw new HttpError(400, `Unknown phone setting: ${key}.`);
     }
     const { notify, app, permission } = body;
-    if (app !== undefined && app !== "installed" && app !== "browser") {
-      throw new HttpError(400, "app must be installed or browser.");
+    if (app !== undefined && app !== "installed" && app !== "shortcut" && app !== "browser") {
+      throw new HttpError(400, "app must be installed, shortcut or browser.");
     }
     if (permission !== undefined && permission !== "default" && permission !== "granted" && permission !== "denied") {
       throw new HttpError(400, "permission must be default, granted or denied.");

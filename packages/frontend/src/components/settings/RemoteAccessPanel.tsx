@@ -1,7 +1,7 @@
 // Settings › Remote access (docs/specs/2026-12-01-mobile-view-over-meshnet.md, Settings: Remote access; the look is
 // docs/mockups/mobile-view-0f9098/settings.html). Managed from the desktop only: over Meshnet it says so and asks nothing.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PhoneNotifications, RemoteInfo } from "@hive/shared";
+import type { PhoneApp, PhoneNotifications, RemoteInfo } from "@hive/shared";
 import { api } from "../../api/client";
 import { useHiveEvents, useStreamOpen } from "../../api/events";
 import { ago } from "../ago";
@@ -25,11 +25,28 @@ export function RemoteAccessPanel({ className }: { className?: string }) {
   return <DesktopPanel className={className} />;
 }
 
-const NOTIFICATIONS: Record<PhoneNotifications, string> = {
-  on: "Notifications on",
-  off: "Notifications off",
-  "not-asked": "Notifications not turned on",
-  blocked: "Android blocks notifications",
+/**
+ * What a phone's notifications chip says. A blocked phone names who keeps the switch: Android for a real app, Chrome
+ * for a shortcut, a tab or a phone that hasn't reported yet (docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md).
+ */
+function notificationsChip(notifications: PhoneNotifications, app: PhoneApp | null): string {
+  switch (notifications) {
+    case "on":
+      return "Notifications on";
+    case "off":
+      return "Notifications off";
+    case "blocked":
+      return app === "installed" ? "Android blocks notifications" : "Chrome blocks notifications";
+    default:
+      return "Notifications not turned on";
+  }
+}
+
+/** What the phone said it runs as: a real app, a Chrome shortcut or a Chrome tab. */
+const APP_CHIP: Record<PhoneApp, string> = {
+  installed: "Installed",
+  shortcut: "Chrome shortcut",
+  browser: "In Chrome",
 };
 
 function clock(totalSeconds: number): string {
@@ -270,12 +287,16 @@ function DesktopPanel({ className }: { className?: string }) {
                 Paired {when(phone.pairedAt, now)} · last seen {ago(phone.lastSeenAt, now)}
               </span>
               <span className={styles.chips}>
-                {phone.app ? <Chip>{phone.app === "installed" ? "Installed" : "In Chrome"}</Chip> : null}
+                {phone.app && APP_CHIP[phone.app] ? <Chip>{APP_CHIP[phone.app]}</Chip> : null}
                 <Chip className={phone.notifications === "blocked" ? styles.notifyWarning : undefined}>
-                  {NOTIFICATIONS[phone.notifications] ?? NOTIFICATIONS["not-asked"]}
+                  {notificationsChip(phone.notifications, phone.app)}
                 </Chip>
               </span>
               <span className={styles.phoneWhen}>Its notifications are set on the phone.</span>
+              {/* Promises no app: Chrome or Google may refuse one for this address. */}
+              {phone.app === "shortcut" ? (
+                <span className={styles.phoneWhen}>Its Settings has steps to try for a real app.</span>
+              ) : null}
             </li>
           ))}
         </ul>

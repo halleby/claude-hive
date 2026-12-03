@@ -1275,7 +1275,7 @@ export interface RemotePhone {
   /** ISO times. */
   pairedAt: string;
   lastSeenAt: string;
-  /** How the phone last said it runs: the installed app or a browser tab; null before it has reported. */
+  /** How the phone last said it runs: a real app, a Chrome shortcut or a browser tab; null before it has reported. */
   app: PhoneApp | null;
   /**
    * Its notifications, from its row: `blocked` when Android said no, `on` or `off` with a push subscription by its own

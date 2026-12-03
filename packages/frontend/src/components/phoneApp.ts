@@ -2,8 +2,13 @@
 // phone). PhoneGate starts it once a phone is paired over https; on loopback nothing here runs. Every browser API is
 // feature-detected, as the rest of the phone's way in is, and nothing needs a secure context beyond what the https
 // page already has.
-import { useSyncExternalStore } from "react";
-import type { PhonePatchBody } from "@hive/shared";
+//
+// What the hive is on this phone, a real app, a Chrome shortcut or a tab, comes from Chrome's
+// `getInstalledRelatedApps()` (docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md, Telling which one
+// the phone has): the manifest names itself in `related_applications`, and Chrome lists that entry only while a real
+// app (a WebAPK) for it is installed. `display-mode: standalone` matches a shortcut too.
+import { useEffect, useSyncExternalStore } from "react";
+import type { PhoneApp, PhonePatchBody } from "@hive/shared";
 import { api } from "../api/client";
 import { isStandalone } from "./phone";
 
@@ -12,25 +17,154 @@ interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<unknown>;
 }
 
+/** One entry `getInstalledRelatedApps()` lists. */
+interface RelatedApp {
+  platform: string;
+  url?: string;
+  id?: string;
+}
+
+/** Chrome's related-apps read: not in TypeScript's DOM types. */
+type RelatedAppsNavigator = Navigator & { getInstalledRelatedApps?: () => Promise<RelatedApp[]> };
+
+/**
+ * What the hive is on this phone: `app` is a real app (Chrome lists it), `shortcut` a standalone page with no real
+ * app, `tab` a Chrome tab.
+ */
+export type AppKind = "app" | "shortcut" | "tab";
+
+/** How long a related-apps read may take before the page counts as what `display-mode` says. */
+export const APP_KIND_CAP_MS = 3000;
+
+/** What the phone reports to the hive for each kind. */
+const REPORTED: Record<AppKind, PhoneApp> = { app: "installed", shortcut: "shortcut", tab: "browser" };
+
 const MANIFEST_HREF = "/manifest.webmanifest";
 const WORKER_URL = "/sw.js";
 
 let started = false;
 let navigateTo: ((path: string) => void) | null = null;
 let held: BeforeInstallPromptEvent | null = null;
-let installed = false;
 const listeners = new Set<() => void>();
 let stopFns: Array<() => void> = [];
+
+// The kind, as last read; null before the first answer. `lastReported` is what the hive was last told, so a re-read
+// reports only a change. A newer read wins over one still out, and keeps a force the older one carried.
+let kind: AppKind | null = null;
+let lastReported: AppKind | null = null;
+let generation = 0;
+let forcePending = false;
+
+// The one visibilitychange listener, held while a hook reads the kind or the app side runs.
+const visibilityHolders = new Set<object>();
+const APP_SIDE = {};
+let visibilityAttached = false;
 
 function changed() {
   for (const listener of [...listeners]) listener();
 }
 
-function report() {
-  const body: PhonePatchBody = { app: installed || isStandalone() ? "installed" : "browser" };
+function report(reported: AppKind) {
+  lastReported = reported;
+  const body: PhonePatchBody = { app: REPORTED[reported] };
   if (typeof Notification !== "undefined") body.permission = Notification.permission;
   // A failed report is tried again at the next start; nothing on the phone depends on it.
   void api.patchPhone(body).catch(() => {});
+}
+
+/** What the page is when no real app can be listed: standalone is a shortcut, anything else a tab. */
+function fallbackKind(): AppKind {
+  return isStandalone() ? "shortcut" : "tab";
+}
+
+function relatedAppsReader(): (() => Promise<RelatedApp[]>) | null {
+  if (typeof navigator === "undefined") return null;
+  const nav = navigator as RelatedAppsNavigator;
+  return typeof nav.getInstalledRelatedApps === "function" ? () => nav.getInstalledRelatedApps!() : null;
+}
+
+function kindFrom(apps: unknown): AppKind {
+  const listed =
+    Array.isArray(apps) &&
+    apps.some((app) => typeof app === "object" && app !== null && (app as RelatedApp).platform === "webapp");
+  return listed ? "app" : fallbackKind();
+}
+
+/** Asks Chrome, for at most APP_KIND_CAP_MS; a rejection, a throw or the cap gives the fallback. */
+function readKind(read: () => Promise<RelatedApp[]>): Promise<AppKind> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (answer: () => AppKind) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(answer());
+    };
+    const timer = setTimeout(() => finish(fallbackKind), APP_KIND_CAP_MS);
+    try {
+      Promise.resolve(read()).then(
+        (apps) => finish(() => kindFrom(apps)),
+        () => finish(fallbackKind),
+      );
+    } catch {
+      finish(fallbackKind);
+    }
+  });
+}
+
+/** What the hive is on this phone right now, read afresh. */
+export function appKind(): Promise<AppKind> {
+  const read = relatedAppsReader();
+  return read ? readKind(read) : Promise.resolve(fallbackKind());
+}
+
+function applyKind(next: AppKind) {
+  const force = forcePending;
+  forcePending = false;
+  if (next !== kind) {
+    kind = next;
+    changed();
+  }
+  if (started && (force || next !== lastReported)) report(next);
+}
+
+/**
+ * Reads the kind into the store and tells the hooks. Once the app side has started, it reports when `force` is set or
+ * the kind differs from the last report. Where Chrome has no related-apps read, it all happens before it returns.
+ */
+function refreshKind(force: boolean): void {
+  forcePending ||= force;
+  const gen = ++generation;
+  const read = relatedAppsReader();
+  if (!read) {
+    applyKind(fallbackKind());
+    return;
+  }
+  void readKind(read).then((next) => {
+    if (gen === generation) applyKind(next);
+  });
+}
+
+function onVisibility() {
+  if (document.visibilityState === "visible") refreshKind(false);
+}
+
+function syncVisibility() {
+  if (typeof document === "undefined") return;
+  const want = visibilityHolders.size > 0;
+  if (want && !visibilityAttached) document.addEventListener("visibilitychange", onVisibility);
+  if (!want && visibilityAttached) document.removeEventListener("visibilitychange", onVisibility);
+  visibilityAttached = want;
+}
+
+function holdVisibility(holder: object) {
+  visibilityHolders.add(holder);
+  syncVisibility();
+}
+
+function releaseVisibility(holder: object) {
+  visibilityHolders.delete(holder);
+  syncVisibility();
 }
 
 function addManifest() {
@@ -79,11 +213,12 @@ export function startPhoneApp(navigate: (path: string) => void): void {
     held = event as BeforeInstallPromptEvent;
     changed();
   };
+  // Chrome fires this when you accept its install dialog, before Google has built the app: the page is still a tab
+  // with nothing listed, so it reports what the read gives, with no special case.
   const onInstalled = () => {
-    installed = true;
     held = null;
     changed();
-    report();
+    refreshKind(true);
   };
   window.addEventListener("beforeinstallprompt", onOffer);
   window.addEventListener("appinstalled", onInstalled);
@@ -100,17 +235,24 @@ export function startPhoneApp(navigate: (path: string) => void): void {
     stopFns.push(() => observer.disconnect());
   }
 
-  report();
+  // A reinstall shows when the page comes back to the front, and is reported then.
+  holdVisibility(APP_SIDE);
+  refreshKind(true);
 }
 
-/** Ends everything startPhoneApp began. The page never needs it; tests do. */
+/** Ends everything startPhoneApp began, and forgets the kind. The page never needs it; tests do. */
 export function stopPhoneApp(): void {
   for (const stop of stopFns) stop();
   stopFns = [];
   started = false;
   navigateTo = null;
   held = null;
-  installed = false;
+  kind = null;
+  lastReported = null;
+  forcePending = false;
+  generation++;
+  visibilityHolders.clear();
+  syncVisibility();
   changed();
 }
 
@@ -146,4 +288,23 @@ async function install(): Promise<void> {
 export function useInstallOffer(): InstallOffer {
   const canInstall = useSyncExternalStore(subscribe, snapshot, () => false);
   return { canInstall, install };
+}
+
+function kindSnapshot(): AppKind | null {
+  return kind;
+}
+
+/**
+ * What the hive is on this phone: null until the first answer. Reads it on mount and again whenever the page comes
+ * back to the front, so a reinstall shows without a reload.
+ */
+export function useAppKind(): AppKind | null {
+  const current = useSyncExternalStore(subscribe, kindSnapshot, () => null);
+  useEffect(() => {
+    const holder = {};
+    holdVisibility(holder);
+    refreshKind(false);
+    return () => releaseVisibility(holder);
+  }, []);
+  return current;
 }

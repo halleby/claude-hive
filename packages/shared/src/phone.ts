@@ -7,8 +7,12 @@ import type { NotifyKind } from "./notifications";
 /** The status notification's tag: one line in the shade, replaced each time. */
 export const PHONE_STATUS_TAG = "hive-status";
 
-/** What the phone last said about how it runs: as the installed app, or in a browser tab. */
-export type PhoneApp = "installed" | "browser";
+/**
+ * What the phone last said about how it runs (docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md):
+ * `installed` is a real app (a WebAPK), which Chrome lists through `getInstalledRelatedApps()`; `shortcut` is a
+ * standalone page with no real app, a Chrome home-screen shortcut; `browser` is a Chrome tab.
+ */
+export type PhoneApp = "installed" | "shortcut" | "browser";
 
 /** `Notification.permission`, as the phone last reported it. */
 export type PhonePermission = "default" | "granted" | "denied";

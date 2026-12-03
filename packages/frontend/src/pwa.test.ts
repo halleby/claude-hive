@@ -17,6 +17,8 @@ interface Manifest {
   display: string;
   background_color: string;
   icons: Array<{ src: string; sizes: string; type: string; purpose?: string }>;
+  related_applications?: Array<{ platform: string; url: string }>;
+  prefer_related_applications?: boolean;
 }
 const manifest = JSON.parse(readFileSync(resolve(PUBLIC, "manifest.webmanifest"), "utf8")) as Manifest;
 
@@ -51,6 +53,12 @@ describe("manifest.webmanifest", () => {
 
   it("ships the status bar badge at 96 x 96", () => {
     expect(pngSize("hive-badge-96.png")).toEqual({ width: 96, height: 96 });
+  });
+
+  // docs/specs/2026-12-03-install-the-phone-app-as-a-real-android.md, Telling which one the phone has.
+  it("names itself in related_applications, so getInstalledRelatedApps() lists a real app, and doesn't prefer it", () => {
+    expect(manifest.related_applications).toEqual([{ platform: "webapp", url: "/manifest.webmanifest" }]);
+    expect("prefer_related_applications" in manifest).toBe(false);
   });
 });
 
