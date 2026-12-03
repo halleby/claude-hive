@@ -22,3 +22,7 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   card leaves the lane. So after the resumed session carries on, the card page and Home, which lists a question
   first, can show an old Build question on a card in Try it, and answering it starts a new turn there. Surfaced by
   the commit-time review of `2026-11-27-for-you`.
+- **The Board scrolls sideways on a phone** — below 40rem By lane keeps its ten lane columns and scrolls
+  horizontally, and By project keeps its panels; the phone layout reworked Home only. A phone Board could list each
+  project's cards with their tracks, as the phone's Home does. Surfaced by the finish review of
+  `2026-12-03-coupon-track-on-tiles-and-home`.

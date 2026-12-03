@@ -13,7 +13,7 @@ import { Panel } from "./ui/Panel";
 import { TextBox } from "./ui/TextBox";
 import styles from "./ProjectChatPane.module.css";
 
-const TALK_IT_OVER = "Talk it over: the question stays unanswered";
+const TALK_IT_OVER = "Talk it over: the question closes unanswered";
 
 interface Props {
   projectId: string;

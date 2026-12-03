@@ -1,4 +1,6 @@
 import { LANES, ordinal, stillWaits, type CardSummary } from "@hive/shared";
+import type { IconName } from "../icons/icons";
+import type { StubState } from "./LaneSteps";
 import type { BadgeTone } from "./ui/Badge";
 
 export interface CardBadge {
@@ -20,6 +22,25 @@ export function cardBadge(card: CardSummary): CardBadge | null {
   if (card.lane === "ideas" || card.lane === "done") return null;
   return card.state === "working" ? { tone: "working", label: "Working" } : { tone: "needs-you", label: "Needs you" };
 }
+
+/**
+ * What the card's own stub on a tile's coupon track carries: the badge's state, and done for a landed card. An idea
+ * whose card is on main needs you, as its badge says; any other idea carries nothing.
+ */
+export function stubStateOf(card: CardSummary): StubState | null {
+  const badge = cardBadge(card);
+  if (badge?.tone === "needs-you") return "needs-you";
+  if (badge?.tone === "working") return "working";
+  return card.lane === "done" ? "done" : null;
+}
+
+/** The state's icon, as the pill draws it: the mark Icon by title and Rail and icon put before a card's title. */
+export const STATE_ICON: Partial<Record<BadgeTone, IconName>> = {
+  "needs-you": "badges.needs-you",
+  working: "badges.working",
+  stopped: "badges.stopped",
+  versions: "badges.versions",
+};
 
 /** "Queued · 2nd" for a card waiting its turn to land on main; null when it isn't queued. */
 export function queueLabel(card: CardSummary): string | null {

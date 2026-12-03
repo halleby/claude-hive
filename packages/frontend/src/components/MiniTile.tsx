@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { LANES, ordinal, type CardSummary, type ProjectColor } from "@hive/shared";
-import { cardBadge, queueLabel } from "./cardBadge";
+import { cardBadge, queueLabel, STATE_ICON, stubStateOf } from "./cardBadge";
 import { FROM_FOR_YOU } from "./fromForYou";
 import { limitWaitLine, restartWaitLine } from "./waitWords";
 import { WaitText } from "./ActivityLine";
@@ -27,12 +27,15 @@ interface Props {
 /**
  * A card in progress in For you's In progress column (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md).
  * The whole tile is one link with For you's location state, so the card page goes back to For you after a lane action
- * as it does from an entry. With nothing to press inside it, it's one Tab stop, and Cmd-click opens a new tab.
+ * as it does from an entry. With nothing to press inside it, it's one Tab stop, and Cmd-click opens a new tab. Its
+ * title, then its lane and the coupon track in miniature, whose own stub carries the state under the Card state
+ * setting's default; the other Card states draw their own mark (global.css, data-card-mark).
  */
 export function MiniTile({ card, projectColor, projectName, showProject = true }: Props) {
   const phone = usePhoneWidth();
   const laneName = LANES.find((lane) => lane.id === card.lane)?.name ?? card.lane;
   const badge = cardBadge(card);
+  const stateIcon = badge ? STATE_ICON[badge.tone] : undefined;
   const queued = queueLabel(card);
   const waitLine = limitWaitLine(card.waiting) ?? restartWaitLine(card.waiting);
   const waitIcon = card.waiting?.kind === "restart" ? "badges.restart-wait" : "badges.limit-wait";
@@ -51,22 +54,36 @@ export function MiniTile({ card, projectColor, projectName, showProject = true }
     >
       {phone && showProject && projectName ? (
         <span className={styles.project}>
-          {projectColor ? <ProjectDot color={projectColor} className={styles.dot} /> : null}
+          {/* The project's dot on a card: Pill, rail and dot only. Its name always shows. */}
+          {projectColor ? (
+            <span className={styles.dotMark} data-card-mark="dot">
+              <ProjectDot color={projectColor} className={styles.dot} />
+            </span>
+          ) : null}
           {projectName}
         </span>
       ) : null}
-      <span className={styles.title} title={card.title}>
-        {card.title}
+      <span className={styles.head}>
+        {stateIcon ? (
+          <span className={styles.stateIcon} data-card-mark="icon">
+            <Icon name={stateIcon} size="md" />
+          </span>
+        ) : null}
+        <span className={styles.title} title={card.title}>
+          {card.title}
+        </span>
       </span>
       <span className={styles.meta}>
         <span className={styles.lane}>{laneName}</span>
-        <LaneSteps current={card.lane} compact />
-        {badge ? (
-          <Badge size="sm" tone={badge.tone}>
-            {badge.label}
-          </Badge>
-        ) : null}
+        <LaneSteps current={card.lane} compact state={stubStateOf(card)} hint={queued} skipped={card.skipped ?? []} />
       </span>
+      {/* On its own line, so it never shortens the track: drawn by Outlined pill and Pill, rail and dot, and taking no
+          room under the other Card states (global.css, data-card-mark). */}
+      {badge ? (
+        <Badge size="sm" tone={badge.tone} data-card-mark="pill" className={styles.pill}>
+          {badge.label}
+        </Badge>
+      ) : null}
       {queued ? <span className={styles.queued}>{queued}</span> : null}
       {waitLine ? (
         <span className={styles.waiting}>

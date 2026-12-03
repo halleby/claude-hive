@@ -80,7 +80,7 @@ describe("laneActionsFor", () => {
     expect(actionOf(laneActionsFor({ ...detail, turnRunning: true }), "good")?.enabled).toBe(false);
     expect(actionOf(laneActionsFor({ ...detail, turnRunning: true }), "stop")).toBeDefined();
     const pending = { id: "q", kind: "permission", toolName: "Bash", input: {} } as unknown as CardDetail["pending"];
-    expect(actionOf(laneActionsFor({ ...detail, pending }), "good")?.reason).toBe("Wait for the product owner to finish");
+    expect(actionOf(laneActionsFor({ ...detail, pending }), "good")?.reason).toBe("Answer the product owner first");
   });
 
   it("reads the spec's review and whether it has text", () => {

@@ -65,20 +65,27 @@ describe("tokens.css, layer 1: the Instrument primitives", () => {
     }
   });
 
-  it("has the cockpit's light values in :root and its dark values in the dark block", () => {
-    expect(value(tokens, LIGHT, "--plane")).toBe("#eef1f5");
-    expect(value(tokens, DARK, "--plane")).toBe("#0b0e14");
-    expect(value(tokens, LIGHT, "--accent")).toBe("#2364c8");
-    expect(value(tokens, DARK, "--accent")).toBe("#3987e5");
-    expect(value(tokens, LIGHT, "--ink")).toBe("#141922");
-    expect(value(tokens, DARK, "--ink")).toBe("#e8ecf3");
-    expect(value(tokens, LIGHT, "--st-waiting")).toBe("#a86f00");
-    expect(value(tokens, DARK, "--st-waiting")).toBe("#f5b120");
+  it("has Andon's light values in :root and its dark values in the dark block", () => {
+    // Andon is the default skin (docs/changelog/2026-12-03-skins-and-the-coupon-track-on-the-card-page.md): floor-grey
+    // ground, light panes, graphite ink and accent, lamp amber only as a lamp.
+    expect(value(tokens, LIGHT, "--plane")).toBe("#e9eae6");
+    expect(value(tokens, DARK, "--plane")).toBe("#1b1e21");
+    expect(value(tokens, LIGHT, "--surface-1")).toBe("#fbfbf9");
+    expect(value(tokens, LIGHT, "--accent")).toBe("#2b2f33");
+    expect(value(tokens, DARK, "--accent")).toBe("#e6e7e3");
+    expect(value(tokens, LIGHT, "--ink")).toBe("#2b2f33");
+    expect(value(tokens, DARK, "--ink")).toBe("#e6e7e3");
+    expect(value(tokens, LIGHT, "--st-waiting")).toBe("#8a6500");
+    expect(value(tokens, DARK, "--st-waiting")).toBe("#f2b705");
+    expect(value(tokens, LIGHT, "--lamp-waiting")).toBe("#f2b705");
+    expect(value(tokens, LIGHT, "--shell")).toBe("#2b2f33");
     expect(value(tokens, LIGHT, "--sc-cyan")).toBe("#0f7f8c");
     expect(value(tokens, DARK, "--sc-cyan")).toBe("#3fc7d4");
-    expect(value(tokens, LIGHT, "--fs-2")).toBe("13px");
+    expect(value(tokens, LIGHT, "--fs-2")).toBe("14px");
     expect(value(tokens, LIGHT, "--sp-3")).toBe("12px");
-    expect(value(tokens, LIGHT, "--r-3")).toBe("10px");
+    expect(value(tokens, LIGHT, "--r-3")).toBe("4px");
+    // The Instrument's own values are gone.
+    for (const hex of ["#eef1f5", "#2364c8", "#141922", "#0b0e14", "#3987e5"]) expect(tokens, hex).not.toContain(hex);
   });
 });
 
@@ -97,7 +104,7 @@ describe("tokens.css, layer 2: hive's role names", () => {
       ["--color-text-subtle", "var(--ink-muted)"],
       ["--color-primary-bg", "var(--accent)"],
       ["--color-primary-text", "var(--on-accent)"],
-      ["--color-focus", "var(--accent)"],
+      ["--color-focus", "var(--focus)"],
       ["--color-control-accent", "var(--accent)"],
       ["--color-selected-bg", "var(--surface-3)"],
       ["--color-selected-text", "var(--ink)"],
@@ -143,15 +150,18 @@ describe("tokens.css, layer 2: hive's role names", () => {
       expect(value(tokens, LIGHT, `--color-${state}-border`)).toBe(`color-mix(in srgb, var(--color-${state}) 55%, transparent)`);
     }
     expect(value(tokens, LIGHT, "--color-accent-text")).toBe("color-mix(in srgb, var(--accent) 70%, var(--ink))");
-    expect(value(tokens, LIGHT, "--color-link")).toBe("var(--color-accent-text)");
+    expect(value(tokens, LIGHT, "--color-link")).toBe("var(--link)");
     expect(value(tokens, DARK, "--color-done-text")).toBe("color-mix(in srgb, var(--color-done) 60%, var(--ink))");
   });
 
-  it("takes the cockpit's system fonts", () => {
-    expect(value(tokens, LIGHT, "--font-ui")).toMatch(/^"Segoe UI Variable Text", "Segoe UI", system-ui/);
-    expect(value(tokens, LIGHT, "--font-mono")).toMatch(/^"Cascadia Mono", ui-monospace/);
+  it("takes Andon's bundled fonts, and reads chats in the reading face in both themes", () => {
+    expect(value(tokens, LIGHT, "--font-ui")).toBe("var(--face-ui)");
+    expect(value(tokens, LIGHT, "--font-mono")).toBe("var(--face-mono)");
+    expect(value(tokens, LIGHT, "--face-ui")).toMatch(/^"IBM Plex Sans", /);
+    expect(value(tokens, LIGHT, "--face-label")).toMatch(/^"Barlow Semi Condensed", /);
+    expect(value(tokens, LIGHT, "--face-mono")).toMatch(/^"IBM Plex Mono", /);
     expect(value(tokens, LIGHT, "--font-chat")).toBe("var(--font-ui)");
-    expect(value(tokens, DARK, "--font-chat")).toBe("var(--font-mono)");
+    expect(value(tokens, DARK, "--font-chat")).toBeUndefined();
   });
 
   it("sets the scales the spec settles", () => {

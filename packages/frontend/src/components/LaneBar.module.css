@@ -19,8 +19,9 @@
 .state {
   flex: 1;
   min-width: 0;
+  font-family: var(--font-label);
   font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-label);
   color: var(--color-text-secondary);
 }
 
@@ -73,8 +74,6 @@
   border: var(--border-width) solid var(--color-stopped-border);
   border-radius: var(--radius-md);
   background: var(--color-stopped-bg);
-  box-shadow: inset var(--rail-width-wide) 0 0 var(--color-stopped);
-  padding-left: calc(var(--rail-width-wide) + var(--space-5));
   color: var(--color-stopped-text);
   font-size: var(--text-md);
 }

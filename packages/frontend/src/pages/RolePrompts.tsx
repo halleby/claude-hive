@@ -13,13 +13,13 @@ const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 const displayName = (name: string) => capitalise(name.replace(/-/g, " "));
 const laneName = (lane: RoleInfo["lane"]) => (lane ? (LANES.find((l) => l.id === lane)?.name ?? lane) : "Across lanes");
 
-/** Groups consecutive roles by lane; the backend has already put them in display order. */
-function group(roles: RoleInfo[]): { label: string; roles: RoleInfo[] }[] {
+/** Groups roles by lane across the whole list, in the order each lane first appears, so a lane's roles sit under one heading. */
+export function group(roles: RoleInfo[]): { label: string; roles: RoleInfo[] }[] {
   const groups: { label: string; roles: RoleInfo[] }[] = [];
   for (const role of roles) {
     const label = laneName(role.lane);
-    const last = groups[groups.length - 1];
-    if (last && last.label === label) last.roles.push(role);
+    const existing = groups.find((g) => g.label === label);
+    if (existing) existing.roles.push(role);
     else groups.push({ label, roles: [role] });
   }
   return groups;

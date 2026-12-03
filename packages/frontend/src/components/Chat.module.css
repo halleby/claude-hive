@@ -20,7 +20,8 @@
 }
 
 .sendRowEnd {
-  margin-left: auto;
+  grid-column: 1 / -1;
+  justify-self: end;
 }
 
 /* Below 60rem the page scrolls, so a framed chat no longer fills the panel. */
@@ -47,31 +48,47 @@
   border: var(--border-width) solid var(--color-stopped-border);
   border-radius: var(--radius-md);
   background: var(--color-stopped-bg);
-  box-shadow: inset var(--rail-width-wide) 0 0 var(--color-stopped);
-  padding-left: calc(var(--rail-width-wide) + var(--space-5));
   color: var(--color-stopped-text);
 }
 
+/*
+ * The reply form as one grid: the label, then the field with Send and Stop beside it at its height, then the hint, the
+ * lane's actions at the line's end, and the notes. The actions row adds no box of its own (display: contents), so Send,
+ * Stop and the lane's actions stay one group in the page while they lay out on two lines.
+ */
 .reply {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  row-gap: var(--space-3);
+}
+
+.reply > * {
+  grid-column: 1 / -1;
 }
 
 .label {
-  font-size: var(--text-xs);
-  font-weight: var(--weight-regular);
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
   color: var(--color-text-muted);
 }
 
-.input {
-  min-height: var(--control-height);
-  padding: var(--space-3) var(--space-4);
+/* One line high to start, as tall as Send, and growing with what you write; its words at reading size */
+.reply > .input {
+  grid-row: 2;
+  grid-column: 1;
+  min-height: var(--control-height-reply);
+  max-height: var(--chat-reply-max-height);
+  field-sizing: content;
+  padding: calc((var(--control-height-reply) - 1lh - 2 * var(--border-width)) / 2) var(--space-4);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-page);
   color: var(--color-text);
   font-family: var(--font-chat);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
   resize: vertical;
 }
 
@@ -80,10 +97,22 @@
 }
 
 .actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
+  display: contents;
+}
+
+.reply .send,
+.reply .stop {
+  grid-row: 2;
+  min-height: var(--control-height-reply);
+  margin-left: var(--space-3);
+}
+
+.reply .send {
+  grid-column: 2;
+}
+
+.reply .stop {
+  grid-column: 3;
 }
 
 .hint {
@@ -91,7 +120,28 @@
   font-size: var(--text-md);
 }
 
+
 .input:disabled {
   background: var(--color-surface-muted);
   cursor: not-allowed;
+}
+
+/* A phone: the field and Send are a thumb's height, and the field's words 16px, so iOS doesn't zoom into it. The narrow
+   field wraps its placeholder, and grows with what you write, so Send and Stop stretch to its height and stay level */
+@media (max-width: 40rem) {
+  .reply > .input,
+  .reply .send,
+  .reply .stop {
+    min-height: var(--target-touch);
+  }
+
+  .reply .send,
+  .reply .stop {
+    align-self: stretch;
+  }
+
+  .reply > .input {
+    padding-block: calc((var(--target-touch) - 1lh - 2 * var(--border-width)) / 2);
+    font-size: var(--text-input-touch);
+  }
 }

@@ -1,12 +1,11 @@
-/* A question for you: a surface-1 card with a needs-you border and rail, as a waiting cockpit card. */
+/* A question for you, in a chat: the one lit thing on the card page while it waits. The needs-you lamp all the way
+   round, and lit in front of the question (the hand on the lamp). */
 .card {
-  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  padding: var(--space-5) var(--space-6) var(--space-6) calc(var(--space-6) + var(--rail-width-wide));
-  overflow: hidden;
-  border: var(--border-width) solid var(--color-needs-you-border);
+  gap: var(--space-6);
+  padding: var(--space-6);
+  border: var(--lamp-border-width) solid var(--color-needs-you-lamp);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);
@@ -14,23 +13,29 @@
   font-family: var(--font-ui);
 }
 
-.card::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--rail-width-wide);
-  background: var(--color-needs-you);
-}
-
-/* Inside a Home entry, whose own rail already says it waits for you: surface-2, a hairline, no rail */
+/* Inside a Home entry, which already says it waits for you: surface-2 and a hairline, no lamp of its own */
 .card[data-placement="entry"] {
-  padding-left: var(--space-6);
+  border-width: var(--border-width);
   border-color: var(--color-border);
   background: var(--color-surface-muted);
 }
 
-.card[data-placement="entry"]::before {
-  display: none;
+/* The lamp: a square in the needs-you lamp's colour with the hand in its own ink */
+.lamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  border-radius: var(--radius-sm);
+  background: var(--color-needs-you-lamp);
+  color: var(--color-on-needs-you-lamp);
+}
+
+/* The picked option's check, after its words */
+.check {
+  flex: none;
 }
 
 .question {
@@ -47,14 +52,17 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   padding: 0;
   margin-bottom: var(--space-2);
 }
 
+/* The question itself, at reading size: the loudest words on the card */
 .text {
   font-family: var(--font-chat);
+  font-size: var(--text-read);
   font-weight: var(--weight-semibold);
+  line-height: var(--leading-read);
 }
 
 .hint,
@@ -62,6 +70,7 @@
 .detail {
   color: var(--color-text-secondary);
   font-size: var(--text-md);
+  line-height: var(--leading-read);
 }
 
 .detail {
@@ -71,6 +80,9 @@
 }
 
 .descriptions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   padding-left: var(--space-6);
   font-family: var(--font-chat);
 }
@@ -87,7 +99,7 @@
   gap: var(--space-2);
 }
 
-/* A field: at least 32px, on the page colour */
+/* A field: as tall as the buttons beside it, on the page colour */
 .free,
 .message {
   min-height: var(--control-height);
@@ -99,7 +111,9 @@
 }
 
 .free {
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-4);
+  font-size: var(--text-base);
+  text-overflow: ellipsis;
 }
 
 .free::placeholder,
@@ -151,11 +165,21 @@
     font-size: var(--text-input-touch);
   }
 
+  /* As tall as the buttons around it, a thumb's height, with room for its placeholder at 16px */
+  .free {
+    min-height: var(--target-touch);
+    padding: 0 var(--space-2);
+  }
+
   .optionList {
     flex-direction: column;
   }
 
+  /* The label over its description, and a picked option's check at the row's end */
   .optionList .option[data-compact] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-items: start;
     width: 100%;
     padding: var(--space-3) var(--space-5);
     text-align: left;
@@ -163,11 +187,13 @@
 
   .optionLabel {
     display: block;
+    grid-column: 1;
     font-weight: var(--weight-semibold);
   }
 
   .optionDesc {
     display: block;
+    grid-column: 1;
     margin-top: var(--space-1);
     font-family: var(--font-chat);
     font-size: var(--text-md);
@@ -177,5 +203,11 @@
 
   .sendRow {
     display: contents;
+  }
+
+  .optionList .check {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
   }
 }

@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "createdAt": "2026-12-03T19:57:21.766Z",
+        "reason": "user confirmed: picked Geist Mono 800 for Swiss precision's headings (2026-12-02 picker)"
+      }
+    ]
+  }
+}

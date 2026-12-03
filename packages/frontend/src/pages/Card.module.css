@@ -17,21 +17,25 @@
   margin: 0 auto;
 }
 
-/* One band: the title and badge, then the lane strip and Delete card, wrapping when the window is narrow. */
+/*
+ * One band: the project, the title and its badge with the card's ☰ menu at the row's end, then the coupon track across
+ * the whole width, then Delete card's confirmation. The end group (the track, ☰ and the confirmation) adds no box of
+ * its own, so its three parts take their places in the band by order.
+ */
 .top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4) var(--space-5);
+  gap: var(--space-4);
 }
 
-/* The big grow ratio keeps the end group at its content width while they share a row, and fills a row of its own. */
+/* The project's dot and name, and a working card's queue place, sit centred on the title's first line when it wraps */
 .titleGroup {
   display: flex;
-  align-items: center;
-  gap: var(--space-5);
+  align-items: flex-start;
+  gap: var(--space-4);
   min-width: 0;
-  flex: 1000 1 var(--card-title-min-width);
+  flex: 1 1 0;
 }
 
 /*
@@ -47,6 +51,7 @@
   flex: 0 1000000 auto;
   min-width: var(--project-dot-size);
   max-width: var(--card-project-label-max-width);
+  min-height: var(--card-title-line-height);
   color: var(--color-text-muted);
   font-size: var(--text-md);
 }
@@ -59,11 +64,13 @@
 }
 
 .endGroup {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-5);
-  flex: 1 1 auto;
+  display: contents;
+}
+
+/* The card's ☰ menu beside the title, then the coupon track on a row of its own, then Delete card's confirmation under
+   it: in the page's order, so Tab goes the way you read */
+.endGroup > ol {
+  flex: 1 1 100%;
 }
 
 .columns {
@@ -195,8 +202,6 @@
   border: var(--border-width) solid var(--color-stopped-border);
   border-radius: var(--radius-md);
   background: var(--color-stopped-bg);
-  box-shadow: inset var(--rail-width-wide) 0 0 var(--color-stopped);
-  padding-left: calc(var(--rail-width-wide) + var(--space-5));
   color: var(--color-stopped-text);
 }
 
@@ -212,8 +217,12 @@
 
 /* Above the columns while a finished lane is looked back at. */
 .lookingBack {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--text-md);
+}
+
+.lookingBack a {
+  font-weight: var(--weight-medium);
 }
 
 .muted {
@@ -226,13 +235,30 @@
   overflow-wrap: anywhere;
 }
 
-/* "Queued · 2nd", beside the working badge. */
+/* "Queued · 2nd", beside the title. */
 .queued {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--card-title-line-height);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   white-space: nowrap;
+}
+
+/* A phone */
+@media (max-width: 40rem) {
+  /* The project's dot alone: a few letters of its name would say nothing. The name stays for screen readers, and as
+     the dot's tooltip */
+  .projectName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* The quiet line under the title: what the card waits for or waited for, or the ideas that wait for it. */

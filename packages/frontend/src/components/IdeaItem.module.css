@@ -56,7 +56,8 @@
 /* Delete sits at the far right, away from Start, in the tile's quiet look. */
 .delete {
   margin-left: auto;
-  padding: 0;
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-1);
   border: 0;
   background: none;
   color: var(--color-text-muted);

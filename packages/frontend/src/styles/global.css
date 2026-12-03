@@ -8,6 +8,8 @@
 :root {
   color-scheme: var(--color-scheme);
   accent-color: var(--color-control-accent);
+  /* Scrollbars in the skin's own hairline, not the browser's grey */
+  scrollbar-color: var(--color-scrollbar) transparent;
 }
 
 body {
@@ -49,10 +51,22 @@ select {
   opacity: 1;
 }
 
-/* The one focus rule: a 2px accent outline, offset 2px */
+/* The one focus rule: a 2px ring in the skin's focus colour, standing 2px off what it rings, so it never reads as a
+   border or as picked (a tint and a check) */
 :focus-visible {
   outline: var(--focus-width) solid var(--color-focus);
-  outline-offset: var(--focus-width);
+  outline-offset: var(--focus-offset);
+}
+
+/* Selected text and the caret take the skin's focus colour, not the browser's */
+::selection {
+  background: var(--color-selection);
+  color: var(--color-text);
+}
+
+input,
+textarea {
+  caret-color: var(--color-focus);
 }
 
 h1,
@@ -97,13 +111,16 @@ ul {
 }
 
 /* A card state becomes its colours, in the same pattern: a component sets data-state on its root and draws its rail
-   or pill with var(--state-color), var(--state-tint) and var(--state-border). Values other than these five (such as
+   or pill with var(--state-color), var(--state-tint) and var(--state-border). --state-lamp and --state-on-lamp are its
+   lit fill and the ink on it: a real lamp for needs you and stopped, and only the quiet tint for the others. Values other than these five (such as
    the lane bar's data-state="true") match nothing. */
 [data-state="working"] {
   --state-color: var(--color-working);
   --state-tint: var(--color-working-bg);
   --state-ink: var(--color-working-text);
   --state-border: var(--color-border);
+  --state-lamp: var(--color-working-bg);
+  --state-on-lamp: var(--color-working-text);
 }
 
 [data-state="needs-you"] {
@@ -111,6 +128,8 @@ ul {
   --state-tint: var(--color-needs-you-bg);
   --state-ink: var(--color-needs-you-text);
   --state-border: var(--color-needs-you-border);
+  --state-lamp: var(--color-needs-you-lamp);
+  --state-on-lamp: var(--color-on-needs-you-lamp);
 }
 
 [data-state="stopped"] {
@@ -118,6 +137,8 @@ ul {
   --state-tint: var(--color-stopped-bg);
   --state-ink: var(--color-stopped-text);
   --state-border: var(--color-stopped-border);
+  --state-lamp: var(--color-stopped-lamp);
+  --state-on-lamp: var(--color-on-stopped-lamp);
 }
 
 [data-state="versions"] {
@@ -125,6 +146,8 @@ ul {
   --state-tint: var(--color-versions-bg);
   --state-ink: var(--color-versions-text);
   --state-border: var(--color-border);
+  --state-lamp: var(--color-versions-bg);
+  --state-on-lamp: var(--color-versions-text);
 }
 
 [data-state="done"] {
@@ -132,6 +155,37 @@ ul {
   --state-tint: var(--color-done-bg);
   --state-ink: var(--color-done-text);
   --state-border: var(--color-border);
+  --state-lamp: var(--color-done-bg);
+  --state-on-lamp: var(--color-done-text);
+}
+
+/*
+ * Card state (Settings' Card state; theme.tsx and index.html's pre-paint script write <html data-card-state>). A tile,
+ * a mini tile and a Home entry draw every style's mark, each tagged data-card-mark, and only the chosen style's shows.
+ * The coupon track, the default, needs no rule here: LaneSteps.module.css lights its stub, and quiets it under the
+ * other styles. The pill stays for screen readers in every style, so the state's word is said once whatever shows;
+ * the icon and the dot are decorative.
+ */
+:root:not([data-card-state="outline"]):not([data-card-state="pill"]) [data-card-mark="pill"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The icon by the title: under Icon by title and Rail and icon; under the coupon track (the default, also before the
+   attribute is written) only on a card with no track, an idea that needs you, which has no stub to light. */
+:root:not([data-card-state="icon"]):not([data-card-state="rail"]) [data-card-mark="icon"]:not([data-untracked]),
+:root[data-card-state="outline"] [data-card-mark="icon"],
+:root[data-card-state="pill"] [data-card-mark="icon"] {
+  display: none;
+}
+
+/* The project's dot by its name on a card: the look before skins only. Its headings always carry it. */
+:root:not([data-card-state="pill"]) [data-card-mark="dot"] {
+  display: none;
 }
 
 /*

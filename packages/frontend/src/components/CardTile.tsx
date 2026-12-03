@@ -1,7 +1,7 @@
 import { useEffect, useState, type DragEvent, type MouseEvent } from "react";
 import { LANES, startWaitReason, stillWaits, type CardSummary, type ChainEntry, type ProjectColor } from "@hive/shared";
 import { api } from "../api/client";
-import { cardBadge, queueLabel } from "./cardBadge";
+import { cardBadge, inProgress, queueLabel, STATE_ICON, stubStateOf } from "./cardBadge";
 import { deleteQuestion } from "./deleteText";
 import { limitWaitLine, restartWaitLine } from "./waitWords";
 import { WaitText } from "./ActivityLine";
@@ -25,11 +25,11 @@ interface Props {
   onDragEnd?: () => void;
   /** The card was deleted from this tile. */
   onDeleted?: (card: CardSummary) => void;
-  /** Show the lane's name and strip, where no column names the lane (By project). */
+  /** Show the lane's name before the track, where no column names the lane (By project). */
   showLane?: boolean;
   /** Start an idea: the same move to Refine as the drag. Shown on ideas only. */
   onStart?: (card: CardSummary) => Promise<void>;
-  /** The smaller tile of Board's Compact By lane: the pill as its mark alone, the title clamped to two lines. */
+  /** The smaller tile of Board's Compact By lane: the pill as its mark alone, the full title as the title's tooltip. */
   compact?: boolean;
   /** The ideas that wait for this card, directly or through others: the delete question names them and sends their ids. */
   chain?: ChainEntry[];
@@ -50,8 +50,10 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
   const waitLine = limitWaitLine(card.waiting) ?? restartWaitLine(card.waiting);
   const waitIcon = card.waiting?.kind === "restart" ? "badges.restart-wait" : "badges.limit-wait";
   const laneName = LANES.find((lane) => lane.id === card.lane)?.name ?? card.lane;
-  // The rail down the tile's left edge: its state, gray once it has landed, and none for an idea.
+  // The tile's state, for the rail and the state's icon that some Card states draw: gray once it has landed, and none
+  // for an idea.
   const state = badge?.tone ?? (card.lane === "done" ? "done" : undefined);
+  const stateIcon = badge ? STATE_ICON[badge.tone] : undefined;
 
   async function start() {
     if (!onStart) return;
@@ -111,22 +113,30 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
       onDragEnd={draggable ? () => onDragEnd?.() : undefined}
     >
       {/* Every card opens, an idea too: its page is where its title and text are edited
-          (docs/specs/2026-11-27-card-lane-artifacts.md). */}
+          (docs/specs/2026-11-27-card-lane-artifacts.md). The title wraps to two lines at most, its whole text in the
+          tooltip. */}
       <button
         type="button"
         className={styles.title}
         title={compact ? card.title : undefined}
         onClick={() => onOpen?.(card)}
       >
-        {compact ? <span className={styles.titleText}>{card.title}</span> : card.title}
+        {/* Icon by title, and Rail and icon (Settings' Card state): the state's icon before the title; under the coupon
+            track too on a card with no track (an idea), which has no stub to light. Decorative: the pill, kept for
+            screen readers in every style, says the state's word. */}
+        {stateIcon ? (
+          <span className={styles.stateIcon} data-card-mark="icon" data-untracked={!inProgress(card) || undefined}>
+            <Icon name={stateIcon} size="md" />
+          </span>
+        ) : null}
+        <span className={styles.titleText} title={compact ? undefined : card.title}>
+          {card.title}
+        </span>
       </button>
       {card.lane === "ideas" && card.waitsFor ? <WaitsForLine link={card.waitsFor} /> : null}
-      {showLane ? (
-        <div className={styles.lane}>
-          <span className={styles.laneName}>{laneName}</span>
-          <LaneSteps current={card.lane} compact />
-        </div>
-      ) : null}
+      {/* The lane's name above the track, on a By project tile: every track then starts at the tile's edge, so tracks
+          line up down a panel and keep room for the state's icon. */}
+      {showLane ? <span className={styles.laneName}>{laneName}</span> : null}
       {confirming ? (
         <div className={styles.confirm} data-tile-keep data-takes-escape role="group" aria-label="Delete this card">
           <p className={styles.question}>{deleteQuestion(card, "tile", chain)}</p>
@@ -161,30 +171,38 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
               Start
             </Button>
           ) : null}
-          {badge ? (
-            compact ? (
-              <Badge
-                markOnly
-                tone={badge.tone}
-                aria-label={queued ? `${badge.label} · ${queued}` : badge.label}
-                title={queued ? `${badge.label} · ${queued}` : badge.label}
-              >
-                {badge.label}
-              </Badge>
-            ) : (
-              <>
-                <Badge size="sm" tone={badge.tone}>
-                  {badge.label}
-                </Badge>
-                {queued ? <span className={styles.queued}>{queued}</span> : null}
-              </>
-            )
+          {/* The coupon track, on a card in progress only: an idea and a landed card say where they are by their lane.
+              Under Coupon track, the default, its own stub carries the state; under the other Card states it only
+              marks the lane. */}
+          {inProgress(card) ? (
+            <LaneSteps current={card.lane} compact state={stubStateOf(card)} hint={queued} skipped={card.skipped ?? []} />
+          ) : null}
+          {/* Compact's pill is its mark alone, the same size on every tile, so it sits after the track and the
+              tracks still line up. */}
+          {badge && compact ? (
+            <Badge
+              markOnly
+              tone={badge.tone}
+              data-card-mark="pill"
+              aria-label={queued ? `${badge.label} · ${queued}` : badge.label}
+              title={queued ? `${badge.label} · ${queued}` : badge.label}
+            >
+              {badge.label}
+            </Badge>
           ) : null}
           <button type="button" className={styles.delete} onClick={() => setConfirming(true)}>
             Delete
           </button>
         </div>
       )}
+      {/* The pill: drawn by Outlined pill and Pill, rail and dot, on its own line so it never shortens the track, and
+          kept for screen readers by every other Card state (global.css, data-card-mark), where it takes no room. */}
+      {badge && !compact && !confirming ? (
+        <Badge size="sm" tone={badge.tone} data-card-mark="pill" className={styles.pill}>
+          {badge.label}
+        </Badge>
+      ) : null}
+      {queued && !compact && !confirming ? <span className={styles.queued}>{queued}</span> : null}
       {waitLine ? (
         <p className={styles.waiting}>
           <Icon name={waitIcon} size="sm" className={styles.waitingIcon} />

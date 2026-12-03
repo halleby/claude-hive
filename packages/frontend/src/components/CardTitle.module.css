@@ -7,18 +7,23 @@
 
 .title {
   margin: 0;
+  font-family: var(--font-head);
   font-size: var(--text-3xl);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-head);
   line-height: var(--leading-tight);
 }
 
-/* One line, cut with an ellipsis. It sits on the element that holds the text, so the h1 never clips the focus ring. */
+/* At most two lines, wrapping between words, the second cut with an ellipsis when the title runs longer. It sits on
+   the span that holds the text, so neither the h1 nor the button ever clips the focus ring. */
 .line {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--card-title-lines);
+  line-clamp: var(--card-title-lines);
   max-width: 100%;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 /* The title is the button, so it must look like the heading. The global focus ring stays. */
@@ -93,4 +98,11 @@
 
 .status {
   color: var(--color-text-muted);
+}
+
+/* A phone: the hover card fits the screen, so a hidden one never widens the page */
+@media (max-width: 40rem) {
+  .box {
+    max-width: calc(100vw - 4 * var(--space-8));
+  }
 }

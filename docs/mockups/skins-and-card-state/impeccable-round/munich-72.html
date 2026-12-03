@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<!-- Direction: Munich '72 wayfinding. Font: Instrument Sans (SIL Open Font License 1.1), from Google Fonts; the wdth axis gives the condensed captions. -->
+<html lang="en"><head><meta charset="utf-8"><title>Claude Hive · Munich '72 wayfinding</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
+<style>
+:root{--ground:#F7F8F6;--paper:#FFFFFF;--ink:#1A3456;--muted:#4A5F78;--blue:#5FA8D8;--tint:#E1EEF8;--you:#E9ECEF;--line:#C6CACF;--edge:rgb(26 52 86/.45);
+--green:#4E9F4F;--orange:#F2A900;--red:#D9531E;--navy:#1A3456;--m:40px;
+--f:"Instrument Sans",system-ui,sans-serif;--cap:12px/16px var(--f);--sm:13px/18px var(--f);--body:14px/20px var(--f);--lead:16px/22px var(--f);--title:20px/26px var(--f);--display:30px/36px var(--f)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;overflow:hidden;background:var(--ground);color:var(--ink);font:400 var(--body);font-variant-numeric:tabular-nums;display:grid;grid-template-rows:var(--m) 1fr 106px}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn svg.i{width:16px;height:16px}
+/* Signature: every state pictogram sits in one 40px square on its state's colour field, flush to the top-left corner */
+.cell{width:var(--m);height:var(--m);display:grid;place-items:center;flex:none;color:var(--ink);font:700 15px/1 "Instrument Sans",sans-serif}
+.needs{background:var(--orange)}.work{background:var(--green)}.stop{background:var(--red);color:var(--ground)}.ver{background:var(--navy);color:var(--ground)}
+.cap{font:500 var(--cap);font-stretch:85%;color:var(--muted)}.cap b{color:var(--ink);font-weight:600}
+.btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;font:600 var(--sm);color:var(--ink);background:var(--paper);border:1px solid var(--edge);cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:var(--ground)}.btn.tall{height:36px;padding:0 14px}
+/* Header: the light-blue shell */
+header{display:flex;align-items:stretch;background:var(--blue)}
+.brand{font:700 15px/40px "Instrument Sans",sans-serif;padding:0 20px 0 16px}
+nav{display:flex}nav a{display:flex;align-items:center;gap:10px;padding-left:14px;font-weight:600;color:var(--ink);text-decoration:none}
+nav a.on{background:var(--ground)}nav a.plain{padding-right:14px}
+.usage{margin-left:auto;display:flex;align-items:center;gap:16px;font:500 var(--sm);padding-right:16px}
+.usage span{display:flex;align-items:center;gap:6px}.usage i{width:32px;height:4px;background:var(--ground);display:block}.usage s{display:block;height:4px;background:var(--ink)}
+header .btn.pri{align-self:center;margin-right:4px}.menu{width:var(--m);border:0;background:none;color:var(--ink);display:grid;place-items:center}
+/* Main */
+main{display:grid;grid-template-columns:420px 1fr;min-height:0;border-bottom:1px solid var(--line)}
+.home{border-right:1px solid var(--line)}
+.colhead{height:var(--m);display:flex;align-items:baseline;gap:10px;padding:7px 16px 0;border-bottom:1px solid var(--line)}
+.colhead h2{font:600 var(--title)}
+.entry{display:grid;grid-template-columns:var(--m) 1fr;border-bottom:1px solid var(--line)}
+.sel{background:var(--tint)}
+.entry .body{padding:10px 16px 12px 12px}
+.entry h3{font:600 var(--lead);margin-top:2px}.entry p.w{margin-top:2px}
+.acts{display:flex;gap:6px;margin-top:10px}
+.card{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:var(--m) 1fr;min-height:0}
+.band{grid-column:1/-1;display:flex;align-items:center;gap:10px;background:var(--paper);border-bottom:1px solid var(--line)}
+.band h1{font:600 var(--title);margin-left:2px}
+.lanes{margin-left:auto;display:flex;gap:2px;padding-right:12px}.lanes span{font:500 var(--cap);font-stretch:85%;padding:4px 8px;color:var(--muted)}
+.lanes .past{color:var(--ink)}.lanes .on{background:var(--tint);color:var(--ink);font-weight:700}
+.chat{display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:16px 20px;border-right:1px solid var(--line);min-height:0}
+.who{display:block;margin-bottom:3px}
+.q{background:var(--paper);border:1px solid var(--line)}
+.q h4{font:600 var(--lead);padding:12px 14px 10px}
+.opt{display:grid;grid-template-columns:16px 1fr;gap:10px;padding:9px 14px;border-top:1px solid var(--line);cursor:pointer}
+.opt input{accent-color:var(--ink);width:16px;height:16px;margin-top:2px}.opt b{display:block;font-weight:600}.opt small{display:block;font:400 var(--sm);color:var(--muted)}
+.opt.picked{background:var(--tint)}
+.q a{display:flex;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid var(--line);font:600 var(--sm);color:var(--ink);text-decoration:none}
+.me{align-self:flex-end;max-width:82%}.me p{background:var(--you);padding:8px 12px}.me .who{text-align:right}
+.act{display:flex;align-items:center;gap:8px;color:var(--muted)}.act svg{color:var(--green)}
+.reply{display:flex;gap:8px;margin-top:2px}
+.reply input{flex:1;height:36px;padding:0 12px;border:1px solid var(--edge);background:var(--paper);font:400 var(--body);color:var(--ink)}
+.reply input::placeholder{color:var(--muted)}
+.brief{display:grid;grid-template-rows:var(--m) 1fr;background:var(--paper);min-height:0}
+.lanebar{display:flex;align-items:center;gap:14px;padding:0 6px 0 28px;border-bottom:1px solid var(--line);background:var(--ground)}
+.lanebar b{font:600 var(--sm)}.lanebar span{font:400 var(--sm);color:var(--muted)}.lanebar .btn{margin-left:auto}
+.doc{padding:24px 28px}
+.doc h2{font:600 var(--display)}.doc h3{font:600 var(--lead);margin:24px 0 6px}
+.doc p,.doc li{font:400 15px/22px "Instrument Sans",sans-serif;max-width:60ch}.doc ul{padding-left:18px}.doc li+li{margin-top:4px}
+/* Board strip */
+.board{display:grid;grid-template-columns:repeat(6,1fr)}
+.lane{border-right:1px solid var(--line)}.lane:last-child{border-right:0}
+.lane h5{height:24px;padding:4px 10px 0;font:600 var(--cap);font-stretch:85%}.lane h5 span{color:var(--muted);font-weight:500;margin-left:4px}
+.tile{display:grid;grid-template-columns:var(--m) 1fr;background:var(--paper);border-top:1px solid var(--line)}
+.tile.sel{background:var(--tint)}
+.tile div{padding:3px 10px 4px;min-width:0}.tile .cap{display:block}.tile b{display:block;font:600 13px/17px "Instrument Sans",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="hand" viewBox="0 0 24 24"><path d="M8 12.757V6.5A1.5 1.5 0 0 1 11 6.5V5.5A1.5 1.5 0 0 1 14 5.5V6.5A1.5 1.5 0 0 1 17 6.5V8.5A1.5 1.5 0 0 1 20 8.5V14A6 6 0 0 1 14 20H11L4.438 13.438A1.5 1.5 0 0 1 6.559 11.317Z"/><path d="M11 6.5L11 12M14 6.5L14 12M17 8.5L17 12"/></symbol>
+<symbol id="loader" viewBox="0 0 24 24"><path d="M12 6.5L12 3"/><path d="M15.889 8.111L18.364 5.636"/><path d="M17.5 12L21 12"/><path d="M15.889 15.889L18.364 18.364"/><path d="M12 17.5L12 21"/><path d="M8.111 15.889L5.636 18.364"/><path d="M6.5 12L3 12"/><path d="M8.111 8.111L5.636 5.636"/></symbol>
+<symbol id="oct" viewBox="0 0 24 24"><path d="M14.61 3C15.071 3 15.405 3 15.681 3.114C15.956 3.228 16.192 3.464 16.519 3.791L20.209 7.481C20.536 7.808 20.772 8.044 20.886 8.319C21 8.595 21 8.929 21 9.39L21 14.61C21 15.071 21 15.405 20.886 15.681C20.772 15.956 20.536 16.192 20.209 16.519L16.519 20.209C16.192 20.536 15.956 20.772 15.681 20.886C15.405 21 15.071 21 14.61 21L9.39 21C8.929 21 8.595 21 8.319 20.886C8.044 20.772 7.808 20.536 7.481 20.209L3.791 16.519C3.464 16.192 3.228 15.956 3.114 15.681C3 15.405 3 15.071 3 14.61L3 9.39C3 8.929 3 8.595 3.114 8.319C3.228 8.044 3.464 7.808 3.791 7.481L7.481 3.791C7.808 3.464 8.044 3.228 8.319 3.114C8.595 3 8.929 3 9.39 3Z"/><path d="M8.4 8.4L15.6 15.6M15.6 8.4L8.4 15.6"/></symbol>
+<symbol id="cmp" viewBox="0 0 24 24"><path d="M18 15.75V9A3 3 0 0 0 15 6H13"/><path d="M6 8.25V15A3 3 0 0 0 9 18H11"/><path d="M3.75 6A2.25 2.25 0 1 1 8.25 6A2.25 2.25 0 1 1 3.75 6Z"/><path d="M15.75 18A2.25 2.25 0 1 1 20.25 18A2.25 2.25 0 1 1 15.75 18Z"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M4 10.8C4 10.057 4 9.586 4.293 9.293C4.586 9 5.057 9 5.8 9L6.925 9C7.369 9 7.679 9 7.915 8.859C8.152 8.717 8.299 8.444 8.51 8.053L10.451 4.449C10.639 4.1 11.037 3.361 11.729 3.095C12.421 2.829 13.211 3.111 13.584 3.244L13.584 3.244C13.838 3.335 14.386 3.531 14.662 3.965C14.938 4.4 14.883 4.978 14.857 5.246L14.637 7.565C14.583 8.132 14.547 8.509 14.77 8.755C14.993 9 15.372 9 15.941 9L15.941 9C17.545 9 18.595 9 19.193 9.695C19.792 10.39 19.636 11.428 19.398 13.014L18.96 15.934C18.77 17.2 18.645 18.031 18.083 18.515C17.52 19 16.679 19 15.4 19L5.8 19C5.057 19 4.586 19 4.293 18.707C4 18.414 4 17.943 4 17.2Z"/><path d="M8 9L8 19"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M4 11.785L9.617 17.402L20 5.998"/></symbol>
+<symbol id="rot" viewBox="0 0 24 24"><path d="M19.471 13.05A7.75 7.75 0 1 1 16.195 6.027"/><path d="M15.047 2.72L16.195 6.027L12.889 7.175"/></symbol>
+<symbol id="reply" viewBox="0 0 24 24"><path d="M3 11.3C3 8.7 3 7.05 4.025 6.025C5.05 5 6.7 5 9.3 5L14.7 5C17.3 5 18.95 5 19.975 6.025C21 7.05 21 8.7 21 11.3L21 12.7C21 15.3 21 16.95 19.975 17.975C18.95 19 17.3 19 14.7 19L3 19Z"/><path d="M7 11H13.5A2.5 2.5 0 0 1 16 13.5V15M9.5 8.5L7 11L9.5 13.5"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 4L12 20M4 12L20 12"/></symbol>
+<symbol id="menu" viewBox="0 0 24 24"><path d="M4 5L20 5"/><path d="M4 12L20 12"/><path d="M4 19L20 19"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M5 6C5 5.585 5 4.879 5.439 4.439C5.879 4 6.585 4 7 4L7 4C7.415 4 8.121 4 8.561 4.439C9 4.879 9 5.585 9 6L9 18C9 18.415 9 19.121 8.561 19.561C8.121 20 7.415 20 7 20L7 20C6.585 20 5.879 20 5.439 19.561C5 19.121 5 18.415 5 18Z"/><path d="M15 6C15 5.585 15 4.879 15.439 4.439C15.879 4 16.585 4 17 4L17 4C17.415 4 18.121 4 18.561 4.439C19 4.879 19 5.585 19 6L19 18C19 18.415 19 19.121 18.561 19.561C18.121 20 17.415 20 17 20L17 20C16.585 20 15.879 20 15.439 19.561C15 19.121 15 18.415 15 18Z"/></symbol>
+<symbol id="skip" viewBox="0 0 24 24"><path d="M4 11.272C4 7.948 4 6.227 5.28 5.511C6.561 4.796 8.027 5.698 10.858 7.44L12.041 8.167C14.612 9.749 15.999 10.603 15.999 12C15.999 13.397 14.612 14.251 12.041 15.833L10.858 16.56C8.027 18.302 6.561 19.204 5.28 18.489C4 17.773 4 16.052 4 12.728Z"/><path d="M20 5L20 19"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M3 12A9 9 0 1 1 12 21H3Z"/><path d="M5.84 12A1.46 1.46 0 1 1 8.76 12A1.46 1.46 0 1 1 5.84 12Z" fill="currentColor" stroke="none"/><path d="M10.54 12A1.46 1.46 0 1 1 13.46 12A1.46 1.46 0 1 1 10.54 12Z" fill="currentColor" stroke="none"/><path d="M15.24 12A1.46 1.46 0 1 1 18.16 12A1.46 1.46 0 1 1 15.24 12Z" fill="currentColor" stroke="none"/></symbol>
+</defs></svg>
+<header>
+  <div class="brand">Claude Hive</div>
+  <nav><a class="on" href="#">Home<span class="cell needs" role="img" aria-label="3 waiting for you">3</span></a><a class="plain" href="#">Board</a></nav>
+  <div class="usage" aria-label="Plan usage">
+    <span>5-hour 42%<i><s style="width:42%"></s></i></span><span>Week 18%<i><s style="width:18%"></s></i></span><span>Fable 2%</span>
+  </div>
+  <button class="btn pri"><svg class="i"><use href="#plus"/></svg>New idea</button>
+  <button class="menu" aria-label="Menu"><svg class="i"><use href="#menu"/></svg></button>
+</header>
+<main>
+  <section class="home">
+    <div class="colhead"><h2>Waiting for you</h2><span class="cap">oldest first</span></div>
+    <article class="entry sel">
+      <span class="cell needs" role="img" aria-label="Needs you"><svg class="i"><use href="#hand"/></svg></span>
+      <div class="body"><p class="cap">flux · Refine · <b>Needs you</b></p><h3>Adjustable printer font</h3>
+        <p class="w">Waiting for your reply: per printer, or all printers?</p>
+        <div class="acts"><button class="btn pri"><svg class="i"><use href="#up"/></svg>Good</button><button class="btn"><svg class="i"><use href="#pause"/></svg>Park</button></div></div>
+    </article>
+    <article class="entry">
+      <span class="cell needs" role="img" aria-label="Needs you"><svg class="i"><use href="#hand"/></svg></span>
+      <div class="body"><p class="cap">flux · Try it · <b>Needs you</b></p><h3>Export the board as CSV</h3>
+        <p class="w">Ready to try: the app runs on :5213, with 6 checks to tick.</p>
+        <div class="acts"><button class="btn pri"><svg class="i"><use href="#check"/></svg>Accept</button><button class="btn"><svg class="i"><use href="#reply"/></svg>Send back</button></div></div>
+    </article>
+    <article class="entry">
+      <span class="cell stop" role="img" aria-label="Stopped"><svg class="i"><use href="#oct"/></svg></span>
+      <div class="body"><p class="cap">hive · Check · <b>Stopped</b></p><h3>Archive sessions at Done</h3>
+        <p class="w">The reviewer failed 4 times in 8 min: Claude's API is overloaded.</p>
+        <div class="acts"><button class="btn pri"><svg class="i"><use href="#rot"/></svg>Retry</button><button class="btn"><svg class="i"><use href="#skip"/></svg>Move on</button></div></div>
+    </article>
+  </section>
+  <section class="card">
+    <div class="band">
+      <span class="cell needs" role="img" aria-label="Needs you"><svg class="i"><use href="#hand"/></svg></span>
+      <h1>Adjustable printer font</h1><span class="cap">flux · <b>Needs you</b></span>
+      <div class="lanes"><span class="past">Ideas</span><span class="on">Refine</span><span>Mockup</span><span>Spec</span><span>Plan</span><span>Build</span><span>Check</span><span>Try it</span><span>Ship</span><span>Done</span></div>
+    </div>
+    <div class="chat">
+      <div><span class="cap who">Product owner</span><p>Here's a draft brief. One choice shapes the rest of it, so I'd like to settle it first.</p></div>
+      <div class="q">
+        <h4>Should the size be per printer, or one size for all printers?</h4>
+        <label class="opt picked"><input type="radio" name="q" checked><span><b>Per printer (Recommended)</b><small>Each printer keeps its own size; the dialog shows the one in use.</small></span></label>
+        <label class="opt"><input type="radio" name="q"><span><b>All printers</b><small>One size everywhere. Simpler, but labels on the small printer overflow.</small></span></label>
+        <a href="#"><svg class="i"><use href="#chat"/></svg>Chat about this</a>
+      </div>
+      <div class="me"><span class="cap who">You</span><p>The label printer is the one that's too small.</p></div>
+      <p class="act"><svg class="i"><use href="#loader"/></svg>Thinking…</p>
+      <div class="reply"><input placeholder="Reply to the product owner" aria-label="Reply to the product owner"><button class="btn pri tall">Send</button></div>
+    </div>
+    <div class="brief">
+      <div class="lanebar"><b>Brief</b><span>Waiting for your reply</span><button class="btn pri"><svg class="i"><use href="#up"/></svg>Good</button></div>
+      <div class="doc">
+        <h2>Adjustable printer font</h2>
+        <h3>The problem</h3>
+        <p>Some users can't read the printed labels: the font is fixed at 9 pt, and the label printer prints it smaller still.</p>
+        <h3>What done looks like</h3>
+        <ul><li>Each printer has its own size, from 8 to 24 pt, set in its settings.</li><li>Existing printers start at 12 pt.</li><li>The print dialog shows the size it will use.</li></ul>
+      </div>
+    </div>
+  </section>
+</main>
+<section class="board" aria-label="Board">
+  <div class="lane"><h5>Refine<span>1</span></h5>
+    <div class="tile sel"><span class="cell needs" role="img" aria-label="Needs you"><svg class="i"><use href="#hand"/></svg></span><div><b>Adjustable printer font</b><span class="cap">flux · Needs you</span></div></div></div>
+  <div class="lane"><h5>Mockup<span>1</span></h5>
+    <div class="tile"><span class="cell ver" role="img" aria-label="Versions to compare"><svg class="i"><use href="#cmp"/></svg></span><div><b>Usage page by model</b><span class="cap">hive · Versions to compare</span></div></div></div>
+  <div class="lane"><h5>Spec<span>1</span></h5>
+    <div class="tile"><span class="cell work" role="img" aria-label="Working"><svg class="i"><use href="#loader"/></svg></span><div><b>Rulebook for every project</b><span class="cap">hive · Working</span></div></div></div>
+  <div class="lane"><h5>Build<span>2</span></h5>
+    <div class="tile"><span class="cell work" role="img" aria-label="Working"><svg class="i"><use href="#loader"/></svg></span><div><b>Queue for Land on main</b><span class="cap">hive · Working</span></div></div>
+    <div class="tile"><span class="cell work" role="img" aria-label="Working"><svg class="i"><use href="#loader"/></svg></span><div><b>Dark label preview</b><span class="cap">flux · Working</span></div></div></div>
+  <div class="lane"><h5>Check<span>1</span></h5>
+    <div class="tile"><span class="cell stop" role="img" aria-label="Stopped"><svg class="i"><use href="#oct"/></svg></span><div><b>Archive sessions at Done</b><span class="cap">hive · Stopped</span></div></div></div>
+  <div class="lane"><h5>Try it<span>1</span></h5>
+    <div class="tile"><span class="cell needs" role="img" aria-label="Needs you"><svg class="i"><use href="#hand"/></svg></span><div><b>Export the board as CSV</b><span class="cap">flux · Needs you</span></div></div></div>
+</section>
+</body></html>

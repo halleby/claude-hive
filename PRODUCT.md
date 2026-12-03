@@ -61,7 +61,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 - The repo is public: anything bundled, such as a font, an icon or an image, must be licensed for redistribution.
 - The look changes through tokens, never component by component: raw values live only in
   `packages/frontend/src/styles/tokens.css`, and `styles/rules.test.ts` enforces DESIGN-PRINCIPLES.md's styling rules.
-- The page is skinnable: Settings picks one of three skins (one is the default), Light or Dark, Comfortable or Compact
+- The page is skinnable: Settings picks one of four skins (one is the default), Light or Dark, Comfortable or Compact
   (Compact tightens lists and the Board; what the owner reads keeps its size), and how a card shows its state. Every
   skin shares one structure and differs only in token values. Today's look, the cockpit's Instrument system, gives way
   to the skins; CONCEPT.md's Settings names them, and DESIGN.md will record them once they're built.

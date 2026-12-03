@@ -1,4 +1,5 @@
-/* The Instrument button: 32px, 28px compact, 24px small. Secondary is transparent with a strong hairline. */
+/* A button: 32px, 28px compact, 24px small, its words in the skin's label face. Secondary is transparent with a strong
+   hairline. */
 .button {
   display: inline-flex;
   align-items: center;
@@ -10,10 +11,10 @@
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text);
-  /* Its own font, so a button inside a chat doesn't take the chat's --font-chat through font: inherit */
-  font-family: var(--font-ui);
-  font-size: var(--text-base);
-  font-weight: var(--weight-medium);
+  /* Its own font, the skin's labels, so a button inside a chat doesn't take the chat's --font-chat through font: inherit */
+  font-family: var(--font-label);
+  font-size: var(--text-control);
+  font-weight: var(--weight-label);
   line-height: var(--leading-tight);
   text-decoration: none;
   cursor: pointer;

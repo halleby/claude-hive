@@ -1,46 +1,100 @@
-/* A Home entry: a card's tile at its wide size, with a 4px status rail on its leading edge. */
+/* A Home entry: a card's tile at its wide size. The project and title, the coupon track with its own stub lit, what
+   the session said, then the actions. Under the Card state setting's default the lit stub is its one state mark. */
 .entry {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-6) var(--space-6) var(--space-6) calc(var(--space-6) + var(--rail-width-wide));
+  gap: var(--entry-gap);
+  padding: var(--entry-padding-block) var(--entry-padding-inline) var(--entry-padding-block)
+    calc(var(--entry-padding-inline) + var(--card-rail-width-wide));
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   overflow: hidden;
+  /* The track a step taller than a tile's */
+  --mini-track-height: var(--mini-track-height-wide);
 }
 
+/* The rail: drawn only by Rail and icon, and Pill, rail and dot, which give it a width (tokens.css) */
 .entry::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
-  width: var(--rail-width-wide);
+  width: var(--card-rail-width-wide);
   background: var(--state-color);
 }
 
 .top {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-4);
 }
 
-/* The tag is a status pill; it only needs to keep its place in the row. */
-.tag {
-  flex: none;
+/* The project and the title: two lines at most, never clipped mid-glyph */
+.title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--tile-title-lines);
+  line-clamp: var(--tile-title-lines);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-label);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-label);
+  line-height: var(--leading-tight);
 }
 
-.title {
+/* Icon by title, and Rail and icon: the hand before the title, in the state's ink */
+.stateIcon {
+  display: inline-flex;
+  margin-right: var(--space-2);
+  vertical-align: -0.1em;
+  color: var(--state-ink);
+}
+
+.dotMark {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
+  margin-right: var(--space-2);
+  vertical-align: middle;
 }
 
 .dot {
   flex: none;
+}
+
+/* The track and, beside it, the lane and what it wants there */
+.where {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.where > ol {
+  flex: 1 1 auto;
+  max-width: var(--mini-track-max-width-wide);
+}
+
+/* The tag ("Try it · your turn"): the entry's pill under Outlined pill and Pill, rail and dot */
+.tag {
+  flex: none;
+}
+
+/* Under the other Card states it's plain words in secondary ink: the track's lit stub, the icon or the rail says the
+   state */
+:global(:root:not([data-card-state="outline"]):not([data-card-state="pill"])) .tag {
+  height: auto;
+  padding: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+:global(:root:not([data-card-state="outline"]):not([data-card-state="pill"])) .tag > svg {
+  display: none;
 }
 
 .titleLink {
@@ -54,6 +108,7 @@
 }
 
 .ago {
+  flex: none;
   margin-left: auto;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
@@ -61,9 +116,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* What the session said: read, so it keeps its reading size in Compact too */
 .text {
-  font-size: var(--text-md);
-  line-height: var(--leading-body);
+  max-width: var(--measure);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
 }
 
 .app {
@@ -121,6 +178,7 @@
 }
 
 .error {
+  max-width: var(--measure);
   padding: var(--space-2) var(--space-4);
   border: var(--border-width) solid var(--color-stopped-border);
   border-radius: var(--radius-md);
@@ -158,22 +216,93 @@
   line-height: var(--leading-tight);
 }
 
+/* Compact (Settings' Density): an entry is a row. The title and the track on the left, the actions on their right,
+   and anything longer (what the session said, a question, what you get) under them across the row. Entries join into
+   one list, a hairline between them. */
+:global(:root[data-density="compact"]) .entry {
+  display: grid;
+  /* The actions take half the row at most, and wrap there, so the title and the track keep the other half */
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
+  align-items: center;
+  column-gap: var(--space-6);
+  border-radius: 0;
+}
+
+:global(:root[data-density="compact"]) .entry > * {
+  grid-column: 1 / -1;
+}
+
+:global(:root[data-density="compact"]) .entry > .top,
+:global(:root[data-density="compact"]) .entry > .where {
+  grid-column: 1;
+}
+
+:global(:root[data-density="compact"]) .entry > .actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-content: flex-end;
+}
+
+:global(:root[data-density="compact"]) .entry + .entry {
+  margin-top: calc(-1 * var(--border-width));
+}
+
+:global(:root[data-density="compact"]) .entry:first-of-type {
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+
+:global(:root[data-density="compact"]) .entry:last-of-type {
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+:global(:root[data-density="compact"]) .title {
+  font-size: var(--text-md);
+}
+
 @media (max-width: 40rem) {
   .entry {
     gap: var(--space-5);
-    padding: var(--space-5);
+    padding: var(--space-5) var(--space-5) var(--space-5) calc(var(--space-5) + var(--card-rail-width-wide));
   }
 
   .top {
+    flex-wrap: wrap;
     gap: var(--space-2) var(--space-4);
   }
 
-  /* The title takes its own line under the tag, the project and the age */
+  /* The title takes its own line under the project and the age */
   .title {
     flex-basis: 100%;
     order: 3;
     font-size: var(--text-lg);
     line-height: var(--leading-tight);
+  }
+
+  /* The tag takes its own line under the track, so the track is the entry's whole width whatever the tag says */
+  .where {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+
+  .where > ol {
+    flex: none;
+    align-self: stretch;
+    max-width: none;
+  }
+
+  /* On a phone an entry stays a card in Compact too: a row is too narrow for the actions beside it */
+  :global(:root[data-density="compact"]) .entry {
+    display: flex;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+
+  :global(:root[data-density="compact"]) .entry + .entry {
+    margin-top: 0;
   }
 
   .actions > * {

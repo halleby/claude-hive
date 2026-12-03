@@ -6,6 +6,7 @@ import { usePhoneWidth } from "./phone";
 import { IssueParts, IssueWriteUp } from "./IssueParts";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
+import { Icon } from "./ui/Icon";
 import { Markdown, markdownToPlain } from "./ui/Markdown";
 import { TextBox } from "./ui/TextBox";
 import styles from "./PendingCard.module.css";
@@ -16,8 +17,21 @@ type PermissionItem = Extract<PendingItem, { kind: "permission" }>;
 /** Where an answer goes. A card's questions go to For you's endpoint; a project chat sends its own. */
 export type AnswerFn = (itemId: string, body: AnswerBody) => Promise<unknown>;
 
-/** Where the card sits: in a chat, or inside a Home entry, where it drops its own frame and rail. */
+/** Where the card sits: in a chat, or inside a Home entry, where it drops its own lit frame and lamp. */
 export type PendingPlacement = "chat" | "entry";
+
+/**
+ * The lamp in front of what waits for you, in a chat: the hand on the needs-you lamp, the one lit thing on the card page
+ * while a question waits. Decorative: the question's own words say what it is. A Home entry has its own.
+ */
+function Lamp({ placement }: { placement: PendingPlacement }) {
+  if (placement !== "chat") return null;
+  return (
+    <span className={styles.lamp} aria-hidden="true">
+      <Icon name="badges.needs-you" />
+    </span>
+  );
+}
 
 interface CardProps<T> {
   item: T;
@@ -69,6 +83,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
         const picks = input.picks[q.question] ?? [];
         const legend = (
           <>
+            {n === 0 ? <Lamp placement={placement} /> : null}
             <Chip>{q.header}</Chip>
             <span className={styles.text}>
               {plain ? q.question : <Markdown variant="inline">{q.question}</Markdown>}
@@ -102,12 +117,15 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
                 // The keeper's recommended choice, read from the item, never from the description's wording. Only the
                 // button's text says so, as Claude Code writes it: the pick, and so the answer, stays the bare label.
                 const recommended = e !== null && option.label === e.recommended;
+                const picked = picks.includes(option.label);
+                // Picked is a tint and a check, never only a border: the focus ring is the skin's own, apart from it.
+                const check = picked ? <Icon name="laneActions.accept" size="md" className={styles.check} /> : null;
                 return (
                   <Button
                     key={option.label}
                     compact
                     className={styles.option}
-                    aria-pressed={picks.includes(option.label)}
+                    aria-pressed={picked}
                     title={(plain ? option.description : markdownToPlain(option.description)) || undefined}
                     onClick={() => setInput((prev) => pickOption(prev, q, option.label))}
                   >
@@ -121,11 +139,13 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
                             {plain ? option.description : markdownToPlain(option.description)}
                           </span>
                         ) : null}
+                        {check}
                       </>
-                    ) : recommended ? (
-                      `${option.label} (Recommended)`
                     ) : (
-                      option.label
+                      <>
+                        {recommended ? `${option.label} (Recommended)` : option.label}
+                        {check}
+                      </>
                     )}
                   </Button>
                 );
@@ -233,8 +253,11 @@ function PermissionCard({ item, onError, answer, placement }: CardProps<Permissi
 
   return (
     <div className={styles.card} data-placement={placement}>
-      <p className={styles.text}>
-        Allow <Chip mono>{item.toolName}</Chip>?
+      <p className={`${styles.legend} ${styles.text}`}>
+        <Lamp placement={placement} />
+        <span>
+          Allow <Chip mono>{item.toolName}</Chip>?
+        </span>
       </p>
       <p className={styles.detail}>{item.detail}</p>
       <div className={styles.options}>

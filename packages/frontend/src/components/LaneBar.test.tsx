@@ -212,7 +212,7 @@ describe("LaneBar, Refine's Good", () => {
     rerender(<PlainBar d={refine({ pending: {} as never })} />);
     expect(goodOnToMockup()).toBeDisabled();
     expect(goodSkip()).toBeDisabled();
-    expect(bar().getByText("Wait for the product owner to finish")).toBeInTheDocument();
+    expect(bar().getByText("Answer the product owner first")).toBeInTheDocument();
   });
 
   it("shows the error and doesn't report a move or the lane action", async () => {

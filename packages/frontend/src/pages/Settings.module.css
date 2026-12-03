@@ -26,9 +26,55 @@
   gap: var(--space-4);
 }
 
-/* Light, Dark and Match system: a Segmented control, which draws its own box and selected item */
+/* The skin and the theme, side by side while they fit, each under its own label */
+.lookRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+}
+
+.lookField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lookLabel {
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+}
+
+/* The four skins, and Light, Dark and Match system: Segmented controls, which draw their own box and selected item */
 .themeChoice {
   align-self: flex-start;
+}
+
+/* What a Look choice does, under its control */
+.lookHint {
+  max-width: var(--measure);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* A phone: each Look field takes the width, and a choice of four or five (Skin, Card state) is a list down the
+   screen, one option a row, rather than a box that wraps unevenly */
+@media (max-width: 40rem) {
+  .lookField {
+    flex: 1 1 100%;
+  }
+
+  .lookField .stackOnPhone {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    align-self: stretch;
+  }
+
+  .lookField .stackOnPhone > button {
+    justify-content: flex-start;
+  }
 }
 
 .problems {

@@ -7,7 +7,10 @@ import { api } from "../api/client";
 import { ago } from "./ago";
 import { Badge } from "./ui/Badge";
 import { Button, ButtonLink } from "./ui/Button";
+import { Icon } from "./ui/Icon";
 import { ProjectDot } from "./ui/ProjectDot";
+import { LaneSteps } from "./LaneSteps";
+import { STATE_ICON } from "./cardBadge";
 import { useForYou } from "./forYou";
 import { FROM_FOR_YOU } from "./fromForYou";
 import { LANE_ACTION_CALLS, useStillAsking, type LaneActionCall } from "./laneActions";
@@ -176,32 +179,52 @@ export function ForYouEntry({
   const answered = item.kind === "question" || item.kind === "permission";
   // Every entry waits for you, a stuck card too: until a stopped state exists it is needs-you, as its tile shows it.
   const state = "needs-you";
+  // The project's dot by its name on an entry: Pill, rail and dot only (global.css, data-card-mark). Home's project
+  // headings always carry it.
+  const dot = (
+    <span className={styles.dotMark} data-card-mark="dot">
+      <ProjectDot color={item.projectColor} className={styles.dot} />
+    </span>
+  );
   return (
     <article className={styles.entry} data-kind={item.kind} data-state={state}>
       <div className={styles.top}>
-        <Badge tone={state} className={styles.tag}>
-          {tagText(item)}
-        </Badge>
         {phone && showProject ? (
           <span className={styles.project}>
-            <ProjectDot color={item.projectColor} className={styles.dot} />
+            {dot}
             {item.projectName}
           </span>
         ) : null}
         <span className={styles.title}>
+          {/* Icon by title, and Rail and icon (Settings' Card state): the hand before the title; under the coupon track
+              too for a ready idea, which has no track to light. */}
+          <span className={styles.stateIcon} data-card-mark="icon" data-untracked={item.card.lane === "ideas" || undefined}>
+            <Icon name={STATE_ICON[state]!} size="md" />
+          </span>
           {/* On a phone the project sits on the top line, or in By project's heading, so the title goes alone. */}
           {phone ? null : (
             <>
-              <ProjectDot color={item.projectColor} className={styles.dot} />
+              {dot}
               {item.projectName} ·{" "}
             </>
           )}
           {/* The card page reads the state, and takes you back here after a lane action. */}
-          <Link to={cardPath} state={FROM_FOR_YOU} className={styles.titleLink}>
+          <Link to={cardPath} state={FROM_FOR_YOU} className={styles.titleLink} title={item.card.title}>
             {item.card.title}
           </Link>
         </span>
         <span className={styles.ago}>{ago(item.since, nowMs)}</span>
+      </div>
+      {/* Where the card is, and what it wants there: the coupon track, its own stub lit, beside the lane and the kind.
+          An idea that's ready has no track: it hasn't started, and the tag says "Ideas · ready". Outlined pill and
+          Pill, rail and dot draw the tag as the entry's pill instead. */}
+      <div className={styles.where}>
+        {item.card.lane !== "ideas" ? (
+          <LaneSteps current={item.card.lane} compact state={state} skipped={item.card.skipped ?? []} />
+        ) : null}
+        <Badge tone={state} className={styles.tag} data-card-mark="tag">
+          {tagText(item)}
+        </Badge>
       </div>
       {/* The form asks the question itself, so the line would only repeat it. */}
       {answered && item.pending ? (

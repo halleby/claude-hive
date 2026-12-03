@@ -111,23 +111,26 @@
   grid-column: span 3;
 }
 
-/* The phase bands as a ruled scale: a 2px rule and a sentence-case label. The lanes with you take the needs-you amber. */
+/* The phase bands as a ruled scale: a 2px rule and a sentence-case label. The lanes with you are ruled in ink and the
+   hands-off ones in a hairline: weight tells them apart, since amber is the lamp and only a card that needs you is lit. */
 .band {
   display: block;
   padding-top: var(--space-1);
-  border-top: var(--phase-rule-width) solid var(--color-border-strong);
+  border-top: var(--phase-rule-width) solid var(--color-border);
   color: var(--color-text-muted);
+  font-family: var(--font-label);
   font-size: var(--text-xs);
+  font-weight: var(--weight-label);
 }
 
 .band[data-tone="you"] {
-  border-top-color: var(--color-needs-you);
-  color: var(--color-needs-you-text);
+  border-top-color: var(--color-text);
+  color: var(--color-text);
 }
 
-/* Ideas: yours, but nothing waits on you there, so a plain rule. */
+/* Ideas: yours, but nothing waits on you there, so the plain rule with your words in ink. */
 .band[data-tone="you-plain"] {
-  color: var(--color-needs-you-text);
+  color: var(--color-text);
 }
 
 .addProject {

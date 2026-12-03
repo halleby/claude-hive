@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { APP_VERSION } from "@hive/shared";
+import { useHeaderCrowded } from "./headerCrowded";
 import { cantReach } from "./notifyProblems";
 import { usePhoneWidth, useStandalone } from "./phone";
 import { useInstallOffer } from "./phoneApp";
@@ -91,6 +92,7 @@ export function HeaderMenu() {
   // phone's own problem shows in its Notifications on this phone panel
   // (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, The phone's screens).
   const warning = !remote && cantReach(settings);
+  const crowded = useHeaderCrowded();
   const standalone = useStandalone();
   const { canInstall, install } = useInstallOffer();
   const { info: restart, openPanel } = useRestart();
@@ -184,10 +186,11 @@ export function HeaderMenu() {
                 {warning ? <span className={styles.hidden}> (notifications can't reach you)</span> : null}
               </span>
               <span className={styles.itemNote}>
-                {remote ? "Theme and this phone's notifications" : "Theme, notifications and remote access"}
+                {remote ? "Look and this phone's notifications" : "Look, notifications and remote access"}
               </span>
             </Link>
           </li>
+          {crowded && !phone ? <li className={styles.version}>{APP_VERSION}</li> : null}
           {restart && !phone ? (
             <>
               <li className={styles.separator} role="separator" />

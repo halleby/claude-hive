@@ -3,6 +3,7 @@ import { APP_VERSION } from "@hive/shared";
 import { CatchingUpLine } from "./CatchingUpLine";
 import { useForYou } from "./forYou";
 import { HeaderMenu } from "./HeaderMenu";
+import { useHeaderCrowded } from "./headerCrowded";
 import { HiveMark } from "./HiveMark";
 import { NewIdea } from "./NewIdea";
 import { ProjectFilter } from "./ProjectFilter";
@@ -20,8 +21,10 @@ export function Header() {
   const { items } = useForYou();
   const { remote } = useRemote();
   const waiting = items.length;
+  const crowded = useHeaderCrowded();
+  // data-shell: the skin's shell. In Andon's light version it is a graphite island (tokens.css, layer 3).
   return (
-    <header className={styles.header}>
+    <header className={styles.header} data-shell data-crowded={crowded || undefined}>
       <Link to="/" className={styles.name}>
         <HiveMark />
         <span className={styles.nameText}>Claude Hive</span>

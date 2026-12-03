@@ -1,0 +1,424 @@
+---
+name: Claude Hive
+description: An andon line for Claude's work: everything runs quiet, and a lamp lights only where a person is needed.
+colors:
+  andon-light-plane: "#e9eae6"
+  andon-light-surface-1: "#fbfbf9"
+  andon-light-surface-2: "#f2f3ef"
+  andon-light-surface-3: "#e1e3de"
+  andon-light-border: "#d3d5d0"
+  andon-light-border-strong: "#7a7f84"
+  andon-light-ink: "#2b2f33"
+  andon-light-ink-2: "#474c51"
+  andon-light-ink-muted: "#5a5f64"
+  andon-light-ink-faint: "#a3a7ab"
+  andon-light-accent: "#2b2f33"
+  andon-light-on-accent: "#f4f5f2"
+  andon-light-running: "#3b7550"
+  andon-light-waiting: "#8a6500"
+  andon-light-error: "#c2312a"
+  andon-light-paused: "#6a4fc0"
+  andon-light-lamp-waiting: "#f2b705"
+  andon-light-on-lamp-waiting: "#2b2f33"
+  andon-light-lamp-error: "#d7372f"
+  andon-light-on-lamp-error: "#ffffff"
+  andon-light-link: "#1f5faf"
+  andon-light-shell: "#2b2f33"
+  andon-light-on-shell: "#e9eae6"
+  andon-dark-plane: "#1b1e21"
+  andon-dark-surface-1: "#23272b"
+  andon-dark-surface-2: "#2a2e33"
+  andon-dark-surface-3: "#343a40"
+  andon-dark-border: "#363b40"
+  andon-dark-border-strong: "#6e7378"
+  andon-dark-ink: "#e6e7e3"
+  andon-dark-ink-2: "#c3c6c8"
+  andon-dark-ink-muted: "#a7abae"
+  andon-dark-ink-faint: "#5a5f64"
+  andon-dark-accent: "#e6e7e3"
+  andon-dark-on-accent: "#1b1e21"
+  andon-dark-running: "#88c59c"
+  andon-dark-waiting: "#f2b705"
+  andon-dark-error: "#f05a4f"
+  andon-dark-paused: "#a98bff"
+  andon-dark-lamp-waiting: "#f2b705"
+  andon-dark-on-lamp-waiting: "#1b1e21"
+  andon-dark-lamp-error: "#f05a4f"
+  andon-dark-on-lamp-error: "#1b1e21"
+  andon-dark-link: "#8db8f2"
+  andon-dark-shell: "#111315"
+  andon-dark-on-shell: "#e6e7e3"
+  fluent-light-plane: "#f5f5f5"
+  fluent-light-surface-1: "#ffffff"
+  fluent-light-surface-2: "#fafafa"
+  fluent-light-surface-3: "#ebebeb"
+  fluent-light-border: "#e0e0e0"
+  fluent-light-border-strong: "#8a8a8a"
+  fluent-light-ink: "#242424"
+  fluent-light-ink-2: "#424242"
+  fluent-light-ink-muted: "#616161"
+  fluent-light-ink-faint: "#bdbdbd"
+  fluent-light-accent: "#0f6cbd"
+  fluent-light-on-accent: "#ffffff"
+  fluent-light-running: "#285928"
+  fluent-light-waiting: "#bc4b09"
+  fluent-light-error: "#c50f1f"
+  fluent-light-paused: "#5c2e91"
+  fluent-light-lamp-waiting: "#bc4b09"
+  fluent-light-on-lamp-waiting: "#ffffff"
+  fluent-light-lamp-error: "#c50f1f"
+  fluent-light-on-lamp-error: "#ffffff"
+  fluent-light-link: "#115ea3"
+  fluent-light-shell: "#ffffff"
+  fluent-light-on-shell: "#242424"
+  fluent-dark-plane: "#1f1f1f"
+  fluent-dark-surface-1: "#292929"
+  fluent-dark-surface-2: "#2f2f2f"
+  fluent-dark-surface-3: "#3d3d3d"
+  fluent-dark-border: "#3d3d3d"
+  fluent-dark-border-strong: "#757575"
+  fluent-dark-ink: "#ffffff"
+  fluent-dark-ink-2: "#d6d6d6"
+  fluent-dark-ink-muted: "#adadad"
+  fluent-dark-ink-faint: "#5c5c5c"
+  fluent-dark-accent: "#479ef5"
+  fluent-dark-on-accent: "#0a0a0a"
+  fluent-dark-running: "#95c395"
+  fluent-dark-waiting: "#faa06b"
+  fluent-dark-error: "#dc626d"
+  fluent-dark-paused: "#b696e2"
+  fluent-dark-lamp-waiting: "#faa06b"
+  fluent-dark-on-lamp-waiting: "#1f1f1f"
+  fluent-dark-lamp-error: "#dc626d"
+  fluent-dark-on-lamp-error: "#1f1f1f"
+  fluent-dark-link: "#62abf5"
+  fluent-dark-shell: "#292929"
+  fluent-dark-on-shell: "#ffffff"
+  swiss-light-plane: "#f8fafc"
+  swiss-light-surface-1: "#ffffff"
+  swiss-light-surface-2: "#f1f5f9"
+  swiss-light-surface-3: "#e2e8f0"
+  swiss-light-border: "#cbd5e1"
+  swiss-light-border-strong: "#64748b"
+  swiss-light-ink: "#0f172a"
+  swiss-light-ink-2: "#334155"
+  swiss-light-ink-muted: "#475569"
+  swiss-light-ink-faint: "#94a3b8"
+  swiss-light-accent: "#0f172a"
+  swiss-light-on-accent: "#ffffff"
+  swiss-light-running: "#246049"
+  swiss-light-waiting: "#b45309"
+  swiss-light-error: "#b91c1c"
+  swiss-light-paused: "#6d28d9"
+  swiss-light-lamp-waiting: "#b45309"
+  swiss-light-on-lamp-waiting: "#ffffff"
+  swiss-light-lamp-error: "#b91c1c"
+  swiss-light-on-lamp-error: "#ffffff"
+  swiss-light-link: "#1d4ed8"
+  swiss-light-shell: "#ffffff"
+  swiss-light-on-shell: "#0f172a"
+  swiss-dark-plane: "#0f172a"
+  swiss-dark-surface-1: "#1b2336"
+  swiss-dark-surface-2: "#222b3f"
+  swiss-dark-surface-3: "#2c364b"
+  swiss-dark-border: "#334155"
+  swiss-dark-border-strong: "#64748b"
+  swiss-dark-ink: "#f8fafc"
+  swiss-dark-ink-2: "#cbd5e1"
+  swiss-dark-ink-muted: "#94a3b8"
+  swiss-dark-ink-faint: "#475569"
+  swiss-dark-accent: "#f8fafc"
+  swiss-dark-on-accent: "#0f172a"
+  swiss-dark-running: "#77cd9f"
+  swiss-dark-waiting: "#f59e0b"
+  swiss-dark-error: "#ef4444"
+  swiss-dark-paused: "#a78bfa"
+  swiss-dark-lamp-waiting: "#f59e0b"
+  swiss-dark-on-lamp-waiting: "#0f172a"
+  swiss-dark-lamp-error: "#ef4444"
+  swiss-dark-on-lamp-error: "#0f172a"
+  swiss-dark-link: "#7aa7ff"
+  swiss-dark-shell: "#1b2336"
+  swiss-dark-on-shell: "#f8fafc"
+  legible-light-plane: "#f4f5f7"
+  legible-light-surface-1: "#ffffff"
+  legible-light-surface-2: "#eef0f3"
+  legible-light-surface-3: "#e1e4e9"
+  legible-light-border: "#c9ced6"
+  legible-light-border-strong: "#6b7280"
+  legible-light-ink: "#111418"
+  legible-light-ink-2: "#2f3540"
+  legible-light-ink-muted: "#3f4650"
+  legible-light-ink-faint: "#8a919b"
+  legible-light-accent: "#1747b5"
+  legible-light-on-accent: "#ffffff"
+  legible-light-running: "#20533d"
+  legible-light-waiting: "#9a4d00"
+  legible-light-error: "#b42318"
+  legible-light-paused: "#6236b5"
+  legible-light-lamp-waiting: "#9a4d00"
+  legible-light-on-lamp-waiting: "#ffffff"
+  legible-light-lamp-error: "#b42318"
+  legible-light-on-lamp-error: "#ffffff"
+  legible-light-link: "#1747b5"
+  legible-light-shell: "#ffffff"
+  legible-light-on-shell: "#111418"
+  legible-dark-plane: "#121417"
+  legible-dark-surface-1: "#1b1e23"
+  legible-dark-surface-2: "#22262c"
+  legible-dark-surface-3: "#2c3138"
+  legible-dark-border: "#3a4049"
+  legible-dark-border-strong: "#7b8390"
+  legible-dark-ink: "#f1f3f5"
+  legible-dark-ink-2: "#d3d8de"
+  legible-dark-ink-muted: "#c2c8d0"
+  legible-dark-ink-faint: "#6b7280"
+  legible-dark-accent: "#8ab4ff"
+  legible-dark-on-accent: "#0b1020"
+  legible-dark-running: "#98d7b4"
+  legible-dark-waiting: "#ffb547"
+  legible-dark-error: "#ff8a80"
+  legible-dark-paused: "#c3a6ff"
+  legible-dark-lamp-waiting: "#ffb547"
+  legible-dark-on-lamp-waiting: "#121417"
+  legible-dark-lamp-error: "#ff8a80"
+  legible-dark-on-lamp-error: "#121417"
+  legible-dark-link: "#9ec1ff"
+  legible-dark-shell: "#1b1e23"
+  legible-dark-on-shell: "#f1f3f5"
+  project-light-red: "#cf3b34"
+  project-dark-red: "#ef5f57"
+  project-light-blue: "#2a6fd0"
+  project-dark-blue: "#4f9bf0"
+  project-light-green: "#14875a"
+  project-dark-green: "#3fc98a"
+  project-light-yellow: "#9a7400"
+  project-dark-yellow: "#f2c744"
+  project-light-purple: "#6a4fd0"
+  project-dark-purple: "#a98bff"
+  project-light-orange: "#c2620f"
+  project-dark-orange: "#f59245"
+  project-light-pink: "#c53a92"
+  project-dark-pink: "#f06ec2"
+  project-light-cyan: "#0f7f8c"
+  project-dark-cyan: "#3fc7d4"
+  project-light-slate: "#5b6b82"
+  project-dark-slate: "#9aa7ba"
+typography:
+  andon-head:
+    fontFamily: '"Barlow Semi Condensed", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'
+    fontSize: "22px"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "0"
+  andon-label:
+    fontFamily: '"Barlow Semi Condensed", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "15px"
+    fontWeight: 600
+    lineHeight: 1.45
+    letterSpacing: "0"
+  andon-body:
+    fontFamily: '"IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "0"
+  andon-mono:
+    fontFamily: '"IBM Plex Mono", "Cascadia Mono", ui-monospace, Consolas, monospace'
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.45
+    letterSpacing: "0"
+  fluent-head:
+    fontFamily: '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'
+    fontSize: "21px"
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "0"
+  fluent-label:
+    fontFamily: '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "14px"
+    fontWeight: 600
+    lineHeight: 1.45
+    letterSpacing: "0"
+  fluent-body:
+    fontFamily: '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "0"
+  fluent-mono:
+    fontFamily: '"Cascadia Mono", ui-monospace, Menlo, Consolas, monospace'
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.45
+    letterSpacing: "0"
+  swiss-head:
+    fontFamily: '"Geist Mono", ui-monospace, "Cascadia Mono", Menlo, monospace'
+    fontSize: "21px"
+    fontWeight: 800
+    lineHeight: 1.25
+    letterSpacing: "0"
+  swiss-label:
+    fontFamily: '"IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "14px"
+    fontWeight: 600
+    lineHeight: 1.45
+    letterSpacing: "0"
+  swiss-body:
+    fontFamily: '"IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "0"
+  swiss-mono:
+    fontFamily: '"Geist Mono", ui-monospace, "Cascadia Mono", Menlo, monospace'
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.45
+    letterSpacing: "0"
+  legible-head:
+    fontFamily: '"Atkinson Hyperlegible Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'
+    fontSize: "23px"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "0"
+  legible-label:
+    fontFamily: '"Atkinson Hyperlegible Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "15px"
+    fontWeight: 600
+    lineHeight: 1.45
+    letterSpacing: "0"
+  legible-body:
+    fontFamily: '"Atkinson Hyperlegible Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "17px"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "0"
+  legible-mono:
+    fontFamily: '"Atkinson Hyperlegible Mono", "Cascadia Mono", ui-monospace, Menlo, monospace'
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.45
+    letterSpacing: "0"
+rounded:
+  andon-sm: "2px"
+  andon-md: "3px"
+  andon-lg: "4px"
+  fluent-sm: "2px"
+  fluent-md: "4px"
+  fluent-lg: "8px"
+  swiss-sm: "2px"
+  swiss-md: "2px"
+  swiss-lg: "2px"
+  legible-sm: "3px"
+  legible-md: "6px"
+  legible-lg: "8px"
+  pill: "999px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "24px"
+  xxl: "32px"
+components:
+  button-primary:
+    backgroundColor: "{colors.andon-light-accent}"
+    textColor: "{colors.andon-light-on-accent}"
+    typography: "{typography.andon-label}"
+    rounded: "{rounded.andon-md}"
+    height: "32px"
+    padding: "2px 32px"
+  button-secondary:
+    backgroundColor: "{colors.andon-light-surface-1}"
+    textColor: "{colors.andon-light-ink}"
+    typography: "{typography.andon-label}"
+    rounded: "{rounded.andon-md}"
+    height: "32px"
+    padding: "2px 32px"
+  coupon-stub-past:
+    backgroundColor: "{colors.andon-light-surface-3}"
+    textColor: "{colors.andon-light-ink-2}"
+    typography: "{typography.andon-label}"
+    rounded: "{rounded.andon-md}"
+    height: "36px"
+    padding: "0 16px"
+  coupon-stub-current:
+    backgroundColor: "{colors.andon-light-surface-1}"
+    textColor: "{colors.andon-light-ink}"
+    typography: "{typography.andon-label}"
+    rounded: "{rounded.andon-md}"
+    height: "36px"
+    padding: "0 16px"
+  coupon-stub-lit-needs-you:
+    backgroundColor: "{colors.andon-light-lamp-waiting}"
+    textColor: "{colors.andon-light-on-lamp-waiting}"
+    typography: "{typography.andon-label}"
+    rounded: "{rounded.andon-md}"
+    height: "36px"
+    padding: "0 16px"
+  coupon-stub-lit-stopped:
+    backgroundColor: "{colors.andon-light-lamp-error}"
+    textColor: "{colors.andon-light-on-lamp-error}"
+    typography: "{typography.andon-label}"
+    rounded: "{rounded.andon-md}"
+    height: "36px"
+    padding: "0 16px"
+  question-card:
+    backgroundColor: "{colors.andon-light-surface-1}"
+    textColor: "{colors.andon-light-ink}"
+    typography: "{typography.andon-body}"
+    rounded: "{rounded.andon-lg}"
+    padding: "24px"
+  panel:
+    backgroundColor: "{colors.andon-light-surface-1}"
+    textColor: "{colors.andon-light-ink}"
+    typography: "{typography.andon-body}"
+    rounded: "{rounded.andon-lg}"
+    padding: "24px"
+  status-pill:
+    backgroundColor: "{colors.andon-light-surface-3}"
+    textColor: "{colors.andon-light-ink-2}"
+    typography: "{typography.andon-label}"
+    rounded: "{rounded.andon-md}"
+    height: "24px"
+    padding: "0 8px"
+---
+
+# Design System: Claude Hive
+
+<!-- impeccable:design-map -->
+Name: Claude Hive
+Colors: primary: andon-light-accent #2b2f33; secondary: andon-light-lamp-waiting #f2b705; tertiary: andon-light-running #3b7550; neutral: andon-light-plane #e9eae6 (+1 more in the sidecar)
+Fonts: Barlow Semi Condensed (andon-head, andon-label); IBM Plex Sans (andon-body, swiss-label, swiss-body); IBM Plex Mono (andon-mono); Segoe UI Variable Display (fluent-head); Segoe UI Variable Text (fluent-label, fluent-body); Cascadia Mono (fluent-mono); Geist Mono (swiss-...
+Spacing: xs 4px, sm 8px, md 12px, lg 16px, xl 24px, xxl 32px
+Radius: andon-sm 2px, andon-md 3px, andon-lg 4px, fluent-sm 2px, fluent-md 4px, fluent-lg 8px, swiss-sm 2px, swiss-md 2px, swiss-lg 2px, legible-sm 3px, legible-md 6px, legible-lg 8px, pill 999px
+North Star: "The Andon Line"
+Rules:
+- The Lit Means You Rule. What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet.
+- The One Lit Thing Rule. On the card page exactly one element is lit at a time.
+- The Colour Means Status Rule. Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else.
+- The Project Dot Rule. The project's colour is a 7px dot by its name, never a stripe, a rail or a tile border; a card carries it only under the Pill, rail and dot card state.
+- The Quiet Board Rule. Amber is the lamp: no amber phase bands, no needs-you tile tint, no side rail on the error line.
+- The Signature Track Rule. The coupon track is full size on the card page and in miniature on tiles, mini tiles and Home entries; only cards in progress carry one, and under any card state but Coupon track it only marks the lane.
+- The Sentence Case Rule. Sentence case everywhere: no `text-transform`, no letter-spacing, in any skin.
+- The Bundled Fonts Rule. Fonts are bundled OFL files in `public/fonts/`, declared with `@font-face` in `tokens.css` and served by the hive; nothing loads from the network.
+- The Flat Rule. No shadow outside popovers.
+Don't:
+- Don't use colour for anything but status.
+- Don't mark a project with a stripe, rail or border; it is a 7px dot.
+- Don't use uppercase or letter-spacing.
+- Don't add a shadow outside popovers, or load a font from the network.
+- Don't mark a state with a glyph in text, or draw a card's state twice.
+- Don't give an Ideas or Done card a track, or let Density change a reading size.
+- Don't write dark or skin styles in a component; only `tokens.css` mentions `data-theme` and `data-skin`; `global.css` alone maps `data-card-state` to the visible mark.
+Do:
+- Do light only what needs you, and let a lamp carry its own ink.
+- Do keep one lit thing at a time on the card page; dim the coupon stub while a question waits.
+- Do change a skin by token values only; use role tokens (`var(--color-*)`) in every component.
+- Do draw icons from the one line set, in front of words, in `currentColor`.
+- Do give a card one state mark, the one Settings' Card state picks (default Coupon track: `data-card-state`, `hive.cardState`); Density (`data-density`, `hive.density`) turns padding and gap tokens only.
+- (+2 more)
+Map: packages/frontend/src/styles/tokens.css
+Full: .impeccable/design-full.md (read a section when you need its detail)

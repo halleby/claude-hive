@@ -9,10 +9,15 @@ interface Props {
   busy: boolean;
   /** The lane bar's small buttons; next to Send they are full size. */
   compact?: boolean;
+  /**
+   * A question or permission waits: no button is drawn as primary, so the question is the one lit thing. They still
+   * press, and an action that asks first still asks.
+   */
+  quiet?: boolean;
 }
 
 /** A place's lane-action buttons, in the list's order: greyed with their reason as a tooltip, the primary one styled so. */
-export function LaneActionButtons({ actions, press, busy, compact }: Props) {
+export function LaneActionButtons({ actions, press, busy, compact, quiet = false }: Props) {
   if (actions.length === 0) return null;
   return (
     <div className={styles.buttons}>
@@ -21,7 +26,7 @@ export function LaneActionButtons({ actions, press, busy, compact }: Props) {
           key={action.id}
           compact={compact}
           icon={`laneActions.${action.id}`}
-          variant={action.primary ? "primary" : undefined}
+          variant={action.primary && !quiet ? "primary" : undefined}
           disabled={busy || !action.enabled}
           title={action.reason ?? undefined}
           onClick={() => void press(action)}

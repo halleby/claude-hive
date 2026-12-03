@@ -172,27 +172,35 @@ describe("CardTitle", () => {
   });
 });
 
-// docs/specs/2026-11-29-one-line-title-on-the-card-page.md: jsdom has no layout, so the stylesheet is read as text.
-describe("CardTitle, one line", () => {
+// docs/changelog/2026-12-03-skins-and-the-coupon-track-on-the-card-page.md: the title wraps to at most two lines (it
+// was one line in docs/specs/2026-11-29-one-line-title-on-the-card-page.md). jsdom has no layout, so the stylesheet is
+// read as text.
+describe("CardTitle, at most two lines", () => {
   const raw = import.meta.glob<string>("./CardTitle.module.css", {
     query: "?raw",
     import: "default",
     eager: true,
   });
   const source = raw["./CardTitle.module.css"]!;
+  const tokens = import.meta.glob<string>("../styles/tokens.css", { query: "?raw", import: "default", eager: true })[
+    "../styles/tokens.css"
+  ]!;
   const rule = (selector: string) =>
     source.slice(source.indexOf(`${selector} {`), source.indexOf("}", source.indexOf(`${selector} {`)));
 
-  it("keeps the title on one line in its stylesheet", () => {
+  it("wraps the title onto at most two lines in its stylesheet, never one line cut short", () => {
     for (const declaration of [
-      "white-space: nowrap;",
-      "text-overflow: ellipsis;",
+      "display: -webkit-box;",
+      "-webkit-box-orient: vertical;",
+      "-webkit-line-clamp: var(--card-title-lines);",
       "overflow: hidden;",
-      "display: block;",
+      "overflow-wrap: anywhere;",
       "max-width: 100%;",
     ]) {
       expect(rule(".line")).toContain(declaration);
     }
+    expect(rule(".line")).not.toContain("white-space: nowrap");
+    expect(tokens).toMatch(/--card-title-lines:\s*2;/);
     expect(rule(".wrap")).toContain("min-width: 0;");
     expect(rule(".title")).not.toContain("overflow-wrap");
   });

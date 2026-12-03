@@ -59,7 +59,7 @@ describe("HeaderMenu", () => {
     const link = screen.getByRole("link", { name: /Role prompts/ });
     expect(link).toHaveAttribute("href", "/roles");
     expect(link.textContent).toContain("What each lane's sessions are told");
-    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Theme, notifications and remote access");
+    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Look, notifications and remote access");
   });
 
   it("draws ☰ as the menu icon, and each item's icon before its name, which stays the item's words", async () => {
@@ -82,7 +82,7 @@ describe("HeaderMenu", () => {
     expect(links.map((l) => l.textContent)).toEqual([
       "ProjectsColors, rulebooks, trust and removing a project",
       "Role promptsWhat each lane's sessions are told",
-      "SettingsTheme, notifications and remote access",
+      "SettingsLook, notifications and remote access",
     ]);
   });
 
@@ -247,7 +247,7 @@ describe("HeaderMenu on a phone", () => {
     expect(screen.getByRole("link", { name: /Usage/ })).toHaveAttribute("href", "/usage");
     expect(screen.getByText(APP_VERSION)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain(
-      "Theme, notifications and remote access",
+      "Look, notifications and remote access",
     );
   });
 
@@ -367,14 +367,14 @@ describe("HeaderMenu: Install as an app and a remote page", () => {
     expect(screen.queryByRole("button", { name: /Install as an app/ })).toBeNull();
   });
 
-  it("on a remote page Settings' note reads Theme and this phone's notifications; on the desktop it keeps its own", async () => {
+  it("on a remote page Settings' note reads Look and this phone's notifications; on the desktop it keeps its own", async () => {
     stubMedia(false, false);
     showMenu(true);
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Theme and this phone's notifications");
+    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Look and this phone's notifications");
     cleanup();
     showMenu(false);
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Theme, notifications and remote access");
+    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Look, notifications and remote access");
   });
 });

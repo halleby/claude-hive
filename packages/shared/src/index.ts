@@ -15,6 +15,7 @@ export * from "./phone";
 export * from "./restart";
 export * from "./sizes";
 export * from "./words";
+export * from "./skippedLanes";
 import type { ErrorAction, LaneActionState } from "./laneActions";
 import type { ChainEntry, WaitLink } from "./waits";
 import type { SettingsResponse } from "./notifications";
@@ -597,6 +598,12 @@ export interface CardSummary {
   size?: CardSizeInfo | null;
   /** The product owner's recommended route out of Refine, with its reason. Missing or null: none recommended. */
   route?: CardRoute | null;
+  /**
+   * The lanes the card passed or will pass without entering, from `skippedLanes`: Mockup for a card past it with no
+   * mockup, and once it's past Refine the lanes its route leaves out that it has no visit to. A tile's coupon track
+   * strikes them through, as the card page's does. Missing reads as none.
+   */
+  skipped?: Lane[];
 }
 
 /** A talk lane session's word on where the card stands: see `CardSummary.turnStatus`. */

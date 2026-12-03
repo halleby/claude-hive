@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { CardWaiting, ChatAuthor, ChatItem, LaneActionState, PendingItem } from "@hive/shared";
 import { apiWaitLine, limitWaitLine, restartWaitLine } from "./waitWords";
@@ -92,6 +92,14 @@ interface Props {
   framed?: boolean;
   /** What the log says while it has nothing in it. */
   emptyText?: string;
+  /**
+   * Drawn beside the activity line, or where it would be: Stop, under a chat with no reply box, so it sits beside the
+   * turn it stops rather than at the foot of the pane. The line and it sit in a row just after the log, so a screen
+   * reader isn't told "Stop" each turn; the line has a live region of its own there, so it's still announced. The log
+   * hugs its content, so the row stays right under the last message. Null keeps the row, and its live region, with no
+   * Stop in it: a live region that mounts with its text already in it isn't announced.
+   */
+  lineEnd?: ReactNode;
 }
 
 export interface ChatLogHandle {
@@ -116,7 +124,7 @@ function useSecondClock(active: boolean): number {
  * you're there, and flags what arrived while you were scrolled up.
  */
 export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
-  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, onError, answer, lastActions, onAction, framed, emptyText },
+  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, onError, answer, lastActions, onAction, framed, emptyText, lineEnd },
   ref,
 ) {
   const now = useSecondClock(waiting?.kind === "api");
@@ -188,9 +196,19 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
   useImperativeHandle(ref, () => ({ jumpToBottom }));
 
   const empty = items.length === 0 && !streaming && !line && !pending;
+  const activityLine = line ? (
+    <ActivityLine
+      text={line}
+      working={waitLine === null && !(activity && activityWait) && !pending}
+      wait={waitLine !== null || Boolean(activity && activityWait)}
+    />
+  ) : null;
+  // With Stop beside it, the line leaves the live region for the row after it. While a question waits, a tool's line
+  // keeps its place above the question card, inside the log, and the row holds Stop alone.
+  const lineInRow = lineEnd !== undefined && !pending;
 
   return (
-    <div className={styles.logBox} data-framed={framed || undefined}>
+    <div className={styles.logBox} data-framed={framed || undefined} data-turn-row={lineEnd !== undefined || undefined}>
       <div className={styles.log} role="log" aria-live="polite" ref={logRef} onScroll={onLogScroll}>
         <ChatItems items={items} lastActions={lastActions} onAction={onAction} />
         {streaming ? (
@@ -200,16 +218,20 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
         ) : null}
         {/* A wait's line stands still, and so does a tool's line left above a question or permission that waits for
             you, as the Sessions feed's line does while its session asks. */}
-        {line ? (
-          <ActivityLine
-            text={line}
-            working={waitLine === null && !(activity && activityWait) && !pending}
-            wait={waitLine !== null || Boolean(activity && activityWait)}
-          />
-        ) : null}
+        {lineInRow ? null : activityLine}
         {pending ? <PendingCard item={pending} onError={onError} answer={answer} /> : null}
         {empty && emptyText ? <p className={styles.empty}>{emptyText}</p> : null}
       </div>
+      {lineEnd !== undefined ? (
+        <div className={styles.turnRow}>
+          {/* The line keeps a live region of its own, always there so a new line is announced, as it was inside the
+              log; only Stop stays out of it. */}
+          <div className={styles.turnLine} aria-live="polite">
+            {lineInRow ? activityLine : null}
+          </div>
+          {lineEnd}
+        </div>
+      ) : null}
       {unseen ? (
         <Button compact className={styles.newMessages} onClick={jumpToBottom}>
           ↓ New messages

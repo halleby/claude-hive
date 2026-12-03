@@ -1,0 +1,336 @@
+// @vitest-environment node
+// The skins (docs/changelog/2026-12-03-skins-and-the-coupon-track-on-the-card-page.md): four skins, each with a light
+// and a dark version, that change token values only. This pins their shape in tokens.css (every skin sets the same
+// primitives, a dark block only what its light block sets, nothing outside tokens.css knows a skin), their bundled fonts
+// (served from public/fonts with each family's licence, nothing from the network), and the contrast every skin and theme
+// must hold: text at 4.5:1, a focus ring and a field's edge at 3:1. Files are read through Vite's glob, as
+// styles/rules.test.ts reads them, since this package's TypeScript has no Node types.
+import { describe, expect, it } from "vitest";
+
+const stylesheets = import.meta.glob<string>("../**/*.css", { query: "?raw", import: "default", eager: true });
+const tokens = stylesheets["./tokens.css"]!;
+const indexHtml = import.meta.glob<string>("../../index.html", { query: "?raw", import: "default", eager: true })[
+  "../../index.html"
+]!;
+const fontFiles = Object.keys(import.meta.glob("../../public/fonts/**/*.woff2"));
+const licences = import.meta.glob<string>("../../public/fonts/**/OFL.txt", { query: "?raw", import: "default", eager: true });
+
+const SKINS = ["andon", "fluent", "swiss", "legible"] as const;
+type Skin = (typeof SKINS)[number];
+const MARKER = "/* Layer 1: Instrument primitives (cockpit v0.60.0 web/styles.css) */";
+/** The names that are the same in a skin's light and dark versions: its faces, weights, sizes and corners. */
+const THEME_FREE = /^--(face-|fw-|fs-|lh-|r-\d)/;
+
+const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** Every block as its selector and its custom properties, in file order. */
+function blocks(source: string): { selector: string; decls: Map<string, string> }[] {
+  return [...stripComments(source).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    selector: m[1]!.trim(),
+    decls: new Map([...m[2]!.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((d) => [d[1]!, d[2]!.trim()])),
+  }));
+}
+
+const all = blocks(tokens);
+const block = (selector: string) => {
+  const found = all.filter((b) => b.selector === selector);
+  return new Map(found.flatMap((b) => [...b.decls]));
+};
+/** The marker's :root block: the primitives, with Andon's light values. */
+const markerBlock = () => blocks(tokens.slice(tokens.indexOf(MARKER) + MARKER.length))[0]!.decls;
+/** Andon's dark primitives: the first :root[data-theme="dark"] block. */
+const darkPrimitives = () => all.find((b) => b.selector === ':root[data-theme="dark"]')!.decls;
+const OTHERS = ["fluent", "swiss", "legible"] as const;
+/** A skin's light values: Andon's are layer 1 itself; the others' are their own blocks. */
+const light = (skin: Skin) => (skin === "andon" ? markerBlock() : block(`:root[data-skin="${skin}"]`));
+/** A skin's dark values: Andon's are layer 1's dark block, less the shared session colours; the others' their own. */
+const dark = (skin: Skin) =>
+  skin === "andon"
+    ? new Map([...darkPrimitives()].filter(([name]) => !name.startsWith("--sc-")))
+    : block(`:root[data-skin="${skin}"][data-theme="dark"]`);
+
+function primitives(): Set<string> {
+  return new Set(markerBlock().keys());
+}
+
+// --- colours, enough of CSS to read the skins' values ---
+
+type RGBA = [number, number, number, number];
+
+function parseColor(text: string): RGBA {
+  const hex = /^#([0-9a-f]{6})$/i.exec(text);
+  if (hex) {
+    const n = parseInt(hex[1]!, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1];
+  }
+  const rgba = /^rgba?\(([^)]+)\)$/.exec(text);
+  if (rgba) {
+    const [r, g, b, a = "1"] = rgba[1]!.split(",").map((p) => p.trim());
+    return [Number(r), Number(g), Number(b), Number(a)];
+  }
+  if (text === "transparent") return [0, 0, 0, 0];
+  throw new Error(`Can't read the colour ${text}`);
+}
+
+/** A name's colour in a skin and theme: its value, with var() and color-mix(in srgb, …) worked out. */
+function colorOf(values: Map<string, string>, value: string, depth = 0): RGBA {
+  if (depth > 20) throw new Error(`Too deep: ${value}`);
+  const ref = /^var\((--[\w-]+)\)$/.exec(value);
+  if (ref) {
+    const next = values.get(ref[1]!);
+    if (next === undefined) throw new Error(`No value for ${ref[1]}`);
+    return colorOf(values, next, depth + 1);
+  }
+  const mix = /^color-mix\(in srgb,\s*(.+?)\s+(\d+(?:\.\d+)?)%,\s*(.+)\)$/.exec(value);
+  if (mix) {
+    const a = colorOf(values, mix[1]!, depth + 1);
+    const b = colorOf(values, mix[3]!, depth + 1);
+    const p = Number(mix[2]) / 100;
+    // Premultiplied, as CSS mixes: a colour mixed with transparent keeps its hue and takes the share as its alpha.
+    const alpha = a[3] * p + b[3] * (1 - p);
+    if (alpha === 0) return [0, 0, 0, 0];
+    const channel = (i: number) => (a[i]! * a[3] * p + b[i]! * b[3] * (1 - p)) / alpha;
+    return [channel(0), channel(1), channel(2), alpha];
+  }
+  return parseColor(value);
+}
+
+/** `top` laid over the opaque `under`. */
+const over = (top: RGBA, under: RGBA): RGBA => [
+  top[0] * top[3] + under[0] * (1 - top[3]),
+  top[1] * top[3] + under[1] * (1 - top[3]),
+  top[2] * top[3] + under[2] * (1 - top[3]),
+  1,
+];
+
+const luminance = ([r, g, b]: RGBA) => {
+  const lin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+};
+
+const contrast = (a: RGBA, b: RGBA) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+};
+
+/** What a skin's theme resolves to: Andon's values (layers 1 and 2), then the skin's light values, then its dark ones. */
+function resolved(skin: Skin, theme: "light" | "dark"): Map<string, string> {
+  const values = new Map([...block(":root")]);
+  if (theme === "dark") for (const [k, v] of block(':root[data-theme="dark"]')) values.set(k, v);
+  if (skin !== "andon") {
+    for (const [k, v] of light(skin)) values.set(k, v);
+    if (theme === "dark") for (const [k, v] of dark(skin)) values.set(k, v);
+  }
+  return values;
+}
+
+const CASES = SKINS.flatMap((skin) => (["light", "dark"] as const).map((theme) => [skin, theme] as const));
+
+describe("the skins in tokens.css", () => {
+  it("has a light and a dark block for each of the four skins", () => {
+    for (const skin of SKINS) {
+      expect(light(skin).size, skin).toBeGreaterThan(40);
+      expect(dark(skin).size, skin).toBeGreaterThan(30);
+    }
+  });
+
+  it("sets the same names in every other skin, and only primitives Andon sets too, so a skin changes token values and nothing else", () => {
+    const names = [...light("fluent").keys()].sort();
+    const known = primitives();
+    for (const skin of OTHERS) {
+      expect([...light(skin).keys()].sort(), skin).toEqual(names);
+      expect(names.filter((name) => !known.has(name)), skin).toEqual([]);
+    }
+  });
+
+  it("gives each skin's dark version every themed name its light version sets, and nothing else", () => {
+    for (const skin of OTHERS) {
+      const themed = [...light(skin).keys()].filter((name) => !THEME_FREE.test(name)).sort();
+      expect([...dark(skin).keys()].sort(), skin).toEqual(themed);
+    }
+    // Andon's dark block covers every themed name the other skins set, so none falls back to a light value in dark.
+    const andonDark = new Set(dark("andon").keys());
+    const themed = [...light("fluent").keys()].filter((name) => !THEME_FREE.test(name));
+    expect(themed.filter((name) => !andonDark.has(name))).toEqual([]);
+  });
+
+  it("keeps no skin block for Andon: it is layer 1", () => {
+    expect(tokens).not.toContain(':root[data-skin="andon"] {');
+    expect(tokens).not.toContain(':root[data-skin="andon"][data-theme="dark"] {');
+  });
+
+  it("points links and the focus ring at each skin's own primitives in the role layer, with no skin-wide block", () => {
+    expect(tokens).not.toContain(":root[data-skin] {");
+    const roles = block(":root");
+    expect(roles.get("--color-link")).toBe("var(--link)");
+    expect(roles.get("--color-link-hover")).toBe("var(--link)");
+    expect(roles.get("--color-focus")).toBe("var(--focus)");
+    for (const skin of SKINS) {
+      expect(light(skin).has("--link"), skin).toBe(true);
+      expect(light(skin).has("--focus"), skin).toBe(true);
+    }
+  });
+
+  it("keeps data-skin out of every stylesheet but tokens.css", () => {
+    const found = Object.entries(stylesheets)
+      .filter(([path, source]) => path !== "./tokens.css" && source.includes("data-skin"))
+      .map(([path]) => path);
+    expect(found).toEqual([]);
+  });
+
+  it("keeps working quiet: its colour is half the skin's green and half its secondary ink, in every skin and theme", () => {
+    // Each skin's green, which tokens.css names in the comment above its literal --st-running.
+    const GREENS: Record<Skin, { light: string; dark: string }> = {
+      andon: { light: "#2e9e4f", dark: "#4cc46f" },
+      fluent: { light: "#0e700e", dark: "#54b054" },
+      swiss: { light: "#15803d", dark: "#22c55e" },
+      legible: { light: "#11713a", dark: "#5dd58b" },
+    };
+    for (const skin of SKINS) {
+      for (const [theme, values] of [["light", light(skin)], ["dark", dark(skin)]] as const) {
+        const running = values.get("--st-running")!;
+        expect(running, `${skin} ${theme}`).toMatch(/^#[0-9a-f]{6}$/);
+        expect(tokens).toContain(`green (${GREENS[skin][theme]}) and its secondary ink (${values.get("--ink-2")})`);
+        const half = colorOf(values, `color-mix(in srgb, ${GREENS[skin][theme]} 50%, ${values.get("--ink-2")})`);
+        const literal = parseColor(running);
+        // A half step rounds either way: within one level of the exact mix on every channel.
+        for (const i of [0, 1, 2]) expect(Math.abs(literal[i]! - half[i]!), `${skin} ${theme} channel ${i}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});
+
+describe("the skins' fonts", () => {
+  const faces = [...tokens.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]!);
+  const sources = faces.map((face) => /src:\s*url\("([^"]+)"\)/.exec(face)![1]!);
+
+  it("are bundled: every @font-face points at a woff2 file in public/fonts", () => {
+    expect(faces.length).toBeGreaterThan(10);
+    const files = new Set(fontFiles.map((file) => file.replace("../../public", "")));
+    for (const src of sources) {
+      expect(src, src).toMatch(/^\/fonts\/[\w-]+\/[\w-]+\.woff2$/);
+      expect(files.has(src), src).toBe(true);
+    }
+  });
+
+  it("each come with their family's SIL Open Font License", () => {
+    const folders = new Set(sources.map((src) => src.split("/")[2]));
+    expect([...folders].sort()).toEqual([
+      "atkinson-hyperlegible-mono",
+      "atkinson-hyperlegible-next",
+      "barlow-semi-condensed",
+      "geist-mono",
+      "ibm-plex-mono",
+      "ibm-plex-sans",
+    ]);
+    for (const folder of folders) {
+      const licence = licences[`../../public/fonts/${folder}/OFL.txt`];
+      expect(licence, folder).toContain("SIL OPEN FONT LICENSE");
+    }
+  });
+
+  it("load nothing from the network: no stylesheet or the page names an outside address", () => {
+    for (const [path, source] of Object.entries(stylesheets)) expect(source, path).not.toMatch(/url\(\s*["']?(https?:)?\/\//);
+    expect(indexHtml).not.toMatch(/(href|src)=["']https?:/);
+    expect(tokens).not.toMatch(/@import/);
+  });
+
+  it("sets each skin in its own faces: Andon in Barlow Semi Condensed, IBM Plex Sans and Mono, Swiss's headings and figures in Geist Mono, Hyperlegible in Atkinson, Fluent calm in the system's", () => {
+    expect(light("andon").get("--face-label")).toMatch(/^"Barlow Semi Condensed"/);
+    expect(light("andon").get("--face-ui")).toMatch(/^"IBM Plex Sans"/);
+    expect(light("andon").get("--face-mono")).toMatch(/^"IBM Plex Mono"/);
+    expect(light("swiss").get("--face-ui")).toMatch(/^"IBM Plex Sans"/);
+    expect(light("swiss").get("--face-head")).toMatch(/^"Geist Mono"/);
+    expect(light("swiss").get("--face-mono")).toMatch(/^"Geist Mono"/);
+    expect(tokens).not.toContain("JetBrains");
+    expect(light("legible").get("--face-ui")).toMatch(/^"Atkinson Hyperlegible Next"/);
+    expect(light("legible").get("--face-mono")).toMatch(/^"Atkinson Hyperlegible Mono"/);
+    expect(light("fluent").get("--face-ui")).toMatch(/^"Segoe UI Variable Text"/);
+    expect(light("fluent").get("--face-mono")).toMatch(/^"Cascadia Mono"/);
+  });
+
+  it("reads at 15px or more in every skin, at a leading of about 1.5", () => {
+    for (const skin of SKINS) {
+      expect(parseFloat(light(skin).get("--fs-read")!), skin).toBeGreaterThanOrEqual(15);
+      expect(Number(light(skin).get("--lh-read")), skin).toBeGreaterThanOrEqual(1.45);
+      expect(Number(light(skin).get("--lh-read")), skin).toBeLessThanOrEqual(1.6);
+    }
+  });
+});
+
+describe.each(CASES)("contrast in %s, %s", (skin, theme) => {
+  const values = resolved(skin, theme);
+  const c = (name: string) => colorOf(values, `var(${name})`);
+  const grounds = ["--plane", "--surface-1", "--surface-2", "--surface-3"];
+
+  it("holds 4.5:1 for every ink on every ground", () => {
+    for (const ink of ["--ink", "--ink-2", "--ink-muted"]) {
+      for (const ground of grounds) expect(contrast(c(ink), c(ground)), `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("holds 4.5:1 for links, and for the words on the accent and on each lamp", () => {
+    for (const ground of ["--plane", "--surface-1", "--surface-2"]) {
+      expect(contrast(c("--link"), c(ground)), `link on ${ground}`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(c("--on-accent"), c("--accent")), "on the accent").toBeGreaterThanOrEqual(4.5);
+    expect(contrast(c("--on-lamp-waiting"), c("--lamp-waiting")), "on the needs-you lamp").toBeGreaterThanOrEqual(4.5);
+    expect(contrast(c("--on-lamp-error"), c("--lamp-error")), "on the stopped lamp").toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("holds 4.5:1 for each state's words, on the panes and on its own tint", () => {
+    const share = (state: string) => (theme === "dark" && state === "--st-ended" ? 60 : 70);
+    for (const state of ["--st-running", "--st-waiting", "--st-error", "--st-paused", "--st-ended"]) {
+      const ink = colorOf(values, `color-mix(in srgb, var(${state}) ${share(state)}%, var(--ink))`);
+      for (const ground of ["--plane", "--surface-1", "--surface-2"]) {
+        const tint = over(colorOf(values, `color-mix(in srgb, var(${state}) 14%, transparent)`), c(ground));
+        expect(contrast(ink, c(ground)), `${state} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(ink, tint), `${state} on its tint over ${ground}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("holds 3:1 for the focus ring, a field's edge and the picked edge", () => {
+    for (const ground of ["--plane", "--surface-1", "--surface-3"]) {
+      expect(contrast(c("--focus"), c(ground)), `focus on ${ground}`).toBeGreaterThanOrEqual(3);
+    }
+    for (const ground of ["--plane", "--surface-1"]) {
+      expect(contrast(c("--border-strong"), c(ground)), `field edge on ${ground}`).toBeGreaterThanOrEqual(3);
+      expect(contrast(c("--accent"), c(ground)), `picked edge on ${ground}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("holds 4.5:1 in the header, the skin's shell", () => {
+    for (const ground of ["--shell", "--shell-2"]) {
+      for (const ink of ["--on-shell", "--on-shell-2"]) {
+        expect(contrast(c(ink), c(ground)), `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(contrast(c("--shell-link"), c("--shell")), "a link in the shell").toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("Andon's graphite island, in its light version", () => {
+  const values = resolved("andon", "light");
+  const island = block(':root:is(:not([data-skin]), [data-skin="andon"]):not([data-theme="dark"]) [data-shell]');
+  const c = (value: string) => colorOf(values, value);
+
+  it("turns the role colours inside the header to the shell's", () => {
+    expect(island.get("--color-text")).toBe("var(--on-shell)");
+    expect(island.get("--color-scheme")).toBe("dark");
+    expect(island.get("--color-popover-bg")).toBe("var(--shell-2)");
+  });
+
+  it("holds 4.5:1 for its words and 3:1 for its focus ring", () => {
+    for (const name of ["--color-text", "--color-text-secondary", "--color-needs-you-text", "--color-stopped-text", "--color-working-text", "--color-link", "--color-usage-critical-text"]) {
+      for (const ground of ["var(--shell)", "var(--shell-2)"]) {
+        expect(contrast(c(island.get(name)!), c(ground)), `${name} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(contrast(c(island.get("--color-focus")!), c("var(--shell)"))).toBeGreaterThanOrEqual(3);
+    expect(contrast(c(island.get("--color-primary-text")!), c(island.get("--color-primary-bg")!))).toBeGreaterThanOrEqual(4.5);
+  });
+});

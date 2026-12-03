@@ -382,6 +382,7 @@ function PricesFold() {
           Your subscription isn&apos;t billed per token: this is what the same work would cost on the API. The table lives in
           the hive&apos;s code and was last updated on {dayText(PRICES_UPDATED)}.
         </p>
+        <div className={styles.tableScroll}>
         <table className={styles.priceTable}>
           <thead>
             <tr>
@@ -408,6 +409,7 @@ function PricesFold() {
             ))}
           </tbody>
         </table>
+        </div>
         <p>
           Claude Code&apos;s calls outside the conversation, such as compaction summaries, session titles and auto mode&apos;s
           checks, aren&apos;t counted, so the figures can come out slightly low. A subagent&apos;s output tokens come out low

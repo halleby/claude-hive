@@ -2,7 +2,7 @@
 
 ## Styling
 
-- **The look is the Instrument system.** Before building or restyling a screen, read `.interface-design/system.md` (its tokens, patterns and rules) and the approved mockup in `docs/mockups/restyle-hive-in-the-cockpit-s-instrument-7c0b1a/` (its `#/sheet` shows the shared pieces). Components use only hive's role tokens; `styles/rules.test.ts` refuses primitives, raw values, uppercase and letter-spacing.
+- **The look is four skins, in token values only.** `src/styles/tokens.css` holds them (Andon, the default, on `:root`; Fluent calm, Swiss precision and Hyperlegible under `[data-skin]`), and `docs/DESIGN-PRINCIPLES.md` (Look) says how they're built and what every skin must hold. Components use only hive's role tokens; `styles/rules.test.ts` refuses primitives, raw values, uppercase and letter-spacing, and `styles/skins.test.ts` holds every skin to the same names, its bundled fonts and its contrast.
 
 ## Testing
 

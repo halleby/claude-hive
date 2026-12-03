@@ -262,8 +262,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A chip's time: mono tabular figures, while its words stay in the UI font */
+/* A chip's time: mono tabular figures, while its words stay in the UI font. The margin is the gap: the space in the
+   markup collapses in the chip's inline-flex box. */
 .chipTime {
+  margin-inline-start: var(--space-1);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }

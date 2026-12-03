@@ -1,35 +1,83 @@
-/* The lane steps as the cockpit's segmented control: one hairline box, the card's lane selected inside it. */
+/*
+ * The coupon track: the card's journey as ten stubs in one row, the hive's signature in every skin. Lanes behind the
+ * card are filled quietly, the card's own stub carries its state (a lamp for needs you, a tint for working), lanes to
+ * come are an outline. Every stub is the same width, so the journey reads as a ruler.
+ */
 .steps {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--segmented-inset);
+  display: flex;
+  gap: var(--stub-gap);
+  min-width: 0;
   margin: 0;
-  padding: var(--segmented-inset);
+  padding: 0;
   list-style: none;
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-md);
 }
 
 .step {
-  display: inline-flex;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
   align-items: center;
-  gap: var(--space-1);
-  min-height: var(--segmented-item-height);
-  padding: 0 var(--space-2);
-  border-radius: calc(var(--radius-md) - var(--segmented-inset));
+  gap: var(--space-2);
+  min-height: var(--stub-height);
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--color-stub-future-border);
+  border-radius: var(--stub-radius);
   color: var(--color-text-muted);
+  font-family: var(--font-label);
   font-size: var(--text-md);
+  font-weight: var(--weight-label);
+  line-height: var(--leading-tight);
   white-space: nowrap;
 }
 
+.name {
+  min-width: 0;
+}
+
+/* Lanes behind the card: filled quietly, in secondary ink */
 .step[data-status="past"] {
+  border-color: var(--color-stub-used-bg);
+  background: var(--color-stub-used-bg);
+  color: var(--color-stub-used-text);
+}
+
+/* The card's own lane: the pane's ground in an ink outline. Working and done stay so: quiet, their mark in secondary
+   ink, never their colour */
+.step[data-status="current"] {
+  border-color: var(--color-stub-current-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* The state's mark after the lane's name: the hand, the loader */
+.mark {
+  flex: none;
   color: var(--color-text-secondary);
 }
 
-.step[data-status="current"] {
-  background: var(--color-selected-bg);
-  color: var(--color-selected-text);
-  font-weight: var(--weight-semibold);
+/* What needs you is lit (global.css maps data-state): the lamp, with its own ink on it */
+.step[data-status="current"][data-state="needs-you"],
+.step[data-status="current"][data-state="stopped"] {
+  border-color: var(--state-lamp);
+  background: var(--state-lamp);
+  color: var(--state-on-lamp);
+}
+
+.step[data-status="current"][data-state="needs-you"] .mark,
+.step[data-status="current"][data-state="stopped"] .mark {
+  color: inherit;
+}
+
+/* While a question waits, the question is the one lit thing: the card's stub drops its lamp and its colour */
+.steps[data-dim] .step[data-status="current"][data-state] {
+  border-color: var(--color-stub-current-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.steps[data-dim] .step[data-status="current"][data-state] .mark {
+  color: var(--color-text-secondary);
 }
 
 /* Coming lanes: the name muted and the icon faint, so past and coming lanes read apart without a tick */
@@ -38,30 +86,39 @@
   color: var(--color-faint);
 }
 
-/* A skipped lane: its name struck through; the icon and the hidden ", skipped" are not */
+/* A skipped lane: a dashed outline, passed without going in. The name alone is struck through; the icon and the hidden
+   ", skipped" are not */
 .step[data-status="skipped"] {
+  border-style: dashed;
   color: var(--color-text-muted);
 }
 
 .step[data-status="skipped"] .name {
   text-decoration: line-through;
-  text-decoration-color: var(--color-faint);
+  text-decoration-color: var(--color-text-muted);
 }
 
-/* The lane being looked back at (docs/specs/2026-11-27-card-lane-artifacts.md). */
+/* The lane being looked back at (docs/specs/2026-11-27-card-lane-artifacts.md): the pane's ground and a double ink
+   edge, so it reads as open while the card's own stub keeps its state */
 .step[data-viewing] {
-  outline: var(--focus-width) solid var(--color-lane-current);
-  outline-offset: calc(-1 * var(--focus-width));
+  border-color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-text);
   color: var(--color-text);
-  font-weight: var(--weight-semibold);
 }
 
-/* A finished lane, or the current one when you're looking back: the step itself is the link, its icon and name. Only
+/* A finished lane, or the current one when you're looking back: the whole stub is the link, its icon and name. Only
    the name is underlined on hover. */
 .link {
-  display: inline-flex;
+  flex: 1;
+  align-self: stretch;
+  display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: 0 var(--space-4);
+  border-radius: inherit;
   color: inherit;
   text-decoration: none;
 }
@@ -76,6 +133,15 @@
   text-underline-offset: var(--link-underline-offset);
 }
 
+.step[data-status="past"]:hover {
+  border-color: var(--color-border-strong);
+}
+
+/* The ring sits inside the stub, so neighbours never cover it */
+.link:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width) - var(--border-width));
+}
+
 .hidden {
   position: absolute;
   width: 1px;
@@ -85,30 +151,131 @@
   white-space: nowrap;
 }
 
-/* The compact strip, read as a meter: one segment per lane, the card's own lane taller and in the accent. */
+/* Too narrow for ten names: the icons alone, the card's own lane keeping its name and room for it. The names stay the
+   links' names, for screen readers and the stubs' tooltips. */
+@media (max-width: 72rem) {
+  .step {
+    justify-content: center;
+    padding: 0 var(--space-2);
+  }
+
+  .step:not([data-status="current"]) .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .step[data-status="current"] {
+    flex: 0 0 auto;
+    padding: 0 var(--space-4);
+  }
+
+  .link {
+    justify-content: center;
+    margin: 0 calc(-1 * var(--space-2));
+    padding: 0 var(--space-2);
+  }
+}
+
+/* A phone: thumb-high stubs, each at least a 24px target */
+@media (max-width: 40rem) {
+  .steps {
+    gap: var(--lane-strip-gap);
+  }
+
+  .step {
+    min-width: var(--control-height-sm);
+    min-height: var(--target-touch);
+    padding: 0;
+  }
+
+  .step[data-status="current"] {
+    padding: 0 var(--space-3);
+  }
+
+  .link {
+    margin: 0;
+    padding: 0;
+  }
+}
+
+/* The track in miniature, on a Board tile, a mini tile and a Home entry: the same ten stubs, small and without names.
+   Lanes behind the card are filled quietly, lanes to come are an outline, a skipped lane is dashed and struck
+   through, and the card's own is outlined in ink and carries its state as on the card page: the lamp for needs you
+   and stopped, the loader in secondary ink while it works. The ten stubs are always one width, so tracks in a column
+   line up and read as one ruler. A parent sets --mini-track-height to draw it taller. */
 .strip {
-  flex: 1;
+  container-type: inline-size;
+  flex: 1 1 var(--mini-track-min-width);
   display: flex;
-  align-items: center;
-  gap: var(--lane-strip-gap);
+  align-items: stretch;
+  gap: var(--mini-track-gap);
   min-width: 0;
+  height: var(--mini-track-height);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .segment {
-  flex: 1;
-  height: var(--lane-strip-height);
-  border-radius: var(--lane-strip-radius);
-  background: var(--color-lane-future);
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--border-width) solid var(--color-stub-future-border);
+  border-radius: var(--mini-track-radius);
+  color: var(--color-text-secondary);
 }
 
 .segment[data-status="past"] {
-  background: var(--color-lane-past);
+  border-color: var(--color-stub-used-bg);
+  background: var(--color-stub-used-bg);
 }
 
 .segment[data-status="current"] {
-  height: var(--lane-strip-height-current);
-  background: var(--color-lane-current);
+  border-color: var(--color-stub-current-border);
+  background: var(--color-surface);
+}
+
+/* A skipped lane: a dashed outline, struck through, as the card page strikes its name */
+.segment[data-status="skipped"] {
+  border-style: dashed;
+  background: linear-gradient(var(--color-text-muted), var(--color-text-muted)) center / 100% var(--border-width)
+    no-repeat;
+}
+
+.segmentMark {
+  color: inherit;
+}
+
+/* A track too narrow for the icon to sit inside a stub (Compact's lanes) keeps the stub's lamp or outline only: the
+   stubs stay one width, and the pill still says the state in words */
+@container (max-width: 10rem) {
+  .segmentMark {
+    display: none;
+  }
+}
+
+/* What needs you is lit (global.css maps data-state): the lamp, with its own ink on it */
+.segment[data-status="current"][data-state="needs-you"],
+.segment[data-status="current"][data-state="stopped"] {
+  border-color: var(--state-lamp);
+  background: var(--state-lamp);
+  color: var(--state-on-lamp);
+}
+
+/* Under any Card state but the coupon track (Settings), the track only marks where the card is: the chosen style says
+   the state, so the stub stays plain and drops the state's icon */
+:global(:root[data-card-state]:not([data-card-state="coupon"])) .segment[data-status="current"] {
+  min-width: 0;
+  border-color: var(--color-stub-current-border);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+}
+
+:global(:root[data-card-state]:not([data-card-state="coupon"])) .segmentMark {
+  display: none;
 }

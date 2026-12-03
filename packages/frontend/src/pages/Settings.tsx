@@ -18,7 +18,7 @@ import { Panel } from "../components/ui/Panel";
 import { Segmented } from "../components/ui/Segmented";
 import { ProjectDot } from "../components/ui/ProjectDot";
 import { Switch } from "../components/ui/Switch";
-import { useTheme, type ThemeChoice } from "../components/theme";
+import { CARD_STATES, DENSITIES, SKINS, useTheme, type ThemeChoice } from "../components/theme";
 import styles from "./Settings.module.css";
 
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
@@ -278,7 +278,7 @@ function DesktopNotifications() {
  */
 export function Settings() {
   const { remote } = useRemote();
-  const { choice, systemDark, system, setChoice } = useTheme();
+  const { choice, systemDark, system, setChoice, skin, setSkin, density, setDensity, cardState, setCardState } = useTheme();
   return (
     <>
       <Header />
@@ -289,20 +289,61 @@ export function Settings() {
             {remote ? "How the hive looks, and this phone's notifications." : "How the hive looks, and notifications when a card needs you."}
           </p>
         </div>
-        {/* Needs nothing from the server, so it shows while the notification settings load or fail. */}
-        <Panel title="Theme" className={styles.panel}>
-          <Segmented label="Theme" className={styles.themeChoice}>
-            {THEMES.map((theme) => (
-              <Button key={theme.choice} aria-pressed={choice === theme.choice} onClick={() => setChoice(theme.choice)}>
-                {theme.label}
-              </Button>
-            ))}
-          </Segmented>
+        {/* Needs nothing from the server, so it shows while the notification settings load or fail. The skin and the
+            theme side by side: the theme picks the skin's light or dark version. Then the density and how a card shows
+            its state, which the Board and Home follow. */}
+        <Panel title="Look" className={styles.panel}>
+          <div className={styles.lookRow}>
+            <div className={styles.lookField}>
+              <span className={styles.lookLabel}>Skin</span>
+              <Segmented label="Skin" className={`${styles.themeChoice} ${styles.stackOnPhone}`}>
+                {SKINS.map((entry) => (
+                  <Button key={entry.skin} aria-pressed={skin === entry.skin} onClick={() => setSkin(entry.skin)}>
+                    {entry.label}
+                  </Button>
+                ))}
+              </Segmented>
+            </div>
+            <div className={styles.lookField}>
+              <span className={styles.lookLabel}>Theme</span>
+              <Segmented label="Theme" className={styles.themeChoice}>
+                {THEMES.map((theme) => (
+                  <Button key={theme.choice} aria-pressed={choice === theme.choice} onClick={() => setChoice(theme.choice)}>
+                    {theme.label}
+                  </Button>
+                ))}
+              </Segmented>
+            </div>
+          </div>
           <p className={styles.note}>
             {choice === "system"
               ? `Follows ${system}, and switches when ${system} does. ${system === "your system" ? "Your system" : system} is ${systemDark ? "dark" : "light"} now.`
               : "Kept in this browser, like the board's layout."}
           </p>
+          <div className={styles.lookRow}>
+            <div className={styles.lookField}>
+              <span className={styles.lookLabel}>Density</span>
+              <Segmented label="Density" className={styles.themeChoice}>
+                {DENSITIES.map((entry) => (
+                  <Button key={entry.density} aria-pressed={density === entry.density} onClick={() => setDensity(entry.density)}>
+                    {entry.label}
+                  </Button>
+                ))}
+              </Segmented>
+              <p className={styles.lookHint}>Compact makes Home&apos;s entries rows and fits the Board to the window. What you read keeps its size.</p>
+            </div>
+            <div className={styles.lookField}>
+              <span className={styles.lookLabel}>Card state</span>
+              <Segmented label="Card state" className={`${styles.themeChoice} ${styles.stackOnPhone}`}>
+                {CARD_STATES.map((entry) => (
+                  <Button key={entry.style} aria-pressed={cardState === entry.style} onClick={() => setCardState(entry.style)}>
+                    {entry.label}
+                  </Button>
+                ))}
+              </Segmented>
+              <p className={styles.lookHint}>How the Board&apos;s tiles and Home&apos;s entries show that a card needs you. The card page&apos;s track always shows it.</p>
+            </div>
+          </div>
         </Panel>
         <RemoteAccessPanel className={styles.panel} />
         {remote ? <PhoneAppPanel className={styles.panel} /> : null}

@@ -17,6 +17,7 @@ import { panelColumns, usePanelsFit } from "../components/panelColumns";
 import { ProjectPathInput } from "../components/ProjectPathInput";
 import { ProjectRow } from "../components/ProjectRow";
 import { useProjectFilter } from "../components/projectFilterContext";
+import { LEGACY_COMPACT_KEY, useDensity } from "../components/theme";
 import { Button } from "../components/ui/Button";
 import { Icon } from "../components/ui/Icon";
 import { Segmented } from "../components/ui/Segmented";
@@ -58,24 +59,11 @@ function storeLayout(layout: Layout) {
   }
 }
 
-/** Where this browser remembers the Compact switch, in the same way. */
-export const COMPACT_KEY = "hive.boardCompact";
-
-function readCompact(): boolean {
-  try {
-    return localStorage.getItem(COMPACT_KEY) === "on";
-  } catch {
-    return false;
-  }
-}
-
-function storeCompact(compact: boolean) {
-  try {
-    localStorage.setItem(COMPACT_KEY, compact ? "on" : "off");
-  } catch {
-    // Remembered for this visit only.
-  }
-}
+/**
+ * Where this browser kept the Board's own Compact switch. Compact is now Settings' app-wide Density, which the switch
+ * sets too; theme.tsx reads this key while no density is stored, and keeps it in step.
+ */
+export const COMPACT_KEY = LEGACY_COMPACT_KEY;
 
 type BandTone = "you" | "you-plain" | "hands-off";
 
@@ -107,7 +95,9 @@ export function Board() {
   const [missing, setMissing] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [layout, setLayout] = useState<Layout>(readLayout);
-  const [compact, setCompact] = useState(readCompact);
+  // Compact is Settings' Density: the Board's switch is a second way to set it.
+  const { density, setDensity } = useDensity();
+  const compact = density === "compact";
   const { isShown } = useProjectFilter();
   // Called whatever the layout, as hooks must be; it observes only while By project's panels are mounted.
   const [panelsRef, fit] = usePanelsFit();
@@ -153,9 +143,7 @@ export function Board() {
   }
 
   function toggleCompact() {
-    const next = !compact;
-    setCompact(next);
-    storeCompact(next);
+    setDensity(compact ? "comfortable" : "compact");
   }
 
   async function addProject(create = false) {

@@ -151,6 +151,18 @@ export function Chat({ detail, streaming, activity, activityWait, framed, sendRo
         lastActions={errorActions}
         // An error line only carries error actions, and each has its call.
         onAction={(action) => void errorPress.press(action)}
+        // With no reply box, Stop sits beside the turn it stops: the activity line, wherever the log has got to. The row
+        // is there between turns too (null: no Stop), so the line's live region already exists when a turn starts and
+        // its first line is announced.
+        lineEnd={
+          readOnly && !footer ? (
+            stop ? (
+              <Button compact icon="laneActions.stop" onClick={() => run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")}>
+                {stop.label}
+              </Button>
+            ) : null
+          ) : undefined
+        }
       />
       <div className={styles.footer}>
         {shownError ? (
@@ -160,15 +172,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, sendRo
         ) : null}
         {footer ? (
           footer
-        ) : readOnly ? (
-          stop ? (
-            <div className={styles.actions}>
-              <Button icon="laneActions.stop" onClick={() => run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")}>
-                {stop.label}
-              </Button>
-            </div>
-          ) : null
-        ) : (
+        ) : readOnly ? null : (
           <form
             className={styles.reply}
             onSubmit={(event) => {
@@ -185,19 +189,30 @@ export function Chat({ detail, streaming, activity, activityWait, framed, sendRo
               className={styles.input}
               rows={3}
               value={text}
-              placeholder={canChatAbout(detail.pending) ? "Talk it over: the question stays unanswered" : undefined}
+              placeholder={canChatAbout(detail.pending) ? "Talk it over: the question closes unanswered" : undefined}
               disabled={closed}
               onSend={() => void send()}
               canSend={canSend}
               onChange={(event) => setText(event.target.value)}
             />
             {hint ? <p className={styles.hint}>{hint}</p> : null}
+            {/* Send and Stop sit beside the field at its height; the lane's actions take the next line, at its end. While
+                a question waits, Send isn't primary: the question's own Send is the one lit action. */}
             <div className={styles.actions}>
-              <Button type="submit" variant="primary" disabled={!canSend}>
+              <Button
+                type="submit"
+                className={styles.send}
+                variant={detail.pending === null ? "primary" : undefined}
+                disabled={!canSend}
+              >
                 Send
               </Button>
               {stop ? (
-                <Button icon="laneActions.stop" onClick={() => run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")}>
+                <Button
+                  className={styles.stop}
+                  icon="laneActions.stop"
+                  onClick={() => run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")}
+                >
                   {stop.label}
                 </Button>
               ) : null}

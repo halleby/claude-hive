@@ -470,7 +470,7 @@ describe("looking back at a finished lane", () => {
     fireEvent.click(within(strip).getByRole("link", { name: "Refine" }));
     expect(screen.getByText(/Looking back at Refine/)).toBeInTheDocument();
     expect(within(strip).getByText("Refine")).toHaveAttribute("aria-current", "page");
-    fireEvent.click(within(strip).getByRole("link", { name: "Spec" }));
+    fireEvent.click(within(strip).getByRole("link", { name: "Spec, Needs you" }));
     expect(screen.queryByText(/Looking back/)).toBeNull();
     expect(screen.getByRole("heading", { name: "Spec writer" })).toBeInTheDocument();
   });
@@ -541,7 +541,6 @@ describe("the card page's top band", () => {
     expect(menu.parentElement!.parentElement).toBe(endGroup);
     expect(screen.queryByRole("button", { name: "Delete card" })).toBeNull();
     const titleGroup = screen.getByRole("heading", { level: 1, name: "T" }).closest("div")!.parentElement!;
-    expect(titleGroup).toContainElement(screen.getByText("Needs you"));
     expect(titleGroup).not.toBe(endGroup);
     expect(titleGroup.parentElement).toBe(endGroup.parentElement);
   });
@@ -742,7 +741,7 @@ describe("back to For you after a lane action", () => {
       fireEvent.click(within(strip).getByRole("link", { name: "Refine" }));
       expect(screen.getByText(/Looking back at Refine/)).toBeInTheDocument();
       if (way === "Back to Spec link") fireEvent.click(screen.getByRole("link", { name: "Back to Spec" }));
-      else fireEvent.click(within(strip).getByRole("link", { name: "Spec" }));
+      else fireEvent.click(within(strip).getByRole("link", { name: "Spec, Needs you" }));
       expect(screen.queryByText(/Looking back/)).toBeNull();
       await act(async () => fireEvent.click(laneBar().getByRole("button", { name: "Review" })));
       await waitFor(() => expect(where()).toBe("/"));

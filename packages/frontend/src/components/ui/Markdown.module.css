@@ -4,12 +4,15 @@
  * Your own bubble is an accent tint with ink text now, so it sets none of them.
  */
 
-/* The page look: a spec, a report's summary, the Try it guide, a role file */
+/* The page look: a spec, a report's summary, the Try it guide, a role file. At reading size, with headings a real
+   step apart: h4 1.15x, h3 1.25x, h2 1.4x, h1 1.6x the text, in the skin's heading face */
 .markdown {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  line-height: 1.55;
+  max-width: var(--measure);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
   overflow-wrap: anywhere;
 }
 
@@ -17,27 +20,40 @@
   margin-top: 0;
 }
 
-.markdown h1 {
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-semibold);
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  font-family: var(--font-head);
+  font-weight: var(--weight-head);
   line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+
+.markdown h1 {
+  font-size: var(--text-doc-1);
 }
 
 .markdown h2 {
-  margin-top: var(--space-5);
+  margin-top: var(--space-6);
   padding-bottom: var(--space-1);
   border-bottom: var(--border-width) solid var(--color-border);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
+  font-size: var(--text-doc-2);
 }
 
-.markdown h3,
+.markdown h3 {
+  margin-top: var(--space-4);
+  font-size: var(--text-doc-3);
+}
+
 .markdown h4 {
-  margin-top: var(--space-3);
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
+  margin-top: var(--space-4);
+  font-size: var(--text-doc-4);
+}
+
+.markdown p,
+.markdown li {
+  text-wrap: pretty;
 }
 
 .markdown ul,
@@ -148,7 +164,7 @@
  */
 .md {
   min-width: 0;
-  line-height: var(--leading-body);
+  line-height: var(--leading-read);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -169,18 +185,22 @@
   margin: 0;
 }
 
-/* Modest headings: never bigger than the card page's panel titles. */
-.md h1 {
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
+/* Modest headings, about the card page's panel titles, and still a step over the text: 1.25x and 1.15x */
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  font-family: var(--font-head);
+  font-weight: var(--weight-head);
   line-height: var(--leading-tight);
 }
 
+.md h1,
 .md h2 {
   margin-top: var(--space-2);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
+  font-size: var(--text-doc-3);
 }
 
 .md h3,
@@ -188,9 +208,7 @@
 .md h5,
 .md h6 {
   margin-top: var(--space-1);
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
+  font-size: var(--text-doc-4);
 }
 
 .md h1:first-child,

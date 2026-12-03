@@ -22,7 +22,7 @@ These files use the design tool's own format (`.dc.html`). They render on the ca
 
 ## Design Tokens
 
-The look has since become the cockpit's Instrument system: `.interface-design/system.md` records today's tokens and patterns, and `docs/mockups/restyle-hive-in-the-cockpit-s-instrument-7c0b1a/` is its reference. The values below are the first look's history.
+The look became the cockpit's Instrument system (`docs/mockups/restyle-hive-in-the-cockpit-s-instrument-7c0b1a/`) and then four skins, Andon the default: `DESIGN.md` at the repo root records them, and `docs/mockups/skins-and-card-state/` holds their sketches. The values below are the first look's history.
 
 These are the starting values for `packages/frontend/src/styles/tokens.css`, taken from the mockup. Names describe the role; restyling changes only the values.
 

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<!-- Claude Hive · the four signature moves side by side, on the same small piece of the hive, in every skin and theme.
+     Fonts from Google Fonts (all SIL OFL): Barlow Semi Condensed, IBM Plex Sans, Geist Mono, Atkinson Hyperlegible Next.
+     Built by source/build_signature.mjs, which inlines the hive's line icons. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Hive · signature moves (sketch)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap">
+<style>
+/* ---- the sketch's own chrome ---- */
+html, body { margin: 0; }
+body { font: 14px/1.4 system-ui, sans-serif; background: #cfd1cd; color: #111; }
+.jam { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 16px; background: #111; color: #eee; }
+.jam button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #444; background: #222; color: #eee; cursor: pointer; }
+.jam button[aria-pressed="true"] { background: #eee; color: #111; border-color: #eee; }
+.jam .sep { width: 1px; height: 24px; background: #444; }
+.jam .hint { color: #aaa; margin-left: auto; }
+.row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding: 14px 16px 28px; max-width: 1600px; margin: 0 auto; align-items: start; }
+@media (max-width: 1100px) { .row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .row { grid-template-columns: minmax(0, 1fr); padding: 10px; } .jam .hint { margin-left: 0; } .jam { position: static; } }
+.cap { margin: 0 0 8px; }
+.cap h2 { margin: 0; font: 600 16px/1.3 system-ui, sans-serif; }
+.cap p { margin: 2px 0 0; color: #333; font-size: 12.5px; }
+
+/* ---- skin and theme tokens ---- */
+.app { --r: 3px; --f-label: "IBM Plex Sans", system-ui, sans-serif; --f-text: var(--f-label); --f-head: var(--f-label); --head-w: 600; }
+[data-skin="andon"] .app { --f-label: "Barlow Semi Condensed", system-ui, sans-serif; --f-text: "IBM Plex Sans", sans-serif; --f-head: var(--f-label); --head-w: 700; --r: 3px; }
+[data-skin="andon"][data-theme="light"] .app { --shell: #2B2F33; --on-shell: #E9EAE6; --on-shell-2: #B4B8BB; --ground: #E9EAE6; --pane: #FBFBF9; --ink: #2B2F33; --ink-2: #5A5F64; --line: #D3D5D0;
+  --needs: #F2B705; --on-needs: #2B2F33; --stopped: #D7372F; --on-stopped: #FFFFFF; --versions: #6E7378; --on-versions: #FFFFFF; --green: #2E9E4F; --lamp-off: #365A42; --lamp-hollow: #8A8F94;
+  --accent: #2B2F33; --on-accent: #E9EAE6; --p1: #2B8C9E; --p2: #6A5ACD; }
+[data-skin="andon"][data-theme="dark"] .app { --shell: #111315; --on-shell: #E6E7E3; --on-shell-2: #9EA3A6; --ground: #1B1E21; --pane: #23272B; --ink: #E6E7E3; --ink-2: #A7ABAE; --line: #363B40;
+  --needs: #F2B705; --on-needs: #1B1E21; --stopped: #F05A4F; --on-stopped: #1B1E21; --versions: #9AA0A5; --on-versions: #1B1E21; --green: #4CC46F; --lamp-off: #2F4A38; --lamp-hollow: #6E7378;
+  --accent: #E6E7E3; --on-accent: #1B1E21; --p1: #3FB1C4; --p2: #9C8CF0; }
+[data-skin="fluent"] .app { --f-label: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --f-text: var(--f-label); --f-head: var(--f-label); --r: 4px; }
+[data-skin="fluent"][data-theme="light"] .app { --shell: #FFFFFF; --on-shell: #242424; --on-shell-2: #616161; --ground: #F5F5F5; --pane: #FFFFFF; --ink: #242424; --ink-2: #616161; --line: #E0E0E0;
+  --needs: #BC4B09; --on-needs: #FFFFFF; --stopped: #C50F1F; --on-stopped: #FFFFFF; --versions: #5C2E91; --on-versions: #FFFFFF; --green: #0E700E; --lamp-off: #DADADA; --lamp-hollow: #9E9E9E;
+  --accent: #0F6CBD; --on-accent: #FFFFFF; --p1: #0F7B8A; --p2: #8B3FA8; }
+[data-skin="fluent"][data-theme="dark"] .app { --shell: #292929; --on-shell: #FFFFFF; --on-shell-2: #ADADAD; --ground: #1F1F1F; --pane: #292929; --ink: #FFFFFF; --ink-2: #ADADAD; --line: #3D3D3D;
+  --needs: #FAA06B; --on-needs: #1F1F1F; --stopped: #DC626D; --on-stopped: #1F1F1F; --versions: #B696E2; --on-versions: #1F1F1F; --green: #54B054; --lamp-off: #454545; --lamp-hollow: #707070;
+  --accent: #479EF5; --on-accent: #0A0A0A; --p1: #4FB8C6; --p2: #C285DB; }
+[data-skin="swiss"] .app { --f-label: "IBM Plex Sans", system-ui, sans-serif; --f-text: var(--f-label); --f-head: "Geist Mono", monospace; --head-w: 800; --r: 2px; }
+[data-skin="swiss"][data-theme="light"] .app { --shell: #FFFFFF; --on-shell: #0F172A; --on-shell-2: #475569; --ground: #F8FAFC; --pane: #FFFFFF; --ink: #0F172A; --ink-2: #475569; --line: #CBD5E1;
+  --needs: #B45309; --on-needs: #FFFFFF; --stopped: #B91C1C; --on-stopped: #FFFFFF; --versions: #6D28D9; --on-versions: #FFFFFF; --green: #15803D; --lamp-off: #E2E8F0; --lamp-hollow: #94A3B8;
+  --accent: #0F172A; --on-accent: #FFFFFF; --p1: #0E7490; --p2: #7E22CE; }
+[data-skin="swiss"][data-theme="dark"] .app { --shell: #1B2336; --on-shell: #F8FAFC; --on-shell-2: #94A3B8; --ground: #0F172A; --pane: #1B2336; --ink: #F8FAFC; --ink-2: #94A3B8; --line: #334155;
+  --needs: #F59E0B; --on-needs: #0F172A; --stopped: #EF4444; --on-stopped: #0F172A; --versions: #A78BFA; --on-versions: #0F172A; --green: #22C55E; --lamp-off: #334155; --lamp-hollow: #64748B;
+  --accent: #F8FAFC; --on-accent: #0F172A; --p1: #22D3EE; --p2: #C084FC; }
+[data-skin="legible"] .app { --f-label: "Atkinson Hyperlegible Next", system-ui, sans-serif; --f-text: var(--f-label); --f-head: var(--f-label); --head-w: 700; --r: 6px; }
+[data-skin="legible"][data-theme="light"] .app { --shell: #FFFFFF; --on-shell: #111418; --on-shell-2: #3F4650; --ground: #F4F5F7; --pane: #FFFFFF; --ink: #111418; --ink-2: #3F4650; --line: #C9CED6;
+  --needs: #9A4D00; --on-needs: #FFFFFF; --stopped: #9E1A12; --on-stopped: #FFFFFF; --versions: #6236B5; --on-versions: #FFFFFF; --green: #11713A; --lamp-off: #E1E4E8; --lamp-hollow: #8A919B;
+  --accent: #1747B5; --on-accent: #FFFFFF; --p1: #0B6E7F; --p2: #7A3AAE; }
+[data-skin="legible"][data-theme="dark"] .app { --shell: #1B1E23; --on-shell: #F1F3F5; --on-shell-2: #C2C8D0; --ground: #121417; --pane: #1B1E23; --ink: #F1F3F5; --ink-2: #C2C8D0; --line: #3A4049;
+  --needs: #FFB547; --on-needs: #121417; --stopped: #FF8A80; --on-stopped: #121417; --versions: #C3A6FF; --on-versions: #121417; --green: #5DD58B; --lamp-off: #2E333A; --lamp-hollow: #6B7280;
+  --accent: #8AB4FF; --on-accent: #0B1020; --p1: #5CC8D6; --p2: #C9A3F0; }
+/* Working is quiet in every move (the critique's F1): its colour is half-way to the secondary ink. */
+.app { --working: color-mix(in srgb, var(--green) 45%, var(--ink-2)); }
+
+/* ---- the piece of the hive ---- */
+.app { background: var(--ground); color: var(--ink); font: 400 13.5px/1.45 var(--f-text); border-radius: 6px; overflow: hidden; border: 1px solid var(--line); position: relative; }
+.app * { box-sizing: border-box; }
+.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.top { height: 40px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--shell); color: var(--on-shell); border-bottom: 1px solid var(--line); font-family: var(--f-label); }
+.brand { font: var(--head-w) 15px/1 var(--f-head); }
+.tab { display: inline-flex; align-items: center; gap: 6px; height: 40px; color: var(--on-shell-2); font-weight: 600; }
+.tab.on { color: var(--on-shell); box-shadow: inset 0 -2px 0 var(--on-shell); }
+.num { font-variant-numeric: tabular-nums; }
+.wrap { display: grid; grid-template-columns: 1fr; }
+.has-rail .wrap { grid-template-columns: 1fr 22px; }
+.body { padding: 12px; display: grid; gap: 12px; min-width: 0; }
+h3 { margin: 0; font: var(--head-w) 14px/1.2 var(--f-head); display: flex; align-items: baseline; gap: 8px; }
+h3 small { font: 400 12px var(--f-text); color: var(--ink-2); }
+.list { display: grid; border: 1px solid var(--line); border-radius: var(--r); background: var(--pane); }
+.entry { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); align-items: start; }
+.entry:first-child { border-top: 0; }
+.entry.one, .tile.one { grid-template-columns: 1fr; }
+.meta { font-size: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; min-height: 18px; }
+.title { font: 600 14px/1.3 var(--f-label); display: flex; align-items: flex-start; gap: 6px; }
+.title .i { margin-top: 1px; }
+.says { margin-top: 2px; }
+.acts { display: flex; gap: 8px; margin-top: 8px; }
+.btn { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: var(--r); background: var(--pane); color: var(--ink); font: 600 13px/1 var(--f-label); }
+.btn .i { width: 14px; height: 14px; }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.lanes { display: grid; border: 1px solid var(--line); border-radius: var(--r); background: var(--pane); }
+.lane { padding: 8px 10px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.lane:first-child { border-top: 0; }
+.lh { display: flex; align-items: center; gap: 6px; font: 600 12.5px/1 var(--f-label); color: var(--ink-2); min-height: 16px; }
+.tile { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: start; }
+.tile .t { font: 500 13.5px/1.3 var(--f-label); display: flex; gap: 6px; align-items: flex-start; }
+.tile .t .i { width: 15px; height: 15px; margin-top: 1px; }
+.tile .p { font-size: 12px; color: var(--ink-2); }
+.s-needs { color: var(--needs); } .s-stopped { color: var(--stopped); } .s-versions { color: var(--versions); } .s-working { color: var(--working); }
+[data-theme="light"][data-skin="andon"] .s-needs { color: #8A6500; } /* andon amber is a lamp colour, too light for a line icon on a light pane */
+
+/* move 1 · the lamp row */
+.lamps { display: inline-flex; gap: 2px; align-items: center; }
+.lamps i { width: 10px; height: 6px; border-radius: 1px; background: var(--lamp-off); display: block; }
+.lamps i.needs { background: var(--needs); } .lamps i.stopped { background: var(--stopped); } .lamps i.versions { background: none; outline: 1px solid var(--lamp-hollow); outline-offset: -1px; }
+.lh .lamps { margin-left: auto; }
+/* move 2 · the state cell */
+.cell { width: 26px; height: 26px; border-radius: var(--r); display: grid; place-items: center; border: 1px solid var(--line); color: var(--working); }
+.cell .i { width: 15px; height: 15px; }
+.cell.needs { background: var(--needs); border-color: var(--needs); color: var(--on-needs); }
+.cell.stopped { background: var(--stopped); border-color: var(--stopped); color: var(--on-stopped); }
+.cell.versions { color: var(--versions); border-color: var(--versions); }
+.top .cell { width: 22px; height: 22px; }
+/* move 3 · the coupon track */
+.track { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; margin-top: 6px; height: 16px; }
+.track b { border: 1px solid var(--line); border-radius: 2px; display: grid; place-items: center; }
+.track b.used { background: var(--line); }
+.track b.cur { border-color: currentColor; background: color-mix(in srgb, currentColor 16%, transparent); }
+.track b .i { width: 11px; height: 11px; }
+/* move 4 · the project tab rail */
+.rail { background: var(--shell); display: flex; flex-direction: column; gap: 4px; padding-top: 48px; }
+.ptab { color: #fff; writing-mode: vertical-rl; font: 600 11.5px/1 var(--f-label); display: flex; align-items: center; justify-content: flex-start; gap: 4px; padding: 6px 0; border-radius: 3px 0 0 3px; width: 18px; margin-left: 4px; }
+.ptab.on { width: 22px; margin-left: 0; }
+.p1 { background: var(--p1); } .p2 { background: var(--p2); }
+body[data-theme="dark"] .ptab { color: #111; }
+</style>
+</head>
+<body data-skin="andon" data-theme="light">
+<!--SPRITE-->
+<div class="jam" role="toolbar" aria-label="Sketch controls">
+  <strong>Signature moves</strong>
+  <button data-set-skin="andon">Andon (picked)</button>
+  <button data-set-skin="fluent">Fluent calm</button>
+  <button data-set-skin="swiss">Swiss precision</button>
+  <button data-set-skin="legible">Hyperlegible</button>
+  <span class="sep"></span>
+  <button data-set-theme="light">Light</button>
+  <button data-set-theme="dark">Dark</button>
+  <span class="hint">Working stays quiet in every panel; only the move changes.</span>
+</div>
+<div class="row" id="row"></div>
+<script>
+const ICON = { needs: "hand", working: "loader", stopped: "octagon-x", versions: "git-compare" };
+const WORD = { needs: "Needs you", working: "Working", stopped: "Stopped", versions: "Versions" };
+const LANES = ["Ideas", "Refine", "Mockup", "Spec", "Plan", "Build", "Check", "Try it", "Ship", "Done"];
+const entries = [
+  { p: "flux", lane: 1, s: "needs", title: "Adjustable printer font", says: "Waiting for your reply: per printer, or all printers?", acts: [["thumbs-up", "Good", 1], ["pause", "Park"]] },
+  { p: "flux", lane: 7, s: "needs", title: "Export the board as CSV", says: "Ready to try: the app runs on :5213, with 6 checks to tick.", acts: [["check", "Accept", 1], ["message-square-reply", "Send back"]] },
+  { p: "hive", lane: 6, s: "stopped", title: "Archive sessions at Done", says: "The reviewer failed 4 times in 8 min: Claude's API is overloaded.", acts: [["rotate-cw", "Retry", 1], ["skip-forward", "Move on"]] },
+];
+const lanes = [
+  { lane: 1, tiles: [{ t: "Adjustable printer font", p: "flux", s: "needs" }] },
+  { lane: 2, tiles: [{ t: "Usage page by model", p: "hive", s: "versions" }] },
+  { lane: 5, tiles: [{ t: "Queue for Land on main", p: "hive", s: "working" }, { t: "Dark label preview", p: "flux", s: "working" }] },
+  { lane: 6, tiles: [{ t: "Archive sessions at Done", p: "hive", s: "stopped" }] },
+  { lane: 7, tiles: [{ t: "Export the board as CSV", p: "flux", s: "needs" }] },
+];
+const MOVES = [
+  ["lamp", "1 · The lamp row", "Andon: one lamp per card in the header and each lane's head. Dim while working, lit only where you're needed."],
+  ["cell", "2 · The state cell", "Munich '72: the state always in the same square at the card's start, filled only where you're needed."],
+  ["coupon", "3 · The coupon track", "Ticket wallet: each card's journey as ten stubs, the current one carrying its state."],
+  ["tabs", "4 · The project tab rail", "Manual: projects as tabs on the edge, sized by cards in progress; no project colour on cards."],
+];
+const svg = (n, cls = "i") => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
+const icon = (s) => `<span class="s-${s}" title="${WORD[s]}">${svg(ICON[s])}</span>`;
+const lamps = (list) => `<span class="lamps" aria-hidden="true">${list.map((s) => `<i class="${s === "working" ? "" : s}"></i>`).join("")}</span>`;
+const cell = (s) => `<span class="cell ${s}" title="${WORD[s]}">${svg(ICON[s])}</span>`;
+const track = (lane, s) => `<span class="track s-${s}" title="${WORD[s]} in ${LANES[lane]}">${LANES.map((_, k) =>
+  `<b class="${k < lane ? "used" : k === lane ? "cur" : ""}">${k === lane ? svg(ICON[s]) : ""}</b>`).join("")}</span>`;
+const waiting = ["needs", "needs", "stopped"];
+function panel([move, name, line]) {
+  const titled = move === "lamp" || move === "tabs";
+  const count = move === "lamp" ? `${lamps(waiting)}<span class="num">3</span>`
+    : move === "cell" ? `<span class="cell needs">${"<span class='num'>3</span>"}</span>` : `<span class="num">3</span>`;
+  const ent = entries.map((e) => `<div class="entry${move === "cell" ? "" : " one"}">
+      ${move === "cell" ? cell(e.s) : ""}
+      <div><div class="meta">${move === "tabs" ? "" : e.p + " · "}${LANES[e.lane]}${titled ? "" : ` · ${WORD[e.s]}`}</div>
+      ${move === "coupon" ? track(e.lane, e.s) : ""}
+      <div class="title">${titled ? icon(e.s) : ""}<span>${e.title}</span></div>
+      <div class="says">${e.says}</div>
+      <div class="acts">${e.acts.map(([n, w, pri]) => `<span class="btn${pri ? " pri" : ""}">${svg(n)}${w}</span>`).join("")}</div></div></div>`).join("");
+  const board = lanes.map((l) => `<div class="lane"><div class="lh">${LANES[l.lane]} <span class="num">${l.tiles.length}</span>${move === "lamp" ? lamps(l.tiles.map((t) => t.s)) : ""}</div>
+      ${l.tiles.map((t) => `<div class="tile${move === "cell" ? "" : " one"}">${move === "cell" ? cell(t.s) : ""}<div>
+        <div class="t">${titled ? icon(t.s) : ""}<span>${t.t}</span></div>
+        ${move === "coupon" ? track(l.lane, t.s) : ""}<div class="p">${move === "tabs" ? WORD[t.s] : t.p + (titled ? "" : " · " + WORD[t.s])}</div></div></div>`).join("")}</div>`).join("");
+  const rail = move === "tabs" ? `<div class="rail"><span class="ptab p1 on" style="height:${3 * 56}px">flux · 3</span><span class="ptab p2" style="height:${4 * 56}px">hive · 4</span></div>` : "";
+  return `<section><div class="cap"><h2>${name}</h2><p>${line}</p></div>
+    <div class="app${move === "tabs" ? " has-rail" : ""}"><div class="top"><span class="brand">Claude Hive</span>
+      <span class="tab on">Home ${count}</span><span class="tab">Board</span></div>
+      <div class="wrap"><div class="body"><h3>Waiting for you <small>oldest first</small></h3><div class="list">${ent}</div>
+      <h3>Board <small>by lane</small></h3><div class="lanes">${board}</div></div>${rail}</div></div></section>`;
+}
+document.getElementById("row").innerHTML = MOVES.map(panel).join("");
+function set(attr, val) {
+  document.body.dataset[attr] = val;
+  document.querySelectorAll(`[data-set-${attr}]`).forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute(`data-set-${attr}`) === val)));
+}
+document.querySelectorAll("[data-set-skin]").forEach((b) => (b.onclick = () => set("skin", b.dataset.setSkin)));
+document.querySelectorAll("[data-set-theme]").forEach((b) => (b.onclick = () => set("theme", b.dataset.setTheme)));
+const q = new URLSearchParams(location.search);
+let sys = "light"; try { if (matchMedia("(prefers-color-scheme: dark)").matches) sys = "dark"; } catch (e) {}
+set("skin", q.get("skin") || "andon"); set("theme", q.get("theme") || sys);
+</script>
+</body>
+</html>

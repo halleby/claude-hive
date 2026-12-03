@@ -15,9 +15,10 @@
 .cell {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--tiles-gap);
   min-height: var(--target-min);
-  padding: var(--space-2);
+  min-width: 0;
+  padding: var(--board-cell-padding);
   border-left: var(--border-width) solid var(--color-border);
 }
 
@@ -34,8 +35,8 @@
 }
 
 .row[data-compact] .cell {
-  gap: var(--space-2);
-  padding: var(--space-2);
+  gap: var(--tiles-gap);
+  padding: var(--board-cell-padding);
 }
 
 .row[data-landed-open] .project {

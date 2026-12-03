@@ -9,10 +9,11 @@
   padding: var(--space-8);
 }
 
+/* The entries, oldest first: cards apart in Comfortable, one joined list of rows in Compact (Settings' Density) */
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--home-list-gap);
   min-width: 0;
 }
 

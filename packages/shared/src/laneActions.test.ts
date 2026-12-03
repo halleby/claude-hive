@@ -111,7 +111,7 @@ describe("laneActions", () => {
     for (const id of ["good", "skip-mockup"] as const) {
       expect(why(id, {})).toBe("enabled");
       expect(why(id, { turnRunning: true })).toBe("Wait for the product owner to finish");
-      expect(why(id, { pending: true })).toBe("Wait for the product owner to finish");
+      expect(why(id, { pending: true })).toBe("Answer the product owner first");
     }
   });
 
@@ -119,7 +119,7 @@ describe("laneActions", () => {
     const mockup = (over: Partial<MockupInfo>): Partial<LaneActionInput> => ({ lane: "mockup", mockup: { ...named, ...over } });
     expect(why("keep", mockup({}))).toBe("enabled");
     expect(why("keep", { ...mockup({}), turnRunning: true })).toBe("Wait for the designer to finish");
-    expect(why("keep", { ...mockup({}), pending: true })).toBe("Wait for the designer to finish");
+    expect(why("keep", { ...mockup({}), pending: true })).toBe("Answer the designer first");
     expect(why("keep", mockup({ current: null }))).toBe("Keep needs a mockup: the designer hasn't named one yet.");
     expect(why("keep", { lane: "mockup" })).toBe("Keep needs a mockup: the designer hasn't named one yet.");
     expect(why("keep", mockup({ files: [] }))).toBe("There's nothing to keep: the mockup's folder is empty.");
@@ -130,7 +130,7 @@ describe("laneActions", () => {
   it("greys Don't keep only while the designer works or a question is open", () => {
     expect(why("dont-keep", { lane: "mockup" })).toBe("enabled");
     expect(why("dont-keep", { lane: "mockup", turnRunning: true })).toBe("Wait for the designer to finish");
-    expect(why("dont-keep", { lane: "mockup", pending: true })).toBe("Wait for the designer to finish");
+    expect(why("dont-keep", { lane: "mockup", pending: true })).toBe("Answer the designer first");
   });
 
   it("greys Review with the first matching reason", () => {

@@ -20,9 +20,9 @@ import type {
   RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
 } from "@hive/shared";
 import {
-  CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, lanesBefore, limitWords, ordinal, resetWords, startWaitReason, stillWaits,
-  waitingChain, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals, leavesOutLine, pastFiguresText,
-  pastSizesLines, routeSkip,
+  CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
+  startWaitReason, stillWaits, waitingChain, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
+  leavesOutLine, pastFiguresText, pastSizesLines, routeSkip,
 } from "@hive/shared";
 import {
   CHECK_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterCheckPasses,
@@ -843,7 +843,10 @@ export class Hive {
         const byId = new Map(cards.map((card) => [card.id, card]));
         const held = new Set(this.db.listHeld().flatMap((row) => (row.cardId ? [row.cardId] : [])));
         return cards.map((card) => withHeld(
-          cardSummary(card, places.get(card.id) ?? null, this.hold.standing(), waitLink(card, (id) => byId.get(id))),
+          cardSummary(
+            card, places.get(card.id) ?? null, this.hold.standing(), waitLink(card, (id) => byId.get(id)),
+            this.visitedForSkip(card),
+          ),
           held.has(card.id)));
       })(),
       chats: this.db.listChats().map(chatSummary),
@@ -1890,9 +1893,9 @@ export class Hive {
     }
     const to = laneAfter(card.lane, body?.skipMockup ? "skip-mockup" : "good");
     if (!to) throw new HttpError(409, "Good moves a card on from Refine or Mockup.");
-    if (this.anyTurnRunning(cardId) || this.db.openPendingFor(cardId)) {
-      throw new HttpError(409, "Wait for the product owner to finish.");
-    }
+    // The page's greyed reason in the same words (shared laneActions' busyReason): a waiting question first.
+    if (this.db.openPendingFor(cardId)) throw new HttpError(409, "Answer the product owner first.");
+    if (this.anyTurnRunning(cardId)) throw new HttpError(409, "Wait for the product owner to finish.");
     if (to === "spec") {
       const spec = this.prepareSpec();
       return this.oneMoveAtATime(cardId, async () => {
@@ -1931,9 +1934,9 @@ export class Hive {
     const card = this.requireCard(cardId);
     if (laneAfter(card.lane, "good") !== "spec") throw new HttpError(409, "Good moves a card on from Mockup to Spec.");
     if (typeof body.keep !== "boolean") throw new HttpError(400, "Say whether to keep the mockup: keep must be true or false.");
-    if (this.anyTurnRunning(cardId) || this.db.openPendingFor(cardId)) {
-      throw new HttpError(409, "Wait for the designer to finish.");
-    }
+    // The page's greyed reason in the same words (shared laneActions' busyReason): a waiting question first.
+    if (this.db.openPendingFor(cardId)) throw new HttpError(409, "Answer the designer first.");
+    if (this.anyTurnRunning(cardId)) throw new HttpError(409, "Wait for the designer to finish.");
     const keep = body.keep;
     if (keep) this.refuseUnkeepable(card);
     const spec = this.prepareSpec();
@@ -6887,7 +6890,16 @@ export class Hive {
     const limit = this.hold.standing();
     const link = waitLink(card, (id) => this.db.getCard(id));
     const place = card.queueTicket === null ? null : queuePlaces(this.queuedCards(card.projectId)).get(card.id) ?? null;
-    return withHeld(cardSummary(card, place, limit, link), this.db.heldForCard(card.id).length > 0);
+    const visited = this.visitedForSkip(card);
+    return withHeld(cardSummary(card, place, limit, link, visited), this.db.heldForCard(card.id).length > 0);
+  }
+
+  /**
+   * The lanes `cardSummary` needs to tell a skipped lane from a visited one: read only when the card's route leaves a
+   * lane out, since a skipped Mockup needs none, so the board reads no visits for most cards.
+   */
+  private visitedForSkip(card: CardRow): Lane[] {
+    return routeSkip(card.route).length > 0 ? this.visitedLanes(card.id) : [];
   }
 
   /** The project's cards that hold a Land on main ticket, lowest ticket first. */
@@ -7028,15 +7040,18 @@ function writeMockupReadme(folder: string, title: string, url: string): void {
 
 /**
  * A card as the page's tiles see it. `limit` is the limit the hive holds for, which names a `limit` wait; without one, a
- * limit wait reads as the usage limit with no reset.
+ * limit wait reads as the usage limit with no reset. `visited` is the lanes the card has a recorded visit to, which
+ * `skippedLanes` needs only for a lane the route leaves out: a Check the spec keeper entered alone is a past lane on
+ * the tile's track, as on the card page's.
  */
 export function cardSummary(
   c: CardRow, queuePlace: number | null, limit: { type: string; resetsAt: string | null } | null = null,
-  link: WaitLink | null = null,
+  link: WaitLink | null = null, visited: readonly Lane[] = [],
 ): CardSummary {
   return {
     id: c.id, projectId: c.projectId, title: c.title, lane: c.lane, state: c.state, moveError: c.moveError, queuePlace,
     waiting: pageWaiting(c.waiting, limit), turnStatus: c.turnStatus, waitsFor: link, size: c.size, route: c.route,
+    skipped: skippedLanes({ lane: c.lane, mockup: c.mockup, route: c.route, visited }),
   };
 }
 

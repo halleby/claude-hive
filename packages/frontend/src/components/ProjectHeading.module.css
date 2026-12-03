@@ -4,8 +4,11 @@
   gap: var(--space-1);
 }
 
+/* The name and Chat on one line while they fit; in Compact's narrow column Chat drops under the name rather than
+   breaking it mid-word */
 .top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -22,7 +25,7 @@
 
 .nameText {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .path {

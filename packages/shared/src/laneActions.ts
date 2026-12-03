@@ -162,9 +162,21 @@ export interface LaneActionInput {
   route?: "mockup" | "spec" | null;
 }
 
+/**
+ * Why a talk lane's move is greyed while its session is busy: a question or permission waits for you, which you answer
+ * first, or the session is still working, which you wait for. A pending item wins: the turn that asked is still running
+ * while it waits.
+ */
+function busyReason(input: LaneActionInput, who: string): string | null {
+  if (input.pending) return `Answer the ${who} first`;
+  if (input.turnRunning) return `Wait for the ${who} to finish`;
+  return null;
+}
+
 /** Why Keep is greyed, first match winning, or null when it's enabled: the server's own refusals, said first. */
 function keepReason(input: LaneActionInput): string | null {
-  if (input.turnRunning || input.pending) return "Wait for the designer to finish";
+  const busy = busyReason(input, "designer");
+  if (busy) return busy;
   const mockup = input.mockup ?? null;
   if (!mockup?.current) return "Keep needs a mockup: the designer hasn't named one yet.";
   if (mockup.current.kind === "pages" && mockup.files.length === 0) return "There's nothing to keep: the mockup's folder is empty.";
@@ -223,11 +235,11 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
       return greyed(input.ideaFilled === false ? "The idea needs a title and a text." : null);
     case "good":
     case "skip-mockup":
-      return greyed(input.turnRunning || input.pending ? "Wait for the product owner to finish" : null);
+      return greyed(busyReason(input, "product owner"));
     case "keep":
       return greyed(keepReason(input));
     case "dont-keep":
-      return greyed(input.turnRunning || input.pending ? "Wait for the designer to finish" : null);
+      return greyed(busyReason(input, "designer"));
     case "review":
     case "review-signoff":
       return greyed(reviewReason(input));

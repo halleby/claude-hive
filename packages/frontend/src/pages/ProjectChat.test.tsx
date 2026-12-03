@@ -360,7 +360,7 @@ describe("ProjectChat page", () => {
       },
     });
     const log = within(await screen.findByRole("log"));
-    expect(screen.getByLabelText("Your message")).toHaveAttribute("placeholder", "Talk it over: the question stays unanswered");
+    expect(screen.getByLabelText("Your message")).toHaveAttribute("placeholder", "Talk it over: the question closes unanswered");
     await userEvent.click(log.getByRole("button", { name: "Chat about this" }));
     await userEvent.type(log.getByLabelText("Your message"), "tell me more");
     await userEvent.click(log.getByRole("button", { name: "Send" }));

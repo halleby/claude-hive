@@ -14,8 +14,9 @@ const RESET_MS = 2000;
 /**
  * The card page's title. Its project, branch and worktree path sit in a hover card that also opens on keyboard focus,
  * and with a worktree the title itself copies the path (docs/specs/2026-11-28-more-room-for-the-card-page-s-columns.md).
- * The title is one line, cut with "…", and the hover card's first line is the whole title
- * (docs/specs/2026-11-29-one-line-title-on-the-card-page.md).
+ * The title wraps to at most two lines, the second cut with "…" when it runs longer, and the hover card's first line is
+ * the whole title (docs/changelog/2026-12-03-skins-and-the-coupon-track-on-the-card-page.md; it was one line in
+ * docs/specs/2026-11-29-one-line-title-on-the-card-page.md).
  */
 export function CardTitle({ title, projectName, branch, worktreePath }: Props) {
   const id = useId();
@@ -45,18 +46,13 @@ export function CardTitle({ title, projectName, branch, worktreePath }: Props) {
     <div className={styles.wrap}>
       {worktreePath !== null ? (
         <h1 className={styles.title}>
-          <button
-            type="button"
-            className={`${styles.button} ${styles.line}`}
-            aria-describedby={id}
-            onClick={() => void copy()}
-          >
-            {title}
+          <button type="button" className={styles.button} aria-describedby={id} onClick={() => void copy()}>
+            <span className={styles.line}>{title}</span>
           </button>
         </h1>
       ) : (
-        <h1 className={`${styles.title} ${styles.line}`} aria-describedby={id}>
-          {title}
+        <h1 className={styles.title} aria-describedby={id}>
+          <span className={styles.line}>{title}</span>
         </h1>
       )}
       <div className={styles.box} role="tooltip" id={id} data-copied={result !== null ? "" : undefined}>

@@ -1,7 +1,9 @@
 {
   "detector": {
     "ignoreRules": [],
-    "ignoreFiles": [],
+    "ignoreFiles": [
+      "docs/mockups/skins-and-card-state/impeccable-round/**"
+    ],
     "ignoreValues": [
       {
         "rule": "side-tab",

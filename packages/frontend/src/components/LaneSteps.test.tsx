@@ -118,13 +118,13 @@ describe("LaneSteps", () => {
     expect(items[3]).toHaveAttribute("aria-current", "step");
   });
 
-  it("draws a skipped lane as past in the compact strip", () => {
+  it("draws a skipped lane as skipped in the compact strip", () => {
     const { container } = strip({ compact: true, skipped: ["mockup"] });
     const segments = container.querySelectorAll("li");
     expect(Array.from(segments).map((s) => s.getAttribute("data-status")).slice(0, 4)).toEqual([
       "past",
       "past",
-      "past",
+      "skipped",
       "current",
     ]);
   });

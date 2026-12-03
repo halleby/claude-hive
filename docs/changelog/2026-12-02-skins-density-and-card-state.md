@@ -30,7 +30,11 @@ title by default. Nothing is built yet. The sketches are in `docs/mockups/skins-
   ignores `overused-font` for Geist Mono project-wide, and `side-tab` and a `tiny-text` false positive (it reads
   `calc(var(--fs) + 1px)` as 1px) only in `compare.html`. Left standing for the build: `nested-cards` (the question card
   inside the card page's chat) and a flat type scale (headings within 1.07× of body text).
-- **Open, for the build:** how impeccable's per-edit design-system check treats several skins' values in `tokens.css`
-  (test it before building on it); ARCHITECTURE.md's theme section gains the skin, density and card-state attributes
+- **Skins fit impeccable's design-system rules if DESIGN.md declares them all** (tested the same day on a throwaway
+  page per skin). Declaring one skin made every other skin's font fail `design-system-font`, with its colours and
+  radii as advisories; declaring all three under skin-prefixed keys (`swiss-bg`, `legible-mono`, and theme too, such
+  as `fluent-dark-bg`) was clean. Those rules need a rendered page: the per-edit hook scans CSS and TSX by pattern
+  only, so they run in an audit of the running app.
+- **Open, for the build:** ARCHITECTURE.md's theme section gains the skin, density and card-state attributes
   and their `localStorage` keys; each skin's exact values; and DESIGN-PRINCIPLES.md's Instrument passages, which the
   skins replace.

@@ -2,20 +2,42 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- The theme, set before the stylesheet loads so the built page's first paint is already in it. Its twin is
-         src/components/theme.tsx (readTheme, resolveTheme): a change to how the choice is read or resolved goes in both. -->
+    <!-- The skin, the theme, the card state and the density, set before the stylesheet loads so the built page's first
+         paint is already in them. Its twin is src/components/theme.tsx (readSkin, readTheme, resolveTheme,
+         readCardState, readDensity): a change to how a choice is read or resolved goes in both. -->
     <script>
       (function () {
         var choice = null;
+        var skin = null;
+        var cardState = null;
+        var density = null;
+        var oldCompact = null;
         try {
           choice = localStorage.getItem("hive.theme");
+          skin = localStorage.getItem("hive.skin");
+          cardState = localStorage.getItem("hive.cardState");
+          density = localStorage.getItem("hive.density");
+          oldCompact = localStorage.getItem("hive.boardCompact");
         } catch (e) {
-          // Unreadable storage: match the system.
+          // Unreadable storage: match the system, in the default skin, card state and density.
         }
         var dark =
           choice === "dark" ||
           (choice !== "light" && !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches));
-        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        var root = document.documentElement;
+        root.dataset.theme = dark ? "dark" : "light";
+        root.dataset.skin = skin === "fluent" || skin === "swiss" || skin === "legible" ? skin : "andon";
+        root.dataset.cardState =
+          cardState === "icon" || cardState === "rail" || cardState === "outline" || cardState === "pill"
+            ? cardState
+            : "coupon";
+        // With no density stored, the Board's old Compact switch decides.
+        root.dataset.density =
+          density === "compact" || density === "comfortable"
+            ? density
+            : oldCompact === "on"
+              ? "compact"
+              : "comfortable";
       })();
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />

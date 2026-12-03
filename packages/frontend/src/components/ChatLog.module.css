@@ -11,17 +11,56 @@
   min-height: var(--chat-log-min-height);
 }
 
+/* What you read all day: the reading size, at about 1.5 */
 .log {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-6);
   font-family: var(--font-chat);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
 }
 
 .logBox[data-framed] .log {
   position: absolute;
   inset: 0;
   overflow-y: auto;
+}
+
+/*
+ * A chat with no reply box: the log hugs its messages and the row after it holds the activity line with Stop beside
+ * it, outside the live region. With few messages the row sits right under the last one; with many, the log scrolls
+ * and the row stays under its visible end, where the latest message is.
+ */
+.logBox[data-framed][data-turn-row] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.logBox[data-framed][data-turn-row] .log {
+  position: static;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.turnRow {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: var(--space-4);
+}
+
+/* The activity line's own live region: empty while no line shows, so it takes no room and Stop keeps its place. */
+.turnLine {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.turnLine:not(:empty) {
+  margin-inline-end: var(--space-4);
 }
 
 .newMessages {
@@ -42,6 +81,18 @@
   .logBox[data-framed] .log {
     position: static;
     max-height: var(--chat-log-max-height);
+  }
+}
+
+/* A phone: the chat flows with the page, so a question is never cut at the pane's fold and nothing scrolls twice */
+@media (max-width: 40rem) {
+  .logBox[data-framed] {
+    min-height: 0;
+  }
+
+  .logBox[data-framed] .log {
+    max-height: none;
+    overflow-y: visible;
   }
 }
 

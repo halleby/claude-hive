@@ -398,7 +398,7 @@ describe("Chat reply box placeholder", () => {
 
   it("invites talking it over only while a question you can chat about waits", () => {
     const { rerender } = render(<Chat detail={{ ...withChat("a"), pending: ask() }} streaming="" activity={null} framed />);
-    expect(box()).toHaveAttribute("placeholder", "Talk it over: the question stays unanswered");
+    expect(box()).toHaveAttribute("placeholder", "Talk it over: the question closes unanswered");
     rerender(<Chat detail={{ ...withChat("a"), pending: ask({ duringReview: true }) }} streaming="" activity={null} framed />);
     expect(box()).not.toHaveAttribute("placeholder");
     rerender(<Chat detail={withChat("a")} streaming="" activity={null} framed />);

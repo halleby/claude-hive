@@ -35,7 +35,7 @@ import { Chat, PastChat } from "../components/Chat";
 import { Header } from "../components/Header";
 import { IdeaPanel, ideaChanged, ideaFilled, waitsForChanged } from "../components/IdeaPanel";
 import { IdeaView } from "../components/IdeaView";
-import { LaneSteps } from "../components/LaneSteps";
+import { LaneSteps, type StubState } from "../components/LaneSteps";
 import { WaitsForLine } from "../components/WaitsForLine";
 import { KeepMockupLine } from "../components/KeepMockupLine";
 import { MockupLookBack, MockupPanel } from "../components/MockupPanel";
@@ -49,11 +49,11 @@ import { useShipPlan } from "../components/useShipPlan";
 import { PlanView } from "../components/PlanView";
 import { SpecView } from "../components/SpecView";
 import { useCardLive } from "../components/useCardLive";
-import { Badge } from "../components/ui/Badge";
 import { Icon } from "../components/ui/Icon";
 import { Panel } from "../components/ui/Panel";
 import { ProjectDot } from "../components/ui/ProjectDot";
 import type { CardLive } from "../components/cardState";
+import { usePhoneWidth } from "../components/phone";
 import styles from "./Card.module.css";
 
 function PlanPanel({ detail }: { detail: CardDetail }) {
@@ -280,7 +280,10 @@ interface ViewProps {
 
 /**
  * The lane bar at the top of a right column, in a wrapper that sticks while the column scrolls. Not drawn while it has
- * nothing to show (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md, Where lane actions show).
+ * nothing to show (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md, Where lane actions show). While a
+ * question or permission waits, its actions go quiet, so the question is the one lit thing on the page. On a phone the
+ * columns stack and the chat already offers Stop wherever there is one (beside Send, or beside the turn it stops), so
+ * the bar leaves Stop out there rather than show it twice.
  */
 function LaneBarSlot({
   cardId,
@@ -288,17 +291,21 @@ function LaneBarSlot({
   calls,
   onMoved,
   state,
+  quiet = false,
 }: {
   cardId: string;
   actions: LaneActionState[];
   calls?: LaneActionCalls;
   onMoved: () => void;
   state?: ReactNode;
+  quiet?: boolean;
 }) {
-  if (actions.length === 0 && !state) return null;
+  const phone = usePhoneWidth();
+  const shown = phone ? actions.filter((action) => action.id !== "stop") : actions;
+  if (shown.length === 0 && !state) return null;
   return (
     <div className={styles.laneBar}>
-      <LaneBar cardId={cardId} actions={actions} calls={calls} onMoved={onMoved} state={state} />
+      <LaneBar cardId={cardId} actions={shown} calls={calls} onMoved={onMoved} state={state} quiet={quiet} />
     </div>
   );
 }
@@ -307,12 +314,12 @@ function LaneBarSlot({
  * The lane's actions next to Send: all but Stop, which Chat draws beside Send, at the row's end; then the reason line
  * and the row's own error under it. The row presses through its own hook, so its error and wait are its own.
  */
-function useSendRow(cardId: string, actions: LaneActionState[], onMoved: () => void) {
+function useSendRow(cardId: string, actions: LaneActionState[], onMoved: () => void, quiet: boolean) {
   const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(cardId, { onMoved });
   const row = actions.filter((action) => action.id !== "stop");
   const asking = useStillAsking(actions, confirming, cancel);
   return {
-    sendRowEnd: row.length > 0 ? <LaneActionButtons actions={row} press={press} busy={busy} /> : undefined,
+    sendRowEnd: row.length > 0 ? <LaneActionButtons actions={row} press={press} busy={busy} quiet={quiet} /> : undefined,
     sendRowNote: (
       <>
         {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}
@@ -345,7 +352,9 @@ function ChatLane({
   children: ReactNode;
 }) {
   const { detail } = live;
-  const sendRow = useSendRow(detail.id, shown, onMoved);
+  // A question or permission waits: the lane's own actions go quiet beside it (they keep their confirmations).
+  const quiet = detail.pending !== null;
+  const sendRow = useSendRow(detail.id, shown, onMoved, quiet);
   return (
     <div className={styles.columns}>
       <Panel title={chatTitle} className={styles.chatPanel}>
@@ -361,7 +370,7 @@ function ChatLane({
         />
       </Panel>
       <div className={rightClassName}>
-        <LaneBarSlot cardId={detail.id} actions={shown} onMoved={onMoved} state={state} />
+        <LaneBarSlot cardId={detail.id} actions={shown} onMoved={onMoved} state={state} quiet={quiet} />
         {children}
       </div>
     </div>
@@ -642,7 +651,7 @@ function TryItView({ live, onMoved }: ViewProps) {
         />
       </Panel>
       <div className={styles.rightStack}>
-        <LaneBarSlot cardId={detail.id} actions={actions} calls={calls} onMoved={onMoved} />
+        <LaneBarSlot cardId={detail.id} actions={actions} calls={calls} onMoved={onMoved} quiet={detail.pending !== null} />
         <TryItPanel
           detail={detail}
           guide={
@@ -675,7 +684,7 @@ function ShipView({ live, onMoved }: ViewProps) {
         <Chat key={detail.lane} framed detail={detail} streaming={live.streaming} activity={live.activity} activityWait={live.activityWait} actions={actions} />
       </Panel>
       <div className={styles.rightStack}>
-        <LaneBarSlot cardId={detail.id} actions={actions} onMoved={onMoved} />
+        <LaneBarSlot cardId={detail.id} actions={actions} onMoved={onMoved} quiet={detail.pending !== null} />
         <ShipPanel plan={plan} error={error} />
         <EarlierWork detail={detail} />
       </div>
@@ -733,6 +742,16 @@ export function LaneView({ live, onMoved }: ViewProps) {
     case "done":
       return <DoneView detail={live.detail} />;
   }
+}
+
+/**
+ * What the card's own stub on the coupon track carries: as the badge says it, none for an idea, and done for a landed
+ * card.
+ */
+function stubState(detail: CardDetail): StubState | null {
+  if (detail.lane === "ideas") return null;
+  if (detail.lane === "done") return "done";
+  return detail.state === "working" ? "working" : "needs-you";
 }
 
 export function Card() {
@@ -807,25 +826,24 @@ export function Card() {
                   worktreePath={live.detail.worktreePath}
                 />
                 <CardSize detail={live.detail} stats={sizeStats} />
-                {/* An idea waits for Start, and a landed card needs nothing from you: no badge, as on the board. */}
-                {live.detail.lane === "ideas" || live.detail.lane === "done" ? null : live.detail.state === "working" ? (
-                  <>
-                    <Badge tone="working">Working</Badge>
-                    {queueLabel(live.detail) ? <span className={styles.queued}>{queueLabel(live.detail)}</span> : null}
-                  </>
-                ) : (
-                  <Badge tone="needs-you">Needs you</Badge>
-                )}
+                {/* The coupon track's stub shows the card's state and says its word, so the title carries none. A working
+                    card waiting its turn to land says its place here. */}
+                {live.detail.lane !== "ideas" && live.detail.lane !== "done" && live.detail.state === "working" && queueLabel(live.detail) ? (
+                  <span className={styles.queued}>{queueLabel(live.detail)}</span>
+                ) : null}
               </div>
               <div className={styles.endGroup}>
+                {/* ☰ first: it sits on the title's row, above the track, so Tab reaches it in the order you see it. */}
+                <CardMenu cardId={live.detail.id} sessionCount={live.detail.sessionCount} onDelete={() => setConfirming(true)} />
                 <LaneSteps
                   current={live.detail.lane}
                   viewing={viewing}
                   navigable
                   skipped={skipped}
                   linkState={location.state}
+                  state={stubState(live.detail)}
+                  dim={live.detail.pending !== null}
                 />
-                <CardMenu cardId={live.detail.id} sessionCount={live.detail.sessionCount} onDelete={() => setConfirming(true)} />
                 <DeleteCard
                   detail={live.detail} gone={gone} confirming={confirming} onClose={closeConfirm}
                   onRefresh={() => void reload()}
