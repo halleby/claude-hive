@@ -28,4 +28,14 @@ describe("BriefPanel", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByText("Nothing yet.")).toBeInTheDocument();
   });
+
+  it("draws the recommended route as the first line, even before the brief", () => {
+    render(<BriefPanel brief={null} route={{ route: "spec", reason: "A one-line change." }} />);
+    expect(screen.getByText(/Recommended: Skip to Spec\./).parentElement).toHaveTextContent("Recommended: Skip to Spec. A one-line change.");
+  });
+
+  it("draws no route line without a route", () => {
+    render(<BriefPanel brief={null} />);
+    expect(screen.queryByText(/Recommended:/)).toBeNull();
+  });
 });

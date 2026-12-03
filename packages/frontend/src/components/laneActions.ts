@@ -45,6 +45,7 @@ export function laneActionsFor(detail: CardDetail, extras: LaneActionExtras = {}
     sendBack: detail.sendBack !== null,
     waiting: detail.waiting !== null,
     turnStatus: detail.turnStatus,
+    route: detail.route?.route ?? null,
     waitsFor: extras.waitsFor !== undefined ? extras.waitsFor : detail.waitsFor,
   });
 }

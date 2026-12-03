@@ -1,4 +1,5 @@
-import type { Brief } from "@hive/shared";
+import type { ReactNode } from "react";
+import type { Brief, CardRoute } from "@hive/shared";
 import styles from "./BriefPanel.module.css";
 
 function Section({ heading, children }: { heading: string; children: React.ReactNode }) {
@@ -21,12 +22,40 @@ function List({ items }: { items: string[] }) {
   );
 }
 
-export function BriefPanel({ brief }: { brief: Brief | null }) {
+const ROUTE_NAME: Record<CardRoute["route"], string> = { mockup: "Mockup", spec: "Skip to Spec" };
+
+/** The product owner's recommended route, in one line at the top (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md). */
+function RouteLine({ route }: { route: CardRoute }) {
+  return (
+    <p className={styles.route}>
+      <strong>Recommended: {ROUTE_NAME[route.route]}.</strong> {route.reason}
+    </p>
+  );
+}
+
+/** `children` sits under the route line: Refine's lane switches. */
+export function BriefPanel({
+  brief,
+  route,
+  children,
+}: {
+  brief: Brief | null;
+  route?: CardRoute | null;
+  children?: ReactNode;
+}) {
   if (!brief) {
-    return <p className={styles.empty}>The brief appears here once the product owner writes it.</p>;
+    return (
+      <div className={styles.brief}>
+        {route ? <RouteLine route={route} /> : null}
+        {children}
+        <p className={styles.empty}>The brief appears here once the product owner writes it.</p>
+      </div>
+    );
   }
   return (
     <div className={styles.brief}>
+      {route ? <RouteLine route={route} /> : null}
+      {children}
       <h2 className={styles.title}>{brief.title}</h2>
       <Section heading="Problem">
         <p>{brief.problem}</p>

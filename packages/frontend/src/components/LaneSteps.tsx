@@ -42,13 +42,13 @@ export function LaneSteps({
 }: Props) {
   const currentIndex = LANES.findIndex((lane) => lane.id === current);
   const statusOf = (index: number): Status =>
-    index < currentIndex
-      ? skipped.includes(LANES[index]!.id)
-        ? "skipped"
-        : "past"
-      : index === currentIndex
-        ? "current"
-        : "future";
+    index !== currentIndex && skipped.includes(LANES[index]!.id)
+      ? "skipped"
+      : index < currentIndex
+        ? "past"
+        : index === currentIndex
+          ? "current"
+          : "future";
 
   if (compact) {
     return (
@@ -56,7 +56,8 @@ export function LaneSteps({
         {LANES.map((lane, index) => {
           // The thin strip stays as it was: a skipped lane is drawn as a passed one.
           const status = statusOf(index);
-          return <li key={lane.id} className={styles.segment} data-status={status === "skipped" ? "past" : status} />;
+          const drawn = status === "skipped" ? (index < currentIndex ? "past" : "future") : status;
+          return <li key={lane.id} className={styles.segment} data-status={drawn} />;
         })}
       </ol>
     );

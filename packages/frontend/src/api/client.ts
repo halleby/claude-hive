@@ -8,6 +8,7 @@ import type {
   BoardResponse,
   CardDetail,
   CardTokens,
+  SizeStats,
   CardVisits,
   CardSummary,
   ForYouResponse,
@@ -31,6 +32,8 @@ import type {
   NewCardBody,
   NewPhasesBody,
   PhasesResponse,
+  SetRouteBody,
+  SkipLane,
   UpdateIdeaBody,
   WaitOptions,
   DeleteResult,
@@ -191,9 +194,14 @@ export const api = {
   newCard: (body: NewCardBody) => request<CardSummary | undefined>("POST", "/cards", body),
   updateIdea: (id: string, body: UpdateIdeaBody) =>
     request<CardSummary>("PATCH", `/cards/${encodeURIComponent(id)}`, body),
+  // The lanes a card's route leaves out, set by Refine's switches or Spec's Put back (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
+  setRoute: (id: string, skip: SkipLane[]) =>
+    request<CardSummary>("PATCH", `/cards/${encodeURIComponent(id)}/route`, { skip } satisfies SetRouteBody),
   card: (id: string) => request<CardDetail>("GET", `/cards/${encodeURIComponent(id)}`),
   // The card's sessions, oldest first, and one session's feed (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md).
   sessions: (cardId: string) => request<SessionSummary[]>("GET", `/cards/${encodeURIComponent(cardId)}/sessions`),
+  // What landed cards of each size took (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
+  sizes: () => request<SizeStats>("GET", "/sizes"),
   // What the card's sessions and subagents used, by lane and round (docs/specs/2026-11-29-tokens-page-per-card-tokens-agents-and-d.md).
   tokens: (cardId: string) => request<CardTokens>("GET", `/cards/${encodeURIComponent(cardId)}/tokens`),
   visits: (cardId: string) => request<CardVisits>("GET", `/cards/${encodeURIComponent(cardId)}/visits`),

@@ -13,11 +13,14 @@ export * from "./specChapters";
 export * from "./waits";
 export * from "./phone";
 export * from "./restart";
+export * from "./sizes";
+export * from "./words";
 import type { ErrorAction, LaneActionState } from "./laneActions";
 import type { ChainEntry, WaitLink } from "./waits";
 import type { SettingsResponse } from "./notifications";
 import type { PhoneApp, PhoneNotifications } from "./phone";
 import type { RestartingScreen } from "./restart";
+import type { CardRoute, CardSizeInfo, SizeChange } from "./sizes";
 
 // ---------- Lanes ----------
 
@@ -587,6 +590,13 @@ export interface CardSummary {
    * Null when it names none.
    */
   waitsFor: WaitLink | null;
+  /**
+   * The card's size, from the product owner's `size_card` in Refine or the planner's report since
+   * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md). Missing or null: the card has no size.
+   */
+  size?: CardSizeInfo | null;
+  /** The product owner's recommended route out of Refine, with its reason. Missing or null: none recommended. */
+  route?: CardRoute | null;
 }
 
 /** A talk lane session's word on where the card stands: see `CardSummary.turnStatus`. */
@@ -969,6 +979,15 @@ export interface CardDetail extends CardSummary {
    * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md). Delete card names them, and takes them too.
    */
   waitedBy: ChainEntry[];
+  /** Every size the card has had, oldest first, from its `size` events: the chip names the product owner's. */
+  sizes?: SizeChange[];
+  /**
+   * The lanes the card has a recorded visit to, in board order: the lane strip strikes a left-out lane through only
+   * when the card never entered it, so a keeper-only Check reads as a past lane. Missing reads as none.
+   */
+  visited?: Lane[];
+  /** The card has been signed off at least once: Spec's Put back is offered only before that. Missing reads as not. */
+  signedOffBefore?: boolean;
 }
 
 // ---------- Sessions (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md) ----------

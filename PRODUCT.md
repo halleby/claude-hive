@@ -33,7 +33,7 @@ running without them, and nothing important lost or hidden on the way.
 
 Claude's work is cheap and runs in parallel; the owner's attention is the scarce thing. The hive is built around
 that. The board coordinates by plain rules, with no Claude session in the middle passing messages. Each lane has a
-role, and the card carries everything, so nothing important lives only inside a session. Between sign-off and Try it,
+role, and the card carries everything, so nothing important lives only inside a session. Between sign-off and Try it (the lanes a card takes),
 only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everything else is decided and written down as
 "decided for you".
 
@@ -91,7 +91,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
    what, and a greyed action says why.
 4. **The card carries the whole story.** Every lane's history stays readable, so nothing important lives only in a
    session.
-5. **Hands off means hands off.** Between sign-off and Try it, only what CONCEPT.md lists reaches the owner.
+5. **Hands off means hands off.** Between sign-off and Try it, in the lanes a card takes, only what CONCEPT.md lists reaches the owner.
 
 ## Accessibility & Inclusion
 

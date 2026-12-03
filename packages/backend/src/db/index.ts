@@ -8,7 +8,7 @@ import { isProjectColor, nextProjectColor } from "./projectColor";
 import type {
   Brief, BuildReport, CardState, ChatItem, ChecklistItem, CheckRound, Decision, IssueAnswer, IssueJudgment, IssueStatus,
   IdeaDraft, Landed, MockupRef, SetupReport, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectSummary, SendBackPoint,
-  SpecIssue, TickMark, TurnStatus, PhoneApp, PhoneNotifyPatch, PhonePermission,
+  SpecIssue, TickMark, TurnStatus, PhoneApp, PhoneNotifyPatch, PhonePermission, CardSizeInfo, CardRoute,
 } from "@hive/shared";
 import type { TurnUsage } from "../sessions/types";
 
@@ -172,6 +172,14 @@ CREATE TABLE IF NOT EXISTS held_turns (
   background INTEGER NOT NULL DEFAULT 0,
   since TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS needs_you_spans (
+  id TEXT PRIMARY KEY,
+  card_id TEXT NOT NULL REFERENCES cards(id),
+  visit_id TEXT,
+  from_at TEXT NOT NULL,
+  to_at TEXT
+);
+CREATE INDEX IF NOT EXISTS needs_you_spans_card ON needs_you_spans(card_id, from_at);
 `;
 
 /** Columns added after the first slice; added to an existing database on open. */
@@ -215,6 +223,9 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // The card an idea waits for (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md). No foreign key, like
   // chat_id: a card deleted from Done leaves its waiting ideas naming it, and a missing card means one that landed.
   { table: "cards", column: "waits_for", type: "TEXT" },
+  // The card's size and recommended route, as JSON (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
+  { table: "cards", column: "size", type: "TEXT" },
+  { table: "cards", column: "route", type: "TEXT" },
   { table: "issues", column: "status", type: "TEXT NOT NULL DEFAULT 'open'" },
   { table: "issues", column: "recommendation", type: "TEXT" },
   { table: "issues", column: "repeats", type: "TEXT" },
@@ -493,6 +504,13 @@ export interface CardRow {
    * Done (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md).
    */
   waitsFor: string | null;
+  /**
+   * The card's size: the product owner's from `size_card` in Refine, or the planner's since; null until it's sized
+   * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
+   */
+  size: CardSizeInfo | null;
+  /** The product owner's recommended route out of Refine; null until `size_card` gives one. */
+  route: CardRoute | null;
 }
 
 export interface SessionRow {
@@ -549,6 +567,20 @@ export interface VisitRow {
   amendmentId: string | null;
   /** Unused for now: the Lane history page will fill it. */
   outcome: string | null;
+}
+
+/**
+ * One stretch of a card waiting for you: opened when the card becomes `needs-you` and closed when it's working again or
+ * changes lane (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Recording when a card waits for you).
+ * `toAt` is null while it's open.
+ */
+export interface NeedsYouSpan {
+  id: string;
+  cardId: string;
+  /** The card's lane visit open when the span opened; null for a card that had none. */
+  visitId: string | null;
+  fromAt: string;
+  toAt: string | null;
 }
 
 /**
@@ -623,6 +655,13 @@ export class HiveDb {
     for (const row of untitled) fill.run(titleFromIdea(row.idea_text), row.id);
     this.backfillProjectColors();
     this.backfillVisits();
+    // When the hive started recording waits: older visits say "Not recorded", never 0. Written once, on first open.
+    if (this.getSetting<string>("needsYouSince") === undefined) this.setSetting("needsYouSince", now());
+  }
+
+  /** When the hive started recording when a card waits for you (ISO time). */
+  needsYouSince(): string {
+    return this.getSetting<string>("needsYouSince") ?? now();
   }
 
   /**
@@ -644,13 +683,35 @@ export class HiveDb {
   }
 
   /** Opens the card's next visit to a lane, numbered after its earlier visits there. */
-  private openVisit(cardId: string, lane: Lane, amendmentId: string | null): void {
+  private openVisit(cardId: string, lane: Lane, amendmentId: string | null, at: string = now()): void {
     this.db
       .prepare(
         `INSERT INTO lane_visits (id, card_id, lane, n, entered_at, amendment_id)
          VALUES (?, ?, ?, (SELECT COALESCE(MAX(n), 0) + 1 FROM lane_visits WHERE card_id = ? AND lane = ?), ?, ?)`,
       )
-      .run(randomUUID(), cardId, lane, cardId, lane, now(), amendmentId);
+      .run(randomUUID(), cardId, lane, cardId, lane, at, amendmentId);
+  }
+
+  /** Closes the card's open needs-you span, if it has one. */
+  private closeSpan(cardId: string, at: string): void {
+    this.db.prepare("UPDATE needs_you_spans SET to_at = ? WHERE card_id = ? AND to_at IS NULL").run(at, cardId);
+  }
+
+  /** Opens a needs-you span on the card's open visit, closing any span still open first. */
+  private openSpan(cardId: string, at: string): void {
+    this.closeSpan(cardId, at);
+    const visit = this.db
+      .prepare("SELECT id FROM lane_visits WHERE card_id = ? AND left_at IS NULL ORDER BY entered_at DESC, rowid DESC LIMIT 1")
+      .get(cardId) as { id: string } | undefined;
+    this.db
+      .prepare("INSERT INTO needs_you_spans (id, card_id, visit_id, from_at, to_at) VALUES (?, ?, ?, ?, NULL)")
+      .run(randomUUID(), cardId, visit?.id ?? null, at);
+  }
+
+  /** The card's needs-you spans, oldest first. */
+  spansFor(cardId: string): NeedsYouSpan[] {
+    return (this.db.prepare("SELECT * FROM needs_you_spans WHERE card_id = ? ORDER BY from_at, rowid").all(cardId) as any[])
+      .map((r) => ({ id: r.id, cardId: r.card_id, visitId: r.visit_id ?? null, fromAt: r.from_at, toAt: r.to_at ?? null }));
   }
 
   /** The card's visits, oldest first. */
@@ -830,7 +891,7 @@ export class HiveDb {
       CardRow,
       | "waitingSince" | "checklist" | "judging" | "keeperFixes" | "keeperRounds" | "blockJudged" | "mockup" | "sendBack"
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "onceActive" | "ticks"
-      | "waiting" | "turnStatus" | "waitsFor"
+      | "waiting" | "turnStatus" | "waitsFor" | "size" | "route"
     > & { chatId?: string | null; waitsFor?: string | null },
   ): void {
     const at = now();
@@ -849,7 +910,9 @@ export class HiveDb {
           c.appStopped ? 1 : 0, c.landing ? JSON.stringify(c.landing) : null, c.landed ? JSON.stringify(c.landed) : null,
           c.shipAfterCheck ? 1 : 0, at, at, c.chatId ?? null, c.waitsFor ?? null);
       // Its first round: Ideas, always, today.
-      this.openVisit(c.id, c.lane, null);
+      this.openVisit(c.id, c.lane, null, at);
+      // A new idea starts out needing you, so its wait is recorded from the start.
+      if (c.state === "needs-you") this.openSpan(c.id, at);
     });
   }
 
@@ -857,7 +920,9 @@ export class HiveDb {
    * Writes the patch. A patch that leaves the card `needs-you` after it was working, or in another lane than before,
    * also restarts `waiting_since`: every state change goes through here, restart recovery included, so none can miss it.
    * A patch that changes the lane also closes the card's open visit and opens the next, in the same transaction; the
-   * new visit takes the card's `amendment` as it stands after the patch.
+   * new visit takes the card's `amendment` as it stands after the patch. Under the condition that restarts
+   * `waiting_since`, the card's needs-you span opens on its open visit; a patch that leaves it working, or moves it,
+   * closes the span (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md). One timestamp for the whole patch.
    */
   updateCard(id: string, patch: Partial<Omit<CardRow, "id" | "projectId" | "waitingSince">>): void {
     const cols: Record<string, string> = {
@@ -870,6 +935,7 @@ export class HiveDb {
       mockup: "mockup", sendBack: "send_back", amendment: "amendment", signoffAfterReview: "signoff_after_review",
       signoffAfterAnswers: "signoff_after_answers", queueTicket: "queue_ticket", onceActive: "once_active",
       ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits_for",
+      size: "size", route: "route",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -878,7 +944,7 @@ export class HiveDb {
       if (!col) continue;
       sets.push(`${col} = ?`);
       if (["brief", "plan", "build", "check", "setup", "landing", "landed", "checklist", "judging", "keeperFixes", "mockup",
-        "sendBack", "ticks", "waiting", "turnStatus"].includes(key)) {
+        "sendBack", "ticks", "waiting", "turnStatus", "size", "route"].includes(key)) {
         values.push(value ? JSON.stringify(value) : null);
       }
       else if (["reviewApplying", "appStopped", "shipAfterCheck", "blockJudged", "signoffAfterReview",
@@ -888,7 +954,11 @@ export class HiveDb {
       else values.push(value);
     }
     if (sets.length === 0) return;
+    const at = now();
     let laneChanged = false;
+    // The needs-you span: opened under the same condition that restarts waiting_since, closed once the card works or moves.
+    let spanOpens = false;
+    let spanCloses = false;
     if (patch.state !== undefined || patch.lane !== undefined) {
       const before = this.db.prepare("SELECT state, lane FROM cards WHERE id = ?").get(id) as
         { state: CardState; lane: Lane } | undefined;
@@ -896,14 +966,20 @@ export class HiveDb {
       const lane = patch.lane ?? before?.lane;
       if (before && state === "needs-you" && (before.state !== "needs-you" || before.lane !== lane)) {
         sets.push("waiting_since = ?");
-        values.push(now());
+        values.push(at);
+        spanOpens = true;
       }
       laneChanged = !!before && patch.lane !== undefined && patch.lane !== before.lane;
+      spanCloses = !!before && (state === "working" || laneChanged);
       // A session's ready or waiting is about the lane it said it in (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md).
       if (laneChanged && !("turnStatus" in patch)) sets.push("turn_status = NULL");
     }
     if (!laneChanged) {
-      this.db.prepare(`UPDATE cards SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
+      this.transaction(() => {
+        this.db.prepare(`UPDATE cards SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
+        if (spanOpens) this.openSpan(id, at);
+        else if (spanCloses) this.closeSpan(id, at);
+      });
       return;
     }
     // Every lane change ends the run-once's claim on a restart, and a move into Try it starts with no ticks, so no path
@@ -914,9 +990,12 @@ export class HiveDb {
     // A savepoint when the caller already holds a transaction (amend()), so the move and its visits land together.
     this.transaction(() => {
       this.db.prepare(`UPDATE cards SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
-      this.db.prepare("UPDATE lane_visits SET left_at = ? WHERE card_id = ? AND left_at IS NULL").run(now(), id);
+      this.db.prepare("UPDATE lane_visits SET left_at = ? WHERE card_id = ? AND left_at IS NULL").run(at, id);
       const after = this.db.prepare("SELECT amendment FROM cards WHERE id = ?").get(id) as { amendment: string | null };
-      this.openVisit(id, patch.lane!, after.amendment);
+      this.openVisit(id, patch.lane!, after.amendment, at);
+      // On the new visit, so a lane's wait counts in that lane.
+      if (spanOpens) this.openSpan(id, at);
+      else if (spanCloses) this.closeSpan(id, at);
     });
   }
 
@@ -938,7 +1017,9 @@ export class HiveDb {
       for (const id of ids) {
         // A session's turns reference it, so they go first.
         this.db.prepare("DELETE FROM turns WHERE session_id IN (SELECT id FROM sessions WHERE card_id = ?)").run(id);
-        for (const table of ["pending_items", "events", "issues", "amendments", "decisions", "sessions", "lane_visits"]) {
+        for (const table of [
+          "pending_items", "events", "issues", "amendments", "decisions", "sessions", "lane_visits", "needs_you_spans",
+        ]) {
           this.db.prepare(`DELETE FROM ${table} WHERE card_id = ?`).run(id);
         }
         this.db.prepare("DELETE FROM cards WHERE id = ?").run(id);
@@ -1490,7 +1571,7 @@ function toCard(r: any): CardRow {
     sendBack: r.send_back ? JSON.parse(r.send_back) : null, amendment: r.amendment ?? null,
     chatId: r.chat_id ?? null, waitingSince: r.waiting_since ?? r.created_at, queueTicket: r.queue_ticket ?? null,
     waiting: r.waiting ? JSON.parse(r.waiting) : null, turnStatus: r.turn_status ? JSON.parse(r.turn_status) : null,
-    waitsFor: r.waits_for ?? null,
+    waitsFor: r.waits_for ?? null, size: r.size ? JSON.parse(r.size) : null, route: r.route ? JSON.parse(r.route) : null,
   };
 }
 

@@ -1,6 +1,6 @@
 // Card moves are plain code (docs/ARCHITECTURE.md, Card Moves). Every lane the hive moves a card to is decided
 // here, from what you did or from the fields of a role's report, never by reading prose.
-import type { IssueLevel, IssueVerdict, Lane, SendBackPoint } from "@hive/shared";
+import type { IssueLevel, IssueVerdict, Lane, SendBackPoint, SkipLane } from "@hive/shared";
 
 /** Dragging a card on the board: only Ideas → Refine so far. */
 export function canMove(from: Lane, to: Lane): boolean {
@@ -11,8 +11,12 @@ export function canMove(from: Lane, to: Lane): boolean {
 export type CardAction =
   | "good" | "skip-mockup" | "signoff" | "back-to-spec" | "back-to-build" | "move-on" | "feedback" | "accept" | "back-to-tryit";
 
-/** The lane a card goes to when you act on it, or null when that action doesn't move a card from this lane. */
-export function laneAfter(from: Lane, action: CardAction): Lane | null {
+/**
+ * The lane a card goes to when you act on it, or null when that action doesn't move a card from this lane. `skip` is
+ * the lanes the card's route leaves out (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md): sign-off
+ * goes straight to Build when Plan is left out. Move on and Back to Try it still go to Try it, and put it back.
+ */
+export function laneAfter(from: Lane, action: CardAction, skip: readonly SkipLane[] = []): Lane | null {
   switch (action) {
     case "good":
       // Refine's Good goes on to Mockup, and Mockup's Good (keep or don't keep) to Spec
@@ -22,7 +26,7 @@ export function laneAfter(from: Lane, action: CardAction): Lane | null {
       // Refine's "Good · skip to Spec", when there's nothing to show
       return from === "refine" ? "spec" : null;
     case "signoff":
-      return from === "spec" ? "plan" : null;
+      return from === "spec" ? (skip.includes("plan") ? "build" : "plan") : null;
     case "back-to-spec":
       // A blocked plan or build, or a severe issue the spec keeper stopped the card on in Check
       // (docs/specs/2026-11-28-spec-keeper.md, After the batch), or a Send back whose pick failed, from Try it
@@ -62,11 +66,26 @@ export function laneAfterPlan(report: "done" | "blocked" | "missing"): Lane {
 }
 
 /**
- * Where the developer's report leaves the card: a done report moves it to Check; anything else keeps it in Build. A
- * `done` report while a merge of main is still unfinished doesn't count as done.
+ * The lane after a Check that passes (a passing round, a judged batch, your answers): Try it, or Ship for a card Ship
+ * sent back or one whose route leaves out Try it (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
  */
-export function laneAfterBuild(report: "done" | "blocked" | "missing", mergeUnfinished = false): Lane {
-  return report === "done" && !mergeUnfinished ? "check" : "build";
+export function laneAfterCheckPasses(shipAfterCheck: boolean, skip: readonly SkipLane[] = []): "tryit" | "ship" {
+  return shipAfterCheck || skip.includes("tryit") ? "ship" : "tryit";
+}
+
+/**
+ * Where the developer's report leaves the card: a done report moves it to Check; anything else keeps it in Build. A
+ * `done` report while a merge of main is still unfinished doesn't count as done. With Check left out of the route, a
+ * done report goes to Check only for the spec keeper's batch, when spec issues are open, and otherwise straight on to
+ * the lane after Check.
+ */
+export function laneAfterBuild(
+  report: "done" | "blocked" | "missing", mergeUnfinished = false,
+  { skip = [], openIssues = 0, shipAfterCheck = false }: { skip?: readonly SkipLane[]; openIssues?: number; shipAfterCheck?: boolean } = {},
+): Lane {
+  if (report !== "done" || mergeUnfinished) return "build";
+  if (!skip.includes("check") || openIssues > 0) return "check";
+  return laneAfterCheckPasses(shipAfterCheck, skip);
 }
 
 /** Check rounds that run without you: round 1's bugs go back to Build on their own; later rounds' bugs stop the card. */
@@ -88,12 +107,13 @@ export function laneAfterLanding(result: "landed" | "conflict" | "stopped"): Lan
  */
 export function laneAfterCheck(
   report: "done" | "blocked" | "missing", bugs: number, round: number, shipAfterCheck = false, openIssues = 0,
+  skip: readonly SkipLane[] = [],
 ): Lane {
   if (report !== "done") return "check";
   if (bugs === 0 && openIssues > 0) return "check";
   // A card Ship sent back goes straight back to Ship, with no second Try it (docs/specs/2026-11-27-ship-lane.md).
   // The spec keeper's questions are asked in Check, so none waits here (docs/specs/2026-11-28-keeper-questions-in-check.md).
-  if (bugs === 0) return shipAfterCheck ? "ship" : "tryit";
+  if (bugs === 0) return laneAfterCheckPasses(shipAfterCheck, skip);
   return round < CHECK_ROUNDS ? "build" : "check";
 }
 
@@ -129,11 +149,11 @@ export type AfterJudging = "check" | "ask" | "build" | "tryit" | "ship";
  * you keeps it in Check and asks, the batch's code fixes waiting for your answers; a code fix sends it to Build;
  * otherwise Try it, or Ship for a card Ship sent back (docs/specs/2026-11-28-keeper-questions-in-check.md).
  */
-export function laneAfterJudging(fates: IssueFate[], shipAfterCheck: boolean): AfterJudging {
+export function laneAfterJudging(fates: IssueFate[], shipAfterCheck: boolean, skip: readonly SkipLane[] = []): AfterJudging {
   if (fates.includes("severe")) return "check";
   if (fates.includes("waits")) return "ask";
   if (fates.includes("fix")) return "build";
-  return shipAfterCheck ? "ship" : "tryit";
+  return laneAfterCheckPasses(shipAfterCheck, skip);
 }
 
 /**
@@ -141,9 +161,11 @@ export function laneAfterJudging(fates: IssueFate[], shipAfterCheck: boolean): A
  * a code change or the batch had code fixes of its own; otherwise Try it, or Ship for a card Ship sent back
  * (docs/specs/2026-11-28-keeper-questions-in-check.md, After your answers).
  */
-export function laneAfterAnswers(held: boolean, batchFixes: boolean, shipAfterCheck: boolean): "build" | "tryit" | "ship" {
+export function laneAfterAnswers(
+  held: boolean, batchFixes: boolean, shipAfterCheck: boolean, skip: readonly SkipLane[] = [],
+): "build" | "tryit" | "ship" {
   if (held || batchFixes) return "build";
-  return shipAfterCheck ? "ship" : "tryit";
+  return laneAfterCheckPasses(shipAfterCheck, skip);
 }
 
 /** What follows the keeper's judgment of a blocked build's reason (A blocked build), first row that matches. */

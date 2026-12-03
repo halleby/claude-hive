@@ -1,7 +1,7 @@
 // The session runner sits behind this interface, so tests replace it with a fake that replays scripted SDK
 // messages (packages/backend/CLAUDE.md, Testing). Everything SDK-specific lives in sdkRunner.ts.
 import type { SessionMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { Brief, ChecklistItem, ChecklistStatus, ModelTokens, TokensSubagent } from "@hive/shared";
+import type { Brief, CardSize, ChecklistItem, ChecklistStatus, ModelTokens, RouteSkip, TokensSubagent } from "@hive/shared";
 import type { ApiError } from "./apiError";
 
 export type { ApiError } from "./apiError";
@@ -48,10 +48,25 @@ export interface TurnHandlers {
   canUseTool(toolName: string, input: Record<string, unknown>, signal: AbortSignal): Promise<ToolDecision>;
 }
 
+/** What `size_card` takes: the size and the route, each with its reason. */
+export interface SizeCardInput {
+  size: CardSize;
+  sizeReason: string;
+  route: "mockup" | "spec";
+  routeReason: string;
+  /** The lanes it recommends leaving out besides Mockup, each with its reason; missing reads as none. */
+  skip?: RouteSkip[];
+}
+
 /** The hive's own tools, offered to the session through the in-process `hive` MCP server. Each role gets its own. */
 export interface HiveTools {
   /** Replace the card's brief. Returns the text the tool hands back to the session. */
   writeBrief?(brief: Brief): Promise<string>;
+  /**
+   * Record the card's size and the recommended route out of Refine
+   * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md). Returns the text handed back.
+   */
+  sizeCard?(input: SizeCardInput): Promise<string>;
   /** Copy git-ignored paths from the checkout into the card's worktree, under the hive's guards. */
   copyLocalFiles?(paths: string[]): Promise<string>;
   /** Name the card's current mockup: a page in its folder, or an https link. Returns the text handed back. */

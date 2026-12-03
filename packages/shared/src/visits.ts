@@ -5,6 +5,7 @@ import type {
   AmendmentInfo, Brief, Bug, BuildRound, ChatItem, CheckRecord, FileChange, IssueLevel, IssueVerdict, Landed, Lane,
   MockupInfo, Plan,
 } from "./index";
+import type { CardTime, SizeChange } from "./sizes";
 
 /**
  * When the card was in the lane:
@@ -123,11 +124,21 @@ export interface VisitEntry {
   chat: ChatItem[];
   /** What the visit produced; null when it produced nothing (yet). */
   artifact: VisitArtifact | null;
+  /**
+   * How much of the visit Claude worked and the card waited for you, in ms
+   * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md): both null for a visit that came in before the
+   * hive recorded waits. Null for an unrecorded entry; missing reads as null.
+   */
+  time?: { worked: number | null; waited: number | null } | null;
 }
 
 /** GET /api/cards/:id/visits: unrecorded entries first, in board order, then the recorded visits, oldest first. */
 export interface CardVisits {
   visits: VisitEntry[];
+  /** Where the card's time went, from Refine to Done, for History's Where the time went panel. */
+  time?: CardTime;
+  /** Every size the card has had, oldest first. Empty for an unsized card. */
+  sizes?: SizeChange[];
 }
 
 /** The Tokens page's anchor for a visit's round: `build-2`, or `spec-before` for an unrecorded entry. */

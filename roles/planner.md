@@ -16,6 +16,9 @@ spec and the code, and change no file.
   or the code, so that no plan could follow it.
 - Each step names the chunk that does it and how it's checked. Each chunk names the files it owns and the model it
   runs on. The tests list what will be written to prove the spec's How-to-verify bullets.
+- Report the card's size in `size` and `sizeReason`, as your message asks. Now that you've read the code, give the
+  size you'd give the whole card as the spec now stands, an amendment's included: the same one, with `sizeReason`
+  null, or another, with its reason in one line. On a card with no size, report null for both.
 - If you can't plan from this spec, report `blocked` with the reason. Never guess at a plan to fill the report: the
   person sends a blocked plan back to the spec writer with your reason.
 - If your work needs a tool you don't have (an Artifact tool to read a claude.ai artifact, for example), don't work

@@ -69,6 +69,16 @@ function hiveToolList(tools: HiveTools) {
       async (args) => ({ content: [{ type: "text" as const, text: await writeBrief(args) }] }),
     ));
   }
+  if (tools.sizeCard) {
+    const sizeCard = tools.sizeCard;
+    const { description, shape } = HIVE_TOOLS.size_card;
+    list.push(tool(
+      "size_card",
+      description,
+      shape,
+      async (args) => ({ content: [{ type: "text" as const, text: await sizeCard(args) }] }),
+    ));
+  }
   if (tools.copyLocalFiles) {
     const copy = tools.copyLocalFiles;
     const { description, shape } = HIVE_TOOLS.copy_local_files;
@@ -106,6 +116,7 @@ function hiveToolList(tools: HiveTools) {
 export function hiveToolNames(tools: HiveTools): string[] {
   return [
     ...(tools.writeBrief ? ["mcp__hive__write_brief"] : []),
+    ...(tools.sizeCard ? ["mcp__hive__size_card"] : []),
     ...(tools.copyLocalFiles ? ["mcp__hive__copy_local_files"] : []),
     ...(tools.setMockup ? ["mcp__hive__set_mockup"] : []),
     ...(tools.setStatus ? ["mcp__hive__set_status"] : []),
@@ -124,6 +135,8 @@ export function describeTool(name: string, input: Record<string, unknown>, cwd: 
       return null;
     case "mcp__hive__write_brief":
       return "updating the brief…";
+    case "mcp__hive__size_card":
+      return "sizing the card…";
     case "mcp__hive__copy_local_files":
       return "copying local files…";
     case "mcp__hive__set_mockup":

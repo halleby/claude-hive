@@ -155,6 +155,11 @@ export interface LaneActionInput {
    * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md). Missing or null reads as waiting for nothing.
    */
   waitsFor?: WaitLink | null;
+  /**
+   * The product owner's recommended route out of Refine (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md):
+   * its Good comes first, as the primary button, with " (Recommended)" in its label. Missing or null keeps today's order.
+   */
+  route?: "mockup" | "spec" | null;
 }
 
 /** Why Keep is greyed, first match winning, or null when it's enabled: the server's own refusals, said first. */
@@ -255,15 +260,29 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
   }
 }
 
-/** The actions on offer for a card, in LANE_ACTIONS order, each with its label, whether it's enabled, and why not. */
+/** Refine's Good for each route the product owner can recommend. */
+const ROUTE_ACTION: Record<"mockup" | "spec", LaneActionId> = { mockup: "good", spec: "skip-mockup" };
+
+/** What the label of a recommended action gets, as a session's recommended option has it. */
+export const RECOMMENDED_SUFFIX = " (Recommended)";
+
+/**
+ * The actions on offer for a card, in LANE_ACTIONS order, each with its label, whether it's enabled, and why not. In
+ * Refine with a route, the recommended Good comes first and is the primary button, and the other Good isn't.
+ */
 export function laneActions(input: LaneActionInput): LaneActionState[] {
   const all: readonly LaneActionId[] = LANE_ACTIONS[input.lane];
   // A waiting card offers only Stop: everything else waits for the turn it's waiting to run.
   const ids = input.waiting ? all.filter((id) => id === "stop") : all;
-  return ids.flatMap((id) => {
+  const routed = input.lane === "refine" && input.route ? ROUTE_ACTION[input.route] : null;
+  const recommended = routed && ids.includes(routed) ? routed : null;
+  const ordered = recommended ? [recommended, ...ids.filter((id) => id !== recommended)] : ids;
+  return ordered.flatMap((id) => {
     const { offered, enabled, reason } = rule(id, input);
     if (!offered) return [];
     const confirm = confirmLine(id, input);
-    return [{ id, label: LANE_ACTION_LABEL[id], primary: PRIMARY.has(id), enabled, reason, ...(confirm ? { confirm } : {}) }];
+    const label = id === recommended ? `${LANE_ACTION_LABEL[id]}${RECOMMENDED_SUFFIX}` : LANE_ACTION_LABEL[id];
+    const primary = recommended && (id === "good" || id === "skip-mockup") ? id === recommended : PRIMARY.has(id);
+    return [{ id, label, primary, enabled, reason, ...(confirm ? { confirm } : {}) }];
   });
 }

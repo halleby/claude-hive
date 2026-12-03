@@ -203,7 +203,7 @@ describe("Hive.roles()", () => {
     expect(by("spec-writer")).toMatchObject({ extras: [join("/formats", "format.md")], report: null });
     // The three talk roles say ready or waiting (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md).
     expect(by("spec-writer").tools.map((t) => t.name)).toEqual(["set_status"]);
-    expect(by("product-owner").tools.map((t) => t.name)).toEqual(["write_brief", "set_status"]);
+    expect(by("product-owner").tools.map((t) => t.name)).toEqual(["write_brief", "size_card", "set_status"]);
     const status = by("spec-writer").tools[0]!.input as { properties: Record<string, unknown> };
     expect(Object.keys(status.properties)).toEqual(["status", "waitingFor"]);
 

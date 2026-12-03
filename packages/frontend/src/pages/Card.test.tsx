@@ -1618,3 +1618,66 @@ describe("unsent words across a refetch", () => {
     expect(reply()).toHaveValue("half a reply");
   });
 });
+
+describe("Card size and route", () => {
+  const sized = {
+    ...detail,
+    lane: "refine",
+    size: { size: "small", by: "product-owner", reason: "A few files.", at: "2026-12-03T10:00:00Z" },
+    sizes: [{ size: "small", by: "product-owner", reason: "A few files.", at: "2026-12-03T10:00:00Z" }],
+    route: { route: "spec", reason: "Nothing to show." },
+  } as unknown as CardDetail;
+
+  it("shows the size chip by the title and offers the recommended Good first, as the primary", async () => {
+    const sizes = vi.spyOn(api, "sizes").mockResolvedValue({ sizes: [] });
+    page(sized, "/cards/c1");
+    expect(screen.getByText("Small")).toBeInTheDocument();
+    await waitFor(() => expect(sizes).toHaveBeenCalledTimes(1));
+    const buttons = laneBar().getAllByRole("button");
+    expect(buttons[0]).toHaveAccessibleName("Good · skip to Spec (Recommended)");
+    expect(screen.getAllByText(/Recommended: Skip to Spec\./).length).toBeGreaterThan(0);
+  });
+
+  it("reads /api/sizes only for a sized card", async () => {
+    const sizes = vi.spyOn(api, "sizes").mockResolvedValue({ sizes: [] });
+    page({ ...detail, lane: "refine" }, "/cards/c1");
+    await act(async () => {});
+    expect(sizes).not.toHaveBeenCalled();
+    expect(screen.queryByText("Small")).toBeNull();
+  });
+});
+
+describe("lanes a route leaves out", () => {
+  const route = { route: "spec" as const, reason: "Small.", skip: ["plan" as const, "tryit" as const] };
+  const aPlan = { steps: [], chunks: [], tests: [] } as never;
+
+  it("shows the switches under the route line in Refine", () => {
+    show({ lane: "refine", route });
+    expect(screen.getByRole("switch", { name: "Plan" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Check" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Try it" })).not.toBeChecked();
+  });
+
+  it("offers Put back in Spec before the first sign-off, calling setRoute without that lane", async () => {
+    const spy = vi.spyOn(api, "setRoute").mockResolvedValue({} as never);
+    show({ lane: "spec", route });
+    expect(screen.getByText("Leaves out Plan and Try it.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Put back Plan" }));
+    expect(spy).toHaveBeenCalledWith("c1", ["tryit"]);
+  });
+
+  it("shows no Put back once the card has been signed off", () => {
+    show({ lane: "spec", route, signedOffBefore: true });
+    expect(screen.queryByRole("button", { name: /Put back/ })).toBeNull();
+  });
+
+  it("shows no Plan panel in Try it for a card that left out Plan", () => {
+    show({ lane: "tryit", route: { route: "spec", reason: "r", skip: ["plan"] }, plan: aPlan });
+    expect(screen.queryByRole("heading", { name: "Plan" })).toBeNull();
+  });
+
+  it("shows the Plan panel when the route leaves out nothing", () => {
+    show({ lane: "tryit", plan: aPlan });
+    expect(screen.getByRole("heading", { name: "Plan" })).toBeInTheDocument();
+  });
+});

@@ -326,4 +326,78 @@ describe("a card's lane history", () => {
       expect(kept.has(s.id)).toBe(false);
     });
   });
+
+  // docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, On History
+  describe("where the time went", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("counts five minutes of an open question under the Refine visit's waited, not its worked", async () => {
+      const MIN = 60_000;
+      vi.useFakeTimers({ toFake: ["Date"] });
+      // After the database recorded needsYouSince, so the card's visits are recorded.
+      let clock = Date.now() + MIN;
+      const tick = (minutes: number) => vi.setSystemTime((clock += minutes * MIN));
+      tick(0);
+      await hive.addProject(repo.root);
+      const card = hive.createCard(hive.board().projects[0]!.id, "Font", "Make the printer font adjustable.");
+      tick(1);
+      await hive.moveCard(card.id, "refine");
+      await waitFor(() => hive.card(card.id).setup?.status === "done");
+      const po = runner.last;
+      po.handlers.onSessionCreated();
+      tick(1);
+      const questions = [{ question: "Per printer or all?", header: "Scope", multiSelect: false,
+        options: [{ label: "Per printer", description: "" }] }];
+      const decision = po.handlers.canUseTool("AskUserQuestion", { questions }, new AbortController().signal);
+      await waitFor(() => hive.card(card.id).pending !== null);
+      expect(hive.card(card.id).state).toBe("needs-you");
+      tick(5);
+      hive.answer(hive.card(card.id).pending!.id, { answers: { "Per printer or all?": "Per printer" } });
+      await decision;
+      tick(2);
+
+      const { visits, time } = await hive.cardVisits(card.id);
+      const refine = visits.find((v) => v.lane === "refine")!;
+      // The turn ran 8 minutes, 5 of them with the question open.
+      expect(refine.time).toEqual({ worked: 3 * MIN, waited: 5 * MIN });
+      expect(time!.lanes).toEqual([{ lane: "refine", stayed: 8 * MIN, worked: 3 * MIN, waited: 5 * MIN }]);
+      expect(time).toMatchObject({ stayed: 8 * MIN, worked: 3 * MIN, waited: 5 * MIN });
+      // The idea waited for you in Ideas, which isn't counted; its own entry has its time.
+      expect(visits.find((v) => v.lane === "ideas")!.time).toEqual({ worked: 0, waited: MIN });
+      expect((await hive.cardVisits(card.id)).sizes).toEqual([]);
+    });
+
+    it("lists every size the card had, in order, with who gave it and why", async () => {
+      await hive.addProject(repo.root);
+      const card = hive.createCard(hive.board().projects[0]!.id, "Font", "Make the printer font adjustable.");
+      await hive.moveCard(card.id, "refine");
+      await waitFor(() => hive.card(card.id).setup?.status === "done");
+      const po = runner.last;
+      await po.request.hiveTools!.writeBrief!(brief);
+      await po.request.hiveTools!.sizeCard!({ size: "minor", sizeReason: "One setting.", route: "spec", routeReason: "Nothing to see." });
+      po.handlers.onSessionCreated();
+      await po.end();
+      await hive.good(card.id, { skipMockup: true });
+      const writer = runner.last;
+      const detail = hive.card(card.id);
+      writeFileSync(join(detail.worktreePath!, detail.spec!.path), SIGNED);
+      writer.handlers.onSessionCreated();
+      await writer.end();
+      hive.review(card.id);
+      await runner.last.end({ kind: "ok", report: noFindings });
+      await hive.signoff(card.id);
+      const planner = runner.last;
+      planner.handlers.onSessionCreated();
+      await planner.end({ kind: "ok", report: { ...plan, size: "medium", sizeReason: "Touches the database and the page." } });
+
+      const { sizes, visits } = await hive.cardVisits(card.id);
+      expect(sizes!.map(({ size, by, reason }) => ({ size, by, reason }))).toEqual([
+        { size: "minor", by: "product-owner", reason: "One setting." },
+        { size: "medium", by: "planner", reason: "Touches the database and the page." },
+      ]);
+      expect(sizes![0]!.at <= sizes![1]!.at).toBe(true);
+      // Every recorded visit has its split.
+      for (const v of visits) expect(v.time).toEqual({ worked: expect.any(Number), waited: expect.any(Number) });
+    });
+  });
 });

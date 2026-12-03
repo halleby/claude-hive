@@ -1,7 +1,9 @@
 // The fixed-format reports of the spec reviewer, the planner, the developer, Check's reviewer and the idea draft. Each is checked against its JSON schema by the SDK
 // (outputFormat) and again here, and every report can say it's blocked (docs/ARCHITECTURE.md, Role reports).
-import type {
-  Bug, Departure, IssueJudgment, OnceCommand, Plan, PlainIssue, ReportedDecision, ReportedIssue, SendBackPoint,
+import {
+  CARD_SIZES,
+  type Bug, type CardSize, type Departure, type IssueJudgment, type OnceCommand, type Plan, type PlainIssue,
+  type ReportedDecision, type ReportedIssue, type SendBackPoint,
 } from "@hive/shared";
 
 const blockable = {
@@ -37,9 +39,19 @@ export const REVIEW_SCHEMA = {
 export const PLAN_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["status", "blockedReason", "steps", "chunks", "tests"],
+  required: ["status", "blockedReason", "steps", "chunks", "tests", "size", "sizeReason"],
   properties: {
     ...blockable,
+    // The planner may change the card's size (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
+    size: {
+      type: ["string", "null"],
+      enum: [...CARD_SIZES, null],
+      description: "The size you'd give the whole card now that you've read the code; null on a card with no size",
+    },
+    sizeReason: {
+      type: ["string", "null"],
+      description: "Why, in one line, when the size differs from the card's; null when it's the same or the card has none",
+    },
     steps: {
       type: "array",
       items: {
@@ -428,7 +440,13 @@ export type SetupResult =
     }
   | { status: "blocked"; reason: string };
 
-export type PlanReport = { status: "done"; plan: Plan } | { status: "blocked"; reason: string };
+/**
+ * The planner's report. `size` and `sizeReason` sit beside the plan, not in it, so the stored plan is as it was; a
+ * missing or invalid one reads as null.
+ */
+export type PlanReport =
+  | { status: "done"; plan: Plan; size: CardSize | null; sizeReason: string | null }
+  | { status: "blocked"; reason: string };
 
 // What a role reported, before the hive gave it an id. Shared, since the card's history shows them as reported.
 export type { ReportedDecision, ReportedIssue } from "@hive/shared";
@@ -485,6 +503,9 @@ export function parsePlanReport(raw: unknown): PlanReport | null {
       chunks: raw.chunks.map((c: any) => ({ name: c.name, owns: c.owns, model: c.model })),
       tests: raw.tests,
     },
+    // Read leniently: a size that's missing or not one of the five never fails the plan.
+    size: CARD_SIZES.includes(raw.size) ? (raw.size as CardSize) : null,
+    sizeReason: typeof raw.sizeReason === "string" && raw.sizeReason.trim() ? raw.sizeReason : null,
   };
 }
 

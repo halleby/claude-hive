@@ -24,13 +24,13 @@ Lanes are the columns, and projects are the rows (swimlanes). The page can also 
 | Lane | Who | What happens | Moves on when |
 | --- | --- | --- | --- |
 | **Ideas** | you | You type an idea: a title, and a text of two sentences or so. Or you make it from a project chat (see Project chat). You can edit both until it starts, and what it waits for (see Ideas that wait). | You drag it to Refine, or press Start. Or you press **Add & start** as you add it, in New idea or a chat's Make it an idea form. Neither while it waits for a card that isn't on main. |
-| **Refine** | you ⇄ product owner | A chat until the idea is clear. The product owner has already read the repo and the rulebook, and opens with a draft brief: the problem, who it's for, what done looks like, and what's out of scope. | You say **Good**: on to Mockup, or skip to Spec when there's nothing to show. |
+| **Refine** | you ⇄ product owner | A chat until the idea is clear. The product owner has already read the repo and the rulebook, and opens with a draft brief: the problem, who it's for, what done looks like, and what's out of scope. | You say **Good**: on to Mockup, or skip to Spec when there's nothing to show. The product owner has sized the card and recommended one of the two, and Good lists it first. It has also said which of Plan, Check and Try it the card can leave out, and you switch each on or off here (see Size and route). |
 | **Mockup** | you ⇄ designer | A clickable mockup: plain HTML pages the designer makes in the card's own folder, never inside the app, or a mockup you make yourself in Claude Design and paste as a link. You comment by pointing at the screen. A real choice can be built as versions to compare side by side. | You say **Good**, and choose whether to keep the mockup. |
-| **Spec** | spec writer, then you | A full spec in the spec format, written in one go from the chats and the mockup. It includes the technical design, worked out by reading the code. A blind review reads it. Its decisions come to you, and its fixes are applied. | You **sign off**. An amendment signs off on its own unless you take over. |
-| **Plan** | planner | The build plan the spec deliberately leaves out: the steps in order, which chunk each agent owns, the tests, and how each step is checked. | The plan is written. |
+| **Spec** | spec writer, then you | A full spec in the spec format, written in one go from the chats and the mockup. It includes the technical design, worked out by reading the code. A blind review reads it. Its decisions come to you, and its fixes are applied. | You **sign off**. An amendment signs off on its own unless you take over. Until the first sign-off you can still put back a lane the route left out. |
+| **Plan** | planner | The build plan the spec deliberately leaves out: the steps in order, which chunk each agent owns, the tests, and how each step is checked. | The plan is written. A card whose route leaves Plan out skips this lane: sign-off goes to Build. |
 | **Build** | developer | Brings in the latest main first, then builds to the plan. One developer per card, which hands chunks to its own subagents when the spec's Implementation strategy calls for several agents. | It's built. |
-| **Check** | reviewer, tester | Read-only. They review the whole branch against main and compare the code with the spec (missing, different, extra). They run the spec's How-to-verify checks and compare the screens with the approved mockup. | Everything passes, and you've answered any question the spec keeper has for you. |
-| **Try it** | you | You test by hand, with the app already running and a test guide ready. | You accept, or give feedback. |
+| **Check** | reviewer, tester | Read-only. They review the whole branch against main and compare the code with the spec (missing, different, extra). They run the spec's How-to-verify checks and compare the screens with the approved mockup. | Everything passes, and you've answered any question the spec keeper has for you. A card whose route leaves Check out skips the review and test: Build goes on, and the spec keeper still judges any open spec issue, in Check, before the card moves on. |
+| **Try it** | you | You test by hand, with the app already running and a test guide ready. | You accept, or give feedback. A card whose route leaves Try it out goes from Check to Ship. |
 | **Ship** | the hive | Lands the card on main as one commit. | It's on main. |
 | **Done** | | The card's full story, kept so you can look back. | |
 
@@ -39,6 +39,10 @@ Lanes are the columns, and projects are the rows (swimlanes). The page can also 
 **Refine and Mockup** are back-and-forth chats that go on until you say Good. The agent may say it thinks the card is ready, but only you move it on.
 
 **Every Refine, Mockup and Spec turn ends saying where the card stands:** the brief, mockup or spec is **ready**, or the session is **waiting for your reply** and on what ("Waiting for your reply: per printer or all printers"). Home and the card's lane bar show it, so you can tell "done for now" from "wants an answer" without reading the chat. While a session says it's waiting, Good, Keep, Don't keep, Review, Review & sign off and Sign off ask before they go ahead, naming what it waits for; on a ready card they go ahead at once. In Spec, a writer that ends its turn waiting also stops the card signing off by itself, after Review & sign off or for an amendment: the card stays in Spec and Sign off is yours. A ready or waiting never moves a card. A turn that says neither shows Home's usual line.
+
+**Size and route:** before the brief is first ready, the product owner sizes the card (minor, small, medium, large or complex) and recommends a route, Mockup or skip to Spec. A brief that says it's ready always has both. Good then lists the recommended route first, as the main button, with "(Recommended)" in its label, on the card page and on Home, and the brief shows the reason in one line. A minor or small card with nothing new to see normally skips Mockup. You still pick, and the hive never chooses the route for you.
+
+**Lanes a route leaves out:** the same recommendation can also leave out Plan, Check and Try it, each with a reason, when a lane doesn't fit the card. In Refine the brief shows one switch for each, "Leave out (Recommended)" where the product owner recommends it, and Home's Refine entry says "Leaves out Plan and Try it." so Good isn't blind. You flip them freely until Good. In Spec you can only put a lane back, until the first sign-off; after that the route is fixed, and so is an amendment's. Spec, the blind review, Build, Ship and Land on main stay on every card. The card moves on past a left-out lane: sign-off goes to Build with Plan out, Build's finished work goes on without a reviewer or tester round with Check out, and a card goes from Check to Ship with Try it out. **Move on** and Ship's **Back to Try it** put Try it back on the route, since the card then goes on, or comes back, for you to try. A route made before this existed leaves nothing out.
 
 **Any session's question** can be talked over before you answer it, with **Chat about this** on the question or by typing in the reply box. The question closes unanswered, and the session replies to what you wrote. In Refine, Mockup, Spec and project chats it then waits for you: talk as long as you like, and it asks again, reworded, once the talk has settled it. In Plan, Build and Check, and an amendment's own turn, it asks again at once, with its reply in the question. The spec keeper's questions, permissions and a question asked while a review is applied are answered as they are.
 
@@ -86,6 +90,7 @@ A **lane action** is something you can do to a card in a lane: a button that mov
 
 - **Retry, Back to Spec, Back to Build and Move on** come with an error line, when a turn failed or a card stopped, and only on the lane's newest line. **Stop** shows while a turn runs. Discard them and land shows when the card's worktree has uncommitted work.
 - **Leave the queue** shows while the card waits its turn to land.
+- **Move on and Back to Try it put Try it back on the route** of a card whose route left it out, since the card goes on to Try it, or returns there (see Size and route).
 - **A card that waits for Claude's API offers only Stop** (see The plan's usage limit), in a lane that has Stop. A Try it card whose Send back is waiting offers nothing until its pick runs.
 - **A greyed action says why,** in the same words wherever it shows.
 - **The card page and Home offer the same actions.** Home leaves out Send back, which you write on the card page, and asks before Land on main.
@@ -94,7 +99,7 @@ A **lane action** is something you can do to a card in a lane: a button that mov
 
 ## Hands Off: What Still Reaches You
 
-Between your sign-off and Try it, the hive works without you. Only these reach you:
+Between your sign-off and Try it (or Ship, when the route leaves Try it out), the hive works without you. Only these reach you:
 
 1. **Questions the manager can't settle** (see The Manager). They come with its recommendation.
 2. **Spec issues that change what you signed off.** They come with the spec keeper's recommendation. The card waits in Check for your answer.
@@ -137,6 +142,7 @@ One feature, from idea to Done. It carries everything:
 - the chat it came from, as a copy, when it began as a project chat;
 - the card it waits for, or waited for (see Ideas that wait);
 - the brief;
+- its size, and every change to it: who gave it (the product owner, or the planner after reading the code) and why;
 - the mockup versions;
 - the spec;
 - the plan;
@@ -174,7 +180,7 @@ A hands-off turn that hits the plan's 5-hour or weekly limit doesn't fail: the c
 
 ### Amendment
 
-A change to a signed-off spec, made from your Try it feedback. It's a numbered round, Amendment 1, 2 and so on, that the card carries through Spec, Plan, Build, Check and Try it, and each role handles just that change:
+A change to a signed-off spec, made from your Try it feedback. It's a numbered round, Amendment 1, 2 and so on, that the card carries through Spec, Plan, Build, Check and Try it, the lanes it takes (see Size and route), and each role handles just that change:
 
 - **Spec:** the spec writer changes only what the amendment needs, and adds a line to `## Amendments`. It decides whether the change needs the blind review, and a review it asks for runs by itself.
 - **Sign-off:** the amendment signs off on its own once the spec writer's turns end. Answering its questions, or chatting about them, doesn't change that. Writing in the Spec chat yourself does: from then on Sign off is yours.
@@ -210,7 +216,7 @@ The builder, reviewer and tester find mismatches between spec and code:
 
 **Only what would change something is an issue.** Report it only if the spec keeper would change the spec or the code after reading it. Wording and naming, a gap filled the obvious way, and anything that isn't about the spec (a lint error already on main, a test that fails only in the worktree, a local environment problem) go in the report's summary, not on the card.
 
-Each becomes an issue on the card. **The build doesn't stop for them.** The builder notes the issue, makes its best guess and keeps going. Issues from Build and Check collect on the card and are judged together, in one batch once Check passes. Only a blocking issue is judged immediately.
+Each becomes an issue on the card. **The build doesn't stop for them.** The builder notes the issue, makes its best guess and keeps going. Issues from Build and Check collect on the card and are judged together, in one batch once Check passes. Only a blocking issue is judged immediately. With Check left out there is no round to pass: when spec issues are open, the card enters Check for the spec keeper's batch only, with no reviewer or tester, and moves on once it is judged. Nobody verifies the keeper's own code fixes then, and they close as fixed with a note saying so.
 
 **The spec keeper judges.** It is the spec writer's own session, which carries on after sign-off. It holds your Refine chat, your Mockup comments, the code research and the spec's reasoning. Each batch of issues is a new turn in it: it re-reads the current code, and it remembers its earlier verdicts, so its calls stay consistent. It can't ask questions during a turn: what needs you goes into its verdict.
 
@@ -281,14 +287,14 @@ Clean history: one commit per card, no merge commits, no branches left behind.
 
 - **One card ships at a time per project,** so every squash lands on the true latest main. Land on main on another card of the project meanwhile puts it in the project's queue. Queued cards land in the order you pressed, each shows ▶ working with its place ("Queued · 2nd") and isn't on Home, and **Leave the queue** takes one out before its turn. The queue survives a restart.
 - **Squashing first** means a conflict is met once, against the finished change, and not again in every checkpoint commit.
-- **Conflicts go back to Build,** because resolving one means writing code. The card then passes through Check again and comes straight back to Ship, with no second Try it.
+- **Conflicts go back to Build,** because resolving one means writing code. The card then passes through Check again (or straight on, with Check left out) and comes straight back to Ship, with no second Try it.
 - **Ship never touches your uncommitted work.** Main is pushed without going through your checkout. Your checkout's main is updated only when main isn't checked out there, or it is and you have no uncommitted changes. Otherwise Ship tells you, and in a project with no remote it waits.
 - **One base for the whole hive.** With a remote, worktrees, Build's merge and Ship all work from a freshly fetched `origin/main`. Ship refuses while your local main has commits origin lacks: you push them first.
 - **Uncommitted work in the card's worktree doesn't land.** Land on main is refused while there is any, and offers to discard it.
 
 ## History and Done
 
-**A card keeps every lane's history.** On the card's page, the lane strip takes you back to any lane it has finished: its chat, read-only, next to what the lane produced.
+**A card keeps every lane's history.** On the card's page, the lane strip takes you back to any lane it has finished: its chat, read-only, next to what the lane produced. A lane the route leaves out is struck through, like a skipped Mockup, once the card is past Refine, and so are those still to come. A left-out Check the card entered for the spec keeper's batch is a past lane, and History lists it; any other left-out lane has no visit and no History row.
 
 - **Ideas:** the idea, its title and text;
 - **Refine:** the chat and the brief;
@@ -325,9 +331,9 @@ One page, with several views:
   - An octagon: Stopped
 - **Ideas,** one page per project, reached from Ideas on its Home heading: the project's ideas, oldest first, each with its title, its whole text and the chat it came from. **Start** sends one to Refine and you stay on the page, with a line linking to the card, and is greyed while the idea waits for a card that isn't on main; **Edit** changes its title, text and Waits for in place; **Delete** asks first, naming the ideas that wait for it. Its **Add an idea** field opens New idea for the project. The page works whatever the Projects filter says.
 - **Projects,** a filter in the header of every page, narrows the hive to the projects you tick: the Board in both layouts, Home and its count, and New idea's project list, which still keeps a hidden project that a project's own Add an idea field chose. All projects is the default, and one click away. While a filter is on, the board's summary says how many projects are shown and how many cards in hidden projects wait for you. The choice is kept in this browser.
-- **Card:** opens on the lane the card is in. The chat sits next to what that lane is producing (the brief, the mockup, the spec, or the developer's checklist), each half the width, with what sent the card back to the lane on top. Every lane action on offer sits at the top of the right column, and next to Send. The two halves scroll on their own, and the reply box stays in view. You comment by selecting text in the spec or clicking on the mockup. The lane strip at the top takes you back to any finished lane, read-only.
+- **Card:** opens on the lane the card is in. The chat sits next to what that lane is producing (the brief, the mockup, the spec, or the developer's checklist), each half the width, with what sent the card back to the lane on top. Every lane action on offer sits at the top of the right column, and next to Send. The two halves scroll on their own, and the reply box stays in view. You comment by selecting text in the spec or clicking on the mockup. The lane strip at the top takes you back to any finished lane, read-only. The card's size shows as a chip by the title. Hovering it shows who gave the size and why, and what landed cards of that size took: the time from Refine to Done, how much of it Claude worked and how much the card waited for you, and tokens. Until a card of that size has landed, it says there is nothing to compare with yet.
 - **The card's ☰ menu,** at the end of the card page's top band, holds History, Sessions with its count, Tokens with the card's estimated dollars, and Delete card. A card with no sessions yet shows History and Delete card.
-- **History:** reached from the card's ☰ menu, it lists every lane the card has been in, a visit at a time, with its times and what sent it back, beside the picked visit's own chat and what it produced (see History and Done).
+- **History:** reached from the card's ☰ menu, it lists every lane the card has been in, a visit at a time, with its times and what sent it back, beside the picked visit's own chat and what it produced (see History and Done). It opens with **Where the time went**: for each lane the card has been in, its Time, Claude worked, Waited for you and Tokens, a Total row, and, for a sized card, an "Expected for a <size> card (n landed)" row with what landed cards of that size took. Above the table a size line lists every size the card had and who gave it. Each visit's chips say "Claude worked …" and "Waited for you …". The hive has recorded when a card waits for you only since cards were sized, so a visit from before then says "Not recorded", never 0.
 - **Sessions:** reached from the card's ☰ menu, it opens every session the card ran, oldest first, beside the picked one's whole transcript, read from Claude Code's own files: your messages and the hive's, the session's text and thinking, every tool call with its input and result, and subagents' steps under the call that started them. Turn lines say which turns were yours, which the hive's, and which were the spec keeper's in the spec writer's session. A running session's feed grows as it works. Each session shows its id and a command that opens a copy of it in your terminal, so the hive's own session is never touched.
 - **Tokens:** reached from the card's ☰ menu, it shows what the card's work used, by lane and round: each visit to a lane is its own round, and every session and subagent in it has a row with its input, cache write, cache read and output tokens and an estimated dollar figure at API list prices, from a price table in the hive's own code. Totals are shown for the card and for each lane. A turn still running says "Counted when the turn ends", and a turn from before the hive counted tokens says "Not recorded", never 0. A row links to its session's feed.
 - **Lane:** the lane's history across all cards.
@@ -362,7 +368,7 @@ You start an idea with New idea in the header, or by typing its title into a pro
 
 ## Open Questions
 
-1. **Lanes per project or card type:** e.g. a bugfix that skips Refine and Mockup.
+1. **Lanes per project or card type:** e.g. a bugfix that skips Refine and Mockup. Size and route answer this for Mockup, Plan, Check and Try it: the product owner recommends leaving each out, and you decide. Refine, Spec, Build and Ship stay on every card.
 2. **Role instructions:** where they live, and how the lane histories feed back into them.
 3. **Where rulebooks live:** settled for a project's rulebook: in its repo, read from main (see Rulebook). The shared rulebook is still open.
 4. **Sessions the hive didn't start:** should the overview also show your terminal sessions, read-only?

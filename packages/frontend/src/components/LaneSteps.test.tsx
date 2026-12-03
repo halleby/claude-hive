@@ -129,3 +129,24 @@ describe("LaneSteps", () => {
     ]);
   });
 });
+
+describe("LaneSteps, a route's coming lanes", () => {
+  it("strikes a coming skipped lane through, plain text and never a link", () => {
+    strip({ current: "spec", skipped: ["plan", "tryit"] });
+    const list = screen.getByRole("list", { name: "Lanes" });
+    for (const name of ["Plan", "Try it"]) {
+      const item = within(list).getByText(name).closest("li")!;
+      expect(item).toHaveAttribute("data-status", "skipped");
+      expect(item).toHaveTextContent(`${name}, skipped`);
+      expect(within(list).queryByRole("link", { name: new RegExp(name) })).toBeNull();
+    }
+    expect(within(list).getByText("Build").closest("li")).toHaveAttribute("data-status", "future");
+  });
+
+  it("still draws a past skipped lane as skipped and the rest as past", () => {
+    strip({ current: "build", skipped: ["plan"] });
+    const list = screen.getByRole("list", { name: "Lanes" });
+    expect(within(list).getByText("Plan").closest("li")).toHaveAttribute("data-status", "skipped");
+    expect(within(list).getByText("Spec").closest("li")).toHaveAttribute("data-status", "past");
+  });
+});

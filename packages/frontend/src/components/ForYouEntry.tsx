@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Link } from "react-router";
 import {
-  LANES, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
+  LANES, leavesOutLine, routeSkip, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
 } from "@hive/shared";
 import { api } from "../api/client";
 import { ago } from "./ago";
@@ -217,6 +217,9 @@ export function ForYouEntry({
       ) : null}
       {/* Decided on the lane, so a Mockup card with no stored mockup still says there's none yet. */}
       {item.card.lane === "mockup" ? <MockupLine cardId={item.card.id} mockup={item.mockup} /> : null}
+      {item.card.lane === "refine" && leavesOutLine(routeSkip(item.card.route)) ? (
+        <p className={styles.appLine}>{leavesOutLine(routeSkip(item.card.route))}</p>
+      ) : null}
       <WhatYouGet value={item.whatYouGet} />
       <TheIdea text={item.idea ?? null} />
       {error ? (

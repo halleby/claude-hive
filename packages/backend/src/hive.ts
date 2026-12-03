@@ -17,22 +17,23 @@ import type {
   LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, PendingItem, Plan, ProjectColor, ProjectIdeas, ProjectRemoval, ProjectsResponse,
   ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
-  RestartHeld, RestartRunning,
+  RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
 } from "@hive/shared";
 import {
   CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, lanesBefore, limitWords, ordinal, resetWords, startWaitReason, stillWaits,
-  waitingChain,
+  waitingChain, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals, leavesOutLine, pastFiguresText,
+  pastSizesLines, routeSkip,
 } from "@hive/shared";
 import {
-  CHECK_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterJudging, laneAfterAnswers,
-  laneAfterLanding, laneAfterPlan, laneAfterSendBack, type IssueFate,
+  CHECK_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterCheckPasses,
+  laneAfterJudging, laneAfterAnswers, laneAfterLanding, laneAfterPlan, laneAfterSendBack, type IssueFate,
 } from "./board/moves";
 import { entryApp, entryOnce, entryWhatYouGet, forYouActions, waitsForYou, whatItWants } from "./board/forYou";
 import { LOOP, waitPickRefusal } from "./board/waits";
 import { chatSummary } from "./chats/summary";
 import {
   HiveDb, projectSummary, type AmendmentRow, type CardRow, type CardWait, type HeldTurnRow, type KeeperJudging, type MockupState,
-  type PendingRow, type SessionRow, type TurnOrigin, type TurnRow,
+  type PendingRow, type SessionRow, type TurnOrigin, type TurnRow, type VisitRow,
 } from "./db";
 import { isProjectColor, nextProjectColor } from "./db/projectColor";
 import type { EventHub } from "./events";
@@ -43,10 +44,11 @@ import { buildFeed, newestModel } from "./sessions/feed";
 import { SessionPulse } from "./sessions/pulse";
 import { tokensView } from "./sessions/tokensView";
 import { HISTORY_EVENTS, specReadsNeeded, visitHistory } from "./history/visits";
+import { cardTime, expectedFigures, visitTimes, type CardFigures, type TimeInput } from "./history/time";
 import { PLANNED_ROLES, type RoleEntry } from "./sessions/roles";
 import type {
-  ApiError, ChecklistChange, HiveTools, Role, RunningTurn, SessionRunner, ToolDecision, TranscriptReader, TrustProbe,
-  TurnOutcome, TurnUsage,
+  ApiError, ChecklistChange, HiveTools, Role, RunningTurn, SessionRunner, SizeCardInput, ToolDecision, TranscriptReader,
+  TrustProbe, TurnOutcome, TurnUsage,
 } from "./sessions/types";
 import { readSpec, reviewState, SpecWatch, specPathFor } from "./spec";
 import {
@@ -292,7 +294,7 @@ export interface RoleTurn {
  * (docs/specs/2026-11-27-role-prompts-page.md, Key decisions).
  */
 export const ROLE_TURNS: Record<string, RoleTurn> = {
-  "product-owner": { tools: ["write_brief", "set_status"] },
+  "product-owner": { tools: ["write_brief", "size_card", "set_status"] },
   designer: { tools: ["set_mockup", "set_status"] },
   setup: { report: SETUP_SCHEMA, tools: ["copy_local_files"] },
   "spec-writer": { specFormat: ["format.md"], tools: ["set_status"] },
@@ -325,6 +327,7 @@ const AUTHOR: Record<string, ChatAuthor> = {
  */
 function refineFirstMessage(
   projectName: string, title: string, idea: string, chat: ChatItem[] = [], earlier?: EarlierCard,
+  pastSizes: string = pastSizesLines({ sizes: [] }),
 ): string {
   const lines = chat
     .filter((c): c is Extract<ChatItem, { kind: "message" }> => c.kind === "message" && c.from !== "hive")
@@ -348,8 +351,26 @@ function refineFirstMessage(
     "",
     ...fromChat,
     ...(earlier ? earlierParagraph(earlier) : []),
+    ...sizeParagraph(pastSizes),
     "Read the repo, then open with a draft brief through write_brief, and ask what you need to know with AskUserQuestion.",
   ].join("\n");
+}
+
+/**
+ * The size guide and what past cards of each size took, for the product owner's first message
+ * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, The five sizes).
+ */
+function sizeParagraph(pastSizes: string): string[] {
+  return [
+    "Before your first set_status ready, size the card and recommend its route with size_card. The sizes:",
+    "",
+    SIZE_GUIDE,
+    "",
+    "What past cards of each size took, from Refine to Done (the time, and the tokens):",
+    "",
+    pastSizes,
+    "",
+  ];
 }
 
 /** The card an idea waited for, as the product owner reads it: its title, its spec's path and your Try it feedback. */
@@ -381,6 +402,49 @@ const list = (items: string[]) => (items.length ? items.map((i) => `- ${i}`).joi
 
 /** How long a set_status `waitingFor` may be: it's one line on Home and in the lane bar. */
 export const STATUS_WORDS_MAX = 120;
+
+/** How long a size's or a route's reason may be: one line, on the chip's hover card and at the top of the brief. */
+export const SIZE_REASON_MAX = 160;
+
+/** What every developer message says on a card whose route leaves out Plan. */
+export const NO_PLAN = "The card's route leaves out Plan, so there's no plan: build from the spec and its " +
+  "Implementation strategy, and write the tests the change needs.";
+
+/**
+ * size_card's `skip`, checked: each lane once, the last entry winning, in board order, each reason cut to one line.
+ * A refusal's words when an entry names no known lane or has an empty reason. Missing reads as none.
+ */
+function recommendedSkip(raw: unknown): RouteSkip[] | string {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) return "Not recorded: skip must be a list of lanes, each with a reason.";
+  const reasons = new Map<SkipLane, string>();
+  for (const entry of raw as { lane?: unknown; reason?: unknown }[]) {
+    const lane = entry?.lane as SkipLane;
+    if (!SKIP_LANES.includes(lane)) return "Not recorded: a lane in skip must be plan, check or tryit.";
+    const reason = typeof entry.reason === "string" ? oneLine(entry.reason, SIZE_REASON_MAX) : "";
+    if (!reason) return `Not recorded: give a reason for leaving out ${SKIP_LANE_NAME[lane]}, in one line.`;
+    reasons.set(lane, reason);
+  }
+  return SKIP_LANES.filter((lane) => reasons.has(lane)).map((lane) => ({ lane, reason: reasons.get(lane)! }));
+}
+
+/**
+ * The route size_card stores (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Sizing in Refine). The
+ * first time, the card leaves out what's recommended. Later, only a lane whose recommendation changed follows it, and
+ * only when you haven't flipped its switch yourself. A route stored before Amendment 1 counts as a first time.
+ */
+export function routeAfterSizing(
+  previous: CardRoute | null, next: { route: "mockup" | "spec"; reason: string; recommended: RouteSkip[] },
+): CardRoute {
+  const lanes = next.recommended.map((r) => r.lane);
+  if (!previous?.recommended) return { ...next, skip: lanes, flipped: [] };
+  const flipped = previous.flipped ?? [];
+  const before = previous.recommended.map((r) => r.lane);
+  const current = routeSkip(previous);
+  const skip = SKIP_LANES.filter((lane) =>
+    before.includes(lane) !== lanes.includes(lane) && !flipped.includes(lane) ? lanes.includes(lane) : current.includes(lane));
+  return { ...next, skip, flipped };
+}
 
 /** Text on one line, cut to `max` characters with an ellipsis; empty when there's nothing but space. */
 export function oneLine(text: string, max: number): string {
@@ -705,6 +769,8 @@ export class Hive {
   private landedSpecs = new Map<string, string>(); // card id → its spec at the landed commit, which never changes
   // card id → History's Spec entries read from git, by entry id: a branch's past doesn't change.
   private historySpecs = new Map<string, Map<string, { commit: string; at: string; text: string }>>();
+  // card id → a Done card's own figures for GET /api/sizes, or null when it doesn't count: a Done card's rows never change.
+  private sizeFigures = new Map<string, CardFigures | null>();
   private watch = new SpecWatch();
   /** `session.updated`, at most once a second per working session (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md). */
   private readonly pulse: SessionPulse;
@@ -825,7 +891,93 @@ export class Hive {
       fromChat: this.fromChat(card),
       sessionCount: this.db.sessionsFor(id).length,
       waitedBy: waitingChain(card.id, this.db.listCards().filter((c) => !this.deleting.has(c.id))),
+      sizes: this.sizesOf(card.id),
+      visited: this.visitedLanes(card.id),
+      signedOffBefore: this.signedOffBefore(card.id),
     };
+  }
+
+  /** The lanes the card has a recorded visit to, in board order: a keeper-only Check is one, a left-out lane isn't. */
+  private visitedLanes(cardId: string): Lane[] {
+    const lanes = new Set(this.db.visitsFor(cardId).map((v) => v.lane));
+    return LANES.map((l) => l.id).filter((lane) => lanes.has(lane));
+  }
+
+  /** The card has been signed off at least once: every sign-off keeps a copy of the spec as a `spec` event. */
+  private signedOffBefore(cardId: string): boolean {
+    return this.db.eventsOf(cardId, ["spec"]).length > 0;
+  }
+
+  /**
+   * PATCH /api/cards/:id/route (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Lanes a route leaves
+   * out): the lanes the route leaves out, as your switches set them in Refine, or Put back in Spec until the first
+   * sign-off, which can only take lanes out of the list. Every lane you changed in Refine joins `flipped`, so a later
+   * recommendation leaves it as you set it. Refused in every other lane, and in Spec once the card was signed off.
+   */
+  setRoute(cardId: string, body: unknown): CardSummary {
+    const card = this.requireCard(cardId);
+    if (this.moving.has(cardId)) throw new HttpError(409, "This card is moving. Try again in a moment.");
+    const raw = (body as { skip?: unknown } | null | undefined)?.skip;
+    if (!Array.isArray(raw) || !raw.every((lane) => SKIP_LANES.includes(lane as SkipLane))) {
+      throw new HttpError(400, "skip must list only plan, check and tryit.");
+    }
+    if (!card.route) throw new HttpError(409, "The card has no route yet: the product owner hasn't sized it.");
+    const skip = SKIP_LANES.filter((lane) => raw.includes(lane));
+    const current = routeSkip(card.route);
+    if (card.lane === "spec" && !this.signedOffBefore(cardId)) {
+      if (skip.some((lane) => !current.includes(lane))) throw new HttpError(409, "In Spec a lane can only be put back.");
+    } else if (card.lane !== "refine") {
+      throw new HttpError(409, card.lane === "spec"
+        ? "The spec has been signed off, so the route can't change now."
+        : "The route can change only in Refine, and in Spec until sign-off.");
+    }
+    const changed = SKIP_LANES.filter((lane) => current.includes(lane) !== skip.includes(lane));
+    const flipped = SKIP_LANES.filter((lane) => (card.route!.flipped ?? []).includes(lane) || changed.includes(lane));
+    this.db.updateCard(cardId, { route: { ...card.route, skip, flipped } });
+    this.emitCard(cardId);
+    return this.summary(cardId);
+  }
+
+  // ---------- sizes and time (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md) ----------
+
+  /** Every size the card has had, oldest first, from its `size` events. */
+  private sizesOf(cardId: string): SizeChange[] {
+    return this.db.eventsOf(cardId, ["size"]).map((e) => ({
+      size: e.data.size as CardSize, by: e.data.by === "planner" ? "planner" : "product-owner", reason: String(e.data.reason ?? ""), at: e.at,
+    }));
+  }
+
+  /** What `history/time.ts` reads for a card, now. */
+  private timeInput(cardId: string, visits = this.db.visitsFor(cardId), turns = this.db.turnsForCard(cardId)): TimeInput {
+    return { visits, turns, spans: this.db.spansFor(cardId), needsYouSince: this.db.needsYouSince(), now: Date.now() };
+  }
+
+  /**
+   * GET /api/sizes: what landed cards of each size took, across every project. A Done card counts under its final size
+   * when it has one and all of its time was recorded; its figures are kept in memory once worked out, and dropped when
+   * the card is deleted.
+   */
+  sizeStats(): SizeStats {
+    const figures: CardFigures[] = [];
+    for (const card of this.db.listCards()) {
+      if (card.lane !== "done" || !card.size || this.deleting.has(card.id)) continue;
+      let own = this.sizeFigures.get(card.id);
+      if (own === undefined) {
+        own = this.figuresOf(card);
+        this.sizeFigures.set(card.id, own);
+      }
+      if (own) figures.push(own);
+    }
+    return { sizes: expectedFigures(figures) };
+  }
+
+  /** A Done card's own figures: its time from Refine to Done and its tokens as the Tokens page adds them up. */
+  private figuresOf(card: CardRow): CardFigures | null {
+    if (!card.size) return null;
+    const time = cardTime(this.timeInput(card.id));
+    if (time.worked === null || time.waited === null) return null;
+    const tokens = cardTotals(this.cardTokens(card.id)).tokens;
+    return { size: card.size.size, stayed: time.stayed, worked: time.worked, waited: time.waited, tokens };
   }
 
   // ---------- sessions (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md) ----------
@@ -884,7 +1036,7 @@ export class Hive {
     const root = this.db.getProject(card.projectId)?.path;
     if (card.landed || !card.branch || !root) {
       this.historySpecs.delete(cardId);
-      return visitHistory(input);
+      return this.withTime(cardId, visitHistory(input), input);
     }
     const kept = this.historySpecs.get(cardId) ?? new Map<string, { commit: string; at: string; text: string }>();
     const needed = specReadsNeeded(input).filter((r) => !kept.has(r.entryId));
@@ -900,7 +1052,22 @@ export class Hive {
     }
     // The card may have been deleted while git ran: keep nothing for it then.
     if (kept.size > 0 && this.db.getCard(cardId)) this.historySpecs.set(cardId, kept);
-    return visitHistory(input, kept);
+    return this.withTime(cardId, visitHistory(input, kept), input);
+  }
+
+  /**
+   * History's Where the time went: each visit's split into Claude working and waiting for you, the card's totals and
+   * every size it had (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, On History).
+   */
+  private withTime(cardId: string, history: CardVisits, rows: { visits: VisitRow[]; turns: TurnRow[] }): CardVisits {
+    const input = this.timeInput(cardId, rows.visits, rows.turns);
+    const times = visitTimes(input);
+    return {
+      ...history,
+      visits: history.visits.map((v) => ({ ...v, time: times.get(v.id) ?? null })),
+      time: cardTime(input),
+      sizes: this.sizesOf(cardId),
+    };
   }
 
   /** One session's whole feed, read from its transcript now. A session of another card is no session of this one. */
@@ -1625,6 +1792,7 @@ export class Hive {
           waiting: this.isWaiting(card),
           turnStatus: card.turnStatus,
           waitsFor: link,
+          route: card.route?.route ?? null,
         };
         return {
           card: this.summaryOf(card),
@@ -1703,7 +1871,8 @@ export class Hive {
     const sessionId = randomUUID();
     this.db.insertSession({ id: sessionId, cardId: id, lane, role: LANE_ROLE.refine!, kind: role.kind });
     this.startTurn(id, sessionId,
-      refineFirstMessage(project.name, card.ideaTitle, card.ideaText, this.db.chatFor(id, "ideas"), this.earlierCard(card)));
+      refineFirstMessage(project.name, card.ideaTitle, card.ideaText, this.db.chatFor(id, "ideas"), this.earlierCard(card),
+        pastSizesLines(this.sizeStats())));
     // The worktree is set up in the background while you chat (docs/specs/2026-11-27-worktree-setup-and-try-it.md).
     void this.startSetup(id).catch((error: unknown) => this.log(`Setting up card ${id} failed: ${String(error)}`));
     return this.summary(id);
@@ -1851,11 +2020,12 @@ export class Hive {
   /**
    * Spec → Plan, only while the spec on disk is the text the last finished review produced, or, during an amendment,
    * the text its spec writer vouched for when it skipped the review. `auto` is an amendment signing off on its own
-   * (docs/specs/2026-11-28-try-it-send-back.md).
+   * (docs/specs/2026-11-28-try-it-send-back.md). Spec → Build when the card's route leaves out Plan: everything the
+   * planner's done report does but store a plan (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
    */
   async signoff(cardId: string, opts: { auto?: boolean } = {}): Promise<CardSummary> {
     const card = this.requireCard(cardId);
-    const to = laneAfter(card.lane, "signoff");
+    const to = laneAfter(card.lane, "signoff", routeSkip(card.route));
     if (!to || !card.specPath) throw new HttpError(409, "Sign off moves a card on from Spec.");
     if (this.anyTurnRunning(cardId)) throw new HttpError(409, "Wait for the running turn to finish.");
     this.refuseWhileWaiting(card);
@@ -1889,9 +2059,10 @@ export class Hive {
             `The mockup you didn't keep couldn't be deleted from ${mockup.folder}/: ${(error as Error).message}`);
         }
       }
-      // An amendment's planner plans only what's left, from the spec's diff since the amendment started.
+      // An amendment's planner plans only what's left, from the spec's diff since the amendment started. With Plan left
+      // out, the developer reads that diff itself as it starts.
       let diff: string | null = null;
-      if (amendment) {
+      if (amendment && to === "plan") {
         try {
           diff = await this.deps.git.diffFile(card.worktreePath!, amendment.base, card.specPath!);
         } catch (error) {
@@ -1904,12 +2075,17 @@ export class Hive {
       const { text } = readSpec(card.worktreePath!, card.specPath!);
       // Keeper fix rounds count from sign-off (docs/specs/2026-11-28-spec-keeper.md, After the batch).
       // The move ends a Review & sign off request in the same update (docs/specs/2026-11-29-review-sign-off.md).
+      // Straight to Build, Check's rounds start over, as a new plan starts them.
       this.db.transaction(() => {
-        this.db.updateCard(cardId, { lane: to, keeperRounds: 0, signoffAfterReview: false });
+        this.db.updateCard(cardId, {
+          lane: to, keeperRounds: 0, signoffAfterReview: false, ...(to === "build" ? { check: null } : {}),
+        });
         if (text !== null) this.db.addEvent(cardId, "spec", { path: card.specPath!, text }, randomUUID());
       });
       if (amendment) {
-        this.db.updateAmendment(amendment.id, { step: "plan", signedOff: opts.auto ? "auto" : "you", reviewed });
+        this.db.updateAmendment(amendment.id, {
+          step: to === "build" ? "build" : "plan", signedOff: opts.auto ? "auto" : "you", reviewed,
+        });
         if (opts.auto) {
           this.addNote(cardId, "spec", `Amendment ${amendment.n} signed off on its own, ` +
             (reviewed ? "reviewed." : `review skipped: ${sentence(amendment.reason ?? "the spec writer saw no need")}`));
@@ -1923,7 +2099,14 @@ export class Hive {
           : "Signed off by itself: the review asked you nothing.");
       }
       if (deleted) this.emitMockup(cardId);
-      this.startPlanner(cardId, amendment && diff !== null ? { amendment, diff } : null);
+      if (to === "build") {
+        this.addNote(cardId, "build", "The card's route leaves out Plan, so the developer builds from the spec.");
+        this.emitCard(cardId);
+        void this.startDeveloper(cardId)
+          .catch((error: unknown) => this.log(`Starting the developer of card ${cardId} failed: ${String(error)}`));
+      } else {
+        this.startPlanner(cardId, amendment && diff !== null ? { amendment, diff } : null);
+      }
       return this.summary(cardId);
     });
   }
@@ -2046,6 +2229,21 @@ export class Hive {
     });
   }
 
+  /**
+   * Retry in a Check the card's route leaves out, and the startup sweep's way on there: the spec keeper's batch for the
+   * open spec issues, never a reviewer; with none open, on to the lane after Check
+   * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, The moves).
+   */
+  private async keeperOnlyCheck(cardId: string): Promise<void> {
+    const open = this.db.issuesFor(cardId).filter((i) => i.status === "open");
+    if (open.length > 0) return this.startKeeper(cardId, "batch", open);
+    await this.oneMoveAtATime(cardId, async () => {
+      const card = this.requireCard(cardId);
+      await this.afterLeftOutCheck(cardId, "check", laneAfterCheckPasses(card.shipAfterCheck, routeSkip(card.route)));
+      return this.summary(cardId);
+    });
+  }
+
   /** Try it as built, for a card that Check stopped or couldn't review. */
   async moveOn(cardId: string): Promise<CardSummary> {
     const card = this.requireCard(cardId);
@@ -2057,8 +2255,10 @@ export class Hive {
     const open = issues.filter((i) => i.status === "open");
     return this.oneMoveAtATime(cardId, async () => {
       // Move on means Try it as built, so a card Ship sent back goes to Try it after its questions, not back to Ship
-      // (docs/specs/2026-11-28-keeper-questions-in-check.md).
-      if (card.shipAfterCheck) this.db.updateCard(cardId, { shipAfterCheck: false });
+      // (docs/specs/2026-11-28-keeper-questions-in-check.md), and a route that left out Try it gets it back
+      // (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
+      const back: Partial<CardRow> = { ...(card.shipAfterCheck ? { shipAfterCheck: false } : {}), ...this.tryItBack(card) };
+      if (Object.keys(back).length > 0) this.db.updateCard(cardId, back);
       // Past a keeper turn that failed: the issues it was judging stay open, shown as not judged.
       if (card.judging) {
         this.db.updateCard(cardId, { judging: null });
@@ -2220,6 +2420,7 @@ export class Hive {
       this.lastSpec.delete(id);
       this.landedSpecs.delete(id);
       this.historySpecs.delete(id);
+      this.sizeFigures.delete(id);
       this.moving.delete(id);
       this.starting.delete(id);
       this.previousSetup.delete(id);
@@ -2496,6 +2697,8 @@ export class Hive {
       return;
     }
     if (card.lane === "check") {
+      // A Check the route leaves out has no reviewer: Retry starts the spec keeper's batch, or moves the card on.
+      if (routeSkip(card.route).includes("check")) return this.keeperOnlyCheck(cardId);
       // A review is a fresh read: Retry starts a new reviewer for the same round.
       this.startReviewer(cardId);
       return;
@@ -2693,7 +2896,39 @@ export class Hive {
       : again
         ? `The spec was revised and signed off again: ${card.specPath}. Read it again and write the build plan as your report.`
         : `The spec for this card is signed off: ${card.specPath}. Read it and the code, and write the build plan as your report.`;
-    this.startTurn(cardId, planner.id, message, this.turnOptions(LANE_ROLE.plan!));
+    this.startTurn(cardId, planner.id, `${message}\n\n${this.plannerSizeBlock(card)}`, this.turnOptions(LANE_ROLE.plan!));
+  }
+
+  /**
+   * What every planner message says about the card's size (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md,
+   * The planner changes the size): the size, who gave it and why, the guide, what past cards of each size took, and the
+   * ask. The size is for the whole card, an amendment's included. A card with no size is asked for null.
+   */
+  private plannerSizeBlock(card: CardRow): string {
+    if (!card.size) {
+      return [
+        "## The card's size",
+        "",
+        "This card has no size: it was never sized in Refine. Report null for both size and sizeReason.",
+      ].join("\n");
+    }
+    return [
+      "## The card's size",
+      "",
+      `The card is ${card.size.size}, by ${SIZE_BY_NAME[card.size.by]}: ${card.size.reason}`,
+      "",
+      "The sizes:",
+      "",
+      SIZE_GUIDE,
+      "",
+      "What past cards of each size took, from Refine to Done (the time, and the tokens):",
+      "",
+      pastSizesLines(this.sizeStats()),
+      "",
+      "Now that you've read the code, report in size the size you'd give the card: the same one, or another with its " +
+        "reason in sizeReason, in one line. The size is for the whole card as the spec now stands, an amendment's " +
+        "included, even when you plan only what's left. Report null for sizeReason when the size stays.",
+    ].join("\n");
   }
 
   private onPlannerEnded(cardId: string, outcome: TurnOutcome, stopped: boolean): void {
@@ -2706,9 +2941,18 @@ export class Hive {
       return fail(`The planner couldn't plan from this spec: ${report.reason}`, ["retry", "back-to-spec"]);
     }
     // A new plan starts Check's rounds over. An amendment's plan goes to the developer as the amendment's.
-    const amendment = this.openAmendment(this.requireCard(cardId));
+    const card = this.requireCard(cardId);
+    const amendment = this.openAmendment(card);
     if (amendment?.step === "plan") this.db.updateAmendment(amendment.id, { step: "build" });
-    this.db.updateCard(cardId, { plan: report.plan, lane: laneAfterPlan("done"), check: null });
+    // The planner's size counts only on a sized card, and only when it differs and says why.
+    const reason = report.sizeReason ? oneLine(report.sizeReason, SIZE_REASON_MAX) : "";
+    const resized: CardSizeInfo | null = card.size && report.size && report.size !== card.size.size && reason
+      ? { size: report.size, by: "planner", reason, at: new Date().toISOString() }
+      : null;
+    this.db.transaction(() => {
+      this.db.updateCard(cardId, { plan: report.plan, lane: laneAfterPlan("done"), check: null, ...(resized ? { size: resized } : {}) });
+      if (resized) this.db.addEvent(cardId, "size", { size: resized.size, by: resized.by, reason: resized.reason }, randomUUID(), resized.at);
+    });
     this.db.addEvent(cardId, "plan", report.plan, randomUUID());
     this.deps.hub.emit({ type: "plan.updated", cardId, plan: report.plan });
     this.emitCard(cardId);
@@ -3485,7 +3729,9 @@ export class Hive {
       this.addNote(cardId, "ship", "Back to Try it.");
       // A queued card leaves the queue in the same step as Ship (docs/specs/2026-11-29-queue-land-on-main.md).
       const queued = this.requireCard(cardId).queueTicket !== null;
-      this.db.updateCard(cardId, { lane: to, shipAfterCheck: false, queueTicket: null, ...(queued ? { state: "needs-you" } : {}) });
+      this.db.updateCard(cardId, {
+        lane: to, shipAfterCheck: false, queueTicket: null, ...(queued ? { state: "needs-you" } : {}), ...this.tryItBack(card),
+      });
       this.emitCard(cardId);
       if (queued) this.renumber(card.projectId);
       void this.startApp(cardId, { once: true })
@@ -4099,6 +4345,14 @@ export class Hive {
       const merge = await this.deps.git.mergeMain(card.worktreePath!, base.ref);
       if (this.gone(cardId)) return;
       this.addNote(cardId, "build", mergeNote(merge, base.ref));
+      // A card whose route leaves out Plan has no plan: every message says so, and an amendment's carries the spec's
+      // diff since it started instead (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, The moves).
+      const noPlan = routeSkip(card.route).includes("plan");
+      const amendDiff = viaAmendment && noPlan
+        ? await this.deps.git.diffFile(card.worktreePath!, viaAmendment.base, card.specPath!)
+        : null;
+      if (this.gone(cardId)) return;
+      const noPlanLines = noPlan ? [NO_PLAN, ""] : [];
       let developer = this.db.getSessionFor(cardId, "build", roleName);
       const again = !!developer?.existsYet;
       if (!developer) {
@@ -4119,9 +4373,14 @@ export class Hive {
         "current: the person follows the build from it on the card page.";
       const message = viaAmendment
         ? [
-            `This is Amendment ${viaAmendment.n}: ${sentence(viaAmendment.summary ?? "the spec was amended")} The spec ` +
-              `was amended and signed off again: ${card.specPath}, and the planner planned what's left. Bring your work ` +
-              "in line with the amended spec and the plan below, then end with your report.",
+            noPlan
+              ? `This is Amendment ${viaAmendment.n}: ${sentence(viaAmendment.summary ?? "the spec was amended")} The ` +
+                `spec was amended and signed off again: ${card.specPath}. ${NO_PLAN} Build only what's left to bring ` +
+                "your work in line with the amended spec, from the spec's diff since the amendment started below, then " +
+                "end with your report."
+              : `This is Amendment ${viaAmendment.n}: ${sentence(viaAmendment.summary ?? "the spec was amended")} The ` +
+                `spec was amended and signed off again: ${card.specPath}, and the planner planned what's left. Bring ` +
+                "your work in line with the amended spec and the plan below, then end with your report.",
             "",
             ...(entering.feedback
               ? ["The person's Try it feedback, which also had these points:", "", entering.feedback, "", FAIL_LINE, ""]
@@ -4137,9 +4396,9 @@ export class Hive {
             "",
             keepChecklist,
             "",
-            "The plan:",
-            "",
-            planText(card.plan),
+            ...(noPlan
+              ? ["The spec's diff since the amendment started:", "", "```diff", (amendDiff ?? "").trim() || "(no change)", "```"]
+              : ["The plan:", "", planText(card.plan)]),
           ]
         : feedback && entering.shipAfterCheck
         ? [
@@ -4149,6 +4408,7 @@ export class Hive {
             "",
             "Fix it, then end with your report. After Check, the card goes back to Ship.",
             "",
+            ...noPlanLines,
             `Bringing in ${base.ref}: ${mergeInstruction(merge, base.ref)}`,
             "",
             wholeBuild,
@@ -4168,6 +4428,7 @@ export class Hive {
               : []),
             "Fix it, then end with your report.",
             "",
+            ...noPlanLines,
             `Bringing in ${base.ref}: ${mergeInstruction(merge, base.ref)}`,
             "",
             "`git status` may show files left from trying the app. Remove what doesn't belong before you report.",
@@ -4185,6 +4446,7 @@ export class Hive {
                 `chose when it asked them. ${FOLLOW_THE_FIX} Fix each, then end with your report. Check's next reviewer ` +
                 "verifies each one.",
             "",
+            ...noPlanLines,
             `Bringing in ${base.ref}: ${mergeInstruction(merge, base.ref)}`,
             "",
             keeperFixList(fixIssues),
@@ -4200,6 +4462,7 @@ export class Hive {
           ? [
               `Check round ${fromCheck.round} found bugs in the branch. Fix them, then end with your report.`,
               "",
+              ...noPlanLines,
               `Bringing in ${base.ref}: ${mergeInstruction(merge, base.ref)}`,
               "",
               "The bugs:",
@@ -4209,6 +4472,19 @@ export class Hive {
                 "why. The next round's reviewer reads it.",
               "",
               wholeBuild,
+              "",
+              keepChecklist,
+            ]
+          : noPlan
+          ? [
+              again
+                ? `The spec was revised and signed off again: ${card.specPath}. Read it again, bring your work in line ` +
+                  "with it, then end with your report."
+                : `The spec for this card is signed off: ${card.specPath}. Read it, build it, and end with your report.`,
+              "",
+              NO_PLAN,
+              "",
+              `Bringing in ${base.ref}: ${mergeInstruction(merge, base.ref)}`,
               "",
               keepChecklist,
             ]
@@ -4294,10 +4570,82 @@ export class Hive {
     }
     // Deleted while the checkpoint was committed: nothing to move.
     if (this.gone(cardId)) return;
-    this.db.updateCard(cardId, { build: { ...card.build!, files }, lane: laneAfterBuild("done") });
+    const skip = routeSkip(card.route);
+    if (!skip.includes("check")) {
+      this.db.updateCard(cardId, { build: { ...card.build!, files }, lane: laneAfterBuild("done") });
+      this.emitCard(cardId);
+      await this.stopCardServers(cardId, "build");
+      this.startReviewer(cardId);
+      return;
+    }
+    await this.passCheck(cardId, { ...card.build!, files });
+  }
+
+  /**
+   * Build's done report on a card whose route leaves out Check
+   * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, The moves): no review or test round runs. The
+   * keeper's fixes that went out are closed as fixed, unverified. With spec issues open, the card enters Check for the
+   * spec keeper's batch only; otherwise it goes on at once to Try it, or Ship.
+   */
+  private async passCheck(cardId: string, build: BuildReport): Promise<void> {
+    const card = this.requireCard(cardId);
+    const skip = routeSkip(card.route);
+    const issues = this.db.issuesFor(cardId);
+    const open = issues.filter((i) => i.status === "open");
+    const sent = issues.filter((i) => i.status === "sent");
+    const to = laneAfterBuild("done", false, { skip, openIssues: open.length, shipAfterCheck: card.shipAfterCheck });
+    this.db.transaction(() => {
+      this.db.updateCard(cardId, { build });
+      if (sent.length > 0) {
+        this.db.setIssueStatus(sent.map((i) => i.id), "fixed");
+        this.addNote(cardId, "build", "Check is left out, so nobody verified the spec keeper's fixes.");
+      }
+    });
+    if (sent.length > 0) this.emitIssues(cardId);
+    if (to === "check") {
+      this.db.transaction(() => {
+        this.db.updateCard(cardId, { lane: "check", check: null });
+        this.addNote(cardId, "check",
+          "Check is left out of the card's route, so no review or test round runs. The spec keeper judges the open spec issues.");
+      });
+      this.emitCard(cardId);
+      await this.stopCardServers(cardId, "build");
+      this.startKeeper(cardId, "batch", open);
+      return;
+    }
+    await this.afterLeftOutCheck(cardId, "build", to as "tryit" | "ship");
+  }
+
+  /** On from a Check the route leaves out, to the lane after it, with a line that says why. */
+  private async afterLeftOutCheck(cardId: string, from: "build" | "check", to: "tryit" | "ship"): Promise<void> {
+    const card = this.requireCard(cardId);
+    if (to === "tryit") {
+      this.addNote(cardId, from, "Check is left out of the card's route, so on to Try it.");
+      await this.moveToTryIt(cardId, from);
+      return;
+    }
+    this.db.transaction(() => {
+      this.db.updateCard(cardId, { lane: "ship", shipAfterCheck: false });
+      this.addNote(cardId, from, card.shipAfterCheck
+        ? "Check is left out of the card's route, so back to Ship."
+        : "Check and Try it are left out of the card's route, so on to Ship.");
+    });
     this.emitCard(cardId);
-    await this.stopCardServers(cardId, "build");
-    this.startReviewer(cardId);
+    await this.stopCardServers(cardId, from);
+  }
+
+  /** The words for a card going on to Ship after a Check that passed: back, or on because Try it is left out. */
+  private toShipWords(card: CardRow): string {
+    return card.shipAfterCheck ? "Back to Ship." : "Try it is left out, so on to Ship.";
+  }
+
+  /**
+   * Move on and Ship's Back to Try it take the card to Try it whatever its route says, so they put Try it back on it
+   * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, The moves). Nothing when Try it is on it already.
+   */
+  private tryItBack(card: CardRow): Partial<CardRow> {
+    const skip = routeSkip(card.route);
+    return skip.includes("tryit") ? { route: { ...card.route!, skip: skip.filter((lane) => lane !== "tryit") } } : {};
   }
 
   // ---------- Check's reviewer ----------
@@ -4380,7 +4728,7 @@ export class Hive {
     const before = this.db.issuesFor(cardId);
     // This round's issues are open too: they're stored with the round below.
     const openIssues = before.filter((i) => i.status === "open").length + report.issues.length;
-    const to = laneAfterCheck("done", check.bugs.length, check.round, card.shipAfterCheck, openIssues);
+    const to = laneAfterCheck("done", check.bugs.length, check.round, card.shipAfterCheck, openIssues, routeSkip(card.route));
     const bugs = count(check.bugs.length, "bug", "bugs");
     const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
     let judge: SpecIssue[] = [];
@@ -4401,7 +4749,8 @@ export class Hive {
           this.addNote(cardId, "check", `Round ${check.round}: no bugs.`);
           this.db.updateCard(cardId, { check });
         } else {
-          this.addNote(cardId, "check", to === "ship" ? `Round ${check.round}: no bugs. Back to Ship.` : `Round ${check.round}: no bugs.`);
+          this.addNote(cardId, "check",
+            to === "ship" ? `Round ${check.round}: no bugs. ${this.toShipWords(card)}` : `Round ${check.round}: no bugs.`);
           // Reaching Try it ends an open amendment's trip (docs/specs/2026-11-28-try-it-send-back.md).
           this.db.updateCard(cardId, { check, lane: to, shipAfterCheck: false, ...(to === "tryit" ? { amendment: null } : {}) });
         }
@@ -4601,7 +4950,7 @@ export class Hive {
     const fates = new Map(judgments.map((j) => [j.issueId, fateOf(j, kind, card.keeperRounds)] as const));
     const all = [...fates.values()];
     const severe = all.includes("severe");
-    const to = laneAfterJudging(all, card.shipAfterCheck);
+    const to = laneAfterJudging(all, card.shipAfterCheck, routeSkip(card.route));
     // A batch stopped on a severe issue acts on nothing else yet: Move on asks the rest, Back to Spec settles them. A
     // batch that asks you holds its code fixes back as judged until your answers, which send them on with yours.
     const statusOf = (fate: IssueFate): IssueStatus =>
@@ -4627,7 +4976,8 @@ export class Hive {
         const fixCount = tally("fix");
         const then = fixCount > 0
           ? `goes to Build with the spec keeper's ${count(fixCount, "code fix", "code fixes")}`
-          : `goes back to Build if you ask for a code change, otherwise ${card.shipAfterCheck ? "back to Ship" : "on to Try it"}`;
+          : `goes back to Build if you ask for a code change, otherwise ${card.shipAfterCheck ? "back to Ship"
+            : laneAfterCheckPasses(false, routeSkip(card.route)) === "ship" ? "on to Ship" : "on to Try it"}`;
         this.addNote(cardId, "check",
           `The spec keeper judged the issues: ${parts.join(", ")}. The card waits here for your answer, then ${then}.`);
       } else if (!severe) {
@@ -4650,7 +5000,7 @@ export class Hive {
             "are put to you here first.",
           ["back-to-spec", "move-on"]);
       } else if (to === "ship") {
-        this.addNote(cardId, "check", "Back to Ship.");
+        this.addNote(cardId, "check", this.toShipWords(card));
         this.db.updateCard(cardId, { lane: "ship", shipAfterCheck: false });
       }
     });
@@ -4854,7 +5204,7 @@ export class Hive {
     const held = issues.filter((i) => i.status === "held");
     // The batch's own code fixes, held back as judged while you were asked.
     const batchFixes = card.lane === "check" ? issues.filter((i) => i.status === "judged") : [];
-    const to = laneAfterAnswers(held.length > 0, batchFixes.length > 0, card.shipAfterCheck);
+    const to = laneAfterAnswers(held.length > 0, batchFixes.length > 0, card.shipAfterCheck, routeSkip(card.route));
     const clearJudging: Partial<CardRow> = card.judging?.kind === "answers" ? { judging: null } : {};
     await this.oneMoveAtATime(cardId, async () => {
       if (to === "build") {
@@ -4878,7 +5228,7 @@ export class Hive {
       } else if (to === "ship") {
         this.db.transaction(() => {
           this.db.updateCard(cardId, { lane: "ship", shipAfterCheck: false, ...clearJudging });
-          this.addNote(cardId, "check", "Your answers are in. Back to Ship.");
+          this.addNote(cardId, "check", `Your answers are in. ${this.toShipWords(card)}`);
         });
         this.emitCard(cardId);
         await this.stopCardServers(cardId, "check");
@@ -5139,6 +5489,8 @@ export class Hive {
       this.addError(card.id, "check", "The spec keeper hasn't finished changing the spec to match your answers.", ["retry"]);
     } else if (card.judging) {
       this.addError(card.id, "check", "The spec keeper hasn't finished judging.", ["retry", "move-on"]);
+    } else if (routeSkip(card.route).includes("check")) {
+      this.addError(card.id, "check", "The spec keeper hasn't judged the open spec issues yet.", ["retry"]);
     } else {
       this.addError(card.id, "check", "Check hasn't started yet.", ["retry"]);
     }
@@ -5806,6 +6158,9 @@ export class Hive {
       ...(names.includes("write_brief")
         ? { writeBrief: (brief: Brief) => Promise.resolve(this.writeBrief(cardId, brief)) }
         : {}),
+      ...(names.includes("size_card")
+        ? { sizeCard: (input: SizeCardInput) => Promise.resolve(this.sizeCard(cardId, input)) }
+        : {}),
       ...(names.includes("copy_local_files")
         ? { copyLocalFiles: (paths: string[]) => this.copyLocalFiles(cardId, paths) }
         : {}),
@@ -6169,6 +6524,42 @@ export class Hive {
   }
 
   /**
+   * size_card (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Sizing in Refine): the card's size and
+   * the recommended route, in Refine only. Each reason is cut to one line. A size that differs from the stored one, the
+   * first included, writes a `size` event, so History keeps every size. Answers in text and never throws, like
+   * write_brief, with what past cards of the size took.
+   */
+  private sizeCard(cardId: string, input: Partial<Record<keyof SizeCardInput, unknown>>): string {
+    const card = this.db.getCard(cardId);
+    if (!card) return "Not recorded: the card is gone.";
+    if (card.lane !== "refine") return "Not recorded: size_card works only in Refine.";
+    const size = input?.size;
+    const route = input?.route;
+    if (!CARD_SIZES.includes(size as CardSize)) return `Not recorded: size must be one of ${CARD_SIZES.join(", ")}.`;
+    if (route !== "mockup" && route !== "spec") return "Not recorded: route must be mockup or spec.";
+    const sizeReason = typeof input.sizeReason === "string" ? oneLine(input.sizeReason, SIZE_REASON_MAX) : "";
+    const routeReason = typeof input.routeReason === "string" ? oneLine(input.routeReason, SIZE_REASON_MAX) : "";
+    if (!sizeReason) return "Not recorded: give the size's reason in sizeReason, in one line.";
+    if (!routeReason) return "Not recorded: give the route's reason in routeReason, in one line.";
+    const recommended = recommendedSkip(input.skip);
+    if (typeof recommended === "string") return recommended;
+    const sized: CardSizeInfo = { size: size as CardSize, by: "product-owner", reason: sizeReason, at: new Date().toISOString() };
+    const stored = routeAfterSizing(card.route, { route, reason: routeReason, recommended });
+    this.db.transaction(() => {
+      this.db.updateCard(cardId, { size: sized, route: stored });
+      if (card.size?.size !== sized.size) {
+        this.db.addEvent(cardId, "size", { size: sized.size, by: sized.by, reason: sized.reason }, randomUUID(), sized.at);
+      }
+    });
+    this.emitCard(cardId);
+    const stat = this.sizeStats().sizes.find((s) => s.size === sized.size);
+    const past = stat ? `Past ${sized.size} cards: ${pastFiguresText(stat)}.` : `No ${sized.size} card has landed yet.`;
+    const out = leavesOutLine(routeSkip(stored));
+    const leaving = out ? `, leaving out ${out.slice("Leaves out ".length, -1)}` : "";
+    return `Recorded: ${sized.size}, ${route === "spec" ? "skip to Spec" : "on to Mockup"}${leaving}. ${past}`;
+  }
+
+  /**
    * set_status (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, The tool): what the talk lane's session says
    * as its turn ends, stored on the card for Home and the card page. It never moves the card. Answers in text and never
    * throws, like write_brief. A keeper turn rides in the spec writer's session and isn't its talk, so it isn't recorded.
@@ -6179,6 +6570,10 @@ export class Hive {
     if (card.judging) return "Not recorded during a keeper turn.";
     const status = input?.status;
     if (status !== "ready" && status !== "waiting") return "Not recorded: status must be ready or waiting.";
+    // Every brief that says it's ready has a size and a route (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
+    if (status === "ready" && card.lane === "refine" && !card.size) {
+      return "Not recorded: size the card with size_card first, then say ready.";
+    }
     let turnStatus: TurnStatus = { status: "ready", waitingFor: null };
     if (status === "waiting") {
       const words = typeof input.waitingFor === "string" ? oneLine(input.waitingFor, STATUS_WORDS_MAX) : "";
@@ -6641,7 +7036,7 @@ export function cardSummary(
 ): CardSummary {
   return {
     id: c.id, projectId: c.projectId, title: c.title, lane: c.lane, state: c.state, moveError: c.moveError, queuePlace,
-    waiting: pageWaiting(c.waiting, limit), turnStatus: c.turnStatus, waitsFor: link,
+    waiting: pageWaiting(c.waiting, limit), turnStatus: c.turnStatus, waitsFor: link, size: c.size, route: c.route,
   };
 }
 

@@ -2,15 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, lanesBefore, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type WaitLink,
+  LANES, lanesBefore, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
+import { PutBackLine, RouteSwitches } from "../components/RouteSwitches";
 import { BuildView } from "../components/BuildView";
 import { BuildRoundView } from "../components/BuildRoundView";
 import { Rounds, roundNumber } from "../components/Rounds";
 import { CheckView } from "../components/CheckView";
 import { ChecklistView } from "../components/ChecklistView";
+import { CardSize } from "../components/CardSize";
 import { CardTitle } from "../components/CardTitle";
 import { CardMenu } from "../components/CardMenu";
 import { DeleteCard } from "../components/DeleteCard";
@@ -450,7 +452,9 @@ function RefineView({ live, onMoved }: ViewProps) {
   return (
     <ChatLane live={live} onMoved={onMoved} chatTitle="Product owner" actions={actions} state={turnStatusText(live.detail) ? <TurnStatusLine detail={live.detail} /> : undefined}>
       <Panel title="Brief">
-        <BriefPanel brief={live.detail.brief} />
+        <BriefPanel brief={live.detail.brief} route={live.detail.route ?? null}>
+          <RouteSwitches cardId={live.detail.id} route={live.detail.route} onChanged={onMoved} />
+        </BriefPanel>
       </Panel>
     </ChatLane>
   );
@@ -501,6 +505,7 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
     >
       <Panel title="Spec" className={styles.specPanel}>
         <div className={styles.specHead}>
+          <PutBackLine cardId={detail.id} route={detail.route} signedOffBefore={detail.signedOffBefore} onChanged={onMoved} />
           <KeepMockupLine detail={detail} />
           <AmendmentBand amendment={detail.amendment} />
         </div>
@@ -569,7 +574,7 @@ function EarlierWork({ detail }: { detail: CardDetail }) {
         </Panel>
       ) : null}
       <BuildPanel detail={detail} />
-      <PlanPanel detail={detail} />
+      {routeSkip(detail.route).includes("plan") ? null : <PlanPanel detail={detail} />}
     </>
   );
 }
@@ -760,6 +765,16 @@ export function Card() {
     },
     [fromForYou, pressedId, reloadForYou, navigate],
   );
+  // What landed cards of the card's size took, read only once it has a size, and again when the size or who gave it changes.
+  const [sizeStats, setSizeStats] = useState<SizeStats | null>(null);
+  const sized = live?.detail.size?.size ?? null;
+  const sizedBy = live?.detail.size?.by ?? null;
+  useEffect(() => {
+    if (sized === null) return;
+    let current = true;
+    api.sizes().then((stats) => { if (current) setSizeStats(stats); }, () => {});
+    return () => { current = false; };
+  }, [sized, sizedBy]);
   const [params] = useSearchParams();
   const asked = params.get("lane");
   const skipped = live ? skippedLanes(live.detail) : [];
@@ -791,6 +806,7 @@ export function Card() {
                   branch={live.detail.branch}
                   worktreePath={live.detail.worktreePath}
                 />
+                <CardSize detail={live.detail} stats={sizeStats} />
                 {/* An idea waits for Start, and a landed card needs nothing from you: no badge, as on the board. */}
                 {live.detail.lane === "ideas" || live.detail.lane === "done" ? null : live.detail.state === "working" ? (
                   <>

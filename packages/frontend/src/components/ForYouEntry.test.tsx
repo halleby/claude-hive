@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -683,5 +683,32 @@ describe("ForYouEntry's lane-action icons", () => {
       expect(button).toHaveTextContent(new RegExp(`^${action.label}$`));
       expect(button.querySelector(`svg[data-icon="laneActions.${action.id}"]`)).not.toBeNull();
     }
+  });
+});
+
+describe("ForYouEntry, lanes the route leaves out", () => {
+  const refine = (skip?: ("plan" | "check" | "tryit")[]): ForYouItem => ({
+    ...item,
+    card: { ...item.card, lane: "refine", route: { route: "spec", reason: "Small.", skip } },
+    kind: "ready",
+  });
+  const show = (entry: ForYouItem) =>
+    render(
+      <MemoryRouter>
+        <ForYouEntry item={entry} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+      </MemoryRouter>,
+    );
+
+  it("says which lanes a Refine entry's route leaves out", () => {
+    show(refine(["plan", "tryit"]));
+    expect(screen.getByText("Leaves out Plan and Try it.")).toBeInTheDocument();
+  });
+
+  it("shows no line when the route leaves nothing out, or has no skip", () => {
+    show(refine([]));
+    expect(screen.queryByText(/Leaves out/)).toBeNull();
+    cleanup();
+    show(refine(undefined));
+    expect(screen.queryByText(/Leaves out/)).toBeNull();
   });
 });

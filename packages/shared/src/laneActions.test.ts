@@ -385,3 +385,51 @@ describe("Start on an idea that waits for another card", () => {
     expect(why("start", { lane: "ideas", waitsFor: null })).toBe("enabled");
   });
 });
+
+// docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Good offers the recommendation first
+describe("Refine's Good with a recommended route", () => {
+  const goods = (input: Partial<LaneActionInput>) =>
+    actions({ lane: "refine", ...input }).map((a) => [a.id, a.label, a.primary]);
+
+  it("puts Skip to Spec first, as the primary button, labelled Recommended, for route spec", () => {
+    expect(goods({ route: "spec" })).toEqual([
+      ["skip-mockup", "Good · skip to Spec (Recommended)", true],
+      ["good", "Good · on to Mockup", false],
+    ]);
+  });
+
+  it("keeps Mockup first and primary, labelled Recommended, and Skip to Spec plain, for route mockup", () => {
+    expect(goods({ route: "mockup" })).toEqual([
+      ["good", "Good · on to Mockup (Recommended)", true],
+      ["skip-mockup", "Good · skip to Spec", false],
+    ]);
+  });
+
+  it("keeps today's order, labels and primary button with no route", () => {
+    const today = [["good", "Good · on to Mockup", true], ["skip-mockup", "Good · skip to Spec", false]];
+    expect(goods({})).toEqual(today);
+    expect(goods({ route: null })).toEqual(today);
+  });
+
+  it("leaves the rest of Refine's actions after the Goods, and Retry and Stop as they are", () => {
+    const ids = actions({ lane: "refine", route: "spec", turnRunning: true, lastChat: error(["retry"]) }).map((a) => a.id);
+    expect(ids).toEqual(["skip-mockup", "good", "retry", "stop"]);
+  });
+
+  it("reads the route only in Refine", () => {
+    expect(actions({ lane: "mockup", mockup: named, route: "spec" }).map((a) => a.label)).toEqual([
+      "Good · keep in docs/mockups", "Good · don't keep",
+    ]);
+  });
+
+  it("doesn't change the confirm lines", () => {
+    const waiting = { status: "waiting" as const, waitingFor: "per printer or all printers" };
+    const asks = "The product owner is waiting for your reply: per printer or all printers";
+    const confirms = actions({ lane: "refine", route: "spec", turnStatus: waiting }).map((a) => [a.id, a.confirm]);
+    expect(confirms).toEqual([["skip-mockup", asks], ["good", asks]]);
+  });
+
+  it("offers only Stop on a waiting card, route or not", () => {
+    expect(actions({ lane: "refine", route: "spec", waiting: true, turnRunning: true }).map((a) => a.id)).toEqual(["stop"]);
+  });
+});

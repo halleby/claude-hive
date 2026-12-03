@@ -103,6 +103,8 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   });
   r.get("/board", route(() => hive.board()));
   r.get("/roles", route(() => hive.roles()));
+  // What landed cards of each size took (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Expected figures).
+  r.get("/sizes", route(() => hive.sizeStats()));
   // The held plan usage, at once: opening the Usage page starts no read (docs/specs/2026-11-29-usage-status.md).
   r.get("/usage", route(() => usage.info()));
   // Retry all: the limit hold lifts whatever a read says, and every waiting card carries on
@@ -193,6 +195,9 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.post("/cards/:id/retry", route((req) => hive.retry(param(req, "id"))));
   r.post("/cards/:id/good", route((req) => hive.good(param(req, "id"), body(req))));
   r.post("/cards/:id/keep-mockup", route((req) => hive.keepMockup(param(req, "id"))));
+  // The lanes the card's route leaves out: your switches in Refine, Put back in Spec until sign-off
+  // (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Lanes a route leaves out).
+  r.patch("/cards/:id/route", route((req) => hive.setRoute(param(req, "id"), body(req))));
   // The card's mockup folder, served sandboxed (docs/specs/2026-11-28-mockup-lane-and-designer-role.md, Serving the
   // pages). Not through route(): it would answer with JSON before sendFile has finished.
   r.get("/cards/:id/mockup/*path", serveMockup);

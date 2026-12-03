@@ -115,6 +115,8 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
 
 A look-back at a finished lane follows the same table, with no lane bar and nothing to press.
 
+- **A lane the card's route left out has no panel:** no Plan panel, and no Check panel unless the card has a Check round to show. The lane strip strikes it through, a coming one too.
+
 **Where lane actions show:**
 
 - **The lane bar,** at the top of the right column (`components/LaneBar.tsx`), shows every action on offer, Stop

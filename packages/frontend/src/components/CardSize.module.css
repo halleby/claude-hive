@@ -1,0 +1,90 @@
+.wrap {
+  position: relative;
+  flex: none;
+}
+
+/* Neutral on purpose: colour means status, and a size isn't one. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: default;
+}
+
+/* The outer layer is transparent and carries the gap, so the pointer can cross it onto the card. */
+.box {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  padding-top: var(--space-3);
+  max-width: var(--popover-width);
+  width: max-content;
+  visibility: hidden;
+  transition: visibility 0s;
+}
+
+.wrap:hover .box {
+  visibility: visible;
+  transition-delay: 0.3s;
+}
+
+/* Keyboard focus shows it at once. */
+.wrap:has(:focus-visible) .box,
+.wrap:focus-within .box {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+/*
+ * A phone: the chip sits far along the title row, so its card would run off the screen. It takes the screen's width
+ * inside the gutters instead, still just under the chip (top: auto keeps it where it would be in flow).
+ */
+@media (max-width: 40rem) {
+  .wrap {
+    position: static;
+  }
+
+  .box {
+    top: auto;
+    left: var(--space-5);
+    right: var(--space-5);
+    width: auto;
+    max-width: none;
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.card p {
+  margin: 0;
+}
+
+.head {
+  font-weight: var(--weight-semibold);
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.figure {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

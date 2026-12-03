@@ -730,10 +730,16 @@ describe("Hive.forYou", () => {
   describe("a talk lane's set_status", () => {
     const entry = (id: string) => hive.forYou().items.find((i) => i.card.id === id);
 
-    /** A Refine card with a brief, its product owner's turn still running. */
+    /**
+     * A Refine card with a brief and a size, its product owner's turn still running. Sized, since a Refine card with no
+     * size isn't recorded as ready (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
+     */
     async function talking() {
       const s = await inRefine();
       await s.po.request.hiveTools!.writeBrief!(brief);
+      await s.po.request.hiveTools!.sizeCard!({
+        size: "small", sizeReason: "One setting.", route: "mockup", routeReason: "A new field to see.",
+      });
       s.po.handlers.onSessionCreated();
       return s;
     }

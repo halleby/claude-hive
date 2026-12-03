@@ -1,7 +1,7 @@
 // The hive's own tools: their names, descriptions and input shapes, with no SDK in sight. sdkRunner.ts wraps them
 // with the SDK's tool(), and the Role prompts page shows the same definitions (docs/specs/2026-11-27-role-prompts-page.md).
 import { z } from "zod";
-import type { RoleTool } from "@hive/shared";
+import { CARD_SIZES, SKIP_LANES, type RoleTool } from "@hive/shared";
 
 export const briefShape = {
   title: z.string().describe("A short name for the card"),
@@ -10,6 +10,20 @@ export const briefShape = {
   whatDoneLooksLike: z.array(z.string()).describe("What done looks like, as short bullets"),
   outOfScope: z.array(z.string()).describe("What is out of scope, as short bullets"),
   openPoints: z.array(z.string()).describe("What is still open; empty when nothing is"),
+};
+
+export const sizeShape = {
+  size: z.enum(CARD_SIZES).describe("The card's size, by the size guide in your first message"),
+  sizeReason: z.string().describe("Why this size, in one line"),
+  route: z.enum(["mockup", "spec"]).describe(
+    "The route you recommend out of Refine: mockup, on to Mockup; spec, skip Mockup and go on to Spec"),
+  routeReason: z.string().describe("Why this route, in one line: the person reads it at the top of the brief"),
+  skip: z.array(z.object({
+    lane: z.enum(SKIP_LANES).describe("plan, check or tryit"),
+    reason: z.string().describe("Why this lane doesn't fit the card, in one line"),
+  })).optional().describe(
+    "The lanes you recommend leaving out besides Mockup, each with its reason; list only lanes that don't fit the card. " +
+      "Leave it out, or send [], for none"),
 };
 
 export const copyShape = {
@@ -33,6 +47,14 @@ export const HIVE_TOOLS = {
   write_brief: {
     description: "Replace the card's brief with this one. Send every section each time; lists may be empty.",
     shape: briefShape,
+  },
+  size_card: {
+    description:
+      "Record the card's size and the route you recommend out of Refine. Call it before your first set_status ready, " +
+      "whether or not you asked anything, and again whenever the size or the route changes, before set_status. Both " +
+      "reasons are one line each. In skip, list only the lanes (plan, check, tryit) that don't fit the card, each with " +
+      "its reason; the person's switches start from it. It answers with what past cards of that size took.",
+    shape: sizeShape,
   },
   copy_local_files: {
     description:

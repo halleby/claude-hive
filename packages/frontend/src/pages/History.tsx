@@ -1,12 +1,19 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import {
+  CARD_SIZE_NAME,
   LANES,
+  SIZE_BY_NAME,
+  cardTotals,
+  laneTotals,
   ordinal,
   roundTotals,
   visitRoundAnchor,
   type CardDetail,
+  type CardTime,
   type CardTokens,
+  type SizeChange,
+  type SizeStats,
   type Lane,
   type VisitArtifact,
   type VisitCause,
@@ -29,7 +36,7 @@ import { Rounds } from "../components/Rounds";
 import { roleName } from "../components/sessionWords";
 import { DonePanel } from "../components/ShipPanel";
 import { SpecView } from "../components/SpecView";
-import { dollarsCell, minutesText } from "../components/tokenWords";
+import { dollarsCell, minutesText, tokenCount } from "../components/tokenWords";
 import { useOneAtATime } from "../components/useOneAtATime";
 import { Badge } from "../components/ui/Badge";
 import { Button, ButtonLink } from "../components/ui/Button";
@@ -134,6 +141,15 @@ export function History() {
   useEffect(() => {
     document.title = "History · Claude Hive";
   }, []);
+  // What landed cards of the card's size took, read only for a sized card.
+  const [sizeStats, setSizeStats] = useState<SizeStats | null>(null);
+  const sized = (visits.data?.sizes?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!sized) return;
+    let current = true;
+    api.sizes().then((stats) => { if (current) setSizeStats(stats); }, () => {});
+    return () => { current = false; };
+  }, [sized]);
 
   const list = visits.data?.visits ?? null;
   const open = list ? pickVisit(list, visitId) : null;
@@ -168,6 +184,9 @@ export function History() {
         {id && list && list.length > 0 && open ? (
           <>
             <p className={styles.summary}>{summaryLine(list, detail)}</p>
+            {visits.data?.time && visits.data.time.lanes.length > 0 ? (
+              <TimePanel time={visits.data.time} sizes={visits.data.sizes ?? []} tokens={tokens.data} stats={sizeStats} />
+            ) : null}
             <div className={styles.layout}>
               <VisitList visits={list} open={open} cardId={id} detail={detail} />
               <div className={styles.pane}>
@@ -178,6 +197,90 @@ export function History() {
         ) : null}
       </main>
     </div>
+  );
+}
+
+const NOT_RECORDED = "Not recorded";
+/** A time cell: its figure in mono tabular numerals, or "Not recorded". */
+function timeCell(ms: number | null) {
+  return ms === null ? (
+    <span className={styles.unrecorded}>{NOT_RECORDED}</span>
+  ) : (
+    <span className={styles.figure}>{minutesText(ms)}</span>
+  );
+}
+
+/** "Size: minor, by the product owner · small, by the planner: its reason": each size the card had, in order. */
+function sizeLine(sizes: SizeChange[]): string {
+  const parts = sizes.map((s) => {
+    const base = `${CARD_SIZE_NAME[s.size].toLowerCase()}, by ${SIZE_BY_NAME[s.by]}`;
+    return s.by === "planner" && s.reason ? `${base}: ${s.reason}` : base;
+  });
+  return `Size: ${parts.join(" · ")}`;
+}
+
+/** Where the time went (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md): per lane, Claude working and waiting for you. */
+function TimePanel({ time, sizes, tokens, stats }: { time: CardTime; sizes: SizeChange[]; tokens: CardTokens | null; stats: SizeStats | null }) {
+  const last = sizes.at(-1) ?? null;
+  const expected = last && stats ? (stats.sizes.find((s) => s.size === last.size) ?? null) : undefined;
+  const lower = last ? CARD_SIZE_NAME[last.size].toLowerCase() : "";
+  const tokensCell = (n: number | null) =>
+    n === null ? <span className={styles.unrecorded}>{NOT_RECORDED}</span> : <span className={styles.figure}>{tokenCount(n)}</span>;
+  const laneTokens = (lane: Lane) => {
+    const found = tokens?.lanes.find((l) => l.lane === lane);
+    return tokensCell(found ? laneTotals(found).tokens : null);
+  };
+  return (
+    <Panel title="Where the time went" aria-label="Where the time went">
+      <div className={styles.timeBody}>
+        {last ? <p className={styles.sizeLine}>{sizeLine(sizes)}</p> : null}
+        <table className={styles.timeTable}>
+          <thead>
+            <tr>
+              <th scope="col">Lane</th>
+              <th scope="col">Time</th>
+              <th scope="col">Claude worked</th>
+              <th scope="col">Waited for you</th>
+              <th scope="col">Tokens</th>
+            </tr>
+          </thead>
+          <tbody>
+            {time.lanes.map((row) => (
+              <tr key={row.lane}>
+                <th scope="row">{laneName(row.lane)}</th>
+                <td>{timeCell(row.stayed)}</td>
+                <td>{timeCell(row.worked)}</td>
+                <td>{timeCell(row.waited)}</td>
+                <td>{laneTokens(row.lane)}</td>
+              </tr>
+            ))}
+            <tr className={styles.total}>
+              <th scope="row">Total</th>
+              <td>{timeCell(time.stayed)}</td>
+              <td>{timeCell(time.worked)}</td>
+              <td>{timeCell(time.waited)}</td>
+              <td>{tokensCell(tokens ? cardTotals(tokens).tokens : null)}</td>
+            </tr>
+            {expected ? (
+              <tr className={styles.expected}>
+                <th scope="row">{`Expected for a ${lower} card (${expected.cards} landed)`}</th>
+                <td>{timeCell(expected.stayed)}</td>
+                <td>{timeCell(expected.worked)}</td>
+                <td>{timeCell(expected.waited)}</td>
+                <td>{tokensCell(expected.tokens)}</td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+        {expected === null ? (
+          <p className={styles.muted}>No {lower} card has landed yet, so there&apos;s nothing to compare with.</p>
+        ) : null}
+        <p className={styles.muted}>
+          The rest of a visit&apos;s stay counts as neither: waits for the plan&apos;s usage limit, the Land on main queue, or the hive
+          being down while the card was working.
+        </p>
+      </div>
+    </Panel>
   );
 }
 
@@ -368,6 +471,17 @@ function Facts({ entry, recordedFrom }: { entry: VisitEntry; recordedFrom: strin
         chips.push({ key: "stayed", unrecorded: true, words: "Stayed at least", time: minutesText(to.getTime() - from.getTime()) });
       }
     }
+  }
+  if (entry.time && entry.lane !== "ideas" && entry.lane !== "done") {
+    const { worked, waited } = entry.time;
+    chips.push(
+      worked === null
+        ? { key: "worked", unrecorded: true, words: "Claude worked: not recorded" }
+        : { key: "worked", words: "Claude worked", time: minutesText(worked) },
+      waited === null
+        ? { key: "waited", unrecorded: true, words: "Waited for you: not recorded" }
+        : { key: "waited", words: "Waited for you", time: minutesText(waited) },
+    );
   }
   if (entry.amendment) chips.push({ key: "amendment", words: `Amendment ${entry.amendment}` });
   return (

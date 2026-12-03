@@ -302,4 +302,81 @@ describe("History", () => {
     await emit({ type: "turn.started", cardId: "other" });
     expect(visits).toHaveBeenCalledTimes(2);
   });
+
+  describe("Where the time went", () => {
+    const MIN = 60000;
+    const time = {
+      stayed: 100 * MIN, worked: 60 * MIN, waited: 30 * MIN,
+      lanes: [
+        { lane: "build", stayed: 70 * MIN, worked: 50 * MIN, waited: null },
+        { lane: "check", stayed: 30 * MIN, worked: 10 * MIN, waited: 30 * MIN },
+      ],
+    } as const;
+    const sizes = [
+      { size: "minor", by: "product-owner", reason: "One line.", at: at(30, 9, 0) },
+      { size: "small", by: "planner", reason: "touches the database and the page.", at: at(30, 9, 30) },
+    ] as const;
+    const stats = { sizes: [{ size: "small", cards: 1, stayed: 90 * MIN, worked: 60 * MIN, waited: 20 * MIN, tokens: 2_500_000 }] };
+    const withTime = (extra = {}) =>
+      vi.spyOn(api, "visits").mockResolvedValue({ visits: loop, time, ...extra } as never);
+
+    it("lists a row per lane, a Total row, the Expected row and the size line", async () => {
+      withTime({ sizes });
+      const sizesCall = vi.spyOn(api, "sizes").mockResolvedValue(stats as never);
+      mount();
+      const panel = within(await screen.findByRole("region", { name: "Where the time went" }));
+      for (const h of ["Time", "Claude worked", "Waited for you", "Tokens"]) {
+        expect(panel.getByRole("columnheader", { name: h })).toBeInTheDocument();
+      }
+      const rows = panel.getAllByRole("row");
+      expect(rows[1]).toHaveTextContent("Build1 h 10 min50 minNot recorded");
+      expect(rows[2]).toHaveTextContent("Check30 min10 min30 min");
+      expect(rows[3]).toHaveTextContent("Total1 h 40 min1 h30 min");
+      expect(await panel.findByText("Expected for a small card (1 landed)")).toBeInTheDocument();
+      expect(panel.getByText("Expected for a small card (1 landed)").closest("tr")).toHaveTextContent("1 h 30 min1 h20 min2.50M");
+      const line = panel.getByText(/^Size:/);
+      expect(line.textContent).toBe("Size: minor, by the product owner · small, by the planner: touches the database and the page.");
+      expect(sizesCall).toHaveBeenCalled();
+    });
+
+    it("has no size line, Expected row or sizes read for an unsized card", async () => {
+      withTime();
+      const sizesCall = vi.spyOn(api, "sizes").mockResolvedValue(stats as never);
+      mount();
+      const panel = within(await screen.findByRole("region", { name: "Where the time went" }));
+      expect(panel.queryByText(/^Size:/)).toBeNull();
+      expect(panel.queryByText(/Expected for/)).toBeNull();
+      expect(sizesCall).not.toHaveBeenCalled();
+    });
+
+    it("says when no card of the size has landed", async () => {
+      withTime({ sizes });
+      vi.spyOn(api, "sizes").mockResolvedValue({ sizes: [] });
+      mount();
+      expect(await screen.findByText("No small card has landed yet, so there's nothing to compare with.")).toBeInTheDocument();
+    });
+
+    it("draws no panel without time", async () => {
+      mount();
+      await screen.findByRole("navigation", { name: "Visits" });
+      expect(screen.queryByRole("region", { name: "Where the time went" })).toBeNull();
+    });
+
+    it("adds Claude worked and Waited for you to the open visit's chips, or says not recorded", async () => {
+      const withChips = loop.map((v) =>
+        v.id === "v2" ? { ...v, time: { worked: 12 * MIN, waited: 30 * MIN } } : v.id === "v1" ? { ...v, time: { worked: null, waited: null } } : v);
+      vi.spyOn(api, "visits").mockResolvedValue({ visits: withChips } as never);
+      mount("/cards/c1/history/v2");
+      expect(await findChip("Claude worked 12 min")).toBeInTheDocument();
+      expect(chip("Waited for you 30 min")).toBeInTheDocument();
+    });
+
+    it("says not recorded in the open visit's chips when the times are null", async () => {
+      const withChips = loop.map((v) => (v.id === "v1" ? { ...v, time: { worked: null, waited: null } } : v));
+      vi.spyOn(api, "visits").mockResolvedValue({ visits: withChips } as never);
+      mount("/cards/c1/history/v1");
+      expect(await screen.findByText("Claude worked: not recorded")).toBeInTheDocument();
+      expect(screen.getByText("Waited for you: not recorded")).toBeInTheDocument();
+    });
+  });
 });
