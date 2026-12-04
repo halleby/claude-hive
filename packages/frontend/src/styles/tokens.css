@@ -680,6 +680,33 @@
   --usage-skeleton-height: 12px;
 }
 
+/* Usage history (docs/specs/2026-12-03-usage-history-on-the-usage-page.md): the pace mark, the chart, the project rows
+ * and the heatmap. The heatmap's steps mix the accent over surface-2, so every skin and theme follows. */
+:root {
+  --pace-mark-width: 2px;
+  --pace-mark-overhang: 3px;
+  /* The key's mark sits on the first line of its words */
+  --pace-key-offset: calc((1lh - var(--usage-bar-height) - 2 * var(--pace-mark-overhang)) / 2);
+  --chart-height: 220px;
+  --rank-col: 20px;
+  --cost-col: 96px;
+  --tokens-col: 72px;
+  --project-row-height: 40px;
+  --heat-label-col: 32px;
+  --heat-gap: 2px;
+  --heat-cell-height: 22px;
+  --heat-key-size: 12px;
+  --heat-gap-phone: 1px;
+  --heat-cell-height-phone: 18px;
+  --tip-min-width: 180px;
+  --color-heat-0: var(--surface-2);
+  --color-heat-1: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
+  --color-heat-2: color-mix(in srgb, var(--accent) 36%, var(--surface-2));
+  --color-heat-3: color-mix(in srgb, var(--accent) 56%, var(--surface-2));
+  --color-heat-4: color-mix(in srgb, var(--accent) 78%, var(--surface-2));
+  --color-heat-5: var(--accent);
+}
+
 /* Notifications: the switch and the warning mark */
 :root {
   --color-switch-off: var(--surface-3);

@@ -1,0 +1,175 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Native scrollbars, inputs and checkboxes follow the theme, and so does the tick in a checkbox the browser draws */
+:root {
+  color-scheme: var(--color-scheme);
+  accent-color: var(--color-control-accent);
+}
+
+body {
+  margin: 0;
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Links in the accent's own ink, with no underline until you hover them. Both rules are :where(), so they have no
+   specificity: a link drawn as a button (ButtonLink), a row or a tile keeps its own colour and stays without an
+   underline under the pointer, since any class rule of its own wins. Between the two, the hover comes later, so a
+   plain text link still underlines. */
+:where(a) {
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+:where(a:hover) {
+  color: var(--color-link-hover);
+  text-decoration: underline;
+  text-underline-offset: var(--link-underline-offset);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+/* A field's placeholder in muted ink, which holds AA on every surface; the browser's own gray doesn't */
+::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+/* The one focus rule: a 2px accent outline, offset 2px */
+:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-width);
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+/* A project's palette key becomes its color: a component sets data-project-color and styles with var(--project-color). */
+[data-project-color="blue"] {
+  --project-color: var(--color-project-blue);
+}
+
+[data-project-color="orange"] {
+  --project-color: var(--color-project-orange);
+}
+
+[data-project-color="green"] {
+  --project-color: var(--color-project-green);
+}
+
+[data-project-color="purple"] {
+  --project-color: var(--color-project-purple);
+}
+
+[data-project-color="pink"] {
+  --project-color: var(--color-project-pink);
+}
+
+[data-project-color="teal"] {
+  --project-color: var(--color-project-teal);
+}
+
+[data-project-color="amber"] {
+  --project-color: var(--color-project-amber);
+}
+
+[data-project-color="slate"] {
+  --project-color: var(--color-project-slate);
+}
+
+/* A card state becomes its colours, in the same pattern: a component sets data-state on its root and draws its rail
+   or pill with var(--state-color), var(--state-tint) and var(--state-border). Values other than these five (such as
+   the lane bar's data-state="true") match nothing. */
+[data-state="working"] {
+  --state-color: var(--color-working);
+  --state-tint: var(--color-working-bg);
+  --state-ink: var(--color-working-text);
+  --state-border: var(--color-border);
+}
+
+[data-state="needs-you"] {
+  --state-color: var(--color-needs-you);
+  --state-tint: var(--color-needs-you-bg);
+  --state-ink: var(--color-needs-you-text);
+  --state-border: var(--color-needs-you-border);
+}
+
+[data-state="stopped"] {
+  --state-color: var(--color-stopped);
+  --state-tint: var(--color-stopped-bg);
+  --state-ink: var(--color-stopped-text);
+  --state-border: var(--color-stopped-border);
+}
+
+[data-state="versions"] {
+  --state-color: var(--color-versions);
+  --state-tint: var(--color-versions-bg);
+  --state-ink: var(--color-versions-text);
+  --state-border: var(--color-border);
+}
+
+[data-state="done"] {
+  --state-color: var(--color-done);
+  --state-tint: var(--color-done-bg);
+  --state-ink: var(--color-done-text);
+  --state-border: var(--color-border);
+}
+
+/*
+ * The one shared pulse, on the mark of work under way: a working session's spark. The checklist's in-progress loader is
+ * a static icon (docs/changelog/2026-12-01-line-icons.md). A component sets data-pulse on the mark that pulses. (The
+ * Usage page's spinner is kept from main apart.)
+ */
+[data-pulse] {
+  animation: hive-pulse var(--pulse-duration) infinite;
+}
+
+@keyframes hive-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--color-working-glow);
+  }
+
+  70% {
+    box-shadow: 0 0 0 var(--pulse-spread) transparent;
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* It stops for anyone who asks for less motion */
+@media (prefers-reduced-motion: reduce) {
+  [data-pulse] {
+    animation: none;
+  }
+}
+
+/* A phone: text fields are 16px, so iOS doesn't zoom into one that gets focus. Fields with a class of their own say the
+   same in their own stylesheet, since a class beats this. */
+@media (max-width: 40rem) {
+  input,
+  textarea,
+  select {
+    font-size: var(--text-input-touch);
+  }
+}

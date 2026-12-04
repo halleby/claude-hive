@@ -1,0 +1,280 @@
+.panel {
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+.title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4) var(--space-8);
+  margin-bottom: var(--space-6);
+}
+
+.total {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.totalLabel {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.totalFigure {
+  font-family: var(--font-mono);
+  font-size: var(--tokens-figure-size);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.totalSecond {
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.totalSub {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  margin-top: var(--space-5);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-5);
+  margin-top: var(--space-7);
+  padding-top: var(--space-6);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.subheadTitle {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+.subNote {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.projects {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row: rank, name, share bar, cost, tokens */
+.project {
+  display: grid;
+  grid-template-columns: var(--rank-col) minmax(0, 1.1fr) minmax(0, 1fr) var(--cost-col) var(--tokens-col);
+  align-items: center;
+  gap: var(--space-5);
+  min-height: var(--project-row-height);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.project:last-child {
+  border-bottom: 0;
+}
+
+.rank {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.projectName {
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share {
+  display: block;
+  width: 100%;
+  height: var(--usage-bar-height);
+}
+
+.shareFill {
+  fill: var(--color-usage-normal);
+}
+
+.shareTrack {
+  fill: var(--color-surface-muted);
+}
+
+.cost {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tokens {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.project[data-rest] .projectName,
+.project[data-rest] .cost {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
+}
+
+/* The first read of the transcripts */
+.reading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.gathering {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.spinner {
+  width: var(--usage-spinner-size);
+  height: var(--usage-spinner-size);
+  border: var(--usage-spinner-border) solid var(--color-border-strong);
+  border-top-color: var(--color-text-muted);
+  border-radius: var(--radius-pill);
+  animation: spin 0.9s linear infinite;
+}
+
+.panel[data-still] .spinner {
+  animation: none;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.skeletonChart {
+  height: var(--chart-height);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.skeletonLine {
+  height: var(--usage-skeleton-height);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+/* New figures pulse to the accent text twice, and stay still under reduced motion */
+.panel [data-fresh] {
+  animation: fresh var(--duration-slow) ease-out 2;
+}
+
+.panel[data-still] [data-fresh] {
+  animation: none;
+}
+
+@keyframes fresh {
+  50% {
+    color: var(--color-accent-text);
+  }
+}
+
+/* Below 60rem the share bar gets less of the row */
+@media (max-width: 60rem) {
+  .project {
+    grid-template-columns: var(--rank-col) minmax(0, 1fr) minmax(0, 0.8fr) var(--cost-col) var(--tokens-col);
+  }
+}
+
+@media (max-width: 40rem) {
+  .period {
+    display: flex;
+    width: 100%;
+  }
+
+  .period > * {
+    flex: 1;
+  }
+
+  .totals {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* Name and cost on the first line, the share bar under them, tokens beside it */
+  .project {
+    grid-template-columns: var(--rank-col) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "rank name cost"
+      ". share tokens";
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) 0;
+  }
+
+  .rank {
+    grid-area: rank;
+  }
+
+  .projectName {
+    grid-area: name;
+  }
+
+  .share {
+    grid-area: share;
+  }
+
+  .cost {
+    grid-area: cost;
+  }
+
+  .tokens {
+    grid-area: tokens;
+    font-size: var(--text-xs);
+  }
+}

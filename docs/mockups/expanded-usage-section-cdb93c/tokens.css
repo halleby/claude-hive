@@ -1,0 +1,509 @@
+/*
+ * The hive's look is the cockpit's "Instrument" system (docs/specs/2026-12-01-restyle-hive-fully-in-the-cockpit-s-inst.md,
+ * recorded in .interface-design/system.md). This file has two layers:
+ *
+ * 1. The Instrument primitives, under the cockpit's own names and values. Only this file reads them: the styling-rules
+ *    test fails on a primitive anywhere else. When the cockpit retunes a value, copying it over is a 1:1 diff.
+ * 2. Hive's role names, which point at the primitives. Components use only these. Every hive name stays defined, so
+ *    CSS that comes in from upstream still resolves, now to Instrument values.
+ *
+ * The dark theme redefines the primitives, plus the few role tokens that really differ by theme, in the
+ * :root[data-theme="dark"] blocks at the end. Status tints, inks and borders are color-mix()es of one colour each, so
+ * they follow the theme on their own.
+ */
+
+/* Layer 1: Instrument primitives (cockpit v0.60.0 web/styles.css) */
+:root {
+  /* Surfaces: light inverts the raised direction, so a card (surface-1) is the lightest */
+  --plane: #eef1f5;
+  --surface-1: #ffffff;
+  --surface-2: #f1f3f7;
+  --surface-3: #e4e8ee;
+  --border: rgba(11, 17, 30, 0.12);
+  --border-strong: rgba(11, 17, 30, 0.20);
+
+  /* Ink. --ink-muted carries labels and is held to AA on every surface; --ink-faint is never text */
+  --ink: #141922;
+  --ink-2: #454d5d;
+  --ink-muted: #5f6879;
+  --ink-faint: #a0a8b6;
+
+  /* Accent (instrument blue) */
+  --accent: #2364c8;
+  --accent-soft: rgba(35, 100, 200, 0.12);
+  --on-accent: #ffffff;
+
+  /* Status semaphore: the raw hexes are for rails, dots and meters, never text */
+  --st-running: #178a4e;
+  --st-waiting: #a86f00;
+  --st-idle: #64708a;
+  --st-error: #d03b3b;
+  --st-ended: #7a8598;
+  --st-paused: #5b4cc7;
+
+  /* Session colours, the 7px dots */
+  --sc-red: #cf3b34;
+  --sc-blue: #2a6fd0;
+  --sc-green: #14875a;
+  --sc-yellow: #9a7400;
+  --sc-purple: #6a4fd0;
+  --sc-orange: #c2620f;
+  --sc-pink: #c53a92;
+  --sc-cyan: #0f7f8c;
+
+  /* A 1.25 type scale and three weights */
+  --fs-1: 11px;
+  --fs-2: 13px;
+  --fs-3: 16px;
+  --fs-4: 20px;
+  --fs-5: 25px;
+  --fs-6: 32px;
+  --fw-1: 400;
+  --fw-2: 500;
+  --fw-3: 600;
+
+  /* A 4px grid */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  /* Radii: meters and chips / controls, pills and menus / cards and panels */
+  --r-1: 2px;
+  --r-2: 6px;
+  --r-3: 10px;
+
+  /* Motion */
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 400ms;
+
+  /* Popovers only */
+  --shadow: 0 1px 2px rgba(11, 17, 30, 0.06), 0 10px 30px -14px rgba(11, 17, 30, 0.18);
+  --row-hover: rgba(11, 17, 30, 0.03);
+  --knob: #ffffff;
+  --knob-on: #ffffff;
+  /* A group box a hair off the plane */
+  --group-bg: rgba(11, 17, 30, 0.025);
+}
+
+/* Layer 2: hive's role names, pointing at the primitives */
+:root {
+  /* Colors */
+  --color-page: var(--plane);
+  --color-surface: var(--surface-1);
+  --color-surface-muted: var(--surface-2);
+  /* The hands-off lanes on the Board, and By project's panels: the group wash */
+  --color-surface-hands-off: var(--group-bg);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--ink);
+  --color-text-secondary: var(--ink-2);
+  --color-text-muted: var(--ink-muted);
+  --color-text-subtle: var(--ink-muted);
+  /* Hairline marks and disabled controls only, never text that carries meaning: a checklist's open ring, a strike */
+  --color-faint: var(--ink-faint);
+  /* Text in the accent: links and ghost buttons. The raw accent fails AA as text on the raised grounds in dark
+     (3.91:1 on surface-3); 70% of it mixed with ink holds 5.58:1 there */
+  --color-accent-text: color-mix(in srgb, var(--accent) 70%, var(--ink));
+  --color-link: var(--color-accent-text);
+  --color-link-hover: var(--color-accent-text);
+  --color-primary-bg: var(--accent);
+  /* A primary button's hover: the accent 86% with ink */
+  --color-primary-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
+  --color-primary-text: var(--on-accent);
+  /* Retired for your bubble, which is now an accent tint with ink text: kept defined for upstream CSS.
+     Markdown on the accent ground: the fill of its code and table headers */
+  --color-on-primary-code-bg: color-mix(in srgb, var(--on-accent) 14%, transparent);
+  /* Retired: Markdown on the accent ground, its borders and a quote's bar */
+  --color-on-primary-border: color-mix(in srgb, var(--on-accent) 28%, transparent);
+  /* Retired: Markdown on the accent ground, a quote's text */
+  --color-on-primary-muted: color-mix(in srgb, var(--on-accent) 80%, var(--accent));
+  /* Retired: Markdown on the accent ground, a link */
+  --color-on-primary-link: var(--on-accent);
+  --color-accent: var(--accent);
+  --color-focus: var(--accent);
+  /* Native scrollbars, inputs and checkboxes: global.css sets color-scheme from it */
+  --color-scheme: light;
+  /* No underline on links until you hover them, in both themes */
+  --decoration-link: none;
+  /* Selected inside a group (a segmented control, the lane steps): its neighbours make it readable */
+  --color-selected-bg: var(--surface-3);
+  --color-selected-text: var(--ink);
+  /* Picked when it stands alone (a question's answer, a feed's answer, the picked sound): the accent tint and border */
+  --color-picked-bg: var(--accent-soft);
+  --color-picked-border: var(--accent);
+  /* The accent of controls the browser draws itself, such as a ticked checkbox: global.css sets accent-color from it */
+  --color-control-accent: var(--accent);
+  /* A table row under the pointer */
+  --color-row-hover: var(--row-hover);
+  /* The header: the plane, a little see-through */
+  --color-header-bg: color-mix(in srgb, var(--plane) 88%, transparent);
+
+  /* Card states on the cockpit's semaphore: one colour each, for the pill's mark and the rail */
+  --color-working: var(--st-running);
+  --color-needs-you: var(--st-waiting);
+  --color-stopped: var(--st-error);
+  --color-versions: var(--st-paused);
+  --color-done: var(--st-ended);
+  /* A state's tint is 14% of its colour over transparent, its text 70% of it mixed with ink, its border 55% */
+  --color-working-bg: color-mix(in srgb, var(--color-working) 14%, transparent);
+  --color-working-text: color-mix(in srgb, var(--color-working) 70%, var(--ink));
+  --color-needs-you-bg: color-mix(in srgb, var(--color-needs-you) 14%, transparent);
+  --color-needs-you-text: color-mix(in srgb, var(--color-needs-you) 70%, var(--ink));
+  --color-needs-you-border: color-mix(in srgb, var(--color-needs-you) 55%, transparent);
+  --color-versions-bg: color-mix(in srgb, var(--color-versions) 14%, transparent);
+  --color-versions-text: color-mix(in srgb, var(--color-versions) 70%, var(--ink));
+  --color-stopped-bg: color-mix(in srgb, var(--color-stopped) 14%, transparent);
+  --color-stopped-text: color-mix(in srgb, var(--color-stopped) 70%, var(--ink));
+  --color-stopped-border: color-mix(in srgb, var(--color-stopped) 55%, transparent);
+  /* The danger button's border: stopped at 50% */
+  --color-danger-border: color-mix(in srgb, var(--color-stopped) 50%, transparent);
+  --color-done-bg: color-mix(in srgb, var(--color-done) 14%, transparent);
+  --color-done-text: color-mix(in srgb, var(--color-done) 70%, var(--ink));
+  /* The pulse's glow at its start, round the spark */
+  --color-working-glow: color-mix(in srgb, var(--color-working) 50%, transparent);
+  /* A pill with no state ("Not judged", a process that stopped): the cockpit's idle gray, mixed the same way */
+  --color-neutral: var(--st-idle);
+  --color-neutral-bg: color-mix(in srgb, var(--color-neutral) 14%, transparent);
+  --color-neutral-text: color-mix(in srgb, var(--color-neutral) 70%, var(--ink));
+  /* The accent chip ("Recommended"): its border, the accent at 45% */
+  --color-accent-border: color-mix(in srgb, var(--accent) 45%, transparent);
+
+  /* Code in Markdown: inline on surface-3, blocks on surface-2 */
+  --color-code-bg: var(--surface-3);
+  --color-code-block-bg: var(--surface-2);
+
+  /* Menus and popovers: the only depth on the page */
+  --color-popover-bg: var(--surface-1);
+  --color-popover-hover: var(--surface-2);
+  --shadow-popover: var(--shadow);
+
+  /* Your own chat bubble: an accent tint with ink text */
+  --color-bubble-own-bg: var(--accent-soft);
+  --color-bubble-own-border: color-mix(in srgb, var(--accent) 30%, transparent);
+
+  /* Type: the cockpit's system stacks */
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "SF Pro Text", Roboto, "Noto Sans", sans-serif;
+  --font-mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  /* What a chat's messages, a question's text and the reply box are written in: the UI font in light, mono in dark */
+  --font-chat: var(--font-ui);
+  /* Hive's eight sizes on the cockpit's four steps: 11, 13, 16 and 20px */
+  --text-xs: var(--fs-1);
+  --text-sm: var(--fs-1);
+  --text-md: var(--fs-2);
+  --text-base: var(--fs-2);
+  --text-lg: var(--fs-3);
+  --text-xl: var(--fs-3);
+  --text-2xl: var(--fs-4);
+  --text-3xl: var(--fs-4);
+  --weight-regular: var(--fw-1);
+  --weight-medium: var(--fw-2);
+  --weight-semibold: var(--fw-3);
+  --weight-bold: var(--fw-3);
+  --leading-body: 1.45;
+  --leading-tight: 1.25;
+  /* Retired: labels are sentence case with no letter-spacing. Kept defined for upstream CSS */
+  --tracking-label: 0;
+
+  /* Shape and space: hive's steps on the 4px grid, a half-step to the nearer cockpit step and a tie up */
+  --radius-sm: var(--r-1);
+  --radius-md: var(--r-2);
+  --radius-lg: var(--r-3);
+  /* Circles only */
+  --radius-pill: 999px;
+  --space-1: var(--sp-1);
+  --space-2: var(--sp-2);
+  --space-3: var(--sp-2);
+  --space-4: var(--sp-3);
+  --space-5: var(--sp-3);
+  --space-6: var(--sp-4);
+  --space-7: var(--sp-5);
+  --space-8: var(--sp-5);
+  /* Retired: tiles are hairlines with no shadow. Kept defined for upstream CSS */
+  --shadow-tile: none;
+  --shadow-tile-hover: none;
+  --target-min: 32px;
+  --border-width: 1px;
+  --focus-width: 2px;
+  /* The bar beside a quote in a chat's Markdown */
+  --md-quote-bar-width: 3px;
+  /* How tall a long prompt in the Sessions feed is held before Show all: about five lines */
+  --md-clamp-height: 7.5em;
+
+  /* Motion */
+  --duration-fast: var(--dur-1);
+  --duration-medium: var(--dur-2);
+  --duration-slow: var(--dur-3);
+  /* The one shared pulse, on the mark of work under way: the spark */
+  --pulse-duration: 1.6s;
+  --pulse-spread: 6px;
+
+  /* Control sizes: targets of 32, 28 and 24px, which pass WCAG 2.2's 24px minimum */
+  --control-height: 32px;
+  --control-height-compact: 28px;
+  --control-height-sm: 24px;
+  --icon-button-size: 32px;
+  /* A line icon (ui/Icon, the only reader): 16px beside 13px words, 14px beside 11px words, in a small button, a
+     pill and the lane steps, and 12px in a small pill */
+  --icon-size: 16px;
+  --icon-size-md: 14px;
+  --icon-size-sm: 12px;
+  --menu-row-height: 28px;
+  --menu-min-width: 260px;
+  --panel-head-min-height: 44px;
+  --chip-height: 20px;
+  /* A segmented control: its inset, and its items' height inside a 32px control */
+  --segmented-inset: 2px;
+  --segmented-item-height: 26px;
+  /* The status pill: 24px, 20px small, and the icon-only square of Compact */
+  --pill-height: 24px;
+  --pill-height-sm: 20px;
+  /* A status rail: 3px on tiles and mini tiles, 4px on Home entries, error lines and banners */
+  --rail-width: 3px;
+  --rail-width-wide: 4px;
+  /* A drawn status dot: the spark, ☰'s warning mark */
+  --status-dot-size: 7px;
+  /* A drawn tick or ring (the checklist's waiting ring, the test guide's marks), and its line */
+  --tick-size: 12px;
+  --tick-line: 1.5px;
+  /* A fold's head (Rounds, Build, Spec): its least height, and its drawn chevron */
+  --fold-head-min-height: 40px;
+  --fold-chevron-size: 6px;
+  /* The Board's phase bands: a ruled scale */
+  --phase-rule-width: 2px;
+  /* A feed's quoted blocks (a notice, thinking) and a subagent's steps: a rule down their leading edge */
+  --feed-rule-width: 3px;
+  --feed-agent-rule-width: 2px;
+  /* A text link's hover underline, set off from the words */
+  --link-underline-offset: 3px;
+
+  /* Layout */
+  --project-col-width: 220px;
+  --lane-width: 210px;
+  --project-col-width-compact: 150px;
+  --lane-min-width-compact: 120px;
+  --done-col-width-compact: 84px;
+  --tile-title-lines-compact: 2;
+  --board-panel-min-width: 400px;
+  /* Today's tile in the narrowest panel: half its inside */
+  --tile-min-width: calc((var(--board-panel-min-width) - 2 * var(--space-6) - 2 * var(--border-width) - var(--space-3)) / 2);
+  --popover-width: 420px;
+  --card-title-min-width: 320px;
+  --project-filter-max-width: 200px;
+
+  /* The lane strip on a By project card and a mini tile: lanes passed, the card's own lane, lanes still to come */
+  --color-lane-past: color-mix(in srgb, var(--accent) 45%, var(--surface-3));
+  --color-lane-current: var(--accent);
+  --color-lane-future: var(--surface-3);
+  --lane-strip-height: 4px;
+  --lane-strip-height-current: 8px;
+  --lane-strip-gap: 2px;
+  --lane-strip-radius: var(--r-1);
+  --chat-min-height: 320px;
+  --chat-log-min-height: 240px;
+  --chat-log-max-height: 70vh;
+  /* The cap of the card page, Sessions, Tokens, Projects, Role prompts, Settings and project chats (docs/specs/2026-11-30-wider-pages-on-desktop-screens.md) */
+  --page-max-width: 1920px;
+  --chat-list-width: 300px;
+  --chat-draft-max-height: 50%;
+  --chat-draft-max-height-stacked: 50vh;
+  --chat-draft-field-min-height: 80px;
+  --for-you-width: 760px;
+  /* For you's In progress column, left of the list (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md) */
+  --progress-col-width: 272px;
+  /* The most lines a mini tile's title takes in For you's In progress column */
+  --mini-tile-title-lines: 2;
+
+  /* The project palette, named by hue, on the cockpit's session colours (docs/specs/2026-11-28-project-colors-on-a-new-projects-page.md) */
+  --color-project-blue: var(--sc-blue);
+  --color-project-orange: var(--sc-orange);
+  --color-project-green: var(--sc-green);
+  --color-project-purple: var(--sc-purple);
+  --color-project-pink: var(--sc-pink);
+  --color-project-teal: var(--sc-cyan);
+  --color-project-amber: var(--sc-yellow);
+  /* The cockpit has no slate: its own value, and its own in dark */
+  --color-project-slate: #5b6b82;
+  /* Retired: the project colour is a 7px dot, never a stripe. Kept defined for upstream CSS */
+  --project-stripe-width: 4px;
+  --project-dot-size: 7px;
+  --project-swatch-size: 28px;
+  --project-swatch-ring-gap: 3px;
+  --card-project-label-max-width: 160px;
+}
+
+/* Usage status: the plan-usage meter and the Usage page */
+:root {
+  /* A meter's track: its fill colour at 18% over surface-3 */
+  --color-usage-track: color-mix(in srgb, var(--accent) 18%, var(--surface-3));
+  --color-usage-warning-track: color-mix(in srgb, var(--color-needs-you) 18%, var(--surface-3));
+  --color-usage-critical-track: color-mix(in srgb, var(--color-stopped) 18%, var(--surface-3));
+  --color-usage-normal: var(--accent);
+  /* The figure beside a normal meter is ink, as the cockpit's gauges draw it */
+  --color-usage-normal-text: var(--color-text);
+  --color-usage-warning: var(--color-needs-you);
+  --color-usage-warning-text: var(--color-needs-you-text);
+  --color-usage-warning-bg: var(--color-needs-you-bg);
+  --color-usage-critical: var(--color-stopped);
+  --color-usage-critical-text: var(--color-stopped-text);
+  --color-usage-critical-bg: var(--color-stopped-bg);
+  /* A stale read: the fill at 40% over surface-3 */
+  --color-usage-stale: color-mix(in srgb, var(--accent) 40%, var(--surface-3));
+  --usage-bar-height: 8px;
+  --usage-meter-bar-width: 56px;
+  --usage-meter-bar-height: 4px;
+  --usage-page-width: 960px;
+  --usage-share-col: 44px;
+  --usage-period-min-width: 360px;
+  --usage-top-label-width: 8.5em;
+  --usage-spinner-size: 14px;
+  --usage-spinner-border: 2px;
+  --usage-skeleton-height: 12px;
+}
+
+/* Notifications: the switch and the warning mark */
+:root {
+  --color-switch-off: var(--surface-3);
+  --color-switch-on: var(--accent);
+  --color-switch-thumb: var(--knob);
+  --color-switch-thumb-on: var(--knob-on);
+  --color-notify-warning: var(--color-needs-you);
+  /* A 36 × 20 track with a 12px knob, 3px in from its 1px border */
+  --switch-width: 36px;
+  --switch-height: 20px;
+  --switch-thumb-size: 12px;
+  --switch-thumb-inset: 3px;
+  --warning-mark-size: 7px;
+}
+
+/* The Tokens page and the card's ☰ menu */
+:root {
+  --tokens-col-who: 34%;
+  --tokens-col-model: 11%;
+  --tokens-col-number: 9%;
+  --tokens-indent: 20px;
+  --tokens-figure-size: var(--fs-5);
+  --card-menu-width: 300px;
+}
+
+/* The History page: the visits' list, and the timeline beside it (sizes, so the same in both themes) */
+:root {
+  --history-list-width: 340px;
+  --history-rail-width: 14px;
+  --history-rail-line: 2px;
+  --history-dot-size: 10px;
+  --history-dot-size-now: 14px;
+}
+
+/* Settings: the sound picker and the notification texts */
+:root {
+  --sound-tile-min-width: 150px;
+  --notify-example-width: 320px;
+  --notify-field-label-width: 80px;
+  --notify-banner-time-gap: 12px;
+  --notify-toast-icon-size: 16px;
+}
+
+/* The hive's icon in the header (docs/specs/2026-11-30-hive-icon-in-the-header-as-favicon-and-i.md): the top cell in
+   the accent, the other cells in ink. The favicon and the notification image keep fixed colors instead. */
+:root {
+  --color-logo: var(--color-text);
+  --color-logo-accent: var(--accent);
+  --logo-size: 20px;
+}
+
+/* The activity line's motion (docs/specs/2026-12-01-a-thinking-line-that-moves.md): the header's mark with its cells
+   lighting up in turn, and a band of ink sweeping the muted words. Martin's names, with Instrument values
+   (docs/specs/2026-12-01-bring-in-martin-s-18-new-commits-in-the.md). */
+:root {
+  --color-activity-band: var(--ink);
+  --activity-logo-size: 16px;
+  --activity-logo-dim: 0.3;
+  --activity-logo-turn: 2400ms;
+  --activity-sweep: 2600ms;
+}
+
+/* Martin's additions: Home and the card page */
+:root {
+  /* How far down a line icon sits to centre on the first line of the words beside it, when they may wrap: the waits,
+     limit and confirm lines. Only Icon.module.css reads an icon size in a component. */
+  --icon-first-line-sm: calc((1lh - var(--icon-size-sm)) / 2);
+  --icon-first-line-md: calc((1lh - var(--icon-size-md)) / 2);
+}
+
+/* Martin's additions: the pages */
+:root {
+}
+
+/* The phone layout and remote access (docs/specs/2026-12-01-mobile-view-over-meshnet.md). */
+:root {
+  /* Text fields on a phone: 16px, so iOS Safari doesn't zoom the page when one gets focus */
+  --text-input-touch: 16px;
+  /* A target on a phone: 44px, for a thumb. The desktop's --target-min is 32px */
+  --target-touch: 44px;
+  /* Behind a sheet that drops from the phone header: New idea, ☰. One value dims a light page and a dark one alike, so
+     the dark theme, which overrides only the role tokens on tokens.test's list, needs none of its own */
+  --color-scrim: rgba(0, 0, 0, 0.4);
+  /* Settings' pairing block and the phone's Pair page */
+  --qr-size: 168px;
+  --pair-width: 420px;
+  --address-max-width: 360px;
+  /* The pairing code keeps fixed colors in both themes, so any phone camera reads it */
+  --color-qr-bg: #ffffff;
+  --color-qr-fg: #1b1b18;
+}
+
+/* The dark theme. Only values change: every name here is defined above, and nothing outside this file knows which
+   theme is on. The extra :root keeps it ahead of any :root block added below it later. */
+
+/* Layer 1 in dark: the cockpit's :root (dark) values */
+:root[data-theme="dark"] {
+  --plane: #0b0e14;
+  --surface-1: #141922;
+  --surface-2: #1b212c;
+  --surface-3: #232b39;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --ink: #e8ecf3;
+  --ink-2: #a7b0c0;
+  --ink-muted: #8892a5;
+  --ink-faint: #566173;
+  --accent: #3987e5;
+  --accent-soft: rgba(57, 135, 229, 0.14);
+  --on-accent: #07101e;
+  --st-running: #33c17a;
+  --st-waiting: #f5b120;
+  --st-idle: #6b7688;
+  --st-error: #e2564f;
+  --st-ended: #566173;
+  --st-paused: #8b7bff;
+  --sc-red: #ef5f57;
+  --sc-blue: #4f9bf0;
+  --sc-green: #3fc98a;
+  --sc-yellow: #f2c744;
+  --sc-purple: #a98bff;
+  --sc-orange: #f59245;
+  --sc-pink: #f06ec2;
+  --sc-cyan: #3fc7d4;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px -14px rgba(0, 0, 0, 0.7);
+  --row-hover: rgba(255, 255, 255, 0.025);
+  --knob: #8892a5;
+  --knob-on: #ffffff;
+  --group-bg: rgba(255, 255, 255, 0.022);
+}
+
+/* Layer 2 in dark: only the role tokens that really differ by theme */
+:root[data-theme="dark"] {
+  --color-scheme: dark;
+  /* Chats in mono */
+  --font-chat: var(--font-mono);
+  /* Menus sit a step up from the panels they open over */
+  --color-popover-bg: var(--surface-2);
+  --color-popover-hover: var(--surface-3);
+  /* Done's text at 60%: at 70% it measures 4.18:1 on its tint over surface-2, at 60% 4.99:1 */
+  --color-done-text: color-mix(in srgb, var(--color-done) 60%, var(--ink));
+  --color-project-slate: #9aa7ba;
+}

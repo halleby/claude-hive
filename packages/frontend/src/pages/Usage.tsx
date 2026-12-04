@@ -1,10 +1,25 @@
-import type { UsageInfo, UsagePeriod, UsageTips } from "@hive/shared";
+import type { UsageAccount, UsageHistory, UsageInfo, UsagePeriod, UsageTips } from "@hive/shared";
 import { Header } from "../components/Header";
 import { ago } from "../components/ago";
 import { useUsage } from "../components/usage";
 import { UsageBar } from "../components/UsageBar";
-import { clockTime, errorSentence, resetText, retryAt, retryText, useCountdownNow } from "../components/usageTime";
+import { UsageHeatmap } from "../components/UsageHeatmap";
+import { UsageHistoryPanel } from "../components/UsageHistoryPanel";
+import { useUsageHistory } from "../components/usageHistory";
+import {
+  clockTime,
+  errorSentence,
+  goneText,
+  paceFigure,
+  paceRest,
+  resetText,
+  retryAt,
+  retryText,
+  useCountdownNow,
+  windowPace,
+} from "../components/usageTime";
 import { Chip } from "../components/ui/Chip";
+import { Icon } from "../components/ui/Icon";
 import { Panel } from "../components/ui/Panel";
 import styles from "./Usage.module.css";
 
@@ -60,17 +75,46 @@ function Limits({ usage, now }: { usage: UsageInfo; now: number }) {
               ) : null}
             </div>
             <div className={styles.limits} data-stale={stale || undefined}>
-              {usage.windows.map((w) => (
-                <div key={`${w.kind}-${w.label}`} className={styles.limit} data-severity={w.severity}>
-                  <div className={styles.limitTop}>
-                    <span className={styles.limitName}>{w.label}</span>
-                    <span className={styles.limitPercent}>{w.percent}% used</span>
+              {usage.windows.map((w) => {
+                const pace = windowPace(w, now);
+                const ahead = pace !== null && pace.showLine && pace.fullAt !== null;
+                return (
+                  <div key={`${w.kind}-${w.label}`} className={styles.limit} data-severity={w.severity}>
+                    <div className={styles.limitTop}>
+                      <span className={styles.limitName}>{w.label}</span>
+                      <span className={styles.limitPercent}>{w.percent}% used</span>
+                    </div>
+                    <div className={styles.barWrap}>
+                      <UsageBar percent={w.percent} severity={w.severity} stale={stale} label={w.label} />
+                      {pace ? (
+                        <svg className={styles.paceOverlay} viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+                          <title>{goneText(w.kind, pace.gone)}</title>
+                          <line className={styles.paceMark} x1={pace.gone * 100} x2={pace.gone * 100} y1={0} y2={1} />
+                        </svg>
+                      ) : null}
+                    </div>
+                    <div className={styles.limitFoot}>
+                      <p className={styles.limitReset}>{resetText(w.resetsAt, now)}</p>
+                      {pace && pace.showLine ? (
+                        <p className={styles.pace} data-tone={ahead ? "ahead" : undefined}>
+                          {ahead ? <Icon name="usage.pace-ahead" size="md" /> : null}
+                          <span>
+                            <span className={styles.paceFigure}>{paceFigure(pace)}</span> {paceRest(pace, now)}
+                          </span>
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
-                  <UsageBar percent={w.percent} severity={w.severity} stale={stale} label={w.label} />
-                  <p className={styles.limitReset}>{resetText(w.resetsAt, now)}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
+            {usage.windows.some((w) => windowPace(w, now) !== null) ? (
+              <p className={styles.paceKey}>
+                <span className={styles.paceKeyMark} aria-hidden="true" />
+                The mark on each bar is how much of the window has gone. Pace is the share used ÷ the share gone: over 1× fills
+                the window before it resets.
+              </p>
+            ) : null}
           </>
         ) : (
           <>
@@ -168,21 +212,62 @@ function Tips({ usage }: { usage: UsageInfo }) {
   );
 }
 
+/** The account Claude Code is signed in with; nothing when the hive read none. */
+function Account({ account }: { account: UsageAccount | null | undefined }) {
+  if (!account) return null;
+  return (
+    <div className={styles.account} aria-label="Account">
+      <span className={styles.accountLabel}>Claude Code is signed in as</span>
+      <span className={styles.accountLine}>
+        <span className={styles.accountName}>{account.name}</span>
+        {account.plan ? <Chip>{account.plan}</Chip> : null}
+      </span>
+    </div>
+  );
+}
+
+function Busiest({ history, failed, nowMs }: { history: UsageHistory | null; failed: boolean; nowMs: number }) {
+  const waiting = history === null && failed ? "Shown once the history is read." : "Shown once the transcripts are read.";
+  return (
+    <Panel aria-label="Busiest hours">
+      <div className={styles.panelHead}>
+        <h2 className={styles.panelTitle}>Busiest hours</h2>
+        <span className={styles.panelNote}>Last 30 days, in local time, shaded by estimated cost</span>
+      </div>
+      {history?.status === "ready" ? (
+        <UsageHeatmap history={history} nowMs={nowMs} />
+      ) : history?.status === "missing" ? (
+        <p className={styles.message}>There are no transcripts to read.</p>
+      ) : failed && history === null ? (
+        <p className={styles.message}>{waiting}</p>
+      ) : (
+        <Spinner>{waiting}</Spinner>
+      )}
+    </Panel>
+  );
+}
+
 export function Usage() {
   const usage = useUsage();
+  const { history, failed } = useUsageHistory();
   // Every status: a failed read still shows the last windows' reset lines, and counts down to its retry.
   const now = useCountdownNow(usage.windows.map((w) => w.resetsAt), retryAt(usage));
   return (
     <>
       <Header />
       <main className={styles.main}>
-        <div>
-          <h1 className={styles.title}>Usage</h1>
-          <p className={styles.subtitle}>
-            Read from Claude Code’s /usage{usage.readAt ? `, updated ${ago(usage.readAt, now)}` : ""}.
-          </p>
+        <div className={styles.pageHead}>
+          <div>
+            <h1 className={styles.title}>Usage</h1>
+            <p className={styles.subtitle}>
+              Read from Claude Code’s /usage and this PC’s transcripts{usage.readAt ? `, updated ${ago(usage.readAt, now)}` : ""}.
+            </p>
+          </div>
+          <Account account={usage.account} />
         </div>
         <Limits usage={usage} now={now} />
+        <UsageHistoryPanel history={history} failed={failed} nowMs={now} />
+        <Busiest history={history} failed={failed} nowMs={now} />
         <Tips usage={usage} />
       </main>
     </>

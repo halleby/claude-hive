@@ -1,0 +1,123 @@
+/* Only the mockup's own controls, fixed to the bottom of the window. None of this is part of the app, so it uses
+   fixed colours of its own and stays the same in both themes. */
+
+:root {
+  --mock-h: 44px;
+}
+
+body {
+  padding-bottom: var(--mock-h);
+}
+
+.mock-bar {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 8px 20px;
+  height: var(--mock-h);
+  padding: 0 16px;
+  overflow-x: auto;
+  background: #2a2723;
+  border-top: 1px dashed #8a8379;
+  color: #efe9df;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mock-tag {
+  padding: 2px 8px;
+  border: 1px dashed #8a8379;
+  border-radius: 4px;
+  color: #cfc7ba;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+}
+
+.mock-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mock-label {
+  color: #cfc7ba;
+  font-weight: 600;
+}
+
+.mock-seg {
+  display: inline-flex;
+  border: 1px solid #5c564e;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.mock-seg button {
+  padding: 3px 9px;
+  border: 0;
+  border-right: 1px solid #5c564e;
+  background: transparent;
+  color: #efe9df;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mock-seg button:last-child {
+  border-right: 0;
+}
+
+.mock-seg button:hover {
+  background: #3a3631;
+}
+
+.mock-seg button[aria-pressed="true"] {
+  background: #efe9df;
+  color: #1d1b18;
+  font-weight: 600;
+}
+
+.mock-toast {
+  position: fixed;
+  bottom: calc(var(--mock-h) + 16px);
+  left: 50%;
+  z-index: 101;
+  max-width: 560px;
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  border-radius: 6px;
+  background: #2a2723;
+  color: #efe9df;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.mock-toast[data-show] {
+  opacity: 1;
+}
+
+.mock-action {
+  padding: 3px 9px;
+  border: 1px solid #5c564e;
+  border-radius: 4px;
+  background: transparent;
+  color: #efe9df;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mock-action:hover {
+  background: #3a3631;
+}
+
+/* Width: Phone shows the page at 390px, in the middle of the window */
+body[data-width="phone"] .app {
+  max-width: 390px;
+  margin: 0 auto;
+  border-right: 1px dashed #8a8379;
+  border-left: 1px dashed #8a8379;
+}

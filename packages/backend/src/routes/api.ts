@@ -10,6 +10,7 @@ import { completeFolders } from "../projects/folders";
 import type { Rulebooks } from "../rulebook";
 import { isRemote, type RemoteAccess } from "../remote/access";
 import type { UsageService } from "../usage";
+import type { UsageHistory } from "../usage/history";
 import { chatRoutes } from "./chats";
 import { phoneRoutes } from "./phone";
 import { remoteRoutes } from "./remote";
@@ -35,6 +36,8 @@ export interface ApiParts {
   phones?: PhoneNotifier;
   /** Restart and update; without it, no /api/restart routes (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md). */
   restart?: RestartController;
+  /** The usage history from Claude Code's transcripts; without it, /api/usage/history answers 404 (docs/specs/2026-12-03-usage-history-on-the-usage-page.md). */
+  history?: Pick<UsageHistory, "read">;
 }
 
 /**
@@ -112,6 +115,12 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.post("/usage/retry-all", route(() => {
     hive.retryAll();
     return usage.info();
+  }));
+  // Every Claude Code session's usage on this PC over the last 30 days, summed and priced now; starts no scan
+  // (docs/specs/2026-12-03-usage-history-on-the-usage-page.md, What the page gets).
+  r.get("/usage/history", route(() => {
+    if (!parts.history) throw new HttpError(404, "The usage history isn't running.");
+    return parts.history.read(Date.now());
   }));
 
   // A card being deleted is gone to every request about it (docs/specs/2026-11-27-delete-a-card.md).

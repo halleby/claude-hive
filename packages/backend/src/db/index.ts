@@ -180,6 +180,24 @@ CREATE TABLE IF NOT EXISTS needs_you_spans (
   to_at TEXT
 );
 CREATE INDEX IF NOT EXISTS needs_you_spans_card ON needs_you_spans(card_id, from_at);
+CREATE TABLE IF NOT EXISTS usage_messages (
+  id TEXT PRIMARY KEY,
+  at TEXT NOT NULL,
+  session TEXT,
+  cwd TEXT,
+  project TEXT NOT NULL,
+  model TEXT NOT NULL,
+  input INTEGER NOT NULL,
+  cache_write INTEGER NOT NULL,
+  cache_write_1h INTEGER NOT NULL,
+  cache_read INTEGER NOT NULL,
+  output INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS usage_messages_at ON usage_messages(at);
+CREATE TABLE IF NOT EXISTS usage_files (
+  path TEXT PRIMARY KEY,
+  size INTEGER NOT NULL
+);
 `;
 
 /** Columns added after the first slice; added to an existing database on open. */
@@ -613,6 +631,39 @@ export interface PendingRow {
   answered: boolean;
 }
 
+/**
+ * One API response from Claude Code's transcripts, counted once by its `message.id`
+ * (docs/specs/2026-12-03-usage-history-on-the-usage-page.md, What hive.db keeps).
+ */
+export interface UsageMessageRow {
+  id: string;
+  /** The line's timestamp, ISO UTC. */
+  at: string;
+  session: string | null;
+  cwd: string | null;
+  /** The resolved project path; "" for Other folders. */
+  project: string;
+  model: string;
+  input: number;
+  cacheWrite: number;
+  cacheWrite1h: number;
+  cacheRead: number;
+  output: number;
+}
+
+/** One group of `usageSums`: a UTC quarter-hour's tokens of one project and model. */
+export interface UsageSum {
+  /** The quarter-hour's start, ISO UTC ("2026-12-04T10:15:00.000Z"): exact local hours in any zone. */
+  slot: string;
+  project: string;
+  model: string;
+  input: number;
+  cacheWrite: number;
+  cacheWrite1h: number;
+  cacheRead: number;
+  output: number;
+}
+
 const now = () => new Date().toISOString();
 
 export class HiveDb {
@@ -742,6 +793,67 @@ export class HiveDb {
 
   close(): void {
     this.db.close();
+  }
+
+  // ---------- usage history (docs/specs/2026-12-03-usage-history-on-the-usage-page.md) ----------
+
+  /** Each transcript's bytes read so far, up to its last complete line, by path. */
+  usageOffsets(): Map<string, number> {
+    const rows = this.db.prepare("SELECT path, size FROM usage_files").all() as { path: string; size: number }[];
+    return new Map(rows.map((r) => [r.path, r.size]));
+  }
+
+  /**
+   * One transcript's new responses and its new offset, in one transaction: a scan cut off by a restart leaves no
+   * half-counted file. A response already stored, from this file or another, is left as it is. Returns how many rows
+   * were added.
+   */
+  addUsage(file: string, size: number, rows: readonly UsageMessageRow[]): number {
+    const insert = this.db.prepare(
+      `INSERT OR IGNORE INTO usage_messages
+         (id, at, session, cwd, project, model, input, cache_write, cache_write_1h, cache_read, output)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const offset = this.db.prepare(
+      "INSERT INTO usage_files (path, size) VALUES (?, ?) ON CONFLICT(path) DO UPDATE SET size = excluded.size",
+    );
+    return this.transaction(() => {
+      let added = 0;
+      for (const r of rows) {
+        added += insert.run(r.id, r.at, r.session, r.cwd, r.project, r.model, r.input, r.cacheWrite, r.cacheWrite1h,
+          r.cacheRead, r.output).changes;
+      }
+      offset.run(file, size);
+      return added;
+    });
+  }
+
+  /** A transcript that is gone loses its offset; its usage stays. */
+  dropUsageFile(path: string): void {
+    this.db.prepare("DELETE FROM usage_files WHERE path = ?").run(path);
+  }
+
+  /** The earliest response's time (ISO UTC), or null with none. */
+  firstUsageAt(): string | null {
+    const row = this.db.prepare("SELECT MIN(at) AS at FROM usage_messages").get() as { at: string | null };
+    return row.at ?? null;
+  }
+
+  /**
+   * The responses since `sinceIso`, summed by UTC quarter-hour, project and model. Quarter-hours keep local hours exact
+   * in a zone 30 or 45 minutes off UTC, and the read stays thousands of groups, never every row.
+   */
+  usageSums(sinceIso: string): UsageSum[] {
+    const rows = this.db
+      .prepare(
+        `SELECT substr(at, 1, 14) || printf('%02d', (CAST(substr(at, 15, 2) AS INTEGER) / 15) * 15) || ':00.000Z' AS slot,
+           project, model, SUM(input) AS input, SUM(cache_write) AS cacheWrite, SUM(cache_write_1h) AS cacheWrite1h,
+           SUM(cache_read) AS cacheRead, SUM(output) AS output
+         FROM usage_messages WHERE at >= ?
+         GROUP BY slot, project, model`,
+      )
+      .all(sinceIso) as UsageSum[];
+    return rows;
   }
 
   // ---------- settings ----------

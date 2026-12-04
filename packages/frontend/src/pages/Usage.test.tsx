@@ -1,7 +1,7 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HiveEvent, UsageInfo } from "@hive/shared";
+import type { HiveEvent, UsageHistory, UsageInfo } from "@hive/shared";
 
 const listeners = new Set<(event: HiveEvent) => void>();
 vi.mock("../api/events", () => ({
@@ -86,7 +86,7 @@ async function show(info: UsageInfo) {
 describe("Usage page", () => {
   it("lists every window in server order with its percent, bar and reset text", async () => {
     await show(base);
-    expect(screen.getByText(/Read from Claude Code’s \/usage, updated 41 min ago/)).toBeTruthy();
+    expect(screen.getByText(/Read from Claude Code’s \/usage and this PC’s transcripts, updated 41 min ago/)).toBeTruthy();
     const limits = screen.getByRole("region", { name: "Plan limits" });
     const names = [...limits.querySelectorAll("span")]
       .map((s) => s.textContent)
@@ -429,5 +429,341 @@ describe("Usage page and header countdowns", () => {
       expect(screen.queryByText(/Tries again|Trying again/)).toBeNull();
       expect(document.querySelectorAll("[data-stale]").length).toBe(0);
     });
+  });
+});
+
+// ---------- Usage history (docs/specs/2026-12-03-usage-history-on-the-usage-page.md) ----------
+
+const lo = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi);
+
+/** A ready history at Thursday 3 Dec 2026, 21:12 local: 13 days with figures, from 21 Nov. */
+function historyOf(overrides: Partial<UsageHistory> = {}): UsageHistory {
+  const hours = Array.from({ length: 24 }, (_, h) => ({
+    start: lo(2026, 12, 3, h).toISOString(),
+    dollars: h >= 9 && h < 21 ? 1 : 0,
+    tokens: h >= 9 && h < 21 ? 1000 : 0,
+  }));
+  const days = Array.from({ length: 30 }, (_, i) => ({
+    start: lo(2026, 12, 3 - (29 - i)).toISOString(),
+    dollars: i >= 17 ? 2 + (i - 17) : 0,
+    tokens: i >= 17 ? 1_000_000 : 0,
+  }));
+  const top = (name: string, dollars: number) => ({ name, path: `C:/${name}`, dollars, tokens: dollars * 1000 });
+  const sevenTop = [top("claude-hive", 40), top("flux", 20), top("hallebrews", 10), top("clau-apps", 4), top("ClaudeCode", 2)];
+  const heat = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+  heat[3]![21] = 12.4; // Thursday 21:00
+  heat[0]![9] = 3.1; // Monday 09:00
+  return {
+    status: "ready",
+    progress: null,
+    folder: "C:/Users/x/.claude/projects",
+    firstDay: "2026-11-21",
+    hours,
+    days,
+    projects: {
+      today: { top: sevenTop.slice(0, 2), rest: { count: 0, dollars: 0, tokens: 0 }, dollars: 12, tokens: 12_000, unpriced: 0 },
+      "7d": { top: sevenTop, rest: { count: 3, dollars: 1, tokens: 1000 }, dollars: 77, tokens: 7_000_000, unpriced: 0 },
+      "30d": { top: sevenTop, rest: { count: 5, dollars: 3, tokens: 3000 }, dollars: 104, tokens: 13_000_000, unpriced: 0 },
+    },
+    heat,
+    ...overrides,
+  };
+}
+
+async function showWith(info: UsageInfo, history: UsageHistory | Error) {
+  const spy = vi.spyOn(api, "usageHistory");
+  if (history instanceof Error) spy.mockRejectedValue(history);
+  else spy.mockResolvedValue(history);
+  const result = await show(info);
+  return { ...result, spy };
+}
+
+// The mock above adds a handler on every render, where the real stream has one subscription per hook. So an event goes
+// to the newest handler that reacts to it: the History hook's own, for usage.history.
+const emit = (event: HiveEvent) =>
+  act(async () => {
+    const mine = [...listeners].filter((l) => String(l).includes(event.type));
+    mine.at(-1)?.(event);
+  });
+
+describe("Usage page: the account", () => {
+  const withAccount = (account: UsageInfo["account"]) => ({ ...base, account });
+
+  it("names the account with a plan chip, for a Max and a Team plan", async () => {
+    const first = await showWith(withAccount({ name: "Hallaxy 💫", plan: "Max plan" }), historyOf());
+    const box = screen.getByLabelText("Account");
+    expect(within(box).getByText("Claude Code is signed in as")).toBeTruthy();
+    expect(within(box).getByText("Hallaxy 💫")).toBeTruthy();
+    expect(within(box).getByText("Max plan")).toBeTruthy();
+    first.unmount();
+    await showWith(withAccount({ name: "Hallaxy", plan: "Team plan" }), historyOf());
+    expect(within(screen.getByLabelText("Account")).getByText("Team plan")).toBeTruthy();
+  });
+
+  it("shows the name alone for no plan, and no block for a null or missing account", async () => {
+    const first = await showWith(withAccount({ name: "Hallaxy", plan: null }), historyOf());
+    const box = screen.getByLabelText("Account");
+    expect(box.textContent).toBe("Claude Code is signed in asHallaxy");
+    first.unmount();
+    const second = await showWith(withAccount(null), historyOf());
+    expect(screen.queryByLabelText("Account")).toBeNull();
+    second.unmount();
+    await showWith(base, historyOf());
+    expect(screen.queryByLabelText("Account")).toBeNull();
+  });
+
+  it("words the subtitle with the transcripts", async () => {
+    await showWith(base, historyOf());
+    expect(screen.getByText("Read from Claude Code’s /usage and this PC’s transcripts, updated 41 min ago.")).toBeTruthy();
+  });
+});
+
+describe("Usage page: pace", () => {
+  it("puts the mark at the share gone, titled in words, on every window with a pace", async () => {
+    await showWith(base, historyOf());
+    const limits = screen.getByRole("region", { name: "Plan limits" });
+    const lines = [...limits.querySelectorAll("svg line")];
+    expect(lines).toHaveLength(3);
+    // The session: reset 09:59:59.731, now 09:41:00, 5 h long
+    const gone = 1 - (Date.parse("2026-11-29T09:59:59.731Z") - Date.now()) / (5 * 3_600_000);
+    expect(Number(lines[0]!.getAttribute("x1"))).toBeCloseTo(gone * 100, 5);
+    expect(lines[0]!.getAttribute("x2")).toBe(lines[0]!.getAttribute("x1"));
+    expect(lines[0]!.closest("svg")!.getAttribute("aria-hidden")).toBe("true");
+    expect(lines[0]!.closest("svg")!.querySelector("title")!.textContent).toBe("94% of the session gone");
+    expect(lines[1]!.closest("svg")!.querySelector("title")!.textContent).toBe("5% of the week gone");
+  });
+
+  it("shows the pace line once 5% has gone, and the key line closes the panel", async () => {
+    await showWith(base, historyOf());
+    const limits = screen.getByRole("region", { name: "Plan limits" });
+    // The session has 94% gone and 41% used: 0.44× pace, 44% by the reset. The weeks have 4.6% gone: no line yet.
+    const paces = [...limits.querySelectorAll("p")].filter((p) => p.textContent?.includes("× pace"));
+    expect(paces.map((p) => p.textContent)).toEqual(["0.44× pace · 44% by the reset"]);
+    expect(limits.querySelectorAll("p[data-tone]")).toHaveLength(0);
+    expect(limits.querySelectorAll("[data-icon]")).toHaveLength(0);
+    expect(limits.textContent).toContain("The mark on each bar is how much of the window has gone");
+  });
+
+  it("turns amber with the hourglass when the window fills before it resets", async () => {
+    const hot = { ...base, windows: [{ ...windows[0]!, percent: 95 }, windows[1]!, windows[2]!] };
+    await showWith(hot, historyOf());
+    const limits = screen.getByRole("region", { name: "Plan limits" });
+    const pace = limits.querySelector("p[data-tone='ahead']")!;
+    expect(pace.textContent).toMatch(/^1\.01× pace · 100% today at \d\d:\d\d$/);
+    expect(pace.querySelector("[data-icon='usage.pace-ahead']")).toBeTruthy();
+  });
+
+  it("shows no pace and no key for a window kind it cannot time", async () => {
+    const odd: UsageInfo = {
+      ...base,
+      windows: [{ kind: "daily", label: "Today", percent: 10, resetsAt: windows[0]!.resetsAt, severity: "normal" }],
+    };
+    await showWith(odd, historyOf());
+    const limits = screen.getByRole("region", { name: "Plan limits" });
+    expect(limits.querySelectorAll("line")).toHaveLength(0);
+    expect(limits.textContent).not.toContain("The mark on each bar");
+  });
+});
+
+describe("Usage page: History", () => {
+  beforeEach(() => vi.setSystemTime(lo(2026, 12, 3, 21, 12)));
+
+  const history = () => screen.getByRole("region", { name: "History" });
+
+  it("opens on 7 days with its totals, and switches to Today and 30 days", async () => {
+    await showWith(base, historyOf());
+    const panel = history();
+    expect(within(panel).getByRole("button", { name: "7 days" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(panel).getByText("Estimated cost, last 7 days")).toBeTruthy();
+    expect(within(panel).getByText("≈ $77.00")).toBeTruthy();
+    expect(within(panel).getByText("over 7 days")).toBeTruthy();
+    expect(within(panel).getByText("Top projects, last 7 days")).toBeTruthy();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Today" }));
+    expect(within(panel).getByRole("button", { name: "Today" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(panel).getByText("Estimated cost today, until 21:12")).toBeTruthy();
+    expect(within(panel).getByText("Busiest hour")).toBeTruthy();
+    expect(within(panel).getByText("Top projects, today")).toBeTruthy();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "30 days" }));
+    expect(within(panel).getByText("over the 13 days with history")).toBeTruthy();
+    expect(within(panel).getByText("Top projects, last 30 days")).toBeTruthy();
+  });
+
+  it("draws one grey band for the days before the first day, and says so", async () => {
+    await showWith(base, historyOf());
+    const panel = history();
+    expect(within(panel).queryByTestId("no-history-band")).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "30 days" }));
+    const band = within(panel).getByTestId("no-history-band");
+    expect(band.textContent).toBe("No history before 21 Nov");
+    expect(panel.querySelectorAll("[data-testid='no-history-band']")).toHaveLength(1);
+    // 13 bars with cost: the 17 days before have none
+    expect(panel.querySelectorAll("svg[role='img'] path")).toHaveLength(13);
+  });
+
+  it("shows a tip with the day's cost and tokens when a bar is pointed at", async () => {
+    await showWith(base, historyOf());
+    const panel = history();
+    const hits = within(panel).getAllByTestId("chart-hit");
+    expect(hits).toHaveLength(7);
+    fireEvent.pointerEnter(hits[6]!);
+    const tip = within(panel).getByTestId("chart-tip");
+    expect(tip.textContent).toContain("Today, until 21:12");
+    expect(tip.textContent).toContain("≈ $14.00");
+    expect(tip.textContent).toContain("1.00M");
+    fireEvent.pointerLeave(hits[6]!);
+    expect(within(panel).queryByTestId("chart-tip")).toBeNull();
+  });
+
+  it("lists the top projects with a share bar, and the rest as N more projects", async () => {
+    await showWith(base, historyOf());
+    const rows = history().querySelectorAll("ol li");
+    expect(rows).toHaveLength(6);
+    expect(rows[0]!.textContent).toContain("claude-hive");
+    expect(rows[0]!.textContent).toContain("≈ $40.00");
+    // The share bar is relative to the first: flux is half of claude-hive
+    expect(rows[1]!.querySelectorAll("svg rect")[1]!.getAttribute("width")).toBe("50");
+    expect(rows[0]!.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+    expect(rows[5]!.textContent).toContain("3 more projects");
+    expect(history().textContent).toContain("99% of the cost");
+  });
+
+  it("notes what is counted and the price date, and adds the unpriced line only when there is one", async () => {
+    const first = await showWith(base, historyOf());
+    expect(history().textContent).toContain("Every Claude Code session on this PC");
+    expect(history().textContent).toContain("checked 29 Nov");
+    expect(history().textContent).not.toContain("Leaves out");
+    first.unmount();
+    const h = historyOf();
+    h.projects["7d"] = { ...h.projects["7d"], unpriced: 1234 };
+    await showWith(base, h);
+    expect(screen.getByText("Leaves out 1,234 tokens of models the price table has no price for.")).toBeTruthy();
+  });
+
+  it("says the first read is under way, with its files, and the heatmap waits", async () => {
+    await showWith(base, historyOf({ status: "reading", progress: { done: 812, total: 2140 } }));
+    expect(
+      screen.getByText(
+        "Reading Claude Code’s transcripts on this PC: 812 of 2,140 files. This happens once; after it, each turn adds its own.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Shown once the transcripts are read.")).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /by weekday and hour/ })).toBeNull();
+  });
+
+  it("names the folder when the transcripts are missing", async () => {
+    await showWith(base, historyOf({ status: "missing", folder: "C:/Users/x/.claude/projects" }));
+    expect(screen.getByText(/Claude Code’s transcripts folder wasn’t found: C:\/Users\/x\/\.claude\/projects\./)).toBeTruthy();
+  });
+
+  it("says a failed fetch in a plain line, never as an alert", async () => {
+    await showWith(base, new Error("boom"));
+    expect(screen.getByText(/Couldn’t read the history/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("refetches on usage.history, one fetch at a time: a second event during a fetch gives exactly one more", async () => {
+    const { spy } = await showWith(base, historyOf());
+    expect(spy).toHaveBeenCalledTimes(1);
+    await emit({ type: "usage.history" });
+    expect(spy).toHaveBeenCalledTimes(2);
+
+    const waiting: ((h: UsageHistory) => void)[] = [];
+    spy.mockImplementation(() => new Promise<UsageHistory>((resolve) => waiting.push(resolve)));
+    await emit({ type: "usage.history" });
+    expect(spy).toHaveBeenCalledTimes(3);
+    await emit({ type: "usage.history" });
+    await emit({ type: "usage.history" });
+    expect(spy).toHaveBeenCalledTimes(3);
+    await act(async () => waiting.shift()!(historyOf()));
+    expect(spy).toHaveBeenCalledTimes(4);
+    await act(async () => waiting.shift()!(historyOf()));
+    expect(spy).toHaveBeenCalledTimes(4);
+  });
+
+  it("pulses the figures that changed, and keeps still under reduced motion", async () => {
+    const reduced = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("reduced-motion"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    vi.stubGlobal("matchMedia", reduced);
+    try {
+      const { spy } = await showWith(base, historyOf());
+      expect(history().querySelector("[data-fresh]")).toBeNull();
+      const more = historyOf();
+      more.days[29] = { ...more.days[29]!, dollars: 18.5 };
+      const seven = more.projects["7d"];
+      more.projects["7d"] = { ...seven, dollars: 81.5, top: [{ ...seven.top[0]!, dollars: 44.5 }, ...seven.top.slice(1)] };
+      spy.mockResolvedValue(more);
+      await emit({ type: "usage.history" });
+      const fresh = [...history().querySelectorAll("[data-fresh]")].map((n) => n.textContent);
+      expect(fresh).toContain("≈ $81.50");
+      expect(fresh).toContain("≈ $44.50");
+      expect(history().getAttribute("data-still")).toBe("true");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("carries no style attribute anywhere on the page", async () => {
+    await showWith({ ...base, account: { name: "Hallaxy", plan: "Max plan" } }, historyOf());
+    fireEvent.click(within(history()).getByRole("button", { name: "30 days" }));
+    expect(document.querySelectorAll("[style]")).toHaveLength(0);
+  });
+});
+
+describe("Usage page: Busiest hours", () => {
+  beforeEach(() => vi.setSystemTime(lo(2026, 12, 3, 21, 12)));
+
+  const grid = () => screen.getByRole("img", { name: "Estimated cost by weekday and hour, last 30 days" });
+
+  it("draws 168 cells, Monday first, in steps by the square root of the share", async () => {
+    await showWith(base, historyOf());
+    const svg = grid();
+    const cells = [...svg.querySelectorAll("rect")].filter((r) => r.hasAttribute("data-step"));
+    expect(cells).toHaveLength(168);
+    const labels = [...svg.querySelectorAll("text")].map((t) => t.textContent).filter((t) => /^[A-Z][a-z]{2}$/.test(t ?? ""));
+    expect(labels).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+    // Monday 09:00 is the first row's tenth cell; Thursday 21:00 the fourth row's 22nd
+    expect(cells[9]!.getAttribute("data-step")).toBe("3"); // 3.1 / 12.4 = 25%: sqrt .5 × 5 = 2.5, up to 3
+    expect(cells[3 * 24 + 21]!.getAttribute("data-step")).toBe("5");
+    expect(cells[0]!.getAttribute("data-step")).toBe("0");
+  });
+
+  it("shows a tip inside the SVG, and the foot with the days that have figures", async () => {
+    await showWith(base, historyOf());
+    const cells = [...grid().querySelectorAll("rect")].filter((r) => r.hasAttribute("data-step"));
+    fireEvent.pointerEnter(cells[3 * 24 + 21]!);
+    expect(within(grid() as unknown as HTMLElement).getByTestId("heat-tip").textContent).toBe(
+      "Thursdays 21:00–22:00 · ≈ $12.40 in the last 30 days",
+    );
+    expect(screen.getByText("History starts 21 Nov, so 13 of the 30 days have figures.")).toBeTruthy();
+    expect(screen.getByText("Less")).toBeTruthy();
+    expect(screen.getByText("More")).toBeTruthy();
+  });
+
+  it("labels every third hour, and every sixth at phone width", async () => {
+    const hourLabels = () => [...grid().querySelectorAll("text")].map((t) => t.textContent).filter((t) => /^\d\d$/.test(t ?? ""));
+    const first = await showWith(base, historyOf());
+    expect(hourLabels()).toEqual(["00", "03", "06", "09", "12", "15", "18", "21"]);
+    first.unmount();
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("max-width"),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    );
+    try {
+      await showWith(base, historyOf());
+      expect(hourLabels()).toEqual(["00", "06", "12", "18"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

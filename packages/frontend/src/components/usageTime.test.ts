@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UsageInfo } from "@hive/shared";
-import { countdownText, resetText, retryAt, retryText, useCountdownNow } from "./usageTime";
+import { countdownText, goneText, paceText, resetText, retryAt, retryText, useCountdownNow, windowPace } from "./usageTime";
 
 // Local Date values, so the tests pass in any timezone.
 const local = (y: number, mo: number, d: number, h: number, mi: number, s = 0, ms = 0) =>
@@ -369,5 +369,73 @@ describe("useCountdownNow", () => {
       advance(30_000);
       expect(result.current).toBeGreaterThan(now);
     });
+  });
+});
+
+describe("windowPace", () => {
+  // Wednesday 2 Dec 2026, 12:00 local.
+  const now = local(2026, 12, 2, 12, 0).getTime();
+  const at = (ms: number) => new Date(now + ms).toISOString();
+
+  it("works out a session window by hand: 3h of 5h gone, 30% used is 0.5× and 50% by the reset", () => {
+    const pace = windowPace({ kind: "session", resetsAt: at(2 * H), percent: 30 }, now)!;
+    expect(pace.gone).toBeCloseTo(0.6);
+    expect(pace.pace).toBeCloseTo(0.5);
+    expect(pace.fullAt).toBeNull();
+    expect(pace.showLine).toBe(true);
+    expect(paceText(pace, now)).toBe("0.50× pace · 50% by the reset");
+    expect(goneText("session", pace.gone)).toBe("60% of the session gone");
+  });
+
+  it("works out a weekly window: 3.5 of 7 days gone, 28% used is 0.56× and 56% by the reset", () => {
+    for (const kind of ["weekly_all", "weekly_scoped", "weekly"]) {
+      const pace = windowPace({ kind, resetsAt: at(3.5 * D), percent: 28 }, now)!;
+      expect(pace.gone).toBeCloseTo(0.5);
+      expect(pace.pace).toBeCloseTo(0.56);
+      expect(paceText(pace, now)).toBe("0.56× pace · 56% by the reset");
+    }
+    expect(goneText("weekly_all", 0.5)).toBe("50% of the week gone");
+  });
+
+  it("says when 100% comes, with the day's words, when that is before the reset", () => {
+    // 1 h of 5 h gone, 40% used: 100% after 2.5 h, so 1.5 h from now, still today
+    const pace = windowPace({ kind: "session", resetsAt: at(4 * H), percent: 40 }, now)!;
+    expect(pace.pace).toBeCloseTo(2);
+    expect(pace.fullAt).toBe(now + 1.5 * H);
+    expect(paceText(pace, now)).toBe("2.00× pace · 100% today at 13:30");
+    // 3 of 7 days gone, 60% used: 100% after 5 days, so 2 days from now: Friday 4 Dec
+    const week = windowPace({ kind: "weekly_all", resetsAt: at(4 * D), percent: 60 }, now)!;
+    expect(week.fullAt).toBe(now + 2 * D);
+    expect(paceText(week, now)).toBe("1.40× pace · 100% Fri 4 Dec at 12:00");
+    // 6 of 7 days gone, 90% used: 100% after 6.67 days, 0.67 days from now: tomorrow 04:00
+    const soon = windowPace({ kind: "weekly_all", resetsAt: at(1 * D), percent: 90 }, now)!;
+    expect(paceText(soon, now)).toBe("1.05× pace · 100% tomorrow at 04:00");
+  });
+
+  it("has no pace for another kind, no reset time, an unreadable one, or a window at 100%", () => {
+    expect(windowPace({ kind: "daily", resetsAt: at(H), percent: 10 }, now)).toBeNull();
+    expect(windowPace({ kind: "session", resetsAt: null, percent: 10 }, now)).toBeNull();
+    expect(windowPace({ kind: "session", resetsAt: "soon", percent: 10 }, now)).toBeNull();
+    expect(windowPace({ kind: "session", resetsAt: at(H), percent: 100 }, now)).toBeNull();
+  });
+
+  it("hides the line until 5% of the window has gone, and keeps the mark", () => {
+    // 14 min of 5 h is 4.67%; 15 min is 5%
+    const early = windowPace({ kind: "session", resetsAt: at(5 * H - 14 * MIN), percent: 3 }, now)!;
+    expect(early.showLine).toBe(false);
+    expect(early.gone).toBeCloseTo(14 / 300);
+    expect(windowPace({ kind: "session", resetsAt: at(5 * H - 15 * MIN), percent: 3 }, now)!.showLine).toBe(true);
+    // 8 h 24 min of a week is 5%
+    expect(windowPace({ kind: "weekly_all", resetsAt: at(7 * D - 8 * H - 23 * MIN), percent: 1 }, now)!.showLine).toBe(false);
+    expect(windowPace({ kind: "weekly_all", resetsAt: at(7 * D - 8 * H - 25 * MIN), percent: 1 }, now)!.showLine).toBe(true);
+  });
+
+  it("has no 100% time at 0% used, and a reset in the future only a little means gone near zero", () => {
+    const pace = windowPace({ kind: "session", resetsAt: at(2 * H), percent: 0 }, now)!;
+    expect(pace.pace).toBe(0);
+    expect(pace.fullAt).toBeNull();
+    const fresh = windowPace({ kind: "session", resetsAt: at(5 * H), percent: 0 }, now)!;
+    expect(fresh.gone).toBe(0);
+    expect(fresh.showLine).toBe(false);
   });
 });

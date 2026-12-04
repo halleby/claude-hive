@@ -1,4 +1,4 @@
-import type { HiveEvent, UsageInfo } from "@hive/shared";
+import type { HiveEvent, UsageAccount, UsageInfo } from "@hive/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HiveDb } from "../db";
 import { EventHub } from "../events";
@@ -366,5 +366,53 @@ describe("refreshUsageAfterTurns", () => {
     await expect(turn.done).rejects.toThrow("crashed");
     await flush();
     expect(afterTurn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("UsageService's account (docs/specs/2026-12-03-usage-history-on-the-usage-page.md, The account)", () => {
+  it("carries the account on info() after a read, whatever /usage answers, and follows a changed account", async () => {
+    const source = new FakeUsageSource();
+    const hub = new EventHub();
+    let account: UsageAccount | null = { name: "Hallaxy 💫", plan: "Max plan" };
+    const usage = new UsageService({ source, hub, account: async () => account });
+    expect("account" in usage.info()).toBe(false);
+    source.reads.push(okUsageRead());
+    await usage.read();
+    expect(usage.info().account).toEqual({ name: "Hallaxy 💫", plan: "Max plan" });
+
+    account = { name: "Work", plan: "Team plan" };
+    source.reads.push(failure);
+    await usage.read();
+    expect(usage.info()).toMatchObject({ status: "failed", account: { name: "Work", plan: "Team plan" } });
+
+    account = null;
+    source.reads.push(okUsageRead());
+    const sent = await usage.read();
+    expect(sent.account).toBeNull();
+  });
+
+  it("leaves the account out without a reader, and reads a reader that throws as no account", async () => {
+    const source = new FakeUsageSource();
+    source.reads.push(okUsageRead());
+    const plain = new UsageService({ source, hub: new EventHub() });
+    expect("account" in (await plain.read())).toBe(false);
+
+    const failing = new UsageService({ source, hub: new EventHub(), account: () => Promise.reject(new Error("EACCES")) });
+    source.reads.push(okUsageRead());
+    expect((await failing.read()).account).toBeNull();
+  });
+});
+
+describe("refreshUsageAfterTurns and the usage history", () => {
+  it("scans the transcripts once when a turn's done settles", async () => {
+    const runner = new FakeRunner();
+    const usage = { afterTurn: vi.fn() };
+    const history = { afterTurn: vi.fn() };
+    const wrapped = refreshUsageAfterTurns(runner, usage, history);
+    wrapped.start({ role: { name: "developer" } } as TurnRequest, {} as TurnHandlers);
+    expect(history.afterTurn).not.toHaveBeenCalled();
+    await runner.last.end({ kind: "error", message: "boom" });
+    expect(usage.afterTurn).toHaveBeenCalledTimes(1);
+    expect(history.afterTurn).toHaveBeenCalledTimes(1);
   });
 });

@@ -140,12 +140,20 @@ export function notRecordedNote(card: CardTokens, totals: Pick<CardTokenTotals, 
   return `Not recorded: ${listText(places)}. ${why}, so the card used more than this.`;
 }
 
+/**
+ * "Leaves out 1,234 tokens of models the price table has no price for." With the models' ids, "…for: a, b." Shared by
+ * the Tokens page's note and the Usage page's History.
+ */
+export function unpricedLine(tokens: number, ids: string[] = []): string {
+  return `Leaves out ${tokens.toLocaleString("en-US")} tokens of models the price table has no price for${ids.length > 0 ? `: ${ids.join(", ")}` : ""}.`;
+}
+
 /** The note on tokens of models with no price, or null. */
 export function unpricedNote(card: CardTokens): string | null {
   const totals = cardTotals(card);
   if (totals.unpriced === 0) return null;
   const ids = Object.keys(totals.models).filter((m) => !priceFor(m));
-  return `Leaves out ${totals.unpriced.toLocaleString("en-US")} tokens of models the price table has no price for: ${ids.join(", ")}.`;
+  return unpricedLine(totals.unpriced, ids);
 }
 
 /** "$4.00", "$0.125": prices keep the decimals they need, two at least. */

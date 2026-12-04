@@ -4,7 +4,7 @@
 import type { Lane, LaneActionId } from "@hive/shared";
 import icons from "./icons.json";
 
-/** The six groups of icons.json; `about` is its description, not a group. */
+/** The seven groups of icons.json; `about` is its description, not a group. */
 type Groups = Omit<typeof icons, "about">;
 type Group = keyof Groups & string;
 

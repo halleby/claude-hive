@@ -11,7 +11,7 @@ const fileNames = Object.keys(files).map((path) => path.replace(/^\.\/svg\//, ""
 
 const sources = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx"], { query: "?raw", import: "default", eager: true });
 
-const GROUPS = ["lanes", "laneActions", "cardControls", "navigation", "badges", "controls"] as const;
+const GROUPS = ["lanes", "laneActions", "cardControls", "navigation", "badges", "usage", "controls"] as const;
 const names = GROUPS.flatMap((group) => Object.keys(icons[group]).map((key) => `${group}.${key}` as IconName));
 
 /** The elements an icon file may hold. */

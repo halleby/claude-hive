@@ -28,7 +28,8 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   `2026-12-03-coupon-track-on-tiles-and-home`.
 - **Backend tests that fail under load on Windows** — in a full run they fail about one run in two, and pass when run
   alone: `packages/backend/src/preview/apps.test.ts`, `src/preview/windowsProcesses.test.ts`, and at times
-  `src/restart/helper.test.ts`, `src/rulebook/index.test.ts` and `src/remote.attack.test.ts`; in the frontend,
+  `src/restart/helper.test.ts`, `src/rulebook/index.test.ts`, `src/remote.attack.test.ts`, and, in two full runs
+  on 2026-12-04, `src/push.attack.test.ts` (both), `src/queue.test.ts` and `src/phone.test.ts`; in the frontend,
   `packages/frontend/src/pages/Tokens.test.tsx` "gives each round an id", which queries the rounds before they render. Ship's second test run
   only hides them from a landing; each wants its root cause found and fixed. Surfaced by
   `2026-12-03-ship-runs-failing-tests-once-more`.

@@ -1441,6 +1441,57 @@ export interface UsageInfo {
    * its name from `limitWords`, when it resets (ISO, null when unknown) and how many cards wait for it. Null otherwise.
    */
   limit: { name: string; resetsAt: string | null; waiting: number } | null;
+  /**
+   * The account Claude Code is signed in with, from its `.claude.json`, read with every plan-usage read
+   * (docs/specs/2026-12-03-usage-history-on-the-usage-page.md). Null when the file gives none; left out before a read
+   * that has an account reader. The page treats missing and null alike.
+   */
+  account?: UsageAccount | null;
+}
+
+/** The signed-in account: `oauthAccount.displayName`, and its plan's name ("Max plan"), null for a type with no name. */
+export interface UsageAccount {
+  name: string;
+  plan: string | null;
+}
+
+// ---------- Usage history (GET /api/usage/history, docs/specs/2026-12-03-usage-history-on-the-usage-page.md) ----------
+
+/** Every Claude Code session's usage on this PC, from its transcripts: the last 30 local days, priced when read. */
+export interface UsageHistory {
+  /** `reading` during the first read of the transcripts; `missing` when the projects folder doesn't exist. */
+  status: "reading" | "ready" | "missing";
+  /** The first read's files, while `reading`; null otherwise. */
+  progress: { done: number; total: number } | null;
+  /** The projects folder, for the missing line. */
+  folder: string;
+  /** The first local day with figures, YYYY-MM-DD; null with no figures. */
+  firstDay: string | null;
+  /** Today's 24 local hours, from local midnight. */
+  hours: UsageBucket[];
+  /** The last 30 local days, today last. */
+  days: UsageBucket[];
+  projects: Record<"today" | "7d" | "30d", UsageProjects>;
+  /** 7 rows, Monday first, × 24 local hours: dollars over the last 30 days. */
+  heat: number[][];
+}
+
+/** One hour or day: its start (ISO), estimated dollars and tokens. */
+export interface UsageBucket {
+  start: string;
+  dollars: number;
+  tokens: number;
+}
+
+/** A period's projects: the top 5 by dollars, the rest, and the period's totals. */
+export interface UsageProjects {
+  /** Up to 5, by dollars. `path` is null for Other folders. */
+  top: { name: string; path: string | null; dollars: number; tokens: number }[];
+  rest: { count: number; dollars: number; tokens: number };
+  dollars: number;
+  tokens: number;
+  /** Tokens of models the price table has no price for: in `tokens`, never in `dollars`. */
+  unpriced: number;
 }
 
 /** "What's contributing to your usage?" from `/usage`'s text: parsed, or the section's raw text when a line didn't parse. */
@@ -1535,6 +1586,11 @@ export type HiveEvent =
   | { type: "projectChat.pending"; chatId: string; pending: PendingItem | null }
   /** A usage read finished, whatever its outcome: the whole state as the hive now holds it. */
   | { type: "usage.updated"; usage: UsageInfo }
+  /**
+   * A transcript scan added usage, or the first read moved on (at most once a second). No body: the Usage page refetches
+   * GET /api/usage/history (docs/specs/2026-12-03-usage-history-on-the-usage-page.md).
+   */
+  | { type: "usage.history" }
   /** The notification switches changed, or whether a notification can reach you did: the whole response, status too. */
   | { type: "settings.updated"; settings: SettingsResponse }
   /**

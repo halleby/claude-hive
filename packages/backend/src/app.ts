@@ -12,6 +12,7 @@ import type { RemoteAccess } from "./remote/access";
 import type { RestartController } from "./restart/controller";
 import { localOnly } from "./security";
 import type { UsageService } from "./usage";
+import type { UsageHistory } from "./usage/history";
 
 export interface AppOptions {
   /** Ports the page may be served from: the hive's own, and Vite's in dev. */
@@ -40,6 +41,8 @@ export interface AppOptions {
   phones?: PhoneNotifier;
   /** Restart and update (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md); without it, no routes. */
   restart?: RestartController;
+  /** The usage history (docs/specs/2026-12-03-usage-history-on-the-usage-page.md); without it, its route answers 404. */
+  history?: Pick<UsageHistory, "read">;
 }
 
 export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {

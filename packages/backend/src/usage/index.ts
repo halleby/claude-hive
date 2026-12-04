@@ -3,7 +3,7 @@
 // isn't stored: a restart reads again in seconds, and old numbers must never come back looking current. While the limit
 // hold stands, it reads every minute and hands each read to the hold, which may lift it
 // (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md, The limit hold).
-import type { UsageInfo } from "@hive/shared";
+import type { UsageAccount, UsageInfo } from "@hive/shared";
 import type { EventHub } from "../events";
 import type { RunningTurn, SessionRunner, TurnHandlers, TurnRequest } from "../sessions/types";
 import { classify, type UsageRead } from "./classify";
@@ -36,6 +36,8 @@ export class UsageService {
   private applying = false;
   /** Whether the hold stood at the last change, to tell a lift. */
   private held = false;
+  /** The signed-in account at the last read; undefined until a read with an account reader. */
+  private account: UsageAccount | null | undefined = undefined;
 
   constructor(
     private readonly deps: {
@@ -45,6 +47,11 @@ export class UsageService {
       hold?: LimitHold;
       /** How many cards wait for the limit: the header's count. */
       waitingCount?: () => number;
+      /**
+       * The account Claude Code is signed in with, read with every read whatever `/usage` answers
+       * (docs/specs/2026-12-03-usage-history-on-the-usage-page.md, The account).
+       */
+      account?: () => Promise<UsageAccount | null>;
     },
   ) {
     this.held = !!deps.hold?.standing();
@@ -65,7 +72,7 @@ export class UsageService {
   /** The held state, answered at once, with the limit hold and how many cards wait for it. Starts no read. */
   info(): UsageInfo {
     const limit = this.deps.hold?.info(this.deps.waitingCount?.() ?? 0) ?? null;
-    return { ...this.state, limit };
+    return this.account === undefined ? { ...this.state, limit } : { ...this.state, limit, account: this.account };
   }
 
   /** Read now, or join the read in flight. Resolves with the state once the read is applied. */
@@ -76,12 +83,14 @@ export class UsageService {
     // This read covers every turn that ended before it started.
     this.turnDue = null;
     const run = (async () => {
+      const account = this.deps.account?.().catch(() => null);
       let read: UsageRead;
       try {
         read = await this.deps.source.read();
       } catch (err) {
         read = { kind: "error", message: err instanceof Error ? err.message : String(err) };
       }
+      if (account) this.account = await account;
       this.applying = true;
       try {
         this.apply(read);
@@ -180,14 +189,22 @@ export class UsageService {
 }
 
 /**
- * The session runner, with a usage read after each turn ends. `Hive` and `ProjectChats` get this instead of the bare
+ * The session runner, with a usage read after each turn ends, and a scan of the transcripts for the usage history
+ * (docs/specs/2026-12-03-usage-history-on-the-usage-page.md). `Hive` and `ProjectChats` get this instead of the bare
  * runner, so neither changes. The trust probe and the usage read itself don't go through the runner.
  */
-export function refreshUsageAfterTurns(runner: SessionRunner, usage: Pick<UsageService, "afterTurn">): SessionRunner {
+export function refreshUsageAfterTurns(
+  runner: SessionRunner,
+  usage: Pick<UsageService, "afterTurn">,
+  history?: { afterTurn(): void },
+): SessionRunner {
   return {
     start(request: TurnRequest, handlers: TurnHandlers): RunningTurn {
       const turn = runner.start(request, handlers);
-      const after = () => usage.afterTurn();
+      const after = () => {
+        usage.afterTurn();
+        history?.afterTurn();
+      };
       turn.done.then(after, after);
       return turn;
     },

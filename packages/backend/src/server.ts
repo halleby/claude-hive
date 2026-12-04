@@ -29,6 +29,8 @@ import { SdkRunner } from "./sessions/sdkRunner";
 import { SdkTranscripts } from "./sessions/sdkTranscripts";
 import { SdkTrustProbe } from "./sessions/trustProbe";
 import { refreshUsageAfterTurns, SdkUsageSource, UsageService } from "./usage";
+import { claudePaths, readAccount } from "./usage/account";
+import { UsageHistory } from "./usage/history";
 import { LimitHold } from "./usage/limitHold";
 
 const port = Number(process.env.HIVE_PORT ?? 4317);
@@ -58,8 +60,20 @@ const limit = new LimitHold({ db, log: (message) => console.log(message) });
 // (docs/specs/2026-11-29-usage-status.md). The wrapped runner tells it when turns end, so Hive and ProjectChats don't.
 // The hive is made below; the count is read only once reads begin.
 let hiveRef: Hive | null = null;
-const usage = new UsageService({ source: new SdkUsageSource(), hub, hold: limit, waitingCount: () => hiveRef?.limitWaiting() ?? 0 });
-const runner = refreshUsageAfterTurns(new SdkRunner(), usage);
+// Claude Code's own folders: its transcripts, for the usage history, and its config, for the signed-in account
+// (docs/specs/2026-12-03-usage-history-on-the-usage-page.md).
+const claude = claudePaths(process.env, homedir());
+const usage = new UsageService({
+  source: new SdkUsageSource(), hub, hold: limit, waitingCount: () => hiveRef?.limitWaiting() ?? 0,
+  account: () => readAccount(claude.config),
+});
+// Every Claude Code session's usage on this PC, from its transcripts: scanned at startup, after each turn and every
+// minute, one row per API response in hive.db.
+const history = new UsageHistory({
+  db, hub, folder: claude.projects, projects: () => db.listProjects().map((p) => ({ name: p.name, path: p.path })),
+  log: (message) => console.log(message),
+});
+const runner = refreshUsageAfterTurns(new SdkRunner(), usage, history);
 const role = (name: string) => loadRole(name);
 // Each project's rulebook, `docs/hive/rulebook.md` on its base, held in memory so turn starts read it at once
 // (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md). The role order is Role prompts', read when a Save
@@ -112,6 +126,7 @@ chats.recoverAfterRestart();
 const heldStarted = hive.carryOnHeld("restart") + chats.carryOnHeld("restart");
 if (lastRestart && heldStarted > 0) db.setSetting(LAST_RESTART, { ...lastRestart, heldStarted });
 usage.start();
+history.start();
 rulebooks.start();
 const restart = new RestartController({
   hive, chats, gate, hub, db, checkout, runningCommit, version: APP_VERSION, dbPath: resolve(dbPath), port,
@@ -120,7 +135,7 @@ const restart = new RestartController({
 restart.start();
 
 const app = createApp(hive, hub, {
-  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart,
+  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart, history,
 });
 remote.attach(app);
 app.listen(port, "127.0.0.1", () => {

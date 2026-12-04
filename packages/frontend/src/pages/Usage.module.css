@@ -295,3 +295,125 @@
 .skeletonLine[data-width="long"] {
   width: 90%;
 }
+
+/* The page head: the title on the left, the account on the right; stacked on a phone */
+.pageHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-8);
+}
+
+.account {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.accountLabel {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.accountLine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.accountName {
+  overflow: hidden;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The bar with the time-gone mark: a rule that stands out above and below the meter */
+.barWrap {
+  position: relative;
+  padding: var(--pace-mark-overhang) 0;
+}
+
+.paceOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.paceMark {
+  stroke: var(--color-text);
+  stroke-width: var(--pace-mark-width);
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.limitFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-5);
+}
+
+.pace {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.paceFigure {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-semibold);
+}
+
+/* At this pace the window fills before it resets: the usage warning's ink and its hourglass */
+.pace[data-tone="ahead"] {
+  color: var(--color-usage-warning-text);
+}
+
+.pace svg {
+  align-self: center;
+}
+
+/* A failed read greys the pace too, as it greys every other figure in the block */
+.limits[data-stale] .pace[data-tone="ahead"] {
+  color: var(--color-text-muted);
+}
+
+/* The key under the limits: what the mark on each bar is */
+.paceKey {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-7);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.paceKeyMark {
+  flex: none;
+  margin-top: var(--pace-key-offset);
+  width: var(--pace-mark-width);
+  height: calc(var(--usage-bar-height) + 2 * var(--pace-mark-overhang));
+  border-radius: var(--radius-sm);
+  background: var(--color-text);
+}
+
+@media (max-width: 40rem) {
+  .account {
+    align-items: flex-start;
+  }
+}
