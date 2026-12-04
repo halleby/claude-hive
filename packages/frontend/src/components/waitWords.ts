@@ -1,4 +1,4 @@
-import { resetWords, type CardWaiting } from "@hive/shared";
+import { resetWords, type CardDetail, type CardWaiting } from "@hive/shared";
 
 /**
  * "Waiting for the limit · resets 15:50", or without the reset when it isn't known. Null unless the wait is a limit.
@@ -9,6 +9,14 @@ export function limitWaitLine(waiting: CardWaiting | undefined): string | null {
   const resets = waiting.resetsAt ? resetWords(waiting.resetsAt) : "";
   return resets ? `Waiting for the limit · ${`resets ${resets}`.replace(/ /g, "\u00a0")}` : "Waiting for the limit";
 }
+
+/** "Paused since 14:02", or "Paused since Sat 6 Dec 14:02" on another day. */
+export function pausedLine(since: string): string {
+  return `Paused since ${resetWords(since)}`;
+}
+
+/** The time in "Paused since 14:02", for a place that draws it in mono. */
+export const pausedTime = (since: string): string => resetWords(since);
 
 /** "Trying again in 24 s", or "in 2 min" from a minute up, counted from `at` (ISO). "now" once it has passed. */
 export function apiWaitLine(at: string, nowMs: number): string {
@@ -21,4 +29,34 @@ export function apiWaitLine(at: string, nowMs: number): string {
 /** "Waits for the restart": a turn the hive holds until it restarts. Null unless the wait is a restart. */
 export function restartWaitLine(waiting: CardWaiting | undefined | null): string | null {
   return waiting?.kind === "restart" ? "Waits for the restart" : null;
+}
+
+/**
+ * The Hive lines a paused card's chat draws from `paused` (docs/specs/2026-12-04-pause-a-card.md): never stored chat
+ * rows. The first always says when you paused it; the others only where they apply.
+ */
+export function pausedChatLines(detail: Pick<CardDetail, "paused" | "lane" | "appStopped"> & { pending?: unknown }): string[] {
+  const paused = detail.paused;
+  if (!paused) return [];
+  const lines = [`You paused the card at ${resetWords(paused.since)}.`];
+  // A turn that waited on a question isn't run again by Resume: your answer starts it, so the line would mislead.
+  if (paused.stopped && !detail.pending) {
+    lines.push(`The ${paused.stopped}'s turn stopped. Resume runs it again in the same session.`);
+  }
+  if (detail.lane === "tryit" && !detail.appStopped) lines.push("Its app stopped.");
+  if (paused.leftQueue) lines.push("It left the Land on main queue, and the cards behind it moved up.");
+  return lines;
+}
+
+/**
+ * The lane bar's note after "Paused since 14:02 ·": the first that holds (docs/specs/2026-12-04-pause-a-card.md). Null
+ * for a card that isn't paused.
+ */
+export function pausedBarNote(detail: Pick<CardDetail, "paused" | "lane" | "appStopped" | "pending">): string | null {
+  const paused = detail.paused;
+  if (!paused) return null;
+  if (detail.pending) return "Its question asks you again when you resume.";
+  if (detail.lane === "tryit" && !detail.appStopped) return "Its app is stopped. Resume starts it again.";
+  if (paused.leftQueue) return "It left the Land on main queue.";
+  return "Nothing runs until you resume.";
 }

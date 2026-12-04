@@ -263,6 +263,18 @@ describe("notifications on paired phones", () => {
     expect(waits(sub)).toEqual([]);
   });
 
+  it("counts a paused card as neither working nor needing you (docs/specs/2026-12-04-pause-a-card.md)", async () => {
+    const one = await project();
+    // Your turn's wait isn't pushed, so the status line goes on its own, as in the next case.
+    const sub = addPhone({ kinds: { "your-turn": false } });
+    start();
+    await waitFor(() => statuses(sub).includes("Idle"));
+    const { id } = await waiting(one.id, "Needs you one");
+    await waitFor(() => statuses(sub).at(-1) === "1 needs you", GAP * 10);
+    await hive.pause(id);
+    await waitFor(() => statuses(sub).at(-1) === "Idle", GAP * 10);
+  });
+
   it("puts Home's count in the shade, across every project, silent and under hive-status (How to verify 4)", async () => {
     const one = await project();
     const two = await project();

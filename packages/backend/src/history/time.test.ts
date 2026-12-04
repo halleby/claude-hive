@@ -138,3 +138,55 @@ describe("expectedFigures", () => {
     expect(expectedFigures([])).toEqual([]);
   });
 });
+
+// docs/specs/2026-12-04-pause-a-card.md, While paused: Time
+describe("paused hours", () => {
+  const stayed = (i: TimeInput, v: VisitRow) => visitTimes(i).get(v.id)!.stayed / MIN;
+
+  it("leaves a paused span out of the visit's stay", () => {
+    const build = visit("build", 0, 300);
+    const i = input({ visits: [build], turns: [turn(0, 60)], paused: [span(60, 180)] });
+    expect(stayed(i, build)).toBe(180);
+    expect(visitTimes(i).get(build.id)!.paused).toBe(120 * MIN);
+  });
+
+  it("counts an open paused span up to now", () => {
+    const build = visit("build", 0, null);
+    const i = input({ visits: [build], paused: [span(30, null)], now: T0 + 50 * MIN });
+    expect(stayed(i, build)).toBe(30);
+  });
+
+  it("cuts a span across two visits per visit", () => {
+    const check = visit("check", 0, 60);
+    const tryit = visit("tryit", 60, 120);
+    const i = input({ visits: [check, tryit], paused: [span(40, 100)] });
+    expect(stayed(i, check)).toBe(40);
+    expect(stayed(i, tryit)).toBe(20);
+  });
+
+  it("gives a visit from before the hive recorded waits its stay less paused hours too", () => {
+    const old = visit("spec", 0, 60);
+    const i = input({ visits: [old], paused: [span(10, 20)], needsYouSince: at(30) });
+    expect(visitTimes(i).get(old.id)).toEqual({ worked: null, waited: null, stayed: 50 * MIN, paused: 10 * MIN });
+  });
+
+  it("leaves worked and waited as they were", () => {
+    const refine = visit("refine", 0, 120);
+    const without = input({ visits: [refine], turns: [turn(0, 30)], spans: [span(30, 60)] });
+    const withPause = input({ visits: [refine], turns: [turn(0, 30)], spans: [span(30, 60)], paused: [span(60, 120)] });
+    expect(minutes(withPause, refine)).toEqual(minutes(without, refine));
+    expect(stayed(without, refine)).toBe(120);
+    expect(stayed(withPause, refine)).toBe(60);
+  });
+
+  it("makes cardTime's lane rows and Total use the reduced stay", () => {
+    const visits = [visit("refine", 0, 30), visit("build", 30, 150), visit("check", 150, 160)];
+    const time = cardTime(input({ visits, turns: [turn(0, 30), turn(30, 60), turn(150, 160)], paused: [span(60, 120)] }));
+    expect(time.lanes.map((l) => [l.lane, l.stayed / MIN, l.worked! / MIN, l.waited! / MIN])).toEqual([
+      ["refine", 30, 30, 0],
+      ["build", 60, 30, 0],
+      ["check", 10, 10, 0],
+    ]);
+    expect(time.stayed / MIN).toBe(100);
+  });
+});

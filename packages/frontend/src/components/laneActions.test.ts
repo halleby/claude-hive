@@ -70,9 +70,9 @@ afterEach(() => vi.restoreAllMocks());
 describe("laneActionsFor", () => {
   it("reads the last chat line only", () => {
     const older = { ...detail, lane: "check" as const, chat: [error(["retry", "move-on"]), { ...error([]), id: "e2" }] };
-    expect(laneActionsFor(older)).toEqual([]);
+    expect(laneActionsFor(older).map((a) => a.id)).toEqual(["pause"]);
     const last = { ...detail, lane: "check" as const, chat: [error(["retry", "move-on"])] };
-    expect(laneActionsFor(last).map((a) => a.id)).toEqual(["retry", "move-on"]);
+    expect(laneActionsFor(last).map((a) => a.id)).toEqual(["retry", "move-on", "pause"]);
   });
 
   it("reads the running turn and the open question", () => {
@@ -248,9 +248,18 @@ describe("a waiting card", () => {
   it("offers only Stop in Spec, Plan, Build, Check and Ship, and nothing in Try it", () => {
     for (const lane of ["spec", "plan", "build", "check", "ship"] as const) {
       const card = { ...detail, lane, state: "working" as const, waiting };
-      expect(laneActionsFor(card).map((a) => a.id)).toEqual(["stop"]);
+      expect(laneActionsFor(card).map((a) => a.id)).toEqual(["stop", "pause"]);
     }
-    expect(laneActionsFor({ ...detail, lane: "tryit", state: "working", waiting })).toEqual([]);
+    expect(laneActionsFor({ ...detail, lane: "tryit", state: "working", waiting }).map((a) => a.id)).toEqual(["pause"]);
+  });
+
+  it("doesn't read a Ship card whose landing waits for the limit as landing: Pause stays open", () => {
+    // A landing that waits for the limit is stored with no landing and no ticket, and the card stays working.
+    const card = { ...detail, lane: "ship" as const, state: "working" as const, queuePlace: null, landing: false, waiting };
+    expect(actionOf(laneActionsFor(card), "pause")).toMatchObject({ enabled: true, reason: null });
+    // A Ship card that really lands still greys Pause.
+    const landing = { ...card, waiting: null };
+    expect(actionOf(laneActionsFor(landing), "pause")).toMatchObject({ enabled: false, reason: "It can't pause while it lands on main." });
   });
 
   it("offers its usual actions again once the wait is gone", () => {

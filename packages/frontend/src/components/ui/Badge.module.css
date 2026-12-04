@@ -38,6 +38,11 @@
   color: var(--color-versions-text);
 }
 
+.badge[data-tone="paused"] {
+  background: var(--color-paused-bg);
+  color: var(--color-paused-text);
+}
+
 .badge[data-tone="done"] {
   background: var(--color-done-bg);
   color: var(--color-done-text);

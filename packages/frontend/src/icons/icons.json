@@ -31,7 +31,9 @@
     "accept": "check",
     "land": "git-merge",
     "discard-and-land": "git-merge",
-    "leave-queue": "list-minus"
+    "leave-queue": "list-minus",
+    "pause": "pause",
+    "resume": "play"
   },
   "cardControls": {
     "park": "pause",
@@ -62,6 +64,7 @@
     "working": "loader",
     "versions": "git-compare",
     "stopped": "octagon-x",
+    "paused": "pause",
     "limit-wait": "hourglass",
     "waits-for": "link",
     "restart-wait": "hourglass",

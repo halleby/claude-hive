@@ -428,3 +428,26 @@ describe("CardTile, an idea that waits for another card", () => {
     expect(screen.getByText(/This idea waits for it, and is deleted too:/)).toBeInTheDocument();
   });
 });
+
+describe("CardTile, paused", () => {
+  const paused: CardSummary = {
+    ...base,
+    lane: "build",
+    state: "paused",
+    paused: { since: "2026-12-04T14:02:00", stopped: null, leftQueue: false },
+  };
+
+  it("shows the Paused pill, its state, and 'Paused since' under the track, with no Pause button", () => {
+    const { container } = render(<CardTile projectColor="blue" card={paused} />);
+    expect(screen.getByText("Paused")).toHaveAttribute("data-tone", "paused");
+    expect(container.querySelector("article")).toHaveAttribute("data-state", "paused");
+    expect(container.querySelector("article")?.textContent).toMatch(/Paused since \d/);
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+  });
+
+  it("says the card's own stub is paused", () => {
+    const { container } = render(<CardTile projectColor="blue" card={paused} />);
+    expect(container.querySelector("ol")).toHaveAttribute("title", expect.stringContaining("paused"));
+    expect(container.querySelector('li[data-state="paused"]')).not.toBeNull();
+  });
+});

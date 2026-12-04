@@ -78,24 +78,27 @@ A **lane action** is something you can do to a card in a lane: a button that mov
 | Lane | Lane actions |
 | --- | --- |
 | **Ideas** | Start |
-| **Refine** | Good, Retry, Stop, Park |
-| **Mockup** | Good, Pick a version, Park |
-| **Spec** | Review, Review & sign off, Sign off, Retry, Stop, Park |
-| **Plan** | Retry, Back to Spec, Stop, Park |
-| **Build** | Retry, Back to Spec, Stop, Park |
-| **Check** | Retry, Back to Build, Move on, Back to Spec, Stop, Park |
-| **Try it** | Send back, Accept, Retry, Back to Build, Back to Spec, Park |
-| **Ship** | Land on main, Discard them and land, Leave the queue, Back to Try it, Retry, Back to Build, Stop |
+| **Refine** | Good, Retry, Stop, Park, Pause, Resume |
+| **Mockup** | Good, Pick a version, Park, Pause, Resume |
+| **Spec** | Review, Review & sign off, Sign off, Retry, Stop, Park, Pause, Resume |
+| **Plan** | Retry, Back to Spec, Stop, Park, Pause, Resume |
+| **Build** | Retry, Back to Spec, Stop, Park, Pause, Resume |
+| **Check** | Retry, Back to Build, Move on, Back to Spec, Stop, Park, Pause, Resume |
+| **Try it** | Send back, Accept, Retry, Back to Build, Back to Spec, Park, Pause, Resume |
+| **Ship** | Land on main, Discard them and land, Leave the queue, Back to Try it, Retry, Back to Build, Stop, Pause, Resume |
 | **Done** | none |
 
 - **Retry, Back to Spec, Back to Build and Move on** come with an error line, when a turn failed or a card stopped, and only on the lane's newest line. **Stop** shows while a turn runs. Discard them and land shows when the card's worktree has uncommitted work.
 - **Leave the queue** shows while the card waits its turn to land.
 - **Move on and Back to Try it put Try it back on the route** of a card whose route left it out, since the card goes on to Try it, or returns there (see Size and route).
-- **A card that waits for Claude's API offers only Stop** (see The plan's usage limit), in a lane that has Stop. A Try it card whose Send back is waiting offers nothing until its pick runs.
+- **A card that waits for Claude's API offers only Stop and Pause** (see The plan's usage limit), in a lane that has Stop. A Try it card whose Send back is waiting offers only Pause until its pick runs.
 - **A greyed action says why,** in the same words wherever it shows.
 - **The card page and Home offer the same actions.** Home leaves out Send back, which you write on the card page, and asks before Land on main.
 - **Start is greyed while the idea waits** for a card that isn't on main, with "Start waits until “…” is on main.", and the drag to Refine is refused with the same words.
 - **Delete and Drop are card controls,** not lane actions: they end the card from any lane. Chatting, answering a question and the app's own controls in Try it aren't lane actions either.
+- **A paused card offers only Resume,** and Delete card in its ☰.
+- **Pause is greyed while the card lands on main,** with "It can't pause while it lands on main."
+- **On a queued card, Pause asks first.** It takes the card out of the Land on main queue, and the cards behind it move up.
 
 ## Hands Off: What Still Reaches You
 
@@ -108,6 +111,8 @@ Between your sign-off and Try it (or Ship, when the route leaves Try it out), th
 5. **Approvals:** pushing to main.
 
 Everything else is decided by the hive and written into the card's history as "decided for you". Try it lists these decisions. If you want one the other way, you say so in your feedback, like any other change.
+
+**A paused card asks nothing of you** until you resume it (see Pause).
 
 **The plan's usage limit doesn't stop a card** (see The plan's usage limit). It waits ▶ working and off Home, and carries on by itself. One notification says the limit is hit, with when it resets, and nothing more reaches you while it holds.
 
@@ -177,6 +182,17 @@ A hands-off turn that hits the plan's 5-hour or weekly limit doesn't fail: the c
 - **Chats aren't hands-off.** A Refine, Mockup or Spec reply, setup and a project chat that hit the limit end with one line and Retry: "The product owner hit the 5-hour limit. It resets at 15:50. Retry then, or after you switch account."
 - **A passing API failure** (overloaded, unreachable) is tried again after 30 s, 2 min and 5 min, on top of Claude Code's own retries, before the card stops with Retry as any failure does. The committer's tries run inside the landing, and Ship never lands a card with a fallback message because of Claude's API.
 - **Stop** ends a wait as if the turn had been stopped while it ran, with the role's own Retry.
+
+### Pause
+
+**Pause** sets a card aside where it stands. It stops the card's running turns at once, and keeps its lane, worktree, branch, sessions and any open question. **Resume** picks it up again at the same point.
+
+- **A paused card starts nothing.** It takes no message, answer or Send back, and it leaves Home and Home's count. It sends no notification.
+- **What Pause stops.** The running turns end, with no error line and no Retry. In Try it the card's app stops. In Ship a queued card leaves the Land on main queue. An open question stays open and greyed, and your answer waits until you resume.
+- **What Resume does.** The stopped turn runs again in the same session, told that the person paused the card. In Try it the app starts again, unless you stopped it yourself. A card that waited for you comes back to Home as a new wait.
+- **A pause lasts across a restart of the hive.** A paused card stays paused, and nothing of it starts.
+- **How long a pause holds.** Resume runs the card's sessions again. Claude Code deletes session files after `cleanupPeriodDays`, which is 30 days by default. A card paused longer may find its sessions gone, and its resumed turn then fails. The hive doesn't warn about this, and it doesn't copy the files.
+- **A setup still running** when you pause finishes. Pause doesn't stop it.
 
 ### Amendment
 
@@ -307,7 +323,7 @@ Clean history: one commit per card, no merge commits, no branches left behind.
 
 It also shows every judgment, manager action and "decided for you", the time spent in each lane, and the commit the card landed as.
 
-**The card's History page lists every visit to a lane,** oldest first and grouped by day, with when the card came in, when it left and how long it stayed, so a lane it passed twice shows twice. A visit that came from a send-back says what sent it, after the Back to Build or Back to Spec icon ("From Check: 2 bugs", "From Try it: your feedback"). Each visit opens, read-only, on only its own chat and what it produced, with links to its sessions and its round on the Tokens page. The hive keeps a copy of the spec at every sign-off, so a Spec visit shows the spec as that visit left it, and a Done card keeps every version. A card from before the hive recorded visits says what wasn't recorded ("Times not recorded", "Came in before …"), and reads its early spec from the card's branch while the branch is there.
+**The card's History page lists every visit to a lane,** oldest first and grouped by day, with when the card came in, when it left and how long it stayed, so a lane it passed twice shows twice. A visit that came from a send-back says what sent it, after the Back to Build or Back to Spec icon ("From Check: 2 bugs", "From Try it: your feedback"). Each visit opens, read-only, on only its own chat and what it produced, with links to its sessions and its round on the Tokens page. The hive keeps a copy of the spec at every sign-off, so a Spec visit shows the spec as that visit left it, and a Done card keeps every version. A card from before the hive recorded visits says what wasn't recorded ("Times not recorded", "Came in before …"), and reads its early spec from the card's branch while the branch is there. A paused stretch is left out of a lane's Time, the Total and a size's expected figures (see Pause).
 
 **A lane has a history across all cards.** For example, the Plan lane shows every plan next to what actually happened: *"planned 3 chunks, built in 5 rounds, 2 departures"*. Over time this shows which role needs better instructions.
 
@@ -329,6 +345,7 @@ One page, with several views:
   - A loader: Working
   - Two branches: Versions to compare
   - An octagon: Stopped
+  - A pause sign: Paused
 - **Ideas,** one page per project, reached from Ideas on its Home heading: the project's ideas, oldest first, each with its title, its whole text and the chat it came from. **Start** sends one to Refine and you stay on the page, with a line linking to the card, and is greyed while the idea waits for a card that isn't on main; **Edit** changes its title, text and Waits for in place; **Delete** asks first, naming the ideas that wait for it. Its **Add an idea** field opens New idea for the project. The page works whatever the Projects filter says.
 - **Projects,** a filter in the header of every page, narrows the hive to the projects you tick: the Board in both layouts, Home and its count, and New idea's project list, which still keeps a hidden project that a project's own Add an idea field chose. All projects is the default, and one click away. While a filter is on, the board's summary says how many projects are shown and how many cards in hidden projects wait for you. The choice is kept in this browser.
 - **Card:** opens on the lane the card is in. The chat sits next to what that lane is producing (the brief, the mockup, the spec, or the developer's checklist), each half the width, with what sent the card back to the lane on top. Every lane action on offer sits at the top of the right column, and next to Send. The two halves scroll on their own, and the reply box stays in view. You comment by selecting text in the spec or clicking on the mockup. The lane strip at the top takes you back to any finished lane, read-only. The card's size shows as a chip by the title. Hovering it shows who gave the size and why, and what landed cards of that size took: the time from Refine to Done, how much of it Claude worked and how much the card waited for you, and tokens. Until a card of that size has landed, it says there is nothing to compare with yet.

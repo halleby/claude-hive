@@ -81,6 +81,16 @@ button.title {
   color: var(--color-text-secondary);
 }
 
+/* A paused card's title steps back, as a landed card's does */
+.tile[data-state="paused"] button.title {
+  color: var(--color-text-secondary);
+}
+
+/* "Paused since 14:02", under the track */
+.paused {
+  margin: 0;
+}
+
 /* Start, the lane's name (By project), the track and, by some Card states, the pill, in one row. Delete sits over its
    end while you point at the tile. */
 .meta {

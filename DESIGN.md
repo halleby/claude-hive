@@ -15,6 +15,7 @@ colors:
   andon-light-accent: "#2b2f33"
   andon-light-on-accent: "#f4f5f2"
   andon-light-running: "#3b7550"
+  andon-light-idle: "#6e7378"
   andon-light-waiting: "#8a6500"
   andon-light-error: "#c2312a"
   andon-light-paused: "#6a4fc0"
@@ -38,6 +39,7 @@ colors:
   andon-dark-accent: "#e6e7e3"
   andon-dark-on-accent: "#1b1e21"
   andon-dark-running: "#88c59c"
+  andon-dark-idle: "#8a8f94"
   andon-dark-waiting: "#f2b705"
   andon-dark-error: "#f05a4f"
   andon-dark-paused: "#a98bff"
@@ -365,6 +367,13 @@ components:
     rounded: "{rounded.andon-md}"
     height: "36px"
     padding: "0 16px"
+  coupon-stub-paused:
+    backgroundColor: "{colors.andon-light-surface-1}"
+    textColor: "{colors.andon-light-ink-2}"
+    typography: "{typography.andon-label}"
+    rounded: "{rounded.andon-md}"
+    height: "36px"
+    padding: "0 16px"
   question-card:
     backgroundColor: "{colors.andon-light-surface-1}"
     textColor: "{colors.andon-light-ink}"
@@ -398,7 +407,8 @@ North Star: "The Andon Line"
 Rules:
 - The Lit Means You Rule. What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet.
 - The One Lit Thing Rule. On the card page exactly one element is lit at a time.
-- The Colour Means Status Rule. Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else.
+- The Colour Means Status Rule. Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. Paused is grey.
+- The Paused Is Grey Rule. Paused is a quiet grey from the neutral tokens (`--color-paused*`): Andon's is `#6e7378` in light and `#8a8f94` in dark, the skin's own neutral in the other skins. It never takes a lamp, and never the violet of versions. Tiles mark it with the pause icon and the word "Paused"; its coupon stub is the plain current outline.
 - The Project Dot Rule. The project's colour is a 7px dot by its name, never a stripe, a rail or a tile border; a card carries it only under the Pill, rail and dot card state.
 - The Quiet Board Rule. Amber is the lamp: no amber phase bands, no needs-you tile tint, no side rail on the error line.
 - The Signature Track Rule. The coupon track is full size on the card page and in miniature on tiles, mini tiles and Home entries; only cards in progress carry one, and under any card state but Coupon track it only marks the lane.

@@ -435,6 +435,10 @@
   --color-neutral: var(--st-idle);
   --color-neutral-bg: color-mix(in srgb, var(--color-neutral) 14%, transparent);
   --color-neutral-text: color-mix(in srgb, var(--color-neutral) 70%, var(--ink));
+  /* Paused (docs/specs/2026-12-04-pause-a-card.md): the neutral grey, never a lamp and never the violet of versions */
+  --color-paused: var(--color-neutral);
+  --color-paused-bg: var(--color-neutral-bg);
+  --color-paused-text: var(--color-neutral-text);
   /* The accent chip ("Recommended"): its border, the accent at 45% */
   --color-accent-border: color-mix(in srgb, var(--accent) 45%, transparent);
   /* What needs you, lit (Andon's discipline): needs you and stopped as filled lamps with their own ink. Working and

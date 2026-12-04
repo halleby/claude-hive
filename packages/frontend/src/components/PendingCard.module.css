@@ -20,6 +20,19 @@
   background: var(--color-surface-muted);
 }
 
+/* A paused card's question stays, quiet: no lamp round it, only the hairline */
+.card[data-paused] {
+  border-width: var(--border-width);
+  border-color: var(--color-border);
+}
+
+.pausedNote {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: var(--leading-read);
+}
+
 /* The lamp: a square in the needs-you lamp's colour with the hand in its own ink */
 .lamp {
   display: inline-flex;

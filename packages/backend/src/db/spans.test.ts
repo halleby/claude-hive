@@ -3,8 +3,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { HiveDb, type CardRow } from "./index";
+import { HiveDb, type CardPause, type CardRow } from "./index";
 
 function card(id: string, over: Partial<CardRow> = {}): Parameters<HiveDb["insertCard"]>[0] {
   return {
@@ -111,5 +112,101 @@ describe("needsYouSince", () => {
     expect(again.getSetting<string>("needsYouSince")).toBe(since);
     expect(again.needsYouSince()).toBe(since);
     again.close();
+  });
+});
+
+// docs/specs/2026-12-04-pause-a-card.md, While paused: Time
+describe("paused spans", () => {
+  let db: HiveDb;
+  const pause = (since = "2026-12-04T10:00:00.000Z"): CardPause => ({ since, turn: null, stopped: null, leftQueue: false });
+  /** Each paused span as [the lane of its visit, open or closed]. */
+  const paused = (cardId: string): [string | null, "open" | "closed"][] => {
+    const lanes = new Map(db.visitsFor(cardId).map((v) => [v.id, v.lane]));
+    return db.pausedSpansFor(cardId)
+      .map((s) => [s.visitId ? lanes.get(s.visitId) ?? null : null, s.toAt === null ? "open" : "closed"]);
+  };
+  beforeEach(() => {
+    db = new HiveDb(":memory:");
+    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", notify: true });
+    db.insertCard(card("c1"));
+    db.updateCard("c1", { lane: "build", state: "needs-you" });
+  });
+  afterEach(() => db.close());
+
+  it("closes the needs-you span and opens a paused span on the open visit when a patch sets paused", () => {
+    expect(spans(db, "c1")).toEqual([["ideas", "closed"], ["build", "open"]]);
+    db.updateCard("c1", { paused: pause() });
+    expect(spans(db, "c1")).toEqual([["ideas", "closed"], ["build", "closed"]]);
+    expect(paused("c1")).toEqual([["build", "open"]]);
+    const [span] = db.pausedSpansFor("c1");
+    expect(db.spansFor("c1")[1]!.toAt).toBe(span!.fromAt);
+    expect(db.getCard("c1")!.paused).toEqual(pause());
+  });
+
+  it("opens no needs-you span and keeps waiting_since while paused, whatever the state", () => {
+    db.updateCard("c1", { paused: pause() });
+    const since = db.getCard("c1")!.waitingSince;
+    db.updateCard("c1", { state: "working" });
+    db.updateCard("c1", { state: "needs-you" });
+    expect(spans(db, "c1")).toEqual([["ideas", "closed"], ["build", "closed"]]);
+    expect(db.getCard("c1")!.waitingSince).toBe(since);
+    // Writing the pause again (its turn) changes no span.
+    db.updateCard("c1", { paused: { ...pause(), turn: { what: "turn", sessionId: "s1", started: false } } });
+    expect(paused("c1")).toEqual([["build", "open"]]);
+  });
+
+  it("closes the paused span when a patch clears paused, and opens a needs-you span with a new waiting_since", async () => {
+    db.updateCard("c1", { paused: pause() });
+    const before = db.getCard("c1")!.waitingSince;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    db.updateCard("c1", { paused: null, state: "needs-you" });
+    expect(paused("c1")).toEqual([["build", "closed"]]);
+    expect(spans(db, "c1")).toEqual([["ideas", "closed"], ["build", "closed"], ["build", "open"]]);
+    const card = db.getCard("c1")!;
+    expect(card.paused).toBeNull();
+    expect(card.waitingSince > before).toBe(true);
+    expect(card.waitingSince).toBe(db.pausedSpansFor("c1")[0]!.toAt);
+    expect(db.spansFor("c1")[2]!.fromAt).toBe(card.waitingSince);
+  });
+
+  it("opens no needs-you span when a patch clears paused and leaves the card working", () => {
+    db.updateCard("c1", { paused: pause() });
+    db.updateCard("c1", { paused: null, state: "working" });
+    expect(paused("c1")).toEqual([["build", "closed"]]);
+    expect(spans(db, "c1")).toEqual([["ideas", "closed"], ["build", "closed"]]);
+  });
+
+  it("goes with its card when the card is deleted", () => {
+    db.updateCard("c1", { paused: pause() });
+    db.deleteCard("c1");
+    const left = db.db.prepare("SELECT COUNT(*) AS n FROM paused_spans WHERE card_id = 'c1'").get() as { n: number };
+    expect(left.n).toBe(0);
+  });
+});
+
+describe("the paused column on an old database", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "hive-paused-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("is added on open, null for every card, with the paused_spans table", () => {
+    const path = join(dir, "hive.db");
+    const old = new HiveDb(path);
+    old.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", notify: true });
+    old.insertCard(card("c1", { lane: "build", state: "working" }));
+    old.close();
+    // As the database was before this change: no paused column, no paused_spans table.
+    const raw = new Database(path);
+    raw.exec("DROP TABLE paused_spans; ALTER TABLE cards DROP COLUMN paused");
+    raw.close();
+
+    const reopened = new HiveDb(path);
+    expect(reopened.getCard("c1")!.paused).toBeNull();
+    expect(reopened.pausedSpansFor("c1")).toEqual([]);
+    reopened.updateCard("c1", { paused: { since: "2026-12-04T10:00:00.000Z", turn: null, stopped: null, leftQueue: false } });
+    expect(reopened.pausedSpansFor("c1")).toHaveLength(1);
+    reopened.close();
   });
 });

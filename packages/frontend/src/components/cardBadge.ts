@@ -20,6 +20,7 @@ export function cardBadge(card: CardSummary): CardBadge | null {
     return { tone: "needs-you", label: "Needs you" };
   }
   if (card.lane === "ideas" || card.lane === "done") return null;
+  if (card.paused || card.state === "paused") return { tone: "paused", label: "Paused" };
   return card.state === "working" ? { tone: "working", label: "Working" } : { tone: "needs-you", label: "Needs you" };
 }
 
@@ -31,6 +32,7 @@ export function stubStateOf(card: CardSummary): StubState | null {
   const badge = cardBadge(card);
   if (badge?.tone === "needs-you") return "needs-you";
   if (badge?.tone === "working") return "working";
+  if (badge?.tone === "paused") return "paused";
   return card.lane === "done" ? "done" : null;
 }
 
@@ -40,6 +42,7 @@ export const STATE_ICON: Partial<Record<BadgeTone, IconName>> = {
   working: "badges.working",
   stopped: "badges.stopped",
   versions: "badges.versions",
+  paused: "badges.paused",
 };
 
 /** "Queued · 2nd" for a card waiting its turn to land on main; null when it isn't queued. */
@@ -87,7 +90,8 @@ export function boardSummary(
         : `${totalProjects} projects`;
   const progress = going === 1 ? "1 card in progress" : `${going} cards in progress`;
   const you = waiting === 0 ? "nothing waiting for you" : `${waiting} waiting for you`;
-  const line = `${projects} · ${progress} · ${you}`;
+  const paused = shownCards.filter((card) => cardBadge(card)?.tone === "paused").length;
+  const line = `${projects} · ${progress} · ${you}${paused > 0 ? ` · ${paused} paused` : ""}`;
   const hiddenWaiting = shownProjects !== totalProjects ? hiddenCards.filter(needsYou).length : 0;
   return hiddenWaiting > 0 ? `${line} · ${hiddenWaiting} waiting in hidden projects` : line;
 }

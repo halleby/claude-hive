@@ -366,7 +366,9 @@ export class Notifier {
    */
   private statusLine(waitingCards: string[]): string {
     const waiting = new Set(waitingCards);
-    const working = this.deps.db.listCards().filter((c) => c.lane !== "ideas" && c.lane !== "done" && !waiting.has(c.id));
+    // A paused card is neither: it runs nothing and asks nothing (docs/specs/2026-12-04-pause-a-card.md).
+    const working = this.deps.db.listCards()
+      .filter((c) => c.lane !== "ideas" && c.lane !== "done" && !c.paused && !waiting.has(c.id));
     return statusText(working.length, waitingCards.length);
   }
 

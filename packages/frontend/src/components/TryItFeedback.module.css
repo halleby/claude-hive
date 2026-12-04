@@ -28,6 +28,13 @@
   resize: vertical;
 }
 
+/* Why the box is greyed while the card is paused */
+.hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
 .feedbackText {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

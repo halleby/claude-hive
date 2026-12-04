@@ -239,6 +239,9 @@ export const api = {
       `/cards/${encodeURIComponent(id)}${also.length ? `?also=${also.map(encodeURIComponent).join(",")}` : ""}`,
     ),
   backToTryIt: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-tryit`),
+  // Pause stops what runs and holds the card; Resume carries it on (docs/specs/2026-12-04-pause-a-card.md).
+  pause: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/pause`),
+  resume: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/resume`),
   leaveQueue: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/leave-queue`),
   shipPlan: (id: string) => request<ShipPlan>("GET", `/cards/${encodeURIComponent(id)}/ship`),
   land: (id: string, discard?: boolean) =>

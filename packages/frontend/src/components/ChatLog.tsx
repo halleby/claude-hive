@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import type { CardWaiting, ChatAuthor, ChatItem, LaneActionState, PendingItem } from "@hive/shared";
-import { apiWaitLine, limitWaitLine, restartWaitLine } from "./waitWords";
+import type { CardDetail, CardWaiting, ChatAuthor, ChatItem, LaneActionState, PendingItem } from "@hive/shared";
+import { apiWaitLine, limitWaitLine, pausedChatLines, restartWaitLine } from "./waitWords";
 import { ActivityLine } from "./ActivityLine";
 import { PendingCard, type AnswerFn } from "./PendingCard";
 import { Button } from "./ui/Button";
@@ -81,6 +81,11 @@ interface Props {
   /** The card waits for the plan's limit or to try a failed turn again: its line sits where "Thinking…" does. */
   waiting?: CardWaiting;
   pending: PendingItem | null;
+  /**
+   * The card is paused: its Hive lines are drawn from this after the stored chat, a question stays quiet, and the
+   * activity line shows nothing and doesn't move (docs/specs/2026-12-04-pause-a-card.md).
+   */
+  paused?: Pick<CardDetail, "paused" | "lane" | "appStopped"> | null;
   /** A question's answer failed to send. */
   onError: (message: string) => void;
   /** Where a pending item's answer goes; the card's own endpoint when left out. */
@@ -124,14 +129,16 @@ function useSecondClock(active: boolean): number {
  * you're there, and flags what arrived while you were scrolled up.
  */
 export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
-  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, onError, answer, lastActions, onAction, framed, emptyText, lineEnd },
+  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, lastActions, onAction, framed, emptyText, lineEnd },
   ref,
 ) {
   const now = useSecondClock(waiting?.kind === "api");
   // A wait's line wins, a tool's line comes next; otherwise a running turn with no text streaming and no question
   // waiting is thinking.
   const waitLine = waiting?.kind === "api" ? apiWaitLine(waiting.at, now) : (limitWaitLine(waiting ?? undefined) ?? restartWaitLine(waiting));
-  const line = waitLine ?? activity ?? (turnRunning && !streaming && !pending ? WORKING : null);
+  const pausedLines = paused ? pausedChatLines({ ...paused, pending }) : [];
+  const isPaused = pausedLines.length > 0;
+  const line = isPaused ? null : waitLine ?? activity ?? (turnRunning && !streaming && !pending ? WORKING : null);
   const [unseen, setUnseen] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   // Whether the log was at its bottom before the latest content arrived; kept by the scroll listener.
@@ -158,7 +165,7 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
       (streaming !== "" && streaming !== before.streaming) ||
       (pendingId !== undefined && pendingId !== before.pending);
     if (added) setUnseen(true);
-  }, [items.length, streaming, pending?.id, line]);
+  }, [items.length, streaming, pending?.id, line, pausedLines.length]);
 
   // The log's own box changes size when the window does, or when something below it grows (a hint, Stop, an error
   // line, a taller reply box, a project chat's draft form). Keep the log at its bottom here if it was there before the
@@ -195,7 +202,7 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
 
   useImperativeHandle(ref, () => ({ jumpToBottom }));
 
-  const empty = items.length === 0 && !streaming && !line && !pending;
+  const empty = items.length === 0 && !streaming && !line && !pending && !isPaused;
   const activityLine = line ? (
     <ActivityLine
       text={line}
@@ -219,7 +226,12 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
         {/* A wait's line stands still, and so does a tool's line left above a question or permission that waits for
             you, as the Sessions feed's line does while its session asks. */}
         {lineInRow ? null : activityLine}
-        {pending ? <PendingCard item={pending} onError={onError} answer={answer} /> : null}
+        {pausedLines.map((text) => (
+          <ChatBubble key={text} from="hive">
+            {text}
+          </ChatBubble>
+        ))}
+        {pending ? <PendingCard item={pending} onError={onError} answer={answer} paused={isPaused} /> : null}
         {empty && emptyText ? <p className={styles.empty}>{emptyText}</p> : null}
       </div>
       {lineEnd !== undefined ? (

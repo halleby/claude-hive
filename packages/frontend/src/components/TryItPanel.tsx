@@ -102,6 +102,8 @@ function TheApp({
     : null;
   const canStart =
     apps.some((a) => a.state === "stopped") || (apps.length === 0 && hasServers);
+  const paused = detail.paused != null;
+  const pausedReason = paused ? "Resume the card to start its app" : undefined;
   const canStop = apps.some(
     (a) => a.state === "starting" || a.state === "running",
   );
@@ -127,7 +129,7 @@ function TheApp({
       {hasServers ? (
         <div className={styles.actions}>
           {canStart ? (
-            <Button compact onClick={() => call(api.appStart)}>
+            <Button compact disabled={paused} title={pausedReason} onClick={() => call(api.appStart)}>
               Start
             </Button>
           ) : null}
@@ -136,9 +138,10 @@ function TheApp({
               Stop
             </Button>
           ) : null}
-          <Button compact onClick={() => call(api.appRestart)}>
+          <Button compact disabled={paused} title={pausedReason} onClick={() => call(api.appRestart)}>
             Restart
           </Button>
+          {paused ? <span className={styles.muted}>{pausedReason}</span> : null}
         </div>
       ) : null}
       {apps.map((app, i) => (

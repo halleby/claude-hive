@@ -292,6 +292,7 @@ function LaneBarSlot({
   onMoved,
   state,
   quiet = false,
+  paused = null,
 }: {
   cardId: string;
   actions: LaneActionState[];
@@ -299,13 +300,15 @@ function LaneBarSlot({
   onMoved: () => void;
   state?: ReactNode;
   quiet?: boolean;
+  /** The card, while it's paused: the bar says since when and what waits for Resume. */
+  paused?: CardDetail | null;
 }) {
   const phone = usePhoneWidth();
   const shown = phone ? actions.filter((action) => action.id !== "stop") : actions;
-  if (shown.length === 0 && !state) return null;
+  if (shown.length === 0 && !state && !paused?.paused) return null;
   return (
     <div className={styles.laneBar}>
-      <LaneBar cardId={cardId} actions={shown} calls={calls} onMoved={onMoved} state={state} quiet={quiet} />
+      <LaneBar cardId={cardId} actions={shown} calls={calls} onMoved={onMoved} state={state} quiet={quiet} paused={paused?.paused ? paused : null} />
     </div>
   );
 }
@@ -316,7 +319,8 @@ function LaneBarSlot({
  */
 function useSendRow(cardId: string, actions: LaneActionState[], onMoved: () => void, quiet: boolean) {
   const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(cardId, { onMoved });
-  const row = actions.filter((action) => action.id !== "stop");
+  // Next to Send: all but Stop, and never Pause. Resume shows there while the card is paused.
+  const row = actions.filter((action) => action.id !== "stop" && action.id !== "pause");
   const asking = useStillAsking(actions, confirming, cancel);
   return {
     sendRowEnd: row.length > 0 ? <LaneActionButtons actions={row} press={press} busy={busy} quiet={quiet} /> : undefined,
@@ -353,7 +357,7 @@ function ChatLane({
 }) {
   const { detail } = live;
   // A question or permission waits: the lane's own actions go quiet beside it (they keep their confirmations).
-  const quiet = detail.pending !== null;
+  const quiet = detail.pending !== null && !detail.paused;
   const sendRow = useSendRow(detail.id, shown, onMoved, quiet);
   return (
     <div className={styles.columns}>
@@ -370,7 +374,7 @@ function ChatLane({
         />
       </Panel>
       <div className={rightClassName}>
-        <LaneBarSlot cardId={detail.id} actions={shown} onMoved={onMoved} state={state} quiet={quiet} />
+        <LaneBarSlot cardId={detail.id} actions={shown} onMoved={onMoved} state={state} quiet={quiet} paused={detail} />
         {children}
       </div>
     </div>
@@ -494,7 +498,10 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
   const actions = laneActionsFor(detail);
   // A Spec card has its spec's path from the start; "a spec" here is one the spec writer has written.
   const written = detail.spec?.text != null;
-  const shown = written ? actions : actions.filter((action) => action.id === "stop" || action.id === "retry");
+  // Pause and Resume end the bar in every lane from Refine to Ship, before the spec is written too.
+  const shown = written
+    ? actions
+    : actions.filter((action) => ["stop", "retry", "pause", "resume"].includes(action.id));
   return (
     <ChatLane
       live={live}
@@ -651,7 +658,7 @@ function TryItView({ live, onMoved }: ViewProps) {
         />
       </Panel>
       <div className={styles.rightStack}>
-        <LaneBarSlot cardId={detail.id} actions={actions} calls={calls} onMoved={onMoved} quiet={detail.pending !== null} />
+        <LaneBarSlot cardId={detail.id} actions={actions} calls={calls} onMoved={onMoved} quiet={detail.pending !== null && !detail.paused} paused={detail} />
         <TryItPanel
           detail={detail}
           guide={
@@ -684,7 +691,7 @@ function ShipView({ live, onMoved }: ViewProps) {
         <Chat key={detail.lane} framed detail={detail} streaming={live.streaming} activity={live.activity} activityWait={live.activityWait} actions={actions} />
       </Panel>
       <div className={styles.rightStack}>
-        <LaneBarSlot cardId={detail.id} actions={actions} onMoved={onMoved} quiet={detail.pending !== null} />
+        <LaneBarSlot cardId={detail.id} actions={actions} onMoved={onMoved} quiet={detail.pending !== null && !detail.paused} paused={detail} />
         <ShipPanel plan={plan} error={error} />
         <EarlierWork detail={detail} />
       </div>
@@ -751,6 +758,7 @@ export function LaneView({ live, onMoved }: ViewProps) {
 function stubState(detail: CardDetail): StubState | null {
   if (detail.lane === "ideas") return null;
   if (detail.lane === "done") return "done";
+  if (detail.paused || detail.state === "paused") return "paused";
   return detail.state === "working" ? "working" : "needs-you";
 }
 
@@ -842,7 +850,7 @@ export function Card() {
                   skipped={skipped}
                   linkState={location.state}
                   state={stubState(live.detail)}
-                  dim={live.detail.pending !== null}
+                  dim={live.detail.pending !== null && !live.detail.paused}
                 />
                 <DeleteCard
                   detail={live.detail} gone={gone} confirming={confirming} onClose={closeConfirm}

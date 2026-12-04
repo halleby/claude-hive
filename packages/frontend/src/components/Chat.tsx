@@ -22,6 +22,7 @@ const LANE_AUTHOR: Partial<Record<Lane, ChatAuthor>> = {
 
 /** Why the reply box is closed right now, or null when you can write. Plan, Build and Check have no reply box at all (see Chat). */
 export function replyHint(detail: CardDetail): string | null {
+  if (detail.paused) return "Resume the card to reply";
   if (detail.lane !== "spec" || !detail.spec) return null;
   if (detail.spec.review === "running") return "Wait for the review";
   if (detail.spec.review === "applying" && !detail.pending) return "The spec writer is applying the review";
@@ -146,6 +147,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, sendRo
         activityWait={activityWait}
         turnRunning={detail.turnRunning}
         pending={detail.pending}
+        paused={detail.paused ? detail : null}
         onError={setError}
         waiting={detail.waiting}
         lastActions={errorActions}

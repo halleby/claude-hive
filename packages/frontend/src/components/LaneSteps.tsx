@@ -7,7 +7,7 @@ import styles from "./LaneSteps.module.css";
 type Status = "past" | "current" | "future" | "skipped";
 
 /** What the card's own stub carries: its state, lit for needs you, quiet for working, as global.css maps data-state. */
-export type StubState = "needs-you" | "working" | "done";
+export type StubState = "needs-you" | "working" | "paused" | "done";
 
 /**
  * A state's mark after the stub's name, and its word: the stub's tooltip says it, and screen readers hear it after the
@@ -17,6 +17,7 @@ export type StubState = "needs-you" | "working" | "done";
 const STATE_MARK: Record<StubState, { icon: IconName; word: string } | null> = {
   "needs-you": { icon: "badges.needs-you", word: "Needs you" },
   working: { icon: "badges.working", word: "Working" },
+  paused: { icon: "badges.paused", word: "paused" },
   done: null,
 };
 

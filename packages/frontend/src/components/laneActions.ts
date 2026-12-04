@@ -22,10 +22,12 @@ export interface LaneActionExtras {
 
 /**
  * Whether the card is landing now. `landing` comes only with a full load; the live card.updated event carries `state`,
- * which is working in Ship while it lands, or while it waits in the queue (it has a `queuePlace` then).
+ * which is working in Ship while it lands, while it waits in the queue (it has a `queuePlace` then), and while its
+ * landing waits for Claude's API or the restart (it has a `waiting` then: nothing lands, and Pause stays open).
  */
 export function isLanding(detail: CardDetail): boolean {
-  return detail.landing || (detail.lane === "ship" && detail.state === "working" && detail.queuePlace == null);
+  return detail.landing ||
+    (detail.lane === "ship" && detail.state === "working" && detail.queuePlace == null && detail.waiting == null);
 }
 
 /** The card's lane actions as they stand now, from the live card. */
@@ -47,6 +49,7 @@ export function laneActionsFor(detail: CardDetail, extras: LaneActionExtras = {}
     turnStatus: detail.turnStatus,
     route: detail.route?.route ?? null,
     waitsFor: extras.waitsFor !== undefined ? extras.waitsFor : detail.waitsFor,
+    paused: detail.paused != null,
   });
 }
 
@@ -128,6 +131,8 @@ export const LANE_ACTION_CALLS: Record<LaneActionCall, (cardId: string) => Promi
   "back-to-tryit": (id) => api.backToTryIt(id),
   "leave-queue": (id) => api.leaveQueue(id),
   stop: (id) => api.stop(id),
+  pause: (id) => api.pause(id),
+  resume: (id) => api.resume(id),
 };
 
 /** A place's own calls for actions that need what you typed (Start, Send back), or that do more than their api call. */

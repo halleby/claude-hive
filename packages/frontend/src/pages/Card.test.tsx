@@ -1021,7 +1021,8 @@ describe("the lane bar and the Send row", () => {
     it("draws neither the review state nor the three buttons before the spec is written, and no bar without Stop or Retry", () => {
       for (const early of [{ ...spec, text: null }, null]) {
         show({ ...specCard, spec: early });
-        expect(screen.queryByRole("group", { name: "Lane actions" })).toBeNull();
+        // Pause ends the bar in every lane from Refine to Ship (docs/specs/2026-12-04-pause-a-card.md).
+        expect(laneBar().getAllByRole("button").map((b) => b.textContent)).toEqual(["Pause"]);
         expect(screen.queryByRole("status")).toBeNull();
         for (const name of ["Review", "Review & sign off", "Sign off"]) {
           expect(screen.queryByRole("button", { name })).toBeNull();
@@ -1459,7 +1460,8 @@ describe("the lane bar and the Send row", () => {
         questions: [{ question: "Up or down?", header: "Size", multiSelect: false, options: [{ label: "Up", description: "" }] }],
       };
       show({ lane: "build", turnRunning: false, pending, chat: [] });
-      expect(screen.queryByRole("group", { name: "Lane actions" })).toBeNull();
+      // Only Pause is left on the bar (docs/specs/2026-12-04-pause-a-card.md).
+      expect(within(screen.getByRole("group", { name: "Lane actions" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Pause"]);
     });
   });
 });

@@ -148,13 +148,16 @@ export function PhoneHome({
 
   // A card with a Home entry shows as that entry, so its tile would only repeat it.
   const waitingIds = useMemo(() => new Set(items.map((item) => item.card.id)), [items]);
-  const working = useMemo(
+  const quiet = useMemo(
     () =>
       groups.flatMap(({ project, cards }) =>
         cards.filter((card) => !waitingIds.has(card.id)).map((card) => ({ card, project })),
       ),
     [groups, waitingIds],
   );
+  // A paused card has its own section after Working, and Working no longer lists it.
+  const working = useMemo(() => quiet.filter(({ card }) => !card.paused), [quiet]);
+  const paused = useMemo(() => quiet.filter(({ card }) => card.paused), [quiet]);
 
   return (
     <main className={styles.home} data-by={by}>
@@ -207,6 +210,20 @@ export function PhoneHome({
               <p className={styles.none}>Nothing is working right now.</p>
             ) : null}
           </section>
+          {paused.length > 0 ? (
+            <section className={styles.section} aria-labelledby="phone-paused">
+              <h2 className={styles.sectionTitle} id="phone-paused">
+                Paused <span className={styles.count}>{paused.length}</span>
+              </h2>
+              <ul className={styles.tiles}>
+                {paused.map(({ card, project }) => (
+                  <li key={card.id}>
+                    <MiniTile card={card} projectColor={project.color} projectName={project.name} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <section className={styles.section} aria-labelledby="phone-projects">
             <h2 className={styles.sectionTitle} id="phone-projects">
               Projects

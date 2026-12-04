@@ -7,6 +7,7 @@ import { limitWaitLine, restartWaitLine } from "./waitWords";
 import { WaitText } from "./ActivityLine";
 import { Icon } from "./ui/Icon";
 import { LaneSteps } from "./LaneSteps";
+import { PausedSince } from "./PausedSince";
 import { ChainList, WaitsForLine } from "./WaitsForLine";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
@@ -203,6 +204,11 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
         </Badge>
       ) : null}
       {queued && !compact && !confirming ? <span className={styles.queued}>{queued}</span> : null}
+      {card.paused && !compact && !confirming ? (
+        <p className={styles.paused}>
+          <PausedSince since={card.paused.since} />
+        </p>
+      ) : null}
       {waitLine ? (
         <p className={styles.waiting}>
           <Icon name={waitIcon} size="sm" className={styles.waitingIcon} />

@@ -3,6 +3,8 @@ import { turnStatusLine, type CardDetail, type LaneActionState, type ReviewState
 import { ConfirmRow } from "./ConfirmRow";
 import { Icon } from "./ui/Icon";
 import { LaneActionButtons } from "./LaneActionButtons";
+import { pausedBarNote } from "./waitWords";
+import { PausedSince } from "./PausedSince";
 import { greyedReason, useLaneActionPress, useStillAsking, type LaneActionCalls } from "./laneActions";
 import styles from "./LaneBar.module.css";
 
@@ -73,6 +75,11 @@ interface Props {
   state?: ReactNode;
   /** A question or permission waits: the buttons go quiet (none primary), and keep their confirmations. */
   quiet?: boolean;
+  /**
+   * The card, for the paused line: "Paused since 14:02 ·" and why nothing runs, before Resume
+   * (docs/specs/2026-12-04-pause-a-card.md). Left out, the bar draws no paused line.
+   */
+  paused?: CardDetail | null;
 }
 
 /**
@@ -80,10 +87,11 @@ interface Props {
  * every lane action on offer, the reason line, and its own error line. It holds buttons, Spec's review state and the
  * reason, never a prompt. With nothing to show it isn't drawn.
  */
-export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false }: Props) {
+export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false, paused = null }: Props) {
   const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(cardId, { calls, onMoved });
   const asking = useStillAsking(actions, confirming, cancel);
-  if (actions.length === 0 && !state) return null;
+  const pausedNote = paused ? pausedBarNote(paused) : null;
+  if (actions.length === 0 && !state && !pausedNote) return null;
   const reason = greyedReason(actions);
   return (
     <div
@@ -95,6 +103,11 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false 
     >
       <div className={styles.row}>
         {state}
+        {pausedNote && paused?.paused ? (
+          <p className={styles.state} data-paused role="status">
+            <PausedSince since={paused.paused.since} /> · {pausedNote}
+          </p>
+        ) : null}
         <LaneActionButtons actions={actions} press={press} busy={busy} compact quiet={quiet} />
       </div>
       {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}

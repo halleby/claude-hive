@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CardDetail, ReviewState } from "@hive/shared";
+import { resetWords, type CardDetail, type ReviewState } from "@hive/shared";
 import { api } from "../api/client";
 import type { MockupInfo } from "@hive/shared";
 import { LaneActionDoneProvider, laneActionsFor } from "./laneActions";
@@ -129,7 +129,7 @@ describe("LaneBar, Spec's review state", () => {
   it.each(cases)("%s: Review & sign off sits between Review and Sign off and follows Review", (state) => {
     render(<SpecBar d={detail(state)} />);
     const buttons = bar().getAllByRole("button") as HTMLButtonElement[];
-    expect(buttons.map((b) => b.textContent)).toEqual(["Review", "Review & sign off", "Sign off"]);
+    expect(buttons.map((b) => b.textContent)).toEqual(["Review", "Review & sign off", "Sign off", "Pause"]);
     expect(buttons[1]!).toHaveProperty("disabled", buttons[0]!.disabled);
     expect(buttons[1]!.getAttribute("title")).toBe(buttons[0]!.getAttribute("title"));
   });
@@ -416,5 +416,50 @@ describe("LaneBar, the talk lanes' turn status", () => {
     expect(screen.queryByText(/Waiting for your reply/)).toBeNull();
     rerender(<TalkBar d={refine({ turnStatus: null, waitsFor: null })} />);
     expect(screen.queryByText(/ready|Waiting for your reply/)).toBeNull();
+  });
+});
+
+describe("LaneBar, paused", () => {
+  const since = "2026-12-04T14:02:00";
+  const pausedDetail = (over: Partial<CardDetail> = {}) =>
+    detail("none", { lane: "build", state: "paused", paused: { since, stopped: "developer", leftQueue: false }, ...over }, null);
+  const bar = (d: CardDetail) =>
+    render(
+      <LaneBar cardId="c1" actions={laneActionsFor(d)} onMoved={() => {}} paused={d} />,
+    );
+
+  it("says since when, then the first reason that holds, with Resume beside it", () => {
+    bar(pausedDetail());
+    const line = screen.getByRole("status");
+    expect(line).toHaveTextContent(`Paused since ${resetWords(since)} · Nothing runs until you resume.`);
+    expect(screen.getByRole("button", { name: "Resume" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+  });
+
+  it("names an open question first", () => {
+    const pending = { id: "q", kind: "permission", toolName: "Bash", detail: "ls" } as const;
+    bar(pausedDetail({ pending }));
+    expect(screen.getByRole("status")).toHaveTextContent("Its question asks you again when you resume.");
+  });
+
+  it("names Try it's stopped app, then a queue it left", () => {
+    const { unmount } = bar(pausedDetail({ lane: "tryit" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Its app is stopped. Resume starts it again.");
+    unmount();
+    bar(pausedDetail({ lane: "ship", paused: { since, stopped: null, leftQueue: true } }));
+    expect(screen.getByRole("status")).toHaveTextContent("It left the Land on main queue.");
+  });
+
+  it("ends an unpaused bar with Pause, and Resume presses the resume call", async () => {
+    const live = detail("none", { lane: "build", state: "working" }, null);
+    const { unmount } = render(<LaneBar cardId="c1" actions={laneActionsFor(live)} onMoved={() => {}} paused={live} />);
+    const names = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names.at(-1)).toBe("Pause");
+    expect(screen.queryByText(/Paused since/)).toBeNull();
+    unmount();
+    const resume = vi.spyOn(api, "resume").mockResolvedValue({} as never);
+    bar(pausedDetail());
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(resume).toHaveBeenCalledWith("c1");
   });
 });

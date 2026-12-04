@@ -230,6 +230,9 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.post("/cards/:id/accept", route((req) => hive.accept(param(req, "id"))));
   r.post("/cards/:id/back-to-tryit", route((req) => hive.backToTryIt(param(req, "id"))));
   r.post("/cards/:id/leave-queue", route((req) => hive.leaveQueue(param(req, "id"))));
+  // Pause and Resume (docs/specs/2026-12-04-pause-a-card.md): each answers the card's summary.
+  r.post("/cards/:id/pause", route((req) => hive.pause(param(req, "id"))));
+  r.post("/cards/:id/resume", route((req) => hive.resume(param(req, "id"))));
   r.get("/cards/:id/ship", route((req) => hive.shipPlan(param(req, "id"))));
   r.post("/cards/:id/land", route(async (req) => {
     await hive.land(param(req, "id"), req.body ?? {});

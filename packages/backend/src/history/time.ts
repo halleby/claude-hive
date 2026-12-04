@@ -10,10 +10,16 @@ import type { NeedsYouSpan, TurnRow, VisitRow } from "../db";
 /** A half-open stretch of time, in ms since the epoch. */
 type Interval = [number, number];
 
-/** A visit's split: both null for a visit that came in before the hive recorded waits. */
+/**
+ * A visit's split: worked and waited are null for a visit that came in before the hive recorded waits. `stayed` is the
+ * visit's window less the hours the card was paused in it, and `paused` those hours
+ * (docs/specs/2026-12-04-pause-a-card.md, Time); both are known for every visit.
+ */
 export interface VisitTime {
   worked: number | null;
   waited: number | null;
+  stayed: number;
+  paused: number;
 }
 
 export interface TimeInput {
@@ -22,6 +28,8 @@ export interface TimeInput {
   /** Every turn of the card, whatever visit it names: they're matched by time. */
   turns: Pick<TurnRow, "startedAt" | "endedAt">[];
   spans: Pick<NeedsYouSpan, "fromAt" | "toAt">[];
+  /** When the card was paused, from `paused_spans`. Missing reads as never. */
+  paused?: Pick<NeedsYouSpan, "fromAt" | "toAt">[];
   /** When the hive started recording waits (ISO time). */
   needsYouSince: string;
   /** Now, in ms: an open visit, a running turn and an open span end here. */
@@ -75,21 +83,25 @@ const windowOf = (v: VisitRow, now: number): Interval => [ms(v.enteredAt), v.lef
 /**
  * Each visit's split, by visit id. Waited is the union of the needs-you spans clipped to the visit; worked is the union
  * of every turn of the card clipped to the visit, less those spans, so a question open mid-turn counts as waiting. A
- * visit that came in before `needsYouSince` gets null for both; one that came in at that moment counts.
+ * visit that came in before `needsYouSince` gets null for both; one that came in at that moment counts. Every visit's
+ * stay is its window less the union of the paused spans clipped to it, an open span ending at now.
  */
 export function visitTimes(input: TimeInput): Map<string, VisitTime> {
   const since = ms(input.needsYouSince);
   const turns = union(input.turns.map((t): Interval => [ms(t.startedAt), t.endedAt ? ms(t.endedAt) : input.now]));
   const spans = union(input.spans.map((s): Interval => [ms(s.fromAt), s.toAt ? ms(s.toAt) : input.now]));
+  const pauses = union((input.paused ?? []).map((s): Interval => [ms(s.fromAt), s.toAt ? ms(s.toAt) : input.now]));
   const out = new Map<string, VisitTime>();
   for (const visit of input.visits) {
+    const window = windowOf(visit, input.now);
+    const paused = length(clip(pauses, window));
+    const stayed = Math.max(0, window[1] - window[0] - paused);
     if (ms(visit.enteredAt) < since) {
-      out.set(visit.id, { worked: null, waited: null });
+      out.set(visit.id, { worked: null, waited: null, stayed, paused });
       continue;
     }
-    const window = windowOf(visit, input.now);
     const waited = clip(spans, window);
-    out.set(visit.id, { worked: length(subtract(clip(turns, window), waited)), waited: length(waited) });
+    out.set(visit.id, { worked: length(subtract(clip(turns, window), waited)), waited: length(waited), stayed, paused });
   }
   return out;
 }
@@ -99,17 +111,16 @@ const addOrNull = (a: number | null, b: number | null) => (a === null || b === n
 
 /**
  * The card's time from Refine to Done: every visit outside Ideas and Done added up, overall and one row per lane in
- * board order. Parked time sits in Ideas, so it isn't counted. Worked and waited are null, per lane and overall, when
- * any visit counted there is unrecorded.
+ * board order. Parked time sits in Ideas, so it isn't counted, and paused hours are left out of each stay. Worked and
+ * waited are null, per lane and overall, when any visit counted there is unrecorded.
  */
 export function cardTime(input: TimeInput): CardTime {
   const times = visitTimes(input);
   const byLane = new Map<Lane, LaneTime>();
   for (const visit of input.visits) {
     if (visit.lane === "ideas" || visit.lane === "done") continue;
-    const [from, to] = windowOf(visit, input.now);
-    const stayed = Math.max(0, to - from);
-    const t = times.get(visit.id) ?? { worked: null, waited: null };
+    const t = times.get(visit.id)!;
+    const stayed = t.stayed;
     const lane = byLane.get(visit.lane);
     if (!lane) byLane.set(visit.lane, { lane: visit.lane, stayed, worked: t.worked, waited: t.waited });
     else byLane.set(visit.lane, {

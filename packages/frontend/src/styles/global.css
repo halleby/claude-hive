@@ -150,6 +150,15 @@ ul {
   --state-on-lamp: var(--color-versions-text);
 }
 
+[data-state="paused"] {
+  --state-color: var(--color-paused);
+  --state-tint: var(--color-paused-bg);
+  --state-ink: var(--color-paused-text);
+  --state-border: var(--color-border);
+  --state-lamp: var(--color-paused-bg);
+  --state-on-lamp: var(--color-paused-text);
+}
+
 [data-state="done"] {
   --state-color: var(--color-done);
   --state-tint: var(--color-done-bg);

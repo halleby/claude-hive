@@ -3,7 +3,7 @@ import type { IconName } from "../../icons/icons";
 import { Icon } from "./Icon";
 import styles from "./Badge.module.css";
 
-export type BadgeTone = "needs-you" | "working" | "stopped" | "versions" | "done" | "neutral";
+export type BadgeTone = "needs-you" | "working" | "stopped" | "versions" | "paused" | "done" | "neutral";
 
 /** Each state's icon. The set has no Done badge, so Done takes the Done lane's circle check; neutral has none. */
 const TONE_ICON: Record<BadgeTone, IconName | undefined> = {
@@ -11,6 +11,7 @@ const TONE_ICON: Record<BadgeTone, IconName | undefined> = {
   working: "badges.working",
   stopped: "badges.stopped",
   versions: "badges.versions",
+  paused: "badges.paused",
   done: "lanes.done",
   neutral: undefined,
 };

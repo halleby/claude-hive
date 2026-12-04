@@ -441,6 +441,9 @@ interface Fact {
 function Facts({ entry, recordedFrom }: { entry: VisitEntry; recordedFrom: string | null }) {
   const times = entry.times;
   const chips: Fact[] = [];
+  // Paused hours are left out of a visit's stay when the server counted them (docs/specs/2026-12-04-pause-a-card.md).
+  const stayedOverride = entry.time?.stayed;
+  const stay = (ms: number) => minutesText(stayedOverride ?? ms);
   if (times.kind === "unrecorded") {
     const since = recordedFrom ? new Date(recordedFrom) : null;
     chips.push(
@@ -456,10 +459,10 @@ function Facts({ entry, recordedFrom }: { entry: VisitEntry; recordedFrom: strin
       chips.push({ key: "in", words: "Came in", time: `${dayLong(from)} ${hm(from)}` });
       if (to) {
         chips.push({ key: "out", words: "Left", time: left(to) });
-        chips.push({ key: "stayed", words: "Stayed", time: minutesText(to.getTime() - from.getTime()) });
+        chips.push({ key: "stayed", words: "Stayed", time: stay(to.getTime() - from.getTime()) });
       } else if (entry.lane === "done") {
         chips.push({ key: "here", words: "Landed", time: minutesText(Date.now() - from.getTime()), after: " ago" });
-      } else chips.push({ key: "here", words: "Here", time: minutesText(Date.now() - from.getTime()), after: " so far" });
+      } else chips.push({ key: "here", words: "Here", time: stay(Date.now() - from.getTime()), after: " so far" });
     } else {
       chips.push({
         key: "in",

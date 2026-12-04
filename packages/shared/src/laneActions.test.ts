@@ -48,14 +48,14 @@ describe("LANE_ACTIONS", () => {
   it("lists each lane's actions in the spec's order", () => {
     expect(LANE_ACTIONS).toEqual({
       ideas: ["start"],
-      refine: ["good", "skip-mockup", "retry", "stop"],
-      mockup: ["keep", "dont-keep", "retry", "stop"],
-      spec: ["review", "review-signoff", "signoff", "retry", "stop"],
-      plan: ["retry", "back-to-spec", "stop"],
-      build: ["retry", "back-to-spec", "stop"],
-      check: ["retry", "back-to-build", "move-on", "back-to-spec", "stop"],
-      tryit: ["send-back", "accept", "retry", "back-to-build", "back-to-spec"],
-      ship: ["land", "discard-and-land", "leave-queue", "back-to-tryit", "retry", "back-to-build", "stop"],
+      refine: ["good", "skip-mockup", "retry", "stop", "pause", "resume"],
+      mockup: ["keep", "dont-keep", "retry", "stop", "pause", "resume"],
+      spec: ["review", "review-signoff", "signoff", "retry", "stop", "pause", "resume"],
+      plan: ["retry", "back-to-spec", "stop", "pause", "resume"],
+      build: ["retry", "back-to-spec", "stop", "pause", "resume"],
+      check: ["retry", "back-to-build", "move-on", "back-to-spec", "stop", "pause", "resume"],
+      tryit: ["send-back", "accept", "retry", "back-to-build", "back-to-spec", "pause", "resume"],
+      ship: ["land", "discard-and-land", "leave-queue", "back-to-tryit", "retry", "back-to-build", "stop", "pause", "resume"],
       done: [],
     });
   });
@@ -80,8 +80,8 @@ describe("laneActions", () => {
     const check = actions({
       lane: "check", turnRunning: true, lastChat: error(["move-on", "retry", "back-to-spec", "back-to-build"]),
     });
-    expect(check.map((a) => a.id)).toEqual(["retry", "back-to-build", "move-on", "back-to-spec", "stop"]);
-    expect(check.map((a) => a.label)).toEqual(["Retry", "Back to Build", "Move on", "Back to Spec", "Stop"]);
+    expect(check.map((a) => a.id)).toEqual(["retry", "back-to-build", "move-on", "back-to-spec", "stop", "pause"]);
+    expect(check.map((a) => a.label)).toEqual(["Retry", "Back to Build", "Move on", "Back to Spec", "Stop", "Pause"]);
 
     const primary = (input: Partial<LaneActionInput>) => actions(input).filter((a) => a.primary).map((a) => a.label);
     expect(primary({ lane: "refine" })).toEqual(["Good · on to Mockup"]);
@@ -93,9 +93,9 @@ describe("laneActions", () => {
     expect(actions({ lane: "ideas" })).toEqual([
       { id: "start", label: "Start", primary: true, enabled: true, reason: null },
     ]);
-    expect(actions({ lane: "refine" }).map((a) => a.label)).toEqual(["Good · on to Mockup", "Good · skip to Spec"]);
+    expect(actions({ lane: "refine" }).map((a) => a.label)).toEqual(["Good · on to Mockup", "Good · skip to Spec", "Pause"]);
     expect(actions({ lane: "mockup", mockup: named }).map((a) => a.label)).toEqual([
-      "Good · keep in docs/mockups", "Good · don't keep",
+      "Good · keep in docs/mockups", "Good · don't keep", "Pause",
     ]);
     expect(actions({ lane: "done" })).toEqual([]);
   });
@@ -193,12 +193,12 @@ describe("laneActions", () => {
   it("offers Review in Spec with or without an error line", () => {
     const spec = { review: "none" as const, hasText: true };
     expect(one("review", { lane: "spec", spec })).toBeDefined();
-    expect(actions({ lane: "spec", spec, lastChat: error(["review"]) }).map((a) => a.id)).toEqual(["review", "review-signoff", "signoff"]);
+    expect(actions({ lane: "spec", spec, lastChat: error(["review"]) }).map((a) => a.id)).toEqual(["review", "review-signoff", "signoff", "pause"]);
     expect(actions({ lane: "spec", spec, lastChat: error(["review-signoff"]) }).map((a) => a.id)).toEqual([
-      "review", "review-signoff", "signoff",
+      "review", "review-signoff", "signoff", "pause",
     ]);
     expect(actions({ lane: "spec", spec, lastChat: error(["retry"]) }).map((a) => a.id)).toEqual([
-      "review", "review-signoff", "signoff", "retry",
+      "review", "review-signoff", "signoff", "retry", "pause",
     ]);
   });
 
@@ -206,11 +206,11 @@ describe("laneActions", () => {
     expect(one("retry", { lane: "build" })).toBeUndefined();
     const message: ChatItem = { kind: "message", id: "m", at: "", from: "developer", text: "Done." };
     expect(one("retry", { lane: "build", lastChat: message })).toBeUndefined();
-    expect(actions({ lane: "build", lastChat: error(["retry", "back-to-spec"]) }).map((a) => a.id)).toEqual(["retry", "back-to-spec"]);
-    expect(actions({ lane: "build", lastChat: error(["retry"]) }).map((a) => a.id)).toEqual(["retry"]);
+    expect(actions({ lane: "build", lastChat: error(["retry", "back-to-spec"]) }).map((a) => a.id)).toEqual(["retry", "back-to-spec", "pause"]);
+    expect(actions({ lane: "build", lastChat: error(["retry"]) }).map((a) => a.id)).toEqual(["retry", "pause"]);
     // Refine doesn't list Back to Spec, so a line that carries it offers nothing.
-    expect(actions({ lane: "refine", lastChat: error(["back-to-spec"]) }).map((a) => a.id)).toEqual(["good", "skip-mockup"]);
-    expect(actions({ lane: "plan", lastChat: error(["move-on"]) })).toEqual([]);
+    expect(actions({ lane: "refine", lastChat: error(["back-to-spec"]) }).map((a) => a.id)).toEqual(["good", "skip-mockup", "pause"]);
+    expect(actions({ lane: "plan", lastChat: error(["move-on"]) }).map((a) => a.id)).toEqual(["pause"]);
   });
 
   it("greys error actions while a turn runs", () => {
@@ -231,15 +231,15 @@ describe("laneActions", () => {
   it("offers only Stop while the card waits for Claude's API, and nothing in Try it", () => {
     const stuck = { lastChat: error(["retry", "back-to-spec", "move-on", "back-to-build"]), waiting: true };
     const ids = (input: Partial<LaneActionInput>) => actions({ ...stuck, ...input }).map((a) => a.id);
-    expect(ids({ lane: "spec", spec: { review: "fresh", hasText: true } })).toEqual(["stop"]);
-    expect(ids({ lane: "plan" })).toEqual(["stop"]);
-    expect(ids({ lane: "build" })).toEqual(["stop"]);
-    expect(ids({ lane: "check" })).toEqual(["stop"]);
-    expect(ids({ lane: "ship", shipPlan: plan })).toEqual(["stop"]);
-    expect(ids({ lane: "tryit", hasFeedback: true })).toEqual([]);
+    expect(ids({ lane: "spec", spec: { review: "fresh", hasText: true } })).toEqual(["stop", "pause"]);
+    expect(ids({ lane: "plan" })).toEqual(["stop", "pause"]);
+    expect(ids({ lane: "build" })).toEqual(["stop", "pause"]);
+    expect(ids({ lane: "check" })).toEqual(["stop", "pause"]);
+    expect(ids({ lane: "ship", shipPlan: plan })).toEqual(["stop", "pause"]);
+    expect(ids({ lane: "tryit", hasFeedback: true })).toEqual(["pause"]);
     expect(one("stop", { lane: "check", waiting: true })).toMatchObject({ enabled: true });
     // Not waiting: the lane's actions as before.
-    expect(ids({ lane: "check", waiting: false })).toEqual(["retry", "back-to-build", "move-on", "back-to-spec"]);
+    expect(ids({ lane: "check", waiting: false })).toEqual(["retry", "back-to-build", "move-on", "back-to-spec", "pause"]);
   });
 
   it("greys Send back and Accept with Try it's reasons", () => {
@@ -258,10 +258,10 @@ describe("laneActions", () => {
   });
 
   it("offers Try it's Retry from the error line, and a failed pick's Back to Build and Back to Spec", () => {
-    expect(actions({ lane: "tryit" }).map((a) => a.id)).toEqual(["send-back", "accept"]);
-    expect(actions({ lane: "tryit", lastChat: error(["retry"]) }).map((a) => a.id)).toEqual(["send-back", "accept", "retry"]);
+    expect(actions({ lane: "tryit" }).map((a) => a.id)).toEqual(["send-back", "accept", "pause"]);
+    expect(actions({ lane: "tryit", lastChat: error(["retry"]) }).map((a) => a.id)).toEqual(["send-back", "accept", "retry", "pause"]);
     const failed = actions({ lane: "tryit", sendBack: true, lastChat: error(["retry", "back-to-build", "back-to-spec"]) });
-    expect(failed.map((a) => a.label)).toEqual(["Send back", "Accept", "Retry", "Back to Build", "Back to Spec"]);
+    expect(failed.map((a) => a.label)).toEqual(["Send back", "Accept", "Retry", "Back to Build", "Back to Spec", "Pause"]);
     expect(failed.find((a) => a.id === "back-to-spec")).toMatchObject({ enabled: true, primary: false });
   });
 
@@ -297,7 +297,7 @@ describe("laneActions", () => {
     expect(why("discard-and-land", ship({ shipPlan: { ...dirty, checkoutBlocks: true } }))).toBe(
       "Your checkout has main checked out with uncommitted changes. Commit or stash them first.",
     );
-    expect(actions({ lane: "ship", shipPlan: dirty }).map((a) => a.id)).toEqual(["land", "discard-and-land", "back-to-tryit"]);
+    expect(actions({ lane: "ship", shipPlan: dirty }).map((a) => a.id)).toEqual(["land", "discard-and-land", "back-to-tryit", "pause"]);
   });
 
   it("greys Back to Try it while the card lands, and keeps it while the card is queued", () => {
@@ -319,13 +319,13 @@ describe("laneActions", () => {
       label: "Leave the queue", enabled: true, reason: null, primary: false,
     });
     expect(actions({ lane: "ship", shipPlan: { ...plan, uncommitted: ["?? a"] }, queuePlace: 1 }).map((a) => a.id)).toEqual([
-      "land", "discard-and-land", "leave-queue", "back-to-tryit",
+      "land", "discard-and-land", "leave-queue", "back-to-tryit", "pause",
     ]);
   });
 
   it("offers Ship's Retry and Back to Build from the error line", () => {
     expect(actions({ lane: "ship", shipPlan: plan, lastChat: error(["retry", "back-to-build"]) }).map((a) => a.id)).toEqual([
-      "land", "back-to-tryit", "retry", "back-to-build",
+      "land", "back-to-tryit", "retry", "back-to-build", "pause",
     ]);
   });
 });
@@ -339,24 +339,25 @@ describe("a talk lane's ready or waiting", () => {
 
   it("makes the actions that move on ask first while the session waits, naming the session", () => {
     const asks = "The product owner is waiting for your reply: where the guidance lives";
-    expect(confirms({ lane: "refine", turnStatus: waiting })).toEqual([["good", asks], ["skip-mockup", asks]]);
+    expect(confirms({ lane: "refine", turnStatus: waiting })).toEqual([["good", asks], ["skip-mockup", asks], ["pause", null]]);
     expect(confirms({ lane: "mockup", turnStatus: waiting, mockup: named })).toEqual([
       ["keep", "The designer is waiting for your reply: where the guidance lives"],
       ["dont-keep", "The designer is waiting for your reply: where the guidance lives"],
+      ["pause", null],
     ]);
     const spec = { review: "fresh" as ReviewState, hasText: true };
     const writer = "The spec writer is waiting for your reply: where the guidance lives";
     expect(confirms({ lane: "spec", spec, turnStatus: waiting })).toEqual([
-      ["review", writer], ["review-signoff", writer], ["signoff", writer],
+      ["review", writer], ["review-signoff", writer], ["signoff", writer], ["pause", null],
     ]);
   });
 
   it("never asks on Retry or Stop, for a ready session, or with no status", () => {
     const failed = error(["retry"]);
     expect(confirms({ lane: "refine", turnStatus: waiting, lastChat: failed, turnRunning: true }))
-      .toEqual([["good", expect.any(String)], ["skip-mockup", expect.any(String)], ["retry", null], ["stop", null]]);
-    expect(confirms({ lane: "refine", turnStatus: ready })).toEqual([["good", null], ["skip-mockup", null]]);
-    expect(confirms({ lane: "refine" })).toEqual([["good", null], ["skip-mockup", null]]);
+      .toEqual([["good", expect.any(String)], ["skip-mockup", expect.any(String)], ["retry", null], ["stop", null], ["pause", null]]);
+    expect(confirms({ lane: "refine", turnStatus: ready })).toEqual([["good", null], ["skip-mockup", null], ["pause", null]]);
+    expect(confirms({ lane: "refine" })).toEqual([["good", null], ["skip-mockup", null], ["pause", null]]);
     // An action that doesn't ask has no confirm key at all, so a list compared whole is unchanged.
     expect(laneActions({ ...base, turnStatus: ready })[0]).not.toHaveProperty("confirm");
   });
@@ -389,7 +390,7 @@ describe("Start on an idea that waits for another card", () => {
 // docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Good offers the recommendation first
 describe("Refine's Good with a recommended route", () => {
   const goods = (input: Partial<LaneActionInput>) =>
-    actions({ lane: "refine", ...input }).map((a) => [a.id, a.label, a.primary]);
+    actions({ lane: "refine", ...input }).filter((a) => a.id !== "pause").map((a) => [a.id, a.label, a.primary]);
 
   it("puts Skip to Spec first, as the primary button, labelled Recommended, for route spec", () => {
     expect(goods({ route: "spec" })).toEqual([
@@ -413,12 +414,12 @@ describe("Refine's Good with a recommended route", () => {
 
   it("leaves the rest of Refine's actions after the Goods, and Retry and Stop as they are", () => {
     const ids = actions({ lane: "refine", route: "spec", turnRunning: true, lastChat: error(["retry"]) }).map((a) => a.id);
-    expect(ids).toEqual(["skip-mockup", "good", "retry", "stop"]);
+    expect(ids).toEqual(["skip-mockup", "good", "retry", "stop", "pause"]);
   });
 
   it("reads the route only in Refine", () => {
     expect(actions({ lane: "mockup", mockup: named, route: "spec" }).map((a) => a.label)).toEqual([
-      "Good · keep in docs/mockups", "Good · don't keep",
+      "Good · keep in docs/mockups", "Good · don't keep", "Pause",
     ]);
   });
 
@@ -426,10 +427,61 @@ describe("Refine's Good with a recommended route", () => {
     const waiting = { status: "waiting" as const, waitingFor: "per printer or all printers" };
     const asks = "The product owner is waiting for your reply: per printer or all printers";
     const confirms = actions({ lane: "refine", route: "spec", turnStatus: waiting }).map((a) => [a.id, a.confirm]);
-    expect(confirms).toEqual([["skip-mockup", asks], ["good", asks]]);
+    expect(confirms).toEqual([["skip-mockup", asks], ["good", asks], ["pause", undefined]]);
   });
 
   it("offers only Stop on a waiting card, route or not", () => {
-    expect(actions({ lane: "refine", route: "spec", waiting: true, turnRunning: true }).map((a) => a.id)).toEqual(["stop"]);
+    expect(actions({ lane: "refine", route: "spec", waiting: true, turnRunning: true }).map((a) => a.id)).toEqual(["stop", "pause"]);
+  });
+});
+
+// docs/specs/2026-12-04-pause-a-card.md, The page: Lane actions
+describe("Pause and Resume", () => {
+  const lanes = ["refine", "mockup", "spec", "plan", "build", "check", "tryit", "ship"] as const;
+
+  it("ends every lane from Refine to Ship with Pause then Resume, and leaves Ideas and Done without them", () => {
+    for (const lane of lanes) expect(LANE_ACTIONS[lane].slice(-2)).toEqual(["pause", "resume"]);
+    expect(LANE_ACTIONS.ideas).not.toContain("pause");
+    expect(LANE_ACTIONS.done).not.toContain("pause");
+    expect(LANE_ACTION_LABEL.pause).toBe("Pause");
+    expect(LANE_ACTION_LABEL.resume).toBe("Resume");
+  });
+
+  it("offers Pause quiet and enabled on a card that isn't paused, and no Resume", () => {
+    for (const lane of lanes) {
+      expect(one("pause", { lane, shipPlan: plan })).toEqual({ id: "pause", label: "Pause", primary: false, enabled: true, reason: null });
+      expect(one("resume", { lane, shipPlan: plan })).toBeUndefined();
+    }
+  });
+
+  it("offers only Resume, primary and enabled, on a paused card", () => {
+    const stuck = { lastChat: error(["retry", "back-to-spec", "move-on", "back-to-build"]), turnRunning: true, pending: true };
+    for (const lane of lanes) {
+      expect(actions({ lane, paused: true, shipPlan: plan, queuePlace: 1, ...stuck })).toEqual([
+        { id: "resume", label: "Resume", primary: true, enabled: true, reason: null },
+      ]);
+    }
+    // A paused card that also waits for Claude's API still offers only Resume.
+    expect(actions({ lane: "build", paused: true, waiting: true }).map((a) => a.id)).toEqual(["resume"]);
+  });
+
+  it("offers Stop and Pause on a card that waits for Claude's API", () => {
+    expect(actions({ lane: "build", waiting: true }).map((a) => a.id)).toEqual(["stop", "pause"]);
+    expect(actions({ lane: "tryit", waiting: true }).map((a) => a.id)).toEqual(["pause"]);
+  });
+
+  it("greys Pause while the card lands on main, with the server's words", () => {
+    expect(why("pause", { lane: "ship", landing: true, shipPlan: plan })).toBe("It can't pause while it lands on main.");
+    expect(one("pause", { lane: "ship", landing: true })?.primary).toBe(false);
+  });
+
+  it("asks first on a queued card, and not otherwise", () => {
+    expect(one("pause", { lane: "ship", shipPlan: plan, queuePlace: 2 })?.confirm).toBe(
+      "Pause takes the card out of the Land on main queue. After Resume, press Land on main again.",
+    );
+    expect(one("pause", { lane: "ship", shipPlan: plan })).not.toHaveProperty("confirm");
+    // The talk lane's waiting status never makes Pause ask.
+    const waiting = { status: "waiting" as const, waitingFor: "per printer" };
+    expect(one("pause", { lane: "refine", turnStatus: waiting })).not.toHaveProperty("confirm");
   });
 });

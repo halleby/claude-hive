@@ -269,7 +269,8 @@ describe("Stop, beside the turn it stops", () => {
     page({ lane: "build", state: "working", turnRunning: true });
     expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(1);
     expect(screen.getByRole("log").nextElementSibling).toContainElement(screen.getByRole("button", { name: "Stop" }));
-    expect(screen.queryByRole("group", { name: "Lane actions" })).toBeNull();
+    // The bar keeps Pause only (docs/specs/2026-12-04-pause-a-card.md).
+    expect(within(screen.getByRole("group", { name: "Lane actions" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Pause"]);
   });
 
   it("keeps Stop beside Send in Refine on a phone, once", () => {
@@ -278,5 +279,46 @@ describe("Stop, beside the turn it stops", () => {
     const stops = screen.getAllByRole("button", { name: "Stop" });
     expect(stops).toHaveLength(1);
     expect(stops[0]!.closest("form")).not.toBeNull();
+  });
+});
+
+describe("a paused card (docs/specs/2026-12-04-pause-a-card.md)", () => {
+  const paused = { since: "2026-12-04T14:02:00", stopped: "developer", leftQueue: false };
+
+  it("says 'Build, paused' on the card's stub, with the lane bar holding Resume and no Pause", () => {
+    page({ lane: "build", state: "paused", paused });
+    expect(screen.getByRole("listitem", { name: /Build.*paused/i })).toBeInTheDocument();
+    const bar = within(screen.getByRole("group", { name: "Lane actions" }));
+    expect(bar.getByRole("button", { name: "Resume" })).toBeEnabled();
+    expect(bar.queryByRole("button", { name: "Pause" })).toBeNull();
+    expect(bar.getByRole("status")).toHaveTextContent("Nothing runs until you resume.");
+  });
+
+  it("draws the Hive lines from `paused` and no moving activity line", () => {
+    page({ lane: "build", state: "paused", paused, turnRunning: true });
+    expect(screen.getByText(/You paused the card at/)).toBeInTheDocument();
+    expect(screen.getByText("The developer's turn stopped. Resume runs it again in the same session.")).toBeInTheDocument();
+    expect(screen.queryByText("Thinking…")).toBeNull();
+  });
+
+  it("greys the reply box with 'Resume the card to reply', and Resume sits next to Send, never Pause", () => {
+    page({ lane: "refine", state: "paused", paused: { ...paused, stopped: null } });
+    expect(screen.getByRole("textbox", { name: "Your reply" })).toBeDisabled();
+    expect(screen.getByText("Resume the card to reply")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Resume" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+  });
+
+  it("keeps Pause off the Send row of an unpaused chat lane, and on the bar", () => {
+    page({ lane: "refine" });
+    const form = screen.getByRole("textbox", { name: "Your reply" }).closest("form")!;
+    expect(within(form).queryByRole("button", { name: "Pause" })).toBeNull();
+    expect(within(screen.getByRole("group", { name: "Lane actions" })).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+  });
+
+  it("greys Try it's feedback box and its Start", () => {
+    page({ lane: "tryit", state: "paused", paused: { ...paused, stopped: null }, appStopped: true });
+    expect(screen.getByRole("textbox", { name: "What you found" })).toBeDisabled();
+    expect(screen.getByText("Resume the card to send feedback")).toBeInTheDocument();
   });
 });

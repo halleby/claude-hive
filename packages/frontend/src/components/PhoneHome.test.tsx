@@ -302,3 +302,29 @@ describe("PhoneHome notification offer", () => {
     });
   });
 });
+
+describe("PhoneHome, paused", () => {
+  it("lists a paused card under Paused, after Working, and not under Working", async () => {
+    const pausedCard: CardSummary = {
+      ...card("c9", "p1", "build", "paused"),
+      paused: { since: "2026-12-04T14:02:00", stopped: null, leftQueue: false },
+    };
+    mockData([], { cards: [card("c8", "p1", "build", "working"), pausedCard] });
+    show();
+    const paused = await screen.findByRole("heading", { name: /Paused/ });
+    const working = screen.getByRole("heading", { name: /Working/ });
+    expect(working.compareDocumentPosition(paused) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const pausedSection = paused.closest("section")!;
+    expect(within(pausedSection).getByText(/Card c9/)).toBeInTheDocument();
+    const workingSection = working.closest("section")!;
+    expect(within(workingSection).queryByText(/Card c9/)).toBeNull();
+    expect(within(workingSection).getByText(/Card c8/)).toBeInTheDocument();
+  });
+
+  it("has no Paused section while nothing is paused", async () => {
+    mockData([], { cards: [card("c8", "p1", "build", "working")] });
+    show();
+    await screen.findByText(/Card c8/);
+    expect(screen.queryByRole("heading", { name: /Paused/ })).toBeNull();
+  });
+});

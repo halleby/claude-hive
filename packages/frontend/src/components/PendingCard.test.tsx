@@ -635,3 +635,25 @@ describe("PendingCard on a phone", () => {
     expect(screen.getByRole("button", { name: "Change the code" })).toBeInTheDocument();
   });
 });
+
+describe("PendingCard, paused", () => {
+  it("keeps the question quiet: options greyed, a note, and nothing sent", async () => {
+    const answer = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(<PendingCard item={question} onError={() => {}} answer={answer} paused />);
+    expect(screen.getByText("The question waits until you resume the card.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "A" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Chat about this" })).toBeDisabled();
+    expect(container.querySelector("[data-paused]")).not.toBeNull();
+    // No lamp.
+    expect(container.querySelector("[aria-hidden='true']")).toBeNull();
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("greys a permission's buttons too", () => {
+    const item: PendingItem = { id: "p1", kind: "permission", toolName: "Bash", detail: "ls" };
+    render(<PendingCard item={item} onError={() => {}} paused />);
+    expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Deny" })).toBeDisabled();
+  });
+});

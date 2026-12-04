@@ -38,9 +38,18 @@ interface CardProps<T> {
   onError: (message: string) => void;
   answer: AnswerFn;
   placement: PendingPlacement;
+  /** The card is paused: the question stays, quiet, its options greyed, until you resume. */
+  paused?: boolean;
 }
 
-function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProps<QuestionItem>) {
+/** The line under a paused card's question (docs/specs/2026-12-04-pause-a-card.md). */
+export const PAUSED_QUESTION_NOTE = "The question waits until you resume the card.";
+
+function PausedNote() {
+  return <p className={styles.pausedNote}>{PAUSED_QUESTION_NOTE}</p>;
+}
+
+function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = false }: CardProps<QuestionItem>) {
   const [input, setInput] = useState<QuestionInput>({ picks: {}, free: {} });
   const [sending, setSending] = useState(false);
   const [chatting, setChatting] = useState(false);
@@ -49,7 +58,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
   const phone = usePhoneWidth();
   const answers = buildAnswers(item.questions, input);
   const complete = isComplete(item.questions, answers);
-  const canSendChat = message.trim() !== "" && !sending;
+  const canSendChat = message.trim() !== "" && !sending && !paused;
   // The spec keeper's questions are the hive's own words, `1. <headline>` and plain words, so they stay plain text.
   // Every other question is a session's, written in Markdown.
   const plain = item.issueIds !== undefined;
@@ -77,13 +86,13 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
   }
 
   return (
-    <div className={styles.card} data-placement={placement}>
+    <div className={styles.card} data-placement={placement} data-paused={paused || undefined}>
       {item.questions.map((q, n) => {
         const e = item.explained?.[n] ?? null;
         const picks = input.picks[q.question] ?? [];
         const legend = (
           <>
-            {n === 0 ? <Lamp placement={placement} /> : null}
+            {n === 0 && !paused ? <Lamp placement={placement} /> : null}
             <Chip>{q.header}</Chip>
             <span className={styles.text}>
               {plain ? q.question : <Markdown variant="inline">{q.question}</Markdown>}
@@ -126,6 +135,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
                     compact
                     className={styles.option}
                     aria-pressed={picked}
+                    disabled={paused}
                     title={(plain ? option.description : markdownToPlain(option.description)) || undefined}
                     onClick={() => setInput((prev) => pickOption(prev, q, option.label))}
                   >
@@ -169,6 +179,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
               aria-label={`Your own words for: ${q.question}`}
               placeholder="Or answer in your own words"
               value={input.free[q.question] ?? ""}
+              disabled={paused}
               onChange={(event) => {
                 const text = event.target.value;
                 setInput((prev) => typeOwnWords(prev, q, text));
@@ -177,6 +188,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
           </fieldset>
         );
       })}
+      {paused ? <PausedNote /> : null}
       {chatting ? (
         <>
           <label className={styles.messageLabel} htmlFor={`chat-about-${item.id}`}>
@@ -207,7 +219,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
             <div className={styles.sendRow}>
               <Button
                 variant="secondary"
-                disabled={!complete || sending}
+                disabled={!complete || sending || paused}
                 title="Send your answers. Once the review is applied, you press Sign off."
                 onClick={() => void send(false)}
               >
@@ -215,7 +227,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
               </Button>
               <Button
                 variant="secondary"
-                disabled={!complete || sending}
+                disabled={!complete || sending || paused}
                 title="Send your answers. Once the review is applied, the card signs off and goes to Plan."
                 onClick={() => void send(true)}
               >
@@ -223,12 +235,12 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
               </Button>
             </div>
           ) : (
-            <Button variant="primary" disabled={!complete || sending} onClick={() => void send(false)}>
+            <Button variant="primary" disabled={!complete || sending || paused} onClick={() => void send(false)}>
               Send
             </Button>
           )}
           {canChatAbout(item) ? (
-            <Button disabled={sending} onClick={() => setChatting(true)}>
+            <Button disabled={sending || paused} onClick={() => setChatting(true)}>
               Chat about this
             </Button>
           ) : null}
@@ -238,7 +250,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement }: CardProp
   );
 }
 
-function PermissionCard({ item, onError, answer, placement }: CardProps<PermissionItem>) {
+function PermissionCard({ item, onError, answer, placement, paused = false }: CardProps<PermissionItem>) {
   const [sending, setSending] = useState(false);
 
   async function decide(allow: boolean) {
@@ -252,22 +264,23 @@ function PermissionCard({ item, onError, answer, placement }: CardProps<Permissi
   }
 
   return (
-    <div className={styles.card} data-placement={placement}>
+    <div className={styles.card} data-placement={placement} data-paused={paused || undefined}>
       <p className={`${styles.legend} ${styles.text}`}>
-        <Lamp placement={placement} />
+        {paused ? null : <Lamp placement={placement} />}
         <span>
           Allow <Chip mono>{item.toolName}</Chip>?
         </span>
       </p>
       <p className={styles.detail}>{item.detail}</p>
       <div className={styles.options}>
-        <Button variant="primary" disabled={sending} onClick={() => decide(true)}>
+        <Button variant="primary" disabled={sending || paused} onClick={() => decide(true)}>
           Allow
         </Button>
-        <Button disabled={sending} onClick={() => decide(false)}>
+        <Button disabled={sending || paused} onClick={() => decide(false)}>
           Deny
         </Button>
       </div>
+      {paused ? <PausedNote /> : null}
     </div>
   );
 }
@@ -277,17 +290,20 @@ export function PendingCard({
   onError,
   answer = api.answer,
   placement = "chat",
+  paused = false,
 }: {
   item: PendingItem;
   onError: (message: string) => void;
   answer?: AnswerFn;
   /** `entry` inside a Home entry: the card sits on surface-2 with a hairline and no rail of its own. */
   placement?: PendingPlacement;
+  /** The card is paused: quiet, nothing to answer until you resume. */
+  paused?: boolean;
 }) {
   // Keyed by id so a new item starts with fresh picks.
   return item.kind === "question" ? (
-    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} />
+    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} />
   ) : (
-    <PermissionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} />
+    <PermissionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} />
   );
 }

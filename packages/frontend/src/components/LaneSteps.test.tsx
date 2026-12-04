@@ -150,3 +150,22 @@ describe("LaneSteps, a route's coming lanes", () => {
     expect(within(list).getByText("Spec").closest("li")).toHaveAttribute("data-status", "past");
   });
 });
+
+describe("LaneSteps, paused", () => {
+  it("names the card's stub 'Build, paused' and keeps it the plain current outline", () => {
+    strip({ current: "build", state: "paused" });
+    const list = screen.getByRole("list", { name: "Lanes" });
+    const stub = within(list).getByText("Build").closest("li")!;
+    expect(stub).toHaveAttribute("data-state", "paused");
+    expect(stub).toHaveAttribute("title", "Build · paused");
+    expect(stub).toHaveTextContent("Build, paused");
+    // No lamp rule for paused: only needs you and stopped are lit.
+    expect(css).not.toMatch(/data-state="paused"/);
+  });
+
+  it("draws the miniature's stub with the pause icon and a tooltip that says paused", () => {
+    const { container } = render(<LaneSteps current="build" compact state="paused" />);
+    expect(container.querySelector("ol")).toHaveAttribute("title", "Build · paused");
+    expect(container.querySelector('li[data-state="paused"] svg')).not.toBeNull();
+  });
+});

@@ -50,6 +50,10 @@
   line-height: var(--leading-tight);
 }
 
+.tile[data-state="paused"] .title {
+  color: var(--color-text-secondary);
+}
+
 .title {
   display: -webkit-box;
   -webkit-box-orient: vertical;

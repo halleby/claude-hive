@@ -2,8 +2,9 @@ import { Link } from "react-router";
 import { LANES, ordinal, type CardSummary, type ProjectColor } from "@hive/shared";
 import { cardBadge, queueLabel, STATE_ICON, stubStateOf } from "./cardBadge";
 import { FROM_FOR_YOU } from "./fromForYou";
-import { limitWaitLine, restartWaitLine } from "./waitWords";
+import { limitWaitLine, pausedTime, restartWaitLine } from "./waitWords";
 import { WaitText } from "./ActivityLine";
+import { PausedSince } from "./PausedSince";
 import { Icon } from "./ui/Icon";
 import { usePhoneWidth } from "./phone";
 import { LaneSteps } from "./LaneSteps";
@@ -40,7 +41,7 @@ export function MiniTile({ card, projectColor, projectName, showProject = true }
   const waitLine = limitWaitLine(card.waiting) ?? restartWaitLine(card.waiting);
   const waitIcon = card.waiting?.kind === "restart" ? "badges.restart-wait" : "badges.limit-wait";
   // Read as one sentence: "Title, Ship, working, queued 2nd". The strip is aria-hidden.
-  const label = [card.title, laneName, badge?.label.toLowerCase(), card.queuePlace == null ? null : `queued ${ordinal(card.queuePlace)}`, waitLine]
+  const label = [card.title, laneName, badge?.label.toLowerCase(), card.paused ? `since ${pausedTime(card.paused.since)}` : null, card.queuePlace == null ? null : `queued ${ordinal(card.queuePlace)}`, waitLine]
     .filter(Boolean)
     .join(", ");
 
@@ -85,6 +86,7 @@ export function MiniTile({ card, projectColor, projectName, showProject = true }
         </Badge>
       ) : null}
       {queued ? <span className={styles.queued}>{queued}</span> : null}
+      {card.paused ? <PausedSince since={card.paused.since} /> : null}
       {waitLine ? (
         <span className={styles.waiting}>
           <Icon name={waitIcon} size="sm" className={styles.waitingIcon} />

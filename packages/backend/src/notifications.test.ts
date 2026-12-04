@@ -688,6 +688,24 @@ describe("notifications", () => {
     });
   });
 
+  describe("a paused card (docs/specs/2026-12-04-pause-a-card.md)", () => {
+    it("withdraws a sent wait on Pause, sends nothing while paused, and notifies again on Resume", async () => {
+      sender = new FakeSender({ toasts: true });
+      const p = await project();
+      start();
+      const { id } = await waiting(p.id);
+      await waitFor(() => sender.sent.length === 1);
+      const group = sender.sent[0]!.group;
+      await hive.pause(id);
+      await waitFor(() => sender.withdrawn.includes(group!));
+      await quiet();
+      expect(sender.sent).toHaveLength(1);
+      await hive.resume(id);
+      await waitFor(() => sender.sent.length === 2);
+      expect(sender.sent[1]).toMatchObject({ group });
+    });
+  });
+
   describe("Windows toasts (docs/specs/2026-12-02-notifications-on-windows.md)", () => {
     let items: ForYouItem[];
     /** How many times the notifier has read For you: once at startup, then once a check. */

@@ -1,0 +1,12 @@
+/* "Paused since 14:02" under a tile's track, or in the lane bar: muted words, the time in mono */
+.line {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+/* The date and time stay together; the words before them wrap on a narrow tile. */
+.time {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

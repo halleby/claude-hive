@@ -35,6 +35,7 @@ export function TryItFeedback({ detail, text, setText, boxRef, actions, calls, o
   const reading = detail.turnRunning && detail.sendBack !== null;
   const sendBack = actionOf(actions, "send-back");
   const waiting = busy || editing;
+  const paused = detail.paused != null;
   const asking = useStillAsking(actions, confirming, cancel);
   const canSendBack = !waiting && !!sendBack?.enabled;
   // Feedback that started an amendment is still feedback you sent: its words are listed too.
@@ -89,11 +90,14 @@ export function TryItFeedback({ detail, text, setText, boxRef, actions, calls, o
           onSend={() => {
             if (sendBack) void pressHere(sendBack);
           }}
-          canSend={canSendBack}
+          canSend={canSendBack && !paused}
+          disabled={paused}
           onChange={(e) => setText(e.target.value)}
         />
       )}
-      <LaneActionButtons actions={actions} press={pressHere} busy={waiting} />
+      {paused ? <p className={styles.hint}>Resume the card to send feedback</p> : null}
+      {/* Pause never shows next to Send back; Resume does. */}
+      <LaneActionButtons actions={actions.filter((action) => action.id !== "pause")} press={pressHere} busy={waiting} />
       {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}
       <LaneActionNote reason={greyedReason(actions)} error={error ?? editError} />
       {earlier.length > 0 ? (

@@ -50,6 +50,18 @@
   color: var(--color-working-text);
 }
 
+/* "Paused since 14:02 · Nothing runs until you resume.", in the paused grey, before Resume */
+.state[data-paused] {
+  margin: 0;
+  color: var(--color-paused-text);
+}
+
+.state[data-paused] > span:first-child {
+  color: inherit;
+  font-size: inherit;
+  white-space: normal;
+}
+
 .state[data-review="fresh"] {
   color: var(--color-done-text);
 }

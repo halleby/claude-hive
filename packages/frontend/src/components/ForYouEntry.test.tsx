@@ -713,3 +713,39 @@ describe("ForYouEntry, lanes the route leaves out", () => {
     expect(screen.queryByText(/Leaves out/)).toBeNull();
   });
 });
+
+describe("ForYouEntry, Pause", () => {
+  const withPause = (over: Partial<ForYouItem["actions"][number]> = {}): ForYouItem => ({
+    ...item,
+    actions: [{ id: "pause", label: "Pause", enabled: true, primary: false, reason: null, confirm: null, ...over } as ForYouItem["actions"][number]],
+  });
+
+  it("presses Pause through the card's pause call", async () => {
+    const pause = vi.spyOn(api, "pause").mockResolvedValue({} as never);
+    render(
+      <MemoryRouter>
+        {/* Pause sits in the entry's body, so the entry is open (docs/specs/2026-12-04-collapsed-entries-on-home.md). */}
+        <ForYouEntry open onOpenChange={() => {}} item={withPause()} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Pause" }));
+    expect(pause).toHaveBeenCalledWith("c1");
+  });
+
+  it("asks first on a queued Ship card, and pauses only once you confirm", async () => {
+    const pause = vi.spyOn(api, "pause").mockResolvedValue({} as never);
+    render(
+      <MemoryRouter>
+        <ForYouEntry
+          open
+          onOpenChange={() => {}}
+          item={withPause({ confirm: "Pause takes the card out of the Land on main queue. After Resume, press Land on main again." })}
+          nowMs={Date.parse("2026-11-27T11:00:00Z")}
+        />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Pause" }));
+    expect(pause).not.toHaveBeenCalled();
+    expect(screen.getByText(/takes the card out of the Land on main queue/)).toBeInTheDocument();
+  });
+});

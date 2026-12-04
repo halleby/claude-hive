@@ -12,7 +12,9 @@ import { portFromUrl } from "../preview/apps";
  * set and no longer waits: the card it waited for is on main, and it's ready to start
  * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Ready, on Home).
  */
-export function waitsForYou(card: { lane: Lane; state: CardState }, link?: WaitLink | null): boolean {
+export function waitsForYou(card: { lane: Lane; state: CardState; paused?: unknown }, link?: WaitLink | null): boolean {
+  // A paused card asks nothing of you until you resume it (docs/specs/2026-12-04-pause-a-card.md, While paused).
+  if (card.paused) return false;
   if (card.state !== "needs-you" || card.lane === "done") return false;
   if (card.lane === "ideas") return !!link && !stillWaits(link);
   return true;
@@ -104,14 +106,14 @@ export function whatItWants(input: WaitInput): { kind: ForYouKind; text: string 
  */
 const ENTRY_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>([
   "start", "good", "skip-mockup", "keep", "dont-keep", "review", "review-signoff", "signoff", "retry", "back-to-spec", "back-to-build",
-  "move-on", "accept",
+  "move-on", "accept", "pause",
 ]);
 
 /**
  * A Ship entry's actions. Discard them and land comes with Land on main's confirm row, and Retry is left off: it lands
  * again without asking, while Land on main in the same entry confirms first.
  */
-const SHIP_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>(["land", "back-to-tryit", "back-to-build"]);
+const SHIP_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>(["land", "back-to-tryit", "back-to-build", "pause"]);
 
 /**
  * The lane actions a For you entry offers (docs/specs/2026-11-28-for-you-actions.md, What For you offers). None for a
@@ -119,10 +121,11 @@ const SHIP_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>(["land", "
  * back pick its error line's actions, but never Send back, whose feedback box is on the card page
  * (docs/specs/2026-11-29-accept-and-the-app-s-link-on-for-you.md). Ship's Land on main is always enabled: the list
  * never reads the plan, and the button only opens the confirm row that does. Stop never shows: a listed card isn't
- * working, apart from a question asked mid-turn.
+ * working, apart from a question asked mid-turn. Pause ends every entry, a question's and a permission's included
+ * (docs/specs/2026-12-04-pause-a-card.md).
  */
 export function forYouActions(kind: ForYouKind, input: LaneActionInput): LaneActionState[] {
-  if (kind === "question" || kind === "permission") return [];
+  if (kind === "question" || kind === "permission") return laneActions(input).filter((action) => action.id === "pause");
   const actions = laneActions(input);
   if (input.lane === "ship") {
     return actions

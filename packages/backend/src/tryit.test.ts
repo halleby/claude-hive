@@ -605,7 +605,7 @@ describe("worktree setup and Try it", () => {
       const entry = () => hive.forYou().items.find((i) => i.card.id === id)!;
       expect(entry()).toMatchObject({
         kind: "try-it", text: "Ready to test.", app: { url: "http://localhost:5201/" },
-        actions: [{ id: "accept", label: "Accept", enabled: true, reason: null }],
+        actions: [{ id: "accept", label: "Accept", enabled: true, reason: null }, { id: "pause" }],
       });
 
       await hive.appStop(id);
@@ -624,7 +624,7 @@ describe("worktree setup and Try it", () => {
       await new Promise((r) => setTimeout(r, 5));
       await hive.accept(id);
       expect(entry()).toMatchObject({
-        kind: "land", text: "Ready to land on main.", app: null, actions: [{ id: "land", label: "Land on main" }, { id: "back-to-tryit" }],
+        kind: "land", text: "Ready to land on main.", app: null, actions: [{ id: "land", label: "Land on main" }, { id: "back-to-tryit" }, { id: "pause" }],
       });
       expect(entry().since > before).toBe(true);
     });

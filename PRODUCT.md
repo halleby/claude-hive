@@ -66,6 +66,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
   (Compact tightens lists and the Board; what the owner reads keeps its size), and how a card shows its state. Every
   skin shares one structure and differs only in token values. CONCEPT.md's Settings names them, and DESIGN.md records
   them.
+- Pause and Resume: the owner sets any card from Refine to Ship aside, where it stands, and picks it up at the same point; a paused card starts nothing and leaves Home.
 
 ## Brand Commitments
 

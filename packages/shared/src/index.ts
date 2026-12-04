@@ -528,8 +528,23 @@ export interface ShipPlan {
 
 // ---------- Board ----------
 
-/** working: a turn is running. needs-you: it's your turn, or a question waits. */
-export type CardState = "working" | "needs-you";
+/**
+ * working: a turn is running. needs-you: it's your turn, or a question waits. paused: you paused the card
+ * (docs/specs/2026-12-04-pause-a-card.md); only `CardSummary` carries it, built from the card's `paused` column, and
+ * the stored state underneath stays working or needs-you.
+ */
+export type CardState = "working" | "needs-you" | "paused";
+
+/**
+ * A paused card, as the page shows it (docs/specs/2026-12-04-pause-a-card.md): since when, the role whose turn Pause
+ * stopped, in words ("developer", "spec keeper"), or null when none ran, and whether Pause took it out of the Land on
+ * main queue.
+ */
+export interface CardPauseInfo {
+  since: string;
+  stopped: string | null;
+  leftQueue: boolean;
+}
 
 /**
  * The project palette, in assignment order (docs/specs/2026-11-28-project-colors-on-a-new-projects-page.md). The key
@@ -604,6 +619,11 @@ export interface CardSummary {
    * strikes them through, as the card page's does. Missing reads as none.
    */
   skipped?: Lane[];
+  /**
+   * The card is paused (docs/specs/2026-12-04-pause-a-card.md): `state` reads `paused` while this is set. Null when it
+   * isn't; missing reads as null.
+   */
+  paused?: CardPauseInfo | null;
 }
 
 /** A talk lane session's word on where the card stands: see `CardSummary.turnStatus`. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { CardSummary } from "@hive/shared";
-import { boardSummary, byLane, cardBadge, inProgress, queueLabel } from "./cardBadge";
+import { resetWords, type CardSummary } from "@hive/shared";
+import { boardSummary, byLane, cardBadge, inProgress, queueLabel, stubStateOf } from "./cardBadge";
+import { pausedLine } from "./waitWords";
 
 const card = (lane: CardSummary["lane"], state: CardSummary["state"] = "needs-you", id: string = lane): CardSummary => ({
   id,
@@ -134,5 +135,30 @@ describe("cardBadge for an idea whose card is on main", () => {
   it("gives an idea that still waits no badge", () => {
     expect(cardBadge(idea("build"))).toBeNull();
     expect(boardSummary(1, 1, [idea("build")], [])).toContain("nothing waiting for you");
+  });
+});
+
+describe("a paused card", () => {
+  const paused = (lane: CardSummary["lane"] = "build"): CardSummary => ({
+    ...card(lane, "paused"),
+    paused: { since: "2026-12-04T14:02:00", stopped: "developer", leftQueue: false },
+  });
+
+  it("gets the Paused pill, and never counts as waiting for you", () => {
+    expect(cardBadge(paused())).toEqual({ tone: "paused", label: "Paused" });
+    expect(stubStateOf(paused())).toBe("paused");
+    expect(boardSummary(1, 1, [paused(), card("spec")], [])).toBe(
+      "1 project · 2 cards in progress · 1 waiting for you · 1 paused",
+    );
+    expect(boardSummary(1, 1, [paused()], [])).toBe("1 project · 1 card in progress · nothing waiting for you · 1 paused");
+  });
+
+  it("leaves '· N paused' off while no shown card is paused", () => {
+    expect(boardSummary(1, 1, [card("spec")], [])).not.toMatch(/paused/);
+  });
+
+  it("words the line from the time", () => {
+    expect(pausedLine("2026-12-04T14:02:00")).toMatch(/^Paused since /);
+    expect(pausedLine("2026-12-04T14:02:00")).toBe(`Paused since ${resetWords("2026-12-04T14:02:00")}`);
   });
 });

@@ -127,9 +127,10 @@ export interface VisitEntry {
   /**
    * How much of the visit Claude worked and the card waited for you, in ms
    * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md): both null for a visit that came in before the
-   * hive recorded waits. Null for an unrecorded entry; missing reads as null.
+   * hive recorded waits. Null for an unrecorded entry; missing reads as null. `stayed` is the visit's stay less the
+   * hours it was paused (docs/specs/2026-12-04-pause-a-card.md); missing reads as the whole window.
    */
-  time?: { worked: number | null; waited: number | null } | null;
+  time?: { worked: number | null; waited: number | null; stayed?: number } | null;
 }
 
 /** GET /api/cards/:id/visits: unrecorded entries first, in board order, then the recorded visits, oldest first. */

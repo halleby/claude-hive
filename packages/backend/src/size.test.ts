@@ -192,6 +192,7 @@ describe("sizing a card", () => {
       expect(entry.actions.map((a) => [a.id, a.label, a.primary])).toEqual([
         ["skip-mockup", "Good · skip to Spec (Recommended)", true],
         ["good", "Good · on to Mockup", false],
+        ["pause", "Pause", false],
       ]);
       expect(entry.card.route).toEqual({ route: "spec", reason: "Nothing new to see.", recommended: [], skip: [], flipped: [] });
     });
