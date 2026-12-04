@@ -127,6 +127,60 @@
         ],
         "createdAt": "2026-12-04T09:04:00.071Z",
         "reason": "sanctioned exception, owner confirmed 2026-12-04: the 2026-12-02 direction jam's sketch template, showing candidate directions' palettes and type; a reference, not the app"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "docs/mockups/review-role-descriptions-fd24ea/instrument.css"
+        ],
+        "createdAt": "2026-12-04T23:50:28.751Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-05: the kept mockup of 'Review the role instructions', made in the old Instrument look before the skins; a frozen record of what was approved, not the app"
+      },
+      {
+        "rule": "design-system-radius",
+        "value": "*",
+        "files": [
+          "docs/mockups/review-role-descriptions-fd24ea/instrument.css"
+        ],
+        "createdAt": "2026-12-04T23:50:29.054Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-05: the kept mockup of 'Review the role instructions', made in the old Instrument look before the skins; a frozen record of what was approved, not the app"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "docs/mockups/review-role-descriptions-fd24ea/index.html"
+        ],
+        "createdAt": "2026-12-04T23:50:29.515Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-05: the kept mockup of 'Review the role instructions', made in the old Instrument look before the skins; a frozen record of what was approved, not the app"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "*",
+        "files": [
+          "docs/mockups/review-role-descriptions-fd24ea/index.html"
+        ],
+        "createdAt": "2026-12-04T23:50:30.430Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-05: the kept mockup of 'Review the role instructions', made in the old Instrument look before the skins; a frozen record of what was approved, not the app"
+      },
+      {
+        "rule": "monotonous-spacing",
+        "value": "*",
+        "files": [
+          "docs/mockups/review-role-descriptions-fd24ea/index.html"
+        ],
+        "createdAt": "2026-12-04T23:50:30.722Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-05: the kept mockup of 'Review the role instructions', made in the old Instrument look before the skins; a frozen record of what was approved, not the app"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "docs/mockups/review-role-descriptions-fd24ea/index.html"
+        ],
+        "createdAt": "2026-12-04T23:50:30.983Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-05: the kept mockup of 'Review the role instructions', made in the old Instrument look before the skins; a frozen record of what was approved, not the app"
       }
     ]
   }
