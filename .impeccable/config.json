@@ -37,6 +37,24 @@
         ],
         "createdAt": "2026-12-03T22:08:11.112Z",
         "reason": "sketch source of the 2026-12-02 direction jam: it shows the candidate directions' fonts, kept as a reference by the owner; not the app"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          "docs/mockups/skins-and-card-state/compare.html"
+        ],
+        "createdAt": "2026-12-04T05:37:40.183Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-04: a 2026-12-02 direction-jam sketch showing the candidate directions' fonts, kept as a reference; not the app"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          "docs/mockups/skins-and-card-state/index.html"
+        ],
+        "createdAt": "2026-12-04T05:37:40.370Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-04: a 2026-12-02 direction-jam sketch showing the candidate directions' fonts, kept as a reference; not the app"
       }
     ]
   }
