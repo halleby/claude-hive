@@ -69,9 +69,11 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-4) var(--space-5);
-  background: var(--color-surface);
-  border: var(--border-width) solid var(--color-border);
+  /* A hover card floats over the page like a menu: the popover ground, a strong hairline and the page's one shadow */
+  background: var(--color-popover-bg);
+  border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
 }

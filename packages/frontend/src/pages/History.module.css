@@ -518,4 +518,10 @@
 .figure {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  /* A time stays whole ("1 h 20 min"); on a narrow screen the table scrolls instead */
+  white-space: nowrap;
+}
+
+.timeScroll {
+  overflow-x: auto;
 }

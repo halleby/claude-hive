@@ -234,44 +234,46 @@ function TimePanel({ time, sizes, tokens, stats }: { time: CardTime; sizes: Size
     <Panel title="Where the time went" aria-label="Where the time went">
       <div className={styles.timeBody}>
         {last ? <p className={styles.sizeLine}>{sizeLine(sizes)}</p> : null}
-        <table className={styles.timeTable}>
-          <thead>
-            <tr>
-              <th scope="col">Lane</th>
-              <th scope="col">Time</th>
-              <th scope="col">Claude worked</th>
-              <th scope="col">Waited for you</th>
-              <th scope="col">Tokens</th>
-            </tr>
-          </thead>
-          <tbody>
-            {time.lanes.map((row) => (
-              <tr key={row.lane}>
-                <th scope="row">{laneName(row.lane)}</th>
-                <td>{timeCell(row.stayed)}</td>
-                <td>{timeCell(row.worked)}</td>
-                <td>{timeCell(row.waited)}</td>
-                <td>{laneTokens(row.lane)}</td>
+        <div className={styles.timeScroll}>
+          <table className={styles.timeTable}>
+            <thead>
+              <tr>
+                <th scope="col">Lane</th>
+                <th scope="col">Time</th>
+                <th scope="col">Claude worked</th>
+                <th scope="col">Waited for you</th>
+                <th scope="col">Tokens</th>
               </tr>
-            ))}
-            <tr className={styles.total}>
-              <th scope="row">Total</th>
-              <td>{timeCell(time.stayed)}</td>
-              <td>{timeCell(time.worked)}</td>
-              <td>{timeCell(time.waited)}</td>
-              <td>{tokensCell(tokens ? cardTotals(tokens).tokens : null)}</td>
-            </tr>
-            {expected ? (
-              <tr className={styles.expected}>
-                <th scope="row">{`Expected for a ${lower} card (${expected.cards} landed)`}</th>
-                <td>{timeCell(expected.stayed)}</td>
-                <td>{timeCell(expected.worked)}</td>
-                <td>{timeCell(expected.waited)}</td>
-                <td>{tokensCell(expected.tokens)}</td>
+            </thead>
+            <tbody>
+              {time.lanes.map((row) => (
+                <tr key={row.lane}>
+                  <th scope="row">{laneName(row.lane)}</th>
+                  <td>{timeCell(row.stayed)}</td>
+                  <td>{timeCell(row.worked)}</td>
+                  <td>{timeCell(row.waited)}</td>
+                  <td>{laneTokens(row.lane)}</td>
+                </tr>
+              ))}
+              <tr className={styles.total}>
+                <th scope="row">Total</th>
+                <td>{timeCell(time.stayed)}</td>
+                <td>{timeCell(time.worked)}</td>
+                <td>{timeCell(time.waited)}</td>
+                <td>{tokensCell(tokens ? cardTotals(tokens).tokens : null)}</td>
               </tr>
-            ) : null}
-          </tbody>
-        </table>
+              {expected ? (
+                <tr className={styles.expected}>
+                  <th scope="row">{`Expected for a ${lower} card (${expected.cards} landed)`}</th>
+                  <td>{timeCell(expected.stayed)}</td>
+                  <td>{timeCell(expected.worked)}</td>
+                  <td>{timeCell(expected.waited)}</td>
+                  <td>{tokensCell(expected.tokens)}</td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
         {expected === null ? (
           <p className={styles.muted}>No {lower} card has landed yet, so there&apos;s nothing to compare with.</p>
         ) : null}
