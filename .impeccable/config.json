@@ -55,6 +55,78 @@
         ],
         "createdAt": "2026-12-04T05:37:40.370Z",
         "reason": "sanctioned exception, owner confirmed 2026-12-04: a 2026-12-02 direction-jam sketch showing the candidate directions' fonts, kept as a reference; not the app"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "packages/frontend/src/components/ProjectRow.module.css"
+        ],
+        "createdAt": "2026-12-04T09:03:59.081Z",
+        "reason": "false positive: line 15 is the 1px neutral hairline between By lane's columns, no radius or colour; predates the redesign"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "packages/frontend/dist/index.html"
+        ],
+        "createdAt": "2026-12-04T09:03:59.205Z",
+        "reason": "generated, git-ignored page build: the bars are the compiled Card state rails (Rail and icon; Pill, rail and dot) the owner chose to offer, and ProjectRow's hairline; the source files carry the findings"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "packages/frontend/dist-next/index.html"
+        ],
+        "createdAt": "2026-12-04T09:03:59.337Z",
+        "reason": "generated, git-ignored page build: the bars are the compiled Card state rails (Rail and icon; Pill, rail and dot) the owner chose to offer, and ProjectRow's hairline; the source files carry the findings"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "packages/frontend/dist-prev/index.html"
+        ],
+        "createdAt": "2026-12-04T09:03:59.473Z",
+        "reason": "generated, git-ignored page build: the bars are the compiled Card state rails (Rail and icon; Pill, rail and dot) the owner chose to offer, and ProjectRow's hairline; the source files carry the findings"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "*",
+        "files": [
+          "docs/mockups/skins-and-card-state/source/template.html"
+        ],
+        "createdAt": "2026-12-04T09:03:59.608Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-04: the 2026-12-02 direction jam's sketch template, showing candidate directions' palettes and type; a reference, not the app"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "*",
+        "files": [
+          "docs/mockups/skins-and-card-state/source/template.html"
+        ],
+        "createdAt": "2026-12-04T09:03:59.742Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-04: the 2026-12-02 direction jam's sketch template, showing candidate directions' palettes and type; a reference, not the app"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "docs/mockups/skins-and-card-state/source/template.html"
+        ],
+        "createdAt": "2026-12-04T09:03:59.868Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-04: the 2026-12-02 direction jam's sketch template, showing candidate directions' palettes and type; a reference, not the app"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "docs/mockups/skins-and-card-state/source/template.html"
+        ],
+        "createdAt": "2026-12-04T09:04:00.071Z",
+        "reason": "sanctioned exception, owner confirmed 2026-12-04: the 2026-12-02 direction jam's sketch template, showing candidate directions' palettes and type; a reference, not the app"
       }
     ]
   }
