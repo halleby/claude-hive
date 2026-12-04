@@ -110,6 +110,7 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
   `PhoneHome` there). The desktop rules aren't touched, and between 40rem and 60rem Home is as it is on the desktop.
 - **Targets are 44px:** a compact `Button` is `--target-touch` (44px) tall in `--text-base` on a phone, as are the
   sheets' rows and the Pair page's field and links. The desktop's `--target-min` stays 32px.
+- **One exception:** a Home entry's toggle stays 24px, because the whole head of the entry is the tap target.
 - **Text fields are 16px** (`--text-input-touch`), so iOS doesn't zoom into one that gets focus.
 - **The phone header** keeps the hive mark, Home with its count, New idea and ☰, and sticks to the top. Board, the
   Projects filter, the usage meter and the version move into ☰. ☰ and New idea open across the width, over

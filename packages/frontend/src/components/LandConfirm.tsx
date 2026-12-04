@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ShipPlan } from "@hive/shared";
 import { api } from "../api/client";
 import { landActions } from "./laneActions";
@@ -10,10 +10,21 @@ interface Props {
   card: { id: string; title: string };
   onClose: () => void;
   onLanded: () => void;
+  /**
+   * The panel takes focus when it appears, so the Enter that opened it lands nothing: Home's collapsed row opens it from
+   * its own button (docs/specs/2026-12-04-collapsed-entries-on-home.md, The main action).
+   */
+  takeFocus?: boolean;
 }
 
 /** For you's confirm row for Land on main: what landing will do, then Land on main, or Discard them and land. */
-export function LandConfirm({ card, onClose, onLanded }: Props) {
+export function LandConfirm({ card, onClose, onLanded, takeFocus = false }: Props) {
+  const panel = useRef<HTMLDivElement>(null);
+  // Only when the panel appears: a later change of the prop moves nothing.
+  const focusNow = useRef(takeFocus);
+  useEffect(() => {
+    if (focusNow.current) panel.current?.focus();
+  }, []);
   const [plan, setPlan] = useState<ShipPlan | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [landing, setLanding] = useState(false);
@@ -53,7 +64,14 @@ export function LandConfirm({ card, onClose, onLanded }: Props) {
 
   const actions = plan ? landActions(plan) : [];
   return (
-    <div className={styles.panel} role="group" aria-label={`Land ${card.title} on main`} data-takes-escape>
+    <div
+      ref={panel}
+      className={styles.panel}
+      role="group"
+      aria-label={`Land ${card.title} on main`}
+      tabIndex={takeFocus ? -1 : undefined}
+      data-takes-escape
+    >
       <p className={styles.heading}>
         Land <em>{card.title}</em> on main?
       </p>

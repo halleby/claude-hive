@@ -48,7 +48,7 @@ function show() {
   return render(
     <MemoryRouter>
       <ForYouProvider>
-        <ForYouEntry item={item} nowMs={Date.now()} />
+        <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={Date.now()} />
       </ForYouProvider>
     </MemoryRouter>,
   );

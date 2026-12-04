@@ -31,7 +31,7 @@ describe("ForYouEntry", () => {
   it("carries a status rail and shows its project's color only as the dot by its name", () => {
     const { container } = render(
       <MemoryRouter>
-        <ForYouEntry item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     const entry = screen.getByRole("article");
@@ -48,7 +48,7 @@ describe("ForYouEntry", () => {
   it("keeps a stuck card in the needs-you rail and pill, as its tile shows it, while Stopped doesn't exist", () => {
     render(
       <MemoryRouter>
-        <ForYouEntry item={{ ...item, kind: "stuck" }} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={{ ...item, kind: "stuck" }} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     expect(screen.getByRole("article")).toHaveAttribute("data-state", "needs-you");
@@ -59,7 +59,7 @@ describe("ForYouEntry", () => {
   it("links the card's title to the card, and not the project's name", () => {
     render(
       <MemoryRouter>
-        <ForYouEntry item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     const link = screen.getByRole("link", { name: "Seed it" });
@@ -70,7 +70,7 @@ describe("ForYouEntry", () => {
   const show = (entry: ForYouItem) =>
     render(
       <MemoryRouter>
-        <ForYouEntry item={entry} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={entry} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
   const accept = { id: "accept", label: "Accept", primary: false, enabled: true, reason: null } as const;
@@ -144,7 +144,8 @@ describe("ForYouEntry", () => {
       app: { url: "http://localhost:5231/" },
     });
     const entry = within(screen.getByRole("article"));
-    expect(entry.getAllByRole("button").map((b) => b.textContent)).toEqual(["Accept", "Retry", "Back to Build", "Back to Spec"]);
+    // The entry's toggle opens and closes it: the list is the entry's own buttons (approved with the collapsed entries).
+    expect(entry.getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded")).map((b) => b.textContent)).toEqual(["Accept", "Retry", "Back to Build", "Back to Spec"]);
     expect(entry.getByRole("button", { name: "Accept" })).toBeDisabled();
     expect(entry.getByText("Accept: Send your feedback, or edit it away first.")).toBeInTheDocument();
     await userEvent.click(entry.getByRole("button", { name: "Back to Build" }));
@@ -166,7 +167,7 @@ describe("ForYouEntry", () => {
     } as ForYouItem;
     render(
       <MemoryRouter>
-        <ForYouEntry item={asking} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={asking} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
@@ -190,7 +191,7 @@ describe("ForYouEntry", () => {
     } as ForYouItem;
     render(
       <MemoryRouter>
-        <ForYouEntry item={asking} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={asking} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
@@ -233,7 +234,7 @@ describe("ForYouEntry", () => {
     } as unknown as ForYouItem;
     const { container } = render(
       <MemoryRouter>
-        <ForYouEntry item={asking} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={asking} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     expect(screen.getByText("1. Order of the list")).toBeInTheDocument();
@@ -312,7 +313,7 @@ describe("ForYouEntry", () => {
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noopener");
       expect(follows(text, link)).toBe(true);
-      expect(follows(link, entry.getAllByRole("button")[0]!)).toBe(true);
+      expect(follows(link, entry.getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded"))[0]!)).toBe(true);
 
       const panel = render(<MockupPanel cardId="c1" mockup={pages} />);
       const panelHref = within(panel.container).getByRole("link", { name: "Open the mockup ↗" }).getAttribute("href");
@@ -350,7 +351,7 @@ describe("ForYouEntry", () => {
       });
       const entry = within(screen.getByRole("article"));
       const link = entry.getByRole("link", { name: "Open the mockup ↗" });
-      expect(follows(link, entry.getAllByRole("button")[0]!)).toBe(true);
+      expect(follows(link, entry.getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded"))[0]!)).toBe(true);
     });
 
     it("shows neither the link nor the line outside Mockup", () => {
@@ -605,7 +606,7 @@ describe("ForYouEntry over Meshnet and on a phone", () => {
     render(
       <RemoteContext.Provider value={{ remote: true, mockupKey: "k" }}>
         <MemoryRouter>
-          <ForYouEntry item={tryIt} nowMs={nowMs} />
+          <ForYouEntry open onOpenChange={() => {}} item={tryIt} nowMs={nowMs} />
         </MemoryRouter>
       </RemoteContext.Provider>,
     );
@@ -617,7 +618,7 @@ describe("ForYouEntry over Meshnet and on a phone", () => {
     render(
       <RemoteContext.Provider value={{ remote: true, mockupKey: "k" }}>
         <MemoryRouter>
-          <ForYouEntry item={{ ...tryIt, app: { line: "App stopped" } }} nowMs={nowMs} />
+          <ForYouEntry open onOpenChange={() => {}} item={{ ...tryIt, app: { line: "App stopped" } }} nowMs={nowMs} />
         </MemoryRouter>
       </RemoteContext.Provider>,
     );
@@ -627,7 +628,7 @@ describe("ForYouEntry over Meshnet and on a phone", () => {
   it("keeps the link on the desktop, and the actions press as before over Meshnet", async () => {
     const { unmount } = render(
       <MemoryRouter>
-        <ForYouEntry item={tryIt} nowMs={nowMs} />
+        <ForYouEntry open onOpenChange={() => {}} item={tryIt} nowMs={nowMs} />
       </MemoryRouter>,
     );
     expect(screen.getByRole("link", { name: "http://localhost:5213/" })).toBeInTheDocument();
@@ -636,7 +637,7 @@ describe("ForYouEntry over Meshnet and on a phone", () => {
     render(
       <RemoteContext.Provider value={{ remote: true, mockupKey: "k" }}>
         <MemoryRouter>
-          <ForYouEntry item={tryIt} nowMs={nowMs} />
+          <ForYouEntry open onOpenChange={() => {}} item={tryIt} nowMs={nowMs} />
         </MemoryRouter>
       </RemoteContext.Provider>,
     );
@@ -648,7 +649,7 @@ describe("ForYouEntry over Meshnet and on a phone", () => {
     phone(true);
     render(
       <MemoryRouter>
-        <ForYouEntry item={item} nowMs={nowMs} />
+        <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={nowMs} />
       </MemoryRouter>,
     );
     const link = screen.getByRole("link", { name: "Seed it" });
@@ -660,7 +661,7 @@ describe("ForYouEntry over Meshnet and on a phone", () => {
     phone(true);
     render(
       <MemoryRouter>
-        <ForYouEntry item={item} nowMs={nowMs} showProject={false} />
+        <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={nowMs} showProject={false} />
       </MemoryRouter>,
     );
     expect(screen.queryByText("flux")).toBeNull();
@@ -675,7 +676,7 @@ describe("ForYouEntry's lane-action icons", () => {
     ] as ForYouItem["actions"];
     render(
       <MemoryRouter>
-        <ForYouEntry item={{ ...item, actions }} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={{ ...item, actions }} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     for (const action of actions) {
@@ -695,7 +696,7 @@ describe("ForYouEntry, lanes the route leaves out", () => {
   const show = (entry: ForYouItem) =>
     render(
       <MemoryRouter>
-        <ForYouEntry item={entry} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={entry} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
 

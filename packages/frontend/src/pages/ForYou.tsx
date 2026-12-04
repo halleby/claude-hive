@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Header } from "../components/Header";
 import { ForYouEntry } from "../components/ForYouEntry";
 import { InProgressColumn } from "../components/InProgressColumn";
@@ -6,6 +6,7 @@ import { useForYou } from "../components/forYou";
 import { RestartLine } from "../components/RestartLine";
 import { PhoneHome } from "../components/PhoneHome";
 import { usePhoneWidth } from "../components/phone";
+import { useOpenEntries } from "../components/openEntries";
 import styles from "./ForYou.module.css";
 
 const EMPTY_LINE = "Nothing is waiting for you. Everything is running on its own.";
@@ -19,6 +20,9 @@ export function ForYou() {
   }, []);
 
   const phone = usePhoneWidth();
+  // Which entries are open lives here, so it outlives live updates and the switch between the phone's Home and this one.
+  const ids = useMemo(() => items.map((item) => item.card.id), [items]);
+  const openEntries = useOpenEntries(ids);
   const count = items.length;
   const empty = loaded && count === 0 && !error;
 
@@ -26,7 +30,7 @@ export function ForYou() {
     return (
       <>
         <Header />
-        <PhoneHome nowMs={nowMs} />
+        <PhoneHome nowMs={nowMs} openEntries={openEntries} />
       </>
     );
   }
@@ -44,7 +48,13 @@ export function ForYou() {
           ) : null}
           {empty ? <p className={styles.empty}>{EMPTY_LINE}</p> : null}
           {items.map((item) => (
-            <ForYouEntry key={item.card.id} item={item} nowMs={nowMs} />
+            <ForYouEntry
+              key={item.card.id}
+              item={item}
+              nowMs={nowMs}
+              open={openEntries.isOpen(item.card.id)}
+              onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
+            />
           ))}
         </div>
       </main>

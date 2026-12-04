@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useId, useState, type MouseEvent } from "react";
 import { Link } from "react-router";
 import {
   LANES, leavesOutLine, routeSkip, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
@@ -17,6 +17,7 @@ import { LANE_ACTION_CALLS, useStillAsking, type LaneActionCall } from "./laneAc
 import { ConfirmRow } from "./ConfirmRow";
 import { LandConfirm } from "./LandConfirm";
 import { usePhoneWidth } from "./phone";
+import { useDensity } from "./theme";
 import { useRemote } from "./remote";
 import { OPEN_MOCKUP, openMockupHref } from "./mockupLink";
 import { PendingCard } from "./PendingCard";
@@ -127,17 +128,43 @@ function TheIdea({ text }: { text: string | null }) {
   );
 }
 
+/** The kinds whose collapsed row has no button: the answer, or the card page, comes first. */
+const NO_MAIN_ACTION: ReadonlySet<ForYouKind> = new Set<ForYouKind>(["question", "permission", "stuck", "waiting"]);
+
+/**
+ * The button a collapsed entry shows on its row (docs/specs/2026-12-04-collapsed-entries-on-home.md, The main action):
+ * none for a question, a permission, a stuck card or one with nothing running; otherwise the first enabled primary
+ * action, or else Try it's enabled Accept. A greyed action never shows on the row: its reason is in the open entry.
+ */
+export function mainAction(item: ForYouItem): LaneActionState | null {
+  if (NO_MAIN_ACTION.has(item.kind)) return null;
+  const primary = item.actions.find((action) => action.primary && action.enabled);
+  if (primary) return primary;
+  if (item.card.lane === "tryit") return item.actions.find((action) => action.id === "accept" && action.enabled) ?? null;
+  return null;
+}
+
+/** What a click inside these doesn't open or close the entry for: they do something of their own. */
+const OWN_CLICK = "a, button, input, textarea, select, label";
+
 export function ForYouEntry({
   item,
   nowMs,
+  open,
+  onOpenChange,
   showProject = true,
 }: {
   item: ForYouItem;
   nowMs: number;
+  /** The entry shows its body: Home holds which entries are open (useOpenEntries), so they outlive a re-mount. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** On a phone, the card's project shows small on the top line; By project leaves it out, its heading says it. */
   showProject?: boolean;
 }) {
   const phone = usePhoneWidth();
+  const { density } = useDensity();
+  const bodyId = useId();
   // The entry is keyed by card, so it outlives one question: an error counts only for the item it was about.
   const about = item.pending?.id ?? item.kind;
   const [failed, setFailed] = useState<{ about: string; message: string } | null>(null);
@@ -148,17 +175,31 @@ export function ForYouEntry({
   const [confirming, setConfirming] = useState(false);
   // An action whose session says to wait asks first, in the same row the card page draws.
   const [asking, setAsking] = useState<LaneActionState | null>(null);
+  // The confirm row or Land on main panel was opened from the row's button: it takes focus, so a second Enter presses
+  // nothing.
+  const [fromRow, setFromRow] = useState(false);
   const dropAsking = useCallback(() => setAsking(null), []);
   const actions = item.actions;
   const asked = useStillAsking(actions, asking, dropAsking);
 
-  async function press(action: LaneActionState, confirmed = false) {
+  // Closing the entry cancels its confirm row or Land on main panel, as Cancel does: both listen for Escape on window.
+  useEffect(() => {
+    if (open) return;
+    setAsking(null);
+    setConfirming(false);
+  }, [open]);
+
+  async function press(action: LaneActionState, confirmed = false, row = false) {
     if (action.id === "land") {
+      setFromRow(row);
       setConfirming(true);
+      onOpenChange(true);
       return;
     }
     if (action.confirm && !confirmed) {
+      setFromRow(row);
       setAsking(action);
+      onOpenChange(true);
       return;
     }
     setAsking(null);
@@ -170,15 +211,31 @@ export function ForYouEntry({
       reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : `Could not ${action.label.toLowerCase()}.`);
+      // The error line is in the body: a failed press from the row opens the entry to show it.
+      onOpenChange(true);
     } finally {
       setBusy(false);
     }
+  }
+
+  // A click anywhere on the head opens or closes the entry, but not one meant for a link or a button in it, and not
+  // the end of a text selection.
+  function headClick(event: MouseEvent<HTMLDivElement>) {
+    if (event.target instanceof Element && event.target.closest(OWN_CLICK)) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.toString() !== "") return;
+    onOpenChange(!open);
   }
 
   const cardPath = `/cards/${item.card.id}`;
   const answered = item.kind === "question" || item.kind === "permission";
   // Every entry waits for you, a stuck card too: until a stopped state exists it is needs-you, as its tile shows it.
   const state = "needs-you";
+  const main = mainAction(item);
+  const leavesOut = item.card.lane === "refine" ? leavesOutLine(routeSkip(item.card.route)) : null;
+  // Compact's open row keeps its actions in the head's right column, beside the title and the track, as Compact's row
+  // did before entries collapsed; on a phone and in Comfortable they stay at the body's end.
+  const actionsInHead = density === "compact" && !phone;
   // The project's dot by its name on an entry: Pill, rail and dot only (global.css, data-card-mark). Home's project
   // headings always carry it.
   const dot = (
@@ -186,9 +243,47 @@ export function ForYouEntry({
       <ProjectDot color={item.projectColor} className={styles.dot} />
     </span>
   );
+  const actionsRow = (
+    <div className={styles.actions}>
+      {actions.map((action) => (
+        <Button
+          key={action.id}
+          compact
+          icon={`laneActions.${action.id}`}
+          variant={action.primary ? "primary" : "secondary"}
+          disabled={busy || !action.enabled}
+          title={action.reason ?? undefined}
+          onClick={() => void press(action)}
+        >
+          {action.label}
+        </Button>
+      ))}
+      <ButtonLink
+        to={cardPath}
+        // The card page reads this, and takes you back here after a lane action.
+        state={FROM_FOR_YOU}
+        compact
+        variant={answered || actions.length > 0 ? "secondary" : "primary"}
+      >
+        {linkLabel(item)}
+      </ButtonLink>
+    </div>
+  );
   return (
-    <article className={styles.entry} data-kind={item.kind} data-state={state}>
-      <div className={styles.top}>
+    <article className={styles.entry} data-kind={item.kind} data-state={state} data-open={open}>
+      {/* The entry's one toggle, for keyboards and screen readers: a click on the head does the same. */}
+      <button
+        type="button"
+        className={styles.toggle}
+        aria-expanded={open}
+        aria-controls={bodyId}
+        aria-label={`Details for “${item.card.title}”`}
+        title={open ? "Close this entry" : "Open this entry"}
+        onClick={() => onOpenChange(!open)}
+      />
+      {/* What a collapsed entry shows, and the top of an open one. Every card-state mark sits here, so each Card state
+          draws as before in both states. */}
+      <div className={styles.head} onClick={headClick}>
         {phone && showProject ? (
           <span className={styles.project}>
             {dot}
@@ -214,89 +309,94 @@ export function ForYouEntry({
           </Link>
         </span>
         <span className={styles.ago}>{ago(item.since, nowMs)}</span>
-      </div>
-      {/* Where the card is, and what it wants there: the coupon track, its own stub lit, beside the lane and the kind.
-          An idea that's ready has no track: it hasn't started, and the tag says "Ideas · ready". Outlined pill and
-          Pill, rail and dot draw the tag as the entry's pill instead. */}
-      <div className={styles.where}>
-        {item.card.lane !== "ideas" ? (
-          <LaneSteps current={item.card.lane} compact state={state} skipped={item.card.skipped ?? []} />
-        ) : null}
-        <Badge tone={state} className={styles.tag} data-card-mark="tag">
-          {tagText(item)}
-        </Badge>
-      </div>
-      {/* The form asks the question itself, so the line would only repeat it. */}
-      {answered && item.pending ? (
-        <PendingCard item={item.pending} onError={setError} placement="entry" />
-      ) : (
-        <p className={styles.text}>{item.text}</p>
-      )}
-      <AppLine app={item.app} />
-      {item.once ? (
-        <p className={styles.appLine} data-tone={item.once.alert ? "alert" : undefined}>
-          {item.once.line}
-        </p>
-      ) : null}
-      {/* Decided on the lane, so a Mockup card with no stored mockup still says there's none yet. */}
-      {item.card.lane === "mockup" ? <MockupLine cardId={item.card.id} mockup={item.mockup} /> : null}
-      {item.card.lane === "refine" && leavesOutLine(routeSkip(item.card.route)) ? (
-        <p className={styles.appLine}>{leavesOutLine(routeSkip(item.card.route))}</p>
-      ) : null}
-      <WhatYouGet value={item.whatYouGet} />
-      <TheIdea text={item.idea ?? null} />
-      {error ? (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      ) : null}
-      {confirming ? (
-        <LandConfirm
-          card={item.card}
-          onClose={() => setConfirming(false)}
-          onLanded={() => {
-            setConfirming(false);
-            reload();
-          }}
-        />
-      ) : (
-        <>
-          <div className={styles.actions}>
-            {actions.map((action) => (
-              <Button
-                key={action.id}
-                compact
-                icon={`laneActions.${action.id}`}
-                variant={action.primary ? "primary" : "secondary"}
-                disabled={busy || !action.enabled}
-                title={action.reason ?? undefined}
-                onClick={() => void press(action)}
-              >
-                {action.label}
-              </Button>
-            ))}
-            <ButtonLink
-              to={cardPath}
-              // The card page reads this, and takes you back here after a lane action.
-              state={FROM_FOR_YOU}
-              compact
-              variant={answered || actions.length > 0 ? "secondary" : "primary"}
-            >
-              {linkLabel(item)}
-            </ButtonLink>
-          </div>
-          {asked ? (
-            <ConfirmRow action={asked} busy={busy} onConfirm={() => void press(asked, true)} onCancel={() => setAsking(null)} />
+        {/* Where the card is, and what it wants there: the coupon track, its own stub lit, beside the lane and the kind.
+            An idea that's ready has no track: it hasn't started, and the tag says "Ideas · ready". Outlined pill and
+            Pill, rail and dot draw the tag as the entry's pill instead. A Refine card's route says what it leaves out
+            here, so Good on the row is never pressed blind. */}
+        <div className={styles.where}>
+          {item.card.lane !== "ideas" ? (
+            <LaneSteps current={item.card.lane} compact state={state} skipped={item.card.skipped ?? []} />
           ) : null}
-          {actions
-            .filter((action) => !action.enabled && action.reason)
-            .map((action) => (
-              <p key={action.id} className={styles.reason}>
-                {action.label}: {action.reason}
-              </p>
-            ))}
-        </>
-      )}
+          <Badge tone={state} className={styles.tag} data-card-mark="tag">
+            {tagText(item)}
+          </Badge>
+          {leavesOut ? <span className={styles.leavesOut}>{leavesOut}</span> : null}
+        </div>
+        {/* What the entry wants, cut to one line: the open entry's body says it in full. */}
+        {open ? null : (
+          <p className={styles.line} title={item.text}>
+            {item.text}
+          </p>
+        )}
+        {!open && main ? (
+          <div className={styles.main}>
+            <Button
+              compact
+              icon={`laneActions.${main.id}`}
+              variant={main.primary ? "primary" : "secondary"}
+              disabled={busy}
+              onClick={() => void press(main, false, true)}
+            >
+              {main.label}
+            </Button>
+          </div>
+        ) : null}
+        {open && actionsInHead && !confirming ? <div className={styles.main}>{actionsRow}</div> : null}
+      </div>
+      <div id={bodyId} className={styles.body} hidden={!open}>
+        {/* The form asks the question itself, so the line would only repeat it. */}
+        {answered && item.pending ? (
+          <PendingCard item={item.pending} onError={setError} placement="entry" />
+        ) : (
+          <p className={styles.text}>{item.text}</p>
+        )}
+        <AppLine app={item.app} />
+        {item.once ? (
+          <p className={styles.appLine} data-tone={item.once.alert ? "alert" : undefined}>
+            {item.once.line}
+          </p>
+        ) : null}
+        {/* Decided on the lane, so a Mockup card with no stored mockup still says there's none yet. */}
+        {item.card.lane === "mockup" ? <MockupLine cardId={item.card.id} mockup={item.mockup} /> : null}
+        <WhatYouGet value={item.whatYouGet} />
+        <TheIdea text={item.idea ?? null} />
+        {error ? (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        ) : null}
+        {confirming ? (
+          <LandConfirm
+            card={item.card}
+            takeFocus={fromRow}
+            onClose={() => setConfirming(false)}
+            onLanded={() => {
+              setConfirming(false);
+              reload();
+            }}
+          />
+        ) : (
+          <>
+            {actionsInHead ? null : actionsRow}
+            {asked ? (
+              <ConfirmRow
+                action={asked}
+                busy={busy}
+                takeFocus={fromRow}
+                onConfirm={() => void press(asked, true)}
+                onCancel={() => setAsking(null)}
+              />
+            ) : null}
+            {actions
+              .filter((action) => !action.enabled && action.reason)
+              .map((action) => (
+                <p key={action.id} className={styles.reason}>
+                  {action.label}: {action.reason}
+                </p>
+              ))}
+          </>
+        )}
+      </div>
     </article>
   );
 }

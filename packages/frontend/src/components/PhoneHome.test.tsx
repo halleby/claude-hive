@@ -55,6 +55,7 @@ const entry = (id: string, projectId: string): ForYouItem => ({
   idea: null,
 });
 
+const ALL_OPEN = { isOpen: () => true, setOpen: () => {} };
 const flux = project("p1", "flux", "blue");
 const hive = project("p2", "hive", "green");
 
@@ -68,7 +69,7 @@ function show() {
     <MemoryRouter>
       <ProjectFilterProvider>
         <ForYouProvider>
-          <PhoneHome nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+          <PhoneHome openEntries={ALL_OPEN} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
         </ForYouProvider>
       </ProjectFilterProvider>
     </MemoryRouter>,
@@ -186,7 +187,7 @@ describe("PhoneHome notification offer", () => {
         <MemoryRouter>
           <ProjectFilterProvider>
             <ForYouProvider>
-              <PhoneHome nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+              <PhoneHome openEntries={ALL_OPEN} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
             </ForYouProvider>
           </ProjectFilterProvider>
         </MemoryRouter>

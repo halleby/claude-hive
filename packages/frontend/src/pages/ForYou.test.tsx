@@ -33,6 +33,11 @@ const base = (id: string, kind: ForYouItem["kind"], lane: ForYouItem["card"]["la
   idea: null,
 });
 
+// Home's entries start closed: open one by its toggle, as a person does, before reading or pressing its body.
+async function openEntry(id: string) {
+  fireEvent.click(await screen.findByRole("button", { name: `Details for “Title ${id}”` }));
+}
+
 function show() {
   return render(
     <ThemeProvider>
@@ -62,6 +67,7 @@ describe("ForYou page", () => {
       ],
     });
     show();
+    for (const id of ["a", "b", "c"]) await openEntry(id);
     expect(await screen.findByText("Test it by hand")).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
     expect(screen.queryByText(/holding up a card/)).toBeNull();
@@ -126,6 +132,7 @@ describe("ForYou page", () => {
         </ThemeProvider>,
       );
       // Two entries' card links read Open the card: the href tells them apart.
+      await openEntry(id);
       const links = await screen.findAllByRole("link", { name });
       fireEvent.click(links.find((l) => l.getAttribute("href") === `/cards/${id}`)!);
       expect(await screen.findByText(`at /cards/${id} from for you: true`)).toBeTruthy();
@@ -203,7 +210,11 @@ describe("ForYou page", () => {
       };
       vi.spyOn(api, "forYou").mockResolvedValue({ items: [withAction(), q] });
       page();
+      await openEntry("a");
+      await openEntry("q");
+      // The tag is in the entry's head, which opens and closes the entry: the second click opens it again.
       fireEvent.click(await screen.findByText("Build · stuck"));
+      fireEvent.click(screen.getByText("Build · stuck"));
       fireEvent.click(screen.getByText("It stopped"));
       fireEvent.click(screen.getByRole("button", { name: "Up" }));
       expect(screen.getByText("now at /")).toBeTruthy();
@@ -221,6 +232,7 @@ describe("ForYou page", () => {
     };
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [q] });
     show();
+    await openEntry("q");
     expect(await screen.findByText("Up or down?")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
     expect(screen.getByText("Build · question")).toBeTruthy();
@@ -239,7 +251,7 @@ describe("ForYou page", () => {
     vi.spyOn(api, "answer").mockRejectedValue(new Error("That has already been answered."));
     const entry = (item: ForYouItem) => (
       <MemoryRouter>
-        <ForYouEntry item={item} nowMs={Date.now()} />
+        <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={Date.now()} />
       </MemoryRouter>
     );
     const view = render(entry(question("i1")));
@@ -267,6 +279,7 @@ describe("ForYou page", () => {
     };
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [spec, q, base("t", "try-it", "tryit", "Try")] });
     show();
+    for (const id of ["s", "q", "t"]) await openEntry(id);
     expect(await screen.findByText("Sign the spec off")).toBeTruthy();
     const review = screen.getByRole("button", { name: "Review" });
     const link = screen.getByRole("link", { name: "Open the chat" });
@@ -278,7 +291,7 @@ describe("ForYou page", () => {
     expect(signoff.title).toBe("Run the review first");
     expect(screen.getByText("Sign off: Run the review first")).toBeTruthy();
     // The question entry has only its form's buttons, and the Try it entry none.
-    expect(Array.from(document.querySelectorAll("article button")).map((b) => b.textContent)).toEqual(["Review", "Sign off", "Up", "Send", "Chat about this"]);
+    expect(Array.from(document.querySelectorAll("article button:not([aria-expanded])")).map((b) => b.textContent)).toEqual(["Review", "Sign off", "Up", "Send", "Chat about this"]);
   });
 
   it("presses Review & sign off with a sign-off request, and greys it with Review's reason", async () => {
@@ -292,6 +305,8 @@ describe("ForYou page", () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [spec, grey] });
     const review = vi.spyOn(api, "review").mockResolvedValue({ ok: true });
     show();
+    await openEntry("s");
+    await openEntry("g");
     const buttons = await screen.findAllByRole("button", { name: "Review & sign off" });
     expect((buttons[1] as HTMLButtonElement).disabled).toBe(true);
     expect((buttons[1] as HTMLButtonElement).title).toBe("Already reviewed");
@@ -310,6 +325,7 @@ describe("ForYou page", () => {
     let finish!: () => void;
     const good = vi.spyOn(api, "good").mockImplementation(() => new Promise((r) => (finish = () => r({} as never))));
     show();
+    await openEntry("s");
     fireEvent.click(await screen.findByRole("button", { name: "Good · on to Mockup" }));
     expect(good).toHaveBeenCalledWith("s", { skipMockup: false });
     expect((screen.getByRole("button", { name: "Good · on to Mockup" }) as HTMLButtonElement).disabled).toBe(true);
@@ -326,6 +342,7 @@ describe("ForYou page", () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [spec] });
     const back = vi.spyOn(api, "backToSpec").mockRejectedValue(new Error("The card moved on."));
     show();
+    await openEntry("s");
     fireEvent.click(await screen.findByRole("button", { name: "Back to Spec" }));
     expect(back).toHaveBeenCalledWith("s");
     expect(await screen.findByText("The card moved on.")).toBeTruthy();
@@ -468,6 +485,7 @@ describe("ForYou page at phone width", () => {
     phone(true);
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [base("a", "try-it", "tryit", "Test it by hand")] });
     show();
+    await openEntry("a");
     expect(await screen.findByText("Test it by hand")).toBeTruthy();
     expect(screen.getByRole("group", { name: "Sort Home" })).toBeTruthy();
     expect(screen.queryByRole("complementary")).toBeNull();
@@ -479,6 +497,7 @@ describe("ForYou page at phone width", () => {
     phone(false);
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [base("a", "try-it", "tryit", "Test it by hand")] });
     show();
+    await openEntry("a");
     expect(await screen.findByText("Test it by hand")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Sort Home" })).toBeNull();
     expect(screen.getByRole("complementary")).toBeTruthy();

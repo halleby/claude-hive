@@ -9,6 +9,7 @@ import { useAppKind } from "./phoneApp";
 import { readPermission, turnOn, usePhoneSettings } from "./phonePush";
 import { useStandalone } from "./phone";
 import { useRemote } from "./remote";
+import type { OpenEntries } from "./openEntries";
 import { Button } from "./ui/Button";
 import { Panel } from "./ui/Panel";
 import styles from "./PhoneHome.module.css";
@@ -122,7 +123,14 @@ const NOTHING_WAITING = "Nothing is waiting for you. Everything is running on it
  * Home on a phone (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The page at phone width): one list, By status or
  * By project, built from the same data as the desktop's column and list. It uses no secure-context API.
  */
-export function PhoneHome({ nowMs = Date.now() }: { nowMs?: number }) {
+export function PhoneHome({
+  nowMs = Date.now(),
+  openEntries,
+}: {
+  nowMs?: number;
+  /** Home's open entries, held by the page so they outlive this list's By status / By project switch. */
+  openEntries: OpenEntries;
+}) {
   const { items, loaded, error } = useForYou();
   const { groups, loaded: boardLoaded } = useCardsInProgress();
   const [by, setBy] = useState<By>(readBy);
@@ -172,7 +180,13 @@ export function PhoneHome({ nowMs = Date.now() }: { nowMs?: number }) {
               {items.length > 0 ? <span className={styles.count}>{items.length}</span> : null}
             </h2>
             {items.map((item) => (
-              <ForYouEntry key={item.card.id} item={item} nowMs={nowMs} />
+              <ForYouEntry
+                key={item.card.id}
+                item={item}
+                nowMs={nowMs}
+                open={openEntries.isOpen(item.card.id)}
+                onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
+              />
             ))}
             {loaded && items.length === 0 && !error ? <p className={styles.none}>{NOTHING_WAITING}</p> : null}
           </section>
@@ -210,7 +224,14 @@ export function PhoneHome({ nowMs = Date.now() }: { nowMs?: number }) {
             <section key={project.id} className={styles.section} aria-label={project.name}>
               <HomeProjectHeading project={project} chats={chats} ideas={ideas} />
               {entries.map((item) => (
-                <ForYouEntry key={item.card.id} item={item} nowMs={nowMs} showProject={false} />
+                <ForYouEntry
+                  key={item.card.id}
+                  item={item}
+                  nowMs={nowMs}
+                  open={openEntries.isOpen(item.card.id)}
+                  onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
+                  showProject={false}
+                />
               ))}
               {tiles.length > 0 ? (
                 <ul className={styles.tiles}>

@@ -185,7 +185,7 @@ describe("the coupon track on a Home entry", () => {
   it("lights the stub of the lane the card waits in, with the tag beside the track", () => {
     const { container } = render(
       <MemoryRouter>
-        <ForYouEntry item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     expect(container.querySelector("ol")).toHaveAttribute("title", "Try it · Needs you");
@@ -198,7 +198,7 @@ describe("the coupon track on a Home entry", () => {
   it("draws no track for a ready idea, whose tag says Ideas · ready, and strikes a skipped lane on a card's", () => {
     const { container, rerender } = render(
       <MemoryRouter>
-        <ForYouEntry item={{ ...item, kind: "ready", card: card({ lane: "ideas" }) }} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={{ ...item, kind: "ready", card: card({ lane: "ideas" }) }} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     expect(container.querySelector("ol")).toBeNull();
@@ -206,7 +206,7 @@ describe("the coupon track on a Home entry", () => {
     expect(container.querySelector('[data-card-mark="icon"]')).toHaveAttribute("data-untracked");
     rerender(
       <MemoryRouter>
-        <ForYouEntry item={{ ...item, card: card({ lane: "tryit", skipped: ["mockup"] }) }} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={{ ...item, card: card({ lane: "tryit", skipped: ["mockup"] }) }} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     expect(container.querySelector('ol li[data-status="skipped"]')).not.toBeNull();
@@ -215,7 +215,7 @@ describe("the coupon track on a Home entry", () => {
   it("tags the dot by the project's name and the hand by the title, and keeps the title's link and words", () => {
     const { container } = render(
       <MemoryRouter>
-        <ForYouEntry item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
     const dot = container.querySelector('[data-card-mark="dot"]')!;
@@ -310,9 +310,10 @@ describe("the Density rules", () => {
 
   it("makes a Home entry a row in Compact, with the actions beside the title and track, and a card again on a phone", () => {
     const entry = sheet("ForYouEntry.module.css");
-    expect(rule(entry, ':global(:root[data-density="compact"]) .entry')).toContain("display: grid;");
-    expect(rule(entry, ':global(:root[data-density="compact"]) .entry > .actions')).toContain("grid-column: 2;");
+    expect(rule(entry, ':global(:root[data-density="compact"]) .head')).toContain('grid-template-areas: "title title age" "where line main";');
+    expect(rule(entry, ':global(:root[data-density="compact"]) .entry[data-open="true"] > .head')).toContain('grid-template-areas: "title age" "where main";');
+    expect(rule(entry, ".main")).toContain("grid-area: main;");
     const phone = strip(entry).slice(strip(entry).indexOf("@media (max-width: 40rem)"));
-    expect(rule(phone, ':global(:root[data-density="compact"]) .entry')).toContain("display: flex;");
+    expect(rule(phone, '.head, :global(:root[data-density="compact"]) .head')).toContain('grid-template-areas: "project age" "title title" "where where" "line line";');
   });
 });

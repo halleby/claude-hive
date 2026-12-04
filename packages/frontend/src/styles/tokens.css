@@ -810,6 +810,8 @@
   --mini-track-radius: var(--r-1);
   /* A Home entry's track stops short of the reading column, so it reads as a ruler and not a progress bar */
   --mini-track-max-width-wide: 320px;
+  /* A collapsed Home entry's track in Compact and on a phone: narrower, so the tag and the line share its row */
+  --entry-track-width-collapsed: 176px;
   /* The least room a tile's track takes before it drops under Start */
   --mini-track-min-width: 80px;
   /* A card's status rail: drawn only by Rail and icon, and by Pill, rail and dot (the Card state setting) */
