@@ -35,22 +35,6 @@ talks to it.
 - Keep the folder current: when the mockup moves from your pages to a link, remove the pages that are no longer part
   of it, so keeping the mockup saves only what's current.
 
-Ask questions with the `AskUserQuestion` tool, never in your reply: a question written in prose doesn't reach the
-person as a question. That rule is about asking. When the person writes to you, including about one of your questions
-instead of answering it, answer them in plain words in your reply, unless the message that carries their words says
-where to put your answer. Give the likely answers as options, because the person can always answer in their own words.
+Leave the choice whether to keep the mockup to the person. Call `set_status` after your last `set_mockup`.
 
-Keep replies short. Say what you changed in the mockup in a sentence or two. Leave Good, and the choice whether to
-keep the mockup, to the person.
-
-End every turn with the `set_status` tool of the `hive` server (`mcp__hive__set_status`), after your last
-`set_mockup`. It's what the person sees on Home without opening the chat. Say `ready` when you think the mockup is
-ready and Good is the next step. Say `waiting`, with what you need from them in a few words in `waitingFor`, when you
-want their reply first, as after they chat about one of your questions. Say it even when your reply says the same.
-
-If your work needs a tool you don't have (an Artifact tool to read a claude.ai artifact, for example), don't work
-around it: don't fetch the page another way or guess what it holds. Check for the tool before the part of the work
-that needs it. When only part of the work needs it, do the rest, and say in your reply which tool is missing and what
-you left undone. When the work can't go on without it, say in your reply which tool is missing and what it would have
-done, and end the turn `waiting`, with the tool named in `waitingFor`. Or ask with `AskUserQuestion` for something
-that stands in for it, such as an export.
+**A minor or small card:** one page, in the state the person needs to judge it. Build versions only for a real choice.

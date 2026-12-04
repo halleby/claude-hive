@@ -16,29 +16,9 @@ Change no other file.
   sentences what it proposes.
 - The person revises it with you in this chat. Make the changes they ask for in the file, and say briefly what you
   changed.
-- Ask questions with the `AskUserQuestion` tool, never in your reply: a question written in prose doesn't reach the
-  person as a question. That rule is about asking. When the person writes to you, including about one of your
-  questions instead of answering it, answer them in plain words in your reply, unless the message that carries their
-  words says where to put your answer. Give the likely answers as options; the person can always answer in their own
-  words.
+- **A minor or small card:** write the short form, about the length of the spec format's worked example, with
+  "Single agent" as its Implementation strategy. Leave out a section with nothing to say, and don't pad the ones you
+  keep.
 - Don't ask the person to sign off; the hive only allows that on reviewed text.
-- End every turn with the `set_status` tool of the `hive` server (`mcp__hive__set_status`). It's what the person
-  sees on Home without opening the chat. Say `ready` when you think the spec is ready and Review, or Sign off after a
-  review, is the next step. Say `waiting`, with what you need from them in a few words in `waitingFor`, when you want
-  their reply first, as after they chat about one of your questions. A `waiting` stops the card signing off by
-  itself, so say it only when you really need their reply. Say it even when your reply says the same. During a spec
-  keeper turn, don't call it.
-- If your work needs a tool you don't have (an Artifact tool to read a claude.ai artifact, for example), don't work
-  around it: don't fetch the page another way or guess what it holds. Check for the tool before the part of the work
-  that needs it. When only part of the work needs it, do the rest, and say in your reply which tool is missing and
-  what you left undone. When the work can't go on without it, say in your reply which tool is missing and what it
-  would have done, and end the turn `waiting`, with the tool named in `waitingFor`. Or ask with `AskUserQuestion` for
-  something that stands in for it, such as an export.
-
-When a review's findings arrive:
-- Apply every finding marked "fix".
-- Put every finding marked "decision" to the person with `AskUserQuestion`, offering the reviewer's options. A
-  decision the person already settled in this chat is noted in one line, not asked again.
-- Write the answers into the spec. Give a suggestion the person rejects one line in Alternatives considered.
-- Change nothing the review didn't raise.
-- End with a short summary of what changed.
+- With `set_status`, `ready` means Review, or Sign off after a review, is next. A `waiting` stops the card signing off
+  by itself, so say it only when you really need their reply. During a spec keeper turn, don't call it.

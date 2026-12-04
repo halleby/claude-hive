@@ -1,0 +1,331 @@
+/* The Role prompts page, copied from RolePrompts.module.css, Panel, Chip, SchemaFields and Markdown, with the hive's
+   role tokens resolved to the Instrument values in instrument.css. The new pieces are the "Shared by several roles"
+   group and the shared rule's panel, with its "Given to" row. */
+
+.rp-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  max-width: 1920px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--sp-5);
+}
+
+.rp-title {
+  font-size: var(--fs-4);
+  font-weight: var(--fw-3);
+}
+
+.rp-subtitle {
+  margin-top: var(--sp-1);
+  color: var(--ink-muted);
+  font-size: var(--fs-2);
+}
+
+.rp-code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-1);
+}
+
+.rp-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-5);
+  align-items: flex-start;
+}
+
+/* The list of roles */
+
+.rp-list {
+  flex: 1 1 210px;
+  max-width: 315px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+}
+
+.rp-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+/* The shared rules sit apart from the lanes: a hairline under their group */
+.rp-group[data-shared] {
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.rp-groupLabel {
+  padding: var(--sp-3) var(--sp-3) var(--sp-1);
+  color: var(--ink-muted);
+  font-size: var(--fs-1);
+}
+
+.rp-entry {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-height: 32px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-2);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.rp-entry:hover {
+  background: var(--row-hover);
+  text-decoration: none;
+}
+
+.rp-entry[aria-current="page"] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.rp-entry[data-planned] {
+  color: var(--ink-muted);
+}
+
+.rp-entryName {
+  font-size: var(--fs-2);
+  font-weight: var(--fw-3);
+}
+
+.rp-entryMeta {
+  color: var(--ink-muted);
+  font-size: var(--fs-1);
+}
+
+/* The panel */
+
+.rp-panel {
+  flex: 999 1 630px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-3);
+}
+
+.rp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.rp-roleName {
+  font-size: var(--fs-3);
+  font-weight: var(--fw-3);
+}
+
+.rp-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 20px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-1);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-1);
+  font-weight: var(--fw-2);
+  line-height: 1.25;
+}
+
+.rp-chipLink {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.rp-chipLink:hover {
+  background: var(--row-hover);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.rp-path {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-1);
+}
+
+.rp-head .rp-path {
+  margin-left: auto;
+}
+
+.rp-note {
+  padding: var(--sp-3) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-2);
+  line-height: 1.45;
+}
+
+/* A shared rule's "Given to" row */
+
+.rp-given {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.rp-givenLabel {
+  margin-right: var(--sp-1);
+  color: var(--ink-muted);
+  font-size: var(--fs-1);
+}
+
+/* Markdown, the page look */
+
+.rp-md {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.rp-md ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding-left: var(--sp-5);
+}
+
+.rp-md li > ul {
+  margin-top: var(--sp-2);
+}
+
+.rp-md strong {
+  font-weight: var(--fw-3);
+}
+
+.rp-md code {
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-1);
+  background: var(--surface-3);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* Sections under the instructions */
+
+.rp-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+
+.rp-sectionTitle {
+  font-size: var(--fs-3);
+  font-weight: var(--fw-3);
+}
+
+.rp-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.rp-itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
+.rp-itemName {
+  color: color-mix(in srgb, var(--accent) 70%, var(--ink));
+  font-size: var(--fs-2);
+  font-weight: var(--fw-3);
+}
+
+.rp-toolName {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2);
+  font-weight: var(--fw-3);
+}
+
+.rp-desc {
+  color: var(--ink-2);
+  font-size: var(--fs-2);
+}
+
+/* Report and tool fields */
+
+.rp-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rp-fields > li {
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.rp-fields > li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.rp-fields .rp-fields {
+  margin-top: var(--sp-2);
+  padding-left: var(--sp-4);
+  border-left: 1px solid var(--border);
+}
+
+.rp-fieldName {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2);
+  font-weight: var(--fw-2);
+}
+
+.rp-fieldType {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-1);
+}
+
+.rp-fields .rp-desc {
+  margin-top: var(--sp-1);
+}
+
+/* Phone width: the list over the panel, as the app stacks them */
+@media (max-width: 40rem) {
+  .rp-main {
+    padding: var(--sp-4);
+  }
+
+  .rp-list {
+    max-width: none;
+  }
+
+  .rp-head .rp-path {
+    margin-left: 0;
+  }
+}

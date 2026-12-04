@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mockup · Role prompts with shared rules</title>
+    <link rel="stylesheet" href="instrument.css" />
+    <link rel="stylesheet" href="roles.css" />
+    <link rel="stylesheet" href="mockup.css" />
+  </head>
+  <body>
+    <header class="topbar" id="topbar"></header>
+    <div id="view"></div>
+
+    <div class="mock-bar" role="group" aria-label="Mockup controls">
+      <span class="mock-tag">Mockup</span>
+      <div class="mock-group"><span class="mock-label">Texts</span><div class="mock-seg" id="mock-texts"></div></div>
+      <div class="mock-group"><span class="mock-label">Theme</span><div class="mock-seg" id="mock-theme"></div></div>
+      <span class="mock-label">Proposed texts are drafts: the spec settles the words.</span>
+    </div>
+    <div class="mock-toast" id="mock-toast" role="status"></div>
+    <script src="today.js"></script>
+    <script src="proposed.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

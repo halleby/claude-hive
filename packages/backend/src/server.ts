@@ -24,7 +24,7 @@ import { LAST_RESTART, RestartController } from "./restart/controller";
 import { RestartGate } from "./restart/gate";
 import { commitOf, ownCheckout } from "./restart/git";
 import { takeRestartRecord } from "./restart/startup";
-import { listRoles, loadRole } from "./sessions/roles";
+import { listRoles, listShared, loadRole } from "./sessions/roles";
 import { SdkRunner } from "./sessions/sdkRunner";
 import { SdkTranscripts } from "./sessions/sdkTranscripts";
 import { SdkTrustProbe } from "./sessions/trustProbe";
@@ -71,7 +71,7 @@ const rulebooks = new Rulebooks({
 const chats = new ProjectChats({ db, hub, runner, role, rulebook: (projectId) => rulebooks.get(projectId), gate });
 const hive = new Hive({
   db, hub, git, runner, probe: new SdkTrustProbe(), role,
-  listRoles: () => listRoles(), specFormatDir,
+  listRoles: () => listRoles(), listShared: () => listShared(), specFormatDir,
   ports: lsofPorts,
   apps,
   chats,

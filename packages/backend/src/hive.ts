@@ -15,7 +15,7 @@ import type {
   AmendmentInfo, AnswerBody, BoardResponse, Brief, Bug, CardDetail, CardHistory, CardSummary, CardWaiting, ChatAuthor, ChatItem, CheckRound, ErrorAction,
   ExplainedIssue, FeedbackBody, FileChange, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
   LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, PendingItem, Plan, ProjectColor, ProjectIdeas, ProjectRemoval, ProjectsResponse,
-  ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
+  ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
   RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
 } from "@hive/shared";
@@ -174,6 +174,11 @@ export interface HiveDeps {
   role: (name: string) => Role;
   /** Every file in roles/, read now, for the Role prompts page. server.ts passes the real one; without it, there are none. */
   listRoles?: () => RoleEntry[];
+  /**
+   * The files in roles/shared/, read now, for the Role prompts page (docs/specs/2026-12-03-review-the-role-instructions.md).
+   * server.ts passes the real one; without it, the page gets no shared list.
+   */
+  listShared?: () => SharedRuleInfo[];
   /** The folder with the spec format's `format.md` and `review.md` (~/.claude/skills/spec-format). */
   specFormatDir: string;
   /** Today's date as YYYY-MM-DD, for spec file names. */
@@ -287,6 +292,11 @@ export interface RoleTurn {
    * switched on (docs/specs/2026-11-28-build-lane-checklist.md).
    */
   taskTools?: boolean;
+  /**
+   * The role whose session carries this one's text, at the top of its message, rather than a session of its own
+   * (docs/specs/2026-12-03-review-the-role-instructions.md). The Role prompts page says so.
+   */
+  ridesIn?: string;
 }
 
 /**
@@ -299,9 +309,9 @@ export const ROLE_TURNS: Record<string, RoleTurn> = {
   designer: { tools: ["set_mockup", "set_status"] },
   setup: { report: SETUP_SCHEMA, tools: ["copy_local_files"] },
   "spec-writer": { specFormat: ["format.md"], tools: ["set_status"] },
-  "spec-keeper": { report: KEEPER_SCHEMA },
-  "feedback-reader": { report: SEND_BACK_SCHEMA },
-  "spec-amender": { report: AMENDMENT_SCHEMA },
+  "spec-keeper": { report: KEEPER_SCHEMA, ridesIn: "spec-writer" },
+  "feedback-reader": { report: SEND_BACK_SCHEMA, ridesIn: "spec-writer" },
+  "spec-amender": { report: AMENDMENT_SCHEMA, ridesIn: "spec-writer" },
   "spec-reviewer": { report: REVIEW_SCHEMA },
   planner: { specFormat: ["format.md"], report: PLAN_SCHEMA },
   developer: { report: DEVELOPER_SCHEMA, taskTools: true },
@@ -309,8 +319,8 @@ export const ROLE_TURNS: Record<string, RoleTurn> = {
   committer: { report: COMMIT_SCHEMA },
   // Rides in a project chat's session, at the top of each draft message (chats/index.ts). The chat itself, project-chat,
   // gets nothing beyond its file.
-  "idea-draft": { report: IDEA_DRAFT_SCHEMA },
-  "phases-draft": { report: PHASES_DRAFT_SCHEMA },
+  "idea-draft": { report: IDEA_DRAFT_SCHEMA, ridesIn: "project-chat" },
+  "phases-draft": { report: PHASES_DRAFT_SCHEMA, ridesIn: "project-chat" },
 };
 
 const AUTHOR: Record<string, ChatAuthor> = {
@@ -320,6 +330,21 @@ const AUTHOR: Record<string, ChatAuthor> = {
   planner: "planner",
   developer: "developer",
   reviewer: "reviewer",
+};
+
+/**
+ * The card's size in one line, "The card is small, by the product owner: <reason>", for the planner, the designer, the
+ * spec writer, the developer and the reviewer; null on a card with no size, which gets no line
+ * (docs/specs/2026-12-03-review-the-role-instructions.md, Messages and report schemas).
+ */
+function sizeLine(card: Pick<CardRow, "size">): string | null {
+  return card.size ? `The card is ${card.size.size}, by ${SIZE_BY_NAME[card.size.by]}: ${card.size.reason}` : null;
+}
+
+/** The size line and a blank line after it, or nothing on a card with no size. */
+const sizeLines = (card: Pick<CardRow, "size">): string[] => {
+  const line = sizeLine(card);
+  return line ? [line, ""] : [];
 };
 
 /**
@@ -353,7 +378,8 @@ function refineFirstMessage(
     ...fromChat,
     ...(earlier ? earlierParagraph(earlier) : []),
     ...sizeParagraph(pastSizes),
-    "Read the repo, then open with a draft brief through write_brief, and ask what you need to know with AskUserQuestion.",
+    "Read what the idea touches in the repo, then open with a draft brief through write_brief, and ask what you need " +
+      "to know with AskUserQuestion.",
   ].join("\n");
 }
 
@@ -1155,7 +1181,10 @@ export class Hive {
         lane: knownLane(role.lane),
         model: role.model,
         kind: role.kind,
-        instructions: role.instructions,
+        // The role's own text; the shared files it gets are listed by id, and the page shows them on their own.
+        instructions: role.own ?? role.instructions,
+        ...(role.shared?.length ? { shared: role.shared } : {}),
+        ...(turn.ridesIn ? { ridesIn: turn.ridesIn } : {}),
         extras: (turn.specFormat ?? []).map((file) => join(this.deps.specFormatDir, file)),
         report: turn.report ?? null,
         tools: (turn.tools ?? []).map(describeHiveTool),
@@ -1172,7 +1201,7 @@ export class Hive {
     const ownFirst = (role: RoleInfo) => (role.lane && LANE_ROLE[role.lane] === role.name ? 0 : 1);
     roles.sort((a, b) =>
       laneIndex(a.lane) - laneIndex(b.lane) || ownFirst(a) - ownFirst(b) || a.name.localeCompare(b.name));
-    return { roles };
+    return this.deps.listShared ? { roles, shared: this.deps.listShared() } : { roles };
   }
 
   /**
@@ -2921,7 +2950,7 @@ export class Hive {
     return [
       "## The card's size",
       "",
-      `The card is ${card.size.size}, by ${SIZE_BY_NAME[card.size.by]}: ${card.size.reason}`,
+      sizeLine(card)!,
       "",
       "The sizes:",
       "",
@@ -4515,6 +4544,14 @@ export class Hive {
               "",
               planText(card.plan),
             ];
+      // The card's size goes with what the message asks, before its merge line
+      // (docs/specs/2026-12-03-review-the-role-instructions.md, Messages and report schemas).
+      const size = sizeLine(card);
+      if (size) {
+        const at = message.findIndex((line) => line.startsWith("Bringing in "));
+        if (at === -1) message.splice(1, 0, "", size);
+        else message.splice(at, 0, size, "");
+      }
       this.startTurn(cardId, developer.id, withRunning(card, message).join("\n"), this.turnOptions(roleName));
       if (viaAmendment) this.db.updateAmendment(viaAmendment.id, { step: "after" });
     } catch (error) {
@@ -4690,6 +4727,7 @@ export class Hive {
       `Check round ${round} for the card "${card.title}". Review the whole branch against main ` +
         `(\`git diff main...HEAD\`) and against the spec at ${card.specPath}, then end with your report.`,
       "",
+      ...sizeLines(card),
       "The developer's report:",
       "",
       build?.summary || "(The developer left no report.)",
@@ -4709,6 +4747,9 @@ export class Hive {
         "",
         `Round ${card.check.round} found these bugs. Check that each one is fixed, along with the rest of the branch:`,
         bugList(card.check.bugs),
+        "",
+        "If the developer's summary says it left one on purpose, report it again only if it still holds after reading " +
+          "the developer's reason.",
       );
     }
     // Code fixes from the spec keeper or your answers: verified like bugs, since nothing else re-raises one that
@@ -6706,6 +6747,7 @@ export class Hive {
       "",
       `The idea: ${card.ideaText}`,
       "",
+      ...sizeLines(card),
       "The brief the product owner wrote with the person:",
       "",
       briefText(card.brief),
@@ -6758,6 +6800,7 @@ export class Hive {
       "",
       `The idea: ${card.ideaText}`,
       "",
+      ...sizeLines(card),
       "The brief the product owner wrote with the person:",
       "",
       briefText(card.brief),

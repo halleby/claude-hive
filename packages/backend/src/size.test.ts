@@ -287,6 +287,54 @@ describe("sizing a card", () => {
     });
   });
 
+  // The designer, spec writer, developer and reviewer get the size line the planner gets
+  // (docs/specs/2026-12-03-review-the-role-instructions.md, Messages and report schemas).
+  describe("the size line in the other roles' messages", () => {
+    const small: SizeCardInput = { size: "small", sizeReason: "One module.", route: "spec", routeReason: "Nothing new to see." };
+    const SMALL_LINE = /^The card is small, by the product owner: One module\.$/m;
+    const ANY_SIZE_LINE = /^The card is /m;
+
+    /** The planner's plan goes in; the developer's first message, then its report, and the reviewer's message. */
+    async function throughBuild(planner: FakeTurn) {
+      await planner.end({ kind: "ok", report: { ...plan, size: null, sizeReason: null } });
+      await waitFor(() => turnsOf("developer").length === 1);
+      const developer = lastOf("developer");
+      developer.handlers.onSessionCreated();
+      await developer.end({ kind: "ok", report: built });
+      await waitFor(() => turnsOf("reviewer").length === 1);
+      return { developer, reviewer: lastOf("reviewer") };
+    }
+
+    it("gives a small card's spec writer and developer, in their first messages, a line that starts \"The card is small\"", async () => {
+      const { planner } = await inPlan(small);
+      expect(turnsOf("spec-writer")[0]!.request.message).toMatch(SMALL_LINE);
+      const { developer, reviewer } = await throughBuild(planner);
+      expect(developer.request.message).toMatch(SMALL_LINE);
+      expect(reviewer.request.message).toMatch(SMALL_LINE);
+      // After their opening line, so the messages still start as they did.
+      expect(developer.request.message).toMatch(/^The spec for this card is signed off/);
+      expect(reviewer.request.message).toMatch(/^Check round 1 for the card/);
+    });
+
+    it("gives the designer's first message the size line", async () => {
+      const { id, po } = await inRefine();
+      await po.request.hiveTools!.writeBrief!(brief);
+      await po.request.hiveTools!.sizeCard!({ ...small, route: "mockup", routeReason: "A new field to see." });
+      await po.end();
+      await hive.good(id);
+      await waitFor(() => turnsOf("designer").length === 1);
+      expect(lastOf("designer").request.message).toMatch(SMALL_LINE);
+    });
+
+    it("gives an unsized card's spec writer, developer and reviewer no size line", async () => {
+      const { planner } = await inPlan(null);
+      expect(turnsOf("spec-writer")[0]!.request.message).not.toMatch(ANY_SIZE_LINE);
+      const { developer, reviewer } = await throughBuild(planner);
+      expect(developer.request.message).not.toMatch(ANY_SIZE_LINE);
+      expect(reviewer.request.message).not.toMatch(ANY_SIZE_LINE);
+    });
+  });
+
   describe("GET /api/sizes", () => {
     let clock: number;
     const tick = (minutes: number) => {

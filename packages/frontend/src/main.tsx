@@ -55,6 +55,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/usage" element={<Usage />} />
                 <Route path="/roles" element={<RolePrompts />} />
                 <Route path="/roles/:name" element={<RolePrompts />} />
+                <Route path="/roles/shared/:shared" element={<RolePrompts />} />
               </Routes>
             </NewIdeaProvider>
             </NotifySettingsProvider>

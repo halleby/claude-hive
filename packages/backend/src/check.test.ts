@@ -187,6 +187,25 @@ describe("Check lane", () => {
   });
 
   describe("bugs go back to the same developer", () => {
+    // Moved from the reviewer's role into its message (docs/specs/2026-12-03-review-the-role-instructions.md).
+    it("tells round 2's reviewer, under round 1's bugs, to report one left on purpose only if it still holds", async () => {
+      const { id, reviewer } = await inCheck();
+      const fixer = await failRound(id, reviewer, [clampBug]);
+      const second = await developerReports(id, fixer, { ...built, summary: "Left the clamp on purpose: 48 is the cap." });
+      const message = second.request.message;
+      const bugs = message.indexOf("Round 1 found these bugs.");
+      const rule = message.indexOf(
+        "If the developer's summary says it left one on purpose, report it again only if it still holds after reading " +
+          "the developer's reason.");
+      expect(bugs).toBeGreaterThan(-1);
+      expect(rule).toBeGreaterThan(bugs);
+    });
+
+    it("leaves that line out of round 1's message, which has no earlier bugs", async () => {
+      const { reviewer } = await inCheck();
+      expect(reviewer.request.message).not.toContain("left one on purpose");
+    });
+
     it("sends round 1's bugs to the developer, after bringing in main again, and runs round 2", async () => {
       const { id, developer, reviewer } = await inCheck();
       const fixer = await failRound(id, reviewer, [clampBug, defaultBug]);

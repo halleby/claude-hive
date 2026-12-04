@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RoleInfo } from "@hive/shared";
+import type { RoleInfo, SharedRuleInfo } from "@hive/shared";
 
 vi.mock("../api/events", () => ({
   useHiveEvents: () => {},
@@ -55,6 +55,7 @@ function show(path: string) {
         <Routes>
           <Route path="/roles" element={<RolePrompts />} />
           <Route path="/roles/:name" element={<RolePrompts />} />
+          <Route path="/roles/shared/:shared" element={<RolePrompts />} />
         </Routes>
       </ForYouProvider>
     </MemoryRouter>,
@@ -157,5 +158,84 @@ describe("RolePrompts page", () => {
     vi.spyOn(api, "roles").mockRejectedValue(new Error("Request failed (500)"));
     show("/roles");
     expect((await screen.findByRole("alert")).textContent).toBe("Request failed (500)");
+  });
+});
+
+describe("RolePrompts shared files", () => {
+  const sharedFiles: SharedRuleInfo[] = [
+    { id: "hands-off", title: "Hands-off roles", summary: "How hands-off roles report.", path: "roles/shared/hands-off.md", roles: ["developer", "planner", "setup"], text: "Report **blocked** when stuck." },
+    { id: "sizing", title: "Sizing the work", summary: "How to size a card.", path: "roles/shared/sizing.md", roles: ["planner"], text: "Sizes." },
+    { id: "talk", title: "Talk roles", summary: "How talk roles end a turn.", path: "roles/shared/talk.md", roles: ["product-owner", "designer"], text: "Talk." },
+  ];
+  const withShared: RoleInfo[] = roles.map((r) =>
+    r.name === "developer"
+      ? { ...r, shared: ["hands-off", "sizing"], extras: ["/home/me/.claude/skills/spec-format/format.md"] }
+      : r.name === "setup"
+        ? { ...r, ridesIn: "spec-writer", shared: ["hands-off"] }
+        : r,
+  );
+  function mockShared() {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "roles").mockResolvedValue({ roles: withShared, shared: sharedFiles });
+  }
+
+  it("lists the shared group first, with role counts", async () => {
+    mockShared();
+    show("/roles");
+    const nav = await screen.findByRole("navigation", { name: "Roles" });
+    const labels = Array.from(nav.querySelectorAll("span")).map((s) => s.textContent);
+    expect(labels[0]).toBe("Shared by several roles");
+    expect(within(nav).getByRole("link", { name: /Hands-off roles/ }).textContent).toContain("3 roles");
+    expect(within(nav).getByRole("link", { name: /Sizing the work/ }).textContent).toContain("1 roles");
+    expect(within(nav).getByRole("link", { name: /Talk roles/ }).textContent).toContain("2 roles");
+    expect(within(nav).getByRole("link", { current: "page" }).textContent).toBe("Product owner");
+  });
+
+  it("shows a shared file's panel", async () => {
+    mockShared();
+    show("/roles/shared/hands-off");
+    const panel = (await screen.findByRole("heading", { name: "Hands-off roles", level: 2 })).closest("section")!;
+    expect(within(panel).getByText("Shared")).toBeTruthy();
+    expect(within(panel).getByText("roles/shared/hands-off.md")).toBeTruthy();
+    expect(within(panel).getByText("Given to")).toBeTruthy();
+    expect(within(panel).getByRole("link", { name: "Developer" })).toHaveAttribute("href", "/roles/developer");
+    expect(within(panel).getByText("blocked").tagName).toBe("STRONG");
+    expect(within(panel).getByRole("heading", { name: "Where it goes" })).toBeTruthy();
+    expect(screen.getByRole("link", { current: "page" }).textContent).toContain("Hands-off roles");
+  });
+
+  it("lists a role's shared files before its spec-format extras", async () => {
+    mockShared();
+    show("/roles/developer");
+    const panel = (await screen.findByRole("heading", { name: "Developer", level: 2 })).closest("section")!;
+    const link = within(panel).getByRole("link", { name: "Hands-off roles" });
+    expect(link).toHaveAttribute("href", "/roles/shared/hands-off");
+    expect(within(panel).getByRole("link", { name: "Sizing the work" })).toHaveAttribute("href", "/roles/shared/sizing");
+    expect(within(panel).getByText("How to size a card.")).toBeTruthy();
+    const format = within(panel).getByText("/home/me/.claude/skills/spec-format/format.md");
+    expect(link.compareDocumentPosition(format) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(panel).queryByText(/rides in another session/)).toBeNull();
+  });
+
+  it("says a rider's shared files ride in the other session's message", async () => {
+    mockShared();
+    show("/roles/setup");
+    expect(
+      await screen.findByText(/This role rides in another session's message, so these ride in that message too/),
+    ).toBeTruthy();
+  });
+
+  it("mentions roles/shared/ in the subtitle and keeps the rulebook line", async () => {
+    mockShared();
+    show("/roles");
+    await screen.findByRole("navigation", { name: "Roles" });
+    expect(screen.getByText(/Rules several roles share are written once, in/).textContent).toContain("roles/shared/");
+    expect(screen.getByText(/Each project's rulebook, edited on Projects, is added after these instructions\./)).toBeTruthy();
+  });
+
+  it("shows a note for an unknown shared id", async () => {
+    mockShared();
+    show("/roles/shared/nope");
+    expect(await screen.findByText("There's no shared file called nope.")).toBeTruthy();
   });
 });

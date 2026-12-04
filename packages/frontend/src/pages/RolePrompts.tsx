@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { LANES, type RoleInfo } from "@hive/shared";
+import { LANES, type RoleInfo, type SharedRuleInfo } from "@hive/shared";
 import { api } from "../api/client";
 import { Header } from "../components/Header";
 import { SchemaFields } from "../components/SchemaFields";
@@ -25,7 +25,36 @@ export function group(roles: RoleInfo[]): { label: string; roles: RoleInfo[] }[]
   return groups;
 }
 
-function RolePanel({ role }: { role: RoleInfo }) {
+function SharedPanel({ file }: { file: SharedRuleInfo }) {
+  return (
+    <Panel className={styles.panel} aria-label={file.title}>
+      <div className={styles.head}>
+        <h2 className={styles.roleName}>{file.title}</h2>
+        <Chip>Shared</Chip>
+        <span className={styles.path}>{file.path}</span>
+      </div>
+      <div className={styles.given}>
+        <span className={styles.givenLabel}>Given to</span>
+        {file.roles.map((name) => (
+          <Link key={name} to={`/roles/${encodeURIComponent(name)}`} className={styles.chipLink}>
+            {displayName(name)}
+          </Link>
+        ))}
+      </div>
+      <Markdown>{file.text}</Markdown>
+      <section className={styles.section}>
+        <h3 className={styles.sectionTitle}>Where it goes</h3>
+        <p className={styles.description}>
+          Added after each of these roles' own instructions, before the spec format and the project's rulebook. A role
+          that rides in another session's message gets it in that message, after its instructions.
+        </p>
+      </section>
+    </Panel>
+  );
+}
+
+function RolePanel({ role, shared }: { role: RoleInfo; shared: SharedRuleInfo[] }) {
+  const files = (role.shared ?? []).flatMap((id) => shared.find((f) => f.id === id) ?? []);
   const title = displayName(role.name);
   const written = !role.error && !role.planned;
   const heading = (
@@ -60,9 +89,25 @@ function RolePanel({ role }: { role: RoleInfo }) {
     <Panel className={styles.panel} aria-label={title}>
       {heading}
       <Markdown>{role.instructions}</Markdown>
-      {role.extras.length > 0 && (
+      {(files.length > 0 || role.extras.length > 0) && (
         <section className={styles.section}>
           <h3 className={styles.sectionTitle}>Also appended</h3>
+          {role.ridesIn && files.length > 0 && (
+            <p className={styles.description}>
+              This role rides in another session's message, so these ride in that message too, after its instructions.
+            </p>
+          )}
+          {files.map((file) => (
+            <div key={file.id} className={styles.item}>
+              <div className={styles.itemHead}>
+                <Link to={`/roles/shared/${encodeURIComponent(file.id)}`} className={styles.itemName}>
+                  {file.title}
+                </Link>
+                <span className={styles.path}>{file.path}</span>
+              </div>
+              <p className={styles.description}>{file.summary}</p>
+            </div>
+          ))}
           {role.extras.map((path) => (
             <div key={path} className={styles.item}>
               <span className={styles.path}>{path}</span>
@@ -104,8 +149,9 @@ function RolePanel({ role }: { role: RoleInfo }) {
 }
 
 export function RolePrompts() {
-  const { name } = useParams();
+  const { name, shared: sharedId } = useParams();
   const [roles, setRoles] = useState<RoleInfo[] | null>(null);
+  const [shared, setShared] = useState<SharedRuleInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -113,7 +159,9 @@ export function RolePrompts() {
     api
       .roles()
       .then((response) => {
-        if (current) setRoles(response.roles);
+        if (!current) return;
+        setRoles(response.roles);
+        setShared(response.shared ?? []);
       })
       .catch((err) => {
         if (current) setError(err instanceof Error ? err.message : "Could not load the roles.");
@@ -123,7 +171,9 @@ export function RolePrompts() {
     };
   }, []);
 
-  const selected = roles ? (name === undefined ? roles[0] : roles.find((r) => r.name === name)) : undefined;
+  const selectedShared = sharedId === undefined ? undefined : shared.find((f) => f.id === sharedId);
+  const selected =
+    roles && sharedId === undefined ? (name === undefined ? roles[0] : roles.find((r) => r.name === name)) : undefined;
 
   return (
     <>
@@ -133,8 +183,10 @@ export function RolePrompts() {
           <h1 className={styles.title}>Role prompts</h1>
           <p className={styles.subtitle}>
             What each lane's sessions are told when they start, read from <code className={styles.code}>roles/</code>{" "}
-            as it is now. A session already running keeps the text it started with. Each project's rulebook, edited on
-            Projects, is added after these instructions.
+            as it is now. Rules several roles share are written once, in{" "}
+            <code className={styles.code}>roles/shared/</code>, and added after each role's own text. A session already
+            running keeps the text it started with. Each project's rulebook, edited on Projects, is added after these
+            instructions.
           </p>
           <p className={styles.subtitle}>
             Added to the end of Claude Code's own system prompt. Your CLAUDE.md and settings still apply. What the card
@@ -149,6 +201,22 @@ export function RolePrompts() {
         {roles && (
           <div className={styles.layout}>
             <nav aria-label="Roles" className={styles.list}>
+              {shared.length > 0 && (
+                <div className={`${styles.group} ${styles.sharedGroup}`}>
+                  <span className={styles.groupLabel}>Shared by several roles</span>
+                  {shared.map((file) => (
+                    <Link
+                      key={file.id}
+                      to={`/roles/shared/${encodeURIComponent(file.id)}`}
+                      className={styles.entry}
+                      aria-current={selectedShared === file ? "page" : undefined}
+                    >
+                      <span className={styles.entryName}>{file.title}</span>
+                      <span className={styles.entryMeta}>{file.roles.length} roles</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
               {group(roles).map((g) => (
                 <div key={g.label} className={styles.group}>
                   <span className={styles.groupLabel}>{g.label}</span>
@@ -169,12 +237,18 @@ export function RolePrompts() {
                 </div>
               ))}
             </nav>
-            {selected ? (
-              <RolePanel role={selected} />
+            {selectedShared ? (
+              <SharedPanel file={selectedShared} />
+            ) : selected ? (
+              <RolePanel role={selected} shared={shared} />
             ) : (
               <Panel className={styles.panel}>
                 <p className={styles.note}>
-                  {name === undefined ? "There are no roles yet." : `There's no role called ${name}.`}
+                  {sharedId !== undefined
+                    ? `There's no shared file called ${sharedId}.`
+                    : name === undefined
+                      ? "There are no roles yet."
+                      : `There's no role called ${name}.`}
                 </p>
               </Panel>
             )}

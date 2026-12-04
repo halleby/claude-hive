@@ -812,8 +812,15 @@ export interface RoleInfo {
   model: string | null;
   /** "conversation", "work" or "one-off" */
   kind: string | null;
-  /** The text after the front matter. */
+  /**
+   * The role's own text: its file after the front matter. The shared files it gets are listed in `shared`
+   * (docs/specs/2026-12-03-review-the-role-instructions.md).
+   */
   instructions: string;
+  /** The ids of the files in roles/shared/ added after its own text, in file-name order; missing reads as none. */
+  shared?: string[];
+  /** The role whose session carries this one's text in its message, such as `spec-writer`; missing for its own session. */
+  ridesIn?: string;
   /** Full paths of the files appended after the instructions, e.g. the spec format's `format.md`. */
   extras: string[];
   /** The fixed-format report each turn must end with. */
@@ -828,9 +835,30 @@ export interface RoleInfo {
   planned?: true;
 }
 
-/** GET /api/roles: every role, lanes in board order. */
+/**
+ * A file in roles/shared/: rules several roles share, written once and added after each named role's own text
+ * (docs/specs/2026-12-03-review-the-role-instructions.md).
+ */
+export interface SharedRuleInfo {
+  /** "hands-off": the file name without `.md`. */
+  id: string;
+  /** "Hands-off roles" */
+  title: string;
+  /** One line, for the page. */
+  summary: string;
+  /** "roles/shared/hands-off.md" */
+  path: string;
+  /** The roles it's added to, as its front matter names them. */
+  roles: string[];
+  /** The text after the front matter. */
+  text: string;
+}
+
+/** GET /api/roles: every role, lanes in board order, and the shared files in file-name order. */
 export interface RolesResponse {
   roles: RoleInfo[];
+  /** Left out when the hive has no reader for roles/shared/; a broken file is left out, and its roles show the error. */
+  shared?: SharedRuleInfo[];
 }
 
 // ---------- Card detail ----------

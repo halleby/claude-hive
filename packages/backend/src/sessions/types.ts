@@ -21,7 +21,12 @@ export interface Role {
   lane?: string;
   model: string;
   kind: string;
+  /** The whole text sessions get: the file's own text, then each shared file it gets, in file-name order. */
   instructions: string;
+  /** The file's own text, set by loadRole and listRoles; parseRole leaves it out. */
+  own?: string;
+  /** The ids of the files in roles/shared/ added after its own text, set by loadRole and listRoles. */
+  shared?: string[];
 }
 
 /** What canUseTool returns, in the SDK's own shape. */

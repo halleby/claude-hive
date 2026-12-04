@@ -176,6 +176,67 @@
   font-size: var(--text-md);
 }
 
+/* The shared rules sit apart from the lanes: a hairline under their group. */
+.sharedGroup {
+  padding-bottom: var(--space-2);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.given {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.givenLabel {
+  margin-right: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.chipLink {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--chip-height);
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+}
+
+.chipLink:hover {
+  background: var(--color-row-hover);
+  color: var(--color-text);
+}
+
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+/* A link, so it takes the skin's link colour (docs/DESIGN-PRINCIPLES.md, Look). */
+.itemName {
+  color: var(--color-link);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.itemName:hover {
+  text-decoration: underline;
+}
+
 .error {
   margin: 0;
   padding: var(--space-3) var(--space-5);

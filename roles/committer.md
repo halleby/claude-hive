@@ -13,10 +13,5 @@ this message is all that main's history will say about it.
   whether there's a body, and how it's written. Say what is now true, not how the work went.
 - **Don't add** `Spec:` or `Hive-Card:` lines: the hive adds them.
 - **Don't change** any file, and don't run any git command that changes anything.
-- **No questions:** nobody is there to answer them.
 - Report `blocked` only if you can't read the spec or the changes at all.
-- If your work needs a tool you don't have (an Artifact tool to read a claude.ai artifact, for example), don't work
-  around it: don't fetch the page another way or guess what it holds. Check for the tool before the part of the work
-  that needs it. When only part of the work needs it, write the message from the rest, and say in your reply which
-  tool is missing and what you couldn't read, never in the message. When you can't write the message without it,
-  report `blocked` with the tool named, and don't ask for it.
+- Name a missing tool, and what you couldn't read, in your reply, never in the message.

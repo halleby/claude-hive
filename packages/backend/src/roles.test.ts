@@ -1,6 +1,6 @@
 // The Role prompts page's backend: reading roles/, and what ROLE_TURNS adds to each role
 // (docs/specs/2026-11-27-role-prompts-page.md).
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,8 +8,8 @@ import { LANES } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { Hive } from "./hive";
-import { listRoles, parseRole, PLANNED_ROLES, ROLES_DIR, type RoleEntry } from "./sessions/roles";
+import { Hive, ROLE_TURNS } from "./hive";
+import { listRoles, listShared, loadRole, parseRole, PLANNED_ROLES, ROLES_DIR, type RoleEntry } from "./sessions/roles";
 import { CHECK_SCHEMA, COMMIT_SCHEMA, IDEA_DRAFT_SCHEMA, PHASES_DRAFT_SCHEMA, PLAN_SCHEMA } from "./spec/reports";
 import { FakeProbe, FakeRunner } from "./testing";
 
@@ -28,11 +28,12 @@ function folder(files: Record<string, string>): string {
 const role = (lane: string, model = "opus", kind = "work") =>
   `---\nname: x\nlane: ${lane}\nmodel: ${model}\nkind: ${kind}\n---\nYou are the ${lane} role.\n`;
 
-function hiveWith(entries: RoleEntry[]): Hive {
+function hiveWith(entries: RoleEntry[], shared?: () => ReturnType<typeof listShared>): Hive {
   return new Hive({
     db: new HiveDb(":memory:"), hub: new EventHub(), git, runner: new FakeRunner(), probe: new FakeProbe(),
     role: (name) => ({ name, model: "opus", kind: "conversation", instructions: "" }),
     listRoles: () => entries,
+    ...(shared ? { listShared: shared } : {}),
     specFormatDir: "/formats",
   });
 }
@@ -73,7 +74,13 @@ describe("reading roles/", () => {
 // docs/specs/2026-11-30-chat-about-this-works-like-claude-code-s.md: the roles that chat with the person say that the
 // AskUserQuestion rule is about asking, so a reply to their words in prose is right.
 describe("the real role files and the ask rule", () => {
-  const text = (name: string) => readFileSync(join(ROLES_DIR, `${name}.md`), "utf8");
+  // Read through listRoles(), so a rule in roles/shared/ counts as the role's
+  // (docs/specs/2026-12-03-review-the-role-instructions.md).
+  const text = (name: string) => {
+    const entry = listRoles().find((e) => e.name === name);
+    if (!entry || !("role" in entry)) throw new Error(`no role file ${name}`);
+    return entry.role.instructions;
+  };
 
   it("tells the chat roles the rule is about asking, and leaves the hands-off roles alone", () => {
     for (const name of ["product-owner", "designer", "spec-writer", "project-chat"]) {
@@ -163,6 +170,94 @@ describe("the missing-tool rule", () => {
     const designer = flat(roles().find((e) => e.name === "designer")!.role.instructions);
     expect(designer).not.toContain("No session can open claude.ai");
     expect(designer).toContain("No session can open Claude Design");
+  });
+});
+
+// docs/specs/2026-12-03-review-the-role-instructions.md, The loader and the Role prompts page.
+describe("reading roles/shared/", () => {
+  const sharedFile = (roles: string, body: string, title = "Rules", summary = "What they say.") =>
+    `---\ntitle: ${title}\nsummary: ${summary}\nroles: ${roles}\n---\n${body}\n`;
+  function rolesWith(shared: Record<string, string>): string {
+    const dir = folder({ "planner.md": role("plan"), "developer.md": role("build") });
+    mkdirSync(join(dir, "shared"));
+    for (const [name, text] of Object.entries(shared)) writeFileSync(join(dir, "shared", name), text);
+    return dir;
+  }
+
+  it("adds each shared file that names a role after its own text, in file-name order", () => {
+    const dir = rolesWith({
+      "b-second.md": sharedFile("planner, developer", "Second rules."),
+      "a-first.md": sharedFile(" planner ", "First rules.", "First", "The first."),
+      "notes.txt": "not a shared file",
+    });
+    const planner = loadRole("planner", dir);
+    expect(planner.instructions).toBe("You are the plan role.\n\nFirst rules.\n\nSecond rules.");
+    expect(planner.own).toBe("You are the plan role.");
+    expect(planner.shared).toEqual(["a-first", "b-second"]);
+    expect(listRoles(dir)).toEqual([
+      { name: "developer", role: expect.objectContaining({
+        instructions: "You are the build role.\n\nSecond rules.", own: "You are the build role.", shared: ["b-second"],
+      }) },
+      { name: "planner", role: expect.objectContaining({ instructions: planner.instructions, shared: ["a-first", "b-second"] }) },
+    ]);
+    expect(listShared(dir)).toEqual([
+      { id: "a-first", title: "First", summary: "The first.", path: "roles/shared/a-first.md", roles: ["planner"], text: "First rules." },
+      {
+        id: "b-second", title: "Rules", summary: "What they say.", path: "roles/shared/b-second.md",
+        roles: ["planner", "developer"], text: "Second rules.",
+      },
+    ]);
+  });
+
+  it("gives today's text when there's no shared/ folder", () => {
+    const dir = folder({ "planner.md": role("plan") });
+    expect(loadRole("planner", dir)).toMatchObject({ instructions: "You are the plan role.", own: "You are the plan role.", shared: [] });
+    expect(listShared(dir)).toEqual([]);
+  });
+
+  it.each([
+    ["no front matter", "Just rules.", "Shared rules roles/shared/broken.md have no front matter"],
+    ["an empty roles list", sharedFile("", "Rules."), "Shared rules roles/shared/broken.md name no roles"],
+    ["no title", sharedFile("planner", "Rules.", ""), "Shared rules roles/shared/broken.md have no title"],
+    ["a role with no file", sharedFile("planner, tlak", "Rules."), "Shared rules roles/shared/broken.md name a role with no file: tlak"],
+  ])("a shared file with %s gives every role its error, and loadRole throws it", (_, text, error) => {
+    const dir = rolesWith({ "broken.md": text, "good.md": sharedFile("planner", "Fine.") });
+    expect(listRoles(dir)).toEqual([{ name: "developer", error }, { name: "planner", error }]);
+    expect(() => loadRole("planner", dir)).toThrow(error);
+    // The page lists the good files; the roles' errors show the broken one.
+    expect(listShared(dir).map((file) => file.id)).toEqual(["good"]);
+  });
+});
+
+describe("the real shared files", () => {
+  const byId = (id: string) => {
+    const file = listShared().find((f) => f.id === id);
+    if (!file) throw new Error(`no shared file ${id}`);
+    return file;
+  };
+  const turnsWhere = (pick: (name: string) => boolean) => Object.keys(ROLE_TURNS).filter(pick).sort();
+
+  it("gives talk.md to the roles with set_status, and hands-off.md to the roles with a report, as ROLE_TURNS says", () => {
+    expect([...byId("talk").roles].sort()).toEqual(turnsWhere((name) => !!ROLE_TURNS[name]!.tools?.includes("set_status")));
+    expect([...byId("hands-off").roles].sort()).toEqual(turnsWhere((name) => !!ROLE_TURNS[name]!.report));
+  });
+
+  it("names only role files in sizing.md", () => {
+    expect(byId("sizing").roles).toEqual(["product-owner", "designer", "spec-writer", "planner", "developer", "reviewer"]);
+    for (const name of byId("sizing").roles) expect(existsSync(join(ROLES_DIR, `${name}.md`)), name).toBe(true);
+  });
+
+  it("leaves the missing-tool rule in no role file's own text but project-chat's", () => {
+    const holding = readdirSync(ROLES_DIR)
+      .filter((file) => file.endsWith(".md"))
+      .filter((file) => readFileSync(join(ROLES_DIR, file), "utf8").replace(/\s+/g, " ").includes("a tool you don't have"));
+    expect(holding).toEqual(["project-chat.md"]);
+  });
+
+  it("gives a rider the Hands-off rules in its message: the spec keeper's text ends with hands-off.md's", () => {
+    const keeper = loadRole("spec-keeper");
+    expect(keeper.instructions.endsWith(byId("hands-off").text)).toBe(true);
+    expect(keeper.shared).toEqual(["hands-off"]);
   });
 });
 
@@ -269,6 +364,29 @@ describe("Hive.roles()", () => {
       name: "planner", lane: null, model: null, kind: null, instructions: "", extras: [], report: null, tools: [],
       taskTools: false, error: "Role planner has no front matter",
     });
+  });
+
+  it("lists the shared files, and each role's own text with the shared files it gets and the session it rides in (docs/specs/2026-12-03-review-the-role-instructions.md)", () => {
+    const { roles, shared } = hiveWith(listRoles(), () => listShared()).roles();
+    expect(shared!.map((file) => [file.title, file.roles.length])).toEqual([
+      ["Hands-off roles", 11], ["Sizing the work", 6], ["Talk roles", 3],
+    ]);
+    const by = (name: string) => roles.find((r) => r.name === name)!;
+    const own = (name: string) => parseRole(name, readFileSync(join(ROLES_DIR, `${name}.md`), "utf8")).instructions;
+    expect(by("developer").shared).toEqual(["hands-off", "sizing"]);
+    expect(by("developer").instructions).toBe(own("developer"));
+    expect(by("product-owner").shared).toEqual(["sizing", "talk"]);
+    for (const rider of ["spec-keeper", "feedback-reader", "spec-amender"]) expect(by(rider).ridesIn, rider).toBe("spec-writer");
+    for (const rider of ["idea-draft", "phases-draft"]) expect(by(rider).ridesIn, rider).toBe("project-chat");
+    expect(by("developer")).not.toHaveProperty("ridesIn");
+    expect(by("project-chat")).not.toHaveProperty("shared");
+    expect(by("project-chat")).not.toHaveProperty("ridesIn");
+    expect(by("manager")).toMatchObject({ planned: true });
+    expect(by("manager")).not.toHaveProperty("shared");
+  });
+
+  it("leaves the shared list out without a reader for it", () => {
+    expect(hiveWith(files({ planner: "plan" })).roles()).not.toHaveProperty("shared");
   });
 
   it("lists the roles still to be written, unless a file of that name exists, and gives an unknown lane none", () => {

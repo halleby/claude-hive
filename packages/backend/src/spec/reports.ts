@@ -25,8 +25,12 @@ export const REVIEW_SCHEMA = {
         additionalProperties: false,
         required: ["kind", "category", "where", "stakes", "options"],
         properties: {
-          kind: { type: "string", enum: ["decision", "fix"] },
-          category: { type: "string" },
+          kind: {
+            type: "string",
+            enum: ["decision", "fix"],
+            description: "decision: more than one resolution is plausible; fix: one is plainly right",
+          },
+          category: { type: "string", description: "Which of review.md's six lenses" },
           where: { type: "string", description: "The section or line of the spec" },
           stakes: { type: "string", description: "What goes wrong if it stays as written" },
           options: { type: "array", items: { type: "string" }, description: "The resolutions; one for a fix" },
@@ -59,8 +63,11 @@ export const PLAN_SCHEMA = {
         additionalProperties: false,
         required: ["title", "detail", "chunk", "check"],
         properties: {
-          title: { type: "string" },
-          detail: { type: "string" },
+          title: { type: "string", description: "The step in a few words" },
+          detail: {
+            type: "string",
+            description: "What the developer can't decide alone from the spec: the files, the functions, the order. Not the code",
+          },
           chunk: { type: "string", description: "The name of the chunk that does this step" },
           check: { type: "string", description: "How this step is checked" },
         },
@@ -73,13 +80,13 @@ export const PLAN_SCHEMA = {
         additionalProperties: false,
         required: ["name", "owns", "model"],
         properties: {
-          name: { type: "string" },
+          name: { type: "string", description: "A short name the steps refer to" },
           owns: { type: "array", items: { type: "string" }, description: "The files or globs this chunk owns" },
-          model: { type: "string" },
+          model: { type: "string", description: "`opus`, `sonnet`, `haiku` or `fable`" },
         },
       },
     },
-    tests: { type: "array", items: { type: "string" } },
+    tests: { type: "array", items: { type: "string" }, description: "Each test to write, with the How-to-verify bullet it proves" },
   },
 } as const;
 
@@ -114,7 +121,8 @@ export const DEVELOPER_SCHEMA = {
       guess: "What you built instead",
     }),
     decisions: objects(["what", "alternative"], {
-      what: "What you decided where the spec left room",
+      what: "A choice the person might want the other way: something they'd see or use, the scope, a new dependency, " +
+        "stored data. Internal names and test details go in summary",
       alternative: "The alternative you didn't take",
     }),
   },
@@ -130,7 +138,8 @@ export const CHECK_SCHEMA = {
     summary: { type: "string", description: "What you checked and what you found, in a few sentences" },
     bugs: objects(["where", "problem"], {
       where: "Where in the code, as file:line",
-      problem: "What's wrong: the code doesn't do what the spec clearly says, or it's broken",
+      problem: "What's wrong: the code doesn't do what the spec clearly says, or it's broken. Only a bug you're " +
+        "confident is real, and not one already on main. One you suspect goes in summary",
     }),
     issues: objects(["where", "problem", "guess"], {
       where: "The spec's section",
