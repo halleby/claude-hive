@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-03T18:04:53.512Z",
+  "generatedAt": "2026-12-04T23:54:31.130Z",
   "title": "Design System: Claude Hive",
   "extensions": {
     "colorMeta": {
@@ -78,6 +78,11 @@
           "#b0d0be",
           "#dcebe3"
         ]
+      },
+      "andon-light-idle": {
+        "role": "neutral",
+        "displayName": "Paused grey",
+        "canonical": "#6e7378"
       }
     },
     "typographyMeta": {
@@ -159,8 +164,8 @@
       "name": "Coupon Track",
       "kind": "nav",
       "refersTo": "coupon-stub-current",
-      "description": "The signature: the card's journey as equal stubs. Past filled quietly, current on the pane, to-come outlined; the current stub lit while it needs you.",
-      "html": "<ol class=\"ds-track\"><li class=\"ds-stub\" data-status=\"past\">Refine</li><li class=\"ds-stub\" data-status=\"past\">Spec</li><li class=\"ds-stub\" data-status=\"current\" data-state=\"needs-you\">Check</li><li class=\"ds-stub\" data-status=\"future\">Try it</li><li class=\"ds-stub\" data-status=\"future\">Ship</li></ol>",
+      "description": "The signature: the card's journey as equal stubs. Past filled quietly, current on the pane, to-come outlined; the current stub lit while it needs you. A paused card's current stub stays the plain current outline, with the pause icon: never a lamp.",
+      "html": "<ol class=\"ds-track\"><li class=\"ds-stub\" data-status=\"past\">Refine</li><li class=\"ds-stub\" data-status=\"past\">Spec</li><li class=\"ds-stub\" data-status=\"current\" data-state=\"needs-you\">Check</li><li class=\"ds-stub\" data-status=\"future\">Try it</li><li class=\"ds-stub\" data-status=\"future\">Ship</li></ol><ol class=\"ds-track\"><li class=\"ds-stub\" data-status=\"past\">Refine</li><li class=\"ds-stub\" data-status=\"current\" data-state=\"paused\">Spec</li><li class=\"ds-stub\" data-status=\"future\">Plan</li></ol>",
       "css": ".ds-track { display: flex; gap: var(--stub-gap); margin: 0; padding: 0; list-style: none; } .ds-stub { flex: 1 1 0; display: flex; align-items: center; min-height: var(--stub-height); padding: 0 var(--space-4); border: var(--border-width) solid var(--color-stub-future-border); border-radius: var(--stub-radius); color: var(--color-text-muted); font-family: var(--font-label); font-size: var(--text-md); font-weight: var(--weight-label); white-space: nowrap; } .ds-stub[data-status=\"past\"] { border-color: var(--color-stub-used-bg); background: var(--color-stub-used-bg); color: var(--color-stub-used-text); } .ds-stub[data-status=\"current\"] { border-color: var(--color-stub-current-border); background: var(--color-surface); color: var(--color-text); } .ds-stub[data-status=\"current\"][data-state=\"needs-you\"] { border-color: var(--color-needs-you-lamp); background: var(--color-needs-you-lamp); color: var(--color-on-needs-you-lamp); } .ds-stub[data-status=\"current\"][data-state=\"stopped\"] { border-color: var(--color-stopped-lamp); background: var(--color-stopped-lamp); color: var(--color-on-stopped-lamp); }"
     },
     {
@@ -219,7 +224,12 @@
       },
       {
         "name": "The Colour Means Status Rule",
-        "body": "Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. The accent never marks a state.",
+        "body": "Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. Paused is grey. The accent never marks a state.",
+        "section": "colors"
+      },
+      {
+        "name": "The Paused Is Grey Rule",
+        "body": "Paused is a quiet grey from the neutral tokens (--color-paused*): Andon's is #6e7378 in light and #8a8f94 in dark, the skin's own neutral in the other skins. It never takes a lamp, and never the violet of versions. Tiles mark it with the pause icon and the word \"Paused\"; its coupon stub is the plain current outline.",
         "section": "colors"
       },
       {
