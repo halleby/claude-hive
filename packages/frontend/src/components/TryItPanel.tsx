@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { CardDetail, OnceProcess } from "@hive/shared";
 import { api } from "../api/client";
 import { outcomeSection } from "./outcome";
+import { TestData } from "./TestData";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Markdown } from "./ui/Markdown";
@@ -100,9 +101,12 @@ function TheApp({
         output: [],
       })
     : null;
+  const testerShared = detail.check?.tester?.shared ?? [];
   const canStart =
     apps.some((a) => a.state === "stopped") || (apps.length === 0 && hasServers);
   const paused = detail.paused != null;
+  // The seeder runs before the app starts: Start waits for it (docs/specs/2026-12-03-test-data-for-try-it.md).
+  const seeding = detail.seed?.state === "running";
   const pausedReason = paused ? "Resume the card to start its app" : undefined;
   const canStop = apps.some(
     (a) => a.state === "starting" || a.state === "running",
@@ -126,7 +130,8 @@ function TheApp({
       {setupDone && !hasServers && !once ? (
         <p>Nothing to run: you try this card yourself.</p>
       ) : null}
-      {hasServers ? (
+      {hasServers && seeding ? <p className={styles.muted}>Starts once the seeder is done.</p> : null}
+      {hasServers && !seeding ? (
         <div className={styles.actions}>
           {canStart ? (
             <Button compact disabled={paused} title={pausedReason} onClick={() => call(api.appStart)}>
@@ -233,12 +238,15 @@ function TheApp({
           <code className={styles.mono}>{setup.test}</code>
         </div>
       ) : null}
-      {setupDone && setup.shared.length > 0 ? (
+      {(setupDone && setup.shared.length > 0) || testerShared.length > 0 ? (
         <div className={styles.warning} role="note">
           Shared with your checkout
           <ul>
-            {setup.shared.map((item) => (
-              <li key={item}>{item}</li>
+            {setupDone ? setup.shared.map((item) => <li key={item}>{item}</li>) : null}
+            {testerShared.map((item, index) => (
+              <li key={`tester:${index}`}>
+                {item.what} · {item.undone ? "undone" : "still changed"}
+              </li>
             ))}
           </ul>
         </div>
@@ -295,6 +303,7 @@ export function TryItPanel({ detail, guide }: Props) {
             {error}
           </p>
         ) : null}
+        <TestData detail={detail} />
         {guide ?? <TestGuide specText={detail.spec?.text ?? null} />}
       </div>
     </Panel>

@@ -186,3 +186,9 @@
   color: var(--color-stopped-text);
   font-size: var(--text-md);
 }
+
+/* Why the tester didn't pass a bullet: its evidence, quiet under the bullet's text */
+.reason {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}

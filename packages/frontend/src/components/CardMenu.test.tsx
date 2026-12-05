@@ -175,3 +175,50 @@ describe("CardMenu", () => {
     expect(await screen.findByText("The board")).toBeInTheDocument();
   });
 });
+
+describe("CardMenu's Park", () => {
+  beforeEach(() => {
+    handler = null;
+    vi.spyOn(api, "tokens").mockResolvedValue(tokensOf());
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("lists Park above Delete card when onPark is given, with its note, and closes on choosing it", async () => {
+    const onPark = vi.fn();
+    render(
+      <MemoryRouter>
+        <CardMenu cardId="c1" sessionCount={0} onDelete={() => {}} onPark={onPark} />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    const buttons = screen.getAllByRole("button").map((b) => b.textContent ?? "");
+    const park = buttons.findIndex((t) => t.startsWith("Park"));
+    expect(park).toBeGreaterThan(-1);
+    expect(park).toBeLessThan(buttons.findIndex((t) => t.startsWith("Delete card")));
+    expect(screen.getByText("Back to Ideas, its work kept on its branch")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Park/ }));
+    expect(onPark).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("lists no Park without onPark", async () => {
+    render(
+      <MemoryRouter>
+        <CardMenu cardId="c1" sessionCount={0} onDelete={() => {}} />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    expect(screen.queryByRole("button", { name: /^Park/ })).toBeNull();
+  });
+
+  it("greys Park and Delete card while a call runs", async () => {
+    render(
+      <MemoryRouter>
+        <CardMenu cardId="c1" sessionCount={0} onDelete={() => {}} onPark={() => {}} busy />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    expect(screen.getByRole("button", { name: /^Park/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Delete card/ })).toBeDisabled();
+  });
+});

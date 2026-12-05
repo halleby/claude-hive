@@ -116,6 +116,12 @@ function RolePanel({ role, shared }: { role: RoleInfo; shared: SharedRuleInfo[] 
           ))}
         </section>
       )}
+      {role.browser && (
+        <section className={styles.section}>
+          <h3 className={styles.sectionTitle}>Browser</h3>
+          <p className={styles.description}>A headless browser (Playwright), and none of your MCP servers</p>
+        </section>
+      )}
       {role.report && (
         <section className={styles.section}>
           <h3 className={styles.sectionTitle}>Report</h3>

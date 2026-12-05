@@ -16,7 +16,9 @@ export * from "./restart";
 export * from "./sizes";
 export * from "./words";
 export * from "./skippedLanes";
+export * from "./park";
 import type { ErrorAction, LaneActionState } from "./laneActions";
+import type { VerifyBullet } from "./specChapters";
 import type { ChainEntry, WaitLink } from "./waits";
 import type { SettingsResponse } from "./notifications";
 import type { PhoneApp, PhoneNotifications } from "./phone";
@@ -248,10 +250,13 @@ export interface IssueJudgment {
  * - `waiting`: waits for your answer;
  * - `held`: you answered Change the code (or in your own words); it goes to Build as soon as your answers move the card;
  * - `kept`: you answered Keep it as built (or Change the spec, for a blocked build); the spec changes to match;
- * - `settled`: closed by Back to Spec.
+ * - `settled`: closed by Back to Spec;
+ * - `parked`: closed by Park, unsettled when the card went back to Ideas
+ *   (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md).
  */
 export type IssueStatus =
-  | "open" | "spec-fixed" | "no-change" | "sent" | "fixed" | "judged" | "severe" | "waiting" | "held" | "kept" | "settled";
+  | "open" | "spec-fixed" | "no-change" | "sent" | "fixed" | "judged" | "severe" | "waiting" | "held" | "kept" | "settled"
+  | "parked";
 
 /** Your answer to a spec keeper question about an issue. */
 export interface IssueAnswer {
@@ -304,8 +309,87 @@ export interface Bug {
 export interface CheckRound {
   /** 1 for the first round since the last plan. */
   round: number;
+  /** The reviewer's summary. */
   summary: string;
+  /** The reviewer's bugs. The tester's fails and an app that didn't come up are bugs too: `roundBugs()` adds them. */
   bugs: Bug[];
+  /**
+   * The reviewer's small bugs: only in docs or tests, or on a rare path that loses nothing. They don't fail the round:
+   * they go to the developer with the card's next entry to Build, and Try it lists them otherwise
+   * (docs/changelog/2026-12-05-check-tester-test-data-and-park.md). Missing or empty on a round from before them.
+   */
+  smallBugs?: Bug[];
+  /**
+   * The tester's part of the round; null or missing on a round from before the tester
+   * (docs/specs/2026-12-02-tester-in-check-for-web-apps.md).
+   */
+  tester?: TesterRound | null;
+}
+
+/**
+ * One How-to-verify bullet as the tester checked it. `n` is the bullet's place in the spec, from 1; `key` is
+ * `howToVerify()`'s key, which the test guide matches a bullet by, so a bullet reworded since has no result.
+ */
+export interface BulletResult {
+  n: number;
+  /** `howToVerify()`'s key: the bullet's lines trimmed and joined with single spaces. */
+  key: string;
+  /** The bullet's Markdown, as the hive read it from the spec. */
+  text: string;
+  result: "pass" | "fail" | "cant-verify";
+  /** What the tester did and saw, in words; for a bullet it never checked, why. */
+  evidence: string;
+}
+
+/**
+ * The tester's part of a Check round (docs/specs/2026-12-02-tester-in-check-for-web-apps.md).
+ * - `checked`: the tester ran and reported;
+ * - `no-page`: the setup has no entry to open, so the round is the reviewer alone;
+ * - `setup-failed`: the setup failed or never ran;
+ * - `app-failed`: the entry to open didn't come up, or was refused;
+ * - `didnt-finish`: Move on landed the round before the tester reported;
+ * - `nothing-to-check`: no How-to-verify bullets and no kept mockup with pages.
+ */
+export interface TesterRound {
+  outcome: "checked" | "no-page" | "setup-failed" | "app-failed" | "didnt-finish" | "nothing-to-check";
+  /** Why it didn't run or finish; "" for `checked`. */
+  reason: string;
+  /** The tester's summary; "" when it didn't report. */
+  summary: string;
+  bullets: BulletResult[];
+  /** What comparing the kept mockup's pages found; null without one, or when it didn't report. */
+  mockup: string | null;
+  /** The app's processes that didn't come up or were refused: what, why, and their last output lines. */
+  app: { what: string; reason: string; output: string[] }[];
+  /** What the tester changed in what's shared with your checkout, and whether it undid it. */
+  shared: { what: string; undone: boolean }[];
+  /**
+   * The spec issues the tester reported in this round: a bullet that can't be carried out as written, a difference
+   * from the kept mockup. The reviewer's are the round's own.
+   */
+  issues: ReportedIssue[];
+}
+
+/**
+ * A Check round under way, while the reviewer's part waits for the tester's: stored on the card from the reviewer's
+ * `done` report until the round lands, and cleared whenever the card leaves Check.
+ */
+export interface CheckRun {
+  round: number;
+  /** The reviewer's `done` report; null until it's in. */
+  reviewer: { summary: string; bugs: Bug[]; smallBugs: Bug[]; issues: ReportedIssue[] } | null;
+  /**
+   * The How-to-verify bullets as `howToVerify()` read them when the tester's run started, in the spec's order: bullet
+   * `n` is `bullets[n - 1]`. Null until the run starts.
+   */
+  bullets: VerifyBullet[] | null;
+  /** The address of the app's entry the tester opens; null until the run starts. */
+  url: string | null;
+  /**
+   * This round's seeder ended `ready`, before its tester (docs/specs/2026-12-04-seed-the-test-data-before-check-s-tester.md);
+   * missing reads as false.
+   */
+  seeded?: boolean;
 }
 
 // ---------- History ----------
@@ -332,7 +416,10 @@ export interface BuildRound {
   decisions: ReportedDecision[];
 }
 
-/** One finished Check round, with the spec issues the reviewer reported in it. `round` is the chat's number. */
+/**
+ * One finished Check round, with the spec issues the reviewer reported in it; the tester's are in `tester.issues`.
+ * `round` is the chat's number.
+ */
 export interface CheckRecord extends CheckRound {
   issues: ReportedIssue[];
 }
@@ -479,6 +566,51 @@ export interface SetupReport {
   /** What the worktree still shares with your checkout, e.g. a server database. */
   shared: string[];
   notes: string;
+  /**
+   * Where the app keeps its data, as setup reports it (docs/specs/2026-12-03-test-data-for-try-it.md); null or missing
+   * for a setup from before the field, or a report whose field was missing or malformed.
+   */
+  data?: SetupData | null;
+}
+
+/**
+ * Where the app keeps its data: `worktree` (in the worktree's `.hive-data/`, or a git-ignored data file copied from the
+ * checkout), `outside` (a server database, a container, a fixed path outside), or `none`. `where` is relative to the
+ * worktree, or names the place outside.
+ */
+export interface SetupData {
+  kind: "worktree" | "outside" | "none";
+  where: string;
+}
+
+/**
+ * The seeder's run, as the card keeps it (docs/specs/2026-12-03-test-data-for-try-it.md): running, ready, didn't finish,
+ * or none prepared with why.
+ */
+export interface SeedRun {
+  state: "running" | "ready" | "didnt-finish" | "none";
+  /**
+   * The lane it ran in: `check`, before the tester of the first round the reviewer passed, or `tryit`, as the card first
+   * entered Try it (docs/specs/2026-12-04-seed-the-test-data-before-check-s-tester.md).
+   */
+  lane: "check" | "tryit";
+  /** Why it didn't finish, or why none was prepared; null while running and once ready. */
+  reason: string | null;
+  /** The seeder's summary; null until it reports. */
+  summary: string | null;
+  /** One line per thing it made: a `didnt-finish` run's are what it made before it stopped. */
+  made: string[];
+  /** Where the data is, relative to the worktree; null until it reports. */
+  where: string | null;
+  /** The project's rules for the seeder as they stood when it started. */
+  rules: string[];
+  startedAt: string | null;
+  endedAt: string | null;
+  /**
+   * The files `git status --porcelain` listed after a Check seeder run, outside its data folder: the developer's message
+   * on the card's next entry to Build lists them, then they're emptied. Empty otherwise.
+   */
+  changed: string[];
 }
 
 /** How many ports each card gets, starting at `CardDetail.port`. */
@@ -624,6 +756,21 @@ export interface CardSummary {
    * isn't; missing reads as null.
    */
   paused?: CardPauseInfo | null;
+  /**
+   * How many times the card was parked (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md): 0 for a card never
+   * parked. Delete's question on a tile and the Ideas page names the old branch from it. Missing reads as 0.
+   */
+  parkCount?: number;
+}
+
+/**
+ * One Park of a card: the lane it was parked from, the branch its work is kept on, and when
+ * (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md).
+ */
+export interface ParkRecord {
+  lane: Lane;
+  branch: string;
+  at: string;
 }
 
 /** A talk lane session's word on where the card stands: see `CardSummary.turnStatus`. */
@@ -738,7 +885,9 @@ export interface ProjectChatList {
  */
 export type ForYouKind =
   | "question" | "permission" | "stuck" | "your-turn" | "ready" | "sign-off" | "review-again" | "try-it" | "land"
-  | "waiting";
+  | "waiting"
+  /** A plan that has to wait for code that isn't in the card's worktree (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md). */
+  | "plan-waits";
 
 /** One card waiting for you, as the For you page lists it. */
 export interface ForYouItem {
@@ -849,6 +998,11 @@ export interface RoleInfo {
   tools: RoleTool[];
   /** Claude Code's task-list tools are switched on for its sessions (docs/specs/2026-11-28-build-lane-checklist.md). */
   taskTools: boolean;
+  /**
+   * Its sessions get a headless browser of their own (Playwright), and none of your MCP servers
+   * (docs/specs/2026-12-02-tester-in-check-for-web-apps.md). Missing reads as false.
+   */
+  browser?: boolean;
   /** Set when the file can't be read as a role. */
   error?: string;
   /** No file yet: listed from the hive's short list of roles still to be written. */
@@ -885,7 +1039,8 @@ export interface RolesResponse {
 
 /** Who wrote a chat line. `hive` is the hive's own note, e.g. "The review found two fixes and one decision". */
 export type ChatAuthor =
-  | "you" | "product-owner" | "designer" | "spec-writer" | "spec-keeper" | "planner" | "developer" | "reviewer" | "hive"
+  | "you" | "product-owner" | "designer" | "spec-writer" | "spec-keeper" | "planner" | "developer" | "reviewer"
+  | "tester" | "seeder" | "hive"
   /** A project chat's session (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md). */
   | "project-chat";
 
@@ -898,7 +1053,16 @@ export type ChatItem =
        */
       cardId?: string;
     }
-  | { kind: "error"; id: string; at: string; message: string; actions: ErrorAction[] };
+  | {
+      kind: "error"; id: string; at: string; message: string; actions: ErrorAction[];
+      /**
+       * Set on a plan that has to wait for code that isn't in the card's worktree
+       * (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The wait line): what's missing, in the planner's
+       * words, and the card that brings it as it is now. `card` is non-null only while Park would set it as the idea's
+       * Waits for (`parkWaitTarget`): a card in Done means the idea reads ready at once.
+       */
+      wait?: { missing: string; card: WaitLink | null };
+    };
 
 export interface QuestionOption {
   label: string;
@@ -1043,6 +1207,21 @@ export interface CardDetail extends CardSummary {
   visited?: Lane[];
   /** The card has been signed off at least once: Spec's Put back is offered only before that. Missing reads as not. */
   signedOffBefore?: boolean;
+  /** The Check round under way, while the reviewer's part waits for the tester's; null otherwise. Missing reads as null. */
+  checkRun?: CheckRun | null;
+  /**
+   * Check's small bugs that went to the developer with the card's current trip to Build, empty for a fresh build.
+   * Card.check is cleared on every trip but Check's own bugs, so this is where the Build page finds them. Missing reads
+   * as none.
+   */
+  smallBugsSent?: Bug[];
+  /**
+   * The seeder's run for this start (docs/specs/2026-12-03-test-data-for-try-it.md). `laterVisit`: the card has entered
+   * Try it again since the run. Null or missing until a seeder ran.
+   */
+  seed?: (SeedRun & { laterVisit: boolean }) | null;
+  /** Every Park of the card, oldest first; empty or missing for a card never parked. The Ideas view and Delete read it. */
+  parks?: ParkRecord[];
 }
 
 // ---------- Sessions (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md) ----------
@@ -1566,8 +1745,13 @@ export type HiveEvent =
   | { type: "plan.updated"; cardId: string; plan: Plan }
   /** The developer changed its task list: the whole list as the card now holds it. */
   | { type: "checklist.updated"; cardId: string; checklist: ChecklistItem[] }
-  /** A Check round finished: the round as stored, and the card's spec issues with the ones it added. */
-  | { type: "check.updated"; cardId: string; check: CheckRound; issues: SpecIssue[] }
+  /**
+   * A Check round finished, or its run moved on (the reviewer's part is in, the tester's run started): the round as
+   * stored, the run under way, and the card's spec issues with the ones it added.
+   */
+  | { type: "check.updated"; cardId: string; check: CheckRound | null; checkRun: CheckRun | null; issues: SpecIssue[] }
+  /** The seeder's run was written: the same shape as `CardDetail.seed`, so the page replaces it whole. */
+  | { type: "seed.updated"; cardId: string; seed: CardDetail["seed"] }
   /** The spec keeper judged issues, or your answers changed them, while the card stays in its lane. */
   | { type: "issues.updated"; cardId: string; issues: SpecIssue[] }
   | { type: "setup.updated"; cardId: string; setup: SetupReport; port: number | null }

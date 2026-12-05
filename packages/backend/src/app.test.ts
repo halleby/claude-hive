@@ -138,7 +138,8 @@ describe("the API's local-only guard", () => {
   it("serves the roles, with the ones still to be written even when roles/ gives none", async () => {
     const r = await send("GET", "/api/roles", { host: `127.0.0.1:${port}` });
     expect(r.status).toBe(200);
-    expect(r.body.roles.map((role: { name: string }) => role.name)).toEqual(["tester", "manager"]);
+    // The tester has its own role file now (docs/specs/2026-12-02-tester-in-check-for-web-apps.md): only the manager is planned.
+    expect(r.body.roles.map((role: { name: string }) => role.name)).toEqual(["manager"]);
   });
 
   it("refuses a foreign Host, as DNS rebinding would send", async () => {

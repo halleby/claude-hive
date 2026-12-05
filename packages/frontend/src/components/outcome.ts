@@ -1,42 +1,18 @@
-/**
- * The spec's `## Outcome` section: the lines after that heading up to the next `## ` heading, trimmed. Null when
- * the spec has no such section, or no text.
- */
-export function outcomeSection(text: string | null): string | null {
-  if (!text) return null;
-  // \r\n too: a spec checked out on Windows ends its lines that way, and "## Outcome\r" wouldn't match the heading.
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
-  const start = lines.findIndex((line) => /^##[ \t]+Outcome[ \t]*$/.test(line));
-  if (start === -1) return null;
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^##[ \t]/.test(lines[i] ?? "")) {
-      end = i;
-      break;
-    }
-  }
-  const body = lines.slice(start + 1, end).join("\n").trim();
-  return body === "" ? null : body;
-}
+import { outcomeSection, scanHowToVerify, type VerifyBullet as SharedBullet } from "@hive/shared";
+
+export { outcomeSection };
 
 /** One How to verify bullet: what the guide shows, the tick's key, and the short name a Fail writes into your feedback. */
-export interface VerifyBullet {
-  /** The item with its nested lists, without its own marker. */
-  markdown: string;
-  /** The item's lines trimmed and joined with single spaces, without the marker: the key a tick is stored under. */
-  key: string;
+export interface VerifyBullet extends Omit<SharedBullet, "lead"> {
   /** Its bold lead without the `**` and the trailing colon, else its first sentence, cut at about 80 characters. */
   lead: string;
 }
 
 const LEAD_LIMIT = 80;
-const VERIFY_LABEL = /^(?:\*\*How to verify:?\*\*:?|#{2,6}[ \t]+How to verify:?)[ \t]*$/;
 const GET_LABEL = /^\*\*What you get:?\*\*:?[ \t]*$/;
-const BULLET = /^([-*+]|\d+[.)])[ \t]+/;
 
-function leadOf(key: string): string {
-  const bold = /^\*\*(.+?)\*\*/.exec(key);
-  if (bold) return (bold[1] ?? "").replace(/:\s*$/, "").trim();
+function leadOf(bold: string | null, key: string): string {
+  if (bold !== null) return bold;
   const sentence = /^.*?[.!?](?=\s|$)/.exec(key)?.[0] ?? key;
   if (sentence.length <= LEAD_LIMIT) return sentence;
   const cut = sentence.slice(0, LEAD_LIMIT);
@@ -54,30 +30,9 @@ export function outcomeParts(text: string | null): { get: string | null; verify:
   const section = outcomeSection(text);
   if (section === null) return { get: null, verify: [] };
   const lines = section.split("\n");
-  const label = lines.findIndex((line) => VERIFY_LABEL.test(line.trim()) && !/^\s/.test(line));
-  const items: string[][] = [];
-  let end = label === -1 ? 0 : label + 1;
-  if (label !== -1) {
-    for (; end < lines.length; end++) {
-      const line = lines[end] ?? "";
-      if (line.trim() === "") {
-        if (items.length > 0) items[items.length - 1]?.push(line);
-        continue;
-      }
-      const indented = /^[ \t]/.test(line);
-      if (!indented && BULLET.test(line)) items.push([line.replace(BULLET, "")]);
-      else if (indented && items.length > 0) items[items.length - 1]?.push(line.replace(/^(?: {1,2}|\t)/, ""));
-      else if (indented && BULLET.test(line.trimStart())) items.push([line.trimStart().replace(BULLET, "")]);
-      else break;
-    }
-  }
-  const verify = items
-    .map((raw) => {
-      const markdown = raw.join("\n").trim();
-      const key = raw.map((l) => l.trim()).filter((l) => l !== "").join(" ");
-      return { markdown, key, lead: leadOf(key) };
-    })
-    .filter((bullet) => bullet.key !== "");
+  const scan = scanHowToVerify(lines);
+  const { label, end } = scan;
+  const verify = scan.verify.map((bullet): VerifyBullet => ({ ...bullet, lead: leadOf(bullet.lead, bullet.key) }));
   if (verify.length === 0) return { get: section, verify: [] };
   // What's left: everything but the How to verify label and its bullets, and the What you get label line.
   const rest = [...lines.slice(0, label), ...lines.slice(end)].filter((line) => !GET_LABEL.test(line.trim()));

@@ -50,6 +50,8 @@ export function laneActionsFor(detail: CardDetail, extras: LaneActionExtras = {}
     route: detail.route?.route ?? null,
     waitsFor: extras.waitsFor !== undefined ? extras.waitsFor : detail.waitsFor,
     paused: detail.paused != null,
+    branch: detail.branch,
+    seeding: detail.seed?.state === "running",
   });
 }
 
@@ -133,6 +135,7 @@ export const LANE_ACTION_CALLS: Record<LaneActionCall, (cardId: string) => Promi
   stop: (id) => api.stop(id),
   pause: (id) => api.pause(id),
   resume: (id) => api.resume(id),
+  park: (id) => api.park(id),
 };
 
 /** A place's own calls for actions that need what you typed (Start, Send back), or that do more than their api call. */

@@ -33,10 +33,11 @@
     "discard-and-land": "git-merge",
     "leave-queue": "list-minus",
     "pause": "pause",
-    "resume": "play"
+    "resume": "play",
+    "park": "undo-2"
   },
   "cardControls": {
-    "park": "pause",
+    "park": "undo-2",
     "delete": "trash"
   },
   "navigation": {

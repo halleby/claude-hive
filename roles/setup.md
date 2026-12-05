@@ -36,6 +36,16 @@ end with your report.
   - Check each start command by starting it briefly and opening its URL exactly as you report it, then stop
     everything you started. Leave nothing running.
   - Use only the card's ports, so nothing clashes with the person's own copy of the app.
+- **The app's own data:** your message names the data folder, `.hive-data/` in this worktree, which git ignores.
+  Where the app keeps its data (a database, uploads, a state folder) outside the worktree, and an environment variable
+  or command-line flag can move it, point it into the data folder by its absolute path, in the start commands and the
+  test command alike. Never point it at the system's temp folder or a folder in the person's home: other copies would
+  share it. A git-ignored data file you copied from the checkout stays where it is.
+- **Report `data`:** `kind` is `worktree` when the data is in the data folder or in a git-ignored data file copied
+  into the worktree, `outside` when it stays outside and can't be moved (a server database, a container, a fixed
+  path), and `none` when the app keeps no data. `where` is the place relative to the worktree (`.hive-data/`,
+  `data/dev.db`) for `worktree`, the place outside for `outside` (a Postgres server on localhost:5432), and empty for
+  `none`.
 - **The command that runs once:**
   - `what` says what it does in words the person reads on Home ("Install the debug build on the phone"), `command`
     is run with `sh -c` in `dir`, and `dir` is relative to the worktree (`.` for the root).

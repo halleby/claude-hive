@@ -91,7 +91,7 @@ describe("TryItPanel setup", () => {
   it("shows Preparing… without a button while it runs", () => {
     render(<TryItPanel detail={detail({ setup: { ...doneSetup, status: "running" } })} />);
     expect(screen.getByText("Preparing…")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Prepare/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Prepare it/ })).toBeNull();
   });
 
   it("shows the commands, address, tests and shared warning when done, with Prepare it again", async () => {
@@ -331,5 +331,36 @@ describe("TryItPanel run-once command", () => {
     expect(screen.getByText("Nothing to run: you try this card yourself.")).toBeInTheDocument();
     for (const n of ["Start", "Stop", "Restart", "Run"]) expect(screen.queryByRole("button", { name: n })).toBeNull();
     expect(screen.queryByText("Shared with your checkout")).toBeNull();
+  });
+});
+
+describe("TryItPanel, test data", () => {
+  it("sits between the app and the test guide, and says what the seeder made", () => {
+    const seed = {
+      state: "ready", lane: "check", reason: null, summary: "s", made: ["3 printers"], where: ".hive-data", rules: [],
+      startedAt: null, endedAt: new Date().toISOString(), changed: [], laterVisit: false,
+    };
+    render(<TryItPanel detail={detail({ seed: seed as never })} />);
+    const app = screen.getByRole("heading", { name: "The app" });
+    const data = screen.getByRole("heading", { name: "Test data" });
+    const guide = screen.getByRole("heading", { name: "Test guide" });
+    expect(app.compareDocumentPosition(data) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(data.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("Ready")).toBeInTheDocument();
+    expect(screen.getByText(/^Prepared before Check's tester/)).toBeInTheDocument();
+    expect(screen.getByText("3 printers")).toBeInTheDocument();
+  });
+
+  it("says the app starts once the seeder is done, and offers no Start meanwhile", () => {
+    const seed = { state: "running", lane: "tryit", reason: null, summary: null, made: [], where: null, rules: [], startedAt: null, endedAt: null, changed: [], laterVisit: false };
+    render(<TryItPanel detail={detail({ seed: seed as never, setup: doneSetup, apps: [{ what: "Web", state: "stopped", url: null, reason: null, output: [] }] as never })} />);
+    expect(screen.getByText("Starts once the seeder is done.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+  });
+
+  it("lists what the tester changed in a shared place beside the setup's own", () => {
+    const check = { round: 1, summary: "s", bugs: [], tester: { outcome: "checked", reason: "", summary: "", bullets: [], mockup: null, app: [], issues: [], shared: [{ what: "A server row", undone: true }] } };
+    render(<TryItPanel detail={detail({ setup: doneSetup, check: check as never })} />);
+    expect(screen.getByText("A server row · undone")).toBeInTheDocument();
   });
 });

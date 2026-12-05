@@ -230,7 +230,11 @@ describe("Ship lane", { timeout: 30_000 }, () => {
     expect(card.history.builds).toEqual([
       { summary: built.summary, departures: built.departures, issues: built.issues, decisions: built.decisions },
     ]);
-    expect(card.history.checks).toEqual([{ round: 1, summary: clean.summary, bugs: [], issues: [] }]);
+    // Each round keeps the tester's part since the tester came in (docs/specs/2026-12-02-tester-in-check-for-web-apps.md).
+    expect(card.history.checks).toEqual([{
+      round: 1, summary: clean.summary, bugs: [], smallBugs: [], issues: [],
+      tester: expect.objectContaining({ outcome: "no-page", bullets: [] }),
+    }]);
     expect(card.history.tryit).toEqual([{ kind: "accepted" }]);
 
     // A restarted hive reads it from git again.

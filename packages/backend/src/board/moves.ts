@@ -1,6 +1,10 @@
 // Card moves are plain code (docs/ARCHITECTURE.md, Card Moves). Every lane the hive moves a card to is decided
 // here, from what you did or from the fields of a role's report, never by reading prose.
-import type { IssueLevel, IssueVerdict, Lane, SendBackPoint, SkipLane } from "@hive/shared";
+import type {
+  Bug, CheckRound, IssueLevel, IssueVerdict, Lane, SendBackPoint, SetupReport, SkipLane, StartCommand, VerifyBullet,
+} from "@hive/shared";
+import { PARK_LANES } from "@hive/shared";
+import { openStart } from "./forYou";
 
 /** Dragging a card on the board: only Ideas → Refine so far. */
 export function canMove(from: Lane, to: Lane): boolean {
@@ -9,7 +13,8 @@ export function canMove(from: Lane, to: Lane): boolean {
 
 /** What you did on the card page that moves a card. */
 export type CardAction =
-  | "good" | "skip-mockup" | "signoff" | "back-to-spec" | "back-to-build" | "move-on" | "feedback" | "accept" | "back-to-tryit";
+  | "good" | "skip-mockup" | "signoff" | "back-to-spec" | "back-to-build" | "move-on" | "feedback" | "accept" | "back-to-tryit"
+  | "park";
 
 /**
  * The lane a card goes to when you act on it, or null when that action doesn't move a card from this lane. `skip` is
@@ -48,6 +53,10 @@ export function laneAfter(from: Lane, action: CardAction, skip: readonly SkipLan
     case "back-to-tryit":
       // Out of Ship, until Ship is built
       return from === "ship" ? "tryit" : null;
+    case "park":
+      // Park: back to Ideas from Refine through Try it, never from Ship (Back to Try it first) or Done
+      // (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md). Shared's canPark reads the same list.
+      return PARK_LANES.includes(from) ? "ideas" : null;
   }
 }
 
@@ -61,7 +70,7 @@ export function laneAfterSendBack(points: readonly Pick<SendBackPoint, "kind">[]
 }
 
 /** Where the planner's report leaves the card: a done plan moves it to Build; anything else keeps it in Plan. */
-export function laneAfterPlan(report: "done" | "blocked" | "missing"): Lane {
+export function laneAfterPlan(report: "done" | "blocked" | "waiting" | "missing"): Lane {
   return report === "done" ? "build" : "plan";
 }
 
@@ -115,6 +124,97 @@ export function laneAfterCheck(
   // The spec keeper's questions are asked in Check, so none waits here (docs/specs/2026-11-28-keeper-questions-in-check.md).
   if (bugs === 0) return laneAfterCheckPasses(shipAfterCheck, skip);
   return round < CHECK_ROUNDS ? "build" : "check";
+}
+
+// ---------- Check's tester (docs/specs/2026-12-02-tester-in-check-for-web-apps.md) ----------
+
+/**
+ * Whether a Check round gets a tester, and why not, in the spec's order (A round, step 2):
+ * - `setup-failed`: the setup failed or never ran, so no session, and every bullet is `cant-verify` with `reason`;
+ * - `no-page`: the setup has no entry to open, so the round is the reviewer alone;
+ * - `nothing-to-check`: no How-to-verify bullets and no kept mockup with pages;
+ * - `run`: everything else, with the entry to open.
+ * A setup that's still running isn't a plan: the caller waits for it, as Build does, and its end starts the tester.
+ */
+export type TesterPlan =
+  | { kind: "setup-failed" | "no-page" | "nothing-to-check"; reason: string }
+  | { kind: "run"; open: StartCommand };
+
+export function testerPlan(input: { setup: SetupReport | null; bullets: VerifyBullet[]; mockupPages: string[] }): TesterPlan {
+  const { setup, bullets, mockupPages } = input;
+  if (!setup || setup.status !== "done") {
+    const why = setup?.status === "running" ? "The worktree's setup hasn't finished."
+      : setup?.reason ? `The worktree's setup failed: ${setup.reason}`
+      : setup ? "The worktree's setup failed." : "The worktree was never set up.";
+    return { kind: "setup-failed", reason: why };
+  }
+  const open = openStart(setup.start);
+  if (!open) return { kind: "no-page", reason: "The worktree's setup has no page to open, so the reviewer checks alone." };
+  if (bullets.length === 0 && mockupPages.length === 0) {
+    return { kind: "nothing-to-check", reason: "The spec has no How-to-verify bullets, and there's no kept mockup to compare." };
+  }
+  return { kind: "run", open };
+}
+
+// ---------- the seeder (docs/specs/2026-12-03-test-data-for-try-it.md) ----------
+
+/**
+ * Whether the seeder runs, or why not, first match winning (When the seeder runs):
+ * - `setup-failed`: the setup failed or never ran;
+ * - `no-page`: the setup has no entry to open, which says nothing in the chat (`note` null);
+ * - `outside`: the app keeps its data outside the worktree;
+ * - `no-data`: the app keeps no data;
+ * - `data-unknown`: a setup from before the hive tracked where the data lives;
+ * - `run`: everything else, with the entry to open.
+ * `reason` is what Test data shows after "None prepared: ", and `note` the chat's line. A setup that's still running
+ * isn't a plan: the caller waits for it, and its end opens Try it.
+ */
+export type SeederPlan =
+  | { kind: "setup-failed" | "no-page" | "outside" | "no-data" | "data-unknown"; reason: string; note: string | null }
+  | { kind: "run"; open: StartCommand };
+
+export function seederPlan(input: { setup: SetupReport | null; projectName: string }): SeederPlan {
+  const { setup, projectName } = input;
+  const none = (kind: Exclude<SeederPlan["kind"], "run">, reason: string, note = true): SeederPlan =>
+    ({ kind, reason, note: note ? `No test data: ${reason}` : null });
+  if (!setup || setup.status !== "done") return none("setup-failed", "the worktree's setup didn't finish.");
+  const open = openStart(setup.start);
+  if (!open) return none("no-page", "the app has no page to open.", false);
+  const data = setup.data ?? null;
+  if (data?.kind === "outside") {
+    return none("outside", `${projectName} keeps its data in ${data.where.trim() || "a place outside the worktree"}, ` +
+      "outside the worktree, so the seeder didn't run.");
+  }
+  if (data?.kind === "none") return none("no-data", "the app keeps no data.");
+  if (!data) {
+    return none("data-unknown", "this worktree was set up before the hive tracked where the app keeps its data. " +
+      "Prepare it again, then Prepare test data again.");
+  }
+  return { kind: "run", open };
+}
+
+/** The last lines of a process's output a bug carries. */
+const BUG_OUTPUT_LINES = 20;
+
+/**
+ * Every bug of a Check round, as everything downstream counts them (Check's way on): the reviewer's, then one per
+ * How-to-verify bullet the tester failed, then one per app process that didn't come up. A refused process is a setup
+ * problem, not a bug, and is never in `tester.app`. Small bugs never count: they don't fail the round.
+ */
+export function roundBugs(check: CheckRound): Bug[] {
+  const tester = check.tester ?? null;
+  const fails = (tester?.bullets ?? []).filter((b) => b.result === "fail").map((b): Bug => ({
+    where: `How to verify ${b.n}`,
+    problem: `${b.text.trim()}\nThe tester: ${b.evidence.trim()}`,
+  }));
+  const app = (tester?.app ?? []).map((a): Bug => {
+    const output = a.output.slice(-BUG_OUTPUT_LINES);
+    return {
+      where: `The app: ${a.what}`,
+      problem: output.length ? `${a.reason}\nIts last output:\n${output.join("\n")}` : a.reason,
+    };
+  });
+  return [...check.bugs, ...fails, ...app];
 }
 
 // ---------- the spec keeper (docs/specs/2026-11-28-spec-keeper.md) ----------

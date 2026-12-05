@@ -10,7 +10,9 @@ import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive, ROLE_TURNS } from "./hive";
 import { listRoles, listShared, loadRole, parseRole, PLANNED_ROLES, ROLES_DIR, type RoleEntry } from "./sessions/roles";
-import { CHECK_SCHEMA, COMMIT_SCHEMA, IDEA_DRAFT_SCHEMA, PHASES_DRAFT_SCHEMA, PLAN_SCHEMA } from "./spec/reports";
+import {
+  CHECK_SCHEMA, COMMIT_SCHEMA, IDEA_DRAFT_SCHEMA, PHASES_DRAFT_SCHEMA, PLAN_SCHEMA, SEEDER_SCHEMA, TESTER_SCHEMA,
+} from "./spec/reports";
 import { FakeProbe, FakeRunner } from "./testing";
 
 const temps: string[] = [];
@@ -127,12 +129,12 @@ describe("the missing-tool rule", () => {
   const CHAT = ["project-chat"];
   const BLOCKS = [
     "planner", "developer", "spec-amender", "reviewer", "setup", "committer", "spec-reviewer", "spec-keeper",
-    "feedback-reader", "idea-draft", "phases-draft",
+    "feedback-reader", "idea-draft", "phases-draft", "tester", "seeder",
   ];
 
-  it("every role file the Role prompts page reads (listRoles, all 15) carries the missing-tool line", () => {
+  it("every role file the Role prompts page reads (listRoles, all 17) carries the missing-tool line", () => {
     const entries = roles();
-    expect(entries).toHaveLength(15);
+    expect(entries).toHaveLength(17);
     expect(entries.map((e) => e.name).sort()).toEqual([...TALK, ...CHAT, ...BLOCKS].sort());
     for (const { name, role } of entries) {
       expect(flat(role.instructions), name).toContain(MARKER);
@@ -276,7 +278,7 @@ describe("Hive.roles()", () => {
       "spec:spec-writer", "spec:spec-reviewer",
       "plan:planner",
       "build:developer",
-      "check:reviewer", "check:tester",
+      "check:reviewer",
       "ship:committer",
       "-:manager", "-:stray",
     ]);
@@ -369,7 +371,7 @@ describe("Hive.roles()", () => {
   it("lists the shared files, and each role's own text with the shared files it gets and the session it rides in (docs/specs/2026-12-03-review-the-role-instructions.md)", () => {
     const { roles, shared } = hiveWith(listRoles(), () => listShared()).roles();
     expect(shared!.map((file) => [file.title, file.roles.length])).toEqual([
-      ["Hands-off roles", 11], ["Sizing the work", 6], ["Talk roles", 3],
+      ["Hands-off roles", 13], ["Sizing the work", 6], ["Talk roles", 3],
     ]);
     const by = (name: string) => roles.find((r) => r.name === name)!;
     const own = (name: string) => parseRole(name, readFileSync(join(ROLES_DIR, `${name}.md`), "utf8")).instructions;
@@ -398,5 +400,38 @@ describe("Hive.roles()", () => {
     });
     expect(roles.find((r) => r.name === "tester")).not.toHaveProperty("planned");
     expect(roles.find((r) => r.name === "odd")!.lane).toBeNull();
+  });
+});
+
+// docs/specs/2026-12-02-tester-in-check-for-web-apps.md and 2026-12-03-test-data-for-try-it.md: the two new roles
+describe("the tester and the seeder", () => {
+  it("are real role files, in Check and Try it, with no description line", () => {
+    for (const [name, lane] of [["tester", "check"], ["seeder", "tryit"]] as const) {
+      const role = loadRole(name);
+      expect(role.lane, name).toBe(lane);
+      expect(role.model, name).toBe("sonnet");
+      expect(readFileSync(join(ROLES_DIR, `${name}.md`), "utf8"), name).not.toMatch(/^description:/m);
+    }
+    expect(PLANNED_ROLES.map((p) => p.name)).not.toContain("tester");
+  });
+
+  it("give the tester its browser and report, and the seeder its report", () => {
+    expect(ROLE_TURNS.tester).toEqual({ report: TESTER_SCHEMA, browser: true });
+    expect(ROLE_TURNS.seeder).toEqual({ report: SEEDER_SCHEMA });
+  });
+
+  it("tells the seeder to write data with the app's own tools or a Node script, never sqlite3", () => {
+    const text = loadRole("seeder").instructions.replace(/\s+/g, " ");
+    expect(text).toContain("short Node script");
+    expect(text).toContain("never `sqlite3`");
+  });
+
+  it("shows the tester's browser on the Role prompts page", () => {
+    const roles = new Hive({
+      db: new HiveDb(":memory:"), hub: new EventHub(), git: git as never, runner: {} as never, probe: {} as never,
+      role: loadRole, listRoles, specFormatDir: "/formats",
+    }).roles().roles;
+    expect(roles.find((r) => r.name === "tester")).toMatchObject({ browser: true, report: TESTER_SCHEMA });
+    expect(roles.find((r) => r.name === "reviewer")).not.toHaveProperty("browser");
   });
 });

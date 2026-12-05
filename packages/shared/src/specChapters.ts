@@ -71,3 +71,78 @@ export function whatYouGet(specText: string | null): string | null {
   const text = taken?.join("\n").trim();
   return text ? text : null;
 }
+
+/**
+ * The spec's `## Outcome` section: the lines after that heading up to the next `## ` heading, trimmed. Null when
+ * the spec has no such section, or no text.
+ */
+export function outcomeSection(text: string | null): string | null {
+  if (!text) return null;
+  // \r\n too: a spec checked out on Windows ends its lines that way, and "## Outcome\r" wouldn't match the heading.
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const start = lines.findIndex((line) => /^##[ \t]+Outcome[ \t]*$/.test(line));
+  if (start === -1) return null;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^##[ \t]/.test(lines[i] ?? "")) {
+      end = i;
+      break;
+    }
+  }
+  const body = lines.slice(start + 1, end).join("\n").trim();
+  return body === "" ? null : body;
+}
+
+/** One How to verify bullet. */
+export interface VerifyBullet {
+  /** The bullet's Markdown, as written (its lines, without the list marker). */
+  markdown: string;
+  /** The bullet's lines trimmed and joined with single spaces: the tick key and the tester's match key. */
+  key: string;
+  /** The bullet's bold lead without the `**` and the trailing colon, if it starts with one, else null. */
+  lead: string | null;
+}
+
+const VERIFY_LABEL = /^(?:\*\*How to verify:?\*\*:?|#{2,6}[ \t]+How to verify:?)[ \t]*$/;
+const VERIFY_BULLET = /^([-*+]|\d+[.)])[ \t]+/;
+
+/**
+ * Reads the How to verify bullets out of the Outcome section's lines: the list items after the label (a bold
+ * `**How to verify:**` line or a `##`-`######` heading), up to the first line that is neither a bullet, indented nor
+ * blank. `label` and `end` are line indexes into `lines`; `label` is -1 when there is no label.
+ */
+export function scanHowToVerify(lines: string[]): { label: number; end: number; verify: VerifyBullet[] } {
+  const label = lines.findIndex((line) => VERIFY_LABEL.test(line.trim()) && !/^\s/.test(line));
+  const items: string[][] = [];
+  let end = label === -1 ? 0 : label + 1;
+  if (label !== -1) {
+    for (; end < lines.length; end++) {
+      const line = lines[end] ?? "";
+      if (line.trim() === "") {
+        if (items.length > 0) items[items.length - 1]?.push(line);
+        continue;
+      }
+      const indented = /^[ \t]/.test(line);
+      if (!indented && VERIFY_BULLET.test(line)) items.push([line.replace(VERIFY_BULLET, "")]);
+      else if (indented && items.length > 0) items[items.length - 1]?.push(line.replace(/^(?: {1,2}|\t)/, ""));
+      else if (indented && VERIFY_BULLET.test(line.trimStart())) items.push([line.trimStart().replace(VERIFY_BULLET, "")]);
+      else break;
+    }
+  }
+  const verify = items
+    .map((raw): VerifyBullet => {
+      const markdown = raw.join("\n").trim();
+      const key = raw.map((l) => l.trim()).filter((l) => l !== "").join(" ");
+      const bold = /^\*\*(.+?)\*\*/.exec(key);
+      const lead = bold ? (bold[1] ?? "").replace(/:\s*$/, "").trim() : null;
+      return { markdown, key, lead };
+    })
+    .filter((bullet) => bullet.key !== "");
+  return { label, end, verify };
+}
+
+/** The Outcome's How to verify bullets, in order; empty without an Outcome, a label or bullets. */
+export function howToVerify(specText: string | null): VerifyBullet[] {
+  const section = outcomeSection(specText);
+  return section === null ? [] : scanHowToVerify(section.split("\n")).verify;
+}

@@ -173,7 +173,12 @@ describe("Check lane", () => {
       await reviewerEnds(id, reviewer, { kind: "ok", report: review([], [issue]) });
       let card = hive.card(id);
       expect(card.lane).toBe("check");
-      expect(card.check).toEqual({ round: 1, summary: "Looks right.", bugs: [] });
+      // The round carries the tester's part since the tester came in: with no page to open, the reviewer checked alone
+      // (docs/specs/2026-12-02-tester-in-check-for-web-apps.md).
+      expect(card.check).toEqual({
+        round: 1, summary: "Looks right.", bugs: [], smallBugs: [],
+        tester: expect.objectContaining({ outcome: "no-page", bullets: [] }),
+      });
       expect(card.issues.map((i) => i.foundIn)).toEqual(["build", "check"]);
       expect(card.issues[1]).toMatchObject({ ...issue, status: "open" });
       expect(db.db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'check'").get()).toEqual({ n: 1 });
@@ -506,6 +511,78 @@ describe("Check lane", () => {
       expect(hive.card(id).shipAfterCheck).toBe(false);
       db.updateCard(id, { shipAfterCheck: true });
       expect(hive.card(id).shipAfterCheck).toBe(true);
+    });
+  });
+
+  // Small bugs (docs/specs/2026-12-05-bring-in-martin-s-check-tester-test-data.md, Check; Martin's 795550a): a reviewer's
+  // smallBugs never fail the round, and ride along on the card's next trip to Build, once.
+  describe("small bugs", () => {
+    const docBug = { where: "docs/ARCHITECTURE.md:12", problem: "The table still names the old column." };
+    const texts = (chat: { kind: string; text?: string }[] | undefined) =>
+      (chat ?? []).flatMap((c) => (c.kind === "message" && c.text !== undefined ? [c.text] : []));
+    const ALSO = "Check round 1's reviewer also noted these small bugs";
+
+    it("don't fail the round: the card moves on with them stored, and Try it says Check left them as they are", async () => {
+      const { id, reviewer } = await inCheck();
+      await reviewerEnds(id, reviewer, { kind: "ok", report: { ...review([]), smallBugs: [docBug] } });
+      // The build's own spec issue is judged before the card moves on.
+      await keeperJudges(id);
+      const card = hive.card(id);
+      expect(card.lane).toBe("tryit");
+      expect(card.check).toMatchObject({ round: 1, bugs: [], smallBugs: [docBug] });
+      expect(card.history.checks[0]).toMatchObject({ smallBugs: [docBug] });
+      expect(texts(card.pastChats.check).some((t) => t.startsWith("Round 1: the reviewer found 1 small bug"))).toBe(true);
+      expect(texts(card.chat)).toContain(
+        "Check left 1 small bug as it is: it's listed under Check. Send back can ask for any of them.");
+      expect(turnsOf("developer")).toHaveLength(1);
+    });
+
+    it("ride along once with a round that fails, and the next reviewer checks them", async () => {
+      const { id, reviewer } = await inCheck();
+      const developers = turnsOf("developer").length;
+      await reviewer.end({ kind: "ok", report: { ...review([clampBug]), smallBugs: [docBug] } });
+      await waitFor(() => turnsOf("developer").length === developers + 1);
+      const fixer = lastOf("developer");
+      expect(fixer.request.message).toContain(ALSO);
+      expect(fixer.request.message).toContain(`${docBug.where}: ${docBug.problem}`);
+      expect(hive.card(id).smallBugsSent).toEqual([docBug]);
+      expect(texts(hive.card(id).chat)).toContain("1 small bug from Check rides along.");
+
+      const next = await developerReports(id, fixer);
+      expect(next.request.message).toContain("Check's last reviewer also noted these small bugs");
+      expect(next.request.message).toContain(docBug.problem);
+
+      // Round 2 still finds a bug of its own, and no small bugs: it stops at Check's round limit, and Back to Build
+      // sends its bug. The earlier small bug doesn't ride a second time.
+      const developersNow = turnsOf("developer").length;
+      const otherBug = { where: "src/fonts.ts:9", problem: "The default size is 11." };
+      await next.end({ kind: "ok", report: review([otherBug]) });
+      await waitFor(() => hive.card(id).state === "needs-you");
+      await hive.backToBuild(id);
+      await waitFor(() => turnsOf("developer").length === developersNow + 1);
+      const again = lastOf("developer").request.message;
+      expect(again).toContain(otherBug.problem);
+      expect(again).not.toContain(docBug.problem);
+      expect(again).not.toContain("also noted these small bugs");
+    });
+
+    it("ride along with the spec keeper's code fixes", async () => {
+      const { id, reviewer } = await inCheck();
+      const issue = { where: "Design", problem: "The spec names a table that doesn't exist.", guess: "prefs.json" };
+      await reviewerEnds(id, reviewer, { kind: "ok", report: { ...review([], [issue]), smallBugs: [docBug] } });
+      const developers = turnsOf("developer").length;
+      await keeperJudges(id, () => ({ verdict: "code-wrong" }));
+      await waitFor(() => turnsOf("developer").length === developers + 1);
+      expect(hive.card(id).lane).toBe("build");
+      const message = lastOf("developer").request.message;
+      expect(message).toContain(ALSO);
+      expect(message).toContain(docBug.problem);
+    });
+
+    it("aren't in a fresh build's message", async () => {
+      const { id, developer } = await inCheck();
+      expect(hive.card(id).check).toBeNull();
+      expect(developer.request.message).not.toContain("small bugs");
     });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { specChapters, whatYouGet } from "./specChapters";
+import { howToVerify, outcomeSection, specChapters, whatYouGet } from "./specChapters";
 
 const spec = [
   "# Bigger font",
@@ -144,5 +144,118 @@ describe("whatYouGet", () => {
     expect(whatYouGet(outcome(["- A size per printer.", "", "**How to verify:**", "- Print."]))).toBeNull();
     expect(whatYouGet(outcome(["**What you get:**", "", "**How to verify:**", "- Print."]))).toBeNull();
     expect(whatYouGet(outcome(["**What you get:** inline words", "- One."]))).toBeNull();
+  });
+});
+
+describe("howToVerify", () => {
+  const outcome = (body: string[], after: string[] = ["", "## Key decisions", "", "- **Per printer** (new)."]) =>
+    ["# Bigger font", "", "Intro.", "", "## Outcome", "", "**What you get:**", "- Got.", "", ...body, ...after].join("\n");
+  const keys = (text: string | null) => howToVerify(text).map((b) => b.key);
+
+  it("keeps continuation lines and sub-bullets with their bullet", () => {
+    const text = outcome([
+      "**How to verify:**",
+      "",
+      "- One wraps",
+      "  onto a second line.",
+      "  - Sub a",
+      "  - Sub b",
+      "",
+      "  A paragraph after a blank line.",
+      "- Two.",
+    ]);
+    const bullets = howToVerify(text);
+    expect(bullets.map((b) => b.markdown)).toEqual([
+      "One wraps\nonto a second line.\n- Sub a\n- Sub b\n\nA paragraph after a blank line.",
+      "Two.",
+    ]);
+    expect(bullets[0]?.key).toBe("One wraps onto a second line. - Sub a - Sub b A paragraph after a blank line.");
+  });
+
+  it("stops at the next bold label and at a heading", () => {
+    expect(keys(outcome(["**How to verify:**", "- One.", "**Out of scope:**", "- No."]))).toEqual(["One."]);
+    expect(keys(outcome(["**How to verify:**", "- One.", "### Later", "- No."]))).toEqual(["One."]);
+    expect(keys(outcome(["**How to verify:**", "- One."]))).toEqual(["One."]);
+  });
+
+  it("keeps an indented fence and what's inside it in its bullet", () => {
+    const text = outcome(["**How to verify:**", "- Run:", "  ```sh", "  - not a bullet", "  **Label:**", "  ```", "- Two."]);
+    expect(howToVerify(text).map((b) => b.markdown)).toEqual(["Run:\n```sh\n- not a bullet\n**Label:**\n```", "Two."]);
+  });
+
+  it("takes the label with the colon outside the bold, in any case, and * 1. 2) + markers", () => {
+    expect(keys(outcome(["**HOW to Verify**:", "* One.", "* Two."]))).toEqual([]);
+    expect(keys(outcome(["**How to verify**:", "* One.", "* Two."]))).toEqual(["One.", "Two."]);
+    expect(keys(outcome(["**How to verify:**", "1. One.", "2) Two.", "+ Three."]))).toEqual(["One.", "Two.", "Three."]);
+  });
+
+  it("reads a ## to ###### heading label too", () => {
+    expect(keys(outcome(["### How to verify", "", "- One.", "- Two."]))).toEqual(["One.", "Two."]);
+    expect(keys(outcome(["###### How to verify:", "- One."]))).toEqual(["One."]);
+  });
+
+  it("derives lead from a bold start, else null", () => {
+    const bullets = howToVerify(outcome(["**How to verify:**", "- **Check on Windows:** it runs.", "- Plain words."]));
+    expect(bullets.map((b) => b.lead)).toEqual(["Check on Windows", null]);
+  });
+
+  it("gives [] for no spec, no Outcome, no label, or no bullets", () => {
+    expect(howToVerify(null)).toEqual([]);
+    expect(howToVerify("# T\n\n## Goals\n\n**How to verify:**\n- One.")).toEqual([]);
+    expect(howToVerify(outcome([]))).toEqual([]);
+    expect(howToVerify(outcome(["**How to verify:**", "", "Just words."]))).toEqual([]);
+  });
+
+  // Fork semantics that differ from Martin's parser (8afeec3), kept on purpose: stored Try it ticks use these keys.
+  it("fork semantics: a lead-in paragraph, an unindented fence and an indented label end or hide the list", () => {
+    expect(keys(outcome(["**How to verify:**", "", "Lead-in paragraph, not a bullet.", "", "- One."]))).toEqual([]);
+    expect(keys(outcome(["**How to verify:**", "- Run:", "```", "- x", "```", "- Two."]))).toEqual(["Run:"]);
+    expect(keys(outcome(["  **How to verify:**  ", "1. One."]))).toEqual([]);
+  });
+
+  it("outcomeSection cuts at the next ## heading", () => {
+    expect(outcomeSection("## Outcome\n- a\n\n## B\nx")).toBe("- a");
+  });
+
+  /** The old frontend outcomeParts bullet parsing, copied verbatim, keys only. */
+  function oldKeys(text: string | null): string[] {
+    const section = outcomeSection(text);
+    if (section === null) return [];
+    const BULLET = /^([-*+]|\d+[.)])[ \t]+/;
+    const VERIFY_LABEL = /^(?:\*\*How to verify:?\*\*:?|#{2,6}[ \t]+How to verify:?)[ \t]*$/;
+    const lines = section.split("\n");
+    const label = lines.findIndex((line) => VERIFY_LABEL.test(line.trim()) && !/^\s/.test(line));
+    const items: string[][] = [];
+    let end = label === -1 ? 0 : label + 1;
+    if (label !== -1) {
+      for (; end < lines.length; end++) {
+        const line = lines[end] ?? "";
+        if (line.trim() === "") {
+          if (items.length > 0) items[items.length - 1]?.push(line);
+          continue;
+        }
+        const indented = /^[ \t]/.test(line);
+        if (!indented && BULLET.test(line)) items.push([line.replace(BULLET, "")]);
+        else if (indented && items.length > 0) items[items.length - 1]?.push(line.replace(/^(?: {1,2}|\t)/, ""));
+        else if (indented && BULLET.test(line.trimStart())) items.push([line.trimStart().replace(BULLET, "")]);
+        else break;
+      }
+    }
+    return items.map((raw) => raw.map((l) => l.trim()).filter((l) => l !== "").join(" ")).filter((k) => k !== "");
+  }
+
+  it("gives the same keys as the old outcomeParts parsing", () => {
+    const texts: (string | null)[] = [
+      null,
+      "## Outcome\n\n**How to verify:**\n\n- one\n\n- two\nlazy line\n- three",
+      "## Outcome\n\n**How to verify**:\n\n- Put a card in Try it\n  with two lines.\n  - nested a\n  - nested b\n- next",
+      "## Outcome\n\n**What you get:**\n\n- A\n\n### How to verify\n\n1. **Bold lead:** text\n2) Second\n\n## Next\n- no",
+      "## Outcome\r\n\r\n**How to verify:**\r\n- a\r\n  b\r\n- c\r\n",
+      "## Outcome\n**How to verify:**\n- Run:\n  ```sh\n  - x\n  ```\n\t- tabbed sub\n- last",
+      "## Outcome\n\n**How to verify:**\n\n  - indented first\n  - indented second\n- third",
+      outcome(["**How to verify:**", "- A.", "**Out of scope:**", "- B."]),
+      "## Outcome\n\n- no label here",
+    ];
+    for (const t of texts) expect(keys(t)).toEqual(oldKeys(t));
   });
 });

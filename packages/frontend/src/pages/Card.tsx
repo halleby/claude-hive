@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, lanesBefore, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, canPark, lanesBefore, routeSkip, type CardDetail, type CheckRound, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
@@ -10,14 +10,14 @@ import { PutBackLine, RouteSwitches } from "../components/RouteSwitches";
 import { BuildView } from "../components/BuildView";
 import { BuildRoundView } from "../components/BuildRoundView";
 import { Rounds, roundNumber } from "../components/Rounds";
-import { CheckView } from "../components/CheckView";
+import { BugList, CheckView } from "../components/CheckView";
 import { ChecklistView } from "../components/ChecklistView";
 import { CardSize } from "../components/CardSize";
 import { CardTitle } from "../components/CardTitle";
 import { CardMenu } from "../components/CardMenu";
 import { DeleteCard } from "../components/DeleteCard";
-import { useForYou } from "../components/forYou";
-import { cameFromForYou } from "../components/fromForYou";
+import { cameFromForYou, useBackToHome } from "../components/fromForYou";
+import { ParkCard } from "../components/ParkCard";
 import {
   greyedReason,
   LaneActionDoneProvider,
@@ -34,13 +34,13 @@ import { queueLabel } from "../components/cardBadge";
 import { Chat, PastChat } from "../components/Chat";
 import { Header } from "../components/Header";
 import { IdeaPanel, ideaChanged, ideaFilled, waitsForChanged } from "../components/IdeaPanel";
-import { IdeaView } from "../components/IdeaView";
+import { IdeaView, ParkedLine } from "../components/IdeaView";
 import { LaneSteps, type StubState } from "../components/LaneSteps";
 import { WaitsForLine } from "../components/WaitsForLine";
 import { KeepMockupLine } from "../components/KeepMockupLine";
 import { MockupLookBack, MockupPanel } from "../components/MockupPanel";
 import { skippedLanes } from "../components/skippedLanes";
-import { DonePanel, ShipPanel } from "../components/ShipPanel";
+import { DonePanel, ShipPanel, showsTryItSkipped } from "../components/ShipPanel";
 import { TestGuide, TryItPanel } from "../components/TryItPanel";
 import { LiveTestGuide } from "../components/TestGuide";
 import { addFailLine, failedLines, outcomeParts, removeFailLine } from "../components/outcome";
@@ -99,7 +99,7 @@ export const PAST_CHAT_TITLE: Partial<Record<Lane, string>> = {
   spec: "Spec writer",
   plan: "Planner",
   build: "Developer",
-  check: "Reviewer",
+  check: "Reviewer and tester",
   tryit: "Your call",
   ship: "Landing",
 };
@@ -419,6 +419,7 @@ function IdeasView({ live, onMoved }: ViewProps) {
       ) : null}
       <div className={`${styles.right} ${styles.rightStack}`}>
         <LaneBarSlot cardId={detail.id} actions={actions} calls={calls} onMoved={onMoved} />
+        <ParkedLine cardId={detail.id} parks={detail.parks} />
         <IdeaPanel detail={detail} title={title} text={text} onTitle={setTitle}
           onText={setText}
           waitsFor={waitsFor}
@@ -541,6 +542,16 @@ function PlanLaneView({ live, onMoved }: ViewProps) {
   );
 }
 
+/** A round that sends the card back: the reviewer's bugs, a tester's fail, or an app process that didn't come up. */
+function checkFound(check: CheckRound): boolean {
+  const tester = check.tester;
+  return (
+    check.bugs.length > 0 ||
+    (tester?.bullets.some((b) => b.result === "fail") ?? false) ||
+    (tester?.app.length ?? 0) > 0
+  );
+}
+
 function BuildLaneView({ live, onMoved }: ViewProps) {
   const { detail } = live;
   return (
@@ -550,9 +561,15 @@ function BuildLaneView({ live, onMoved }: ViewProps) {
           <p className={styles.feedbackText}>{detail.feedback}</p>
         </Panel>
       ) : null}
-      {detail.check && detail.check.bugs.length > 0 ? (
+      {detail.check && checkFound(detail.check) ? (
         <Panel title="Check found">
           <CheckView check={detail.check} />
+        </Panel>
+      ) : (detail.smallBugsSent ?? []).length > 0 ? (
+        // Every trip but Check's own bugs clears Card.check, so what rides along comes from the card
+        // (docs/specs/2026-12-05-bring-in-martin-s-check-tester-test-data.md, Check).
+        <Panel title="Small bugs from Check">
+          <BugList bugs={detail.smallBugsSent ?? []} />
         </Panel>
       ) : null}
       <Panel title="Checklist">
@@ -569,8 +586,16 @@ function BuildLaneView({ live, onMoved }: ViewProps) {
 function CheckLaneView({ live, onMoved }: ViewProps) {
   const { detail } = live;
   return (
-    <ChatLane live={live} onMoved={onMoved} chatTitle="Reviewer" actions={laneActionsFor(detail)}>
-      {detail.check ? (
+    <ChatLane live={live} onMoved={onMoved} chatTitle="Reviewer and tester" actions={laneActionsFor(detail)}>
+      {detail.checkRun?.reviewer ? (
+        <Panel title="Check">
+          <CheckView
+            check={null}
+            run={detail.checkRun}
+            runState={{ working: detail.state === "working", waiting: detail.waiting, paused: detail.paused != null }}
+          />
+        </Panel>
+      ) : detail.check ? (
         <Panel title="Check">
           <CheckView check={detail.check} />
         </Panel>
@@ -581,12 +606,14 @@ function CheckLaneView({ live, onMoved }: ViewProps) {
 }
 
 /** Check, Build and Plan, under Try it's and Ship's own panel. */
-function EarlierWork({ detail }: { detail: CardDetail }) {
+function EarlierWork({ detail, bulletsInGuide = false, bulletsElsewhere }: {
+  detail: CardDetail; bulletsInGuide?: boolean; bulletsElsewhere?: string;
+}) {
   return (
     <>
       {detail.check ? (
         <Panel title="Check">
-          <CheckView check={detail.check} />
+          <CheckView check={detail.check} bulletsInGuide={bulletsInGuide} bulletsElsewhere={bulletsElsewhere} />
         </Panel>
       ) : null}
       <BuildPanel detail={detail} />
@@ -674,7 +701,7 @@ function TryItView({ live, onMoved }: ViewProps) {
             />
           }
         />
-        <EarlierWork detail={detail} />
+        <EarlierWork detail={detail} bulletsInGuide />
       </div>
     </div>
   );
@@ -692,8 +719,12 @@ function ShipView({ live, onMoved }: ViewProps) {
       </Panel>
       <div className={styles.rightStack}>
         <LaneBarSlot cardId={detail.id} actions={actions} onMoved={onMoved} quiet={detail.pending !== null && !detail.paused} paused={detail} />
-        <ShipPanel plan={plan} error={error} />
-        <EarlierWork detail={detail} />
+        <ShipPanel plan={plan} error={error} detail={detail} />
+        {/* Try it skipped lists the bullets, so Check's panel doesn't list them again. */}
+        <EarlierWork
+          detail={detail}
+          bulletsElsewhere={showsTryItSkipped(detail) ? "Each bullet's result is in Try it skipped above." : undefined}
+        />
       </div>
     </div>
   );
@@ -766,31 +797,23 @@ export function Card() {
   const { id } = useParams();
   const { live, error, reload, gone } = useCardLive(id);
   const location = useLocation();
-  const navigate = useNavigate();
-  // The delete confirm row, opened by the ☰ menu's Delete card.
-  const [confirming, setConfirming] = useState(false);
-  const closeConfirm = useCallback(() => setConfirming(false), []);
-  const { reload: reloadForYou } = useForYou();
-  // The card the page shows, cleared when it goes: an answer that arrives after you moved on mustn't pull you away.
-  const shownRef = useRef<string | null>(null);
-  useEffect(() => {
-    shownRef.current = id ?? null;
-    return () => {
-      shownRef.current = null;
-    };
-  }, [id]);
+  // The question the card's ☰ opened: Delete card's or Park's. The band asks one at a time, and while either call runs
+  // ☰ greys both, so the running question stays up (docs/specs/2026-12-03-park-moves-into-the-card-s-menu.md).
+  const [asking, setAsking] = useState<"delete" | "park" | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [parking, setParking] = useState(false);
+  const busy = deleting || parking;
+  const closeDelete = useCallback(() => setAsking((now) => (now === "delete" ? null : now)), []);
+  const closePark = useCallback(() => setAsking((now) => (now === "park" ? null : now)), []);
   const fromForYou = cameFromForYou(location.state);
-  const pressedId = live?.detail.id ?? null;
+  const back = useBackToHome(live?.detail.id ?? null, fromForYou);
   // A lane action the server accepted, reported by the component that pressed it. Opened from For you, anything but
   // Stop takes you back there, once the list has caught up (docs/specs/2026-11-28-back-to-for-you-after-a-lane-action.md).
   const laneActionDone = useCallback(
     (actionId: LaneActionId) => {
-      if (!fromForYou || actionId === "stop" || pressedId === null || shownRef.current !== pressedId) return;
-      void reloadForYou().then(() => {
-        if (shownRef.current === pressedId) void navigate("/");
-      });
+      if (actionId !== "stop") back();
     },
-    [fromForYou, pressedId, reloadForYou, navigate],
+    [back],
   );
   // What landed cards of the card's size took, read only once it has a size, and again when the size or who gave it changes.
   const [sizeStats, setSizeStats] = useState<SizeStats | null>(null);
@@ -842,7 +865,13 @@ export function Card() {
               </div>
               <div className={styles.endGroup}>
                 {/* ☰ first: it sits on the title's row, above the track, so Tab reaches it in the order you see it. */}
-                <CardMenu cardId={live.detail.id} sessionCount={live.detail.sessionCount} onDelete={() => setConfirming(true)} />
+                <CardMenu
+                  cardId={live.detail.id}
+                  sessionCount={live.detail.sessionCount}
+                  onDelete={() => { if (!busy) setAsking("delete"); }}
+                  onPark={canPark(live.detail.lane) ? () => { if (!busy) setAsking("park"); } : undefined}
+                  busy={busy}
+                />
                 <LaneSteps
                   current={live.detail.lane}
                   viewing={viewing}
@@ -853,8 +882,12 @@ export function Card() {
                   dim={live.detail.pending !== null && !live.detail.paused}
                 />
                 <DeleteCard
-                  detail={live.detail} gone={gone} confirming={confirming} onClose={closeConfirm}
-                  onRefresh={() => void reload()}
+                  detail={live.detail} gone={gone} confirming={asking === "delete"} onClose={closeDelete}
+                  onRefresh={() => void reload()} onBusy={setDeleting}
+                />
+                <ParkCard
+                  detail={live.detail} open={asking === "park"} onClose={closePark} onBusy={setParking}
+                  reload={() => reload()} onParked={back}
                 />
               </div>
             </div>

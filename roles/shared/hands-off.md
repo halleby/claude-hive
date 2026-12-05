@@ -1,7 +1,7 @@
 ---
 title: Hands-off roles
 summary: How the roles that run without the person ask, end with their report, and handle a missing tool.
-roles: setup, spec-keeper, feedback-reader, spec-amender, spec-reviewer, planner, developer, reviewer, committer, idea-draft, phases-draft
+roles: setup, spec-keeper, feedback-reader, spec-amender, spec-reviewer, planner, developer, reviewer, tester, seeder, committer, idea-draft, phases-draft
 ---
 You run without the person: nobody chats with you here, and the hive acts on your report.
 

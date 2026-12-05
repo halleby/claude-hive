@@ -1682,3 +1682,107 @@ describe("lanes a route leaves out", () => {
     expect(screen.getByRole("heading", { name: "Plan" })).toBeInTheDocument();
   });
 });
+
+describe("Park in the card's ☰", () => {
+  const kept = { ...specCard, branch: "hive/bigger-font-1", worktreePath: "/repo/.claude/worktrees/bigger-font-1" };
+  const menuButtons = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    return screen.queryAllByRole("button").map((b) => b.textContent ?? "");
+  };
+
+  it.each(["refine", "mockup", "spec", "plan", "build", "check", "tryit"] as const)("lists Park above Delete card in %s", (lane) => {
+    vi.spyOn(api, "tokens").mockResolvedValue({ lanes: [] });
+    page({ ...kept, lane }, "/cards/c1");
+    const buttons = menuButtons();
+    const park = buttons.findIndex((t) => t.startsWith("Park"));
+    expect(park).toBeGreaterThan(-1);
+    expect(park).toBeLessThan(buttons.findIndex((t) => t.startsWith("Delete card")));
+  });
+
+  it("lists Park on a paused card too", () => {
+    vi.spyOn(api, "tokens").mockResolvedValue({ lanes: [] });
+    page({ ...kept, lane: "build", state: "paused", paused: { since: "2026-12-04T14:02:00Z", stopped: null, leftQueue: false } } as CardDetail, "/cards/c1");
+    expect(menuButtons().some((t) => t.startsWith("Park"))).toBe(true);
+  });
+
+  it.each(["ideas", "ship"] as const)("lists no Park in %s", (lane) => {
+    vi.spyOn(api, "shipPlan").mockResolvedValue({
+      base: "origin/main", uncommitted: [], unpushed: 0, tests: "npm test", noTestsReason: null, checkoutBlocks: false, wouldQueue: null,
+    });
+    page({ ...kept, lane, pastChats: {} }, "/cards/c1");
+    expect(menuButtons().some((t) => t.startsWith("Park"))).toBe(false);
+  });
+
+  it("asks in the band, naming the branch, and parks on confirm", async () => {
+    vi.spyOn(api, "tokens").mockResolvedValue({ lanes: [] });
+    const park = vi.spyOn(api, "park").mockResolvedValue(undefined as never);
+    page({ ...kept, lane: "build" }, "/cards/c1");
+    menuButtons();
+    fireEvent.click(screen.getByRole("button", { name: /^Park/ }));
+    const row = screen.getByRole("group", { name: "Confirm Park" });
+    expect(row).toHaveTextContent("its work is kept on hive/bigger-font-1");
+    fireEvent.click(within(row).getByRole("button", { name: "Park" }));
+    await waitFor(() => expect(park).toHaveBeenCalledWith("c1"));
+  });
+
+  it("shows the parked line above the Idea panel for a parked idea", () => {
+    page(
+      { ...specCard, lane: "ideas", pastChats: {}, parks: [{ lane: "build", branch: "hive/x", at: "2026-12-03T10:00:00Z" }] },
+      "/cards/c1",
+    );
+    expect(screen.getByText(/^Parked from Build on 3 Dec\. The work is kept on hive\/x\./)).toBeInTheDocument();
+  });
+});
+
+describe("Check's panel and Try it skipped in Ship", () => {
+  const spec = "# T\n\n## Outcome\n\n**How to verify:**\n\n- First thing.\n- Second thing.\n";
+  const check = {
+    round: 1, summary: "Reviewed.", bugs: [],
+    tester: {
+      outcome: "checked", reason: "", summary: "", mockup: null, app: [], shared: [], issues: [],
+      bullets: [{ n: 1, key: "First thing.", text: "First thing.", result: "pass", evidence: "ok" }],
+    },
+  } as unknown as CardDetail["check"];
+  const shipPlan: ShipPlan = {
+    base: "origin/main" as const, uncommitted: [], unpushed: 0, tests: "npm test", noTestsReason: null, checkoutBlocks: false, wouldQueue: null,
+  };
+
+  it("leaves the bullets out of Check's panel while Try it skipped lists them", async () => {
+    vi.spyOn(api, "shipPlan").mockResolvedValue(shipPlan);
+    show({
+      lane: "ship", check, spec: { ...specCard.spec!, text: spec },
+      route: { route: "spec", reason: "r", skip: ["tryit"], recommended: [], flipped: ["tryit"] },
+    });
+    expect(await screen.findByRole("heading", { name: "Try it skipped" })).toBeInTheDocument();
+    expect(screen.getByText("Each bullet's result is in Try it skipped above.")).toBeInTheDocument();
+    expect(screen.getAllByText("First thing.")).toHaveLength(1);
+  });
+
+  it("lists the bullets in Check's panel when the route keeps Try it", async () => {
+    vi.spyOn(api, "shipPlan").mockResolvedValue(shipPlan);
+    show({ lane: "ship", check, spec: { ...specCard.spec!, text: spec } });
+    await screen.findByRole("heading", { name: "Land on main will:" });
+    expect(screen.queryByRole("heading", { name: "Try it skipped" })).toBeNull();
+    expect(screen.getByText("ok")).toBeInTheDocument();
+  });
+
+  it("shows the run under way in Check, with the tester checking", () => {
+    show({
+      lane: "check", state: "working", turnRunning: true,
+      checkRun: {
+        round: 1, url: "http://localhost:5200",
+        reviewer: { summary: "Reviewer done.", bugs: [], smallBugs: [], issues: [] },
+        bullets: [{ markdown: "Open it", key: "Open it", lead: null }],
+      },
+    });
+    expect(screen.getByText("Reviewer done.")).toBeInTheDocument();
+    expect(screen.getByText("Checking")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Reviewer and tester" })).toBeInTheDocument();
+  });
+
+  it("shows the small bugs that ride along in Build", () => {
+    show({ lane: "build", smallBugsSent: [{ where: "a.ts:1", problem: "A small thing" }] });
+    expect(screen.getByRole("heading", { name: "Small bugs from Check" })).toBeInTheDocument();
+    expect(screen.getByText("A small thing")).toBeInTheDocument();
+  });
+});

@@ -40,3 +40,22 @@ describe("the error actions written to a variable lane", () => {
     lists("build", "retry", "back-to-spec");
   });
 });
+
+// A plan that has to wait offers Park first (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md); Park is a
+// lane action of Plan alone. Never called: these lines are checked by `npm run typecheck`.
+export function parkErrorTypes(addError: Hive["addError"]): void {
+  addError("c", "plan", "m", ["park", "retry", "back-to-spec"]);
+  // @ts-expect-error Ship doesn't list Park.
+  addError("c", "ship", "m", ["park"]);
+  // @ts-expect-error Build doesn't list Park: Park is a card control there, in ☰.
+  addError("c", "build", "m", ["park"]);
+}
+
+describe("Park as an error action", () => {
+  it("is listed first in Plan's lane actions, and in no other lane's", () => {
+    expect(LANE_ACTIONS.plan[0]).toBe("park");
+    for (const lane of ["ideas", "refine", "mockup", "spec", "build", "check", "tryit", "ship", "done"] as const) {
+      expect(LANE_ACTIONS[lane] as readonly LaneActionId[], lane).not.toContain("park");
+    }
+  });
+});

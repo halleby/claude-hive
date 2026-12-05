@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardDetail, TickMark } from "@hive/shared";
@@ -114,5 +114,59 @@ describe("LiveTestGuide", () => {
   it("says when the spec has no Outcome section", () => {
     render(<Harness detail={card({}, null)} />);
     expect(screen.getByText("The spec has no Outcome section.")).toBeInTheDocument();
+  });
+});
+
+describe("LiveTestGuide, the tester's groups", () => {
+  const checkOf = (results: Record<string, "pass" | "fail" | "cant-verify">, evidence = "It failed."): CardDetail["check"] =>
+    ({
+      round: 3, summary: "s", bugs: [],
+      tester: {
+        outcome: "checked", reason: "", summary: "", mockup: null, app: [], shared: [], issues: [],
+        bullets: Object.entries(results).map(([key, result], i) => ({ n: i + 1, key, text: key, result, evidence })),
+      },
+    }) as CardDetail["check"];
+  const withCheck = (check: CardDetail["check"], ticks: Record<string, TickMark> = {}) =>
+    ({ ...card(ticks), check }) as CardDetail;
+
+  it("lists Yours to try first, with the tester's reason, then what the tester passed", () => {
+    const check = checkOf({
+      "**First:** do one.": "pass",
+      "Second thing. More.": "fail",
+      "Third thing.": "pass",
+    });
+    render(<Harness detail={withCheck(check)} />);
+    const headings = screen.getAllByText(/^(Yours to try|The tester passed)/).map((h) => h.textContent);
+    expect(headings).toEqual(["Yours to try", "The tester passed 2, in Check round 3"]);
+    expect(screen.getByText("It failed.")).toBeInTheDocument();
+    // Fourth thing has no result (reworded since): it is yours to try as well.
+    const yours = document.querySelector("ol")!;
+    expect(yours.textContent).toContain("Second thing.");
+    expect(yours.textContent).toContain("Fourth thing.");
+    expect(yours.textContent).not.toContain("Third thing.");
+  });
+
+  it("keeps Pass and Fail on every bullet, passed ones too", () => {
+    render(<Harness detail={withCheck(checkOf({ "**First:** do one.": "pass" }))} />);
+    expect(screen.getAllByRole("button", { name: "Pass" })).toHaveLength(4);
+    expect(screen.getAllByRole("button", { name: "Fail" })).toHaveLength(4);
+  });
+
+  it("writes a Fail's line with the bullet's place in the spec, not in the guide", async () => {
+    vi.spyOn(api, "setTick").mockResolvedValue({ ok: true });
+    // Bullets 1 and 2 passed, so bullet 3 is the first in the guide; its line still says 3.
+    render(<Harness detail={withCheck(checkOf({ "**First:** do one.": "pass", "Second thing. More.": "pass" }))} />);
+    const groups = screen.getAllByRole("group", { name: /^Check \d$/ });
+    expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Check 3", "Check 4", "Check 1", "Check 2"]);
+    await userEvent.click(within(groups[0]!).getByRole("button", { name: "Fail" }));
+    expect(screen.getByTestId("box")).toHaveTextContent("✗ 3. Third thing. —");
+  });
+
+  it("shows why the tester didn't run, above the plain list", () => {
+    const check = { round: 1, summary: "s", bugs: [], tester: { outcome: "no-page", reason: "The setup has no page to open.", summary: "", bullets: [], mockup: null, app: [], shared: [], issues: [] } };
+    render(<Harness detail={withCheck(check as never)} />);
+    expect(screen.getByText("The setup has no page to open.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Yours to try/)).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Pass" })).toHaveLength(4);
   });
 });

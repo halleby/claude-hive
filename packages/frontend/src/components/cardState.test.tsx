@@ -149,10 +149,30 @@ describe("applyCardEvent", () => {
   it("takes a finished Check round and its issues from check.updated", () => {
     const check = { round: 2, summary: "Still off by one", bugs: [{ where: "a.ts:3", problem: "floor, not round" }] };
     const issues = [{ id: "i1", foundIn: "check" as const, where: "Outcome", problem: "silent", guess: "kept it", status: "open" as const, judgment: null, answer: null }];
-    const s = applyCardEvent(start, { type: "check.updated", cardId: "c1", check, issues });
+    const s = applyCardEvent(start, { type: "check.updated", cardId: "c1", check, checkRun: null, issues });
     expect(s.detail.check).toEqual(check);
     expect(s.detail.issues).toEqual(issues);
-    expect(applyCardEvent(start, { type: "check.updated", cardId: "other", check, issues })).toBe(start);
+    expect(applyCardEvent(start, { type: "check.updated", cardId: "other", check, checkRun: null, issues })).toBe(start);
+  });
+
+  it("takes the round under way from check.updated, a null check with it", () => {
+    const checkRun = { round: 1, reviewer: null, bullets: null, url: null };
+    const s = applyCardEvent(start, { type: "check.updated", cardId: "c1", check: null, checkRun, issues: [] });
+    expect(s.detail.check).toBeNull();
+    expect(s.detail.checkRun).toEqual(checkRun);
+    const landed = applyCardEvent(s, { type: "check.updated", cardId: "c1", check: { round: 1, summary: "s", bugs: [] }, checkRun: null, issues: [] });
+    expect(landed.detail.checkRun).toBeNull();
+  });
+
+  it("replaces the seeder's run whole from seed.updated, and ignores other cards", () => {
+    const seed = {
+      state: "running" as const, lane: "check" as const, reason: null, summary: null, made: [], where: null, rules: [],
+      startedAt: "t", endedAt: null, changed: [], laterVisit: false,
+    };
+    const s = applyCardEvent(start, { type: "seed.updated", cardId: "c1", seed });
+    expect(s.detail.seed).toEqual(seed);
+    expect(applyCardEvent(s, { type: "seed.updated", cardId: "c1", seed: null }).detail.seed).toBeNull();
+    expect(applyCardEvent(start, { type: "seed.updated", cardId: "other", seed })).toBe(start);
   });
 
   it("takes a lane change from card.updated", () => {

@@ -93,6 +93,10 @@ const hive = new Hive({
   limit,
   rulebooks,
   gate,
+  // The tester's set-aside copies live beside the database, in set-aside/<card>/
+  // (docs/specs/2026-12-02-tester-in-check-for-web-apps.md); its mockup links name the hive's own address.
+  dataDir: dirname(resolve(dbPath)),
+  hiveUrl: `http://localhost:${port}`,
 });
 hiveRef = hive;
 // Built before either recovers after the restart: what was already waiting is seeded as seen, while a turn the
@@ -120,6 +124,9 @@ const remote = new RemoteAccess({
 });
 // What the last restart did, from the helper's record, before anything resumes: Home's line until you close it.
 const lastRestart = takeRestartRecord(dirname(resolve(dbPath)), db, { commit: runningCommit, version: APP_VERSION });
+// Local data the tester's run set aside goes back first, before any turn resumes on it, paused cards included
+// (docs/specs/2026-12-05-bring-in-martin-s-check-tester-test-data.md, Pause, the restart gate and the limit).
+await hive.putBackAfterRestart();
 hive.recoverAfterRestart();
 chats.recoverAfterRestart();
 // The turns the gate held carry on once recovery is done: the cards', then the chats', oldest first.

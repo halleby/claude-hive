@@ -334,3 +334,73 @@ describe("SdkRunner API failures", () => {
     expect(outcome).not.toHaveProperty("apiError");
   });
 });
+
+// The tester's own browser (docs/specs/2026-12-02-tester-in-check-for-web-apps.md, The browser).
+describe("SdkRunner added MCP servers", () => {
+  const browser = { type: "stdio" as const, command: "/usr/local/bin/node", args: ["cli.js", "--headless"] };
+  const optionsFor = async (extra: Partial<TurnRequest>) => {
+    const { query } = await import("@anthropic-ai/claude-agent-sdk");
+    script.messages = [resultMessage];
+    const handlers: TurnHandlers = {
+      onTextDelta: () => {}, onTextBlock: () => {}, onActivity: () => {}, onChecklist: () => {}, onSessionCreated: () => {},
+      onMessage: () => {}, canUseTool: async (_name, input) => ({ behavior: "allow", updatedInput: input }),
+    };
+    await new SdkRunner().start({
+      sessionId: "s", resume: false, cwd: "/work", message: "hi",
+      role: { name: "tester", model: "sonnet", kind: "work", instructions: "Test it." }, ...extra,
+    }, handlers).done;
+    return (query as unknown as Mock).mock.calls.at(-1)![0].options;
+  };
+
+  it("runs the browser beside the hive's own server, allows all its tools, and keeps the person's servers out", async () => {
+    const options = await optionsFor({ mcp: { browser }, strictMcp: true, hiveTools: { setStatus: async () => "ok" } });
+    expect(options.strictMcpConfig).toBe(true);
+    expect(Object.keys(options.mcpServers)).toEqual(["hive", "browser"]);
+    expect(options.mcpServers.browser).toEqual(browser);
+    expect(options.allowedTools).toEqual(["mcp__hive__set_status", "mcp__browser"]);
+  });
+
+  it("runs the browser alone when the role has no hive tools", async () => {
+    const options = await optionsFor({ mcp: { browser }, strictMcp: true });
+    expect(options.mcpServers).toEqual({ browser });
+    expect(options.allowedTools).toEqual(["mcp__browser"]);
+  });
+
+  it("leaves a turn without them as it was", async () => {
+    const options = await optionsFor({});
+    expect(options.mcpServers).toBeUndefined();
+    expect(options.allowedTools).toBeUndefined();
+    expect(options.strictMcpConfig).toBeUndefined();
+  });
+});
+
+// docs/specs/2026-12-05-bring-in-martin-s-check-tester-test-data.md, Windows: the hive's own Node runs cli.js, never npx.
+describe("browserServer", () => {
+  it("runs @playwright/mcp's cli.js with the hive's Node, headless, isolated, with the run's output folder", async () => {
+    const { browserServer } = await import("./sdkRunner");
+    const server = browserServer("/tmp/hive-browser-abc");
+    expect(server.type).toBe("stdio");
+    expect(server.command).toBe(process.execPath);
+    expect(server.args[0]).toMatch(/@playwright.mcp.cli\.js$/);
+    expect(server.args.slice(1)).toEqual(["--headless", "--isolated", "--output-dir", "/tmp/hive-browser-abc"]);
+    expect(server.allow).toContain("browser_navigate");
+    expect(server.allow).not.toContain("browser_run_code_unsafe");
+    expect(server.allow).not.toContain("browser_file_upload");
+    const { existsSync } = await import("node:fs");
+    expect(existsSync(server.args[0]!)).toBe(true);
+  });
+
+  it("goes through mcpOptions as a server named browser, with strictMcpConfig", async () => {
+    const { browserServer, mcpOptions } = await import("./sdkRunner");
+    const options = mcpOptions({ mcp: { browser: browserServer("/out") }, strictMcp: true });
+    expect(options.strictMcpConfig).toBe(true);
+    expect(options.mcpServers?.browser).toMatchObject({ type: "stdio", command: process.execPath });
+    expect(options.allowedTools).toContain("mcp__browser__browser_navigate");
+    expect(options.allowedTools).toContain("mcp__browser__browser_snapshot");
+    // Not the whole server: code in the server's process and file uploads go through canUseTool.
+    expect(options.allowedTools).not.toContain("mcp__browser");
+    expect(options.allowedTools).not.toContain("mcp__browser__browser_run_code_unsafe");
+    expect(options.allowedTools).not.toContain("mcp__browser__browser_file_upload");
+    expect(options.mcpServers?.browser).not.toHaveProperty("allow");
+  });
+});

@@ -56,6 +56,13 @@
   color: var(--color-stopped-text);
 }
 
+/* A plan's wait: the needs-you tint, never a lamp; the coupon track's stub already lights the lane */
+.bubble[data-from="wait"] {
+  background: var(--color-needs-you-bg);
+  border-color: var(--color-needs-you-border);
+  color: var(--color-needs-you-text);
+}
+
 .bubble[data-streaming] {
   border-style: dashed;
 }

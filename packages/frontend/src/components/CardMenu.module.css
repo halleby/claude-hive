@@ -89,3 +89,13 @@
 .item[data-danger]:hover {
   background: var(--color-stopped-bg);
 }
+
+/* Park and Delete card while one of their calls runs */
+.item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.item:disabled:hover {
+  background: none;
+}

@@ -70,7 +70,12 @@ export function applyCardEvent(state: CardLive, event: HiveEvent): CardLive {
     case "check.updated":
       // A round that stops the card in Check doesn't change its lane, so nothing else refetches it.
       if (event.cardId !== id) return state;
-      return { ...state, detail: { ...state.detail, check: event.check, issues: event.issues } };
+      // `check` is null while a round waits for its tester: the round under way is `checkRun`.
+      return { ...state, detail: { ...state.detail, check: event.check, checkRun: event.checkRun ?? null, issues: event.issues } };
+    case "seed.updated":
+      // The seeder's run, whole: the Test data section follows it.
+      if (event.cardId !== id) return state;
+      return { ...state, detail: { ...state.detail, seed: event.seed } };
     case "issues.updated":
       // The spec keeper's judgments, or your answers, while the card stays in its lane.
       if (event.cardId !== id) return state;

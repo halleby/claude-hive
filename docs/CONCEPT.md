@@ -27,9 +27,9 @@ Lanes are the columns, and projects are the rows (swimlanes). The page can also 
 | **Refine** | you ⇄ product owner | A chat until the idea is clear. The product owner has already read the repo and the rulebook, and opens with a draft brief: the problem, who it's for, what done looks like, and what's out of scope. | You say **Good**: on to Mockup, or skip to Spec when there's nothing to show. The product owner has sized the card and recommended one of the two, and Good lists it first. It has also said which of Plan, Check and Try it the card can leave out, and you switch each on or off here (see Size and route). |
 | **Mockup** | you ⇄ designer | A clickable mockup: plain HTML pages the designer makes in the card's own folder, never inside the app, or a mockup you make yourself in Claude Design and paste as a link. You comment by pointing at the screen. A real choice can be built as versions to compare side by side. | You say **Good**, and choose whether to keep the mockup. |
 | **Spec** | spec writer, then you | A full spec in the spec format, written in one go from the chats and the mockup. It includes the technical design, worked out by reading the code. A blind review reads it. Its decisions come to you, and its fixes are applied. | You **sign off**. An amendment signs off on its own unless you take over. Until the first sign-off you can still put back a lane the route left out. |
-| **Plan** | planner | The build plan the spec deliberately leaves out: the steps in order, which chunk each agent owns, the tests, and how each step is checked. | The plan is written. A card whose route leaves Plan out skips this lane: sign-off goes to Build. |
+| **Plan** | planner | The build plan the spec deliberately leaves out: the steps in order, which chunk each agent owns, the tests, and how each step is checked. | The plan is written. A card whose route leaves Plan out skips this lane: sign-off goes to Build. When the spec needs code that isn't in the worktree, the planner says the card has to wait, and the lane offers Park first (see Park). |
 | **Build** | developer | Brings in the latest main first, then builds to the plan. One developer per card, which hands chunks to its own subagents when the spec's Implementation strategy calls for several agents. | It's built. |
-| **Check** | reviewer, tester | Read-only. They review the whole branch against main and compare the code with the spec (missing, different, extra). They run the spec's How-to-verify checks and compare the screens with the approved mockup. | Everything passes, and you've answered any question the spec keeper has for you. A card whose route leaves Check out skips the review and test: Build goes on, and the spec keeper still judges any open spec issue, in Check, before the card moves on. |
+| **Check** | reviewer, seeder, tester | The reviewer is read-only. It reviews the whole branch against main and compares the code with the spec (missing, different, extra). For a card with a page to open, the seeder then makes test data once per start of the card, and the tester checks each of the spec's How-to-verify bullets in a browser on the card's own app and compares the kept mockup's pages with it. A small bug, one not worth a trip to Build, doesn't fail the round: it goes to the developer on the card's next trip to Build, except an amendment's first Build, which starts from a fresh plan and carries none. | Everything passes, and you've answered any question the spec keeper has for you. A card whose route leaves Check out skips the review and test: Build goes on, and the spec keeper still judges any open spec issue, in Check, before the card moves on. |
 | **Try it** | you | You test by hand, with the app already running and a test guide ready. | You accept, or give feedback. A card whose route leaves Try it out goes from Check to Ship. |
 | **Ship** | the hive | Lands the card on main as one commit. | It's on main. |
 | **Done** | | The card's full story, kept so you can look back. | |
@@ -57,8 +57,9 @@ A **Keep it as built** answer, or one in your own words, first goes to the spec 
 
 **Try it** is prepared so your testing is quick:
 
-- the app is running on its own port, with test data, started by the hive from the commands the worktree's setup worked out; or its run-once command has run, such as installing the debug build on your phone or opening the ROM in the emulator; or there's nothing to run, and you try the card yourself;
-- the test guide: What you get, and the spec's How-to-verify bullets as a list you tick Pass or Fail. A Fail starts a line in your feedback. Ticks are kept until the card next comes back to Try it, and never hold back Accept;
+- the app is running on its own port, started by the hive from the commands the worktree's setup worked out, on test data; or its run-once command has run, such as installing the debug build on your phone or opening the ROM in the emulator; or there's nothing to run, and you try the card yourself;
+- **Test data:** a section between the app and the guide says what the seeder made, such as a login, and offers **Prepare test data again**. The seeder runs once per start of the card, in Check before the tester, or as the card enters Try it when the tester didn't run. A card whose tester ran opens on that data, and the tester's own changes are put back;
+- the test guide: What you get, and the spec's How-to-verify bullets as a list you tick Pass or Fail. **Yours to try** comes first: each bullet the tester didn't pass, with its reason. **The tester passed N** follows, with the Check round. Every bullet keeps Pass and Fail. A Fail starts a line in your feedback. Ticks are kept until the card next comes back to Try it, and never hold back Accept;
 - what the automated checks covered, so you don't retest it, and what they couldn't check, so you do;
 - every decision made without you that you might want the other way, so you can ask for it in your feedback.
 
@@ -78,25 +79,25 @@ A **lane action** is something you can do to a card in a lane: a button that mov
 | Lane | Lane actions |
 | --- | --- |
 | **Ideas** | Start |
-| **Refine** | Good, Retry, Stop, Park, Pause, Resume |
-| **Mockup** | Good, Pick a version, Park, Pause, Resume |
-| **Spec** | Review, Review & sign off, Sign off, Retry, Stop, Park, Pause, Resume |
-| **Plan** | Retry, Back to Spec, Stop, Park, Pause, Resume |
-| **Build** | Retry, Back to Spec, Stop, Park, Pause, Resume |
-| **Check** | Retry, Back to Build, Move on, Back to Spec, Stop, Park, Pause, Resume |
-| **Try it** | Send back, Accept, Retry, Back to Build, Back to Spec, Park, Pause, Resume |
+| **Refine** | Good, Retry, Stop, Pause, Resume |
+| **Mockup** | Good, Pick a version, Pause, Resume |
+| **Spec** | Review, Review & sign off, Sign off, Retry, Stop, Pause, Resume |
+| **Plan** | Park (on the plan's wait line only), Retry, Back to Spec, Stop, Pause, Resume |
+| **Build** | Retry, Back to Spec, Stop, Pause, Resume |
+| **Check** | Retry, Back to Build, Move on, Back to Spec, Stop, Pause, Resume |
+| **Try it** | Send back, Accept, Retry, Back to Build, Back to Spec, Stop (while the seeder runs), Pause, Resume |
 | **Ship** | Land on main, Discard them and land, Leave the queue, Back to Try it, Retry, Back to Build, Stop, Pause, Resume |
 | **Done** | none |
 
-- **Retry, Back to Spec, Back to Build and Move on** come with an error line, when a turn failed or a card stopped, and only on the lane's newest line. **Stop** shows while a turn runs. Discard them and land shows when the card's worktree has uncommitted work.
+- **Retry, Back to Spec, Back to Build and Move on** come with an error line, when a turn failed or a card stopped, and only on the lane's newest line. **Stop** shows while a turn runs. In Try it it shows only while the seeder prepares the test data, and Send back and Accept wait until the seeder is done or stopped. Discard them and land shows when the card's worktree has uncommitted work.
 - **Leave the queue** shows while the card waits its turn to land.
 - **Move on and Back to Try it put Try it back on the route** of a card whose route left it out, since the card goes on to Try it, or returns there (see Size and route).
 - **A card that waits for Claude's API offers only Stop and Pause** (see The plan's usage limit), in a lane that has Stop. A Try it card whose Send back is waiting offers only Pause until its pick runs.
 - **A greyed action says why,** in the same words wherever it shows.
 - **The card page and Home offer the same actions.** Home leaves out Send back, which you write on the card page, and asks before Land on main.
 - **Start is greyed while the idea waits** for a card that isn't on main, with "Start waits until “…” is on main.", and the drag to Refine is refused with the same words.
-- **Delete and Drop are card controls,** not lane actions: they end the card from any lane. Chatting, answering a question and the app's own controls in Try it aren't lane actions either.
-- **A paused card offers only Resume,** and Delete card in its ☰.
+- **Park, Delete and Drop are card controls,** not lane actions: Delete and Drop end the card from any lane, and Park sends it back to Ideas from Refine through Try it. Park sits in the card's ☰ above Delete card. The one lane action Park has is on the planner's wait line in Plan (see Park). Chatting, answering a question and the app's own controls in Try it aren't lane actions either.
+- **A paused card offers only Resume,** and Park and Delete card in its ☰.
 - **Pause is greyed while the card lands on main,** with "It can't pause while it lands on main."
 - **On a queued card, Pause asks first.** It takes the card out of the Land on main queue, and the cards behind it move up.
 
@@ -111,6 +112,8 @@ Between your sign-off and Try it (or Ship, when the route leaves Try it out), th
 5. **Approvals:** pushing to main.
 
 Everything else is decided by the hive and written into the card's history as "decided for you". Try it lists these decisions. If you want one the other way, you say so in your feedback, like any other change.
+
+**The tester's turns are hands-off,** and so is Check's seeder: they ask you nothing, and a question they would ask becomes a `cant-verify` or a line in their summary. Try it's seeder never waits for the plan's limit: it ends with a plain line and Retry, as setup does.
 
 **A paused card asks nothing of you** until you resume it (see Pause).
 
@@ -138,7 +141,7 @@ An idea can **wait for one card** of its project that isn't on main yet: one it 
 - **When the card lands,** every idea that waits for it turns ● needs you and joins Home: "“<card>” is on main. Start it when you're ready.", with Start, The idea's text, and a notification under Ready for you. It stays there until you Start it, delete it, or set its Waits for to Nothing. Nothing starts by itself.
 - **Its product owner reads the earlier card** before writing the brief: that card's spec, now on main in the worktree, and your Try it feedback on it.
 - **The link stays after Start,** so a card's page says what it waited for, and which ideas wait for it.
-- **Only one card, and only in the same project.** What a card waits for can't change once it has started.
+- **Only one card, and only in the same project.** What a card waits for can't change once it has started. A Park sends the card back to Ideas, and Waits for can change again there (see Park).
 
 ### Card
 
@@ -161,7 +164,8 @@ One feature, from idea to Done. It carries everything:
 
 Each lane's instructions and model. Every session has the same full access, in Claude Code's auto mode. The instructions tell each session its role and whether it may change code, and for now nothing else enforces that:
 
-- **Reviewer and tester** don't change files.
+- **Reviewer and tester** don't change the repo. The tester uses the app as a person would, and what it saves in the app is put back when its turn ends.
+- **The seeder** writes only the app's data in the worktree, in `.hive-data/` or a git-ignored data file setup copied. It changes no tracked file.
 - **The spec writer** edits only the spec.
 - **Refine** doesn't change the repo at all. The brief lives on the card.
 
@@ -175,13 +179,23 @@ Each lane's instructions and model. Every session has the same full access, in C
 
 ### The plan's usage limit
 
-A hands-off turn that hits the plan's 5-hour or weekly limit doesn't fail: the card **waits**, ▶ working and off Home, with "Waiting for the limit · resets 15:50" on its tiles and in its chat. The hands-off turns are the planner's, the developer's, the reviewer's, the blind review's, the committer's, and the spec writer's while it judges as the spec keeper, makes an amendment you haven't taken over, or applies a review.
+A hands-off turn that hits the plan's 5-hour or weekly limit doesn't fail: the card **waits**, ▶ working and off Home, with "Waiting for the limit · resets 15:50" on its tiles and in its chat. The hands-off turns are the planner's, the developer's, the reviewer's, the tester's, Check's seeder's, the blind review's, the committer's, and the spec writer's while it judges as the spec keeper, makes an amendment you haven't taken over, or applies a review.
 
 - **One limit for the whole hive.** The plan is one account, so the first limit hit holds every hands-off turn back, on every model, until it lifts. A turn that would start meanwhile waits instead of failing, and says so.
 - **It lifts by itself** at the reset, or as soon as a usage read (every minute while it holds) shows it lifted, for example after you switch account. **Retry all** in the header lifts it at once. Then every waiting card carries on, the one that waited longest first: the same session's turn runs again, told why it stopped.
 - **Chats aren't hands-off.** A Refine, Mockup or Spec reply, setup and a project chat that hit the limit end with one line and Retry: "The product owner hit the 5-hour limit. It resets at 15:50. Retry then, or after you switch account."
 - **A passing API failure** (overloaded, unreachable) is tried again after 30 s, 2 min and 5 min, on top of Claude Code's own retries, before the card stops with Retry as any failure does. The committer's tries run inside the landing, and Ship never lands a card with a fallback message because of Claude's API.
 - **Stop** ends a wait as if the turn had been stopped while it ran, with the role's own Retry.
+
+### Park
+
+**Park** sends a card back to Ideas, with its work kept, from Refine through Try it. It is a card control in ☰, never a lane action, except on the planner's wait line.
+
+- **What Park does.** It stops everything the card runs, aborts an unfinished merge, commits the work to the card's branch as "Parked (unfinished): <title>", and removes the worktree. The card becomes an idea again, with its title, text and Waits for. Its brief, mockup, spec, plan, size, route and ticks belong to the earlier start and are cleared.
+- **A fresh start.** Start begins from the latest main on a new branch, and Refine shows only the new opening. The product owner sizes the card again. History keeps the earlier start, and Where the time went counts both.
+- **Park works on a paused card** and on a card that waits for Claude's API. It is refused while the card moves, while it waits for the restart, and in Ship and Done.
+- **A folder that can't be removed** doesn't stop the Park. On Windows a process can hold the folder. The card goes to Ideas, and a note says "Park couldn't remove the folder <path>. Remove it by hand once nothing uses it."
+- **The planner's wait.** When the spec needs code that isn't in the worktree, Plan ends with a line saying what is missing, and offers Park first, then Retry and Back to Spec. Park from that line sets the idea's Waits for to the card that brings the code, when the planner named one. Home lists it as "Plan · waits".
 
 ### Pause
 
@@ -219,7 +233,7 @@ What the hive knows about how you want things, in short rules in plain words.
 - **A mockup is plain HTML pages,** with their CSS and scripts, in the card's own folder, `docs/mockups/<card>/`. The designer makes them, copying the app's look, and edits them in place as you comment. It never builds the mockup inside the app, and changes no app code. The hive serves the pages itself, sandboxed, and the card and its Home entry link to them.
 - **Or you use Claude Design** on claude.ai yourself. The designer writes a starting prompt when you ask, and you paste the link back. No session can open it, so the designer asks for exported files or a description of the screens, and sums up the look in the chat for the spec writer.
 - **Good keeps the mockup, or doesn't.** Keep commits the folder on the card's branch, so the mockup lands on main with the card, at `docs/mockups/<card>/`. A Claude Design mockup is kept as a `README.md` with its link, beside any exported files. Don't keep leaves nothing on the branch: the pages stay in the worktree for the spec writer to read, and sign-off deletes them. Until then, **Keep it after all** in Spec still commits them.
-- **The approved mockup is the visual reference.** The tester compares the finished screens with it. Where an amendment changes the look, the spec's words win over the mockup.
+- **The approved mockup is the visual reference.** The tester opens a kept mockup's pages in its browser and compares them with the app. It takes no screenshots to compare. Each difference is a spec issue, never a failed bullet. Where the spec's words differ from the mockup, or an amendment changes the look, the words win.
 
 ## Spec Issues During the Build
 
@@ -284,9 +298,10 @@ It works down a ladder:
 - **Setup starts at once,** in the background while you chat. A setup session picks the local files the app needs from your checkout, such as `.env` files and local databases, and the hive copies them. It installs dependencies, and works out how to start the app and its tests on the card's own ports, marking which of the app's processes is the one you open.
 - **Refine reads the code from this clean copy,** never from your own checkout.
 - **Mockup versions get worktrees of their own.** The designer builds them one after another. When you pick one, the others are deleted.
+- **The tester sets the card's local data aside.** While the tester's turn runs, the hive copies the worktree's git-ignored data (a local database, uploads) to `~/.claude-hive/set-aside/<card>/`, runs the app, and puts the data back when the turn ends. The seeder's data stays.
 - **Each card has its own ports,** so its app runs beside your own copy. When the card leaves Build, Check or Try it, whatever still listens on them from its worktree is stopped.
 - **Lanes commit checkpoints freely** on the card's branch. The card shows how far it is behind main, and Build starts by bringing in the latest main.
-- **Parking a card** (back to Ideas) removes the worktree but keeps the branch. Moving the card forward again rebuilds the worktree. The ideas that wait for it go on waiting, since it isn't on main.
+- **Parking a card** (back to Ideas) commits its work to its branch, removes the worktree and keeps the branch. Starting the card again begins fresh: a new worktree from the latest main, on a new branch `hive/<card>-2`. The old branch stays until you delete or land the card, which remove every branch the card has had. The ideas that wait for it go on waiting, since it isn't on main.
 - **Dropping a card** removes the worktree and keeps the branch for a while. It takes the ideas that wait for it with it, as Delete does.
 - **Deleting a card** is for test cards and dead ideas: it stops everything the card runs, removes its worktree and its branch, and erases the card and its history from the hive. Work that isn't on main is lost, and the page says so before you confirm. A card that isn't on main takes the ideas that wait for it with it, directly or through other ideas, and the question names each of them first; a Done card leaves its ideas, which are ready.
 
@@ -302,6 +317,7 @@ Clean history: one commit per card, no merge commits, no branches left behind.
 6. Remove the worktree and the branch.
 
 - **One card ships at a time per project,** so every squash lands on the true latest main. Land on main on another card of the project meanwhile puts it in the project's queue. Queued cards land in the order you pressed, each shows ▶ working with its place ("Queued · 2nd") and isn't on Home, and **Leave the queue** takes one out before its turn. The queue survives a restart.
+- **Try it skipped** shows above what Land on main will do, for a card whose route leaves Try it out. It gives the reason for leaving it out, the bullets the tester passed, the bullets nobody tried, each with the tester's reason, and Check's small bugs from the last round, since no later trip to Build carries them. Back to Try it opens the card with its app, its test data and Send back.
 - **Squashing first** means a conflict is met once, against the finished change, and not again in every checkpoint commit.
 - **Conflicts go back to Build,** because resolving one means writing code. The card then passes through Check again (or straight on, with Check left out) and comes straight back to Ship, with no second Try it.
 - **Ship never touches your uncommitted work.** Main is pushed without going through your checkout. Your checkout's main is updated only when main isn't checked out there, or it is and you have no uncommitted changes. Otherwise Ship tells you, and in a project with no remote it waits.
@@ -349,7 +365,7 @@ One page, with several views:
 - **Ideas,** one page per project, reached from Ideas on its Home heading: the project's ideas, oldest first, each with its title, its whole text and the chat it came from. **Start** sends one to Refine and you stay on the page, with a line linking to the card, and is greyed while the idea waits for a card that isn't on main; **Edit** changes its title, text and Waits for in place; **Delete** asks first, naming the ideas that wait for it. Its **Add an idea** field opens New idea for the project. The page works whatever the Projects filter says.
 - **Projects,** a filter in the header of every page, narrows the hive to the projects you tick: the Board in both layouts, Home and its count, and New idea's project list, which still keeps a hidden project that a project's own Add an idea field chose. All projects is the default, and one click away. A phone has no filter: it shows every project, whatever this browser stored. While a filter is on, the board's summary says how many projects are shown and how many cards in hidden projects wait for you. The choice is kept in this browser.
 - **Card:** opens on the lane the card is in. The chat sits next to what that lane is producing (the brief, the mockup, the spec, or the developer's checklist), each half the width, with what sent the card back to the lane on top. Every lane action on offer sits at the top of the right column, and next to Send. The two halves scroll on their own, and the reply box stays in view. You comment by selecting text in the spec or clicking on the mockup. The lane strip at the top takes you back to any finished lane, read-only. The card's size shows as a chip by the title. Hovering it shows who gave the size and why, and what landed cards of that size took: the time from Refine to Done, how much of it Claude worked and how much the card waited for you, and tokens. Until a card of that size has landed, it says there is nothing to compare with yet.
-- **The card's ☰ menu,** at the end of the card page's top band, holds History, Sessions with its count, Tokens with the card's estimated dollars, and Delete card. A card with no sessions yet shows History and Delete card.
+- **The card's ☰ menu,** at the end of the card page's top band, holds History, Sessions with its count, Tokens with the card's estimated dollars, Park, and Delete card. Park shows from Refine through Try it and asks first. A card with no sessions yet shows History, Park (where it applies) and Delete card.
 - **History:** reached from the card's ☰ menu, it lists every lane the card has been in, a visit at a time, with its times and what sent it back, beside the picked visit's own chat and what it produced (see History and Done). It opens with **Where the time went**: for each lane the card has been in, its Time, Claude worked, Waited for you and Tokens, a Total row, and, for a sized card, an "Expected for a <size> card (n landed)" row with what landed cards of that size took. Above the table a size line lists every size the card had and who gave it. Each visit's chips say "Claude worked …" and "Waited for you …". The hive has recorded when a card waits for you only since cards were sized, so a visit from before then says "Not recorded", never 0.
 - **Sessions:** reached from the card's ☰ menu, it opens every session the card ran, oldest first, beside the picked one's whole transcript, read from Claude Code's own files: your messages and the hive's, the session's text and thinking, every tool call with its input and result, and subagents' steps under the call that started them. Turn lines say which turns were yours, which the hive's, and which were the spec keeper's in the spec writer's session. A running session's feed grows as it works. Each session shows its id and a command that opens a copy of it in your terminal, so the hive's own session is never touched.
 - **Tokens:** reached from the card's ☰ menu, it shows what the card's work used, by lane and round: each visit to a lane is its own round, and every session and subagent in it has a row with its input, cache write, cache read and output tokens and an estimated dollar figure at API list prices, from a price table in the hive's own code. Totals are shown for the card and for each lane. A turn still running says "Counted when the turn ends", and a turn from before the hive counted tokens says "Not recorded", never 0. A row links to its session's feed.

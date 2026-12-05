@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CardDetail, TickMark } from "@hive/shared";
 import { api } from "../api/client";
+import { testGuide, type GuideBullet } from "./verifyGuide";
 import { failLine, hasFailLine, outcomeSection, type VerifyBullet } from "./outcome";
 import { Markdown } from "./ui/Markdown";
 import styles from "./TestGuide.module.css";
@@ -82,26 +83,20 @@ export function LiveTestGuide({ detail, parts, text, addLine, removeLine, focusE
     }
   }
 
-  return (
-    <div className={styles.section}>
-      <h3 className={styles.heading}>Test guide</h3>
-      {parts.get ? (
-        <>
-          <p className={styles.subHeading}>What you get</p>
-          <Markdown>{parts.get}</Markdown>
-        </>
-      ) : null}
-      <div className={styles.verifyHead}>
-        <p className={styles.subHeading}>How to verify</p>
-        <span className={styles.count}>{countText(parts.verify, ticks)}</span>
-      </div>
+  // The tester's last round, matched to the bullets by key: what it passed is listed apart from what's yours to try.
+  const guide = testGuide(parts.verify, detail.check ?? null);
+
+  function renderList(entries: GuideBullet[]) {
+    return (
       <ol className={styles.list}>
-        {parts.verify.map((bullet, index) => {
-          const n = index + 1;
+        {entries.map((entry) => {
+          // The guide's bullet is the shared one; the fork's own (with its non-null lead) is at the same place.
+          const bullet = parts.verify[entry.n - 1]!;
+          const n = entry.n;
           const mark = ticks[bullet.key] ?? null;
           const line = failLine(n, bullet.lead);
           return (
-            <li key={bullet.key} className={styles.item}>
+            <li key={bullet.key} value={n} className={styles.item}>
               <span className={styles.ticks} role="group" aria-label={`Check ${n}`}>
                 <button
                   type="button"
@@ -126,6 +121,7 @@ export function LiveTestGuide({ detail, parts, text, addLine, removeLine, focusE
               </span>
               <div className={styles.text}>
                 <Markdown>{bullet.markdown}</Markdown>
+                {entry.reason ? <span className={styles.reason}>{entry.reason}</span> : null}
                 {mark === "fail" ? (
                   hasFailLine(text, line) ? (
                     <span className={styles.note}>In your feedback</span>
@@ -151,6 +147,37 @@ export function LiveTestGuide({ detail, parts, text, addLine, removeLine, focusE
           );
         })}
       </ol>
+    );
+  }
+
+  return (
+    <div className={styles.section}>
+      <h3 className={styles.heading}>Test guide</h3>
+      {parts.get ? (
+        <>
+          <p className={styles.subHeading}>What you get</p>
+          <Markdown>{parts.get}</Markdown>
+        </>
+      ) : null}
+      <div className={styles.verifyHead}>
+        <p className={styles.subHeading}>How to verify</p>
+        <span className={styles.count}>{countText(parts.verify, ticks)}</span>
+      </div>
+      {guide.passed.length > 0 ? (
+        <>
+          <p className={styles.subHeading}>Yours to try</p>
+          {guide.yours.length > 0 ? renderList(guide.yours) : <p className={styles.muted}>Nothing: the tester passed every bullet.</p>}
+          <p className={styles.subHeading}>
+            The tester passed {guide.passed.length}, in Check round {guide.round}
+          </p>
+          {renderList(guide.passed)}
+        </>
+      ) : (
+        <>
+          {detail.check && guide.why ? <p className={styles.muted}>{guide.why}</p> : null}
+          {renderList(guide.yours)}
+        </>
+      )}
       {error ? (
         <p className={styles.error} role="alert">
           {error}

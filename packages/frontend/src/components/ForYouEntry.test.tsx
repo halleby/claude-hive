@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import css from "./ForYouEntry.module.css?raw";
-import { whatYouGet, type ForYouItem, type MockupInfo } from "@hive/shared";
+import { laneActions, whatYouGet, type ForYouItem, type MockupInfo } from "@hive/shared";
 import { api } from "../api/client";
-import { ForYouEntry } from "./ForYouEntry";
+import { planWaitLine } from "./cardFixtures";
+import { ForYouEntry, tagText } from "./ForYouEntry";
 import styles from "./ForYouEntry.module.css";
 import { MockupPanel } from "./MockupPanel";
 import { SpecView } from "./SpecView";
@@ -747,5 +748,41 @@ describe("ForYouEntry, Pause", () => {
     await userEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(pause).not.toHaveBeenCalled();
     expect(screen.getByText(/takes the card out of the Land on main queue/)).toBeInTheDocument();
+  });
+});
+
+describe("ForYouEntry, a plan that waits", () => {
+  const waitEntry: ForYouItem = {
+    ...item,
+    card: { ...item.card, lane: "plan" },
+    kind: "plan-waits",
+    actions: laneActions({
+      lane: "plan", lastChat: planWaitLine(), branch: "hive/x", turnRunning: false, pending: false, spec: null,
+      landing: false, shipPlan: null, hasFeedback: false,
+    }),
+  };
+  const mount = () =>
+    render(
+      <MemoryRouter>
+        <ForYouEntry open onOpenChange={() => {}} item={waitEntry} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+      </MemoryRouter>,
+    );
+
+  it("is tagged Plan · waits, and offers Park, Retry and Back to Spec in that order", () => {
+    expect(tagText(waitEntry)).toBe("Plan · waits");
+    mount();
+    const wanted = ["Park", "Retry", "Back to Spec"];
+    expect(screen.getAllByRole("button").map((b) => b.textContent ?? "").filter((t) => wanted.includes(t))).toEqual(wanted);
+  });
+
+  it("asks Park's question naming the card it waits for, then calls api.park", async () => {
+    const call = vi.spyOn(api, "park").mockResolvedValue(undefined as never);
+    mount();
+    await userEvent.click(screen.getByRole("button", { name: "Park" }));
+    expect(call).not.toHaveBeenCalled();
+    const row = screen.getByRole("group", { name: "Confirm Park" });
+    expect(row).toHaveTextContent("Park this card? It goes back to Ideas and waits for “Phase 1”. Its work is kept on hive/x.");
+    await userEvent.click(within(row).getByRole("button", { name: "Park" }));
+    expect(call).toHaveBeenCalledWith("c1");
   });
 });

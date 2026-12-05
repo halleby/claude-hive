@@ -347,7 +347,9 @@ describe("visitHistory: what each visit produced", () => {
     const base = input({
       card: { lane: "spec" }, visits, events: [event("spec", 10, { path: "docs/specs/x.md", text: "signed" })],
     });
-    expect(specReadsNeeded(base)).toEqual([{ entryId: visits[3]!.id, before: t(20) }]);
+    expect(specReadsNeeded(base)).toEqual([{
+      entryId: visits[3]!.id, before: t(20), branch: null, path: "docs/specs/2026-11-30-export-csv.md",
+    }]);
     const read = visitHistory(base, new Map([[visits[3]!.id, { commit: "9c41e0b77", at: "2026-11-30T08:19:00+00:00", text: "from git" }]]));
     expect(byLane(read.visits, "spec", 1).artifact).toEqual({
       lane: "spec", spec: { source: "copy", path: "docs/specs/x.md", text: "signed", at: t(10), commit: null },
@@ -374,7 +376,9 @@ describe("visitHistory: what each visit produced", () => {
 
   it("reads an unrecorded Spec entry at the first recorded visit's start", () => {
     const planV = visit("plan", 1, 100, null);
-    expect(specReadsNeeded(input({ card: { lane: "plan" }, visits: [planV] }))).toEqual([{ entryId: "before-spec", before: t(100) }]);
+    expect(specReadsNeeded(input({ card: { lane: "plan", branch: "hive/x" }, visits: [planV] }))).toEqual([{
+      entryId: "before-spec", before: t(100), branch: "hive/x", path: "docs/specs/2026-11-30-export-csv.md",
+    }]);
     expect(specReadsNeeded(input({ card: { lane: "plan", specPath: null }, visits: [planV] }))).toEqual([]);
   });
 });

@@ -240,6 +240,10 @@ export const api = {
   // Pause stops what runs and holds the card; Resume carries it on (docs/specs/2026-12-04-pause-a-card.md).
   pause: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/pause`),
   resume: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/resume`),
+  // Park sends the card back to Ideas, its work kept on its branch (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md).
+  park: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/park`),
+  // Prepare test data again: the seeder runs once more (docs/specs/2026-12-03-test-data-for-try-it.md).
+  seed: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/seed`),
   leaveQueue: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/leave-queue`),
   shipPlan: (id: string) => request<ShipPlan>("GET", `/cards/${encodeURIComponent(id)}/ship`),
   land: (id: string, discard?: boolean) =>

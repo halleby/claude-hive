@@ -128,7 +128,7 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
 ## Card page
 
 - **The top band:** the project's dot and name and the title, which wraps to at most two lines, with the card's ☰ at
-  the row's end; under it, the coupon track across the whole width (see Look). The title carries no state at all: the
+  the row's end, which holds Park above Delete card (Park asks first, in the band); under it, the coupon track across the whole width (see Look). The title carries no state at all: the
   track's stub shows it and says its word. On a phone the project's dot stands alone, its name kept for screen
   readers.
 - **Left is where you talk:** the lane's chat, or in Try it your feedback box. **Right is what the lane is about,**
@@ -142,13 +142,14 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
 | Spec | Spec writer | The spec |
 | Plan | Planner | The plan |
 | Build | Developer | What sent it back, Check's bugs, the checklist |
-| Check | Reviewer | The Check round, the build |
-| Try it | Your call: Try it's notes and your feedback box | Try it: the app and the test guide; then Check, Build, Plan |
-| Ship | Landing | Ship: what Land on main will do; then Check, Build, Plan |
+| Check | Reviewer, then the seeder's and the tester's lines | The Check round: the reviewer's part and the tester's part (each How-to-verify bullet as Pass, Fail or Can't verify), then Small bugs; the build |
+| Try it | Your call: Try it's notes and your feedback box | Try it: the app, then Test data, then the test guide (Yours to try first, then The tester passed N, every bullet with Pass and Fail); then Check, Build, Plan |
+| Ship | Landing | Ship: Try it skipped, above what Land on main will do, while the route leaves Try it out; then Check, Build, Plan |
 | Done | The exception: the landed commit | The spec, Check, Build, Plan |
 
 A look-back at a finished lane follows the same table, with no lane bar and nothing to press.
 
+- **The planner's wait line is a needs-you tint, never a lamp:** the coupon track's stub already lights the lane. Park is its first and main button, and the line says which card the idea will wait for.
 - **A lane the card's route left out has no panel:** no Plan panel, and no Check panel unless the card has a Check round to show. The lane strip strikes it through, a coming one too.
 
 **Where lane actions show:**

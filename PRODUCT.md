@@ -67,6 +67,8 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
   skin shares one structure and differs only in token values. CONCEPT.md's Settings names them, and DESIGN.md records
   them.
 - Pause and Resume: the owner sets any card from Refine to Ship aside, where it stands, and picks it up at the same point; a paused card starts nothing and leaves Home.
+- Check tests a card with a page to open in a browser, on test data a seeder made, so the card reaches Try it already tested. Try it opens on that data, and its test guide lists first what the tester didn't pass. A card whose route leaves Try it out shows what nobody tried in Ship.
+- Park: the owner sends a card from Refine through Try it back to Ideas, its work kept on its branch. Start begins fresh on a new branch. The planner can also say a card has to wait for code that isn't in its worktree, and offers Park.
 
 ## Brand Commitments
 

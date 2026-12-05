@@ -969,4 +969,139 @@ describe("worktree setup and Try it", () => {
       restarted.close();
     });
   });
+
+  // Every place that starts Try it's app on entry calls openTryIt (docs/specs/2026-12-05-bring-in-martin-s-check-tester-test-data.md,
+  // Try it): the seeder runs first when seederPlan says run and no seed is made yet, and the app starts after it.
+  describe("entering Try it through openTryIt", () => {
+    const withData = { ...setupDone, data: { kind: "worktree", where: ".hive-data/" } };
+    const seeded = { status: "done", blockedReason: null, summary: "Two printers.", made: ["Two printers"], where: ".hive-data/" };
+    const appStarts = (id: string) => apps.started.filter((s) => s.cardId === id).length;
+    const seedersIn = (lane: string) =>
+      turnsOf("seeder").filter((t) => db.getSession(t.request.sessionId)?.lane === lane);
+
+    /** A card in Check whose reviewer returned no report: Retry and Move on, no round under way, no seed. */
+    async function reviewerGaveNoReport(setup: Record<string, unknown> = withData) {
+      const s = await inPlan({ setup });
+      await s.planner.end({ kind: "ok", report: plan });
+      await waitFor(() => turnsOf("developer").length === 1);
+      const developer = lastOf("developer");
+      developer.handlers.onSessionCreated();
+      await developer.end({ kind: "ok", report: built });
+      await waitFor(() => turnsOf("reviewer").length === 1);
+      await lastOf("reviewer").end({ kind: "ok" });
+      await waitFor(() => hive.card(s.id).state === "needs-you");
+      expect(hive.card(s.id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["retry", "move-on"] });
+      expect(hive.card(s.id).seed).toBeNull();
+      return { ...s, developer };
+    }
+
+    /** Try it's seeder ends ready; waits until the app has started after it. */
+    async function seederEndsReady(id: string) {
+      const seeder = lastOf("seeder");
+      seeder.handlers.onSessionCreated();
+      const starts = appStarts(id);
+      await seeder.end({ kind: "ok", report: seeded });
+      await waitFor(() => appStarts(id) > starts);
+      expect(hive.card(id).seed).toMatchObject({ state: "ready", lane: "tryit" });
+    }
+
+    it("Move on: the seeder runs before the app, and the app starts after it", async () => {
+      const { id } = await reviewerGaveNoReport();
+      await hive.moveOn(id);
+      await waitFor(() => turnsOf("seeder").length === 1);
+      expect(hive.card(id).lane).toBe("tryit");
+      expect(seedersIn("tryit")).toHaveLength(1);
+      expect(hive.card(id).seed).toMatchObject({ state: "running", lane: "tryit" });
+      expect(appStarts(id)).toBe(0);
+      await seederEndsReady(id);
+    });
+
+    it("Back to Try it: no second seeder for a seed made this start, and the app starts", async () => {
+      const { id } = await reviewerGaveNoReport();
+      await hive.moveOn(id);
+      await waitFor(() => turnsOf("seeder").length === 1);
+      await seederEndsReady(id);
+      await hive.accept(id);
+      expect(hive.card(id).lane).toBe("ship");
+      const starts = appStarts(id);
+      await hive.backToTryIt(id);
+      await waitFor(() => appStarts(id) > starts);
+      expect(turnsOf("seeder")).toHaveLength(1);
+    });
+
+    it("Back to Try it: the seeder runs for a card with no seed made yet", async () => {
+      const { id } = await reviewerGaveNoReport();
+      await hive.moveOn(id);
+      await waitFor(() => turnsOf("seeder").length === 1);
+      await seederEndsReady(id);
+      await hive.accept(id);
+      db.updateCard(id, { seed: null });
+      const starts = appStarts(id);
+      await hive.backToTryIt(id);
+      await waitFor(() => turnsOf("seeder").length === 2);
+      expect(hive.card(id).seed).toMatchObject({ state: "running", lane: "tryit" });
+      expect(appStarts(id)).toBe(starts);
+      await seederEndsReady(id);
+    });
+
+    it("a setup's end opens Try it for a card that entered while it ran: the seeder runs, then the app", async () => {
+      const { id } = await reviewerGaveNoReport();
+      runner.holdSetup = true;
+      hive.setupAgain(id);
+      await waitFor(() => runner.setupTurns.length === 2);
+      await hive.moveOn(id);
+      expect(hive.card(id).lane).toBe("tryit");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Nothing starts while the setup runs: the seeder waits for it.
+      expect(turnsOf("seeder")).toHaveLength(0);
+      expect(appStarts(id)).toBe(0);
+      await lastSetup().end({ kind: "ok", report: withData });
+      await waitFor(() => turnsOf("seeder").length === 1);
+      expect(hive.card(id).seed).toMatchObject({ state: "running", lane: "tryit" });
+      await seederEndsReady(id);
+    });
+
+    it("the round's landing opens Try it: with no data to seed, the app starts at once", async () => {
+      const { id } = await inTryIt();
+      await waitFor(() => appStarts(id) > 0);
+      expect(turnsOf("seeder")).toHaveLength(0);
+      expect(hive.card(id).seed).toMatchObject({ state: "none" });
+    });
+  });
+
+  // Check's small bugs ride along on a Send back's trip to Build (Martin's 795550a).
+  describe("small bugs on a Send back", () => {
+    it("sends Check's small bugs along with a bug, and the next reviewer checks them", async () => {
+      const docBug = { where: "docs/ARCHITECTURE.md:12", problem: "The table still names the old column." };
+      const s = await inPlan();
+      await s.planner.end({ kind: "ok", report: plan });
+      await waitFor(() => turnsOf("developer").length === 1);
+      const developer = lastOf("developer");
+      developer.handlers.onSessionCreated();
+      await developer.end({ kind: "ok", report: built });
+      await waitFor(() => turnsOf("reviewer").length === 1);
+      await lastOf("reviewer").end({ kind: "ok", report: { ...clean, smallBugs: [docBug] } });
+      await waitFor(() => hive.card(s.id).lane === "tryit");
+
+      await hive.feedback(s.id, { text: "It crashes with no printers." });
+      await lastOf("spec-writer").end({
+        kind: "ok",
+        report: {
+          status: "done", blockedReason: null, reason: "A crash is a bug.",
+          points: [{ what: "It crashes with no printers", kind: "bug", why: "The spec already covers no printers." }],
+        },
+      });
+      await waitFor(() => turnsOf("developer").length === 2);
+      const fixer = lastOf("developer");
+      expect(fixer.request.message).toContain("Check round 1's reviewer also noted these small bugs");
+      expect(fixer.request.message).toContain(`${docBug.where}: ${docBug.problem}`);
+      expect(hive.card(s.id).smallBugsSent).toEqual([docBug]);
+      expect(notes(s.id)).toContain("1 small bug from Check rides along.");
+
+      await fixer.end({ kind: "ok", report: built });
+      await waitFor(() => turnsOf("reviewer").length === 2);
+      expect(lastOf("reviewer").request.message).toContain("Check's last reviewer also noted these small bugs");
+      expect(lastOf("reviewer").request.message).toContain(docBug.problem);
+    });
+  });
 });

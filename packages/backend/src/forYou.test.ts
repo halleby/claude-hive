@@ -935,3 +935,38 @@ describe("Hive.forYou", () => {
     });
   });
 });
+
+// docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, On Home; docs/specs/2026-12-05-bring-in-martin-s-check-tester-test-data.md,
+// The planner's wait: Home lists the wait as plan-waits, with Park first and primary.
+describe("a plan that has to wait, on Home", () => {
+  const wants = (lane: Lane, extra: { pending?: PendingItem; lastChat?: ChatItem } = {}) =>
+    whatItWants({ lane, pending: extra.pending ?? null, lastChat: extra.lastChat, review: null });
+  const wait: ChatItem = {
+    kind: "error", id: "w1", at: "t", message: "The plan has to wait for code that isn't in this card's worktree.",
+    actions: ["park", "retry", "back-to-spec"], wait: { missing: "The editor.", card: null },
+  };
+
+  it("says a plan that has to wait in its own words, after a question and ahead of stuck", () => {
+    expect(wants("plan", { lastChat: wait }))
+      .toEqual({ kind: "plan-waits", text: "The plan has to wait for code that isn't in this card's worktree." });
+    expect(wants("plan", { pending: question, lastChat: wait }).kind).toBe("question");
+    expect(wants("plan", { lastChat: error("The planner couldn't plan from this spec: no.") }).kind).toBe("stuck");
+  });
+
+  it("offers Park first and primary, then Retry and Back to Spec, on the wait line", () => {
+    const input: LaneActionInput = {
+      lane: "plan", turnRunning: false, pending: false, lastChat: wait, spec: null, landing: false, shipPlan: null,
+      hasFeedback: false,
+    };
+    const actions = forYouActions("plan-waits", input);
+    expect(actions.slice(0, 3).map((a) => [a.id, a.primary])).toEqual([["park", true], ["retry", false], ["back-to-spec", false]]);
+  });
+
+  it("offers no Park on a blocked plan's line", () => {
+    const input: LaneActionInput = {
+      lane: "plan", turnRunning: false, pending: false, spec: null, landing: false, shipPlan: null, hasFeedback: false,
+      lastChat: { kind: "error", id: "b1", at: "t", message: "The planner couldn't plan.", actions: ["retry", "back-to-spec"] },
+    };
+    expect(forYouActions("stuck", input).map((a) => a.id)).not.toContain("park");
+  });
+});

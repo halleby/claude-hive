@@ -20,13 +20,15 @@ interface Props {
    * drawn, and the question must then name them as they are now.
    */
   onRefresh?: () => void;
+  /** The delete call started (true) or settled (false): the band greys ☰'s Park and Delete card meanwhile. */
+  onBusy?: (busy: boolean) => void;
 }
 
 /**
  * Delete card on the card page: the confirm row the ☰ menu's Delete card opens, naming what goes. A clean delete goes back to the
  * board; one that left something in git says what (docs/specs/2026-11-27-delete-a-card.md).
  */
-export function DeleteCard({ detail, gone, confirming, onClose, onRefresh }: Props) {
+export function DeleteCard({ detail, gone, confirming, onClose, onRefresh, onBusy }: Props) {
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
   const [left, setLeft] = useState<string[] | null>(null);
@@ -55,6 +57,7 @@ export function DeleteCard({ detail, gone, confirming, onClose, onRefresh }: Pro
   async function remove() {
     setDeleting(true);
     setError(null);
+    onBusy?.(true);
     try {
       const result = await api.deleteCard(detail.id, detail.waitedBy.map((entry) => entry.id));
       if (result.left.length > 0) setLeft(result.left);
@@ -62,6 +65,7 @@ export function DeleteCard({ detail, gone, confirming, onClose, onRefresh }: Pro
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete the card.");
       setDeleting(false);
+      onBusy?.(false);
       onRefresh?.();
     }
   }

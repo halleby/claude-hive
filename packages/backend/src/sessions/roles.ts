@@ -146,6 +146,5 @@ export function listShared(dir: string = ROLES_DIR): SharedRuleInfo[] {
  * Temporary: the slice that writes a role's file removes its entry. A file of the same name always wins.
  */
 export const PLANNED_ROLES: readonly { name: string; lane: Lane | null }[] = [
-  { name: "tester", lane: "check" },
   { name: "manager", lane: null },
 ];

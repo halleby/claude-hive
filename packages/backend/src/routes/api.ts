@@ -233,6 +233,13 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   // Pause and Resume (docs/specs/2026-12-04-pause-a-card.md): each answers the card's summary.
   r.post("/cards/:id/pause", route((req) => hive.pause(param(req, "id"))));
   r.post("/cards/:id/resume", route((req) => hive.resume(param(req, "id"))));
+  // Park: back to Ideas, the work kept on the card's branch (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md).
+  r.post("/cards/:id/park", route((req) => hive.park(param(req, "id"))));
+  // Prepare test data again: the seeder runs once more (docs/specs/2026-12-03-test-data-for-try-it.md).
+  r.post("/cards/:id/seed", route(async (req) => {
+    await hive.prepareTestData(param(req, "id"));
+    return { ok: true };
+  }));
   r.get("/cards/:id/ship", route((req) => hive.shipPlan(param(req, "id"))));
   r.post("/cards/:id/land", route(async (req) => {
     await hive.land(param(req, "id"), req.body ?? {});

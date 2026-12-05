@@ -1,13 +1,16 @@
 // The real session runner on the Claude Agent SDK. Each turn is one query() call with the options
 // docs/ARCHITECTURE.md fixes (Sessions); the options here were checked against the SDK's own type definitions.
 import { createSdkMcpServer, getSessionMessages, query, tool } from "@anthropic-ai/claude-agent-sdk";
-import type { SDKAssistantMessageError, SDKMessage, SDKRateLimitInfo, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { relative, sep } from "node:path";
+import type {
+  McpServerConfig, SDKAssistantMessageError, SDKMessage, SDKRateLimitInfo, SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk";
+import { createRequire } from "node:module";
+import { dirname, join, relative, sep } from "node:path";
 import { classifyApiError, type ApiError } from "./apiError";
 import { ChecklistReader } from "./checklist";
 import { HIVE_TOOLS } from "./hiveTools";
 import { TokenCounter } from "./tokenCounter";
-import type { HiveTools, RunningTurn, SessionRunner, TurnHandlers, TurnOutcome, TurnRequest } from "./types";
+import type { HiveTools, RunningTurn, SessionRunner, StdioServer, TurnHandlers, TurnOutcome, TurnRequest } from "./types";
 
 export const SETTING_SOURCES = ["user", "project", "local"] as const;
 
@@ -123,6 +126,72 @@ export function hiveToolNames(tools: HiveTools): string[] {
   ];
 }
 
+/**
+ * The turn's MCP servers and the tools they're allowed without a permission check: the hive's own, then any stdio
+ * servers the request adds, each with the tools it names in `allow` (`mcp__<name>__<tool>`), or all of them
+ * (`mcp__<name>`) when it names none. `strictMcp` keeps every server from the person's settings out
+ * (docs/specs/2026-12-02-tester-in-check-for-web-apps.md, The browser).
+ */
+export function mcpOptions(request: Pick<TurnRequest, "hiveTools" | "mcp" | "strictMcp">): {
+  mcpServers?: Record<string, McpServerConfig>;
+  allowedTools?: string[];
+  strictMcpConfig?: boolean;
+} {
+  const added = Object.entries(request.mcp ?? {});
+  const servers: Record<string, McpServerConfig> = {
+    ...(request.hiveTools ? { hive: hiveServer(request.hiveTools) } : {}),
+    ...Object.fromEntries(added.map(([name, { type, command, args }]) => [name, { type, command, args }])),
+  };
+  const allowed = [
+    ...(request.hiveTools ? hiveToolNames(request.hiveTools) : []),
+    ...added.flatMap(([name, server]) => server.allow ? server.allow.map((tool) => `mcp__${name}__${tool}`) : [`mcp__${name}`]),
+  ];
+  return {
+    ...(Object.keys(servers).length > 0 ? { mcpServers: servers, allowedTools: allowed } : {}),
+    ...(request.strictMcp ? { strictMcpConfig: true } : {}),
+  };
+}
+
+/**
+ * `@playwright/mcp`'s cli.js, found through the package's own package.json (its `exports` doesn't list cli.js), so
+ * the hive runs it with its own Node and never through npx or a shell (docs/specs/2026-12-05-bring-in-martin-s-check-
+ * tester-test-data.md, Windows).
+ */
+export function browserCli(): string {
+  const require = createRequire(import.meta.url);
+  return join(dirname(require.resolve("@playwright/mcp/package.json")), "cli.js");
+}
+
+/**
+ * The tester's headless browser: Playwright's MCP server, run with the hive's own Node, headless, with a fresh
+ * profile (`--isolated`) and its screenshots and traces in `outputDir`, a folder of the run's own that the hive
+ * removes when the run ends. It opens the installed Google Chrome; nothing is downloaded.
+ */
+export function browserServer(outputDir: string): StdioServer {
+  return {
+    type: "stdio",
+    command: process.execPath,
+    args: [browserCli(), "--headless", "--isolated", "--output-dir", outputDir],
+    allow: [...BROWSER_TOOLS],
+  };
+}
+
+/**
+ * The browser tools the tester uses on a page, allowed without a permission check. Left out: `browser_run_code_unsafe`,
+ * which runs code in the browser server's own process, and `browser_file_upload`, which reads files from the machine:
+ * a page the tester opens could ask for either, so `canUseTool` refuses them (BROWSER_REFUSED).
+ */
+export const BROWSER_TOOLS = [
+  "browser_navigate", "browser_navigate_back", "browser_snapshot", "browser_take_screenshot", "browser_click",
+  "browser_type", "browser_fill_form", "browser_press_key", "browser_hover", "browser_select_option", "browser_drag",
+  "browser_drop", "browser_wait_for", "browser_find", "browser_evaluate", "browser_resize", "browser_tabs",
+  "browser_close", "browser_console_messages", "browser_network_requests", "browser_network_request",
+  "browser_handle_dialog", "browser_emulate_media",
+] as const;
+
+/** The browser tools the tester is refused. */
+export const BROWSER_REFUSED = ["browser_run_code_unsafe", "browser_file_upload"] as const;
+
 export function hiveServer(tools: HiveTools) {
   return createSdkMcpServer({ name: "hive", version: "0.1.0", tools: hiveToolList(tools) });
 }
@@ -220,9 +289,7 @@ export class SdkRunner implements SessionRunner {
           // Without it the SDK drops a subagent's text-only messages, and their usage with them: the token count needs
           // every response (docs/specs/2026-11-29-tokens-page-per-card-tokens-agents-and-d.md, Counting a turn).
           forwardSubagentText: true,
-          ...(request.hiveTools
-            ? { mcpServers: { hive: hiveServer(request.hiveTools) }, allowedTools: hiveToolNames(request.hiveTools) }
-            : {}),
+          ...mcpOptions(request),
           ...(request.outputFormat ? { outputFormat: { type: "json_schema", schema: request.outputFormat } } : {}),
           ...(kept ? {} : { persistSession: false }),
           // `env` replaces the whole environment, so the hive's own is passed on with it. Every session runs your user

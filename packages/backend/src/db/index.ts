@@ -6,8 +6,8 @@ import { dirname } from "node:path";
 import { titleFromIdea } from "./titleFromIdea";
 import { isProjectColor, nextProjectColor } from "./projectColor";
 import type {
-  Brief, BuildReport, CardState, ChatItem, ChecklistItem, CheckRound, Decision, IssueAnswer, IssueJudgment, IssueStatus,
-  IdeaDraft, Landed, MockupRef, SetupReport, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectSummary, SendBackPoint,
+  Brief, Bug, BuildReport, CardState, ChatItem, ChecklistItem, CheckRound, CheckRun, Decision, IssueAnswer, IssueJudgment,
+  IssueStatus, IdeaDraft, Landed, MockupRef, SeedRun, SetupReport, TesterRound, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectSummary, SendBackPoint,
   SpecIssue, TickMark, TurnStatus, PhoneApp, PhoneNotifyPatch, PhonePermission, CardSizeInfo, CardRoute,
 } from "@hive/shared";
 import type { TurnUsage } from "../sessions/types";
@@ -254,6 +254,17 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   { table: "cards", column: "route", type: "TEXT" },
   // The card is paused, as JSON (docs/specs/2026-12-04-pause-a-card.md).
   { table: "cards", column: "paused", type: "TEXT" },
+  // The Check round under way, as JSON (docs/specs/2026-12-02-tester-in-check-for-web-apps.md).
+  { table: "cards", column: "check_run", type: "TEXT" },
+  // The seeder's run for this start, as JSON (docs/specs/2026-12-03-test-data-for-try-it.md). Park clears it, so a new
+  // start seeds afresh.
+  { table: "cards", column: "seed", type: "TEXT" },
+  // The small bugs that went to the developer with the card's current trip to Build, as JSON
+  // (docs/changelog/2026-12-05-check-tester-test-data-and-park.md). Written at every entry to Build.
+  { table: "cards", column: "small_bugs_sent", type: "TEXT" },
+  // When the card was last parked (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md): every row of the card at or
+  // before it belongs to an earlier start, and the per-card reads that serve the card page and the roles cut it off.
+  { table: "cards", column: "parked_at", type: "TEXT" },
   { table: "issues", column: "status", type: "TEXT NOT NULL DEFAULT 'open'" },
   { table: "issues", column: "recommendation", type: "TEXT" },
   { table: "issues", column: "repeats", type: "TEXT" },
@@ -538,6 +549,27 @@ export interface CardRow {
   /** The card is paused; null otherwise (docs/specs/2026-12-04-pause-a-card.md). */
   paused: CardPause | null;
   /**
+   * The Check round under way, while the reviewer's part waits for the tester's
+   * (docs/specs/2026-12-02-tester-in-check-for-web-apps.md); cleared here whenever the lane changes.
+   */
+  checkRun: CheckRun | null;
+  /**
+   * The seeder's run for this start, before Check's tester or as the card first entered Try it: running, ready, didn't
+   * finish, or none prepared (docs/specs/2026-12-03-test-data-for-try-it.md,
+   * docs/specs/2026-12-04-seed-the-test-data-before-check-s-tester.md). Park clears it.
+   */
+  seed: SeedRun | null;
+  /**
+   * The small bugs of Check's last round that went to the developer with the card's current trip to Build, so the
+   * next round's reviewer checks them. Written at every entry to Build, empty for a fresh build.
+   */
+  smallBugsSent: Bug[];
+  /**
+   * When the card was last parked, or null for a card never parked (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md,
+   * The current start). Rows at or before it belong to an earlier start: see `CUT`.
+   */
+  parkedAt: string | null;
+  /**
    * What the talk lane's session said through `set_status` as its last turn ended. Cleared when the role's next turn
    * starts, when a question opens, when a turn fails or stops, and here whenever the lane changes.
    */
@@ -690,6 +722,19 @@ export interface UsageSum {
 }
 
 const now = () => new Date().toISOString();
+
+/** A read of every row of the card, earlier starts' too: History, Tokens, Sessions and Delete. */
+export interface AllRows {
+  all?: boolean;
+}
+
+/**
+ * The current start's cut (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md, The current start): a row belongs
+ * to it when its time column is strictly after the card's `parked_at`. A card never parked cuts nothing, since every
+ * ISO time is after ''. Read in SQL, so no caller passes the stamp and a forgotten one is safe by default. Binds the
+ * card's id once more.
+ */
+const CUT = "(SELECT COALESCE(parked_at, '') FROM cards WHERE id = ?)";
 
 export class HiveDb {
   readonly db: Database.Database;
@@ -1050,7 +1095,8 @@ export class HiveDb {
       CardRow,
       | "waitingSince" | "checklist" | "judging" | "keeperFixes" | "keeperRounds" | "blockJudged" | "mockup" | "sendBack"
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "onceActive" | "ticks"
-      | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused"
+      | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
+      | "parkedAt"
     > & { chatId?: string | null; waitsFor?: string | null },
   ): void {
     const at = now();
@@ -1099,7 +1145,8 @@ export class HiveDb {
       mockup: "mockup", sendBack: "send_back", amendment: "amendment", signoffAfterReview: "signoff_after_review",
       signoffAfterAnswers: "signoff_after_answers", queueTicket: "queue_ticket", onceActive: "once_active",
       ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits_for",
-      size: "size", route: "route", paused: "paused",
+      size: "size", route: "route", paused: "paused", checkRun: "check_run", seed: "seed", smallBugsSent: "small_bugs_sent",
+      parkedAt: "parked_at",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -1108,7 +1155,7 @@ export class HiveDb {
       if (!col) continue;
       sets.push(`${col} = ?`);
       if (["brief", "plan", "build", "check", "setup", "landing", "landed", "checklist", "judging", "keeperFixes", "mockup",
-        "sendBack", "ticks", "waiting", "turnStatus", "size", "route", "paused"].includes(key)) {
+        "sendBack", "ticks", "waiting", "turnStatus", "size", "route", "paused", "checkRun", "seed", "smallBugsSent"].includes(key)) {
         values.push(value ? JSON.stringify(value) : null);
       }
       else if (["reviewApplying", "appStopped", "shipAfterCheck", "blockJudged", "signoffAfterReview",
@@ -1156,6 +1203,8 @@ export class HiveDb {
       if (before && !isPaused && !spanOpens) spanCloses = state === "working" || laneChanged;
       // A session's ready or waiting is about the lane it said it in (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md).
       if (laneChanged && !("turnStatus" in patch)) sets.push("turn_status = NULL");
+      // A Check round under way belongs to Check (docs/specs/2026-12-02-tester-in-check-for-web-apps.md).
+      if (laneChanged && !("checkRun" in patch)) sets.push("check_run = NULL");
     }
     const spans = () => {
       if (spanOpens) this.openSpan(id, at);
@@ -1252,9 +1301,15 @@ export class HiveDb {
     return r ? toAmendment(r) : undefined;
   }
 
-  /** The card's amendments, oldest first. */
-  amendmentsFor(cardId: string): AmendmentRow[] {
-    return (this.db.prepare("SELECT * FROM amendments WHERE card_id = ? ORDER BY n").all(cardId) as any[]).map(toAmendment);
+  /**
+   * The card's amendments, oldest first: the current start's, or with `all` every start's. Numbers keep counting
+   * across starts (insertAmendment counts them all).
+   */
+  amendmentsFor(cardId: string, opts: AllRows = {}): AmendmentRow[] {
+    const rows = opts.all
+      ? this.db.prepare("SELECT * FROM amendments WHERE card_id = ? ORDER BY n").all(cardId)
+      : this.db.prepare(`SELECT * FROM amendments WHERE card_id = ? AND created_at > ${CUT} ORDER BY n`).all(cardId, cardId);
+    return (rows as any[]).map(toAmendment);
   }
 
   updateAmendment(
@@ -1295,13 +1350,17 @@ export class HiveDb {
       .map(toSession);
   }
 
-  /** The card's session in a lane with a role (one per card per lane and role), the newest if there are several. */
+  /**
+   * The card's session in a lane with a role (one per card per lane and role), the newest if there are several. Only
+   * the current start's: a card started again after a Park never finds an earlier start's session.
+   */
   getSessionFor(cardId: string, lane: Lane, role: string): SessionRow | undefined {
     const r = this.db
       .prepare(
-        "SELECT * FROM sessions WHERE card_id = ? AND lane = ? AND role = ? ORDER BY started_at DESC, rowid DESC LIMIT 1",
+        `SELECT * FROM sessions WHERE card_id = ? AND lane = ? AND role = ? AND started_at > ${CUT}
+         ORDER BY started_at DESC, rowid DESC LIMIT 1`,
       )
-      .get(cardId, lane, role);
+      .get(cardId, lane, role, cardId);
     return r ? toSession(r) : undefined;
   }
 
@@ -1406,6 +1465,18 @@ export class HiveDb {
     this.db.prepare("UPDATE pending_items SET answer = ? WHERE id = ?").run(JSON.stringify(answer), id);
   }
 
+  /**
+   * Closes every unanswered item of the card with `{ withdrawn: true }`, as a withdrawn question is, and returns the
+   * items it closed, oldest first (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md, One transaction).
+   */
+  withdrawOpenPending(cardId: string): PendingRow[] {
+    const open = (this.db
+      .prepare("SELECT * FROM pending_items WHERE card_id = ? AND answer IS NULL ORDER BY created_at, rowid")
+      .all(cardId) as any[]).map(toPending);
+    for (const p of open) this.setPendingAnswer(p.id, { withdrawn: true });
+    return open;
+  }
+
   // ---------- events ----------
 
   addEvent(cardId: string, type: string, data: unknown, id: string, at: string = now()): void {
@@ -1422,12 +1493,22 @@ export class HiveDb {
     return this.chatsByLane(cardId, [lane])[lane] ?? [];
   }
 
-  /** The chat of each of `lanes` that has any, read in one pass over the card's history. */
-  chatsByLane(cardId: string, lanes: Lane[]): Partial<Record<Lane, ChatItem[]>> {
+  /**
+   * The chat of each of `lanes` that has any, read in one pass over the card's history: the current start's, or with
+   * `all` every start's. The Ideas lane's chat is never cut, since it's the idea's and not a start's.
+   */
+  chatsByLane(cardId: string, lanes: Lane[], opts: AllRows = {}): Partial<Record<Lane, ChatItem[]>> {
     const wanted = new Set<Lane>(lanes);
-    const rows = this.db
-      .prepare("SELECT * FROM events WHERE card_id = ? AND type IN ('chat', 'error') ORDER BY at, rowid")
-      .all(cardId) as any[];
+    const rows = (opts.all
+      ? this.db
+        .prepare("SELECT * FROM events WHERE card_id = ? AND type IN ('chat', 'error') ORDER BY at, rowid")
+        .all(cardId)
+      : this.db
+        .prepare(
+          `SELECT * FROM events WHERE card_id = ? AND type IN ('chat', 'error')
+             AND (json_extract(data, '$.lane') = 'ideas' OR at > ${CUT}) ORDER BY at, rowid`,
+        )
+        .all(cardId, cardId)) as any[];
     const chats: Partial<Record<Lane, ChatItem[]>> = {};
     for (const r of rows) {
       const d = JSON.parse(r.data);
@@ -1436,27 +1517,41 @@ export class HiveDb {
       const item: ChatItem =
         r.type === "chat"
           ? { kind: "message", id: r.id, at: r.at, from: d.from, text: d.text }
-          : { kind: "error", id: r.id, at: r.at, message: d.message, actions: errorActions(d) };
+          : { kind: "error", id: r.id, at: r.at, message: d.message, actions: errorActions(d), ...storedWait(d) };
       (chats[lane] ??= []).push(item);
     }
     return chats;
   }
 
-  /** A card's events of the given types, oldest first, with their data parsed. */
-  eventsOf(cardId: string, types: string[]): { type: string; at: string; data: any }[] {
+  /** A card's events of the given types, oldest first, with their data parsed: the current start's, or with `all` every one. */
+  eventsOf(cardId: string, types: string[], opts: AllRows = {}): { type: string; at: string; data: any }[] {
     if (types.length === 0) return [];
+    const cut = opts.all ? "" : ` AND at > ${CUT}`;
     const rows = this.db
       .prepare(
-        `SELECT type, at, data FROM events WHERE card_id = ? AND type IN (${types.map(() => "?").join(", ")}) ` +
+        `SELECT type, at, data FROM events WHERE card_id = ? AND type IN (${types.map(() => "?").join(", ")})${cut} ` +
           "ORDER BY at, rowid",
       )
-      .all(cardId, ...types) as { type: string; at: string; data: string }[];
+      .all(cardId, ...types, ...(opts.all ? [] : [cardId])) as { type: string; at: string; data: string }[];
     return rows.map((r) => ({ type: r.type, at: r.at, data: JSON.parse(r.data) }));
   }
 
-  /** The last item in a lane's chat. */
+  /** The last item in a lane's chat, in the current start. */
   lastChatItem(cardId: string, lane: Lane): ChatItem | undefined {
     return this.chatFor(cardId, lane).at(-1);
+  }
+
+  /** How many times each parked card was parked, from its `park` events; a card never parked isn't in the map. */
+  parkCounts(): Map<string, number> {
+    const rows = this.db.prepare("SELECT card_id, COUNT(*) AS n FROM events WHERE type = 'park' GROUP BY card_id")
+      .all() as { card_id: string; n: number }[];
+    return new Map(rows.map((r) => [r.card_id, r.n]));
+  }
+
+  /** How many times the card was parked: 0 for a card never parked. */
+  parkCount(cardId: string): number {
+    const r = this.db.prepare("SELECT COUNT(*) AS n FROM events WHERE card_id = ? AND type = 'park'").get(cardId) as { n: number };
+    return r.n;
   }
 
   // ---------- spec issues and decisions ----------
@@ -1478,10 +1573,13 @@ export class HiveDb {
     return id;
   }
 
-  issuesFor(cardId: string): SpecIssue[] {
-    return (
-      this.db.prepare("SELECT * FROM issues WHERE card_id = ? ORDER BY created_at, rowid").all(cardId) as any[]
-    ).map(toIssue);
+  /** The card's spec issues, oldest first: the current start's, or with `all` every start's. */
+  issuesFor(cardId: string, opts: AllRows = {}): SpecIssue[] {
+    const rows = opts.all
+      ? this.db.prepare("SELECT * FROM issues WHERE card_id = ? ORDER BY created_at, rowid").all(cardId)
+      : this.db.prepare(`SELECT * FROM issues WHERE card_id = ? AND created_at > ${CUT} ORDER BY created_at, rowid`)
+        .all(cardId, cardId);
+    return (rows as any[]).map(toIssue);
   }
 
   /** The keeper's judgment of an issue, the status it leads to, and how many repeats its chain has had. */
@@ -1521,9 +1619,11 @@ export class HiveDb {
       .run(randomUUID(), cardId, decision.lane, decision.what, decision.alternative, sessionId, decision.source, now());
   }
 
+  /** The decisions made without you in the current start, oldest first. */
   decisionsFor(cardId: string): Decision[] {
     return (
-      this.db.prepare("SELECT * FROM decisions WHERE card_id = ? ORDER BY created_at, rowid").all(cardId) as any[]
+      this.db.prepare(`SELECT * FROM decisions WHERE card_id = ? AND created_at > ${CUT} ORDER BY created_at, rowid`)
+        .all(cardId, cardId) as any[]
     ).map((r) => ({ id: r.id, lane: r.lane, what: r.what, alternative: r.alternative, source: r.source }));
   }
 
@@ -1741,6 +1841,26 @@ function toIssue(r: any): SpecIssue {
   };
 }
 
+/**
+ * A Check round as stored: one from before the tester has no `tester`, read as null, and one from before small bugs
+ * has no `smallBugs`, read as none.
+ */
+export function checkRound(round: CheckRound & { tester?: unknown }): CheckRound & { tester: TesterRound | null; smallBugs: Bug[] } {
+  return { ...round, smallBugs: round.smallBugs ?? [], tester: testerOf(round.tester) };
+}
+
+/** A round's tester part as stored, or null for a round from before the tester; one stored without `issues` has none. */
+export function testerOf(stored: unknown): TesterRound | null {
+  if (!stored || typeof stored !== "object") return null;
+  const tester = stored as TesterRound;
+  return { ...tester, issues: tester.issues ?? [] };
+}
+
+/** The Check round under way as stored: a reviewer's part from before small bugs has none. */
+function checkRunOf(stored: CheckRun): CheckRun {
+  return stored.reviewer ? { ...stored, reviewer: { ...stored.reviewer, smallBugs: stored.reviewer.smallBugs ?? [] } } : stored;
+}
+
 function toCard(r: any): CardRow {
   return {
     id: r.id, projectId: r.project_id, title: r.title, ideaTitle: r.idea_title, ideaText: r.idea_text, lane: r.lane, state: r.state,
@@ -1748,7 +1868,11 @@ function toCard(r: any): CardRow {
     moveError: r.move_error, specPath: r.spec_path ?? null, reviewedSpecHash: r.reviewed_spec_hash ?? null,
     reviewApplying: !!r.review_applying, signoffAfterReview: !!r.signoff_after_review,
     signoffAfterAnswers: !!r.signoff_after_answers, plan: r.plan ? JSON.parse(r.plan) : null,
-    build: r.build ? JSON.parse(r.build) : null, check: r.check_round ? JSON.parse(r.check_round) : null,
+    build: r.build ? JSON.parse(r.build) : null, check: r.check_round ? checkRound(JSON.parse(r.check_round)) : null,
+    checkRun: r.check_run ? checkRunOf(JSON.parse(r.check_run)) : null,
+    // A seed from before SeedRun.lane and SeedRun.changed ran in Try it.
+    seed: r.seed ? { lane: "tryit", changed: [], ...JSON.parse(r.seed) } : null,
+    smallBugsSent: r.small_bugs_sent ? JSON.parse(r.small_bugs_sent) : [], parkedAt: r.parked_at ?? null,
     setup: r.setup ? JSON.parse(r.setup) : null, port: r.port ?? null, feedback: r.feedback ?? null,
     appStopped: !!r.app_stopped, onceActive: !!r.once_active, ticks: readTicks(r.tryit_ticks),
     landing: r.landing ? JSON.parse(r.landing) : null,
@@ -1787,6 +1911,18 @@ function toAmendment(r: any): AmendmentRow {
 }
 
 /** Error rows the first slice wrote have `retryable`; later ones list their actions. */
+/**
+ * A plan's wait as stored on its error event, `{ missing, cardId }`, with the card unresolved: its id, and title and lane
+ * null. The hive resolves it through `parkWaitTarget` where it builds the card's chat and Home's last line
+ * (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The wait line). Nothing for any other error line.
+ */
+function storedWait(d: { wait?: { missing?: unknown; cardId?: unknown } }): Pick<Extract<ChatItem, { kind: "error" }>, "wait"> {
+  const wait = d.wait;
+  if (!wait || typeof wait.missing !== "string") return {};
+  const cardId = typeof wait.cardId === "string" ? wait.cardId : null;
+  return { wait: { missing: wait.missing, card: cardId ? { id: cardId, title: null, lane: null } : null } };
+}
+
 function errorActions(d: { actions?: ErrorAction[]; retryable?: boolean }): ErrorAction[] {
   if (Array.isArray(d.actions)) return d.actions;
   return d.retryable ? ["retry"] : [];

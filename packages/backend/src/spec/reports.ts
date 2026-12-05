@@ -2,8 +2,8 @@
 // (outputFormat) and again here, and every report can say it's blocked (docs/ARCHITECTURE.md, Role reports).
 import {
   CARD_SIZES,
-  type Bug, type CardSize, type Departure, type IssueJudgment, type OnceCommand, type Plan, type PlainIssue,
-  type ReportedDecision, type ReportedIssue, type SendBackPoint,
+  type BulletResult, type Bug, type CardSize, type Departure, type IssueJudgment, type OnceCommand, type Plan,
+  type PlainIssue, type ReportedDecision, type ReportedIssue, type SendBackPoint, type SetupData, type VerifyBullet,
 } from "@hive/shared";
 
 const blockable = {
@@ -40,12 +40,27 @@ export const REVIEW_SCHEMA = {
   },
 } as const;
 
+/**
+ * The planner's report. It doesn't spread `blockable`: a plan can also wait for code that isn't in the card's worktree
+ * (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The planner's report and instructions).
+ */
 export const PLAN_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["status", "blockedReason", "steps", "chunks", "tests", "size", "sizeReason"],
+  required: ["status", "blockedReason", "missing", "waitsFor", "steps", "chunks", "tests", "size", "sizeReason"],
   properties: {
-    ...blockable,
+    status: { type: "string", enum: ["done", "blocked", "waiting"] },
+    blockedReason: { type: ["string", "null"], description: "Why you couldn't plan it; null unless status is blocked" },
+    missing: {
+      type: ["string", "null"],
+      description:
+        "What has to be on main before this spec can be built, in plain words, judged from this worktree; null unless status is waiting",
+    },
+    waitsFor: {
+      type: ["string", "null"],
+      description:
+        "The id of the one card in the hive's list that brings all of what's missing; null when it's none of them or takes more than one, and unless status is waiting",
+    },
     // The planner may change the card's size (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
     size: {
       type: ["string", "null"],
@@ -132,14 +147,20 @@ export const DEVELOPER_SCHEMA = {
 export const CHECK_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["status", "blockedReason", "summary", "bugs", "issues"],
+  required: ["status", "blockedReason", "summary", "bugs", "smallBugs", "issues"],
   properties: {
     ...blockable,
     summary: { type: "string", description: "What you checked and what you found, in a few sentences" },
     bugs: objects(["where", "problem"], {
       where: "Where in the code, as file:line",
       problem: "What's wrong: the code doesn't do what the spec clearly says, or it's broken. Only a bug you're " +
-        "confident is real, and not one already on main. One you suspect goes in summary",
+        "confident is real, and not one already on main. One you suspect goes in summary. Only what you'd send the " +
+        "card back to Build for on its own",
+    }),
+    smallBugs: objects(["where", "problem"], {
+      where: "Where in the code, as file:line",
+      problem: "What's wrong, for a bug that isn't worth a trip back to Build on its own: only in docs or tests, or " +
+        "on a rare path that loses nothing. It doesn't fail the round",
     }),
     issues: objects(["where", "problem", "guess"], {
       where: "The spec's section",
@@ -148,6 +169,62 @@ export const CHECK_SCHEMA = {
         "Not wording, a gap filled the obvious way, or a failure that isn't about the spec",
       guess: "What the code does",
     }),
+  },
+} as const;
+
+/**
+ * Check's tester's report (docs/specs/2026-12-02-tester-in-check-for-web-apps.md, The tester's report): each
+ * How-to-verify bullet by the number the hive gave it, what comparing the kept mockup found, spec issues in the
+ * developer's shape, and what it changed in what's shared with the person's checkout.
+ */
+export const TESTER_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["status", "blockedReason", "summary", "bullets", "mockup", "issues", "shared"],
+  properties: {
+    ...blockable,
+    summary: { type: "string", description: "What you checked and what you found, in a few sentences" },
+    bullets: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["n", "result", "evidence"],
+        properties: {
+          n: { type: "integer", description: "The bullet's number, as the message numbered it" },
+          result: {
+            type: "string",
+            enum: ["pass", "fail", "cant-verify"],
+            description: "fail only when the app does something other than the bullet says; cant-verify when it " +
+              "can't be carried out as written, or needs what you lack",
+          },
+          evidence: { type: "string", description: "What you did and saw, in words; for cant-verify, why" },
+        },
+      },
+    },
+    mockup: {
+      type: "string",
+      description: "What comparing the kept mockup's pages found; empty when there's no kept mockup",
+    },
+    issues: objects(["where", "problem", "guess"], {
+      where: "The spec's section",
+      problem: "Only what would make the spec keeper change the spec or the code: a How-to-verify bullet that can't " +
+        "be carried out as written, or a difference from the kept mockup. Not wording, or a failure that isn't about " +
+        "the spec",
+      guess: "What the app does",
+    }),
+    shared: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["what", "undone"],
+        properties: {
+          what: { type: "string", description: "What you changed in something shared with the person's checkout" },
+          undone: { type: "boolean", description: "Whether you undid it" },
+        },
+      },
+    },
   },
 } as const;
 
@@ -270,7 +347,7 @@ export const AMENDMENT_SCHEMA = {
 export const SETUP_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["status", "blockedReason", "installed", "start", "once", "test", "shared", "notes"],
+  required: ["status", "blockedReason", "installed", "start", "once", "test", "shared", "notes", "data"],
   properties: {
     ...blockable,
     installed: { type: "string", description: "What you ran to install dependencies, or that none were needed" },
@@ -320,6 +397,47 @@ export const SETUP_SCHEMA = {
       description: "What the worktree still shares with the checkout: a server database, a port you couldn't move, a container",
     },
     notes: { type: "string", description: "Anything else the person or the developer should know" },
+    // docs/specs/2026-12-03-test-data-for-try-it.md, The data folder and setup.
+    data: {
+      type: "object",
+      additionalProperties: false,
+      required: ["kind", "where"],
+      description: "Where the app keeps its data (a database, uploads, a state folder), after you pointed it into the " +
+        "data folder wherever an environment variable or flag allows; the seeder runs only for data in the worktree",
+      properties: {
+        kind: {
+          type: "string", enum: ["worktree", "outside", "none"],
+          description: "worktree: in the data folder, or a git-ignored data file copied from the checkout; outside: a " +
+            "server database, a container, or a fixed path outside the worktree; none: the app keeps no data",
+        },
+        where: {
+          type: "string",
+          description: "Relative to the worktree (e.g. .hive-data/ or data/dev.db) for worktree; the place outside for " +
+            "outside (e.g. a Postgres server on localhost:5432); empty for none",
+        },
+      },
+    },
+  },
+} as const;
+
+/**
+ * The seeder's report (docs/specs/2026-12-03-test-data-for-try-it.md, The report, data and API). A `blocked` report
+ * still lists what it made before it stopped.
+ */
+export const SEEDER_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["status", "blockedReason", "summary", "made", "where"],
+  properties: {
+    ...blockable,
+    summary: { type: "string", description: "What state the app's data is in now, in a few sentences" },
+    made: {
+      type: "array", items: { type: "string" },
+      description: "One line per thing you made, in words a person reads on the page, e.g. 12 cards, one in every lane, " +
+        "and one line for each thing it takes to use the data, such as a login and its password or which project to " +
+        "open. When blocked: what you made before you stopped",
+    },
+    where: { type: "string", description: "Where the data is, relative to the worktree, e.g. .hive-data/" },
   },
 } as const;
 
@@ -433,7 +551,7 @@ export type ReviewReport =
   | { status: "blocked"; reason: string };
 
 export type CheckReport =
-  | { status: "done"; summary: string; bugs: Bug[]; issues: ReportedIssue[] }
+  | { status: "done"; summary: string; bugs: Bug[]; smallBugs: Bug[]; issues: ReportedIssue[] }
   | { status: "blocked"; reason: string };
 
 export type SetupResult =
@@ -446,8 +564,14 @@ export type SetupResult =
       test: string;
       shared: string[];
       notes: string;
+      /** Null when the report left it out or it's malformed: the seeder then skips, the setup doesn't fail. */
+      data: SetupData | null;
     }
   | { status: "blocked"; reason: string };
+
+export type SeederReport =
+  | { status: "done"; summary: string; made: string[]; where: string }
+  | { status: "blocked"; reason: string; made: string[]; where: string };
 
 /**
  * The planner's report. `size` and `sizeReason` sit beside the plan, not in it, so the stored plan is as it was; a
@@ -455,7 +579,13 @@ export type SetupResult =
  */
 export type PlanReport =
   | { status: "done"; plan: Plan; size: CardSize | null; sizeReason: string | null }
-  | { status: "blocked"; reason: string };
+  | { status: "blocked"; reason: string }
+  /**
+   * The plan has to wait for code that isn't in the card's worktree: what's missing, and the card that brings it,
+   * unchecked (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md). Its size fields are read as a done
+   * report's are.
+   */
+  | { status: "waiting"; missing: string; waitsFor: string | null; size: CardSize | null; sizeReason: string | null };
 
 // What a role reported, before the hive gave it an id. Shared, since the card's history shows them as reported.
 export type { ReportedDecision, ReportedIssue } from "@hive/shared";
@@ -495,6 +625,12 @@ export function parseReviewReport(raw: unknown): ReviewReport | null {
 export function parsePlanReport(raw: unknown): PlanReport | null {
   if (!isObject(raw)) return null;
   if (raw.status === "blocked") return blocked(raw);
+  if (raw.status === "waiting") {
+    // A wait that doesn't say what's missing is no report, as a malformed one is.
+    if (typeof raw.missing !== "string" || !raw.missing.trim()) return null;
+    const waitsFor = typeof raw.waitsFor === "string" && raw.waitsFor.trim() ? raw.waitsFor.trim() : null;
+    return { status: "waiting", missing: raw.missing.trim(), waitsFor, ...planSize(raw) };
+  }
   if (raw.status !== "done" || !Array.isArray(raw.steps) || !Array.isArray(raw.chunks) || !strings(raw.tests)) {
     return null;
   }
@@ -512,7 +648,13 @@ export function parsePlanReport(raw: unknown): PlanReport | null {
       chunks: raw.chunks.map((c: any) => ({ name: c.name, owns: c.owns, model: c.model })),
       tests: raw.tests,
     },
-    // Read leniently: a size that's missing or not one of the five never fails the plan.
+    ...planSize(raw),
+  };
+}
+
+/** A plan report's size and reason, read leniently: a size that's missing or not one of the five never fails the plan. */
+function planSize(raw: Record<string, any>): { size: CardSize | null; sizeReason: string | null } {
+  return {
     size: CARD_SIZES.includes(raw.size) ? (raw.size as CardSize) : null,
     sizeReason: typeof raw.sizeReason === "string" && raw.sizeReason.trim() ? raw.sizeReason : null,
   };
@@ -550,12 +692,76 @@ export function parseCheckReport(raw: unknown): CheckReport | null {
   if (raw.status === "blocked") return blocked(raw);
   if (raw.status !== "done" || typeof raw.summary !== "string") return null;
   if (!allStrings(raw.bugs, ["where", "problem"]) || !allStrings(raw.issues, ["where", "problem", "guess"])) return null;
+  // A report from a reviewer that started before small bugs has none.
+  const small = raw.smallBugs ?? [];
+  if (!allStrings(small, ["where", "problem"])) return null;
   return {
     status: "done",
     summary: raw.summary,
     bugs: raw.bugs.map(({ where, problem }) => ({ where, problem })),
+    smallBugs: small.map(({ where, problem }) => ({ where, problem })),
     issues: raw.issues.map(({ where, problem, guess }) => ({ where, problem, guess })),
   };
+}
+
+export type TesterReport =
+  | {
+      status: "done";
+      summary: string;
+      bullets: { n: number; result: BulletResult["result"]; evidence: string }[];
+      mockup: string;
+      issues: ReportedIssue[];
+      shared: { what: string; undone: boolean }[];
+    }
+  | { status: "blocked"; reason: string };
+
+const RESULTS = ["pass", "fail", "cant-verify"];
+
+/** Check's tester's report, or null when there is none or it doesn't have the expected shape. */
+export function parseTesterReport(raw: unknown): TesterReport | null {
+  if (!isObject(raw)) return null;
+  if (raw.status === "blocked") return blocked(raw);
+  if (raw.status !== "done" || typeof raw.summary !== "string" || !Array.isArray(raw.bullets)) return null;
+  const bulletsOk = raw.bullets.every((b: unknown) =>
+    isObject(b) && Number.isInteger(b.n) && RESULTS.includes(b.result) && typeof b.evidence === "string");
+  const sharedOk = Array.isArray(raw.shared) &&
+    raw.shared.every((x: unknown) => isObject(x) && typeof x.what === "string" && typeof x.undone === "boolean");
+  if (!bulletsOk || !sharedOk || !allStrings(raw.issues, ["where", "problem", "guess"])) return null;
+  return {
+    status: "done",
+    summary: raw.summary,
+    bullets: raw.bullets.map((b: any) => ({ n: b.n, result: b.result, evidence: b.evidence })),
+    mockup: typeof raw.mockup === "string" ? raw.mockup : "",
+    issues: raw.issues.map(({ where, problem, guess }) => ({ where, problem, guess })),
+    shared: raw.shared.map((x: any) => ({ what: x.what, undone: x.undone })),
+  };
+}
+
+/** What a bullet the tester's report leaves out says. */
+export const NOT_REPORTED = "The tester didn't report on this bullet.";
+
+/**
+ * The tester's results joined to the bullets the hive numbered for it, in their order (The tester's report): an
+ * unknown number is dropped, a repeated one keeps its first entry, and a missing one is `cant-verify`. Each result
+ * carries the bullet's `howToVerify()` key, which the test guide matches by.
+ */
+export function joinBullets(
+  bullets: VerifyBullet[], reported: { n: number; result: BulletResult["result"]; evidence: string }[],
+): BulletResult[] {
+  const byNumber = new Map<number, { result: BulletResult["result"]; evidence: string }>();
+  for (const r of reported) if (!byNumber.has(r.n)) byNumber.set(r.n, r);
+  return bullets.map((bullet, i) => {
+    const r = byNumber.get(i + 1);
+    return {
+      n: i + 1, key: bullet.key, text: bullet.markdown,
+      result: r?.result ?? "cant-verify", evidence: r?.evidence ?? NOT_REPORTED,
+    };
+  });
+}
+
+/** Every bullet as `cant-verify` with one reason, for a round whose tester didn't run or finish. */
+export function unverified(bullets: VerifyBullet[], reason: string): BulletResult[] {
+  return bullets.map((bullet, i) => ({ n: i + 1, key: bullet.key, text: bullet.markdown, result: "cant-verify", evidence: reason }));
 }
 
 export type KeeperReport =
@@ -669,7 +875,28 @@ export function parseSetupReport(raw: unknown): SetupResult | null {
     test: raw.test,
     shared: raw.shared,
     notes: raw.notes,
+    data: setupData(raw.data),
   };
+}
+
+const DATA_KINDS = ["worktree", "outside", "none"];
+
+/** A setup report's `data`, or null when it's missing or malformed. */
+function setupData(raw: unknown): SetupData | null {
+  if (!isObject(raw) || !DATA_KINDS.includes(raw.kind) || typeof raw.where !== "string") return null;
+  return { kind: raw.kind, where: raw.where.trim() };
+}
+
+/** The seeder's report, or null when there is none or it doesn't have the expected shape. */
+export function parseSeederReport(raw: unknown): SeederReport | null {
+  if (!isObject(raw)) return null;
+  const made = strings(raw.made) ? raw.made.map((m) => m.trim()).filter(Boolean) : [];
+  const where = typeof raw.where === "string" ? raw.where.trim() : "";
+  if (raw.status === "blocked") return { ...blocked(raw), made, where };
+  if (raw.status !== "done" || typeof raw.summary !== "string" || !strings(raw.made) || typeof raw.where !== "string") {
+    return null;
+  }
+  return { status: "done", summary: raw.summary.trim(), made, where };
 }
 
 /** The findings, as the one message the spec writer gets after a review. */

@@ -14,17 +14,25 @@ interface Props {
   sessionCount: number;
   /** Delete card was chosen; the menu has already closed. */
   onDelete: () => void;
+  /**
+   * Park was chosen; the menu has already closed. Park is listed only when this is given: the card page gives it for a
+   * card in Refine through Try it (docs/specs/2026-12-03-park-moves-into-the-card-s-menu.md).
+   */
+  onPark?: () => void;
+  /** Park's or Delete's call is running: both items are greyed, so the running question stays up. */
+  busy?: boolean;
 }
 
 /**
- * The ☰ at the end of the card page's top band: History, Sessions with its count, Tokens with the card's dollars, and
- * Delete card, each with its icon.
+ * The ☰ at the end of the card page's top band: History, Sessions with its count, Tokens with the card's dollars, then
+ * Park, from Refine through Try it, and Delete card, each with its icon. Park and Delete are card controls, not lane
+ * actions: the band asks their questions.
  * A disclosure with links in it, like the header's ☰, not an ARIA menu. The session count starts from the card's own and
  * reads the list again when a turn starts, so a new review or round shows, and when a session it doesn't know yet sends
  * an update, since background setup starts no turn on the card. History shows on every card; a card with no session
  * lists only History and Delete card (docs/specs/2026-12-01-a-card-s-lane-history-with-times.md).
  */
-export function CardMenu({ cardId, sessionCount, onDelete }: Props) {
+export function CardMenu({ cardId, sessionCount, onDelete, onPark, busy = false }: Props) {
   const listId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -136,11 +144,29 @@ export function CardMenu({ cardId, sessionCount, onDelete }: Props) {
             </>
           ) : null}
           <li className={styles.rule} role="separator" />
+          {onPark ? (
+            <li>
+              <button
+                type="button"
+                className={styles.item}
+                disabled={busy}
+                onClick={() => {
+                  setOpen(false);
+                  onPark();
+                }}
+              >
+                <Icon name="cardControls.park" className={styles.itemIcon} />
+                <span className={styles.itemName}>Park</span>
+                <span className={styles.itemNote}>Back to Ideas, its work kept on its branch</span>
+              </button>
+            </li>
+          ) : null}
           <li>
             <button
               type="button"
               className={styles.item}
               data-danger
+              disabled={busy}
               onClick={() => {
                 setOpen(false);
                 onDelete();

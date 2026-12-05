@@ -21,7 +21,14 @@ Your working folder is the card's git worktree. Read the spec and the code, and 
 - Report the card's size in `size` and `sizeReason`, as your message asks. Now that you've read the code, give the
   size you'd give the whole card as the spec now stands, an amendment's included: the same one, with `sizeReason`
   null, or another, with its reason in one line. On a card with no size, report null for both.
-- A blocked plan goes back to the spec writer with your reason, so make it one they can act on.
+- **Waiting:** report `waiting` when the spec can be planned, but code it takes as given isn't in this worktree and is
+  meant to come from other work: another card, or work the spec itself says comes first. Say what's missing in
+  `missing`, judged from this worktree. Your message ends with the project's cards that aren't on main: put a card's
+  id in `waitsFor` only when all of what's missing comes with that one card, and null otherwise. The worktree holds
+  main as it was when the card entered Refine: say what's missing from it, never that it isn't on main.
+- **Blocked:** report `blocked` when the spec can't be planned even with that code: it contradicts itself or the code,
+  or it's wrong about code that should already be there. A blocked plan goes back to the spec writer with your reason,
+  so make it one they can act on.
 - Name a missing tool, and what you couldn't plan, in the step it bears on.
 - **A minor or small card:** one chunk, on the developer itself, whatever the Implementation strategy says, and only
   the steps the How-to-verify bullets need. Docs and the changelog go with the code. If the code shows the card is

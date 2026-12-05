@@ -227,3 +227,11 @@ describe("the idea draft's report (docs/specs/2026-11-28-chat-with-a-project-the
     expect(parseIdeaDraftReport({ status: "maybe" })).toEqual({ reason: "No draft came back." });
   });
 });
+
+// A plan that has to wait stays in Plan, as a blocked one does (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md).
+describe("the planner's waiting report's move", () => {
+  it("stays in Plan", () => {
+    expect(laneAfterPlan("waiting")).toBe("plan");
+    expect(laneAfterPlan("done")).toBe("build");
+  });
+});

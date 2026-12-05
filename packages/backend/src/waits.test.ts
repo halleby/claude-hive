@@ -13,6 +13,8 @@ import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
 import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { parkWaitTarget } from "./board/waits";
+import type { CardRow } from "./db";
 
 describe("ideas that wait for another card", () => {
   let db: HiveDb;
@@ -300,5 +302,44 @@ describe("ideas that wait for another card", () => {
       expect(runner.last.request.message).not.toContain("This idea waited for");
       await waitFor(() => hive.card(b).setup?.status === "done");
     });
+  });
+});
+
+// docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, Park: the one check behind the wait line's link,
+// Park's question, its note and what Park sets as the idea's Waits for.
+describe("parkWaitTarget", () => {
+  let db: HiveDb;
+  const row = (id: string, lane: Lane, projectId = "p", waitsFor: string | null = null): Parameters<HiveDb["insertCard"]>[0] => ({
+    id, projectId, title: id, ideaTitle: id, ideaText: "An idea.", lane, state: "needs-you", branch: null, worktreePath: null,
+    brief: null, moveError: null, specPath: null, reviewedSpecHash: null, reviewApplying: false, plan: null, build: null,
+    check: null, setup: null, port: null, feedback: null, appStopped: false, landing: null, landed: null,
+    shipAfterCheck: false, waitsFor,
+  });
+  const target = (pick: string, ideaId: string, deleting: ReadonlySet<string> = new Set()) =>
+    parkWaitTarget(pick, { ideaId, projectId: "p", cards: db.listCards() as CardRow[], deleting })?.id ?? null;
+
+  beforeEach(() => {
+    db = new HiveDb(":memory:");
+    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "q", name: "other", path: "/other", trustWarning: false, color: "green", notify: true });
+    db.insertCard(row("parked", "plan"));
+    db.insertCard(row("building", "build"));
+    db.insertCard(row("landed", "done"));
+    db.insertCard(row("elsewhere", "build", "q"));
+    db.insertCard(row("after", "ideas", "p", "parked"));
+  });
+  afterEach(() => db.close());
+
+  it("gives a card still under way, and one that landed meanwhile", () => {
+    expect(target("building", "parked")).toBe("building");
+    expect(target("landed", "parked")).toBe("landed");
+  });
+
+  it("gives nothing for a gone card, one being deleted, another project's card, itself, or a loop", () => {
+    expect(target("no-such-card", "parked")).toBeNull();
+    expect(target("building", "parked", new Set(["building"]))).toBeNull();
+    expect(target("elsewhere", "parked")).toBeNull();
+    expect(target("parked", "parked")).toBeNull();
+    expect(target("after", "parked")).toBeNull();
   });
 });

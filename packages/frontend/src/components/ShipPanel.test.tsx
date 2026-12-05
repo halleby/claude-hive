@@ -115,3 +115,80 @@ describe("DonePanel", () => {
     expect(screen.getByText("Your checkout's main: it has uncommitted changes")).toBeInTheDocument();
   });
 });
+
+describe("ShipPanel, Try it skipped", () => {
+  const spec = "# T\n\n## Outcome\n\n**How to verify:**\n\n- First thing.\n- Second thing.\n- Third thing.\n";
+  const skipping = (over: Partial<CardDetail> = {}) =>
+    ({
+      lane: "ship",
+      route: { route: "spec", reason: "r", skip: ["tryit"], recommended: [{ lane: "tryit", reason: "Nothing to see in the app." }], flipped: [] },
+      spec: { text: spec },
+      check: null,
+      ...over,
+    }) as unknown as CardDetail;
+  const checked = (bullets: { key: string; result: "pass" | "fail" | "cant-verify"; evidence: string }[], extra = {}) => ({
+    round: 2, summary: "s", bugs: [],
+    tester: {
+      outcome: "checked", reason: "", summary: "", mockup: null, app: [], shared: [], issues: [],
+      bullets: bullets.map((b, i) => ({ n: i + 1, text: b.key, ...b })),
+    },
+    ...extra,
+  });
+
+  it("shows nothing unless the card is in Ship and its route leaves Try it out", () => {
+    const { rerender } = render(<ShipPanel plan={clean} error={null} detail={skipping({ lane: "tryit" })} />);
+    expect(screen.queryByText("Try it skipped")).toBeNull();
+    rerender(<ShipPanel plan={clean} error={null} detail={skipping({ route: { route: "spec", reason: "r", skip: ["plan"] } as never })} />);
+    expect(screen.queryByText("Try it skipped")).toBeNull();
+    rerender(<ShipPanel plan={clean} error={null} />);
+    expect(screen.queryByText("Try it skipped")).toBeNull();
+  });
+
+  it("gives the product owner's reason, or says you left it out", () => {
+    const { rerender } = render(<ShipPanel plan={clean} error={null} detail={skipping()} />);
+    expect(screen.getByRole("heading", { name: "Try it skipped" })).toBeInTheDocument();
+    expect(screen.getByText("Nothing to see in the app.")).toBeInTheDocument();
+    rerender(
+      <ShipPanel plan={clean} error={null} detail={skipping({ route: { route: "spec", reason: "r", skip: ["tryit"], recommended: [], flipped: ["tryit"] } as never })} />,
+    );
+    expect(screen.getByText("You left Try it out in Refine.")).toBeInTheDocument();
+  });
+
+  it("lists what the tester passed, then what nobody tried, each with its reason", () => {
+    const check = checked([
+      { key: "First thing.", result: "pass", evidence: "" },
+      { key: "Second thing.", result: "fail", evidence: "Nothing happened." },
+    ]);
+    render(<ShipPanel plan={clean} error={null} detail={skipping({ check: check as never })} />);
+    expect(screen.getByText("The tester passed 1, in Check round 2")).toBeInTheDocument();
+    expect(screen.getByText("Not tried")).toBeInTheDocument();
+    expect(screen.getByText("Nothing happened.")).toBeInTheDocument();
+    // The third bullet has no tester result: it was not tried either.
+    expect(screen.getByText("Third thing.")).toBeInTheDocument();
+  });
+
+  it("says Check is left out too when there is no Check round, and the round's reason when the tester didn't run", () => {
+    const { rerender } = render(<ShipPanel plan={clean} error={null} detail={skipping()} />);
+    expect(screen.getByText("Check is left out too, so no tester ran.")).toBeInTheDocument();
+    expect(screen.getByText("First thing.")).toBeInTheDocument();
+    const noTester = { round: 1, summary: "s", bugs: [], tester: { outcome: "no-page", reason: "The setup has no page to open.", summary: "", bullets: [], mockup: null, app: [], shared: [], issues: [] } };
+    rerender(<ShipPanel plan={clean} error={null} detail={skipping({ check: noTester as never })} />);
+    expect(screen.queryByText("Check is left out too, so no tester ran.")).toBeNull();
+    expect(screen.getByText("The setup has no page to open.")).toBeInTheDocument();
+  });
+
+  it("lists the last round's small bugs with the line that says Send back can ask for them", () => {
+    const check = checked([{ key: "First thing.", result: "pass", evidence: "" }], { smallBugs: [{ where: "docs/a.md:1", problem: "A typo" }] });
+    render(<ShipPanel plan={clean} error={null} detail={skipping({ check: check as never })} />);
+    expect(screen.getByText("A typo")).toBeInTheDocument();
+    expect(screen.getByText("Back to Try it, then Send back, can ask for any of them.")).toBeInTheDocument();
+  });
+
+  it("ends with the way back, above what Land on main will do", () => {
+    render(<ShipPanel plan={clean} error={null} detail={skipping()} />);
+    const way = screen.getByText("Back to Try it opens it with the app, the test data and Send back.");
+    const land = screen.getByRole("heading", { name: "Land on main will:" });
+    expect(way.compareDocumentPosition(land) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/Back to Try it, then Send back/)).toBeNull();
+  });
+});

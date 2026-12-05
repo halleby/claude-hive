@@ -2,8 +2,11 @@
 // report): the schema asks for them, and a bad set never fails the turn.
 import { describe, expect, it } from "vitest";
 import { plainWords } from "../testing";
+import { howToVerify } from "@hive/shared";
 import {
-  KEEPER_SCHEMA, parseKeeperReport, parsePhasesDraftReport, parseSetupReport, PHASES_DRAFT_SCHEMA, SETUP_SCHEMA,
+  CHECK_SCHEMA, joinBullets, KEEPER_SCHEMA, NOT_REPORTED, parseCheckReport, parseKeeperReport, parsePhasesDraftReport,
+  parsePlanReport, parseSeederReport, parseSetupReport, parseTesterReport, PHASES_DRAFT_SCHEMA, PLAN_SCHEMA, SEEDER_SCHEMA,
+  SETUP_SCHEMA, TESTER_SCHEMA, unverified,
 } from "./reports";
 
 const judgment = (extra: Record<string, unknown> = {}) => ({
@@ -134,5 +137,185 @@ describe("parsePhasesDraftReport", () => {
     expect(parsePhasesDraftReport({ status: "blocked", reason: " No phases. ", phases: [] })).toEqual({ reason: "No phases." });
     expect(parsePhasesDraftReport({ status: "blocked", reason: null, phases: [] })).toMatchObject({ reason: expect.any(String) });
     expect(parsePhasesDraftReport(undefined)).toEqual({ reason: "No draft came back." });
+  });
+});
+
+// Check's tester's report (docs/specs/2026-12-02-tester-in-check-for-web-apps.md, The tester's report).
+describe("the tester's report", () => {
+  const done = (extra: Record<string, unknown> = {}) => ({
+    status: "done", blockedReason: null, summary: "Checked.", mockup: "", issues: [], shared: [],
+    bullets: [{ n: 1, result: "pass", evidence: "Saw it." }], ...extra,
+  });
+  const bullets = howToVerify("# T\n\n## Outcome\n\n**How to verify:**\n\n- One\n- Two\n  more\n- Three\n");
+
+  it("asks for every bullet by number, with its result and evidence, and is blockable like every report", () => {
+    expect([...TESTER_SCHEMA.required].sort()).toEqual(
+      ["blockedReason", "bullets", "issues", "mockup", "shared", "status", "summary"]);
+    const bullet = TESTER_SCHEMA.properties.bullets.items;
+    expect([...bullet.required].sort()).toEqual(["evidence", "n", "result"]);
+    expect(bullet.properties.result.enum).toEqual(["pass", "fail", "cant-verify"]);
+    expect(TESTER_SCHEMA.properties.status.enum).toEqual(["done", "blocked"]);
+  });
+
+  it("reads a done report and a blocked one", () => {
+    expect(parseTesterReport(done({ shared: [{ what: "a row in Postgres", undone: true }] }))).toEqual({
+      status: "done", summary: "Checked.", mockup: "", issues: [],
+      bullets: [{ n: 1, result: "pass", evidence: "Saw it." }], shared: [{ what: "a row in Postgres", undone: true }],
+    });
+    expect(parseTesterReport({ status: "blocked", blockedReason: "No user to log in with." }))
+      .toEqual({ status: "blocked", reason: "No user to log in with." });
+  });
+
+  it("refuses a report of the wrong shape", () => {
+    expect(parseTesterReport(undefined)).toBeNull();
+    expect(parseTesterReport(done({ bullets: [{ n: "1", result: "pass", evidence: "" }] }))).toBeNull();
+    expect(parseTesterReport(done({ bullets: [{ n: 1, result: "ok", evidence: "" }] }))).toBeNull();
+    expect(parseTesterReport(done({ shared: [{ what: "x" }] }))).toBeNull();
+    expect(parseTesterReport(done({ issues: [{ where: "x" }] }))).toBeNull();
+  });
+
+  it("joins the results to the bullets by number, carrying each bullet's key: an unknown one is dropped, a repeat keeps its first, a missing one can't be verified", () => {
+    const joined = joinBullets(bullets, [
+      { n: 2, result: "fail", evidence: "Broken." },
+      { n: 7, result: "pass", evidence: "Not a bullet." },
+      { n: 2, result: "pass", evidence: "Second word on it." },
+      { n: 1, result: "pass", evidence: "Fine." },
+    ]);
+    expect(joined.map(({ n, key, result, evidence }) => ({ n, key, result, evidence }))).toEqual([
+      { n: 1, key: "One", result: "pass", evidence: "Fine." },
+      { n: 2, key: "Two more", result: "fail", evidence: "Broken." },
+      { n: 3, key: "Three", result: "cant-verify", evidence: NOT_REPORTED },
+    ]);
+    expect(joined[1]!.text).toBe(bullets[1]!.markdown);
+    expect(NOT_REPORTED).toBe("The tester didn't report on this bullet.");
+  });
+
+  it("marks every bullet can't verify with one reason, for a tester that didn't run", () => {
+    expect(unverified(bullets.slice(0, 2), "The setup failed.").map(({ n, key, result, evidence }) => ({ n, key, result, evidence }))).toEqual([
+      { n: 1, key: "One", result: "cant-verify", evidence: "The setup failed." },
+      { n: 2, key: "Two more", result: "cant-verify", evidence: "The setup failed." },
+    ]);
+  });
+});
+
+// docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The planner's report and instructions
+describe("the planner's report", () => {
+  const empty = { blockedReason: null, steps: [], chunks: [], tests: [], size: null, sizeReason: null };
+
+  it("asks for its own status, with waiting, and missing and waitsFor beside size, all required", () => {
+    expect(PLAN_SCHEMA.properties.status.enum).toEqual(["done", "blocked", "waiting"]);
+    expect([...PLAN_SCHEMA.required].sort()).toEqual(
+      ["blockedReason", "chunks", "missing", "size", "sizeReason", "status", "steps", "tests", "waitsFor"].sort(),
+    );
+    expect(PLAN_SCHEMA.properties.missing.type).toEqual(["string", "null"]);
+    expect(PLAN_SCHEMA.properties.waitsFor.type).toEqual(["string", "null"]);
+  });
+
+  it("reads a wait with what's missing and the card that brings it, and its size", () => {
+    expect(parsePlanReport({ ...empty, status: "waiting", missing: " The lanes editor. ", waitsFor: "c2" })).toEqual({
+      status: "waiting", missing: "The lanes editor.", waitsFor: "c2", size: null, sizeReason: null,
+    });
+    expect(parsePlanReport({
+      ...empty, status: "waiting", missing: "The lanes editor.", waitsFor: null, size: "large", sizeReason: "More than it looked.",
+    })).toEqual({
+      status: "waiting", missing: "The lanes editor.", waitsFor: null, size: "large", sizeReason: "More than it looked.",
+    });
+  });
+
+  it("reads a waitsFor that isn't a string, or is empty, as null", () => {
+    for (const waitsFor of [42, { id: "c2" }, "", "  ", undefined]) {
+      expect(parsePlanReport({ ...empty, status: "waiting", missing: "The editor.", waitsFor })).toMatchObject({
+        status: "waiting", missing: "The editor.", waitsFor: null,
+      });
+    }
+  });
+
+  it("reads a wait that doesn't say what's missing as no report", () => {
+    for (const missing of [null, "", "   ", 3]) {
+      expect(parsePlanReport({ ...empty, status: "waiting", missing, waitsFor: "c2" })).toBeNull();
+    }
+  });
+
+  it("still reads a blocked plan as before", () => {
+    expect(parsePlanReport({ ...empty, status: "blocked", blockedReason: "It contradicts itself.", missing: null, waitsFor: null }))
+      .toEqual({ status: "blocked", reason: "It contradicts itself." });
+  });
+});
+
+// docs/specs/2026-12-03-test-data-for-try-it.md, The data folder and setup; The report, data and API.
+describe("the setup's data", () => {
+  const setupReport = (extra: Record<string, unknown> = {}) => ({
+    status: "done", blockedReason: null, installed: "npm ci", test: "npm test", shared: [], notes: "", once: null,
+    start: [{ what: "web", command: "PORT=5220 npm start", dir: ".", port: 5220, url: "http://localhost:5220", open: true }],
+    ...extra,
+  });
+
+  it("is required by the schema", () => {
+    expect(SETUP_SCHEMA.required).toContain("data");
+    expect(SETUP_SCHEMA.properties.data.properties.kind.enum).toEqual(["worktree", "outside", "none"]);
+  });
+
+  it("parses when present, with where trimmed", () => {
+    const r = parseSetupReport(setupReport({ data: { kind: "worktree", where: " .hive-data/ " } }));
+    expect(r?.status === "done" && r.data).toEqual({ kind: "worktree", where: ".hive-data/" });
+    const outside = parseSetupReport(setupReport({ data: { kind: "outside", where: "Postgres on localhost:5432" } }));
+    expect(outside?.status === "done" && outside.data).toEqual({ kind: "outside", where: "Postgres on localhost:5432" });
+  });
+
+  it("reads as null when missing or malformed, and the setup still counts", () => {
+    for (const data of [undefined, null, "worktree", { kind: "elsewhere", where: "x" }, { kind: "none" }]) {
+      const r = parseSetupReport(setupReport(data === undefined ? {} : { data }));
+      expect(r?.status).toBe("done");
+      expect(r?.status === "done" && r.data).toBeNull();
+    }
+  });
+});
+
+describe("the seeder's report", () => {
+  it("asks for a summary, what it made and where, and can say it's blocked", () => {
+    expect(SEEDER_SCHEMA.required).toEqual(["status", "blockedReason", "summary", "made", "where"]);
+    expect(SEEDER_SCHEMA.properties.status.enum).toEqual(["done", "blocked"]);
+  });
+
+  it("parses a done report", () => {
+    expect(parseSeederReport({
+      status: "done", blockedReason: null, summary: " A board with cards. ", made: ["12 cards", " ", "A project"],
+      where: ".hive-data/",
+    })).toEqual({ status: "done", summary: "A board with cards.", made: ["12 cards", "A project"], where: ".hive-data/" });
+  });
+
+  it("parses a blocked report with what it made before it stopped", () => {
+    expect(parseSeederReport({
+      status: "blocked", blockedReason: "The app has no seed command.", summary: "", made: ["A project"], where: ".hive-data/",
+    })).toEqual({ status: "blocked", reason: "The app has no seed command.", made: ["A project"], where: ".hive-data/" });
+    expect(parseSeederReport({ status: "blocked", blockedReason: null }))
+      .toEqual({ status: "blocked", reason: "No reason given.", made: [], where: "" });
+  });
+
+  it("is null for a malformed or missing report", () => {
+    expect(parseSeederReport(undefined)).toBeNull();
+    expect(parseSeederReport({ status: "done", summary: "x", made: "12 cards", where: ".hive-data/" })).toBeNull();
+    expect(parseSeederReport({ status: "done", summary: "x", made: [], where: 3 })).toBeNull();
+    expect(parseSeederReport({ status: "maybe", summary: "x", made: [], where: "" })).toBeNull();
+  });
+});
+
+// Small bugs ride along to Build (docs/changelog/2026-12-05-check-tester-test-data-and-park.md).
+describe("the reviewer's small bugs", () => {
+  const check = (extra: Record<string, unknown> = {}) => ({
+    status: "done", blockedReason: null, summary: "Read it.", bugs: [], issues: [], ...extra,
+  });
+
+  it("are required by the schema, beside the bugs", () => {
+    expect(CHECK_SCHEMA.required).toContain("smallBugs");
+    expect([...CHECK_SCHEMA.properties.smallBugs.items.required].sort()).toEqual(["problem", "where"]);
+  });
+
+  it("are read, and a report from before them has none", () => {
+    expect(parseCheckReport(check({ smallBugs: [{ where: "a.md:1", problem: "Typo" }] }))).toMatchObject({
+      status: "done", smallBugs: [{ where: "a.md:1", problem: "Typo" }],
+    });
+    expect(parseCheckReport(check())).toMatchObject({ status: "done", smallBugs: [] });
+    expect(parseCheckReport(check({ smallBugs: [{ where: 1 }] }))).toBeNull();
   });
 });

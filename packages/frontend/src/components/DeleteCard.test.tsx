@@ -138,3 +138,35 @@ describe("DeleteCard", () => {
     expect(await screen.findByText("The board")).toBeInTheDocument();
   });
 });
+
+describe("DeleteCard after a Park", () => {
+  it("names every branch the card has had", () => {
+    render(
+      <MemoryRouter>
+        <DeleteCard
+          detail={{ ...detail, parks: [{ lane: "build", branch: "hive/old-c1", at: "t" }] } as unknown as CardDetail}
+          gone={false}
+          confirming
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(
+      "Delete this card? Its worktree and the branches hive/printer-font-c1 and hive/old-c1 are removed, and its history is deleted. " +
+        "Work that isn't on main is lost.",
+    )).toBeInTheDocument();
+  });
+
+  it("reports its call through onBusy", async () => {
+    vi.spyOn(api, "deleteCard").mockRejectedValue(new Error("no"));
+    const onBusy = vi.fn();
+    render(
+      <MemoryRouter>
+        <DeleteCard detail={detail} gone={false} confirming onClose={() => {}} onBusy={onBusy} />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await screen.findByRole("alert");
+    expect(onBusy.mock.calls).toEqual([[true], [false]]);
+  });
+});
