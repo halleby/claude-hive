@@ -4,10 +4,11 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { titleFromIdea } from "./titleFromIdea";
-import { isProjectColor, nextProjectColor } from "./projectColor";
+import { isProjectColor, isProjectIcon, nextProjectColor, nextProjectIcon } from "./projectColor";
 import type {
   Brief, Bug, BuildReport, CardState, ChatItem, ChecklistItem, CheckRound, CheckRun, Decision, IssueAnswer, IssueJudgment,
-  IssueStatus, IdeaDraft, Landed, MockupRef, SeedRun, SetupReport, TesterRound, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectSummary, SendBackPoint,
+  IssueStatus, IdeaDraft, Landed, MockupRef, SeedRun, SetupReport, TesterRound, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectIcon,
+  ProjectSummary, SendBackPoint,
   SpecIssue, TickMark, TurnStatus, PhoneApp, PhoneNotifyPatch, PhonePermission, CardSizeInfo, CardRoute,
 } from "@hive/shared";
 import type { TurnUsage } from "../sessions/types";
@@ -272,6 +273,7 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // The keeper's plain words for you, as JSON (docs/specs/2026-11-29-readable-spec-keeper-questions.md); null before them.
   { table: "issues", column: "plain", type: "TEXT" },
   { table: "projects", column: "color", type: "TEXT" },
+  { table: "projects", column: "icon", type: "TEXT" },
   // The folder the session's first turn ran in, where Claude Code files its transcript; backfilled on arrival.
   { table: "sessions", column: "cwd", type: "TEXT" },
   // The round or review a session belongs to: "round 2", "review 1" (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md).
@@ -450,6 +452,8 @@ export interface ProjectRow {
   trustWarning: boolean;
   /** A palette key; every row has one once the database has opened. */
   color: ProjectColor;
+  /** An icon id; every row has one once the database has opened. */
+  icon: ProjectIcon;
   /** Its cards notify you on macOS when they need you. */
   notify: boolean;
 }
@@ -775,6 +779,7 @@ export class HiveDb {
     const fill = this.db.prepare("UPDATE cards SET idea_title = ? WHERE id = ?");
     for (const row of untitled) fill.run(titleFromIdea(row.idea_text), row.id);
     this.backfillProjectColors();
+    this.backfillProjectIcons();
     this.backfillVisits();
     // When the hive started recording waits: older visits say "Not recorded", never 0. Written once, on first open.
     if (this.getSetting<string>("needsYouSince") === undefined) this.setSetting("needsYouSince", now());
@@ -879,6 +884,22 @@ export class HiveDb {
         const color = nextProjectColor(taken);
         taken.push(color);
         fill.run(color, row.id);
+      }
+    });
+  }
+
+  /** The same for icons: a row without a valid icon id gets one in `created_at` order (docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md). */
+  private backfillProjectIcons(): void {
+    const rows = this.db.prepare("SELECT id, icon FROM projects ORDER BY created_at, rowid").all() as
+      { id: string; icon: string | null }[];
+    const taken: ProjectIcon[] = rows.map((r) => r.icon).filter(isProjectIcon);
+    const fill = this.db.prepare("UPDATE projects SET icon = ? WHERE id = ?");
+    this.transaction(() => {
+      for (const row of rows) {
+        if (isProjectIcon(row.icon)) continue;
+        const icon = nextProjectIcon(taken);
+        taken.push(icon);
+        fill.run(icon, row.id);
       }
     });
   }
@@ -1048,8 +1069,8 @@ export class HiveDb {
 
   insertProject(p: ProjectRow): void {
     this.db
-      .prepare("INSERT INTO projects (id, name, path, trust_warning, color, notify, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(p.id, p.name, p.path, p.trustWarning ? 1 : 0, p.color, p.notify ? 1 : 0, now());
+      .prepare("INSERT INTO projects (id, name, path, trust_warning, color, icon, notify, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(p.id, p.name, p.path, p.trustWarning ? 1 : 0, p.color, p.icon, p.notify ? 1 : 0, now());
   }
 
   setTrustWarning(id: string, warning: boolean): void {
@@ -1058,6 +1079,10 @@ export class HiveDb {
 
   setProjectColor(id: string, color: ProjectColor): void {
     this.db.prepare("UPDATE projects SET color = ? WHERE id = ?").run(color, id);
+  }
+
+  setProjectIcon(id: string, icon: ProjectIcon): void {
+    this.db.prepare("UPDATE projects SET icon = ? WHERE id = ?").run(icon, id);
   }
 
   setProjectNotify(id: string, notify: boolean): void {
@@ -1823,7 +1848,7 @@ function parseJson<T>(text: unknown): T | undefined {
 
 function toProject(r: any): ProjectRow {
   return {
-    id: r.id, name: r.name, path: r.path, trustWarning: !!r.trust_warning, color: r.color, notify: r.notify !== 0,
+    id: r.id, name: r.name, path: r.path, trustWarning: !!r.trust_warning, color: r.color, icon: r.icon, notify: r.notify !== 0,
   };
 }
 
@@ -1959,5 +1984,5 @@ function toPending(r: any): PendingRow {
 }
 
 export function projectSummary(p: ProjectRow): ProjectSummary {
-  return { id: p.id, name: p.name, path: p.path, trustWarning: p.trustWarning, color: p.color, notify: p.notify };
+  return { id: p.id, name: p.name, path: p.path, trustWarning: p.trustWarning, color: p.color, icon: p.icon, notify: p.notify };
 }

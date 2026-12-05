@@ -75,7 +75,7 @@ describe("routes", () => {
 
   it("/projects/:id/ideas shows the Ideas page", async () => {
     vi.spyOn(api, "projectIdeas").mockResolvedValue({
-      project: { id: "p1", name: "flux", path: "/r", trustWarning: false, color: "blue", notify: true },
+      project: { id: "p1", name: "flux", path: "/r", trustWarning: false, color: "blue", icon: "anchor", notify: true },
       ideas: [],
     });
     mountAt("/projects/p1/ideas");

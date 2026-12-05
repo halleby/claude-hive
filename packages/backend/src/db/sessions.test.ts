@@ -19,7 +19,7 @@ describe("sessions and turns", () => {
   let db: HiveDb;
   beforeEach(() => {
     db = new HiveDb(":memory:");
-    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
   });
   afterEach(() => db.close());
 
@@ -94,7 +94,7 @@ describe("the cwd backfill on open", () => {
   it("adds cwd and label to an old database, from the worktree, or the project path and branch slug", () => {
     const path = join(dir, "hive.db");
     const old = new HiveDb(path);
-    old.insertProject({ id: "p", name: "repo", path: "/work/repo", trustWarning: false, color: "blue", notify: true });
+    old.insertProject({ id: "p", name: "repo", path: "/work/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
     old.insertCard(card("live", { worktreePath: "/work/repo/.claude/worktrees/live" }));
     old.insertCard(card("landed-abc123", { worktreePath: null, branch: "hive/landed-abc123", lane: "done" }));
     old.insertCard(card("idea", { worktreePath: null, branch: null, lane: "ideas" }));

@@ -13,6 +13,7 @@ const detail: CardDetail = {
   projectId: "p1",
   projectName: "magic-grow",
   projectColor: "blue",
+  projectIcon: "anchor",
   title: "Seed price history",
   ideaTitle: "idea",
   ideaText: "idea",

@@ -22,6 +22,7 @@ const item = (id: string, projectId = "p"): ForYouItem => ({
   card: { id, projectId, title: `T${id}`, lane: "tryit", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
   projectName: "proj",
   projectColor: "blue",
+  projectIcon: "anchor",
   since: "2026-11-27T10:00:00Z",
   kind: "try-it",
   text: "Try it out",
@@ -366,8 +367,8 @@ describe("Header nav", () => {
 describe("Home under the Projects filter", () => {
   const twoProjects: BoardResponse = {
     projects: [
-      { id: "p1", name: "flux", path: "/r/p1", trustWarning: false, notify: true, color: "blue" },
-      { id: "p2", name: "hive", path: "/r/p2", trustWarning: false, notify: true, color: "orange" },
+      { id: "p1", name: "flux", path: "/r/p1", trustWarning: false, notify: true, color: "blue", icon: "anchor" },
+      { id: "p2", name: "hive", path: "/r/p2", trustWarning: false, notify: true, color: "orange", icon: "anchor" },
     ],
     cards: [],
     chats: [],
@@ -412,7 +413,7 @@ describe("ForYouProvider, projects", () => {
     );
     act(() => {
       listeners.forEach((l) =>
-        l({ type: "project.updated", project: { id: "p", name: "proj", path: "/p", trustWarning: false, notify: true, color: "pink" } }),
+        l({ type: "project.updated", project: { id: "p", name: "proj", path: "/p", trustWarning: false, notify: true, color: "pink", icon: "anchor" } }),
       );
     });
     expect(spy).toHaveBeenCalledTimes(2);

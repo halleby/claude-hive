@@ -60,7 +60,7 @@ describe("readCardState and storeCardState", () => {
       ["icon", "Icon by title"],
       ["rail", "Rail and icon"],
       ["outline", "Outlined pill"],
-      ["pill", "Pill, rail and dot"],
+      ["pill", "Pill, rail and icon"],
     ]);
     expect(DEFAULT_CARD_STATE).toBe("coupon");
   });
@@ -173,7 +173,7 @@ describe("ThemeProvider's card state and density", () => {
     expect(localStorage.getItem(CARD_STATE_KEY)).toBe("rail");
     expect(localStorage.getItem(DENSITY_KEY)).toBe("compact");
     await act(async () => {});
-    await userEvent.click(screen.getByRole("button", { name: "Pill, rail and dot" }));
+    await userEvent.click(screen.getByRole("button", { name: "Pill, rail and icon" }));
     await userEvent.click(screen.getByRole("button", { name: "Comfortable" }));
     expect(cardState()).toBe("pill");
     expect(density()).toBe("comfortable");

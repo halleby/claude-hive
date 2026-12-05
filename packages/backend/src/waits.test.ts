@@ -320,8 +320,8 @@ describe("parkWaitTarget", () => {
 
   beforeEach(() => {
     db = new HiveDb(":memory:");
-    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", notify: true });
-    db.insertProject({ id: "q", name: "other", path: "/other", trustWarning: false, color: "green", notify: true });
+    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
+    db.insertProject({ id: "q", name: "other", path: "/other", trustWarning: false, color: "green", icon: "anchor", notify: true });
     db.insertCard(row("parked", "plan"));
     db.insertCard(row("building", "build"));
     db.insertCard(row("landed", "done"));

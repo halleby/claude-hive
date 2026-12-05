@@ -28,7 +28,7 @@ const phone = (over: Partial<PhoneSettings> = {}, notify: Partial<PhoneSettings[
   problem: null,
   ...over,
 });
-const flux: ProjectSummary = { id: "p1", name: "flux", path: "~/flux", trustWarning: false, notify: true, color: "blue" };
+const flux: ProjectSummary = { id: "p1", name: "flux", path: "~/flux", trustWarning: false, notify: true, color: "blue", icon: "anchor" };
 
 function show(settings: PhoneSettings, permission: string | null) {
   push.permission = permission;

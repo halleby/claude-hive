@@ -1,5 +1,5 @@
 import { useEffect, useState, type DragEvent, type MouseEvent } from "react";
-import { LANES, startWaitReason, stillWaits, type CardSummary, type ChainEntry, type ProjectColor } from "@hive/shared";
+import { LANES, startWaitReason, stillWaits, type CardSummary, type ChainEntry } from "@hive/shared";
 import { api } from "../api/client";
 import { cardBadge, inProgress, queueLabel, STATE_ICON, stubStateOf } from "./cardBadge";
 import { deleteQuestion } from "./deleteText";
@@ -15,11 +15,6 @@ import styles from "./CardTile.module.css";
 
 interface Props {
   card: CardSummary;
-  /**
-   * Its project's color. A tile no longer draws it: the project's color is the 7px dot by its name, and the tile sits
-   * under that name (a By lane row, a By project panel). Kept so callers don't change.
-   */
-  projectColor?: ProjectColor;
   onOpen?: (card: CardSummary) => void;
   /** Given only where an idea can be dropped on Refine (By lane): without it, no tile is draggable. */
   onDragStart?: (card: CardSummary, event: DragEvent<HTMLElement>) => void;
@@ -196,7 +191,7 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
           </button>
         </div>
       )}
-      {/* The pill: drawn by Outlined pill and Pill, rail and dot, on its own line so it never shortens the track, and
+      {/* The pill: drawn by Outlined pill and Pill, rail and icon, on its own line so it never shortens the track, and
           kept for screen readers by every other Card state (global.css, data-card-mark), where it takes no room. */}
       {badge && !compact && !confirming ? (
         <Badge size="sm" tone={badge.tone} data-card-mark="pill" className={styles.pill}>

@@ -129,7 +129,7 @@ describe("unsent text in New idea", () => {
 });
 
 describe("unsent text in the rulebook editor", () => {
-  const project: ProjectSummary = { id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue" };
+  const project: ProjectSummary = { id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue", icon: "anchor" };
   const roles = [] as RoleInfo[];
   const book: RulebookData = {
     path: "docs/hive/rulebook.md",
@@ -188,7 +188,7 @@ describe("waits for the restart", () => {
   };
 
   it("shows on a card tile with the hourglass", () => {
-    const { container } = render(<CardTile projectColor="blue" card={card} />);
+    const { container } = render(<CardTile card={card} />);
     expect(screen.getByText("Waits for the restart")).toBeTruthy();
     expect(container.querySelector("[data-icon='badges.restart-wait']")).not.toBeNull();
   });
@@ -196,7 +196,7 @@ describe("waits for the restart", () => {
   it("shows on a mini tile with the hourglass, and in its name", () => {
     const { container } = render(
       <MemoryRouter>
-        <MiniTile card={card} projectColor="blue" />
+        <MiniTile card={card} mark={{ color: "blue", icon: "anchor" }} />
       </MemoryRouter>,
     );
     expect(screen.getByText("Waits for the restart")).toBeTruthy();

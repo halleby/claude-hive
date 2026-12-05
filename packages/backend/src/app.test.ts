@@ -312,7 +312,7 @@ describe("the API's local-only guard", () => {
   });
 
   it("takes a card out of the Land on main queue, refusing one that isn't queued (docs/specs/2026-11-29-queue-land-on-main.md)", async () => {
-    db.insertProject({ id: "p1", name: "repo", path: tmpdir(), trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "p1", name: "repo", path: tmpdir(), trustWarning: false, color: "blue", icon: "anchor", notify: true });
     db.insertCard({
       id: "c1", projectId: "p1", title: "Font", ideaTitle: "Font", ideaText: "x", lane: "ship", state: "needs-you",
       branch: "hive/font-1", worktreePath: tmpdir(), brief: null, moveError: null, specPath: null, reviewedSpecHash: null,
@@ -327,7 +327,7 @@ describe("the API's local-only guard", () => {
   });
 
   it("runs and stops the run-once, and sets a tick, refusing one outside Try it or too long (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md)", async () => {
-    db.insertProject({ id: "p1", name: "repo", path: tmpdir(), trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "p1", name: "repo", path: tmpdir(), trustWarning: false, color: "blue", icon: "anchor", notify: true });
     db.insertCard({
       id: "c1", projectId: "p1", title: "Font", ideaTitle: "Font", ideaText: "x", lane: "tryit", state: "needs-you",
       branch: "hive/font-1", worktreePath: tmpdir(), brief: null, moveError: null, specPath: null, reviewedSpecHash: null,
@@ -358,7 +358,7 @@ describe("the API's local-only guard", () => {
   });
 
   it("refuses a chat message while the idea is drafting, and an unknown chat (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md)", async () => {
-    db.insertProject({ id: "p1", name: "repo", path: tmpdir(), trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "p1", name: "repo", path: tmpdir(), trustWarning: false, color: "blue", icon: "anchor", notify: true });
     const json = { host: `127.0.0.1:${port}`, "content-type": "application/json" };
     const made = await send("POST", "/api/projects/p1/chats", json, '{"text":"How do cards move?"}');
     expect(made.status).toBe(200);
@@ -398,7 +398,7 @@ describe("a card's mockup, served (docs/specs/2026-11-28-mockup-lane-and-designe
     if (CAN_SYMLINK) symlinkSync(join(worktree, "app.txt"), join(dir, "escape.html"));
 
     db = new HiveDb(":memory:");
-    db.insertProject({ id: "p1", name: "repo", path: join(base, "repo"), trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "p1", name: "repo", path: join(base, "repo"), trustWarning: false, color: "blue", icon: "anchor", notify: true });
     db.insertCard({
       id: cardId, projectId: "p1", title: "Font", ideaTitle: "Font", ideaText: "x", lane: "mockup", state: "needs-you",
       branch: "hive/font-1", worktreePath: worktree, brief: null, moveError: null, specPath: null, reviewedSpecHash: null,
@@ -495,8 +495,8 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
 
   beforeEach(async () => {
     db = new HiveDb(":memory:");
-    db.insertProject({ id: "p1", name: "flux", path: "/nowhere/flux", trustWarning: false, color: "blue", notify: true });
-    db.insertProject({ id: "p2", name: "hive", path: "/nowhere/hive", trustWarning: false, color: "orange", notify: true });
+    db.insertProject({ id: "p1", name: "flux", path: "/nowhere/flux", trustWarning: false, color: "blue", icon: "anchor", notify: true });
+    db.insertProject({ id: "p2", name: "hive", path: "/nowhere/hive", trustWarning: false, color: "orange", icon: "anchor", notify: true });
     const hub = new EventHub();
     const runner = new FakeRunner();
     const role = (name: string) => ({ name, model: "opus", kind: "conversation", instructions: "" });
@@ -543,7 +543,7 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
   it("switches a project's notifications, and answers 400 for a notify that isn't a boolean", async () => {
     const ok = await send("PATCH", "/api/projects/p1", { notify: false });
     expect(ok.status).toBe(200);
-    expect(ok.body).toEqual({ id: "p1", name: "flux", path: "/nowhere/flux", trustWarning: false, color: "blue", notify: false });
+    expect(ok.body).toEqual({ id: "p1", name: "flux", path: "/nowhere/flux", trustWarning: false, color: "blue", icon: "anchor", notify: false });
     expect((await send("GET", "/api/projects")).body.projects[0].notify).toBe(false);
     const bad = await send("PATCH", "/api/projects/p1", { notify: "no" });
     expect(bad).toMatchObject({ status: 400, body: { error: "notify must be true or false." } });
@@ -575,7 +575,7 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
     const r = await send("GET", "/api/projects/p1/ideas");
     expect(r.status).toBe(200);
     expect(r.body).toEqual({
-      project: { id: "p1", name: "flux", path: "/nowhere/flux", trustWarning: false, color: "blue", notify: true },
+      project: { id: "p1", name: "flux", path: "/nowhere/flux", trustWarning: false, color: "blue", icon: "anchor", notify: true },
       ideas: [{ card, text: "Make it adjustable.", fromChat: null }],
     });
     expect(await send("GET", "/api/projects/nope/ideas")).toMatchObject({ status: 404, body: { error: "No such project." } });
@@ -650,7 +650,7 @@ describe("a project's rulebook (docs/specs/2026-11-30-project-rulebook-with-rule
     repo.git("fetch", "-q", "origin");
     gate = null;
     db = new HiveDb(":memory:");
-    db.insertProject({ id: "p1", name: "flux", path: repo.root, trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "p1", name: "flux", path: repo.root, trustWarning: false, color: "blue", icon: "anchor", notify: true });
     const hub = new EventHub();
     const runner = new FakeRunner();
     const role = (name: string) => ({ name, model: "opus", kind: "conversation", instructions: "" });

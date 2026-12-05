@@ -647,10 +647,24 @@
   --color-project-amber: var(--sc-yellow);
   /* The cockpit has no slate: its own value, and its own in dark */
   --color-project-slate: #5b6b82;
-  /* Retired: the project colour is a 7px dot, never a stripe. Kept defined for upstream CSS */
+  /* Retired: the project colour is the project mark, never a stripe or a dot. Kept defined for upstream CSS */
   --project-stripe-width: 4px;
   --project-dot-size: 7px;
   --project-swatch-size: 28px;
+  /* The project mark: the project's icon on a square block of its colour, in three sizes
+     (docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md) */
+  --project-mark-size: 24px;
+  --project-mark-size-md: 20px;
+  --project-mark-size-sm: 16px;
+  /* Moves a mark onto the first line of a name that wraps, as --icon-first-line-md does for an icon */
+  --project-mark-first-line: calc((1lh - var(--project-mark-size)) / 2);
+  --project-mark-first-line-sm: calc((1lh - var(--project-mark-size-sm)) / 2);
+  /* The Projects page's Icon picker: its icons in rows of this many */
+  --project-icon-columns: 12;
+  /* The mark's icon ink: the skin's on-accent, held to 3:1 on every project colour by skins.test.ts */
+  --color-project-on: var(--on-accent);
+  /* The ink rule that opens each project's group on Home */
+  --project-rule-width: 2px;
   --project-swatch-ring-gap: 3px;
   --card-project-label-max-width: 160px;
 }
@@ -818,7 +832,7 @@
   --entry-track-width-collapsed: 176px;
   /* The least room a tile's track takes before it drops under Start */
   --mini-track-min-width: 80px;
-  /* A card's status rail: drawn only by Rail and icon, and by Pill, rail and dot (the Card state setting) */
+  /* A card's status rail: drawn only by Rail and icon, and by Pill, rail and icon (the Card state setting) */
   --card-rail-width: 0px;
   --card-rail-width-wide: 0px;
   /* Comfortable, the default: Home's entries, the tiles and the lists at their reading sizes */
@@ -835,7 +849,7 @@
   --board-panel-gap: var(--space-4);
 }
 
-/* Rail and icon, and Pill, rail and dot: the rail on a tile's leading edge, wider on a Home entry */
+/* Rail and icon, and Pill, rail and icon: the rail on a tile's leading edge, wider on a Home entry */
 :root[data-card-state="rail"],
 :root[data-card-state="pill"] {
   --card-rail-width: var(--rail-width);

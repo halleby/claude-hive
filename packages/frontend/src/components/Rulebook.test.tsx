@@ -19,7 +19,7 @@ vi.mock("../api/events", () => ({
 import { api } from "../api/client";
 import { Rulebook } from "./Rulebook";
 
-const project: ProjectSummary = { id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue" };
+const project: ProjectSummary = { id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue", icon: "anchor" };
 
 const role = (name: string, lane: RoleInfo["lane"]): RoleInfo => ({
   name,

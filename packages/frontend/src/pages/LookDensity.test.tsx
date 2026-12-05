@@ -21,7 +21,7 @@ import { Board } from "./Board";
 import { Settings } from "./Settings";
 
 const board: BoardResponse = {
-  projects: [{ id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue" }],
+  projects: [{ id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue", icon: "anchor" }],
   cards: [
     {
       id: "r1", projectId: "p1", title: "Card r1", lane: "refine", state: "needs-you",
@@ -72,7 +72,7 @@ describe("the Look panel's Density and Card state", () => {
       "Icon by title",
       "Rail and icon",
       "Outlined pill",
-      "Pill, rail and dot",
+      "Pill, rail and icon",
     ]);
     expect(pressed(densityGroup)).toEqual(["Comfortable"]);
     expect(pressed(cardState)).toEqual(["Coupon track"]);

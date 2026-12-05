@@ -36,6 +36,7 @@ const project = (id: string, name: string, color: ProjectSummary["color"]): Proj
   trustWarning: false,
   notify: true,
   color,
+  icon: "anchor",
 });
 const card = (id: string, projectId: string, lane: CardSummary["lane"], state: CardSummary["state"] = "working"): CardSummary => ({
   id,
@@ -132,7 +133,9 @@ describe("InProgressColumn", () => {
     const hiveSection = screen.getByRole("region", { name: "hive" });
     expect(sectionNames()).toEqual(["flux", "hive", "empty"]);
     const h3 = within(fluxSection).getByRole("heading", { level: 3, name: "flux" });
-    expect(h3.querySelector('[aria-hidden="true"][data-project-color="blue"]')).toBeTruthy();
+    const mark = h3.querySelector('[aria-hidden="true"][data-project-color="blue"]')!;
+    expect(mark).toHaveAttribute("data-size", "lg");
+    expect(mark.querySelector("svg")).toHaveAttribute("data-icon", "projects.anchor");
     expect(within(fluxSection).getByRole("link", { name: "Chat" }).getAttribute("href")).toBe("/projects/p1/chat/c-flux");
     expect(within(fluxSection).getByRole("link", { name: "Ideas, 1" }).getAttribute("href")).toBe("/projects/p1/ideas");
     expect(within(hiveSection).getByRole("link", { name: "Ideas" }).textContent).toBe("Ideas");
@@ -142,7 +145,7 @@ describe("InProgressColumn", () => {
       "Card h-spec, Spec, working",
       "Card h-tryit, Try it, needs you",
     ]);
-    // A tile never carries its project's colour: the dot by the heading's name does.
+    // A tile never carries its project's colour: the mark by the heading's name does.
     expect(hiveSection.querySelector("ul a")!.hasAttribute("data-project-color")).toBe(false);
     expect(hiveSection.querySelector("ul a")!.getAttribute("data-state")).toBe("working");
   });
@@ -308,15 +311,27 @@ describe("InProgressColumn", () => {
       expect(rule(media(source, "(max-width: 60rem)"), ".column")).toContain("display: none");
     });
 
-    it("draws a hairline above every project but the first, and keeps the projects' old small headings gone", () => {
+    it("opens every project's group, the first too, with the 2px ink rule, and keeps the projects' old small headings gone", () => {
       const source = css("/InProgressColumn.module.css");
-      const between = rule(source, ".project + .project");
-      expect(between).toContain("padding-top: var(--space-6)");
-      expect(between).toContain("border-top: var(--border-width) solid var(--color-border-strong)");
+      const project = rule(source, ".project");
+      expect(project).toContain("padding-top: var(--space-3)");
+      expect(project).toContain("border-top: var(--project-rule-width) solid var(--color-text)");
+      expect(source).not.toContain(".project + .project");
+      expect(rule(source, ".column")).toContain("gap: var(--space-7)");
       expect(source).not.toContain(".projectName");
       const none = rule(source, ".none");
       expect(none).toContain("color: var(--color-text-muted)");
       expect(none).toContain("font-size: var(--text-sm)");
+    });
+
+    it("steps the column's title down to a small label, so the project names are the loudest thing in it", () => {
+      const source = css("/InProgressColumn.module.css");
+      const title = rule(source, ".title");
+      expect(title).toContain("font-family: var(--font-label)");
+      expect(title).toContain("font-size: var(--text-md)");
+      expect(title).toContain("font-weight: var(--weight-label)");
+      expect(title).toContain("color: var(--color-text-secondary)");
+      expect(rule(source, ".count")).toContain("font-size: var(--text-sm)");
     });
 
     it("gives the heading no min-height, since Home has no title beside it", () => {

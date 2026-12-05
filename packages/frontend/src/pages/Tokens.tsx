@@ -26,7 +26,7 @@ import { useOneAtATime } from "../components/useOneAtATime";
 import { Badge } from "../components/ui/Badge";
 import { Chip } from "../components/ui/Chip";
 import { Panel } from "../components/ui/Panel";
-import { ProjectDot } from "../components/ui/ProjectDot";
+import { ProjectMark } from "../components/ui/ProjectMark";
 import { roleName, turnsText } from "../components/sessionWords";
 import {
   approxDollars,
@@ -63,13 +63,13 @@ const GONE = /404|not found|no such card/i;
 export function Tokens() {
   const { id } = useParams();
   const { tokens, error } = useCardTokens(id);
-  const [card, setCard] = useState<Pick<CardDetail, "title" | "projectColor"> | null>(null);
+  const [card, setCard] = useState<Pick<CardDetail, "title" | "projectColor" | "projectIcon"> | null>(null);
   useEffect(() => {
     if (!id) return;
     let alive = true;
     setCard(null);
     api.card(id).then(
-      (detail) => alive && setCard({ title: detail.title, projectColor: detail.projectColor }),
+      (detail) => alive && setCard({ title: detail.title, projectColor: detail.projectColor, projectIcon: detail.projectIcon }),
       () => {},
     );
     return () => {
@@ -95,7 +95,7 @@ export function Tokens() {
       <main className={styles.main}>
         <Link className={styles.back} to={`/cards/${id}`}>
           <span aria-hidden="true">←</span>
-          {card ? <ProjectDot color={card.projectColor} /> : null}
+          {card ? <ProjectMark size="md" color={card.projectColor} icon={card.projectIcon} /> : null}
           <span className={styles.backTitle}>{card?.title ?? "Back to the card"}</span>
         </Link>
         <div>

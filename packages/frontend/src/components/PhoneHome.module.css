@@ -29,6 +29,14 @@
     border-top: var(--border-width) solid var(--color-border-strong);
   }
 
+  /* By project: the heavy ink rule opens every project's group, the first too, as on Home's In progress column
+     (docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md). In By project only the groups are sections,
+     and this outranks the hairline above. */
+  .home[data-by="project"] .section {
+    padding-top: var(--space-3);
+    border-top: var(--project-rule-width) solid var(--color-text);
+  }
+
   .sectionTitle {
     display: flex;
     align-items: baseline;

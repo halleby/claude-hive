@@ -171,7 +171,11 @@ describe("tokens.css, layer 2: hive's role names", () => {
     expect(value(tokens, LIGHT, "--tracking-label")).toBe("0");
     expect(value(tokens, LIGHT, "--radius-pill")).toBe("999px");
     expect(value(tokens, LIGHT, "--target-min")).toBe("32px");
-    expect(value(tokens, LIGHT, "--project-dot-size")).toBe("7px");
+    expect(value(tokens, LIGHT, "--project-mark-size")).toBe("24px");
+    expect(value(tokens, LIGHT, "--project-mark-size-md")).toBe("20px");
+    expect(value(tokens, LIGHT, "--project-mark-size-sm")).toBe("16px");
+    expect(value(tokens, LIGHT, "--project-rule-width")).toBe("2px");
+    expect(value(tokens, LIGHT, "--color-project-on")).toBe("var(--on-accent)");
     expect(value(tokens, LIGHT, "--shadow-tile")).toBe("none");
     expect(value(tokens, LIGHT, "--shadow-tile-hover")).toBe("none");
   });
@@ -196,6 +200,7 @@ describe("tokens.css, layer 2: hive's role names", () => {
   it("keeps the retired tokens defined for upstream CSS", () => {
     for (const name of [
       "--project-stripe-width",
+      "--project-dot-size",
       "--shadow-tile",
       "--shadow-tile-hover",
       "--tracking-label",

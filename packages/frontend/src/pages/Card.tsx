@@ -51,7 +51,7 @@ import { SpecView } from "../components/SpecView";
 import { useCardLive } from "../components/useCardLive";
 import { Icon } from "../components/ui/Icon";
 import { Panel } from "../components/ui/Panel";
-import { ProjectDot } from "../components/ui/ProjectDot";
+import { ProjectMark } from "../components/ui/ProjectMark";
 import type { CardLive } from "../components/cardState";
 import { usePhoneWidth } from "../components/phone";
 import styles from "./Card.module.css";
@@ -847,7 +847,7 @@ export function Card() {
             <div className={styles.top}>
               <div className={styles.titleGroup}>
                 <span className={styles.project} title={live.detail.projectName}>
-                  <ProjectDot color={live.detail.projectColor} />
+                  <ProjectMark size="md" color={live.detail.projectColor} icon={live.detail.projectIcon} />
                   <span className={styles.projectName}>{live.detail.projectName}</span>
                 </span>
                 <CardTitle

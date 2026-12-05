@@ -66,7 +66,7 @@ function applySkin(skin: Skin) {
 /**
  * How a tile, a mini tile and a Home entry say a card's state (DESIGN-PRINCIPLES.md, Look): the coupon track's lit stub,
  * the default; an icon before the title; a rail and that icon; an outlined pill; or the filled pill with the rail and
- * the project's dot, the look before skins. The card page's track always carries the state, whatever is picked.
+ * the project's mark, the look before skins. The card page's track always carries the state, whatever is picked.
  */
 export type CardStateStyle = "coupon" | "icon" | "rail" | "outline" | "pill";
 
@@ -76,7 +76,7 @@ export const CARD_STATES: readonly { style: CardStateStyle; label: string }[] = 
   { style: "icon", label: "Icon by title" },
   { style: "rail", label: "Rail and icon" },
   { style: "outline", label: "Outlined pill" },
-  { style: "pill", label: "Pill, rail and dot" },
+  { style: "pill", label: "Pill, rail and icon" },
 ];
 
 export const DEFAULT_CARD_STATE: CardStateStyle = "coupon";

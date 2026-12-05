@@ -44,7 +44,7 @@ const reviewer = summary({ id: "rev", running: false, turns: 1 });
 
 beforeEach(() => {
   listeners.clear();
-  vi.spyOn(api, "card").mockResolvedValue({ title: "Adjustable printer font size", projectColor: "orange" } as CardDetail);
+  vi.spyOn(api, "card").mockResolvedValue({ title: "Adjustable printer font size", projectColor: "orange", projectIcon: "bee" } as CardDetail);
   vi.spyOn(api, "sessionFeed").mockImplementation(async (_c, id) =>
     feedOf([{ kind: "text", id: "t", text: `hello from ${id}` }], {}, { id, ...(id === "rev" ? { running: true } : {}) }),
   );
@@ -92,7 +92,9 @@ describe("Sessions", () => {
     expect(await screen.findByRole("heading", { name: "Reviewer · Check · round 2" })).toBeInTheDocument();
     const back = await screen.findByRole("link", { name: /Adjustable printer font size/ });
     expect(back).toHaveAttribute("href", "/cards/c1");
-    expect(back.querySelector("[data-project-color='orange']")).not.toBeNull();
+    const mark = back.querySelector("[data-project-color='orange']")!;
+    expect(mark).toHaveAttribute("data-size", "md");
+    expect(mark.querySelector('svg[data-icon="projects.bee"]')).not.toBeNull();
     expect(document.title).toBe("Reviewer · Check · round 2 · Sessions · Claude Hive");
     expect(screen.getByText("Turn running")).toBeInTheDocument();
     for (const chip of ["Opus", "Work session", "1 turn"]) expect(screen.getAllByText(chip).length).toBeGreaterThan(0);

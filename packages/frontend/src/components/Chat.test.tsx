@@ -21,6 +21,7 @@ const base: CardDetail = {
   projectId: "p1",
   projectName: "m",
   projectColor: "blue",
+  projectIcon: "anchor",
   title: "T",
   ideaTitle: "i",
   ideaText: "i",

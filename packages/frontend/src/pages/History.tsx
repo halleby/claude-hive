@@ -43,7 +43,7 @@ import { Button, ButtonLink } from "../components/ui/Button";
 import { Icon } from "../components/ui/Icon";
 import { Chip } from "../components/ui/Chip";
 import { Panel } from "../components/ui/Panel";
-import { ProjectDot } from "../components/ui/ProjectDot";
+import { ProjectMark } from "../components/ui/ProjectMark";
 import { PAST_CHAT_TITLE } from "./Card";
 import styles from "./History.module.css";
 
@@ -164,7 +164,7 @@ export function History() {
       <main className={styles.main}>
         <Link className={styles.back} to={`/cards/${id}`}>
           <Icon name="navigation.back" />
-          {detail ? <ProjectDot color={detail.projectColor} /> : null}
+          {detail ? <ProjectMark size="md" color={detail.projectColor} icon={detail.projectIcon} /> : null}
           <span className={styles.backTitle}>{detail?.title ?? "Back to the card"}</span>
         </Link>
         <div>

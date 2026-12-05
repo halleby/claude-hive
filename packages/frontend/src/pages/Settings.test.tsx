@@ -75,6 +75,7 @@ const flux: ProjectSummary = {
   trustWarning: false,
   notify: true,
   color: "blue",
+  icon: "anchor",
 };
 
 function emit(event: HiveEvent) {

@@ -15,7 +15,7 @@ import type {
   SessionFeed, SessionSummary, RideRole, TranscriptState, CardTokens, CardVisits,
   AmendmentInfo, AnswerBody, BoardResponse, Brief, Bug, CardDetail, CardHistory, CardSummary, CardWaiting, ChatAuthor, ChatItem, CheckRound, ErrorAction,
   ExplainedIssue, FeedbackBody, FileChange, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
-  LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, PendingItem, Plan, ProjectColor, ProjectIdeas, ProjectRemoval, ProjectsResponse,
+  LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, PendingItem, Plan, ProjectColor, ProjectIcon, ProjectIdeas, ProjectRemoval, ProjectsResponse,
   ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
   RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
@@ -25,7 +25,7 @@ import {
   CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
   startWaitReason, stillWaits, waitingChain, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
-  howToVerify, whatYouGet,
+  howToVerify, whatYouGet, PROJECT_ICONS,
 } from "@hive/shared";
 import {
   CHECK_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterCheckPasses,
@@ -40,7 +40,7 @@ import {
   type KeeperJudging, type MockupState,
   type PendingRow, type SessionRow, type TurnOrigin, type TurnRow, type VisitRow,
 } from "./db";
-import { isProjectColor, nextProjectColor } from "./db/projectColor";
+import { isProjectColor, isProjectIcon, nextProjectColor, nextProjectIcon } from "./db/projectColor";
 import type { EventHub } from "./events";
 import { classifyFolder, type FolderClass } from "./projects/folders";
 import { applyChecklistChange } from "./sessions/checklist";
@@ -1109,6 +1109,7 @@ export class Hive {
       ...this.summaryOf(card),
       projectName: project.name,
       projectColor: project.color,
+      projectIcon: project.icon,
       ideaTitle: card.ideaTitle,
       ideaText: card.ideaText,
       branch: card.branch,
@@ -1579,7 +1580,8 @@ export class Hive {
   private insertProject(root: string): void {
     // Picked after the git awaits, just before the insert, so two adds in a row see each other's colors.
     const color = nextProjectColor(this.db.listProjects().map((p) => p.color));
-    const project = { id: randomUUID(), name: basename(root), path: root, trustWarning: false, color, notify: true };
+    const icon = nextProjectIcon(this.db.listProjects().map((p) => p.icon));
+    const project = { id: randomUUID(), name: basename(root), path: root, trustWarning: false, color, icon, notify: true };
     this.db.insertProject(project);
     this.deps.hub.emit({ type: "project.updated", project: projectSummary(project) });
     void this.checkTrust(project.id); // the row warns once the probe is back; adding doesn't wait for it
@@ -1639,15 +1641,22 @@ export class Hive {
     if (!project || this.removingProjects.has(projectId)) throw new HttpError(404, "No such project.");
     const patch = (body ?? {}) as Record<string, unknown>;
     const hasColor = patch.color !== undefined;
+    const hasIcon = patch.icon !== undefined;
     const hasNotify = patch.notify !== undefined;
-    if (!hasColor && !hasNotify) throw new HttpError(400, "Send a color or a notify switch.");
+    if (!hasColor && !hasIcon && !hasNotify) throw new HttpError(400, "Send a color, an icon or a notify switch.");
     if (hasColor && !isProjectColor(patch.color)) throw new HttpError(400, "Pick one of the palette's colors.");
+    if (hasIcon && !isProjectIcon(patch.icon)) throw new HttpError(400, "Pick one of the project icons.");
     if (hasNotify && typeof patch.notify !== "boolean") throw new HttpError(400, "notify must be true or false.");
     let next = project;
     if (hasColor) {
       const color = patch.color as ProjectColor;
       this.db.setProjectColor(projectId, color);
       next = { ...next, color };
+    }
+    if (hasIcon) {
+      const icon = patch.icon as ProjectIcon;
+      this.db.setProjectIcon(projectId, icon);
+      next = { ...next, icon };
     }
     if (hasNotify) {
       const notify = patch.notify as boolean;
@@ -2095,6 +2104,7 @@ export class Hive {
           card: this.summaryOf(card),
           projectName: projects.get(card.projectId)?.name ?? "",
           projectColor: projects.get(card.projectId)?.color ?? "blue",
+          projectIcon: projects.get(card.projectId)?.icon ?? PROJECT_ICONS[0].id,
           since: card.waitingSince,
           kind,
           text,

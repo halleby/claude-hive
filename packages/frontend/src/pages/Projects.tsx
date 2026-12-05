@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { PROJECT_COLORS, type BoardResponse, type ProjectColor, type ProjectRemoval, type ProjectSummary } from "@hive/shared";
+import {
+  PROJECT_COLORS,
+  PROJECT_ICONS,
+  type BoardResponse,
+  type ProjectColor,
+  type ProjectIcon,
+  type ProjectRemoval,
+  type ProjectSummary,
+  type UpdateProjectBody,
+} from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
 import { Header } from "../components/Header";
@@ -8,7 +17,8 @@ import { Rulebook } from "../components/Rulebook";
 import { TrustWarning } from "../components/TrustWarning";
 import { Button } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
-import { ProjectDot } from "../components/ui/ProjectDot";
+import { Icon } from "../components/ui/Icon";
+import { ProjectMark } from "../components/ui/ProjectMark";
 import styles from "./Projects.module.css";
 
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
@@ -48,27 +58,51 @@ interface SettingsProps {
 }
 
 function ProjectSettings({ project, onProject, onBoard, onRemoved }: SettingsProps) {
-  // The swatch you just pressed shows as checked while the save is under way. A failure puts the stored color back.
+  // The swatch or icon you just pressed shows as checked while the save is under way. A failure puts the stored pick
+  // back. Each fieldset has its own pending pick and its own error line.
   const [chosen, setChosen] = useState<ProjectColor | null>(null);
   const [colorError, setColorError] = useState<string | null>(null);
+  const [chosenIcon, setChosenIcon] = useState<ProjectIcon | null>(null);
+  const [iconError, setIconError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [count, setCount] = useState<Count>({ state: "counting" });
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const checked = chosen ?? project.color;
+  const checkedIcon = chosenIcon ?? project.icon;
+  // The latest save per field. Arrow keys pick at every step, so several saves can be under way: only the latest one's
+  // answer is shown, its failure reported, and its end clears the pending pick, so the mark never flickers back.
+  const latest = useRef({ color: 0, icon: 0 });
 
-  async function pick(color: ProjectColor) {
-    if (color === project.color && chosen === null) return;
-    setChosen(color);
-    setColorError(null);
+  /** One save for both fieldsets: sends the one field, shows the pick at once, and puts the stored one back on a failure. */
+  async function save<T>(
+    field: "color" | "icon",
+    value: T,
+    stored: T,
+    pending: T | null,
+    setPending: (value: T | null) => void,
+    setError: (message: string | null) => void,
+    body: Pick<UpdateProjectBody, "color" | "icon">,
+    fallback: string,
+  ) {
+    if (value === stored && pending === null) return;
+    const n = ++latest.current[field];
+    setPending(value);
+    setError(null);
     try {
-      onProject(await api.updateProject(project.id, color));
+      const saved = await api.updateProject(project.id, body);
+      if (n === latest.current[field]) onProject(saved);
     } catch (err) {
-      setColorError(err instanceof Error ? err.message : "Could not change the color.");
+      if (n === latest.current[field]) setError(err instanceof Error ? err.message : fallback);
     } finally {
-      setChosen(null);
+      if (n === latest.current[field]) setPending(null);
     }
   }
+
+  const pick = (color: ProjectColor) =>
+    save("color", color, project.color, chosen, setChosen, setColorError, { color }, "Could not change the color.");
+  const pickIcon = (icon: ProjectIcon) =>
+    save("icon", icon, project.icon, chosenIcon, setChosenIcon, setIconError, { icon }, "Could not change the icon.");
 
   function close() {
     setConfirming(false);
@@ -125,7 +159,7 @@ function ProjectSettings({ project, onProject, onBoard, onRemoved }: SettingsPro
     <Panel className={styles.panel} aria-label={project.name}>
       <div className={styles.head}>
         <h2 className={styles.name}>
-          <ProjectDot color={project.color} />
+          <ProjectMark size="lg" color={chosen ?? project.color} icon={chosenIcon ?? project.icon} />
           <span className={styles.nameText}>{project.name}</span>
         </h2>
         <p className={styles.path}>{project.path}</p>
@@ -151,6 +185,35 @@ function ProjectSettings({ project, onProject, onBoard, onRemoved }: SettingsPro
         {colorError ? (
           <p className={styles.error} role="alert">
             {colorError}
+          </p>
+        ) : null}
+      </fieldset>
+      <fieldset className={styles.colors}>
+        <legend className={styles.legend}>Icon</legend>
+        <div className={styles.iconGrid}>
+          {PROJECT_ICONS.map((icon) => (
+            <label key={icon.id} className={styles.target} title={icon.name}>
+              <input
+                type="radio"
+                className={styles.radio}
+                name={`icon-${project.id}`}
+                checked={checkedIcon === icon.id}
+                onChange={() => void pickIcon(icon.id)}
+              />
+              <span className={styles.hidden}>{icon.name}</span>
+              <span
+                className={styles.iconSwatch}
+                data-project-color={checkedIcon === icon.id ? checked : undefined}
+                aria-hidden="true"
+              >
+                <Icon name={`projects.${icon.id}`} />
+              </span>
+            </label>
+          ))}
+        </div>
+        {iconError ? (
+          <p className={styles.error} role="alert">
+            {iconError}
           </p>
         ) : null}
       </fieldset>

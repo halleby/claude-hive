@@ -180,8 +180,8 @@ export const api = {
   checkProject: (id: string) => request<BoardResponse>("POST", `/projects/${encodeURIComponent(id)}/check`),
   // The Projects page: the list, a new color (answers with the project), what removing would delete, and removing.
   listProjects: () => request<ProjectsResponse>("GET", "/projects"),
-  updateProject: (id: string, color: ProjectColor) =>
-    request<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, { color } satisfies UpdateProjectBody),
+  updateProject: (id: string, body: Pick<UpdateProjectBody, "color" | "icon">) =>
+    request<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, body satisfies UpdateProjectBody),
   projectIdeas: (id: string) => request<ProjectIdeas>("GET", `/projects/${encodeURIComponent(id)}/ideas`),
   /** The cards an idea may wait for, loops flagged; `forId` is the idea being edited, left out for a new one. */
   waitOptions: (projectId: string, forId?: string) =>

@@ -42,6 +42,7 @@ const project = (id: string, name: string, color: ProjectSummary["color"] = "blu
   trustWarning: false,
   notify: true,
   color,
+  icon: "anchor",
 });
 const card = (id: string, projectId: string, lane: CardSummary["lane"], state: CardSummary["state"] = "working"): CardSummary => ({
   id,
@@ -205,6 +206,10 @@ describe("useCardsInProgress", () => {
       const { result } = await loadedHook();
       emit({ type: "project.updated", project: { ...hive, name: "hive2", color: "purple" } });
       expect(result.current.groups[1]!.project).toMatchObject({ name: "hive2", color: "purple" });
+      // A new icon redraws the heading's mark from the event, without a refetch.
+      emit({ type: "project.updated", project: { ...hive, name: "hive2", color: "purple", icon: "bee" } });
+      expect(result.current.groups[1]!.project).toMatchObject({ color: "purple", icon: "bee" });
+      expect(api.board).toHaveBeenCalledTimes(1);
       emit({ type: "project.updated", project: project("p4", "fresh") });
       expect(ids(result)[3]).toEqual(["fresh", []]);
       emit({ type: "card.updated", card: card("n1", "p4", "refine") });

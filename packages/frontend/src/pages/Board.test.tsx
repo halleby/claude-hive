@@ -41,7 +41,7 @@ const card = (id: string, lane: CardSummary["lane"], state: CardSummary["state"]
 });
 
 const board: BoardResponse = {
-  projects: [{ id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue" }],
+  projects: [{ id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue", icon: "anchor" }],
   cards: [card("i1", "ideas"), card("r1", "refine"), card("b1", "build", "working")],
   chats: [],
 };
@@ -265,7 +265,7 @@ describe("Board", () => {
 
   describe("adding a project", () => {
     const NEW_BOARD: BoardResponse = {
-      projects: [...board.projects, { id: "p2", name: "newdir", path: "/tmp/newdir", trustWarning: false, notify: true, color: "orange" }],
+      projects: [...board.projects, { id: "p2", name: "newdir", path: "/tmp/newdir", trustWarning: false, notify: true, color: "orange", icon: "anchor" }],
       cards: board.cards,
       chats: board.chats,
     };
@@ -332,7 +332,7 @@ describe("Board", () => {
 });
 
 describe("Board under the Projects filter", () => {
-  const project = (id: string): ProjectSummary => ({ id, name: id, path: `/r/${id}`, trustWarning: false, notify: true, color: "blue" });
+  const project = (id: string): ProjectSummary => ({ id, name: id, path: `/r/${id}`, trustWarning: false, notify: true, color: "blue", icon: "anchor" });
   const inProject = (projectId: string, c: CardSummary): CardSummary => ({ ...c, projectId });
   const three: BoardResponse = {
     projects: [project("A"), project("B"), project("C")],
@@ -434,6 +434,16 @@ describe("Board, project events", () => {
     expect(api.board).toHaveBeenCalledTimes(1);
   });
 
+  it("follows a project.updated with a new icon without a refetch, on the heading's mark", async () => {
+    const { container } = await renderBoard();
+    const icons = () =>
+      [...container.querySelectorAll('[data-project-color] svg[data-icon^="projects."]')].map((el) => el.getAttribute("data-icon"));
+    expect(new Set(icons())).toEqual(new Set([`projects.${board.projects[0]!.icon}`]));
+    emit({ type: "project.updated", project: { ...board.projects[0]!, icon: "bee" } });
+    expect(new Set(icons())).toEqual(new Set(["projects.bee"]));
+    expect(api.board).toHaveBeenCalledTimes(1);
+  });
+
   it("drops a project and its cards on project.deleted", async () => {
     await renderBoard();
     expect(screen.getByText("Card r1")).toBeInTheDocument();
@@ -454,6 +464,7 @@ describe("By project columns", () => {
     trustWarning: false,
     notify: true,
     color: "blue",
+    icon: "anchor",
   });
   const boardOf = (count: number): BoardResponse => ({
     projects: Array.from({ length: count }, (_, i) => project(i + 1)),

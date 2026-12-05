@@ -26,6 +26,7 @@ const project = (id: string, name: string, color: ProjectSummary["color"]): Proj
   trustWarning: false,
   notify: true,
   color,
+  icon: "anchor",
 });
 const card = (id: string, projectId: string, lane: CardSummary["lane"], state: CardSummary["state"] = "working"): CardSummary => ({
   id,
@@ -43,6 +44,7 @@ const entry = (id: string, projectId: string): ForYouItem => ({
   card: card(id, projectId, "tryit", "needs-you"),
   projectName: projectId === "p1" ? "flux" : "hive",
   projectColor: projectId === "p1" ? "blue" : "green",
+  projectIcon: "anchor",
   since: "2026-11-27T10:00:00Z",
   kind: "try-it",
   text: `Text ${id}`,
@@ -123,8 +125,19 @@ describe("PhoneHome by status", () => {
     const chatLinks = within(projects).getAllByRole("link", { name: /Chat/ });
     expect(chatLinks).toHaveLength(2);
     expect(within(projects).getByRole("link", { name: "Ideas, 2" })).toBeTruthy();
-    // The asking project's Chat is in its asking form (the heading draws the dot, no ● in the text).
+    // The asking project's Chat is in its asking form (the heading draws the mark, no ● in the text).
     expect(chatLinks.filter((link) => link.hasAttribute("data-asking"))).toHaveLength(1);
+  });
+
+  it("draws the Projects list as quiet rows: each the small mark and the name", async () => {
+    mockData([], {});
+    show();
+    const projects = await screen.findByRole("region", { name: "Projects" });
+    await waitFor(() => expect(within(projects).getAllByRole("heading", { level: 3 })).toHaveLength(2));
+    for (const heading of within(projects).getAllByRole("heading", { level: 3 })) {
+      expect(heading.getAttribute("data-size")).toBe("row");
+      expect(heading.firstElementChild).toHaveAttribute("data-size", "sm");
+    }
   });
 });
 
@@ -144,6 +157,12 @@ describe("PhoneHome by project", () => {
     expect(within(sections[1]!).getByText("Nothing in progress.")).toBeTruthy();
     // The heading names the project once; the entry and the tile don't repeat it.
     expect(within(first).getAllByText("flux")).toHaveLength(1);
+    // Each group opens with the big heading: the large mark and the name.
+    for (const section of sections) {
+      const heading = within(section).getByRole("heading", { level: 3 });
+      expect(heading.getAttribute("data-size")).toBe("heading");
+      expect(heading.firstElementChild).toHaveAttribute("data-size", "lg");
+    }
   });
 
   it("remembers the choice in hive.homeBy across a remount", async () => {
@@ -326,5 +345,26 @@ describe("PhoneHome, paused", () => {
     show();
     await screen.findByText(/Card c8/);
     expect(screen.queryByRole("heading", { name: /Paused/ })).toBeNull();
+  });
+});
+
+describe("PhoneHome's CSS", () => {
+  /** PhoneHome's stylesheet, read as the styling rules test reads it. */
+  const source = Object.entries(
+    import.meta.glob<string>("./PhoneHome.module.css", { query: "?raw", import: "default", eager: true }),
+  )[0]![1];
+  const rule = (selector: string) => {
+    const start = source.indexOf(`${selector} {`);
+    return start === -1 ? "" : source.slice(start, source.indexOf("}", start));
+  };
+
+  it("opens every By project group, the first too, with the 2px ink rule", () => {
+    const groups = rule('.home[data-by="project"] .section');
+    expect(groups).toContain("padding-top: var(--space-3)");
+    expect(groups).toContain("border-top: var(--project-rule-width) solid var(--color-text)");
+  });
+
+  it("keeps By status's hairline between its sections", () => {
+    expect(rule(".section + .section")).toContain("border-top: var(--border-width) solid var(--color-border-strong)");
   });
 });

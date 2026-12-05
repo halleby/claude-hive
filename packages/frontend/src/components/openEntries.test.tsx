@@ -47,6 +47,7 @@ const entry = (id: string): ForYouItem => ({
   },
   projectName: "flux",
   projectColor: "blue",
+  projectIcon: "anchor",
   since: new Date(Date.now() - 3_600_000).toISOString(),
   kind: "stuck",
   text: `Stuck ${id}`,
@@ -144,7 +145,7 @@ describe("Home's open entries", () => {
     });
     // By project lists a project's entries under its heading, so the board has the project.
     vi.spyOn(api, "board").mockResolvedValue({
-      projects: [{ id: "p", name: "flux", path: "/r/p", trustWarning: false, notify: true, color: "blue" }],
+      projects: [{ id: "p", name: "flux", path: "/r/p", trustWarning: false, notify: true, color: "blue", icon: "anchor" }],
       cards: [],
       chats: [],
     } as unknown as Awaited<ReturnType<typeof api.board>>);

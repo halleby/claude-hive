@@ -8,7 +8,7 @@ import { ago } from "./ago";
 import { Badge } from "./ui/Badge";
 import { Button, ButtonLink } from "./ui/Button";
 import { Icon } from "./ui/Icon";
-import { ProjectDot } from "./ui/ProjectDot";
+import { ProjectMark } from "./ui/ProjectMark";
 import { LaneSteps } from "./LaneSteps";
 import { STATE_ICON } from "./cardBadge";
 import { useForYou } from "./forYou";
@@ -237,11 +237,11 @@ export function ForYouEntry({
   // Compact's open row keeps its actions in the head's right column, beside the title and the track, as Compact's row
   // did before entries collapsed; on a phone and in Comfortable they stay at the body's end.
   const actionsInHead = density === "compact" && !phone;
-  // The project's dot by its name on an entry: Pill, rail and dot only (global.css, data-card-mark). Home's project
+  // The project's mark by its name on an entry: Pill, rail and icon only (global.css, data-card-mark). Home's project
   // headings always carry it.
-  const dot = (
-    <span className={styles.dotMark} data-card-mark="dot">
-      <ProjectDot color={item.projectColor} className={styles.dot} />
+  const projectMark = (
+    <span className={styles.projectMark} data-card-mark="project">
+      <ProjectMark size="sm" color={item.projectColor} icon={item.projectIcon} />
     </span>
   );
   const actionsRow = (
@@ -287,7 +287,7 @@ export function ForYouEntry({
       <div className={styles.head} onClick={headClick}>
         {phone && showProject ? (
           <span className={styles.project}>
-            {dot}
+            {projectMark}
             {item.projectName}
           </span>
         ) : null}
@@ -300,7 +300,7 @@ export function ForYouEntry({
           {/* On a phone the project sits on the top line, or in By project's heading, so the title goes alone. */}
           {phone ? null : (
             <>
-              {dot}
+              {projectMark}
               {item.projectName} ·{" "}
             </>
           )}
@@ -312,7 +312,7 @@ export function ForYouEntry({
         <span className={styles.ago}>{ago(item.since, nowMs)}</span>
         {/* Where the card is, and what it wants there: the coupon track, its own stub lit, beside the lane and the kind.
             An idea that's ready has no track: it hasn't started, and the tag says "Ideas · ready". Outlined pill and
-            Pill, rail and dot draw the tag as the entry's pill instead. A Refine card's route says what it leaves out
+            Pill, rail and icon draw the tag as the entry's pill instead. A Refine card's route says what it leaves out
             here, so Good on the row is never pressed blind. */}
         <div className={styles.where}>
           {item.card.lane !== "ideas" ? (

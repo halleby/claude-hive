@@ -4,7 +4,7 @@
   top: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-7);
   max-height: calc(100vh - 2 * var(--space-6));
   overflow-y: auto;
   /* Room for the tiles' focus ring inside the scroll box. */
@@ -18,15 +18,18 @@
   gap: var(--space-3);
 }
 
+/* "In progress" is a small label: the project names under it are the loudest thing in the column. */
 .title {
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
 }
 
 .count {
   color: var(--color-text-muted);
   font-family: var(--font-mono);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -35,16 +38,14 @@
   font-size: var(--text-md);
 }
 
+/* A heavy ink rule opens every project's group, the first too, so each project reads as its own group
+   (docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md). Heavier than the page's hairlines on purpose. */
 .project {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-}
-
-/* A hairline above every project but the first, so each project reads as its own group. */
-.project + .project {
-  padding-top: var(--space-6);
-  border-top: var(--border-width) solid var(--color-border-strong);
+  padding-top: var(--space-3);
+  border-top: var(--project-rule-width) solid var(--color-text);
 }
 
 /* A project with nothing in progress says so under its heading. */

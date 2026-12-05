@@ -1,10 +1,10 @@
 // Hive's line icons by hive's own ids (docs/specs/2026-12-01-line-icons-folded-into-the-restyle.md). This folder is the
 // set's master copy: svg/ and icons.json are changed here, as README.md says; LICENSE-ICONS is the set's MIT notice.
 // Components draw an icon through ui/Icon and never import an SVG themselves (icons.test.ts).
-import type { Lane, LaneActionId } from "@hive/shared";
+import type { Lane, LaneActionId, ProjectIcon } from "@hive/shared";
 import icons from "./icons.json";
 
-/** The seven groups of icons.json; `about` is its description, not a group. */
+/** The eight groups of icons.json; `about` is its description, not a group. */
 type Groups = Omit<typeof icons, "about">;
 type Group = keyof Groups & string;
 
@@ -15,9 +15,12 @@ export type IconName = { [G in Group]: `${G}.${keyof Groups[G] & string}` }[Grou
 export type LaneIcons = Record<Lane, string>;
 /** Every lane action has an icon: typecheck fails if icons.json misses one. */
 export type LaneActionIcons = Record<LaneActionId, string>;
+/** Every project icon has a file: typecheck fails if icons.json misses one. */
+export type ProjectIcons = Record<ProjectIcon, string>;
 
 export const laneIcons: LaneIcons = icons.lanes;
 export const laneActionIcons: LaneActionIcons = icons.laneActions;
+export const projectIcons: ProjectIcons = icons.projects;
 
 const files = import.meta.glob<string>("./svg/*.svg", { query: "?raw", import: "default", eager: true });
 

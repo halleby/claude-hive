@@ -26,7 +26,7 @@ describe("needs-you spans", () => {
   let db: HiveDb;
   beforeEach(() => {
     db = new HiveDb(":memory:");
-    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
   });
   afterEach(() => db.close());
 
@@ -127,7 +127,7 @@ describe("paused spans", () => {
   };
   beforeEach(() => {
     db = new HiveDb(":memory:");
-    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
     db.insertCard(card("c1"));
     db.updateCard("c1", { lane: "build", state: "needs-you" });
   });
@@ -194,7 +194,7 @@ describe("the paused column on an old database", () => {
   it("is added on open, null for every card, with the paused_spans table", () => {
     const path = join(dir, "hive.db");
     const old = new HiveDb(path);
-    old.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", notify: true });
+    old.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
     old.insertCard(card("c1", { lane: "build", state: "working" }));
     old.close();
     // As the database was before this change: no paused column, no paused_spans table.

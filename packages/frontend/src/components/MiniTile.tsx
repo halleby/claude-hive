@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { LANES, ordinal, type CardSummary, type ProjectColor } from "@hive/shared";
+import { LANES, ordinal, type CardSummary, type ProjectSummary } from "@hive/shared";
 import { cardBadge, queueLabel, STATE_ICON, stubStateOf } from "./cardBadge";
 import { FROM_FOR_YOU } from "./fromForYou";
 import { limitWaitLine, pausedTime, restartWaitLine } from "./waitWords";
@@ -9,16 +9,16 @@ import { Icon } from "./ui/Icon";
 import { usePhoneWidth } from "./phone";
 import { LaneSteps } from "./LaneSteps";
 import { Badge } from "./ui/Badge";
-import { ProjectDot } from "./ui/ProjectDot";
+import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./MiniTile.module.css";
 
 interface Props {
   card: CardSummary;
   /**
-   * Its project's color. On a desktop a mini tile doesn't draw it: the project's color is the 7px dot by its name, in
-   * the heading the tile sits under. On a phone it's the dot of the tile's project mark, when the name is given.
+   * Its project's colour and icon. On a desktop a mini tile doesn't draw them: the project's mark is by its name, in
+   * the heading the tile sits under. On a phone the small mark goes before the tile's project name, when it's given.
    */
-  projectColor?: ProjectColor;
+  mark?: Pick<ProjectSummary, "color" | "icon">;
   /** On a phone, the project shows small on the tile's first line, when its name is given. */
   projectName?: string;
   /** False in By project, where the heading above says the project. */
@@ -32,7 +32,7 @@ interface Props {
  * title, then its lane and the coupon track in miniature, whose own stub carries the state under the Card state
  * setting's default; the other Card states draw their own mark (global.css, data-card-mark).
  */
-export function MiniTile({ card, projectColor, projectName, showProject = true }: Props) {
+export function MiniTile({ card, mark, projectName, showProject = true }: Props) {
   const phone = usePhoneWidth();
   const laneName = LANES.find((lane) => lane.id === card.lane)?.name ?? card.lane;
   const badge = cardBadge(card);
@@ -55,10 +55,10 @@ export function MiniTile({ card, projectColor, projectName, showProject = true }
     >
       {phone && showProject && projectName ? (
         <span className={styles.project}>
-          {/* The project's dot on a card: Pill, rail and dot only. Its name always shows. */}
-          {projectColor ? (
-            <span className={styles.dotMark} data-card-mark="dot">
-              <ProjectDot color={projectColor} className={styles.dot} />
+          {/* The project's mark on a card: Pill, rail and icon only. Its name always shows. */}
+          {mark ? (
+            <span className={styles.projectMark} data-card-mark="project">
+              <ProjectMark size="sm" color={mark.color} icon={mark.icon} />
             </span>
           ) : null}
           {projectName}
@@ -78,7 +78,7 @@ export function MiniTile({ card, projectColor, projectName, showProject = true }
         <span className={styles.lane}>{laneName}</span>
         <LaneSteps current={card.lane} compact state={stubStateOf(card)} hint={queued} skipped={card.skipped ?? []} />
       </span>
-      {/* On its own line, so it never shortens the track: drawn by Outlined pill and Pill, rail and dot, and taking no
+      {/* On its own line, so it never shortens the track: drawn by Outlined pill and Pill, rail and icon, and taking no
           room under the other Card states (global.css, data-card-mark). */}
       {badge ? (
         <Badge size="sm" tone={badge.tone} data-card-mark="pill" className={styles.pill}>

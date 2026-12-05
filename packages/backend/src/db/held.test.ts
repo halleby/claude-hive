@@ -16,7 +16,7 @@ describe("held_turns", () => {
   let db: HiveDb;
   beforeEach(() => {
     db = new HiveDb(":memory:");
-    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
     db.insertCard(card("c1"));
     db.insertCard(card("c2"));
     db.insertChat({ id: "chat1", projectId: "p", title: "A chat", sessionId: "s-chat" });

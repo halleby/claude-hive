@@ -5,7 +5,7 @@ import type { ProjectChatSummary, ProjectSummary } from "@hive/shared";
 import { LAST_CHAT_KEY, rememberChat } from "./lastChat";
 import { chatPath, ProjectHeading } from "./ProjectHeading";
 
-const project: ProjectSummary = { id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "teal" };
+const project: ProjectSummary = { id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "teal", icon: "anchor" };
 const chat = (id: string, state: ProjectChatSummary["state"], updatedAt = "2026-11-30T10:00:00.000Z"): ProjectChatSummary => ({
   id,
   projectId: "p1",
@@ -26,13 +26,27 @@ function renderHeading(chats: ProjectChatSummary[]) {
 }
 
 describe("ProjectHeading", () => {
-  it("shows the project's dot before its name, and the path", () => {
+  it("shows the project's large mark before its name, and the path", () => {
     render(<ProjectHeading project={project} onBoard={vi.fn()} />);
     const heading = screen.getByRole("heading", { name: "flux" });
-    const dot = heading.querySelector("[data-project-color]")!;
-    expect(dot).toHaveAttribute("data-project-color", "teal");
-    expect(dot.nextElementSibling).toHaveTextContent("flux");
+    const mark = heading.querySelector("[data-project-color]")!;
+    expect(mark).toHaveAttribute("data-project-color", "teal");
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(mark).toHaveAttribute("data-size", "lg");
+    expect(mark.querySelector("svg")).toHaveAttribute("data-icon", `projects.${project.icon}`);
+    expect(mark.nextElementSibling).toHaveTextContent("flux");
     expect(screen.getByText("~/work/flux")).toBeInTheDocument();
+  });
+
+  it("sets the name in the heading face, at the larger size", () => {
+    const source = Object.entries(
+      import.meta.glob<string>("./ProjectHeading.module.css", { query: "?raw", import: "default", eager: true }),
+    )[0]![1];
+    const start = source.indexOf(".name {");
+    const name = source.slice(start, source.indexOf("}", start));
+    expect(name).toContain("font-family: var(--font-head)");
+    expect(name).toContain("font-size: var(--text-xl)");
+    expect(name).toContain("font-weight: var(--weight-head)");
   });
 
   it("shows the trust warning through TrustWarning", () => {

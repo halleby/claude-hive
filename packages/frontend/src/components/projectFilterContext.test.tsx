@@ -36,6 +36,7 @@ const project = (id: string, name: string): ProjectSummary => ({
   trustWarning: false,
   notify: true,
   color: "blue",
+  icon: "anchor",
 });
 const A = project("A", "alpha");
 const B = project("B", "beta");

@@ -303,6 +303,15 @@ describe.each(CASES)("contrast in %s, %s", (skin, theme) => {
     }
   });
 
+  it("holds 3:1 for the project mark's icon on each of the eight project colours", () => {
+    // docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md: the mark's ink is the skin's on-accent.
+    expect(values.get("--color-project-on")).toBe("var(--on-accent)");
+    for (const color of ["blue", "orange", "green", "purple", "pink", "teal", "amber", "slate"]) {
+      const block = c(`--color-project-${color}`);
+      expect(contrast(c("--color-project-on"), block), `the mark's ink on ${color}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("holds 4.5:1 in the header, the skin's shell", () => {
     for (const ground of ["--shell", "--shell-2"]) {
       for (const ink of ["--on-shell", "--on-shell-2"]) {

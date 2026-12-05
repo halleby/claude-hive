@@ -1,17 +1,17 @@
 // The icon set's guards (docs/specs/2026-12-01-line-icons-folded-into-the-restyle.md): icons.json and svg/ name each
 // other, every lane and lane action has an icon, and the files hold only plain drawing in currentColor, since Icon
 // inlines them with dangerouslySetInnerHTML. No component imports an SVG of its own.
-import { LANES, LANE_ACTION_LABEL, type LaneActionId } from "@hive/shared";
+import { LANES, LANE_ACTION_LABEL, PROJECT_ICONS, type LaneActionId } from "@hive/shared";
 import { describe, expect, it } from "vitest";
 import icons from "./icons.json";
-import { iconMarkup, innerMarkup, laneActionIcons, laneIcons, type IconName, type LaneActionIcons, type LaneIcons } from "./icons";
+import { iconMarkup, innerMarkup, laneActionIcons, laneIcons, type IconName, type LaneActionIcons, type LaneIcons, type ProjectIcons } from "./icons";
 
 const files = import.meta.glob<string>("./svg/*.svg", { query: "?raw", import: "default", eager: true });
 const fileNames = Object.keys(files).map((path) => path.replace(/^\.\/svg\//, "").replace(/\.svg$/, ""));
 
 const sources = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx"], { query: "?raw", import: "default", eager: true });
 
-const GROUPS = ["lanes", "laneActions", "cardControls", "navigation", "badges", "usage", "controls"] as const;
+const GROUPS = ["lanes", "laneActions", "cardControls", "navigation", "badges", "usage", "controls", "projects"] as const;
 const names = GROUPS.flatMap((group) => Object.keys(icons[group]).map((key) => `${group}.${key}` as IconName));
 
 /** The elements an icon file may hold. */
@@ -24,7 +24,7 @@ function parse(source: string): Document {
 describe("icons.json and svg/", () => {
   it("name each other: every value is a file in svg/, and every file is named by an id", () => {
     const values = GROUPS.flatMap((group) => Object.values(icons[group] as Record<string, string>));
-    expect(fileNames).toHaveLength(49);
+    expect(fileNames).toHaveLength(92);
     for (const value of values) expect(fileNames, `icons.json names ${value}`).toContain(value);
     for (const file of fileNames) expect(values, `svg/${file}.svg is named`).toContain(file);
   });
@@ -41,13 +41,21 @@ describe("icons.json and svg/", () => {
     }
   });
 
+  it("has a project icon for every id in PROJECT_ICONS, in order", () => {
+    expect(Object.keys(icons.projects)).toEqual(PROJECT_ICONS.map((i) => i.id));
+  });
+
   it("refuses, in typecheck, a map that misses a lane or a lane action", () => {
     const { done: _done, ...lanesWithoutDone } = icons.lanes;
     const { stop: _stop, ...actionsWithoutStop } = icons.laneActions;
+    const { zap: _zap, ...projectsWithoutZap } = icons.projects;
     // @ts-expect-error A map without Done's icon isn't every lane's: icons.ts would refuse icons.json like this
     const lanes: LaneIcons = lanesWithoutDone;
     // @ts-expect-error A map without Stop's icon isn't every lane action's
     const actions: LaneActionIcons = actionsWithoutStop;
+    // @ts-expect-error A map without Zap's icon isn't every project icon's
+    const projects: ProjectIcons = projectsWithoutZap;
+    expect(Object.keys(projects)).not.toContain("zap");
     expect(Object.keys(lanes)).not.toContain("done");
     expect(Object.keys(actions)).not.toContain("stop");
   });

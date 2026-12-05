@@ -9,7 +9,7 @@ const icons = join(dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'f
 const map = JSON.parse(readFileSync(join(icons, 'icons.json'), 'utf8'));
 const groups = [
   ['Lanes', map.lanes], ['Lane actions', map.laneActions], ['Card controls', map.cardControls],
-  ['Navigation and menus', map.navigation], ['Card badges', map.badges], ['List controls', map.controls]
+  ['Navigation and menus', map.navigation], ['Card badges', map.badges], ['List controls', map.controls], ['Projects', map.projects]
 ];
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // Each file's ids (the coins mask) are made unique per use, so a page can hold the same icon twice.

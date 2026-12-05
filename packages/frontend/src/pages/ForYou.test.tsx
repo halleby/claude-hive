@@ -21,6 +21,7 @@ const base = (id: string, kind: ForYouItem["kind"], lane: ForYouItem["card"]["la
   card: { id, projectId: "p", title: `Title ${id}`, lane, state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
   projectName: "flux",
   projectColor: "blue",
+  projectIcon: "anchor",
   since: new Date(Date.now() - 2 * 3_600_000).toISOString(),
   kind,
   text,
@@ -361,8 +362,8 @@ describe("ForYou page", () => {
     });
     const board: BoardResponse = {
       projects: [
-        { id: "p", name: "flux", path: "/r/flux", trustWarning: false, notify: true, color: "blue" },
-        { id: "q", name: "hive", path: "/r/hive", trustWarning: false, notify: true, color: "green" },
+        { id: "p", name: "flux", path: "/r/flux", trustWarning: false, notify: true, color: "blue", icon: "anchor" },
+        { id: "q", name: "hive", path: "/r/hive", trustWarning: false, notify: true, color: "green", icon: "anchor" },
       ],
       cards: [summary("a", "p", "build", "needs-you"), summary("w", "q", "plan", "working")],
       chats: [],

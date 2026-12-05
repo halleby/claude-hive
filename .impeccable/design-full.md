@@ -194,7 +194,7 @@ colors:
   legible-dark-link: "#9ec1ff"
   legible-dark-shell: "#1b1e23"
   legible-dark-on-shell: "#f1f3f5"
-  # project dots, shared by every skin
+  # project marks' block colours, shared by every skin
   project-light-red: "#cf3b34"
   project-dark-red: "#ef5f57"
   project-light-blue: "#2a6fd0"
@@ -432,7 +432,7 @@ The palette is graphite and floor-grey with two lamp colours held in reserve. Ea
 - **Graphite ink** (`andon-light-ink`, #2b2f33), `ink-2`, `ink-muted` (held to AA on every surface) and `ink-faint` (marks only, never text).
 - **Shell** (`andon-light-shell`, #2b2f33): Andon's header stays graphite even in the light theme, an island of dark values.
 - **Link** (`andon-light-link`, #1f5faf): a colour of its own, apart from the accent, held to contrast; the focus ring uses the skin's `--focus`.
-- **Project dots** (`project-light-*` / `project-dark-*`): eight session colours and a slate, shared by every skin.
+- **Project marks** (`project-light-*` / `project-dark-*`): the block colours of the project mark, eight session colours and a slate, shared by every skin; the mark's icon takes `--color-project-on` on them.
 
 ### Named Rules
 **The Lit Means You Rule.** What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet. Working and versions never fill.
@@ -441,7 +441,7 @@ The palette is graphite and floor-grey with two lamp colours held in reserve. Ea
 
 **The Colour Means Status Rule.** Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. The accent never marks a state.
 
-**The Project Dot Rule.** The project's colour is a 7px dot by its name, never a stripe, a rail or a tile border. A card carries the dot only under the Pill, rail and dot card state; headings always carry it.
+**The Project Mark Rule.** A project is marked by its project mark: the project's icon in `--color-project-on` (the skin's on-accent, held to 3:1 on every project colour) on a square block of its colour, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only under the Pill, rail and icon card state; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by its square shape, its icon, its fixed small size and its place.
 
 **The Quiet Board Rule.** Amber is the lamp and nothing else: no amber phase bands ("you" and "with you" are ruled in ink, "hands off" in a hairline), no needs-you tint or border on a tile, and no side rail on an error line (a hairline in the stopped colour).
 
@@ -497,7 +497,7 @@ Corners are small and per skin: Andon 2/3/4px, Fluent calm 2/4/8px, Swiss precis
 ### Status pill and card state
 Icon plus a sentence-case word in a 14% state tint with 70%-ink text. Needs-you and stopped are lit as lamps on the stub and the question card.
 
-On a Board tile, a Home mini tile and a Home entry, a card's state takes one channel, picked in Settings' **Card state** (`<html data-card-state>`, kept in `hive.cardState`, set before first paint by the script in `index.html` and by `components/theme.tsx`): **Coupon track** (the default: the current stub carries the state), **Icon by title**, **Rail and icon** (a 3px rail, 4px on an entry), **Outlined pill** (icon and word in a thin outline of the state colour), and **Pill, rail and dot** (the filled pill, the rail and the project's dot, the look before skins). Every tile draws every style's mark, tagged `data-card-mark` (`pill`, `icon`, `dot`, `tag`), and `global.css` shows only the picked one; the pill stays for screen readers in every style, visually hidden where it isn't drawn, so the state is spoken once. Compact shows a pill's icon alone. Under any style but Coupon track the track only marks the lane.
+On a Board tile, a Home mini tile and a Home entry, a card's state takes one channel, picked in Settings' **Card state** (`<html data-card-state>`, kept in `hive.cardState`, set before first paint by the script in `index.html` and by `components/theme.tsx`): **Coupon track** (the default: the current stub carries the state), **Icon by title**, **Rail and icon** (a 3px rail, 4px on an entry), **Outlined pill** (icon and word in a thin outline of the state colour), and **Pill, rail and icon** (stored as `pill`: the filled pill, the rail and the project's `sm` mark). Every tile draws every style's mark, tagged `data-card-mark` (`pill`, `icon`, `project`, `tag`), and `global.css` shows only the picked one; the pill stays for screen readers in every style, visually hidden where it isn't drawn, so the state is spoken once. Compact shows a pill's icon alone. Under any style but Coupon track the track only marks the lane.
 
 ### Panels
 Surface-1, a 1px hairline, the large radius, 24px padding, no shadow; the title sits in a 44px head ruled off by a hairline.
@@ -528,7 +528,7 @@ The card's journey as ten equal stubs in one row, 36px tall with a 3px gap, so t
 
 ### Don't:
 - **Don't** use colour for anything but status.
-- **Don't** mark a project with a stripe, rail or border; it is a 7px dot.
+- **Don't** mark a project with a stripe, rail, border or a bare colour spot; it is the project mark, its icon on a square of its colour.
 - **Don't** use uppercase or letter-spacing.
 - **Don't** add a shadow outside popovers, or load a font from the network.
 - **Don't** mark a state with a glyph in text.

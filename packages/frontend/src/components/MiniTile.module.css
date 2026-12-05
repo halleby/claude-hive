@@ -18,7 +18,7 @@
 }
 
 /* The rail, in the state's colour from global.css's data-state mapping: drawn only by Rail and icon, and Pill, rail
-   and dot, which give it a width (tokens.css) */
+   and icon, which give it a width (tokens.css) */
 .tile::before {
   content: "";
   position: absolute;
@@ -108,7 +108,7 @@
   margin-top: var(--icon-first-line-sm);
 }
 
-/* The project mark: rendered only at phone width, small, with its ProjectDot. */
+/* The tile's project: rendered only at phone width, small, its ProjectMark before its name. */
 .project {
   display: inline-flex;
   align-items: center;
@@ -119,12 +119,8 @@
   line-height: var(--leading-tight);
 }
 
-.dotMark {
+.projectMark {
   display: inline-flex;
-}
-
-.dot {
-  flex: none;
 }
 
 @media (max-width: 40rem) {

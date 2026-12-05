@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PROJECT_COLORS, type HiveEvent, type ProjectRemoval, type ProjectSummary } from "@hive/shared";
+import { PROJECT_COLORS, PROJECT_ICONS, type HiveEvent, type ProjectRemoval, type ProjectSummary } from "@hive/shared";
 
 vi.mock("../components/Header", () => ({ Header: () => null }));
 
@@ -34,8 +34,8 @@ vi.mock("../api/events", async () => {
 import { api } from "../api/client";
 import { Projects, removalText } from "./Projects";
 
-const flux: ProjectSummary = { id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue" };
-const hive: ProjectSummary = { id: "p2", name: "hive", path: "~/work/hive", trustWarning: true, notify: true, color: "green" };
+const flux: ProjectSummary = { id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue", icon: "anchor" };
+const hive: ProjectSummary = { id: "p2", name: "hive", path: "~/work/hive", trustWarning: true, notify: true, color: "green", icon: "anchor" };
 
 function emit(event: HiveEvent) {
   act(() => {
@@ -82,13 +82,16 @@ describe("Projects page", () => {
     expect(api.listProjects).toHaveBeenCalledTimes(2);
   });
 
-  it("shows each project's dot, name, path in mono, and trust warning", async () => {
+  it("shows each project's mark, name, path in mono, and trust warning", async () => {
     await show();
     expect(screen.getByRole("heading", { name: "Projects" })).toBeInTheDocument();
     expect(screen.getByText("Every repo on the board. Add one from the Board.")).toBeInTheDocument();
     const p = within(panel("flux"));
     const heading = p.getByRole("heading", { name: "flux" });
-    expect(heading.querySelector("[data-project-color]")).toHaveAttribute("data-project-color", "blue");
+    const mark = heading.querySelector("[data-project-color]")!;
+    expect(mark).toHaveAttribute("data-project-color", "blue");
+    expect(mark).toHaveAttribute("data-size", "lg");
+    expect(mark.querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
     expect(p.getByText("~/work/flux")).toBeInTheDocument();
     expect(p.queryByRole("button", { name: "Check again" })).toBeNull();
     expect(within(panel("hive")).getByRole("button", { name: "Check again" })).toBeInTheDocument();
@@ -117,7 +120,7 @@ describe("Projects page", () => {
       await show();
       const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, color: "pink" });
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Pink" }));
-      expect(update).toHaveBeenCalledWith("p1", "pink");
+      expect(update).toHaveBeenCalledWith("p1", { color: "pink" });
       expect(within(panel("flux")).getByRole("radio", { name: "Pink" })).toBeChecked();
       expect(
         within(panel("flux")).getByRole("heading", { name: "flux" }).querySelector("[data-project-color]"),
@@ -131,6 +134,107 @@ describe("Projects page", () => {
       expect(await within(panel("flux")).findByRole("alert")).toHaveTextContent("Pick one of the palette's colors.");
       expect(within(panel("flux")).getByRole("radio", { name: "Blue" })).toBeChecked();
       expect(within(panel("flux")).getByRole("radio", { name: "Pink" })).not.toBeChecked();
+    });
+  });
+
+  describe("Icon", () => {
+    const headMark = () => within(panel("flux")).getByRole("heading", { name: "flux" }).querySelector("[data-project-color]")!;
+
+    it("is a radio group of every project icon, in order, named by the icon's name, with the current one checked", async () => {
+      await show();
+      const group = within(panel("flux")).getByRole("group", { name: "Icon" });
+      const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
+      expect(radios).toHaveLength(48);
+      expect(radios.map((r) => r.labels?.[0]?.textContent)).toEqual(PROJECT_ICONS.map((i) => i.name));
+      // One shared name is what gives the browser's arrow keys: ArrowRight and ArrowDown move to the next radio.
+      // jsdom doesn't move a radio on an arrow key by itself, so this is the part that can be tested here.
+      expect(new Set(radios.map((r) => r.name))).toEqual(new Set(["icon-p1"]));
+      expect(within(group).getByRole("radio", { name: "Anchor" })).toBeChecked();
+      expect(within(group).getByRole("radio", { name: "Bee" })).not.toBeChecked();
+    });
+
+    it("draws the picked icon in the project's color and the others in none", async () => {
+      await show();
+      const group = within(panel("flux")).getByRole("group", { name: "Icon" });
+      const swatches = [...group.querySelectorAll("label")].map((l) => l.querySelector("[data-project-color]"));
+      expect(swatches.filter(Boolean)).toHaveLength(1);
+      expect(swatches[0]).toHaveAttribute("data-project-color", "blue");
+      expect(swatches[0]!.querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
+      expect(group.querySelectorAll("svg")).toHaveLength(48);
+    });
+
+    it("saves a pick at once, and the panel's head mark changes", async () => {
+      await show();
+      const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, icon: "bee" });
+      expect(headMark().querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
+      expect(headMark()).toHaveAttribute("data-size", "lg");
+      await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
+      expect(update).toHaveBeenCalledWith("p1", { icon: "bee" });
+      expect(within(panel("flux")).getByRole("radio", { name: "Bee" })).toBeChecked();
+      expect(headMark().querySelector('svg[data-icon="projects.bee"]')).not.toBeNull();
+    });
+
+    it("puts the old icon back and shows an error when saving fails", async () => {
+      await show();
+      vi.spyOn(api, "updateProject").mockRejectedValue(new Error("Pick one of the project icons."));
+      await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
+      expect(await within(panel("flux")).findByRole("alert")).toHaveTextContent("Pick one of the project icons.");
+      expect(within(panel("flux")).getByRole("radio", { name: "Anchor" })).toBeChecked();
+      expect(within(panel("flux")).getByRole("radio", { name: "Bee" })).not.toBeChecked();
+      expect(headMark().querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
+    });
+
+    it("says 'Could not change the icon.' when the failure carries no message", async () => {
+      await show();
+      vi.spyOn(api, "updateProject").mockRejectedValue("boom");
+      await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
+      expect(await within(panel("flux")).findByRole("alert")).toHaveTextContent("Could not change the icon.");
+    });
+
+    it("shows the latest of several quick picks, whatever order their answers come back in", async () => {
+      await show();
+      const answers: ((p: ProjectSummary) => void)[] = [];
+      vi.spyOn(api, "updateProject").mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+      await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
+      await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Cat" }));
+      expect(answers).toHaveLength(2);
+      // The later pick's answer comes first, then the earlier one's: the earlier one is stale and changes nothing.
+      await act(async () => answers[1]!({ ...flux, icon: "cat" }));
+      await act(async () => answers[0]!({ ...flux, icon: "bee" }));
+      expect(headMark().querySelector('svg[data-icon="projects.cat"]')).not.toBeNull();
+      expect(within(panel("flux")).getByRole("radio", { name: "Cat" })).toBeChecked();
+    });
+
+    it("keeps the latest pick on screen while an earlier save ends", async () => {
+      await show();
+      const answers: ((p: ProjectSummary) => void)[] = [];
+      vi.spyOn(api, "updateProject").mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+      await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
+      await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Cat" }));
+      await act(async () => answers[0]!({ ...flux, icon: "bee" }));
+      // No flicker back to bee or anchor: cat is still the pending pick.
+      expect(headMark().querySelector('svg[data-icon="projects.cat"]')).not.toBeNull();
+      await act(async () => answers[1]!({ ...flux, icon: "cat" }));
+      expect(headMark().querySelector('svg[data-icon="projects.cat"]')).not.toBeNull();
+    });
+
+    it("lays the icons out as an even grid, with 44px targets on a phone", () => {
+      const source = Object.entries(
+        import.meta.glob<string>("./Projects.module.css", { query: "?raw", import: "default", eager: true }),
+      )[0]![1];
+      const grid = source.slice(source.indexOf(".iconGrid {"), source.indexOf("}", source.indexOf(".iconGrid {")));
+      expect(grid).toContain("display: grid");
+      expect(grid).toContain("grid-template-columns: repeat(var(--project-icon-columns), var(--target-min))");
+      const phone = source.slice(source.indexOf("@media (max-width: 40rem)"));
+      expect(phone).toContain("width: var(--target-touch)");
+      expect(phone).toContain("height: var(--target-touch)");
+    });
+
+    it("redraws the panel's mark on project.updated", async () => {
+      await show();
+      emit({ type: "project.updated", project: { ...flux, icon: "atom" } });
+      expect(headMark().querySelector('svg[data-icon="projects.atom"]')).not.toBeNull();
+      expect(within(panel("flux")).getByRole("radio", { name: "Atom" })).toBeChecked();
     });
   });
 

@@ -1173,7 +1173,7 @@ describe("attacks on the phones' notifier", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: Date.parse("2026-12-02T10:00:00.000Z") });
     db = new HiveDb(":memory:");
-    db.insertProject({ id: "p1", name: "flux", path: "/x/flux", trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "p1", name: "flux", path: "/x/flux", trustWarning: false, color: "blue", icon: "anchor", notify: true });
     hub = new EventHub();
     events = [];
     hub.subscribe((e) => events.push(e));

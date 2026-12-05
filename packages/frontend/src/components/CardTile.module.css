@@ -16,7 +16,7 @@
 }
 
 /* The rail, in the state's colour from global.css's data-state mapping: drawn only by Rail and icon, and Pill, rail
-   and dot, which give it a width (tokens.css). An idea has no data-state, so no rail. */
+   and icon, which give it a width (tokens.css). An idea has no data-state, so no rail. */
 .tile::before {
   content: "";
   position: absolute;

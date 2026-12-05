@@ -19,6 +19,7 @@ const item: ForYouItem = {
   },
   projectName: "flux",
   projectColor: "amber",
+  projectIcon: "anchor",
   since: "2026-11-27T10:00:00Z",
   kind: "try-it",
   text: "Ready to test.",

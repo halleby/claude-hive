@@ -26,6 +26,7 @@ const detail: CardDetail = {
   projectId: "p1",
   projectName: "m",
   projectColor: "blue",
+  projectIcon: "anchor",
   title: "T",
   ideaTitle: "i",
   ideaText: "i",
@@ -622,10 +623,13 @@ describe("the card page's chat panels", () => {
 });
 
 describe("the card page's project label", () => {
-  it("puts the project's dot and name before the title, and the hover card still names the project", () => {
-    page({ ...specCard, projectName: "flux-app", projectColor: "orange", worktreePath: "/r/w", branch: "hive/x" }, "/cards/c1");
+  it("puts the project's mark and name before the title, and the hover card still names the project", () => {
+    page({ ...specCard, projectName: "flux-app", projectColor: "orange", projectIcon: "bee", worktreePath: "/r/w", branch: "hive/x" }, "/cards/c1");
     const label = screen.getByTitle("flux-app");
-    expect(label.querySelector("[data-project-color]")).toHaveAttribute("data-project-color", "orange");
+    const mark = label.querySelector("[data-project-color]")!;
+    expect(mark).toHaveAttribute("data-project-color", "orange");
+    expect(mark).toHaveAttribute("data-size", "md");
+    expect(mark.querySelector('svg[data-icon="projects.bee"]')).not.toBeNull();
     expect(label).toHaveTextContent("flux-app");
     const title = screen.getByRole("button", { name: specCard.title });
     expect(label.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -645,6 +649,7 @@ describe("back to For you after a lane action", () => {
     card: { id: "c1", projectId: "p1", title: "T", lane, state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
     projectName: "m",
     projectColor: "blue",
+    projectIcon: "anchor",
     since: new Date().toISOString(),
     kind,
     text: "Waiting for you",

@@ -7,7 +7,7 @@ import { LAST_CHAT_KEY, rememberChat } from "./lastChat";
 
 // docs/specs/2026-11-30-chat-and-ideas-on-home-s-project-heading.md, The heading.
 
-const flux: ProjectSummary = { id: "p1", name: "flux", path: "/r/flux", trustWarning: false, notify: true, color: "teal" };
+const flux: ProjectSummary = { id: "p1", name: "flux", path: "/r/flux", trustWarning: false, notify: true, color: "teal", icon: "anchor" };
 const chat = (id: string, state: ProjectChatSummary["state"], updatedAt = "2026-11-30T10:00:00.000Z"): ProjectChatSummary => ({
   id,
   projectId: "p1",
@@ -21,10 +21,10 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-function show(chats: ProjectChatSummary[] = [], ideas = 0) {
+function show(chats: ProjectChatSummary[] = [], ideas = 0, size?: "heading" | "row") {
   return render(
     <MemoryRouter>
-      <HomeProjectHeading project={flux} chats={chats} ideas={ideas} />
+      <HomeProjectHeading project={flux} chats={chats} ideas={ideas} size={size} />
     </MemoryRouter>,
   );
 }
@@ -41,10 +41,28 @@ const rule = (source: string, selector: string) => {
 };
 
 describe("HomeProjectHeading", () => {
-  it("names the project in an h3 with its dot", () => {
+  it("names the project in an h3 as a heading: the large mark, then the name", () => {
     show();
     const heading = screen.getByRole("heading", { level: 3, name: "flux" });
-    expect(heading.querySelector('[aria-hidden="true"][data-project-color="teal"]')).toBeTruthy();
+    expect(heading.getAttribute("data-size")).toBe("heading");
+    const mark = heading.firstElementChild!;
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(mark).toHaveAttribute("data-project-color", "teal");
+    expect(mark).toHaveAttribute("data-size", "lg");
+    expect(mark.querySelector("svg")).toHaveAttribute("data-icon", "projects.anchor");
+    expect(mark.nextElementSibling).toHaveTextContent("flux");
+    expect(heading.querySelector("[data-project-color]:not([data-size])")).toBeNull();
+  });
+
+  it("names the project as a quiet row: the small mark, then the name", () => {
+    show([], 0, "row");
+    const heading = screen.getByRole("heading", { level: 3, name: "flux" });
+    expect(heading.getAttribute("data-size")).toBe("row");
+    const mark = heading.firstElementChild!;
+    expect(mark).toHaveAttribute("data-project-color", "teal");
+    expect(mark).toHaveAttribute("data-size", "sm");
+    expect(mark.querySelector("svg")).toHaveAttribute("data-size", "sm");
+    expect(mark.nextElementSibling).toHaveTextContent("flux");
   });
 
   it("links Chat to a new chat, in its plain form, while the project has no chats", () => {
@@ -103,14 +121,32 @@ describe("HomeProjectHeading", () => {
   describe("CSS", () => {
     const source = css("/HomeProjectHeading.module.css");
 
-    it("sets the name at the body size, semibold, in the text color, taking the free width", () => {
+    it("sets the heading's name in the heading face, well over the tile titles, in the text color, taking the free width", () => {
       const name = rule(source, ".name");
-      expect(name).toContain("font-size: var(--text-md)");
-      expect(name).toContain("font-weight: var(--weight-semibold)");
+      expect(name).toContain("font-family: var(--font-head)");
+      expect(name).toContain("font-size: var(--text-2xl)");
+      expect(name).toContain("font-weight: var(--weight-head)");
+      expect(name).toContain("line-height: var(--leading-tight)");
       expect(name).toContain("color: var(--color-text)");
       expect(name).toContain("flex: 1");
       expect(name).toContain("min-width: 0");
-      expect(rule(source, ".name .dot")).toContain("width: var(--project-dot-size)");
+      expect(source).not.toContain(".dot");
+    });
+
+    it("drops Chat and Ideas under a name too long for the line, and never breaks a name mid-word for them", () => {
+      expect(rule(source, ".heading")).toContain("flex-wrap: wrap");
+      const name = rule(source, ".name");
+      expect(name).toContain("flex: 1 1 auto");
+      expect(name).toContain("overflow-wrap: break-word");
+      expect(name).not.toContain("overflow-wrap: anywhere");
+      expect(rule(source, ".mark")).toContain("margin-top: var(--project-mark-first-line)");
+    });
+
+    it("sets a row's name at the UI's size, semibold, as before", () => {
+      const row = rule(source, '.name[data-size="row"]');
+      expect(row).toContain("font-family: var(--font-ui)");
+      expect(row).toContain("font-size: var(--text-md)");
+      expect(row).toContain("font-weight: var(--weight-semibold)");
     });
 
     it("draws Chat and Ideas as small bordered links, and Chat in the needs-you colors while it asks", () => {

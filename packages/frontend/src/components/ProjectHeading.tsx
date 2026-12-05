@@ -2,7 +2,7 @@ import type { BoardResponse, ProjectChatSummary, ProjectSummary } from "@hive/sh
 import { useLastChat } from "./lastChat";
 import { TrustWarning } from "./TrustWarning";
 import { Button } from "./ui/Button";
-import { ProjectDot } from "./ui/ProjectDot";
+import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./ProjectHeading.module.css";
 
 interface Props {
@@ -48,8 +48,8 @@ export function chatPath(projectId: string, chats: ProjectChatSummary[], lastId:
 export const ASKING_LABEL = "Chat, a question waits";
 
 /**
- * A project's color dot, name and path, its Chat button, and the trust warning when its folder isn't trusted. Both
- * board layouts use it.
+ * A project's mark, name and path, its Chat button, and the trust warning when its folder isn't trusted. Both board
+ * layouts use it.
  */
 export function ProjectHeading({ project, onBoard, compact = false, chats = [], onChat }: Props) {
   const asking = chats.some((chat) => chat.state === "asking");
@@ -59,7 +59,7 @@ export function ProjectHeading({ project, onBoard, compact = false, chats = [], 
     <div className={styles.heading} data-compact={compact || undefined}>
       <div className={styles.top}>
         <h2 className={styles.name}>
-          <ProjectDot color={project.color} />
+          <ProjectMark className={styles.mark} color={project.color} icon={project.icon} />
           <span className={styles.nameText}>{project.name}</span>
         </h2>
         <Button

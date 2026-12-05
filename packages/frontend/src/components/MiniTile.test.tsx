@@ -19,7 +19,7 @@ const card = (overrides: Partial<CardSummary> = {}): CardSummary => ({
 function show(c: CardSummary = card()) {
   return render(
     <MemoryRouter>
-      <MiniTile card={c} projectColor="green" />
+      <MiniTile card={c} mark={{ color: "green", icon: "anchor" }} />
     </MemoryRouter>,
   );
 }
@@ -87,7 +87,7 @@ describe("MiniTile", () => {
         <MemoryRouter initialEntries={["/for-you"]}>
           <Where />
           <Routes>
-            <Route path="/for-you" element={<MiniTile card={card()} projectColor="green" />} />
+            <Route path="/for-you" element={<MiniTile card={card()} mark={{ color: "green", icon: "anchor" }} />} />
             <Route path="/cards/:id" element={<CardProbe />} />
           </Routes>
         </MemoryRouter>,
@@ -149,7 +149,7 @@ describe("MiniTile on a phone", () => {
   const showNamed = (showProject?: boolean) =>
     render(
       <MemoryRouter>
-        <MiniTile card={card()} projectColor="green" projectName="flux" showProject={showProject} />
+        <MiniTile card={card()} mark={{ color: "green", icon: "anchor" }} projectName="flux" showProject={showProject} />
       </MemoryRouter>,
     );
 
@@ -159,6 +159,17 @@ describe("MiniTile on a phone", () => {
     phone();
     showNamed();
     expect(screen.getByText("flux")).toBeInTheDocument();
+  });
+
+  it("puts the project's small mark before its name, tagged for Pill, rail and icon", () => {
+    phone();
+    showNamed();
+    const tag = screen.getByRole("link").querySelector('[data-card-mark="project"]')!;
+    const mark = tag.firstElementChild!;
+    expect(mark).toHaveAttribute("data-project-color", "green");
+    expect(mark).toHaveAttribute("data-size", "sm");
+    expect(mark.querySelector("svg")).toHaveAttribute("data-icon", "projects.anchor");
+    expect(tag.nextSibling?.textContent).toBe("flux");
   });
 
   it("leaves it out when asked, as By project does", () => {

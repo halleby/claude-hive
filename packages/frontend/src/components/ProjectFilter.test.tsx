@@ -37,6 +37,7 @@ const project = (id: string, name: string): ProjectSummary => ({
   trustWarning: false,
   notify: true,
   color: "blue",
+  icon: "anchor",
 });
 const boardOf = (...projects: ProjectSummary[]): BoardResponse => ({ projects, cards: [], chats: [] });
 const three = [project("A", "A"), project("B", "B"), project("C", "C")];

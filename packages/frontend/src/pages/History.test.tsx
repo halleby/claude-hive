@@ -44,7 +44,7 @@ const round = (n: number, rows = 1): CardTokens["lanes"][number]["rounds"][numbe
 const tokens: CardTokens = { lanes: [{ lane: "build", rounds: [round(1), round(2)] }] };
 
 const card = (over = {}) =>
-  ({ id: "c1", title: "Adjustable font", projectColor: "orange", lane: "check", state: "working", landed: null, ...over }) as unknown as CardDetail;
+  ({ id: "c1", title: "Adjustable font", projectColor: "orange", projectIcon: "bee", lane: "check", state: "working", landed: null, ...over }) as unknown as CardDetail;
 
 function mount(path = "/cards/c1/history") {
   return render(
@@ -84,6 +84,8 @@ describe("History", () => {
   it("lists every visit with its times and what sent it back, and opens the newest it has left", async () => {
     mount();
     await screen.findByRole("navigation", { name: "Visits" });
+    const back = await screen.findByRole("link", { name: /Adjustable font/ });
+    expect(back.querySelector('[data-size="md"][data-project-color="orange"] svg[data-icon="projects.bee"]')).not.toBeNull();
     expect(await list().findByText("09:12 – 10:00 · 48 min")).toBeInTheDocument();
     const links = list().getAllByRole("link");
     expect(links).toHaveLength(4);

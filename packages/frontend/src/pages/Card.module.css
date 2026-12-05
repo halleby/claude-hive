@@ -29,7 +29,7 @@
   gap: var(--space-4);
 }
 
-/* The project's dot and name, and a working card's queue place, sit centred on the title's first line when it wraps */
+/* The project's mark and name, and a working card's queue place, sit centred on the title's first line when it wraps */
 .titleGroup {
   display: flex;
   align-items: flex-start;
@@ -39,8 +39,8 @@
 }
 
 /*
- * The project's dot and name, before the title. Capped, one line, cut short: it never wraps or pushes the title.
- * In a tight band it gives way first, down to the dot alone, before the title has to wrap. The shrink ratio is huge
+ * The project's mark and name, before the title. Capped, one line, cut short: it never wraps or pushes the title.
+ * In a tight band it gives way first, down to the mark alone, before the title has to wrap. The shrink ratio is huge
  * because the title's share of the shortfall must round to nothing: at 1000 it still lost a fraction of a pixel,
  * enough to wrap a title that fitted exactly.
  */
@@ -49,7 +49,7 @@
   align-items: center;
   gap: var(--space-3);
   flex: 0 1000000 auto;
-  min-width: var(--project-dot-size);
+  min-width: var(--project-mark-size-md);
   max-width: var(--card-project-label-max-width);
   min-height: var(--card-title-line-height);
   color: var(--color-text-muted);
@@ -249,8 +249,8 @@
 
 /* A phone */
 @media (max-width: 40rem) {
-  /* The project's dot alone: a few letters of its name would say nothing. The name stays for screen readers, and as
-     the dot's tooltip */
+  /* The project's mark alone: a few letters of its name would say nothing. The name stays for screen readers, and as
+     the mark's tooltip */
   .projectName {
     position: absolute;
     width: 1px;

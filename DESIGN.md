@@ -409,7 +409,7 @@ Rules:
 - The One Lit Thing Rule. On the card page exactly one element is lit at a time.
 - The Colour Means Status Rule. Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. Paused is grey.
 - The Paused Is Grey Rule. Paused is a quiet grey from the neutral tokens (`--color-paused*`): Andon's is `#6e7378` in light and `#8a8f94` in dark, the skin's own neutral in the other skins. It never takes a lamp, and never the violet of versions. Tiles mark it with the pause icon and the word "Paused"; its coupon stub is the plain current outline.
-- The Project Dot Rule. The project's colour is a 7px dot by its name, never a stripe, a rail or a tile border; a card carries it only under the Pill, rail and dot card state.
+- The Project Mark Rule. A project is marked by its mark: its icon in `--color-project-on` on a square block of its colour, `lg` 24px, `md` 20px or `sm` 16px, always by its name, never a stripe, a rail, a tile border or a coupon stub; a card carries the `sm` mark only under the Pill, rail and icon card state.
 - The Quiet Board Rule. Amber is the lamp: no amber phase bands, no needs-you tile tint, no side rail on the error line.
 - The Signature Track Rule. The coupon track is full size on the card page and in miniature on tiles, mini tiles and Home entries; only cards in progress carry one, and under any card state but Coupon track it only marks the lane.
 - The Sentence Case Rule. Sentence case everywhere: no `text-transform`, no letter-spacing, in any skin.
@@ -417,7 +417,7 @@ Rules:
 - The Flat Rule. No shadow outside popovers.
 Don't:
 - Don't use colour for anything but status.
-- Don't mark a project with a stripe, rail or border; it is a 7px dot.
+- Don't mark a project with a stripe, rail, border or a bare colour spot; it is the project mark, its icon on a square of its colour.
 - Don't use uppercase or letter-spacing.
 - Don't add a shadow outside popovers, or load a font from the network.
 - Don't mark a state with a glyph in text, or draw a card's state twice.

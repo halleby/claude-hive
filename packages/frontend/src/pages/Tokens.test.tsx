@@ -60,7 +60,7 @@ function mount(path = "/cards/c1/tokens") {
 describe("Tokens", () => {
   beforeEach(() => {
     listeners.clear();
-    vi.spyOn(api, "card").mockResolvedValue({ title: "Adjustable font", projectColor: "orange" } as CardDetail);
+    vi.spyOn(api, "card").mockResolvedValue({ title: "Adjustable font", projectColor: "orange", projectIcon: "bee" } as CardDetail);
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -94,7 +94,9 @@ describe("Tokens", () => {
     expect(sub.closest("tr")).toHaveTextContent("Subagent · general-purpose");
     expect(sub.closest("tr")).toHaveTextContent("Haiku");
     expect(within(build).getByText("Round 1").closest("tr")).toHaveTextContent("26 Nov 09:12 · 48 min");
-    expect(screen.getByRole("link", { name: /Adjustable font/ })).toHaveAttribute("href", "/cards/c1");
+    const back = screen.getByRole("link", { name: /Adjustable font/ });
+    expect(back).toHaveAttribute("href", "/cards/c1");
+    expect(back.querySelector('[data-size="md"][data-project-color="orange"] svg[data-icon="projects.bee"]')).not.toBeNull();
   });
 
   it("says so for running and not-recorded rows and never shows 0 for them", async () => {

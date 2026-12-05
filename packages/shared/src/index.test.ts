@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LANES, NOTIFY_KINDS, NOTIFY_KIND_OF, PROJECT_COLORS, canChatAbout, lanesBefore, ordinal, type ForYouKind,
+  LANES, NOTIFY_KINDS, NOTIFY_KIND_OF, PROJECT_COLORS, PROJECT_ICONS, canChatAbout, lanesBefore, ordinal, type ForYouKind,
 } from "./index";
 
 describe("lanes", () => {
@@ -26,6 +26,30 @@ describe("project colors", () => {
     expect(PROJECT_COLORS.map((c) => c.id)).toEqual(["blue", "orange", "green", "purple", "pink", "teal", "amber", "slate"]);
     expect(new Set(PROJECT_COLORS.map((c) => c.id)).size).toBe(8);
     for (const color of PROJECT_COLORS) expect(color.name).toMatch(/^[A-Z][a-z]+$/);
+  });
+});
+
+describe("project icons", () => {
+  const ids = PROJECT_ICONS.map((i) => i.id);
+
+  it("lists the spec's 48 icons, unique, in id order", () => {
+    expect(ids).toEqual([
+      "anchor", "atom", "bee", "beer", "bird", "blocks", "book-open", "briefcase", "camera", "cat", "chart-line-up",
+      "code", "coffee", "compass", "fish", "flame", "flask", "gamepad", "gem", "globe", "graduation-cap", "heart",
+      "hexagon", "layers", "leaf", "lightbulb", "message-circle", "mountain", "music", "package", "palette", "pen-tool",
+      "presentation", "printer", "puzzle", "rocket", "shapes", "smartphone", "sprout", "star", "sticky-note", "store",
+      "target", "terminal", "trophy", "users", "wand-sparkles", "zap",
+    ]);
+    expect(new Set(ids).size).toBe(48);
+    expect([...ids].sort()).toEqual(ids);
+  });
+
+  it("names each icon in sentence case, from its id", () => {
+    for (const icon of PROJECT_ICONS) {
+      expect(icon.name).toMatch(/^[A-Z][a-z]+( [a-z]+)*$/);
+      expect(icon.name.toLowerCase()).toBe(icon.id.replace(/-/g, " "));
+    }
+    expect(PROJECT_ICONS.find((i) => i.id === "sticky-note")?.name).toBe("Sticky note");
   });
 });
 

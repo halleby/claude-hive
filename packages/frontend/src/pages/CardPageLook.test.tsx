@@ -21,6 +21,7 @@ const card: CardDetail = {
   projectId: "p1",
   projectName: "flux",
   projectColor: "blue",
+  projectIcon: "anchor",
   title: "Adjustable printer font",
   ideaTitle: "i",
   ideaText: "i",

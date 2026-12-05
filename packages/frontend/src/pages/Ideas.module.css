@@ -26,12 +26,6 @@
   font-weight: var(--weight-medium);
 }
 
-/* Two classes, so it beats ProjectDot.module.css's size whichever stylesheet loads first. */
-.project .dot {
-  width: var(--project-dot-size);
-  height: var(--project-dot-size);
-}
-
 .titleLine {
   display: flex;
   align-items: baseline;

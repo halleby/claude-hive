@@ -6,7 +6,7 @@ import { useHiveEvents, useStreamOpen } from "../api/events";
 import { AddIdea } from "../components/AddIdea";
 import { Header } from "../components/Header";
 import { IdeaItem, type IdeaMode } from "../components/IdeaItem";
-import { ProjectDot } from "../components/ui/ProjectDot";
+import { ProjectMark } from "../components/ui/ProjectMark";
 import styles from "./Ideas.module.css";
 
 /**
@@ -92,7 +92,7 @@ export function Ideas() {
         <div className={styles.head}>
           {project ? (
             <p className={styles.project} data-project-color={project.color}>
-              <ProjectDot color={project.color} className={styles.dot} />
+              <ProjectMark size="md" color={project.color} icon={project.icon} />
               {project.name}
             </p>
           ) : null}

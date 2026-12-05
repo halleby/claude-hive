@@ -118,7 +118,7 @@ describe("the coupon track on a Board tile", () => {
     const icon = title.querySelector('[data-card-mark="icon"]')!;
     expect(icon.querySelector('svg[data-icon="badges.needs-you"]')).not.toBeNull();
     expect(title.firstElementChild).toBe(icon);
-    expect(container.querySelector('[data-card-mark="dot"]')).toBeNull();
+    expect(container.querySelector('[data-card-mark="project"]')).toBeNull();
   });
 
   it("tags a Compact tile's mark-only pill too", () => {
@@ -144,17 +144,17 @@ describe("the coupon track on a mini tile", () => {
   it("strikes a skipped lane, and puts its pill on its own line", () => {
     const { container } = render(
       <MemoryRouter>
-        <MiniTile card={card({ lane: "check", skipped: ["mockup"] })} projectColor="green" />
+        <MiniTile card={card({ lane: "check", skipped: ["mockup"] })} mark={{ color: "green", icon: "anchor" }} />
       </MemoryRouter>,
     );
     expect(container.querySelector('ol li[data-status="skipped"]')).not.toBeNull();
     expect(container.querySelector("ol")!.parentElement!.contains(screen.getByText("Needs you"))).toBe(false);
   });
 
-  it("carries the state on its stub, and tags its pill, its icon and, on a phone, its project's dot", () => {
+  it("carries the state on its stub, and tags its pill, its icon and, on a phone, its project's mark", () => {
     const { container } = render(
       <MemoryRouter>
-        <MiniTile card={card({ lane: "build", state: "working" })} projectColor="green" />
+        <MiniTile card={card({ lane: "build", state: "working" })} mark={{ color: "green", icon: "anchor" }} />
       </MemoryRouter>,
     );
     expect(current(container)).toHaveAttribute("data-state", "working");
@@ -170,6 +170,7 @@ describe("the coupon track on a Home entry", () => {
     card: card({ lane: "tryit" }),
     projectName: "flux",
     projectColor: "amber",
+    projectIcon: "anchor",
     since: "2026-11-27T10:00:00Z",
     kind: "try-it",
     text: "Try it out",
@@ -212,15 +213,17 @@ describe("the coupon track on a Home entry", () => {
     expect(container.querySelector('ol li[data-status="skipped"]')).not.toBeNull();
   });
 
-  it("tags the dot by the project's name and the hand by the title, and keeps the title's link and words", () => {
+  it("tags the project mark by the project's name and the hand by the title, and keeps the title's link and words", () => {
     const { container } = render(
       <MemoryRouter>
         <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
-    const dot = container.querySelector('[data-card-mark="dot"]')!;
-    expect(within(dot as HTMLElement).queryByText(/./)).toBeNull();
-    expect(dot.querySelector('[data-project-color="amber"]')).not.toBeNull();
+    const mark = container.querySelector('[data-card-mark="project"]')!;
+    expect(within(mark as HTMLElement).queryByText(/./)).toBeNull();
+    const block = mark.querySelector('[data-size="sm"][data-project-color="amber"]')!;
+    expect(block).not.toBeNull();
+    expect(block.querySelector(`svg[data-icon="projects.${item.projectIcon}"]`)).not.toBeNull();
     const link = screen.getByRole("link", { name: "Adjustable printer font" });
     expect(link).toHaveAttribute("title", "Adjustable printer font");
     expect(link.parentElement!.querySelector('[data-card-mark="icon"] svg[data-icon="badges.needs-you"]')).not.toBeNull();
@@ -243,24 +246,24 @@ describe("the Card state rules", () => {
   const global = sheet("global.css");
   const tokens = sheet("tokens.css");
 
-  it("keeps the pill for screen readers but hides it from the eye, unless Outlined pill or Pill, rail and dot is picked", () => {
+  it("keeps the pill for screen readers but hides it from the eye, unless Outlined pill or Pill, rail and icon is picked", () => {
     const body = rule(global, ':root:not([data-card-state="outline"]):not([data-card-state="pill"]) [data-card-mark="pill"]');
     expect(body).toContain("position: absolute;");
     expect(body).toContain("clip-path: inset(50%);");
     expect(body).not.toContain("display: none");
   });
 
-  it("shows the icon by the title only under Icon by title and Rail and icon, and a card's dot only under Pill, rail and dot", () => {
+  it("shows the icon by the title only under Icon by title and Rail and icon, and a card's project mark only under Pill, rail and icon", () => {
     expect(
       rule(
         global,
         ':root:not([data-card-state="icon"]):not([data-card-state="rail"]) [data-card-mark="icon"]:not([data-untracked]), :root[data-card-state="outline"] [data-card-mark="icon"], :root[data-card-state="pill"] [data-card-mark="icon"]',
       ),
     ).toContain("display: none;");
-    expect(rule(global, ':root:not([data-card-state="pill"]) [data-card-mark="dot"]')).toContain("display: none;");
+    expect(rule(global, ':root:not([data-card-state="pill"]) [data-card-mark="project"]')).toContain("display: none;");
   });
 
-  it("gives the rail a width only under Rail and icon, and Pill, rail and dot", () => {
+  it("gives the rail a width only under Rail and icon, and Pill, rail and icon", () => {
     expect(tokens).toMatch(/--card-rail-width: 0px;/);
     expect(tokens).toMatch(/--card-rail-width-wide: 0px;/);
     const on = rule(tokens, ':root[data-card-state="rail"], :root[data-card-state="pill"]');

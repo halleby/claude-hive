@@ -202,7 +202,7 @@ export function PhoneHome({
               <ul className={styles.tiles}>
                 {working.map(({ card, project }) => (
                   <li key={card.id}>
-                    <MiniTile card={card} projectColor={project.color} projectName={project.name} />
+                    <MiniTile card={card} mark={project} projectName={project.name} />
                   </li>
                 ))}
               </ul>
@@ -218,7 +218,7 @@ export function PhoneHome({
               <ul className={styles.tiles}>
                 {paused.map(({ card, project }) => (
                   <li key={card.id}>
-                    <MiniTile card={card} projectColor={project.color} projectName={project.name} />
+                    <MiniTile card={card} mark={project} projectName={project.name} />
                   </li>
                 ))}
               </ul>
@@ -229,7 +229,7 @@ export function PhoneHome({
               Projects
             </h2>
             {groups.map(({ project, ideas, chats }) => (
-              <HomeProjectHeading key={project.id} project={project} chats={chats} ideas={ideas} />
+              <HomeProjectHeading key={project.id} project={project} chats={chats} ideas={ideas} size="row" />
             ))}
           </section>
         </>
@@ -254,7 +254,7 @@ export function PhoneHome({
                 <ul className={styles.tiles}>
                   {tiles.map((card) => (
                     <li key={card.id}>
-                      <MiniTile card={card} projectColor={project.color} projectName={project.name} showProject={false} />
+                      <MiniTile card={card} mark={project} projectName={project.name} showProject={false} />
                     </li>
                   ))}
                 </ul>

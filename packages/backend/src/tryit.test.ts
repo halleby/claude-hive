@@ -782,7 +782,7 @@ describe("worktree setup and Try it", () => {
       const projectId = hive.card(id).projectId;
       anotherInTryIt(projectId, "b");
       // A card of another project, whose command has run too.
-      db.insertProject({ id: "p2", name: "other", path: "/other", trustWarning: false, color: "green", notify: true });
+      db.insertProject({ id: "p2", name: "other", path: "/other", trustWarning: false, color: "green", icon: "anchor", notify: true });
       anotherInTryIt("p2", "c");
       await hive.onceRun("c");
       apps.finishOnce("c", 0);

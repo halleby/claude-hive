@@ -173,7 +173,7 @@ ul {
  * a mini tile and a Home entry draw every style's mark, each tagged data-card-mark, and only the chosen style's shows.
  * The coupon track, the default, needs no rule here: LaneSteps.module.css lights its stub, and quiets it under the
  * other styles. The pill stays for screen readers in every style, so the state's word is said once whatever shows;
- * the icon and the dot are decorative.
+ * the icon and the project mark are decorative.
  */
 :root:not([data-card-state="outline"]):not([data-card-state="pill"]) [data-card-mark="pill"] {
   position: absolute;
@@ -192,8 +192,8 @@ ul {
   display: none;
 }
 
-/* The project's dot by its name on a card: the look before skins only. Its headings always carry it. */
-:root:not([data-card-state="pill"]) [data-card-mark="dot"] {
+/* The project's mark by its name on a card: the look before skins only. Its headings always carry it. */
+:root:not([data-card-state="pill"]) [data-card-mark="project"] {
   display: none;
 }
 

@@ -695,6 +695,64 @@ export const PROJECT_COLORS = [
 
 export type ProjectColor = (typeof PROJECT_COLORS)[number]["id"];
 
+/**
+ * The project icons, in id order, which is the picker's order and the assignment's
+ * (docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md). The id is what the project row stores and the
+ * key of the frontend icon set's `projects` group; the name is what a screen reader says for it.
+ */
+export const PROJECT_ICONS = [
+  { id: "anchor", name: "Anchor" },
+  { id: "atom", name: "Atom" },
+  { id: "bee", name: "Bee" },
+  { id: "beer", name: "Beer" },
+  { id: "bird", name: "Bird" },
+  { id: "blocks", name: "Blocks" },
+  { id: "book-open", name: "Book open" },
+  { id: "briefcase", name: "Briefcase" },
+  { id: "camera", name: "Camera" },
+  { id: "cat", name: "Cat" },
+  { id: "chart-line-up", name: "Chart line up" },
+  { id: "code", name: "Code" },
+  { id: "coffee", name: "Coffee" },
+  { id: "compass", name: "Compass" },
+  { id: "fish", name: "Fish" },
+  { id: "flame", name: "Flame" },
+  { id: "flask", name: "Flask" },
+  { id: "gamepad", name: "Gamepad" },
+  { id: "gem", name: "Gem" },
+  { id: "globe", name: "Globe" },
+  { id: "graduation-cap", name: "Graduation cap" },
+  { id: "heart", name: "Heart" },
+  { id: "hexagon", name: "Hexagon" },
+  { id: "layers", name: "Layers" },
+  { id: "leaf", name: "Leaf" },
+  { id: "lightbulb", name: "Lightbulb" },
+  { id: "message-circle", name: "Message circle" },
+  { id: "mountain", name: "Mountain" },
+  { id: "music", name: "Music" },
+  { id: "package", name: "Package" },
+  { id: "palette", name: "Palette" },
+  { id: "pen-tool", name: "Pen tool" },
+  { id: "presentation", name: "Presentation" },
+  { id: "printer", name: "Printer" },
+  { id: "puzzle", name: "Puzzle" },
+  { id: "rocket", name: "Rocket" },
+  { id: "shapes", name: "Shapes" },
+  { id: "smartphone", name: "Smartphone" },
+  { id: "sprout", name: "Sprout" },
+  { id: "star", name: "Star" },
+  { id: "sticky-note", name: "Sticky note" },
+  { id: "store", name: "Store" },
+  { id: "target", name: "Target" },
+  { id: "terminal", name: "Terminal" },
+  { id: "trophy", name: "Trophy" },
+  { id: "users", name: "Users" },
+  { id: "wand-sparkles", name: "Wand sparkles" },
+  { id: "zap", name: "Zap" },
+] as const;
+
+export type ProjectIcon = (typeof PROJECT_ICONS)[number]["id"];
+
 export interface ProjectSummary {
   id: string;
   name: string;
@@ -703,6 +761,8 @@ export interface ProjectSummary {
   trustWarning: boolean;
   /** One of PROJECT_COLORS' keys, picked when the project was added and changeable on the Projects page. */
   color: ProjectColor;
+  /** One of PROJECT_ICONS' ids, picked when the project was added and changeable on the Projects page. */
+  icon: ProjectIcon;
   /** Its cards notify you on macOS when they need you (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md). */
   notify: boolean;
 }
@@ -894,6 +954,7 @@ export interface ForYouItem {
   card: CardSummary;
   projectName: string;
   projectColor: ProjectColor;
+  projectIcon: ProjectIcon;
   /** When the card started waiting for you (ISO time). */
   since: string;
   kind: ForYouKind;
@@ -1130,6 +1191,7 @@ export function canChatAbout(item: PendingItem | null | undefined): boolean {
 export interface CardDetail extends CardSummary {
   projectName: string;
   projectColor: ProjectColor;
+  projectIcon: ProjectIcon;
   /** The idea's title as you typed it. `title` starts as this, and the brief's title replaces it in Refine. */
   ideaTitle: string;
   ideaText: string;
@@ -1361,11 +1423,12 @@ export interface ProjectsResponse {
 }
 
 /**
- * Change a project (PATCH /api/projects/:id): its color, any palette key, including one another project uses, its
- * notification switch, or both. At least one is required.
+ * Change a project (PATCH /api/projects/:id): its color, any palette key, its icon, any of PROJECT_ICONS' ids (either
+ * may be one another project uses), its notification switch, or any mix of them. At least one is required.
  */
 export interface UpdateProjectBody {
   color?: ProjectColor;
+  icon?: ProjectIcon;
   notify?: boolean;
 }
 

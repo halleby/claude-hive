@@ -12,6 +12,7 @@ const detail: CardDetail = {
   projectId: "p1",
   projectName: "magic-grow",
   projectColor: "blue",
+  projectIcon: "anchor",
   title: "Seed price history",
   ideaTitle: "idea",
   ideaText: "idea",
@@ -415,11 +416,12 @@ describe("Chat in Build", () => {
 });
 
 describe("applyCardEvent, project.updated", () => {
-  const project = { id: "p1", name: "renamed", path: "/p", trustWarning: false, notify: true, color: "pink" as const };
+  const project = { id: "p1", name: "renamed", path: "/p", trustWarning: false, notify: true, color: "pink" as const, icon: "bee" as const };
 
-  it("patches the color and name for the card's own project", () => {
+  it("patches the color, icon and name for the card's own project", () => {
     const s = applyCardEvent(start, { type: "project.updated", project });
     expect(s.detail.projectColor).toBe("pink");
+    expect(s.detail.projectIcon).toBe("bee");
     expect(s.detail.projectName).toBe("renamed");
   });
 

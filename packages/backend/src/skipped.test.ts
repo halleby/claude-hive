@@ -12,7 +12,7 @@ describe("cardSummary's skipped lanes", () => {
 
   beforeEach(() => {
     db = new HiveDb(":memory:");
-    db.insertProject({ id: "p1", name: "repo", path: tmpdir(), trustWarning: false, color: "blue", notify: true });
+    db.insertProject({ id: "p1", name: "repo", path: tmpdir(), trustWarning: false, color: "blue", icon: "anchor", notify: true });
   });
   afterEach(() => db.close());
 

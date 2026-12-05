@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useProjectFilter } from "./projectFilterContext";
 import { Button } from "./ui/Button";
-import { ProjectDot } from "./ui/ProjectDot";
+import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./ProjectFilter.module.css";
 
 /**
@@ -75,7 +75,7 @@ export function ProjectFilter() {
           {projects.map((project) => (
             <label key={project.id} className={styles.row}>
               <input type="checkbox" checked={filtered && isShown(project.id)} onChange={() => toggle(project.id)} />
-              <ProjectDot color={project.color} />
+              <ProjectMark size="sm" color={project.color} icon={project.icon} />
               <span className={styles.name}>{project.name}</span>
             </label>
           ))}

@@ -16,6 +16,7 @@ const item: ForYouItem = {
   card: { id: "c1", projectId: "p", title: "Seed it", lane: "tryit", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
   projectName: "flux",
   projectColor: "amber",
+  projectIcon: "anchor",
   since: "2026-11-27T10:00:00Z",
   kind: "try-it",
   text: "Try it out",
@@ -29,7 +30,7 @@ const item: ForYouItem = {
 };
 
 describe("ForYouEntry", () => {
-  it("carries a status rail and shows its project's color only as the dot by its name", () => {
+  it("carries a status rail and shows its project's color only as the mark by its name", () => {
     const { container } = render(
       <MemoryRouter>
         <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
@@ -38,10 +39,13 @@ describe("ForYouEntry", () => {
     const entry = screen.getByRole("article");
     expect(entry).toHaveAttribute("data-state", "needs-you");
     expect(entry).not.toHaveAttribute("data-project-color");
-    const dots = container.querySelectorAll("[data-project-color]");
-    expect(dots).toHaveLength(1);
-    expect(dots[0]).toHaveAttribute("data-project-color", "amber");
-    expect(dots[0]).toHaveAttribute("aria-hidden", "true");
+    const marks = container.querySelectorAll("[data-project-color]");
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toHaveAttribute("data-project-color", "amber");
+    expect(marks[0]).toHaveAttribute("data-size", "sm");
+    expect(marks[0]).toHaveAttribute("aria-hidden", "true");
+    expect(marks[0]!.closest('[data-card-mark="project"]')).not.toBeNull();
+    expect(marks[0]!.querySelector(`svg[data-icon="projects.${item.projectIcon}"]`)).not.toBeNull();
     expect(screen.getByText("Try it", { selector: "span[data-tone]" })).toHaveAttribute("data-tone", "needs-you");
     expect(screen.getByRole("link", { name: "Seed it" }).parentElement).toHaveTextContent("flux · Seed it");
   });

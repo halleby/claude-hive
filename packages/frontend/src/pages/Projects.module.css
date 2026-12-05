@@ -35,11 +35,12 @@
 
 .name {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-3);
   margin: 0;
+  font-family: var(--font-head);
   font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-head);
 }
 
 .nameText {
@@ -57,14 +58,16 @@
 .colors {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
+/* The legend stands clear of the picked swatch's ring, which reaches past its target. */
 .legend {
+  margin-bottom: var(--space-1);
   padding: 0;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
@@ -77,7 +80,15 @@
   gap: var(--space-1);
 }
 
-/* The 44px target around the 28px swatch. The native radio covers it, invisible, so a click and the keyboard work. */
+/* The 48 icons as an even grid of rows, not a ragged strip; on a phone, as many 44px columns as fit. */
+.iconGrid {
+  display: grid;
+  grid-template-columns: repeat(var(--project-icon-columns), var(--target-min));
+  gap: var(--space-1);
+}
+
+/* The target around the 28px swatch: 32px, and 44px on a phone. The native radio covers it, invisible, so a click and
+   the keyboard work. */
 .target {
   position: relative;
   display: flex;
@@ -112,7 +123,7 @@
 .swatch {
   width: var(--project-swatch-size);
   height: var(--project-swatch-size);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--project-color);
 }
 
@@ -123,9 +134,49 @@
     0 0 0 calc(var(--project-swatch-ring-gap) + var(--focus-width)) var(--color-picked-border);
 }
 
-.radio:focus-visible + .hidden + .swatch {
+/* An icon that isn't picked: the icon in secondary ink on the panel, lit with a muted ground on hover. The picked one
+   carries data-project-color and fills with it. */
+.iconSwatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--project-swatch-size);
+  height: var(--project-swatch-size);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+}
+
+.target:hover .iconSwatch:not([data-project-color]) {
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong);
+}
+
+.iconSwatch[data-project-color] {
+  background: var(--project-color);
+  color: var(--color-project-on);
+}
+
+.radio:checked + .hidden + .iconSwatch {
+  box-shadow:
+    0 0 0 var(--project-swatch-ring-gap) var(--color-surface),
+    0 0 0 calc(var(--project-swatch-ring-gap) + var(--focus-width)) var(--color-picked-border);
+}
+
+.radio:focus-visible + .hidden + .swatch,
+.radio:focus-visible + .hidden + .iconSwatch {
   outline: var(--focus-width) solid var(--color-focus);
   outline-offset: calc(var(--project-swatch-ring-gap) + var(--focus-width) * 2);
+}
+
+/* A phone's targets are 44px (DESIGN-PRINCIPLES, Phone width). */
+@media (max-width: 40rem) {
+  .target {
+    width: var(--target-touch);
+    height: var(--target-touch);
+  }
+
+  .iconGrid {
+    grid-template-columns: repeat(auto-fill, var(--target-touch));
+  }
 }
 
 .remove {

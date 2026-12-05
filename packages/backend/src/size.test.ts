@@ -347,7 +347,7 @@ describe("sizing a card", () => {
     });
 
     beforeEach(() => {
-      db.insertProject({ id: "p", name: "elsewhere", path: "/elsewhere", trustWarning: false, color: "blue", notify: true });
+      db.insertProject({ id: "p", name: "elsewhere", path: "/elsewhere", trustWarning: false, color: "blue", icon: "anchor", notify: true });
       vi.useFakeTimers({ toFake: ["Date"] });
       // After the database recorded needsYouSince, so every visit below is recorded.
       clock = Date.now() + MIN;

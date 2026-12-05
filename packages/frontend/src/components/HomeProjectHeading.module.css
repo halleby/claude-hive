@@ -1,28 +1,54 @@
-/* A project's heading in Home's In progress column: the name takes the free width, Chat and Ideas sit on its right. */
+/* A project's heading in Home's In progress column: the name takes the free width, Chat and Ideas sit on its right.
+   A name too long for the line takes it whole, and Chat and Ideas drop under it together, as on the Board: a name
+   never breaks mid-word to make room for them. */
 .heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
-/* The name: the Board heading's text color and dot, a step below the column's own title. */
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* The name as a heading: the large mark, then the name in the skin's heading face, well over the tile titles under it,
+   the loudest thing in the column. */
 .name {
   display: flex;
-  flex: 1;
-  align-items: center;
+  flex: 1 1 auto;
+  align-items: flex-start;
   min-width: 0;
   gap: var(--space-3);
   color: var(--color-text);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
+  font-family: var(--font-head);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-head);
   line-height: var(--leading-tight);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
-/* Two classes, so it beats ProjectDot.module.css's size whichever stylesheet loads first. */
-.name .dot {
-  width: var(--project-dot-size);
-  height: var(--project-dot-size);
+/* A word longer than the column breaks only once it has the line to itself. */
+.nameText {
+  min-width: 0;
+}
+
+/* The mark sits on the name's first line when the name wraps. */
+.mark {
+  margin-top: var(--project-mark-first-line);
+}
+
+.name[data-size="row"] .mark {
+  margin-top: var(--project-mark-first-line-sm);
+}
+
+/* The name as a quiet row, for the phone's By status Projects list: the small mark, then the name at the UI's size. */
+.name[data-size="row"] {
+  gap: var(--space-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
 }
 
 /* The number in "Ideas 3": mono, muted, tabular. */

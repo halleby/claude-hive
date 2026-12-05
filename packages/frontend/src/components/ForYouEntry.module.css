@@ -28,7 +28,7 @@
   border-color: var(--color-border-strong);
 }
 
-/* The rail: drawn only by Rail and icon, and Pill, rail and dot, which give it a width (tokens.css) */
+/* The rail: drawn only by Rail and icon, and Pill, rail and icon, which give it a width (tokens.css) */
 .entry::before {
   content: "";
   position: absolute;
@@ -137,15 +137,11 @@
   color: var(--state-ink);
 }
 
-.dotMark {
+.projectMark {
   display: inline-flex;
   align-items: center;
   margin-right: var(--space-2);
   vertical-align: middle;
-}
-
-.dot {
-  flex: none;
 }
 
 /* The track and, beside it, the lane and what it wants there, then a Refine card's leaves-out line, which wraps under
@@ -164,7 +160,7 @@
   max-width: var(--mini-track-max-width-wide);
 }
 
-/* The tag ("Try it · your turn"): the entry's pill under Outlined pill and Pill, rail and dot */
+/* The tag ("Try it · your turn"): the entry's pill under Outlined pill and Pill, rail and icon */
 .tag {
   flex: none;
 }
@@ -317,7 +313,7 @@
   overflow-wrap: anywhere;
 }
 
-/* The project mark: rendered only at phone width, small, with its ProjectDot. */
+/* The project mark: rendered only at phone width, small. */
 .project {
   grid-area: project;
   display: inline-flex;

@@ -53,7 +53,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 
 - Views: Home (everything waiting for you, each entry one row until a click opens it), Board (by lane or by project), the
   card page (the chat beside what the lane produces), Ideas, project chats, History, Sessions, Tokens, Usage (the plan's
-  windows and their pace, and a history of every Claude Code session on this PC), Projects with their rulebooks, Role
+  windows and their pace, and a history of every Claude Code session on this PC), Projects with their colour, icon and rulebook, Role
   prompts and Settings. CONCEPT.md's The Page describes each.
 - The UI's own words, defined in CONCEPT.md: card, lane, lane action, project chat, brief, mockup, spec, sign-off,
   amendment, spec keeper, Try it, Send back, Land on main, decided for you, needs you.

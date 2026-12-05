@@ -9,7 +9,7 @@ import { SessionList } from "../components/SessionList";
 import { sessionName } from "../components/sessionWords";
 import { useSessionFeedLive, useSessionList } from "../components/useSessionFeedLive";
 import { Panel } from "../components/ui/Panel";
-import { ProjectDot } from "../components/ui/ProjectDot";
+import { ProjectMark } from "../components/ui/ProjectMark";
 import styles from "./Sessions.module.css";
 
 /** Every session a card ran: the list on the left, the open session's heading and feed on the right. */
@@ -17,14 +17,14 @@ export function Sessions() {
   const { id, sessionId } = useParams();
   const { sessions, error: listError } = useSessionList(id);
   const { feed, error: feedError, streaming, activity } = useSessionFeedLive(id, sessionId);
-  // The card is read once, for the back link's title and dot.
-  const [card, setCard] = useState<Pick<CardDetail, "title" | "projectColor"> | null>(null);
+  // The card is read once, for the back link's title and mark.
+  const [card, setCard] = useState<Pick<CardDetail, "title" | "projectColor" | "projectIcon"> | null>(null);
   useEffect(() => {
     if (!id) return;
     let alive = true;
     setCard(null);
     api.card(id).then(
-      (detail) => alive && setCard({ title: detail.title, projectColor: detail.projectColor }),
+      (detail) => alive && setCard({ title: detail.title, projectColor: detail.projectColor, projectIcon: detail.projectIcon }),
       () => {},
     );
     return () => {
@@ -51,7 +51,7 @@ export function Sessions() {
       <main className={styles.main}>
         <Link className={styles.back} to={`/cards/${id}`}>
           <span aria-hidden="true">←</span>
-          {card ? <ProjectDot color={card.projectColor} /> : null}
+          {card ? <ProjectMark size="md" color={card.projectColor} icon={card.projectIcon} /> : null}
           <span className={styles.backTitle}>{card?.title ?? "Back to the card"}</span>
         </Link>
         <div>
