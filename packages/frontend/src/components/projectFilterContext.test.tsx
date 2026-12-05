@@ -337,3 +337,28 @@ describe("ProjectFilterProvider", () => {
     expect(JSON.parse(stored()!)).toEqual(["B"]);
   });
 });
+
+describe("at phone width", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("shows every project whatever a stored filter hides, and leaves the stored filter alone", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {},
+    }));
+    store(["B"]);
+    vi.spyOn(api, "board").mockResolvedValue(boardOf(A, B, C));
+    render(
+      <ProjectFilterProvider>
+        <Probe />
+      </ProjectFilterProvider>,
+    );
+    await screen.findByText("3");
+    expect(text("shown")).toBe("A,B,C");
+    expect(text("filtered")).toBe("false");
+    expect(text("label")).toBe("All projects");
+    expect(stored()).toBe(JSON.stringify(["B"]));
+  });
+});

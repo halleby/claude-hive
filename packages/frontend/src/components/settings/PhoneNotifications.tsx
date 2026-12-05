@@ -1,14 +1,12 @@
 // The phone's own notification panels, on a paired phone's Settings in place of the desktop's
 // (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, The phone's screens, Settings).
-import { useCallback, useEffect, useState } from "react";
-import { NOTIFY_KINDS, type PhoneNotifyPatch, type PhoneSettings, type ProjectSummary } from "@hive/shared";
+import { useState } from "react";
+import { NOTIFY_KINDS, type PhoneNotifyPatch, type PhoneSettings } from "@hive/shared";
 import { api } from "../../api/client";
-import { useHiveEvents, useStreamOpen } from "../../api/events";
 import { type AppKind, useAppKind } from "../phoneApp";
 import { closeStatusNotification, readPermission, turnOn, usePhoneSettings } from "../phonePush";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
-import { ProjectDot } from "../ui/ProjectDot";
 import { Switch } from "../ui/Switch";
 import styles from "./PhoneNotifications.module.css";
 
@@ -35,40 +33,15 @@ function asker(kind: AppKind): string {
 
 type Stage = "not-asked" | "blocked" | "on";
 
-function upsert(list: ProjectSummary[], item: ProjectSummary): ProjectSummary[] {
-  const index = list.findIndex((x) => x.id === item.id);
-  if (index === -1) return [...list, item];
-  const next = list.slice();
-  next[index] = item;
-  return next;
-}
-
 export function PhoneNotifications({ className }: { className?: string }) {
   const { settings, set } = usePhoneSettings();
   const kind = useAppKind();
   const [permission, setPermission] = useState(readPermission);
-  const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
-
-  const loadProjects = useCallback(async () => {
-    try {
-      setProjects((await api.listProjects()).projects);
-    } catch {
-      // The project switches stay empty; the rest of the panel works.
-    }
-  }, []);
-  useEffect(() => {
-    void loadProjects();
-  }, [loadProjects]);
-  useStreamOpen(() => void loadProjects());
-  useHiveEvents((event) => {
-    if (event.type === "project.updated") setProjects((prev) => upsert(prev, event.project));
-    else if (event.type === "project.deleted") setProjects((prev) => prev.filter((p) => p.id !== event.projectId));
-  });
 
   // Until the kind is known too, so the panel never names the wrong settings path first.
   if (!settings || !kind) {
@@ -212,7 +185,7 @@ export function PhoneNotifications({ className }: { className?: string }) {
           </p>
         ) : null}
       </Panel>
-      <Choices settings={settings} on={on} shown={shown} save={save} className={className} projects={projects} />
+      <Choices settings={settings} on={on} shown={shown} save={save} className={className} />
     </>
   );
 }
@@ -223,14 +196,12 @@ function Choices({
   shown,
   save,
   className,
-  projects,
 }: {
   settings: PhoneSettings;
   on: boolean;
   shown: (key: string, stored: boolean) => boolean;
   save: (key: string, value: boolean, patch: PhoneNotifyPatch) => Promise<void>;
   className?: string;
-  projects: ProjectSummary[];
 }) {
   const { notify } = settings;
   return (
@@ -246,23 +217,6 @@ function Choices({
             onChange={(v) => void save(`kind:${kind.id}`, v, { kinds: { [kind.id]: v } })}
           />
         ))}
-      </Panel>
-      <Panel title="Projects" className={className}>
-        {projects.map((project) => (
-          <Switch
-            key={project.id}
-            label={
-              <span className={styles.projectName}>
-                <ProjectDot color={project.color} />
-                {project.name}
-              </span>
-            }
-            disabled={!on}
-            checked={shown(`project:${project.id}`, notify.projects[project.id] ?? true)}
-            onChange={(v) => void save(`project:${project.id}`, v, { projects: { [project.id]: v } })}
-          />
-        ))}
-        {projects.length === 0 ? <p className={styles.note}>No projects yet.</p> : null}
       </Panel>
       <Panel title="In the notification shade" className={className}>
         <Switch

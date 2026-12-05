@@ -381,7 +381,6 @@ export class Notifier {
     const silenced = (why: string) => this.log(`Notification for "${wait.values.card}" not sent: ${why}.`);
     if (!settings.enabled) return silenced("notifications are off");
     if (!settings.kinds[wait.kind]) return silenced(`${wait.kind} is off`);
-    if (this.deps.db.getProject(wait.projectId)?.notify === false) return silenced("its project is off");
     if (settings.quietInFront && this.deps.presence.anyInFront()) return silenced("the hive's page is in front");
     const status = await this.deps.sender.status({ fresh: false });
     this.emitIfChanged(status);

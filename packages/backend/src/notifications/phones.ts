@@ -244,7 +244,7 @@ export class PhoneNotifier {
 
   private deliverOne(wait: PhoneWait, quiet: boolean, now: number): void {
     for (const phone of this.deps.db.listPhones()) {
-      if (!phone.push || !phoneAllows(readPhoneNotify(phone.notify), wait.kind, wait.projectId)) continue;
+      if (!phone.push || !phoneAllows(readPhoneNotify(phone.notify), wait.kind)) continue;
       if (quiet) {
         const held = this.held.get(phone.id) ?? new Map();
         held.set(wait.key, { wait, since: now });
@@ -276,7 +276,7 @@ export class PhoneNotifier {
         waits.delete(key);
         // The phone's row and switches, read again at send time: a phone signed out meanwhile gets nothing.
         const phone = this.deps.db.phone(phoneId);
-        if (phone?.push && phoneAllows(readPhoneNotify(phone.notify), wait.kind, wait.projectId)) this.sendWait(phone, wait);
+        if (phone?.push && phoneAllows(readPhoneNotify(phone.notify), wait.kind)) this.sendWait(phone, wait);
       }
       if (waits.size === 0) this.held.delete(phoneId);
     }

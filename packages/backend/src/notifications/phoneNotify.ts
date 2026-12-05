@@ -16,9 +16,12 @@ export function readPhoneNotify(stored: PhoneNotifyPatch | undefined): PhoneNoti
   return { enabled: stored?.enabled !== false, kinds, projects, status: stored?.status !== false };
 }
 
-/** Whether the phone's switches let a wait of this kind and project through. A missing project reads as on. */
-export function phoneAllows(notify: PhoneNotify, kind: NotifyKind, projectId: string): boolean {
-  return notify.enabled && notify.kinds[kind] && notify.projects[projectId] !== false;
+/**
+ * Whether the phone's switches let a wait of this kind through. The stored `projects` switches are kept but not read:
+ * every project notifies (docs/changelog/2026-12-05-no-projects-filter-on-the-phone-and-every-project-notifies.md).
+ */
+export function phoneAllows(notify: PhoneNotify, kind: NotifyKind): boolean {
+  return notify.enabled && notify.kinds[kind];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

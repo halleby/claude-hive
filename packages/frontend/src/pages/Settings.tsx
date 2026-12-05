@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { NOTIFY_KINDS, type NotificationSettingsPatch, type NotifyTexts, type ProjectSummary } from "@hive/shared";
+import { useRef, useState } from "react";
+import { NOTIFY_KINDS, type NotificationSettingsPatch, type NotifyTexts } from "@hive/shared";
 import { api } from "../api/client";
-import { useHiveEvents, useStreamOpen } from "../api/events";
 import { ago } from "../components/ago";
 import { Header } from "../components/Header";
 import { notifyProblems } from "../components/notifyProblems";
@@ -16,18 +15,9 @@ import { useTextDrafts } from "../components/settings/useTextDrafts";
 import { Button } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
 import { Segmented } from "../components/ui/Segmented";
-import { ProjectDot } from "../components/ui/ProjectDot";
 import { Switch } from "../components/ui/Switch";
 import { CARD_STATES, DENSITIES, SKINS, useTheme, type ThemeChoice } from "../components/theme";
 import styles from "./Settings.module.css";
-
-function upsert<T extends { id: string }>(list: T[], item: T): T[] {
-  const index = list.findIndex((x) => x.id === item.id);
-  if (index === -1) return [...list, item];
-  const next = list.slice();
-  next[index] = item;
-  return next;
-}
 
 const THEMES: { choice: ThemeChoice; label: string }[] = [
   { choice: "light", label: "Light" },
@@ -38,8 +28,6 @@ const THEMES: { choice: ThemeChoice; label: string }[] = [
 /** The desktop's notification panels: whether notifications reach you, and what they tell you about. */
 function DesktopNotifications() {
   const { settings, reload, set } = useNotifySettings();
-  const [projects, setProjects] = useState<ProjectSummary[]>([]);
-  const [projectsError, setProjectsError] = useState<string | null>(null);
   // A switch you just flipped shows its new state while the save runs; a failure puts the stored one back.
   const [pending, setPending] = useState<Record<string, boolean | string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -50,25 +38,6 @@ function DesktopNotifications() {
   // The test line reads the sound and the texts as they stand when the test ends, not as they were when it started.
   const latest = useRef({ settings, draft });
   latest.current = { settings, draft };
-
-  const loadProjects = useCallback(async () => {
-    try {
-      setProjects((await api.listProjects()).projects);
-      setProjectsError(null);
-    } catch (err) {
-      setProjectsError(err instanceof Error ? err.message : "Could not load the projects.");
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadProjects();
-  }, [loadProjects]);
-
-  useStreamOpen(() => void loadProjects());
-  useHiveEvents((event) => {
-    if (event.type === "project.updated") setProjects((prev) => upsert(prev, event.project));
-    else if (event.type === "project.deleted") setProjects((prev) => prev.filter((p) => p.id !== event.projectId));
-  });
 
   async function save(key: string, value: boolean | string, run: () => Promise<void>) {
     setPending((prev) => ({ ...prev, [key]: value }));
@@ -198,33 +167,6 @@ function DesktopNotifications() {
               onChange={(v) => void saveSetting(`kind:${kind.id}`, v, { kinds: { [kind.id]: v } })}
             />
           ))}
-        </Panel>
-        <Panel title="Projects" className={styles.panel}>
-          {projects.map((project) => (
-            <Switch
-              key={project.id}
-              label={
-                <span className={styles.projectName}>
-                  <ProjectDot color={project.color} />
-                  {project.name}
-                </span>
-              }
-              disabled={off}
-              checked={shown(`project:${project.id}`, project.notify)}
-              onChange={(v) =>
-                void save(`project:${project.id}`, v, async () => {
-                  const next = await api.setProjectNotify(project.id, v);
-                  setProjects((prev) => upsert(prev, next));
-                })
-              }
-            />
-          ))}
-          {projects.length === 0 && !projectsError ? <p className={styles.empty}>No projects yet.</p> : null}
-          {projectsError ? (
-            <p className={styles.error} role="alert">
-              {projectsError}
-            </p>
-          ) : null}
         </Panel>
         <Panel title="How" className={styles.panel}>
           <SoundPicker

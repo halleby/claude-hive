@@ -107,29 +107,29 @@ describe("PhoneNotifications", () => {
     expect(button("Send a test notification").disabled).toBe(false);
   });
 
-  it("the kinds, projects and shade switches PATCH /api/phone", async () => {
+  it("the kinds and shade switches PATCH /api/phone, and there is no Projects panel", async () => {
     show(phone(), "granted");
     const patch = vi.spyOn(api, "patchPhone").mockResolvedValue(phone());
     await userEvent.click(await screen.findByRole("switch", { name: "Questions" }));
     expect(patch).toHaveBeenCalledWith({ notify: { kinds: { questions: false } } });
-    await userEvent.click(await screen.findByRole("switch", { name: /flux/ }));
-    expect(patch).toHaveBeenCalledWith({ notify: { projects: { p1: false } } });
     await userEvent.click(screen.getByRole("switch", { name: "Keep the hive's state in the shade" }));
     expect(patch).toHaveBeenCalledWith({ notify: { status: false } });
+    expect(screen.queryByRole("heading", { name: "Projects" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /flux/ })).toBeNull();
   });
 
   it("the three groups are greyed unless notifications are on", async () => {
     show(phone({}, { enabled: false }), "granted");
-    const flux = await screen.findByRole("switch", { name: /flux/ });
-    expect((flux as HTMLInputElement).disabled).toBe(true);
+    const questions = await screen.findByRole("switch", { name: "Questions" });
+    expect((questions as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByRole("switch", { name: "Keep the hive's state in the shade" }) as HTMLInputElement).disabled).toBe(true);
     const kinds = screen.getAllByRole("switch").filter((s) => (s as HTMLInputElement).disabled);
-    expect(kinds.length).toBe(8);
+    expect(kinds.length).toBe(7);
   });
 
   it("not subscribed: every group is greyed", async () => {
     show(phone({ subscribed: false }), "default");
-    await screen.findByRole("switch", { name: /flux/ });
+    await screen.findByRole("switch", { name: "Questions" });
     expect(screen.getAllByRole("switch").every((s) => (s as HTMLInputElement).disabled)).toBe(true);
   });
 

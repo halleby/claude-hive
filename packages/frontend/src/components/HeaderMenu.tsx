@@ -6,7 +6,6 @@ import { cantReach } from "./notifyProblems";
 import { usePhoneWidth, useStandalone } from "./phone";
 import { useInstallOffer } from "./phoneApp";
 import { useRemote } from "./remote";
-import { useProjectFilter } from "./projectFilterContext";
 import { useRestart } from "./restart";
 import { menuNote } from "./restartWords";
 import { useUsage } from "./usage";
@@ -19,8 +18,7 @@ import styles from "./HeaderMenu.module.css";
 
 /**
  * The ☰ disclosure at the end of the header (docs/specs/2026-11-27-role-prompts-page.md): links to Projects, Role
- * prompts and Settings, each with its icon. On a phone it opens with Board, Usage, Projects shown and the version
- * first.
+ * prompts and Settings, each with its icon. On a phone it opens with Board, Usage and the version first.
  * It's a disclosure with a link in it, not an ARIA menu. The button looks current while a page behind it is open.
  */
 /** The phone-only section of ☰: the windows and resets the header's meter shows on a desktop, with a link to Usage. */
@@ -45,33 +43,6 @@ function PhoneUsage({ onChoose }: { onChoose: () => void }) {
           ))
         : null}
     </Link>
-  );
-}
-
-/** The phone-only section of ☰: Projects shown, as the header's Projects filter, on the same context. */
-function PhoneProjects() {
-  const { projects, isShown, filtered, showAll, toggle } = useProjectFilter();
-  if (projects.length < 2) return null;
-  return (
-    <fieldset className={styles.section}>
-      <legend className={styles.sectionTitle}>Projects shown</legend>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          checked={!filtered}
-          onChange={(event) => {
-            if (event.target.checked) showAll();
-          }}
-        />
-        All projects
-      </label>
-      {projects.map((project) => (
-        <label key={project.id} className={styles.check}>
-          <input type="checkbox" checked={filtered && isShown(project.id)} onChange={() => toggle(project.id)} />
-          {project.name}
-        </label>
-      ))}
-    </fieldset>
   );
 }
 
@@ -142,9 +113,6 @@ export function HeaderMenu() {
               </li>
               <li>
                 <PhoneUsage onChoose={() => setOpen(false)} />
-              </li>
-              <li>
-                <PhoneProjects />
               </li>
               <li className={styles.version}>{APP_VERSION}</li>
               {canInstall && !standalone ? (

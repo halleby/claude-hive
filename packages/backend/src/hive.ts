@@ -1400,7 +1400,8 @@ export class Hive {
 
   /**
    * Changes a project (PATCH /api/projects/:id): its color, to any palette key, one another project uses included, its
-   * notification switch (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md), or both. Everything is checked
+   * notification switch, or both. The switch is still stored but no notifier reads it: every project notifies
+   * (docs/changelog/2026-12-05-no-projects-filter-on-the-phone-and-every-project-notifies.md). Everything is checked
    * before anything is saved, and one `project.updated` follows.
    */
   updateProject(projectId: string, body: UpdateProjectBody): ProjectSummary {

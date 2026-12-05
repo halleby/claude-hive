@@ -291,18 +291,15 @@ describe("notifications", () => {
       expect(sender.sent).toHaveLength(1);
     });
 
-    it("silences a project switched off, and leaves it silenced when switched back on", async () => {
+    it("still notifies a project whose stored notify is false: the switch is kept but not read", async () => {
       const a = await project();
       const b = await project();
       start();
       hive.updateProject(a.id, { notify: false });
       await waiting(a.id, "Quiet");
       await waiting(b.id, "Loud");
-      await waitFor(() => sender.sent.length === 1);
-      expect(sender.sent[0]).toMatchObject({ subtitle: "Loud" });
-      hive.updateProject(a.id, { notify: true });
-      await quiet();
-      expect(sender.sent).toHaveLength(1);
+      await waitFor(() => sender.sent.length === 2);
+      expect(sender.sent.map((s) => s.subtitle).sort()).toEqual(["Loud", "Quiet"]);
     });
 
     it("sends nothing while notifications are off, and nothing later for what waited meanwhile", async () => {
@@ -653,7 +650,7 @@ describe("notifications", () => {
       await waitFor(() => sender.sent.length === 3);
     });
 
-    it("is silenced by the Usage limit switch, and by its project's switch", async () => {
+    it("is silenced by the Usage limit switch, and goes out for a project whose stored notify is false", async () => {
       const p = await project();
       start(hive, SETTLE, limit);
       await notifier!.patchSettings({ kinds: { "usage-limit": false } });
@@ -665,8 +662,7 @@ describe("notifications", () => {
       hive.updateProject(p.id, { notify: false });
       current = notice({ projectId: p.id, key: "limit:five_hour@other" });
       hub.emit(usageEvent());
-      await quiet();
-      expect(sender.sent).toEqual([]);
+      await waitFor(() => sender.sent.length === 1);
     });
 
     it("sends nothing for a notice that already stands when the notifier starts", async () => {

@@ -169,8 +169,6 @@ export const api = {
   testNotification: () => request<TestNotificationResult>("POST", "/settings/test"),
   playSound: (sound: string) =>
     request<PlaySoundResult>("POST", "/settings/sound", { sound } satisfies PlaySoundBody),
-  setProjectNotify: (id: string, notify: boolean) =>
-    request<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, { notify } satisfies UpdateProjectBody),
   presence: (body: PresenceBody) => request<unknown>("POST", "/presence", body),
   roles: () => request<RolesResponse>("GET", "/roles"),
   rulebook: (projectId: string) => request<Rulebook>("GET", `/projects/${encodeURIComponent(projectId)}/rulebook`),

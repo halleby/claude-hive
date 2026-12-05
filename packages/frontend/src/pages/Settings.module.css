@@ -126,13 +126,6 @@
   font-weight: var(--weight-semibold);
 }
 
-.projectName {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  overflow-wrap: anywhere;
-}
-
 .error {
   margin: 0;
   padding: var(--space-3) var(--space-5);

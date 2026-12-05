@@ -159,7 +159,7 @@ describe("notifications on paired phones", () => {
     expect(sender.sent).toEqual([]);
   });
 
-  it("still pushes to the phone when the project's desktop notifications are off, or the desktop can't send", async () => {
+  it("pushes to the phone, and the desktop sends too, for a project whose stored notify is false; the phone still pushes when the desktop can't send", async () => {
     const p = await project();
     const sub = addPhone();
     hive.updateProject(p.id, { notify: false });
@@ -171,10 +171,11 @@ describe("notifications on paired phones", () => {
     await waiting(p.id, "Two");
     await waitFor(() => waits(sub).length === 2);
     await settled();
-    expect(sender.sent).toEqual([]);
+    // Only "One" reached the desktop: the stored switch isn't read, and "Two" met a helper that can't send.
+    expect(sender.sent.map((m) => m.subtitle)).toEqual(["One"]);
   });
 
-  it("keeps only the phone quiet when its own switch stops a wait, and never sends that wait later (How to verify 3)", async () => {
+  it("keeps only the phone quiet when its own switch stops a wait, and never sends that wait later (How to verify 3); a stored project switch is not read", async () => {
     const p = await project();
     const projectOff = addPhone({ projects: { [p.id]: false } });
     const kindOff = addPhone({ kinds: { "your-turn": false } });
@@ -183,12 +184,13 @@ describe("notifications on paired phones", () => {
     start();
     await waiting(p.id);
     await waitFor(() => waits(on).length === 1);
+    await waitFor(() => waits(projectOff).length === 1);
     expect(sender.sent).toHaveLength(1);
-    for (const sub of [projectOff, kindOff, off]) expect(waits(sub)).toEqual([]);
+    for (const sub of [kindOff, off]) expect(waits(sub)).toEqual([]);
     db.listPhones().forEach((row) => db.setPhoneNotify(row.id, {}));
     hub.emit({ type: "card.updated", card: hive.board().cards[0]! });
     await settled();
-    for (const sub of [projectOff, kindOff, off]) expect(waits(sub)).toEqual([]);
+    for (const sub of [kindOff, off]) expect(waits(sub)).toEqual([]);
   });
 
   it("holds a wait while Stay quiet keeps the desktop quiet, and sends it once the page leaves the front (How to verify 3)", async () => {

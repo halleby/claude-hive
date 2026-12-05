@@ -103,7 +103,8 @@ describe("the phones' notifier", () => {
         type: "wait", title: "flux", body: "Card 1\nReply to the product owner, or say Good.", path: "/cards/1", tag: "hive-1",
       }]);
       expect(opened(kindOff)).toEqual([]);
-      expect(opened(projectOff)).toEqual([]);
+      // The stored projects switch is kept but not read: this phone gets the wait.
+      expect(waits(projectOff)).toHaveLength(1);
       expect(opened(off)).toEqual([]);
       // The wait carried the status: no status-only push for it follows.
       await vi.advanceTimersByTimeAsync(SETTLE * 2);
@@ -178,7 +179,7 @@ describe("the phones' notifier", () => {
       const stays = addPhone("c", { status: false });
       current = { keys: new Set([wait("1").key]), quiet: true, status: "Idle" };
       phones.deliver(wait("1"), { quiet: true });
-      db.setPhoneNotify("a", { status: false, projects: { p1: false } });
+      db.setPhoneNotify("a", { status: false, enabled: false });
       db.db.prepare("DELETE FROM phones WHERE id = 'b'").run();
       current = { ...current, quiet: false };
       phones.check(current);

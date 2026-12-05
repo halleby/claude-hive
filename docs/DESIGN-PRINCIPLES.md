@@ -113,7 +113,7 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
 - **One exception:** a Home entry's toggle stays 24px, because the whole head of the entry is the tap target.
 - **Text fields are 16px** (`--text-input-touch`), so iOS doesn't zoom into one that gets focus.
 - **The phone header** keeps the hive mark, Home with its count, New idea and ☰, and sticks to the top. Board, the
-  Projects filter, the usage meter and the version move into ☰. ☰ and New idea open across the width, over
+  usage meter and the version move into ☰. There is no Projects filter on a phone: it shows every project. ☰ and New idea open across the width, over
   `--color-scrim`, and a tap on the scrim or Escape closes them.
 - **"Catching up…"** is a still line under the paired phone's header, in muted ink on the page's ground with
   `role="status"`, while a reopened event stream waits more than 2 s (`components/CatchingUpLine.tsx`). It has no status

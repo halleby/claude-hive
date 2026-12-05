@@ -99,9 +99,12 @@ async function show(response = make()) {
   vi.spyOn(api, "settings").mockResolvedValue(response);
   vi.spyOn(api, "listProjects").mockResolvedValue({ projects: [flux] });
   renderPage();
-  await screen.findByRole("region", { name: "Projects" }).catch(() => null);
   await screen.findByText("Send notifications");
-  await screen.findByRole("switch", { name: /flux/ });
+  // The text fields take the saved texts in an effect after the load: wait for them, not for a fixed time.
+  await waitFor(() => {
+    const title = screen.queryByRole("textbox", { name: "Title" });
+    if (title) expect(title).toHaveValue(response.notifications.texts.title);
+  });
 }
 
 /** A matchMedia that answers the dark-scheme query, which the test switches; every other query doesn't match. */
@@ -323,16 +326,10 @@ describe("Settings page", () => {
     );
   });
 
-  it("sends a project's notify", async () => {
+  it("has no Projects panel and no per-project switch on the desktop", async () => {
     await show();
-    const spy = vi
-      .spyOn(api, "setProjectNotify")
-      .mockResolvedValue({ ...flux, notify: false });
-    await userEvent.click(screen.getByRole("switch", { name: /flux/ }));
-    expect(spy).toHaveBeenCalledWith("p1", false);
-    await waitFor(() =>
-      expect(screen.getByRole("switch", { name: /flux/ })).not.toBeChecked(),
-    );
+    expect(screen.queryByRole("heading", { name: "Projects" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /flux/ })).toBeNull();
   });
 
   it("disables the other panels while notifications are off", async () => {
@@ -340,7 +337,7 @@ describe("Settings page", () => {
     expect(
       screen.getByRole("switch", { name: "Send notifications" }),
     ).toBeEnabled();
-    for (const name of [/Questions/, /flux/]) {
+    for (const name of [/Questions/]) {
       expect(screen.getByRole("switch", { name })).toBeDisabled();
     }
     // Stay quiet also holds paired phones' waits back, so it stays settable while the desktop's notifications are off.
@@ -376,14 +373,10 @@ describe("Settings page", () => {
     expect(patch).toHaveBeenCalledWith({ texts: { title: "T", subtitle: "{card}", message: "{what}" } });
   });
 
-  it("follows settings.updated and project.updated", async () => {
+  it("follows settings.updated", async () => {
     await show();
     emit({ type: "settings.updated", settings: make({ sound: "none" }) });
     await waitFor(() => expect(radio("None")).toBeChecked());
-    emit({ type: "project.updated", project: { ...flux, notify: false } });
-    expect(screen.getByRole("switch", { name: /flux/ })).not.toBeChecked();
-    emit({ type: "project.deleted", projectId: "p1" });
-    expect(screen.queryByRole("switch", { name: /flux/ })).toBeNull();
   });
 
   it("checks the picked sound and shows the default texts", async () => {
@@ -530,7 +523,7 @@ describe("Settings page", () => {
     expect(patch).not.toHaveBeenCalled();
     expect(field("Title")).toHaveValue("{project}");
     expect(reset).toBeDisabled();
-    expect(screen.getAllByText("flux")).toHaveLength(2 + 1); // two banners, plus the project's switch
+    expect(screen.getAllByText("flux")).toHaveLength(2); // the two banners
     expect(screen.getAllByText("Adjustable printer font size")).toHaveLength(1);
     expect(screen.getAllByText("Round the font size up or down?")).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -735,6 +728,8 @@ describe("Settings on a paired phone and on the desktop", () => {
     expect(await screen.findByText("Off. Android asks you once, when you turn them on.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "What to notify about" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "In the notification shade" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Projects" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /flux/ })).toBeNull();
     expect(screen.queryByText("Can notifications reach you?")).toBeNull();
     expect(screen.queryByText("What a notification says")).toBeNull();
     expect(screen.queryByText("Send notifications")).toBeNull();

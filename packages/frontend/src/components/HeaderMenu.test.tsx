@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -237,7 +237,7 @@ describe("HeaderMenu on a phone", () => {
     localStorage.clear();
   });
 
-  it("opens with Board, Usage, Projects shown and the version, then today's links", async () => {
+  it("opens with Board, Usage and the version, then today's links", async () => {
     showPhone();
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     const hrefs = screen.getAllByRole("link").map((l) => l.getAttribute("href"));
@@ -251,18 +251,13 @@ describe("HeaderMenu on a phone", () => {
     );
   });
 
-  it("holds Projects shown checkboxes that change the filter", async () => {
+  it("has no Projects shown section on a phone", async () => {
     showPhone();
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    const group = await screen.findByRole("group", { name: "Projects shown" });
-    const all = within(group).getByRole("checkbox", { name: "All projects" });
-    expect(all).toBeChecked();
-    await userEvent.click(within(group).getByRole("checkbox", { name: "flux" }));
-    expect(all).not.toBeChecked();
-    expect(within(group).getByRole("checkbox", { name: "flux" })).toBeChecked();
-    expect(within(group).getByRole("checkbox", { name: "hive" })).not.toBeChecked();
-    await userEvent.click(all);
-    expect(all).toBeChecked();
+    await screen.findByText(/Current session/);
+    expect(screen.queryByText("Projects shown")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Projects shown" })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("closes on a tap on the scrim and on Escape", async () => {
