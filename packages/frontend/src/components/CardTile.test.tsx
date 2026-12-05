@@ -437,7 +437,12 @@ describe("CardTile, paused", () => {
     paused: { since: "2026-12-04T14:02:00", stopped: null, leftQueue: false },
   };
 
+  afterEach(() => vi.useRealTimers());
+
   it("shows the Paused pill, its state, and 'Paused since' under the track, with no Pause button", () => {
+    // The time reads as a day-less clock only on the fixture's own day, so pin "now" to it.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-04T15:00:00"));
     const { container } = render(<CardTile projectColor="blue" card={paused} />);
     expect(screen.getByText("Paused")).toHaveAttribute("data-tone", "paused");
     expect(container.querySelector("article")).toHaveAttribute("data-state", "paused");
