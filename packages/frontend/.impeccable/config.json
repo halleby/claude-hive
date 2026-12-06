@@ -17,6 +17,33 @@
         ],
         "createdAt": "2026-12-03T22:08:15.305Z",
         "reason": "false positive: L15 is the 1px neutral hairline between By lane's columns, no radius or colour; predates the redesign"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "dist/index.html"
+        ],
+        "createdAt": "2026-12-06T12:10:43.623Z",
+        "reason": "generated, git-ignored page build: the bars are the compiled Card state rails the owner chose to offer, and the source files carry the findings"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "dist-next/index.html"
+        ],
+        "createdAt": "2026-12-06T12:10:43.791Z",
+        "reason": "generated, git-ignored page build: the bars are the compiled Card state rails the owner chose to offer, and the source files carry the findings"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "dist-prev/index.html"
+        ],
+        "createdAt": "2026-12-06T12:10:44.093Z",
+        "reason": "generated, git-ignored page build: the bars are the compiled Card state rails the owner chose to offer, and the source files carry the findings"
       }
     ]
   }
