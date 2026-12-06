@@ -21,7 +21,15 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   `answer IS NULL`. `dropOpenPending` only withdraws items that still have a waiter, and nothing closes them when the
   card leaves the lane. So after the resumed session carries on, the card page and Home, which lists a question
   first, can show an old Build question on a card in Try it, and answering it starts a new turn there. Surfaced by
-  the commit-time review of `2026-11-27-for-you`.
+  the commit-time review of `2026-11-27-for-you`. It hit on 2026-12-06 (card `0a0bce69`), with two more defects.
+  Three copies of a 4 Dec developer question were still open when Check's keeper judged an issue `changes-signoff`.
+  `askWaitingIssues` returns when any item is open, so the keeper's question was never made, though its note said
+  the card waits for you. Each stale answer ran the developer while the card sat in Check. Its two done reports
+  started rounds 2 and 3 side by side, with two keeper turns on one session. The round-2 batch then moved the card to
+  Try it: `afterBatchJudged` picks the lane from its own batch only, not from issues already `waiting`. The issue
+  stayed `waiting` with no question, so `refuseWhileKeeperAsks` refused Accept and Send back with no way out. It was
+  set to `kept` by hand in the database. Fix all three: close a lane's open questions when the card leaves it, ask the
+  keeper's question even while another item is open, and hold the card in Check while any issue waits.
 - **The Board scrolls sideways on a phone** — below 40rem By lane keeps its ten lane columns and scrolls
   horizontally, and By project keeps its panels; the phone layout reworked Home only. A phone Board could list each
   project's cards with their tracks, as the phone's Home does. Surfaced by the finish review of
