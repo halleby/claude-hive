@@ -213,6 +213,20 @@ colors:
   project-dark-cyan: "#3fc7d4"
   project-light-slate: "#5b6b82"
   project-dark-slate: "#9aa7ba"
+  project-light-indigo: "#2f3f94"
+  project-dark-indigo: "#5c64e8"
+  project-light-sky: "#0a8fcc"
+  project-dark-sky: "#8ccdf7"
+  project-light-lime: "#6b9410"
+  project-dark-lime: "#a9d94e"
+  project-light-rose: "#b02655"
+  project-dark-rose: "#f89cae"
+  project-light-brown: "#6f4a2c"
+  project-dark-brown: "#a7775a"
+  project-light-mint: "#179a8e"
+  project-dark-mint: "#a3ecd5"
+  project-light-gold: "#c07b12"
+  project-dark-gold: "#c4934a"
 typography:
   andon-head:
     fontFamily: '"Barlow Semi Condensed", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'
@@ -432,7 +446,7 @@ The palette is graphite and floor-grey with two lamp colours held in reserve. Ea
 - **Graphite ink** (`andon-light-ink`, #2b2f33), `ink-2`, `ink-muted` (held to AA on every surface) and `ink-faint` (marks only, never text).
 - **Shell** (`andon-light-shell`, #2b2f33): Andon's header stays graphite even in the light theme, an island of dark values.
 - **Link** (`andon-light-link`, #1f5faf): a colour of its own, apart from the accent, held to contrast; the focus ring uses the skin's `--focus`.
-- **Project marks** (`project-light-*` / `project-dark-*`): the block colours of the project mark, eight session colours and a slate, shared by every skin; the mark's icon takes `--color-project-on` on them.
+- **Project marks** (`project-light-*` / `project-dark-*`): the block colours of the project mark, 16 in all, shared by every skin: the cockpit's eight session colours (red, blue, green, yellow as amber, purple, orange, pink, cyan as teal), a slate, and hive's own indigo, sky, lime, rose, brown, mint and gold; the mark's icon takes `--color-project-on` on them.
 
 ### Named Rules
 **The Lit Means You Rule.** What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet. Working and versions never fill.

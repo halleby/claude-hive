@@ -269,7 +269,7 @@
   --st-ended: #6e7378;
   --st-paused: #6a4fc0;
 
-  /* Session colours, the projects' 7px dots: shared by every skin */
+  /* Session colours, the project marks' blocks: shared by every skin. Each holds 3:1 under every skin's on-accent */
   --sc-red: #cf3b34;
   --sc-blue: #2a6fd0;
   --sc-green: #14875a;
@@ -278,6 +278,15 @@
   --sc-orange: #c2620f;
   --sc-pink: #c53a92;
   --sc-cyan: #0f7f8c;
+  /* Hive's own, not the cockpit's: the project colours the cockpit has no session colour for
+     (docs/changelog/2026-12-06-sixteen-project-colours.md) */
+  --sc-indigo: #2f3f94;
+  --sc-sky: #0a8fcc;
+  --sc-lime: #6b9410;
+  --sc-rose: #b02655;
+  --sc-brown: #6f4a2c;
+  --sc-mint: #179a8e;
+  --sc-gold: #c07b12;
 
   /* The type scale and three weights */
   --fs-1: 12px;
@@ -649,6 +658,16 @@
   --color-project-amber: var(--sc-yellow);
   /* The cockpit has no slate: its own value, and its own in dark */
   --color-project-slate: #5b6b82;
+  /* The eight added in docs/changelog/2026-12-06-sixteen-project-colours.md. Red and gold sit near stopped and needs you,
+     but they're project colours only: they show only in the project mark, never as a state */
+  --color-project-indigo: var(--sc-indigo);
+  --color-project-sky: var(--sc-sky);
+  --color-project-lime: var(--sc-lime);
+  --color-project-rose: var(--sc-rose);
+  --color-project-red: var(--sc-red);
+  --color-project-brown: var(--sc-brown);
+  --color-project-mint: var(--sc-mint);
+  --color-project-gold: var(--sc-gold);
   /* Retired: the project colour is the project mark, never a stripe or a dot. Kept defined for upstream CSS */
   --project-stripe-width: 4px;
   --project-dot-size: 7px;
@@ -661,10 +680,12 @@
   /* Moves a mark onto the first line of a name that wraps, as --icon-first-line-md does for an icon */
   --project-mark-first-line: calc((1lh - var(--project-mark-size)) / 2);
   --project-mark-first-line-sm: calc((1lh - var(--project-mark-size-sm)) / 2);
-  /* The Projects page's Icon picker: its icons in rows of this many; on a phone, its icons and colors in even rows of
-     44px targets that fit a 360px screen */
+  /* The Projects page's picker: its icons in rows of 12 and its 16 colors in two rows of 8 on the icons' column tracks;
+     on a phone, 44px targets, the icons 7 across and the colors 4 across. Seven 44px targets fit a 375px screen, not
+     360px (docs/changelog/2026-12-06-sixteen-project-colours.md) */
   --project-icon-columns: 12;
-  --project-icon-columns-touch: 6;
+  --project-color-columns: 8;
+  --project-icon-columns-touch: 7;
   --project-color-columns-touch: 4;
   /* The mark's icon ink: the skin's on-accent, held to 3:1 on every project colour by skins.test.ts */
   --color-project-on: var(--on-accent);
@@ -936,6 +957,13 @@
   --sc-orange: #f59245;
   --sc-pink: #f06ec2;
   --sc-cyan: #3fc7d4;
+  --sc-indigo: #5c64e8;
+  --sc-sky: #8ccdf7;
+  --sc-lime: #a9d94e;
+  --sc-rose: #f89cae;
+  --sc-brown: #a7775a;
+  --sc-mint: #a3ecd5;
+  --sc-gold: #c4934a;
 }
 
 /* Layer 2 in dark: only the role tokens that really differ by theme */

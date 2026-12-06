@@ -22,10 +22,16 @@ describe("lanes", () => {
 });
 
 describe("project colors", () => {
-  it("lists 8 unique colors in assignment order, starting with blue, each with a name", () => {
-    expect(PROJECT_COLORS.map((c) => c.id)).toEqual(["blue", "orange", "green", "purple", "pink", "teal", "amber", "slate"]);
-    expect(new Set(PROJECT_COLORS.map((c) => c.id)).size).toBe(8);
-    for (const color of PROJECT_COLORS) expect(color.name).toMatch(/^[A-Z][a-z]+$/);
+  it("lists 16 unique colors: the first eight in their order, then the eight added after them", () => {
+    // docs/changelog/2026-12-06-sixteen-project-colours.md: old rows keep their key, and assignment order keeps the
+    // first eight first.
+    expect(PROJECT_COLORS.map((c) => c.id)).toEqual([
+      "blue", "orange", "green", "purple", "pink", "teal", "amber", "slate",
+      "indigo", "sky", "lime", "rose", "red", "brown", "mint", "gold",
+    ]);
+    expect(new Set(PROJECT_COLORS.map((c) => c.id)).size).toBe(16);
+    expect(new Set(PROJECT_COLORS.map((c) => c.name)).size).toBe(16);
+    for (const color of PROJECT_COLORS) expect(color.name).toBe(color.id[0]!.toUpperCase() + color.id.slice(1));
   });
 });
 

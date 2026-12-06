@@ -24,7 +24,7 @@ function leastUsed<T extends string>(order: readonly T[], taken: readonly T[]): 
 
 /**
  * The color a new project gets (docs/specs/2026-11-28-project-colors-on-a-new-projects-page.md, Picked automatically):
- * the first palette color nobody uses, and once all 8 are taken, the least-used one, earliest in palette order on a tie.
+ * the first palette color nobody uses, and once all 16 are taken, the least-used one, earliest in palette order on a tie.
  */
 export function nextProjectColor(taken: readonly ProjectColor[]): ProjectColor {
   return leastUsed(PROJECT_COLORS.map((c) => c.id), taken);

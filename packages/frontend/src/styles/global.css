@@ -110,6 +110,38 @@ ul {
   --project-color: var(--color-project-slate);
 }
 
+[data-project-color="indigo"] {
+  --project-color: var(--color-project-indigo);
+}
+
+[data-project-color="sky"] {
+  --project-color: var(--color-project-sky);
+}
+
+[data-project-color="lime"] {
+  --project-color: var(--color-project-lime);
+}
+
+[data-project-color="rose"] {
+  --project-color: var(--color-project-rose);
+}
+
+[data-project-color="red"] {
+  --project-color: var(--color-project-red);
+}
+
+[data-project-color="brown"] {
+  --project-color: var(--color-project-brown);
+}
+
+[data-project-color="mint"] {
+  --project-color: var(--color-project-mint);
+}
+
+[data-project-color="gold"] {
+  --project-color: var(--color-project-gold);
+}
+
 /* A card state becomes its colours, in the same pattern: a component sets data-state on its root and draws its rail
    or pill with var(--state-color), var(--state-tint) and var(--state-border). --state-lamp and --state-on-lamp are its
    lit fill and the ink on it: a real lamp for needs you and stopped, and only the quiet tint for the others. Values other than these five (such as

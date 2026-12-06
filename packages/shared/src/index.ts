@@ -685,8 +685,9 @@ export interface CardPauseInfo {
 }
 
 /**
- * The project palette, in assignment order (docs/specs/2026-11-28-project-colors-on-a-new-projects-page.md). The key
- * is what the project row stores; the value lives in the frontend's `--color-project-<key>` token.
+ * The project palette, in assignment order (docs/specs/2026-11-28-project-colors-on-a-new-projects-page.md): the first
+ * eight, then the eight added in docs/changelog/2026-12-06-sixteen-project-colours.md. The key is what the project row
+ * stores; the value lives in the frontend's `--color-project-<key>` token.
  */
 export const PROJECT_COLORS = [
   { id: "blue", name: "Blue" },
@@ -697,6 +698,14 @@ export const PROJECT_COLORS = [
   { id: "teal", name: "Teal" },
   { id: "amber", name: "Amber" },
   { id: "slate", name: "Slate" },
+  { id: "indigo", name: "Indigo" },
+  { id: "sky", name: "Sky" },
+  { id: "lime", name: "Lime" },
+  { id: "rose", name: "Rose" },
+  { id: "red", name: "Red" },
+  { id: "brown", name: "Brown" },
+  { id: "mint", name: "Mint" },
+  { id: "gold", name: "Gold" },
 ] as const;
 
 export type ProjectColor = (typeof PROJECT_COLORS)[number]["id"];

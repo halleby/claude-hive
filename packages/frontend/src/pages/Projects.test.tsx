@@ -119,7 +119,7 @@ describe("Projects page", () => {
   });
 
   describe("Color", () => {
-    it("is a radio group of the 8 colors, labelled by name, with the current one checked", async () => {
+    it("is a radio group of the 16 colors, labelled by name, with the current one checked", async () => {
       await show();
       await openPicker("flux");
       const group = within(panel("flux")).getByRole("group", { name: "Color" });
@@ -130,6 +130,57 @@ describe("Projects page", () => {
       expect(within(group).getByTitle("Orange")).toBeInTheDocument();
       await openPicker("hive");
       expect(within(panel("hive")).getByRole("radio", { name: "Green" })).toBeChecked();
+    });
+
+    it("offers all 16 colors as one radio group, the eight added ones after the first eight, each a swatch of its own key", async () => {
+      // docs/changelog/2026-12-06-sixteen-project-colours.md
+      await show();
+      await openPicker("flux");
+      const group = within(panel("flux")).getByRole("group", { name: "Color" });
+      const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
+      expect(radios).toHaveLength(16);
+      expect(new Set(radios.map((r) => r.name))).toEqual(new Set(["color-p1"]));
+      expect(radios.map((r) => r.labels?.[0]?.textContent)).toEqual([
+        "Blue", "Orange", "Green", "Purple", "Pink", "Teal", "Amber", "Slate",
+        "Indigo", "Sky", "Lime", "Rose", "Red", "Brown", "Mint", "Gold",
+      ]);
+      const keys = radios.map((r) => r.closest("label")!.querySelector("[data-project-color]")!.getAttribute("data-project-color"));
+      expect(keys).toEqual(PROJECT_COLORS.map((c) => c.id));
+      expect(within(group).getByRole("radio", { name: "Gold" })).not.toBeChecked();
+    });
+
+    it("lays the 16 colors out in two rows of 8 on the icons' 32px tracks, and 4 across on a phone", () => {
+      const css = Object.values(
+        import.meta.glob<string>("./Projects.module.css", { query: "?raw", import: "default", eager: true }),
+      )[0]!;
+      const tokens = Object.values(
+        import.meta.glob<string>("../styles/tokens.css", { query: "?raw", import: "default", eager: true }),
+      )[0]!;
+      const rule = (source: string, selector: string) => source.slice(source.indexOf(`${selector} {`), source.indexOf("}", source.indexOf(`${selector} {`)));
+      const desktop = rule(css, ".swatches");
+      expect(desktop).toContain("display: grid");
+      expect(desktop).toContain("grid-template-columns: repeat(var(--project-color-columns), var(--target-min))");
+      expect(desktop).toContain("gap: var(--space-1)");
+      expect(rule(css, ".iconGrid")).toContain("gap: var(--space-1)");
+      expect(tokens).toMatch(/--project-color-columns:\s*8;/);
+      expect(tokens).toMatch(/--project-icon-columns:\s*12;/);
+      const phone = css.slice(css.indexOf("@media (max-width: 40rem)"));
+      expect(rule(phone, ".swatches")).toContain("grid-template-columns: repeat(var(--project-color-columns-touch), var(--target-touch))");
+      expect(tokens).toMatch(/--project-color-columns-touch:\s*4;/);
+    });
+
+    it("lays the icons out 7 across on a phone, in 44px targets", () => {
+      const css = Object.values(
+        import.meta.glob<string>("./Projects.module.css", { query: "?raw", import: "default", eager: true }),
+      )[0]!;
+      const tokens = Object.values(
+        import.meta.glob<string>("../styles/tokens.css", { query: "?raw", import: "default", eager: true }),
+      )[0]!;
+      const phone = css.slice(css.indexOf("@media (max-width: 40rem)"));
+      const grid = phone.slice(phone.indexOf(".iconGrid {"), phone.indexOf("}", phone.indexOf(".iconGrid {")));
+      expect(grid).toContain("grid-template-columns: repeat(var(--project-icon-columns-touch), var(--target-touch))");
+      expect(tokens).toMatch(/--project-icon-columns-touch:\s*7;/);
+      expect(tokens).toMatch(/--target-touch:\s*44px;/);
     });
 
     it("saves a pick at once, and shows the saved color", async () => {
@@ -587,7 +638,7 @@ describe("Projects page mark picker", () => {
     expect(within(picker("hive")).getByRole("radio", { name: "Green" })).toBeChecked();
   });
 
-  it("holds the 8 colors and the 48 icons as two radio groups, each with one name and the current one checked", async () => {
+  it("holds the 16 colors and the 48 icons as two radio groups, each with one name and the current one checked", async () => {
     await show();
     await userEvent.click(markButton("flux"));
     const colors = within(picker("flux")).getByRole("group", { name: "Color" });

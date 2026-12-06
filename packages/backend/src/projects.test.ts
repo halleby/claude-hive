@@ -142,7 +142,7 @@ describe("project colors and removing a project", () => {
         .toEqual(expect.arrayContaining(["blue", "orange"]));
     });
 
-    it("gives a ninth project blue when all 8 are used once", async () => {
+    it("gives a 17th project blue when all 16 are used once", async () => {
       insertProjects(PROJECT_COLORS.map((c) => c.id));
       expect((await addProject()).color).toBe("blue");
     });

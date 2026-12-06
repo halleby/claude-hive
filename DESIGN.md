@@ -206,6 +206,20 @@ colors:
   project-dark-cyan: "#3fc7d4"
   project-light-slate: "#5b6b82"
   project-dark-slate: "#9aa7ba"
+  project-light-indigo: "#2f3f94"
+  project-dark-indigo: "#5c64e8"
+  project-light-sky: "#0a8fcc"
+  project-dark-sky: "#8ccdf7"
+  project-light-lime: "#6b9410"
+  project-dark-lime: "#a9d94e"
+  project-light-rose: "#b02655"
+  project-dark-rose: "#f89cae"
+  project-light-brown: "#6f4a2c"
+  project-dark-brown: "#a7775a"
+  project-light-mint: "#179a8e"
+  project-dark-mint: "#a3ecd5"
+  project-light-gold: "#c07b12"
+  project-dark-gold: "#c4934a"
 typography:
   andon-head:
     fontFamily: '"Barlow Semi Condensed", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'

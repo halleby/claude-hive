@@ -224,13 +224,15 @@
   font-weight: var(--weight-regular);
 }
 
+/* The 16 colors in two rows of 8, on the same 32px tracks and gap as the icons below, so each color sits over an icon
+   column and the icon grid alone sets the picker's width. 4 across on a phone. */
 .swatches {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(var(--project-color-columns), var(--target-min));
   gap: var(--space-1);
 }
 
-/* The 48 icons as an even grid of rows, not a ragged strip: 12 across, and 6 across on a phone. */
+/* The 48 icons as a grid of rows, not a ragged strip: 12 across, and 7 across on a phone. */
 .iconGrid {
   display: grid;
   grid-template-columns: repeat(var(--project-icon-columns), var(--target-min));
@@ -395,7 +397,6 @@
   }
 
   .swatches {
-    display: grid;
     grid-template-columns: repeat(var(--project-color-columns-touch), var(--target-touch));
   }
 

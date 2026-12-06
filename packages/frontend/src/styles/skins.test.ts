@@ -6,9 +6,11 @@
 // must hold: text at 4.5:1, a focus ring and a field's edge at 3:1. Files are read through Vite's glob, as
 // styles/rules.test.ts reads them, since this package's TypeScript has no Node types.
 import { describe, expect, it } from "vitest";
+import { PROJECT_COLORS } from "@hive/shared";
 
 const stylesheets = import.meta.glob<string>("../**/*.css", { query: "?raw", import: "default", eager: true });
 const tokens = stylesheets["./tokens.css"]!;
+const globalCss = stylesheets["./global.css"]!;
 const indexHtml = import.meta.glob<string>("../../index.html", { query: "?raw", import: "default", eager: true })[
   "../../index.html"
 ]!;
@@ -303,13 +305,26 @@ describe.each(CASES)("contrast in %s, %s", (skin, theme) => {
     }
   });
 
-  it("holds 3:1 for the project mark's icon on each of the eight project colours", () => {
+  it("holds 3:1 for the project mark's icon on each of the first eight project colours", () => {
     // docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md: the mark's ink is the skin's on-accent.
     expect(values.get("--color-project-on")).toBe("var(--on-accent)");
     for (const color of ["blue", "orange", "green", "purple", "pink", "teal", "amber", "slate"]) {
       const block = c(`--color-project-${color}`);
       expect(contrast(c("--color-project-on"), block), `the mark's ink on ${color}`).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it("gives every one of the 16 project colours a value of its own, and holds the mark's icon to 3:1 on each", () => {
+    // docs/changelog/2026-12-06-sixteen-project-colours.md: every palette key resolves in every skin and theme.
+    expect(PROJECT_COLORS).toHaveLength(16);
+    const fills = PROJECT_COLORS.map(({ id }) => {
+      expect(values.has(`--color-project-${id}`), id).toBe(true);
+      const block = c(`--color-project-${id}`);
+      expect(block[3], `${id} is opaque`).toBe(1);
+      expect(contrast(c("--color-project-on"), block), `the mark's ink on ${id}`).toBeGreaterThanOrEqual(3);
+      return block.slice(0, 3).map(Math.round).join(",");
+    });
+    expect(new Set(fills).size, "no two project colours share a value").toBe(16);
   });
 
   it("holds 4.5:1 in the header, the skin's shell", () => {
@@ -319,6 +334,35 @@ describe.each(CASES)("contrast in %s, %s", (skin, theme) => {
       }
     }
     expect(contrast(c("--shell-link"), c("--shell")), "a link in the shell").toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("the 16 project colours", () => {
+  it("each have a role token in layer 2 and a data-project-color mapping in global.css", () => {
+    const roles = block(":root");
+    for (const { id } of PROJECT_COLORS) {
+      expect(roles.has(`--color-project-${id}`), id).toBe(true);
+      expect(globalCss, id).toMatch(
+        new RegExp(`\\[data-project-color="${id}"\\]\\s*\\{\\s*--project-color:\\s*var\\(--color-project-${id}\\);\\s*\\}`),
+      );
+    }
+  });
+
+  it("point the eight added colours at shared primitives with their own light and dark values, red at the session red", () => {
+    const roles = block(":root");
+    const lightPrimitives = markerBlock();
+    const darkValues = darkPrimitives();
+    for (const id of ["indigo", "sky", "lime", "rose", "brown", "mint", "gold"]) {
+      expect(roles.get(`--color-project-${id}`), id).toBe(`var(--sc-${id})`);
+      expect(lightPrimitives.get(`--sc-${id}`), id).toMatch(/^#[0-9a-f]{6}$/);
+      expect(darkValues.get(`--sc-${id}`), id).toMatch(/^#[0-9a-f]{6}$/);
+      expect(darkValues.get(`--sc-${id}`), id).not.toBe(lightPrimitives.get(`--sc-${id}`));
+    }
+    expect(roles.get("--color-project-red")).toBe("var(--sc-red)");
+    // The skins share the palette: no skin block redefines a session colour.
+    for (const skin of OTHERS) {
+      for (const name of [...light(skin).keys(), ...dark(skin).keys()]) expect(name, skin).not.toMatch(/^--sc-/);
+    }
   });
 });
 

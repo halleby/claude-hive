@@ -55,8 +55,8 @@ export const pickerName = (project: string) => `Color and icon of ${project}`;
 
 /**
  * Up and Down in the Icon grid move a whole row, as the grid draws it: the browser's own radio keys move one icon either
- * way. The row's length is read from the grid's columns, 12 on a wide window and 6 on a phone. Left, Right and the
- * Color row keep the browser's keys.
+ * way. The row's length is read from the grid's columns, 12 on a wide window and 7 on a phone. Left, Right and the
+ * Color rows keep the browser's keys.
  */
 function moveByRow(event: KeyboardEvent<HTMLDivElement>) {
   if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;

@@ -15,13 +15,22 @@ describe("nextProjectColor", () => {
     expect(nextProjectColor(["blue", "green", "orange", "pink"])).toBe("purple");
   });
 
-  it("gives blue when all 8 are used once", () => {
+  it("gives blue when all 16 are used once", () => {
     expect(nextProjectColor(ALL)).toBe("blue");
   });
 
   it("gives the least-used color once all are taken", () => {
     expect(nextProjectColor([...ALL, "blue"])).toBe("orange");
     expect(nextProjectColor([...ALL, ...ALL, "blue", "orange", "green", "purple", "pink", "amber", "slate"])).toBe("teal");
+  });
+
+  it("gives all 16 colors once, in palette order, before any repeats, and blue to the 17th", () => {
+    const taken: ProjectColor[] = [];
+    for (let i = 0; i < 16; i++) taken.push(nextProjectColor(taken));
+    expect(taken).toEqual(["blue", "orange", "green", "purple", "pink", "teal", "amber", "slate", "indigo", "sky", "lime", "rose", "red", "brown", "mint", "gold"]);
+    expect(nextProjectColor(taken)).toBe("blue");
+    // A gap among the new eight is filled before any color repeats.
+    expect(nextProjectColor(taken.filter((c) => c !== "rose"))).toBe("rose");
   });
 
   it("gives the earliest in palette order on a tie", () => {
@@ -32,9 +41,14 @@ describe("nextProjectColor", () => {
 });
 
 describe("isProjectColor", () => {
+  it("accepts each of the eight keys added to the palette", () => {
+    for (const id of ["indigo", "sky", "lime", "rose", "red", "brown", "mint", "gold"]) expect(isProjectColor(id), id).toBe(true);
+    for (const value of ["Gold", "crimson", "navy"]) expect(isProjectColor(value), value).toBe(false);
+  });
+
   it("accepts only palette keys", () => {
     for (const id of ALL) expect(isProjectColor(id)).toBe(true);
-    for (const value of ["Blue", "red", "#2563eb", "", null, undefined, 3]) expect(isProjectColor(value)).toBe(false);
+    for (const value of ["Blue", "crimson", "#2563eb", "", null, undefined, 3]) expect(isProjectColor(value)).toBe(false);
   });
 });
 
