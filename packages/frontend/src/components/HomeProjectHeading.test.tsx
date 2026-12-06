@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectChatSummary, ProjectSummary } from "@hive/shared";
+import { api } from "../api/client";
 import { HomeProjectHeading, type HeadingGrip } from "./HomeProjectHeading";
 import { LAST_CHAT_KEY, rememberChat } from "./lastChat";
 
@@ -45,25 +46,32 @@ describe("HomeProjectHeading", () => {
   it("names the project in an h3 as a heading: the large mark, then the name", () => {
     show();
     const heading = screen.getByRole("heading", { level: 3, name: "flux" });
-    expect(heading.getAttribute("data-size")).toBe("heading");
-    const mark = heading.firstElementChild!;
+    const title = heading.parentElement!;
+    expect(title.getAttribute("data-size")).toBe("heading");
+    // The mark is the button that opens the picker, before the h3 and outside it, so the heading names only the project.
+    const button = within(title).getByRole("button", { name: "Color and icon of flux" });
+    const mark = button.firstElementChild!;
     expect(mark).toHaveAttribute("aria-hidden", "true");
     expect(mark).toHaveAttribute("data-project-color", "teal");
     expect(mark).toHaveAttribute("data-size", "lg");
     expect(mark.querySelector("svg")).toHaveAttribute("data-icon", "projects.anchor");
-    expect(mark.nextElementSibling).toHaveTextContent("flux");
-    expect(heading.querySelector("[data-project-color]:not([data-size])")).toBeNull();
+    expect(title.firstElementChild!.contains(button)).toBe(true);
+    expect(title.firstElementChild!.nextElementSibling).toBe(heading);
+    expect(heading).toHaveTextContent("flux");
+    expect(title.querySelector("[data-project-color]:not([data-size])")).toBeNull();
   });
 
   it("names the project as a quiet row: the small mark, then the name", () => {
     show([], 0, "row");
     const heading = screen.getByRole("heading", { level: 3, name: "flux" });
-    expect(heading.getAttribute("data-size")).toBe("row");
-    const mark = heading.firstElementChild!;
+    const title = heading.parentElement!;
+    expect(title.getAttribute("data-size")).toBe("row");
+    const mark = within(title).getByRole("button", { name: "Color and icon of flux" }).firstElementChild!;
     expect(mark).toHaveAttribute("data-project-color", "teal");
     expect(mark).toHaveAttribute("data-size", "sm");
     expect(mark.querySelector("svg")).toHaveAttribute("data-size", "sm");
-    expect(mark.nextElementSibling).toHaveTextContent("flux");
+    expect(title.firstElementChild!.nextElementSibling).toBe(heading);
+    expect(heading).toHaveTextContent("flux");
   });
 
   it("links Chat to a new chat, in its plain form, while the project has no chats", () => {
@@ -119,6 +127,36 @@ describe("HomeProjectHeading", () => {
     expect(link.getAttribute("aria-label")).toBeNull();
   });
 
+  describe("the mark", () => {
+    // docs/changelog/2026-12-06-home-headings-open-the-mark-picker.md
+    it("opens the project's Color and Icon picker, where a pick saves at once, and Esc gives the cursor back", async () => {
+      const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, color: "pink" });
+      show();
+      const button = screen.getByRole("button", { name: "Color and icon of flux" });
+      expect(button).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(button);
+      expect(button).toHaveAttribute("aria-expanded", "true");
+      const picker = screen.getByRole("dialog", { name: "Color and icon of flux" });
+      expect(within(picker).getByRole("radio", { name: "Teal" })).toBeChecked();
+      expect(within(picker).getByRole("radio", { name: "Anchor" })).toBeChecked();
+      await userEvent.click(within(picker).getByRole("radio", { name: "Pink" }));
+      expect(update).toHaveBeenCalledWith("p1", { color: "pink" });
+      expect(button.querySelector("[data-project-color]")).toHaveAttribute("data-project-color", "pink");
+      // The heading still names only the project.
+      expect(screen.getByRole("heading", { level: 3 })).toHaveAccessibleName("flux");
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(button).toHaveFocus();
+      update.mockRestore();
+    });
+
+    it("draws the small picker for a row", () => {
+      show([], 0, "row");
+      const button = screen.getByRole("button", { name: "Color and icon of flux" });
+      expect(button.parentElement).toHaveAttribute("data-size", "sm");
+    });
+  });
+
   describe("the grip", () => {
     it("is a button named for the project, with the title and the keys line, before the name", () => {
       const onPointerDown = vi.fn();
@@ -147,7 +185,7 @@ describe("HomeProjectHeading", () => {
 
     it("isn't there without a grip", () => {
       show();
-      expect(screen.queryByRole("button")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Move flux" })).toBeNull();
     });
 
     it("sits in the gutter, transparent until hovered, focused or lifted", () => {
@@ -166,7 +204,8 @@ describe("HomeProjectHeading", () => {
     const source = css("/HomeProjectHeading.module.css");
 
     it("sets the heading's name in the heading face, well over the tile titles, in the text color, taking the free width", () => {
-      const name = rule(source, ".name");
+      // The font sits on the title around the mark and the name, so the mark's 1lh is the name's line.
+      const name = rule(source, ".title");
       expect(name).toContain("font-family: var(--font-head)");
       expect(name).toContain("font-size: var(--text-2xl)");
       expect(name).toContain("font-weight: var(--weight-head)");
@@ -179,15 +218,16 @@ describe("HomeProjectHeading", () => {
 
     it("drops Chat and Ideas under a name too long for the line, and never breaks a name mid-word for them", () => {
       expect(rule(source, ".heading")).toContain("flex-wrap: wrap");
+      expect(rule(source, ".title")).toContain("flex: 1 1 auto");
       const name = rule(source, ".name");
-      expect(name).toContain("flex: 1 1 auto");
       expect(name).toContain("overflow-wrap: break-word");
       expect(name).not.toContain("overflow-wrap: anywhere");
-      expect(rule(source, ".mark")).toContain("margin-top: var(--project-mark-first-line)");
+      // The mark's target is pulled back to the mark's own size, centred on the name's first line.
+      expect(rule(source, ".mark")).toContain("margin-block: calc((1lh - var(--mark-target)) / 2)");
     });
 
     it("sets a row's name at the UI's size, semibold, as before", () => {
-      const row = rule(source, '.name[data-size="row"]');
+      const row = rule(source, '.title[data-size="row"]');
       expect(row).toContain("font-family: var(--font-ui)");
       expect(row).toContain("font-size: var(--text-md)");
       expect(row).toContain("font-weight: var(--weight-semibold)");

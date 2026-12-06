@@ -38,15 +38,16 @@ describe("project colors", () => {
 describe("project icons", () => {
   const ids = PROJECT_ICONS.map((i) => i.id);
 
-  it("lists the spec's 48 icons, unique, in id order", () => {
+  it("lists the 58 icons, unique, in id order", () => {
     expect(ids).toEqual([
       "anchor", "atom", "bee", "beer", "bird", "blocks", "book-open", "briefcase", "camera", "cat", "chart-line-up",
-      "code", "coffee", "compass", "fish", "flame", "flask", "gamepad", "gem", "globe", "graduation-cap", "heart",
-      "hexagon", "layers", "leaf", "lightbulb", "message-circle", "mountain", "music", "package", "palette", "pen-tool",
-      "presentation", "printer", "puzzle", "rocket", "shapes", "smartphone", "sprout", "star", "sticky-note", "store",
-      "target", "terminal", "trophy", "users", "wand-sparkles", "zap",
+      "code", "coffee", "compass", "credit-card", "dumbbell", "fish", "flame", "flask", "gamepad", "gem", "globe",
+      "graduation-cap", "heart", "heart-pulse", "hexagon", "inbox", "layers", "leaf", "lightbulb", "list-checks",
+      "message-circle", "mountain", "music", "package", "palette", "pen-tool", "pencil", "person-standing", "plane",
+      "presentation", "printer", "puzzle", "rocket", "shapes", "smartphone", "smile", "sprout", "star", "sticky-note",
+      "store", "target", "terminal", "timer", "trophy", "users", "wand-sparkles", "zap",
     ]);
-    expect(new Set(ids).size).toBe(48);
+    expect(new Set(ids).size).toBe(58);
     expect([...ids].sort()).toEqual(ids);
   });
 

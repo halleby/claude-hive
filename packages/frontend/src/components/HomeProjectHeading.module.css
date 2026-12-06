@@ -71,9 +71,9 @@
   outline: none;
 }
 
-/* The name as a heading: the large mark, then the name in the skin's heading face, well over the tile titles under it,
-   the loudest thing in the column. */
-.name {
+/* The title as a heading: the large mark, then the name in the skin's heading face, well over the tile titles under it,
+   the loudest thing in the column. The font sits on the title, so the mark's 1lh is the name's line. */
+.title {
   display: flex;
   flex: 1 1 auto;
   align-items: flex-start;
@@ -84,29 +84,42 @@
   font-size: var(--text-2xl);
   font-weight: var(--weight-head);
   line-height: var(--leading-tight);
-  overflow-wrap: break-word;
 }
 
 /* A word longer than the column breaks only once it has the line to itself. */
-.nameText {
+.name {
   min-width: 0;
+  margin: 0;
+  font: inherit;
+  overflow-wrap: break-word;
 }
 
-/* The mark sits on the name's first line when the name wraps. */
+/* The mark's button is a 32px target (44px on a phone) around the 24px mark. Its margins pull the target back to the
+   mark's own size, so the mark sits where it did, in line with the tiles, and centred on the name's first line when the
+   name wraps; the target reaches past it on every side. */
 .mark {
-  margin-top: var(--project-mark-first-line);
+  --mark-target: var(--target-min);
+  --mark-size: var(--project-mark-size);
+  margin-block: calc((1lh - var(--mark-target)) / 2);
+  margin-inline: calc((var(--mark-size) - var(--mark-target)) / 2);
 }
 
-.name[data-size="row"] .mark {
-  margin-top: var(--project-mark-first-line-sm);
+.title[data-size="row"] .mark {
+  --mark-size: var(--project-mark-size-sm);
 }
 
 /* The name as a quiet row, for the phone's By status Projects list: the small mark, then the name at the UI's size. */
-.name[data-size="row"] {
+.title[data-size="row"] {
   gap: var(--space-2);
   font-family: var(--font-ui);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 40rem) {
+  .mark {
+    --mark-target: var(--target-touch);
+  }
 }
 
 /* The number in "Ideas 3": mono, muted, tabular. */

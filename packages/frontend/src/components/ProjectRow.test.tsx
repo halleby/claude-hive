@@ -81,10 +81,75 @@ describe("ProjectRow, compact Done", () => {
 });
 
 describe("ProjectRow, not compact", () => {
-  it("keeps landed tiles in the Done cell, with no landed button", () => {
-    render(row(landed));
-    expect(screen.queryByRole("button", { name: /landed/ })).toBeNull();
+  // docs/changelog/2026-12-06-done-shows-the-latest-landed-card.md
+  const at = (c: CardSummary, landedAt: string | null): CardSummary => ({ ...c, landedAt });
+  const dated = [
+    at(card("d1", "done"), "2026-12-01T10:00:00.000Z"),
+    at(card("d2", "done"), "2026-12-03T10:00:00.000Z"),
+    at(card("d3", "done"), "2026-12-02T10:00:00.000Z"),
+  ];
+  const stripTitles = () =>
+    within(screen.getByRole("group", { name: "flux, landed" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent)
+      .filter((t) => t?.startsWith("Card"));
+
+  it("shows only the newest landed card in Done, with '+2' after it for the rest", () => {
+    render(row(dated));
+    const done = screen.getByRole("group", { name: "flux, Done" });
+    expect(within(done).getByText("Card d2")).toBeInTheDocument();
+    expect(within(done).queryByText("Card d1")).toBeNull();
+    expect(within(done).queryByText("Card d3")).toBeNull();
+    const more = within(done).getByRole("button", { name: "2 more landed" });
+    expect(more).toHaveTextContent("+2");
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("group", { name: "flux, landed" })).toBeNull();
+  });
+
+  it("opens the other landed cards in the Done cell under '+2', newest first, and closes them again", async () => {
+    render(row(dated));
+    const more = screen.getByRole("button", { name: "2 more landed" });
+    await userEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    const list = screen.getByRole("group", { name: "flux, landed" });
+    expect(list).toHaveAttribute("id", more.getAttribute("aria-controls"));
+    // In the cell, under the toggle: the board scrolls sideways, so a strip from the row's start would open out of view.
+    expect(screen.getByRole("group", { name: "flux, Done" }).contains(list)).toBe(true);
+    expect(more.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(stripTitles()).toEqual(["Card d3", "Card d1"]);
+    await userEvent.click(more);
+    expect(screen.queryByRole("group", { name: "flux, landed" })).toBeNull();
+  });
+
+  it("shows a lone landed card with no '+' button", () => {
+    render(row([card("d1", "done")]));
     expect(within(screen.getByRole("group", { name: "flux, Done" })).getByText("Card d1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /landed/ })).toBeNull();
+  });
+
+  it("never opens the list by itself: down to one landed card it closes, and the next landing leaves it closed", async () => {
+    const { rerender } = render(row(dated));
+    await userEvent.click(screen.getByRole("button", { name: "2 more landed" }));
+    rerender(row([dated[1]!]));
+    expect(screen.queryByRole("group", { name: "flux, landed" })).toBeNull();
+    rerender(row(dated));
+    expect(screen.getByRole("button", { name: "2 more landed" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("group", { name: "flux, landed" })).toBeNull();
+  });
+
+  it("closes the list on a switch to Compact, so its strip doesn't open by itself", async () => {
+    const { rerender } = render(row(dated));
+    await userEvent.click(screen.getByRole("button", { name: "2 more landed" }));
+    rerender(row(dated, true));
+    expect(screen.getByRole("button", { name: "3 landed" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("group", { name: "flux, landed" })).toBeNull();
+  });
+
+  it("puts cards with no landing time after the dated ones, the later in board order first", async () => {
+    render(row([...landed, at(card("d4", "done"), "2026-12-01T10:00:00.000Z")]));
+    expect(within(screen.getByRole("group", { name: "flux, Done" })).getByText("Card d4")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "3 more landed" }));
+    expect(stripTitles()).toEqual(["Card d3", "Card d2", "Card d1"]);
   });
 });
 

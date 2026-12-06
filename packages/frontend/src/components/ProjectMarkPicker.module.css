@@ -1,0 +1,251 @@
+/* The mark is a button: the project's mark in a 32px target, ringed on hover and while its picker is open. The wrap
+   scopes the anchor name, so every mark on a page anchors its own picker. */
+.wrap {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.markButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--target-min);
+  height: var(--target-min);
+  padding: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: pointer;
+}
+
+.markButton:hover,
+.markButton[aria-expanded="true"] {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-muted);
+}
+
+/* The picker: a popover in the top layer, on the popover ground with a strong hairline and the page's one shadow. Where
+   the browser can't anchor it, it keeps the top layer's own place, centred in the window. */
+.picker {
+  flex-direction: column;
+  gap: var(--space-5);
+  box-sizing: border-box;
+  width: max-content;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  color: var(--color-text);
+  background: var(--color-popover-bg);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+}
+
+/* Shown only while open: the top layer's own rule hides a closed popover, and this one lays an open one out. */
+.picker:popover-open {
+  display: flex;
+}
+
+/* A browser without the popover API: the picker floats under the mark, over what follows, and a scrolling column can
+   clip it. */
+.picker:not([popover]) {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 6;
+  display: flex;
+}
+
+/* Under the mark, its left edge on the mark's; above it, or to its left, when the window has no room. */
+@supports (anchor-name: --a) {
+  .wrap {
+    anchor-scope: --mark-picker;
+  }
+
+  .markButton {
+    anchor-name: --mark-picker;
+  }
+
+  .picker {
+    position-anchor: --mark-picker;
+    inset: auto;
+    top: calc(anchor(bottom) + var(--space-1));
+    left: anchor(left);
+    margin: 0;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The legend stands clear of the picked swatch's ring, which reaches past its target. */
+.legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+
+/* The 16 colors in two rows of 8, on the same 32px tracks and gap as the icons below, so each color sits over an icon
+   column and the icon grid alone sets the picker's width. 4 across on a phone. */
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(var(--project-color-columns), var(--target-min));
+  gap: var(--space-1);
+}
+
+/* The 58 icons as a grid of rows, not a ragged strip: 12 across, and 7 across on a phone. */
+.iconGrid {
+  display: grid;
+  grid-template-columns: repeat(var(--project-icon-columns), var(--target-min));
+  gap: var(--space-1);
+}
+
+/* The target around the 28px swatch: 32px, and 44px on a phone. The native radio covers it, invisible, so a click and
+   the keyboard work. */
+.target {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--target-min);
+  height: var(--target-min);
+  cursor: pointer;
+}
+
+.radio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* The color's name for a screen reader: the label's text, out of sight. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.swatch {
+  width: var(--project-swatch-size);
+  height: var(--project-swatch-size);
+  border-radius: var(--radius-md);
+  background: var(--project-color);
+}
+
+/* The current color is drawn as picked: an accent ring, set off from the swatch by a gap of the popover's ground. */
+.radio:checked + .hidden + .swatch {
+  box-shadow:
+    0 0 0 var(--project-swatch-ring-gap) var(--color-popover-bg),
+    0 0 0 calc(var(--project-swatch-ring-gap) + var(--focus-width)) var(--color-picked-border);
+}
+
+/* An icon that isn't picked: the icon in secondary ink on the popover, lit with a hairline on hover. The picked one
+   carries data-project-color and fills with it. */
+.iconSwatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--project-swatch-size);
+  height: var(--project-swatch-size);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+}
+
+.target:hover .iconSwatch:not([data-project-color]) {
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.iconSwatch[data-project-color] {
+  background: var(--project-color);
+  color: var(--color-project-on);
+}
+
+.radio:checked + .hidden + .iconSwatch {
+  box-shadow:
+    0 0 0 var(--project-swatch-ring-gap) var(--color-popover-bg),
+    0 0 0 calc(var(--project-swatch-ring-gap) + var(--focus-width)) var(--color-picked-border);
+}
+
+.radio:focus-visible + .hidden + .swatch,
+.radio:focus-visible + .hidden + .iconSwatch {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--project-swatch-ring-gap) + var(--focus-width) * 2);
+}
+
+/* An error sits under its own row of choices, no wider than the picker, in the stopped colors. */
+.error {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--color-stopped-border);
+  border-radius: var(--radius-md);
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 40rem) {
+  .target {
+    width: var(--target-touch);
+    height: var(--target-touch);
+  }
+
+  .iconGrid {
+    grid-template-columns: repeat(var(--project-icon-columns-touch), var(--target-touch));
+  }
+
+  .swatches {
+    grid-template-columns: repeat(var(--project-color-columns-touch), var(--target-touch));
+  }
+
+  .markButton {
+    width: var(--target-touch);
+    height: var(--target-touch);
+  }
+
+  /* A sheet across the width at the foot of the screen, where a thumb reaches it and the sticky header can't cover it. */
+  .picker {
+    top: auto;
+    right: var(--space-3);
+    bottom: var(--space-3);
+    left: var(--space-3);
+    width: auto;
+    max-height: calc(100vh - 2 * var(--target-touch));
+    margin: 0;
+    overflow-y: auto;
+    position-try-fallbacks: none;
+  }
+
+  .picker:not([popover]) {
+    position: fixed;
+    top: auto;
+    left: var(--space-3);
+  }
+
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    background: var(--color-scrim);
+  }
+}

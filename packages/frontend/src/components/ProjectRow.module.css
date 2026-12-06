@@ -43,7 +43,7 @@
   grid-row: 1 / span 2;
 }
 
-/* Compact's Done: a small "N landed" button. */
+/* Done's toggle: "+N" after the newest landed card, and Compact's small "N landed" button. */
 .landedToggle {
   align-self: flex-start;
   color: var(--color-done-text);
@@ -54,6 +54,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The landed cards "+N" opens: a list in the Done cell, under the toggle, newest first. */
+.landedList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tiles-gap);
+}
+
+/* Compact's landed cards, which "N landed" opens: a strip under the row, across the lanes. */
 .landed {
   grid-column: 2 / -1;
   display: grid;

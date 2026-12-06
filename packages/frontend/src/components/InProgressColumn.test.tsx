@@ -140,8 +140,10 @@ describe("InProgressColumn", () => {
     const fluxSection = await screen.findByRole("region", { name: "flux" });
     const hiveSection = screen.getByRole("region", { name: "hive" });
     expect(sectionNames()).toEqual(["flux", "hive", "empty"]);
-    const h3 = within(fluxSection).getByRole("heading", { level: 3, name: "flux" });
-    const mark = h3.querySelector('[aria-hidden="true"][data-project-color="blue"]')!;
+    within(fluxSection).getByRole("heading", { level: 3, name: "flux" });
+    // The mark is the button beside the h3 that opens the project's picker.
+    const markButton = within(fluxSection).getByRole("button", { name: "Color and icon of flux" });
+    const mark = markButton.querySelector('[aria-hidden="true"][data-project-color="blue"]')!;
     expect(mark).toHaveAttribute("data-size", "lg");
     expect(mark.querySelector("svg")).toHaveAttribute("data-icon", "projects.anchor");
     expect(within(fluxSection).getByRole("link", { name: "Chat" }).getAttribute("href")).toBe("/projects/p1/chat/c-flux");

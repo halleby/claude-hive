@@ -26,7 +26,7 @@
 }
 
 /* A narrow window: InProgressColumn.module.css hides the column at the same 60rem, so the list takes the only track.
-   Without this, it would fall into the column's 336px one. Written out, since custom properties don't work in media
+   Without this, it would fall into the column's 456px one. Written out, since custom properties don't work in media
    queries. */
 @media (max-width: 60rem) {
   .main {

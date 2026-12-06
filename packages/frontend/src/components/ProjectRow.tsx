@@ -1,4 +1,4 @@
-import { useId, useState, type DragEvent } from "react";
+import { useEffect, useId, useState, type DragEvent } from "react";
 import { LANES, waitingChain, type BoardResponse, type CardSummary, type Lane, type ProjectChatSummary, type ProjectSummary } from "@hive/shared";
 import { AddIdea } from "./AddIdea";
 import { CardTile } from "./CardTile";
@@ -28,7 +28,22 @@ interface Props {
   compact?: boolean;
 }
 
-/** One project's row on the Board By lane: its heading, then a cell per lane. */
+/**
+ * The project's landed cards, newest first (docs/changelog/2026-12-06-done-shows-the-latest-landed-card.md): by when each
+ * entered Done, then the cards from before that was recorded, newest first in the board's order, which is oldest first.
+ */
+export function newestLanded(cards: CardSummary[]): CardSummary[] {
+  return cards
+    .filter((card) => card.lane === "done")
+    .reverse()
+    .sort((a, b) => (b.landedAt ?? "").localeCompare(a.landedAt ?? ""));
+}
+
+/**
+ * One project's row on the Board By lane: its heading, then a cell per lane. Done shows only the newest landed card, with
+ * "+N" after it for the rest, which opens them in the cell under it; Compact's Done is "N landed", which opens them all
+ * under the row.
+ */
 export function ProjectRow({
   project,
   cards,
@@ -47,7 +62,17 @@ export function ProjectRow({
   const [landedOpen, setLandedOpen] = useState(false);
   const stripId = useId();
   const landed = cards.filter((card) => card.lane === "done");
+  const [newest, ...older] = newestLanded(cards);
+  // Compact's landed cards open in a strip under the row: its lanes always fit the window. The full layout's open in the
+  // Done cell, under "+N", since its board scrolls sideways and a strip from the row's start would open out of view.
   const showStrip = compact && landedOpen && landed.length > 0;
+  // A list never opens by itself: a switch of layout closes it, and so does having nothing left to list, so the next
+  // landing doesn't bring it back open.
+  const listed = compact ? landed.length : older.length;
+  useEffect(() => setLandedOpen(false), [compact]);
+  useEffect(() => {
+    if (listed === 0) setLandedOpen(false);
+  }, [listed]);
   const canDropOn = (lane: Lane) => lane === "refine" && dragging !== null && dragging.projectId === project.id;
 
   return (
@@ -87,11 +112,36 @@ export function ProjectRow({
                   <span className={styles.landedCount}>{landed.length}</span> landed
                 </Button>
               ) : null
+            ) : lane.id === "done" ? (
+              newest ? (
+                <>
+                  <CardTile card={newest} onOpen={onOpen} onDeleted={onDeleted} chain={waitingChain(newest.id, cards)} />
+                  {older.length > 0 ? (
+                    <Button
+                      size="sm"
+                      className={styles.landedToggle}
+                      aria-label={`${older.length} more landed`}
+                      title={landedOpen ? "Hide the other landed cards" : "Show the other landed cards"}
+                      aria-expanded={landedOpen}
+                      aria-controls={stripId}
+                      onClick={() => setLandedOpen((open) => !open)}
+                    >
+                      <span className={styles.landedCount}>+{older.length}</span>
+                    </Button>
+                  ) : null}
+                  {landedOpen && older.length > 0 ? (
+                    <div id={stripId} role="group" aria-label={`${project.name}, landed`} className={styles.landedList}>
+                      {older.map((card) => (
+                        <CardTile key={card.id} card={card} onOpen={onOpen} onDeleted={onDeleted} chain={waitingChain(card.id, cards)} />
+                      ))}
+                    </div>
+                  ) : null}
+                </>
+              ) : null
             ) : (
               laneCards.map((card) => (
                 <CardTile
                   key={card.id}
-                 
                   card={card}
                   compact={compact}
                   onOpen={onOpen}

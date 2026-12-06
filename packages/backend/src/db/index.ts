@@ -1629,6 +1629,25 @@ export class HiveDb {
     return this.chatFor(cardId, lane).at(-1);
   }
 
+  /**
+   * When each card entered Done, from its last Done visit, for the Board's Done cell
+   * (docs/changelog/2026-12-06-done-shows-the-latest-landed-card.md). A card that landed before lane visits were
+   * recorded has none.
+   */
+  doneTimes(): Map<string, string> {
+    const rows = this.db.prepare("SELECT card_id, MAX(entered_at) AS at FROM lane_visits WHERE lane = 'done' GROUP BY card_id")
+      .all() as { card_id: string; at: string }[];
+    return new Map(rows.map((r) => [r.card_id, r.at]));
+  }
+
+  /** When the card entered Done, or null: see doneTimes. */
+  doneTime(cardId: string): string | null {
+    const r = this.db.prepare("SELECT MAX(entered_at) AS at FROM lane_visits WHERE card_id = ? AND lane = 'done'").get(cardId) as
+      | { at: string | null }
+      | undefined;
+    return r?.at ?? null;
+  }
+
   /** How many times each parked card was parked, from its `park` events; a card never parked isn't in the map. */
   parkCounts(): Map<string, number> {
     const rows = this.db.prepare("SELECT card_id, COUNT(*) AS n FROM events WHERE type = 'park' GROUP BY card_id")

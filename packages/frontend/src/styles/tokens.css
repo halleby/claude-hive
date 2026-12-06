@@ -641,10 +641,11 @@
   /* How tall a chat's reply field grows with what you write before it scrolls */
   --chat-reply-max-height: 40vh;
   --for-you-width: 760px;
-  /* For you's In progress column, left of the list (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md). 336px,
-     so a heading keeps its name, Chat, Ideas and the fold chevron on one line in every skin
-     (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md) */
-  --progress-col-width: 336px;
+  /* For you's In progress column, left of the list (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md). 456px,
+     so a heading as long as "remarkable-sketcher" keeps its name, Chat, Ideas with a count and the fold chevron on one
+     line in every skin, while the column scrolls and its scrollbar takes its share
+     (docs/changelog/2026-12-06-wider-in-progress-column.md) */
+  --progress-col-width: 456px;
   /* The most lines a mini tile's title takes in For you's In progress column */
   --mini-tile-title-lines: 2;
 
@@ -679,7 +680,6 @@
   --project-mark-size-sm: 16px;
   /* Moves a mark onto the first line of a name that wraps, as --icon-first-line-md does for an icon */
   --project-mark-first-line: calc((1lh - var(--project-mark-size)) / 2);
-  --project-mark-first-line-sm: calc((1lh - var(--project-mark-size-sm)) / 2);
   /* The Projects page's picker: its icons in rows of 12 and its 16 colors in two rows of 8 on the icons' column tracks;
      on a phone, 44px targets, the icons 7 across and the colors 4 across. Seven 44px targets fit a 375px screen, not
      360px (docs/changelog/2026-12-06-sixteen-project-colours.md) */

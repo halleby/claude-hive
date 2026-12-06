@@ -730,6 +730,8 @@ export const PROJECT_ICONS = [
   { id: "code", name: "Code" },
   { id: "coffee", name: "Coffee" },
   { id: "compass", name: "Compass" },
+  { id: "credit-card", name: "Credit card" },
+  { id: "dumbbell", name: "Dumbbell" },
   { id: "fish", name: "Fish" },
   { id: "flame", name: "Flame" },
   { id: "flask", name: "Flask" },
@@ -738,28 +740,36 @@ export const PROJECT_ICONS = [
   { id: "globe", name: "Globe" },
   { id: "graduation-cap", name: "Graduation cap" },
   { id: "heart", name: "Heart" },
+  { id: "heart-pulse", name: "Heart pulse" },
   { id: "hexagon", name: "Hexagon" },
+  { id: "inbox", name: "Inbox" },
   { id: "layers", name: "Layers" },
   { id: "leaf", name: "Leaf" },
   { id: "lightbulb", name: "Lightbulb" },
+  { id: "list-checks", name: "List checks" },
   { id: "message-circle", name: "Message circle" },
   { id: "mountain", name: "Mountain" },
   { id: "music", name: "Music" },
   { id: "package", name: "Package" },
   { id: "palette", name: "Palette" },
   { id: "pen-tool", name: "Pen tool" },
+  { id: "pencil", name: "Pencil" },
+  { id: "person-standing", name: "Person standing" },
+  { id: "plane", name: "Plane" },
   { id: "presentation", name: "Presentation" },
   { id: "printer", name: "Printer" },
   { id: "puzzle", name: "Puzzle" },
   { id: "rocket", name: "Rocket" },
   { id: "shapes", name: "Shapes" },
   { id: "smartphone", name: "Smartphone" },
+  { id: "smile", name: "Smile" },
   { id: "sprout", name: "Sprout" },
   { id: "star", name: "Star" },
   { id: "sticky-note", name: "Sticky note" },
   { id: "store", name: "Store" },
   { id: "target", name: "Target" },
   { id: "terminal", name: "Terminal" },
+  { id: "timer", name: "Timer" },
   { id: "trophy", name: "Trophy" },
   { id: "users", name: "Users" },
   { id: "wand-sparkles", name: "Wand sparkles" },
@@ -836,6 +846,12 @@ export interface CardSummary {
    * parked. Delete's question on a tile and the Ideas page names the old branch from it. Missing reads as 0.
    */
   parkCount?: number;
+  /**
+   * When a card in Done got there, from its last Done visit (docs/changelog/2026-12-06-done-shows-the-latest-landed-card.md):
+   * the Board's Done cell shows the newest. Sent only for a card in Done; null for one that landed before lane visits
+   * were recorded. Missing reads as null.
+   */
+  landedAt?: string | null;
 }
 
 /**

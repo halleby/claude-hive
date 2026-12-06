@@ -1120,10 +1120,11 @@ export class Hive {
         const byId = new Map(cards.map((card) => [card.id, card]));
         const held = new Set(this.db.listHeld().flatMap((row) => (row.cardId ? [row.cardId] : [])));
         const parks = this.db.parkCounts();
+        const done = this.db.doneTimes();
         return cards.map((card) => withHeld(
           cardSummary(
             card, places.get(card.id) ?? null, this.hold.standing(), waitLink(card, (id) => byId.get(id)),
-            this.visitedForSkip(card), parks.get(card.id) ?? 0,
+            this.visitedForSkip(card), parks.get(card.id) ?? 0, done.get(card.id) ?? null,
           ),
           held.has(card.id)));
       })(),
@@ -9534,7 +9535,11 @@ export class Hive {
     const link = waitLink(card, (id) => this.db.getCard(id));
     const place = card.queueTicket === null ? null : queuePlaces(this.queuedCards(card.projectId)).get(card.id) ?? null;
     const visited = this.visitedForSkip(card);
-    return withHeld(cardSummary(card, place, limit, link, visited, this.db.parkCount(card.id)), this.db.heldForCard(card.id).length > 0);
+    const landedAt = card.lane === "done" ? this.db.doneTime(card.id) : null;
+    return withHeld(
+      cardSummary(card, place, limit, link, visited, this.db.parkCount(card.id), landedAt),
+      this.db.heldForCard(card.id).length > 0,
+    );
   }
 
   /**
@@ -9707,10 +9712,12 @@ function writeMockupReadme(folder: string, title: string, url: string): void {
  */
 export function cardSummary(
   c: CardRow, queuePlace: number | null, limit: { type: string; resetsAt: string | null } | null = null,
-  link: WaitLink | null = null, visited: readonly Lane[] = [], parkCount = 0,
+  link: WaitLink | null = null, visited: readonly Lane[] = [], parkCount = 0, landedAt: string | null = null,
 ): CardSummary {
   return {
     parkCount,
+    // Only a card in Done carries when it got there (docs/changelog/2026-12-06-done-shows-the-latest-landed-card.md).
+    ...(c.lane === "done" ? { landedAt } : {}),
     id: c.id, projectId: c.projectId, title: c.title, lane: c.lane, state: c.paused ? "paused" : c.state, moveError: c.moveError,
     queuePlace, waiting: pageWaiting(c.waiting, limit), turnStatus: c.turnStatus, waitsFor: link, size: c.size, route: c.route,
     skipped: skippedLanes({ lane: c.lane, mockup: c.mockup, route: c.route, visited }),

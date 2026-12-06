@@ -138,8 +138,10 @@ describe("PhoneHome by status", () => {
     const projects = await screen.findByRole("region", { name: "Projects" });
     await waitFor(() => expect(within(projects).getAllByRole("heading", { level: 3 })).toHaveLength(2));
     for (const heading of within(projects).getAllByRole("heading", { level: 3 })) {
-      expect(heading.getAttribute("data-size")).toBe("row");
-      expect(heading.firstElementChild).toHaveAttribute("data-size", "sm");
+      const title = heading.parentElement!;
+      expect(title.getAttribute("data-size")).toBe("row");
+      const mark = within(title).getByRole("button", { name: /^Color and icon of / }).firstElementChild;
+      expect(mark).toHaveAttribute("data-size", "sm");
     }
   });
 });
@@ -162,9 +164,10 @@ describe("PhoneHome by project", () => {
     expect(within(first).getAllByText("flux")).toHaveLength(1);
     // Each group opens with the big heading: the large mark and the name.
     for (const section of sections) {
-      const heading = within(section).getByRole("heading", { level: 3 });
-      expect(heading.getAttribute("data-size")).toBe("heading");
-      expect(heading.firstElementChild).toHaveAttribute("data-size", "lg");
+      const title = within(section).getByRole("heading", { level: 3 }).parentElement!;
+      expect(title.getAttribute("data-size")).toBe("heading");
+      const mark = within(title).getByRole("button", { name: /^Color and icon of / }).firstElementChild;
+      expect(mark).toHaveAttribute("data-size", "lg");
     }
   });
 

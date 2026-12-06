@@ -3,8 +3,8 @@ import type { ProjectChatSummary, ProjectSummary } from "@hive/shared";
 import { useLastChat } from "./lastChat";
 import { ASKING_LABEL, chatPath } from "./ProjectHeading";
 import { Button, ButtonLink } from "./ui/Button";
+import { ProjectMarkPicker } from "./ProjectMarkPicker";
 import { Icon } from "./ui/Icon";
-import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./HomeProjectHeading.module.css";
 
 interface Props {
@@ -51,7 +51,8 @@ export interface HeadingGrip {
 
 /**
  * A project's heading in Home's In progress column (docs/specs/2026-11-30-chat-and-ideas-on-home-s-project-heading.md,
- * docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md): its mark and name, then Chat and Ideas as links,
+ * docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md): its mark, which opens the project's Color and
+ * Icon picker as on Projects (docs/changelog/2026-12-06-home-headings-open-the-mark-picker.md), and name, then Chat and Ideas as links,
  * so Cmd-click opens a new tab as the mini tiles under it do. With a `fold`, a chevron after Ideas folds the project's
  * cards away and back, so the name stays in line with the tiles under it. With a `grip`, a button with the grip icon sits in the
  * gutter left of the mark and moves the project (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md,
@@ -79,15 +80,12 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", gr
           <Icon name="controls.reorder" />
         </button>
       ) : null}
-      <h3 className={styles.name} data-size={size}>
-        <ProjectMark
-          className={styles.mark}
-          color={project.color}
-          icon={project.icon}
-          size={size === "row" ? "sm" : "lg"}
-        />
-        <span className={styles.nameText}>{project.name}</span>
-      </h3>
+      {/* The mark opens the project's Color and Icon picker, beside the name and outside the h3, so the heading's
+          name is the project's name alone. */}
+      <div className={styles.title} data-size={size}>
+        <ProjectMarkPicker className={styles.mark} project={project} size={size === "row" ? "sm" : "lg"} />
+        <h3 className={styles.name}>{project.name}</h3>
+      </div>
       <span className={styles.actions}>
         <ButtonLink
           size="sm"

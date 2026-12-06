@@ -151,7 +151,7 @@ describe("Projects page", () => {
 
     it("lays the 16 colors out in two rows of 8 on the icons' 32px tracks, and 4 across on a phone", () => {
       const css = Object.values(
-        import.meta.glob<string>("./Projects.module.css", { query: "?raw", import: "default", eager: true }),
+        import.meta.glob<string>("../components/ProjectMarkPicker.module.css", { query: "?raw", import: "default", eager: true }),
       )[0]!;
       const tokens = Object.values(
         import.meta.glob<string>("../styles/tokens.css", { query: "?raw", import: "default", eager: true }),
@@ -171,7 +171,7 @@ describe("Projects page", () => {
 
     it("lays the icons out 7 across on a phone, in 44px targets", () => {
       const css = Object.values(
-        import.meta.glob<string>("./Projects.module.css", { query: "?raw", import: "default", eager: true }),
+        import.meta.glob<string>("../components/ProjectMarkPicker.module.css", { query: "?raw", import: "default", eager: true }),
       )[0]!;
       const tokens = Object.values(
         import.meta.glob<string>("../styles/tokens.css", { query: "?raw", import: "default", eager: true }),
@@ -212,7 +212,7 @@ describe("Projects page", () => {
       await openPicker("flux");
       const group = within(panel("flux")).getByRole("group", { name: "Icon" });
       const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
-      expect(radios).toHaveLength(48);
+      expect(radios).toHaveLength(58);
       expect(radios.map((r) => r.labels?.[0]?.textContent)).toEqual(PROJECT_ICONS.map((i) => i.name));
       // One shared name is what gives the browser's arrow keys: ArrowRight and ArrowDown move to the next radio.
       // jsdom doesn't move a radio on an arrow key by itself, so this is the part that can be tested here.
@@ -229,7 +229,7 @@ describe("Projects page", () => {
       expect(swatches.filter(Boolean)).toHaveLength(1);
       expect(swatches[0]).toHaveAttribute("data-project-color", "blue");
       expect(swatches[0]!.querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
-      expect(group.querySelectorAll("svg")).toHaveLength(48);
+      expect(group.querySelectorAll("svg")).toHaveLength(58);
     });
 
     it("saves a pick at once, and the panel's head mark changes", async () => {
@@ -294,7 +294,7 @@ describe("Projects page", () => {
 
     it("lays the icons out as an even grid, with 44px targets on a phone", () => {
       const source = Object.entries(
-        import.meta.glob<string>("./Projects.module.css", { query: "?raw", import: "default", eager: true }),
+        import.meta.glob<string>("../components/ProjectMarkPicker.module.css", { query: "?raw", import: "default", eager: true }),
       )[0]![1];
       const grid = source.slice(source.indexOf(".iconGrid {"), source.indexOf("}", source.indexOf(".iconGrid {")));
       expect(grid).toContain("display: grid");
@@ -638,7 +638,7 @@ describe("Projects page mark picker", () => {
     expect(within(picker("hive")).getByRole("radio", { name: "Green" })).toBeChecked();
   });
 
-  it("holds the 16 colors and the 48 icons as two radio groups, each with one name and the current one checked", async () => {
+  it("holds the 16 colors and the 58 icons as two radio groups, each with one name and the current one checked", async () => {
     await show();
     await userEvent.click(markButton("flux"));
     const colors = within(picker("flux")).getByRole("group", { name: "Color" });
@@ -648,7 +648,7 @@ describe("Projects page mark picker", () => {
     expect(within(colors).getByRole("radio", { name: "Blue" })).toBeChecked();
     const icons = within(picker("flux")).getByRole("group", { name: "Icon" });
     const iconRadios = within(icons).getAllByRole("radio") as HTMLInputElement[];
-    expect(iconRadios).toHaveLength(48);
+    expect(iconRadios).toHaveLength(58);
     expect(iconRadios.map((r) => r.labels?.[0]?.textContent)).toEqual(PROJECT_ICONS.map((i) => i.name));
     expect(new Set(iconRadios.map((r) => r.name))).toEqual(new Set(["icon-p1"]));
     expect(within(icons).getByRole("radio", { name: "Anchor" })).toBeChecked();
@@ -765,7 +765,7 @@ describe("Projects page mark picker", () => {
 
   it("draws the picker on the popover ground, and as a sheet across the width with 44px targets on a phone", () => {
     const source = Object.entries(
-      import.meta.glob<string>("./Projects.module.css", { query: "?raw", import: "default", eager: true }),
+      import.meta.glob<string>("../components/ProjectMarkPicker.module.css", { query: "?raw", import: "default", eager: true }),
     )[0]![1];
     const rule = (from: string, selector: string) =>
       from.slice(from.indexOf(`${selector} {`), from.indexOf("}", from.indexOf(`${selector} {`)));
