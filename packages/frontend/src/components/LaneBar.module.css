@@ -15,9 +15,10 @@
   gap: var(--space-4);
 }
 
-/* Spec's review state takes the row's free width, so its buttons sit at the row's end. */
+/* Spec's review state takes the row's free width, so its buttons sit at the row's end. Its basis is its text, so a row
+   too short for both wraps the buttons below rather than squeezing the line to a word a line. */
 .state {
-  flex: 1;
+  flex: auto;
   min-width: 0;
   font-family: var(--font-label);
   font-size: var(--text-md);
@@ -27,7 +28,7 @@
 
 /* Spec's two state lines, the writer's status above the review's, share the row's free width. */
 .states {
-  flex: 1;
+  flex: auto;
   min-width: 0;
   display: flex;
   flex-direction: column;

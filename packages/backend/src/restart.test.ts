@@ -561,4 +561,68 @@ describe("the restart's gate", { timeout: 30_000 }, () => {
       expect(after.detail(chatId).chat.at(-1)).toMatchObject({ text: "The hive restarted, so the project chat gets your message now." });
     });
   });
+
+  // docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Retry when the limit lifts: the restart's gate
+  describe("a pending retry the limit's lift runs while the gate is up", () => {
+    const LIMIT_TEXT = "You've hit your 5-hour limit";
+    const limitHit = (): TurnOutcome => ({
+      kind: "error", message: LIMIT_TEXT,
+      apiError: {
+        kind: "limit", error: "rate_limit", text: LIMIT_TEXT,
+        limit: { type: "five_hour", resetsAt: new Date(Date.now() + 72 * 60_000).toISOString() },
+      },
+    });
+
+    it("clears a talk turn's retry and holds it as a held row, which runs after the gate comes down", async () => {
+      const { id, po } = await inRefine("Retry");
+      hive.sendMessage(id, "Per printer.");
+      const hit = lastOf("product-owner", id);
+      await hit.end(limitHit());
+      expect(db.getSession(po.request.sessionId)!.retryOnLift).not.toBeNull();
+      gate.raise();
+      const before = turnsOf("product-owner", id).length;
+      hive.retryAll();
+      expect(turnsOf("product-owner", id)).toHaveLength(before);
+      expect(db.getSession(po.request.sessionId)!.retryOnLift).toBeNull();
+      expect(heldOf(id)).toMatchObject([{ what: "turn", message: "Per printer.", background: false }]);
+      gate.lower();
+      hive.afterGateDown("cancel");
+      expect(turnsOf("product-owner", id)).toHaveLength(before + 1);
+      expect(lastOf("product-owner", id).request.message).toBe("Per printer.");
+    });
+
+    it("holds a setup's retry as a background held row", async () => {
+      runner.holdSetup = true;
+      const card = hive.createCard(projectId, "Setup", "Set it up.");
+      await hive.moveCard(card.id, "refine");
+      await waitFor(() => runner.setupTurns.length === 1);
+      const setup = runner.setupTurns[0]!;
+      await setup.end(limitHit());
+      await waitFor(() => hive.card(card.id).setup?.status === "failed");
+      expect(db.getSession(setup.request.sessionId)!.retryOnLift).not.toBeNull();
+      gate.raise();
+      hive.retryAll();
+      await waitFor(() => heldOf(card.id).some((h) => h.background));
+      expect(runner.setupTurns).toHaveLength(1);
+      expect(db.getSession(setup.request.sessionId)!.retryOnLift).toBeNull();
+    });
+
+    it("holds a project chat's retry in the chat's held row", async () => {
+      const limited = new ProjectChats({ db, hub, runner, role, log: () => {}, gate, limit });
+      const { id: chatId } = limited.create(projectId, "How does a card move?");
+      const first = runner.last.request.message;
+      runner.last.handlers.onSessionCreated();
+      await runner.last.end(limitHit());
+      expect(db.getChat(chatId)!.retryOnLift).not.toBeNull();
+      gate.raise();
+      const before = runner.turns.length;
+      hive.retryAll();
+      expect(runner.turns).toHaveLength(before);
+      expect(db.getChat(chatId)!.retryOnLift).toBeNull();
+      gate.lower();
+      expect(limited.carryOnHeld("cancel")).toBe(1);
+      expect(runner.turns).toHaveLength(before + 1);
+      expect(runner.last.request.message).toBe(first);
+    });
+  });
 });

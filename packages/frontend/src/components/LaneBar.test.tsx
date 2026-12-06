@@ -130,7 +130,7 @@ describe("LaneBar, Spec's review state", () => {
   it.each(cases)("%s: Review & sign off sits between Review and Sign off and follows Review", (state) => {
     render(<SpecBar d={detail(state)} />);
     const buttons = bar().getAllByRole("button") as HTMLButtonElement[];
-    expect(buttons.map((b) => b.textContent)).toEqual(["Review", "Review & sign off", "Sign off", "Pause"]);
+    expect(buttons.map((b) => b.textContent)).toEqual(["Review", "Review & sign off", "Sign off", "Sign off & pause", "Pause"]);
     expect(buttons[1]!).toHaveProperty("disabled", buttons[0]!.disabled);
     expect(buttons[1]!.getAttribute("title")).toBe(buttons[0]!.getAttribute("title"));
   });
@@ -449,6 +449,23 @@ describe("LaneBar, paused", () => {
     unmount();
     bar(pausedDetail({ lane: "ship", paused: { since, stopped: null, leftQueue: true } }));
     expect(screen.getByRole("status")).toHaveTextContent("It left the Land on main queue.");
+  });
+
+  // docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Sign off & pause
+  it("shows Back to Spec beside Resume on a card Sign off & pause paused, and presses back-to-spec", async () => {
+    const back = vi.spyOn(api, "backToSpec").mockResolvedValue({} as never);
+    bar(pausedDetail({ lane: "plan", paused: { since, stopped: null, leftQueue: false, signoff: true } }));
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing runs until you resume.");
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Back to Spec", "Resume"]);
+    await userEvent.click(screen.getByRole("button", { name: "Back to Spec" }));
+    expect(back).toHaveBeenCalledWith("c1");
+  });
+
+  it("offers Sign off & pause right after Sign off in Spec", () => {
+    const spec = detail("fresh", { lane: "spec" }, "# Spec");
+    render(<LaneBar cardId="c1" actions={laneActionsFor(spec)} onMoved={() => {}} paused={spec} />);
+    const names = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names.indexOf("Sign off & pause")).toBe(names.indexOf("Sign off") + 1);
   });
 
   it("ends an unpaused bar with Pause, and Resume presses the resume call", async () => {

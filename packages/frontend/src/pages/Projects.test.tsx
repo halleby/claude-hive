@@ -247,6 +247,19 @@ describe("Projects page", () => {
     expect(api.listProjects).toHaveBeenCalledTimes(1);
   });
 
+  it("follows projects.reordered without another load", async () => {
+    await show();
+    const names = () =>
+      screen
+        .getAllByRole("region")
+        .map((r) => r.getAttribute("aria-label"))
+        .filter((n) => n === "flux" || n === "hive");
+    expect(names()).toEqual(["flux", "hive"]);
+    emit({ type: "projects.reordered", projectIds: ["p2", "p1"] });
+    expect(names()).toEqual(["hive", "flux"]);
+    expect(api.listProjects).toHaveBeenCalledTimes(1);
+  });
+
   it("says so, with a link to the Board, when there are no projects", async () => {
     await show([]);
     expect(await screen.findByText(/No projects yet\. Add one on the/)).toBeInTheDocument();

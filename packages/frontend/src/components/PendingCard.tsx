@@ -10,6 +10,7 @@ import { Icon } from "./ui/Icon";
 import { Markdown, markdownToPlain } from "./ui/Markdown";
 import { TextBox } from "./ui/TextBox";
 import styles from "./PendingCard.module.css";
+import { TextField } from "./ui/TextField";
 
 type QuestionItem = Extract<PendingItem, { kind: "question" }>;
 type PermissionItem = Extract<PendingItem, { kind: "permission" }>;
@@ -173,9 +174,8 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = f
                   ))}
               </ul>
             ) : null}
-            <input
+            <TextField
               className={styles.free}
-              type="text"
               aria-label={`Your own words for: ${q.question}`}
               placeholder="Or answer in your own words"
               value={input.free[q.question] ?? ""}

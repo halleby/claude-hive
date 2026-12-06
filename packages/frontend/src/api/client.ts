@@ -40,6 +40,8 @@ import type {
   DeleteResult,
   GoodBody,
   ReviewBody,
+  SignoffBody,
+  ReorderProjectsBody,
   MockupInfo,
   ProjectColor,
   ProjectIdeas,
@@ -180,6 +182,9 @@ export const api = {
   checkProject: (id: string) => request<BoardResponse>("POST", `/projects/${encodeURIComponent(id)}/check`),
   // The Projects page: the list, a new color (answers with the project), what removing would delete, and removing.
   listProjects: () => request<ProjectsResponse>("GET", "/projects"),
+  /** Home's drop: the shown projects in their new order. Answers every project in the order the hive now holds. */
+  reorderProjects: (ids: string[]) =>
+    request<ProjectsResponse>("PUT", "/projects/order", { projectIds: ids } satisfies ReorderProjectsBody),
   updateProject: (id: string, body: Pick<UpdateProjectBody, "color" | "icon">) =>
     request<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, body satisfies UpdateProjectBody),
   projectIdeas: (id: string) => request<ProjectIdeas>("GET", `/projects/${encodeURIComponent(id)}/ideas`),
@@ -220,7 +225,8 @@ export const api = {
   keepMockup: (id: string) => request<unknown>("POST", `/cards/${encodeURIComponent(id)}/keep-mockup`),
   // `{ signoff: true }` is Review & sign off: the backend signs the card off by itself if the review asks nothing.
   review: (id: string, body?: ReviewBody) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/review`, body),
-  signoff: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/signoff`),
+  // `{ pause: true }` is Sign off & pause: signed off, the card waits paused in the next lane until Resume.
+  signoff: (id: string, body?: SignoffBody) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/signoff`, body),
   backToSpec: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-spec`),
   backToBuild: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-build`),
   moveOn: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/move-on`),

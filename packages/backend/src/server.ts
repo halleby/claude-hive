@@ -3,6 +3,8 @@
 // switch is on, a second listener serves the same app on this desktop's NordVPN Meshnet address and nothing else, and
 // lets in only a phone you paired (docs/specs/2026-12-01-mobile-view-over-meshnet.md). It never binds 0.0.0.0, so the
 // Wi-Fi and LAN addresses are never bound.
+import { mkdirSync } from "node:fs";
+import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +12,7 @@ import { APP_VERSION } from "@hive/shared";
 import { createApp } from "./app";
 import { ProjectChats } from "./chats";
 import { HiveDb } from "./db";
+import { claimDatabase, lockPath } from "./db/lock";
 import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive } from "./hive";
@@ -17,7 +20,7 @@ import { Notifier, PhoneNotifier, platformNotifications, Presence } from "./noti
 import { filePushKeyStore, loadPushKeys } from "./notifications/webPush";
 import { RemoteAccess } from "./remote/access";
 import { fileCaStore } from "./remote/tls";
-import { processApps } from "./preview/apps";
+import { killRunsToEnd, processApps } from "./preview/apps";
 import { lsofPorts } from "./preview/ports";
 import { Rulebooks } from "./rulebook";
 import { LAST_RESTART, RestartController } from "./restart/controller";
@@ -38,6 +41,30 @@ const devPagePort = Number(process.env.HIVE_DEV_PAGE_PORT ?? 5173);
 const dbPath = process.env.HIVE_DB ?? join(homedir(), ".claude-hive", "hive.db");
 const pageDir = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../frontend/dist");
 
+// One hive per database, claimed before anything reads the database: a second hive would run the startup recovery
+// against the first one's live cards (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md). The claim
+// lets go when the process ends, however it ends.
+mkdirSync(dirname(dbPath), { recursive: true });
+const claim = claimDatabase(dbPath, 5000);
+if (!claim) {
+  console.error(
+    `Another hive is already using ${dbPath} (it holds ${lockPath(dbPath)}). Stop that one first, or give this one a ` +
+      "database of its own with HIVE_DB.",
+  );
+  process.exit(1);
+}
+// A taken port ends the hive before the startup recovery runs: recovered turns would otherwise start, then die with
+// the process, spending the one resume each cut-off turn gets. The listen callback below still catches a port taken
+// in between.
+const portError = await new Promise<Error | null>((done) => {
+  const probe = createServer();
+  probe.once("error", done);
+  probe.listen(port, "127.0.0.1", () => probe.close(() => done(null)));
+});
+if (portError) {
+  console.error(`Claude Hive couldn't listen on 127.0.0.1:${port}: ${portError.message}`);
+  process.exit(1);
+}
 const db = new HiveDb(dbPath);
 // Restart and update (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md): the hive's own checkout and
 // the commit it runs, read once at startup, and the gate that holds every turn from the press until the exit.
@@ -48,8 +75,13 @@ const hub = new EventHub();
 const specFormatDir = process.env.HIVE_SPEC_FORMAT_DIR ?? join(homedir(), ".claude", "skills", "spec-format");
 const apps = processApps();
 // The card apps the hive started end with it; startup starts them again (docs/specs/2026-11-27-try-it-runs-the-app.md).
-// A signal listener replaces Node's default exit, so the handler exits by itself.
-process.on("exit", () => apps.killAll());
+// So does a landing's test run, which the restart's recovery undoes. A signal listener replaces Node's default exit,
+// so the handler exits by itself.
+process.on("exit", () => {
+  apps.killAll();
+  killRunsToEnd();
+  claim.release();
+});
 process.on("SIGINT", () => process.exit(130));
 process.on("SIGTERM", () => process.exit(143));
 // The plan's usage limit, while it holds: one for the whole hive, shared by the usage service, which reads every minute
@@ -82,7 +114,9 @@ const rulebooks = new Rulebooks({
   db, hub, git, roleOrder: () => hiveRef?.roles().roles.map((r) => r.name) ?? [], log: (message) => console.log(message), gate,
 });
 // Project chats run beside the hive, on the same database, event stream and session runner.
-const chats = new ProjectChats({ db, hub, runner, role, rulebook: (projectId) => rulebooks.get(projectId), gate });
+// A chat turn that hits the plan's limit sets the one hold, marking nothing as notified, and runs again once it lifts
+// (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Retry when the limit lifts).
+const chats = new ProjectChats({ db, hub, runner, role, rulebook: (projectId) => rulebooks.get(projectId), gate, limit });
 const hive = new Hive({
   db, hub, git, runner, probe: new SdkTrustProbe(), role,
   listRoles: () => listRoles(), listShared: () => listShared(), specFormatDir,
@@ -127,8 +161,10 @@ const lastRestart = takeRestartRecord(dirname(resolve(dbPath)), db, { commit: ru
 // Local data the tester's run set aside goes back first, before any turn resumes on it, paused cards included
 // (docs/specs/2026-12-05-bring-in-martin-s-check-tester-test-data.md, Pause, the restart gate and the limit).
 await hive.putBackAfterRestart();
-hive.recoverAfterRestart();
 chats.recoverAfterRestart();
+hive.recoverAfterRestart();
+// A chat's pending retry with no hold standing after recovery runs now, as at a lift on its timer.
+chats.retryPendingIfNoHold();
 // The turns the gate held carry on once recovery is done: the cards', then the chats', oldest first.
 const heldStarted = hive.carryOnHeld("restart") + chats.carryOnHeld("restart");
 if (lastRestart && heldStarted > 0) db.setSetting(LAST_RESTART, { ...lastRestart, heldStarted });
@@ -145,7 +181,13 @@ const app = createApp(hive, hub, {
   ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart, history,
 });
 remote.attach(app);
-app.listen(port, "127.0.0.1", () => {
+// Express 5 hands a listen error to this callback instead of throwing it, so a port taken since the probe above has to
+// end the process here.
+app.listen(port, "127.0.0.1", (error) => {
+  if (error) {
+    console.error(`Claude Hive couldn't listen on 127.0.0.1:${port}: ${error.message}`);
+    process.exit(1);
+  }
   console.log(`Claude Hive ${APP_VERSION} on http://127.0.0.1:${port} (data: ${dbPath})`);
   void remote.start();
 });

@@ -10,6 +10,7 @@ import { TextBox } from "./ui/TextBox";
 import { registerUnsent, takeUnsent } from "./unsentText";
 import { WaitsForPicker } from "./WaitsForPicker";
 import styles from "./NewIdea.module.css";
+import { TextField } from "./ui/TextField";
 
 /**
  * New idea in the header: a button and the small form under it (docs/specs/2026-11-27-board-by-project.md). The
@@ -417,9 +418,8 @@ export function NewIdea() {
               </label>
               <label className={styles.field}>
                 Title
-                <input
+                <TextField
                   ref={titleRef}
-                  type="text"
                   className={styles.control}
                   value={title}
                   disabled={locked}

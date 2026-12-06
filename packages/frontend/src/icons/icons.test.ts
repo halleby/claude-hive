@@ -24,7 +24,7 @@ function parse(source: string): Document {
 describe("icons.json and svg/", () => {
   it("name each other: every value is a file in svg/, and every file is named by an id", () => {
     const values = GROUPS.flatMap((group) => Object.values(icons[group] as Record<string, string>));
-    expect(fileNames).toHaveLength(92);
+    expect(fileNames).toHaveLength(93);
     for (const value of values) expect(fileNames, `icons.json names ${value}`).toContain(value);
     for (const file of fileNames) expect(values, `svg/${file}.svg is named`).toContain(file);
   });

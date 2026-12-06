@@ -799,6 +799,14 @@
 :root {
 }
 
+/* Moving a project on Home (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md): the grip's width, in the
+   In progress column's left gutter, and how long the other headings take to slide out of the way and a dropped one to
+   settle. Both point at primitives, so no skin needs a value of its own. */
+:root {
+  --reorder-grip-width: var(--sp-4);
+  --reorder-slide: var(--dur-1);
+}
+
 /* The phone layout and remote access (docs/specs/2026-12-01-mobile-view-over-meshnet.md). */
 :root {
   /* Text fields on a phone: 16px, so iOS Safari doesn't zoom the page when one gets focus */

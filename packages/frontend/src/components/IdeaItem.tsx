@@ -11,6 +11,7 @@ import { TextBox } from "./ui/TextBox";
 import { ChainList, WaitsForLine } from "./WaitsForLine";
 import { WaitsForPicker } from "./WaitsForPicker";
 import styles from "./IdeaItem.module.css";
+import { TextField } from "./ui/TextField";
 
 export type IdeaMode = "view" | "edit" | "delete";
 
@@ -128,8 +129,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, ch
         >
           <label className={styles.field}>
             Title
-            <input
-              type="text"
+            <TextField
               className={styles.control}
               value={title}
               onChange={(event) => setTitle(event.target.value)}

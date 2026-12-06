@@ -136,11 +136,20 @@ export class LimitHold {
   }
 
   /**
-   * A hands-off turn hit the limit. A hold already standing keeps whichever limit resets later; a reset it lacked is
-   * filled in. A hit with no reset takes it from the last read's matching window.
+   * A turn hit the limit. A hold already standing keeps whichever limit resets later; a reset it lacked is filled in. A
+   * hit with no reset takes it from the last read's matching window.
+   *
+   * `notice` says what the hit does about the Usage limit notification
+   * (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Retry when the limit lifts):
+   * - `offer`, the default (a hands-off turn's, the committer's): the hold offers it, unless this limit was notified.
+   * - `told` (a card's Refine, Mockup or Spec reply): the card's own Stuck notification told the person, so the limit
+   *   counts as notified and no Usage limit notification is offered for it, now or for a later hands-off wait.
+   * - `none` (a setup's, a project chat's): the hold is set and nothing is marked, so the first hands-off card that
+   *   then waits on it still offers the notification (`cardWaits`).
    */
-  hit(input: { type: string; resetsAt: string | null; cardId: string | null }): void {
+  hit(input: { type: string; resetsAt: string | null; cardId: string | null; notice?: "offer" | "told" | "none" }): void {
     this.dropPassedNotified();
+    const notice = input.notice ?? "offer";
     const resetsAt = input.resetsAt ?? matchingWindow(input.type, this.windows)?.resetsAt ?? null;
     const hold = this.state.hold;
     if (hold) {
@@ -149,13 +158,23 @@ export class LimitHold {
       if (known === null && next !== null && (hold.type === input.type || hold.type === "unknown")) {
         this.fillIn(input.type, resetsAt!);
       } else if (next !== null && known !== null && next > known) {
-        this.set({ ...hold, type: input.type, resetsAt, readLifts: true });
+        const moved = { ...hold, type: input.type, resetsAt, readLifts: true };
+        if (notice === "told") this.setQuietly(moved);
+        else if (notice === "none") this.setSilently(moved);
+        else this.set(moved);
+      }
+      // A hands-off hit on a hold nobody was told of (a setup or a project chat found the limit first) offers it now. A
+      // talk reply that finds the same hold has told the person through its own card.
+      if (notice === "offer") this.cardWaits(input.cardId);
+      else if (notice === "told") {
+        const now = this.state.hold!;
+        this.save({ ...this.state, notified: { type: now.type, resetsAt: now.resetsAt } });
       }
       return;
     }
     const lastLift = this.state.readLift;
     const sameAsReadLift = !!lastLift && resetsAt !== null && lastLift.type === input.type && lastLift.resetsAt === resetsAt;
-    this.set({
+    const fresh: Hold = {
       type: input.type,
       resetsAt,
       since: new Date().toISOString(),
@@ -163,6 +182,27 @@ export class LimitHold {
       lastReadLift: resetsAt === null ? (lastLift?.at ?? null) : null,
       firstCardId: input.cardId,
       notice: null,
+    };
+    if (notice === "told") this.setQuietly(fresh);
+    else if (notice === "none") this.setSilently(fresh);
+    else this.set(fresh);
+  }
+
+  /**
+   * A hands-off card starts waiting on the standing hold (held back before its turn, or its own hit): when nobody has
+   * been told of this limit yet, the hold offers the Usage limit notification now, named after that card. A limit a
+   * talk reply found, or one already notified, offers nothing.
+   */
+  cardWaits(cardId: string | null): void {
+    this.dropPassedNotified();
+    const hold = this.state.hold;
+    if (!hold) return;
+    const notified = this.state.notified;
+    if (notified && notified.type === hold.type && notified.resetsAt === hold.resetsAt) return;
+    this.save({
+      ...this.state,
+      hold: { ...hold, notice: noticeKey(hold.type, hold.resetsAt), firstCardId: cardId ?? hold.firstCardId },
+      notified: { type: hold.type, resetsAt: hold.resetsAt },
     });
   }
 
@@ -231,6 +271,24 @@ export class LimitHold {
       notice = noticeKey(hold.type, hold.resetsAt);
     }
     this.save({ ...this.state, hold: { ...hold, notice }, notified });
+    this.arm();
+  }
+
+  /**
+   * Set the hold from a talk reply's hit: its limit counts as notified, and the notification it already offers (none
+   * for a new hold) stays as it was.
+   */
+  private setQuietly(hold: Hold): void {
+    this.save({ ...this.state, hold, notified: { type: hold.type, resetsAt: hold.resetsAt } });
+    this.arm();
+  }
+
+  /**
+   * Set the hold from a setup's or a project chat's hit: nothing counts as notified, and the notification it already
+   * offers (none for a new hold) stays as it was, so the first hands-off wait still offers one.
+   */
+  private setSilently(hold: Hold): void {
+    this.save({ ...this.state, hold });
     this.arm();
   }
 

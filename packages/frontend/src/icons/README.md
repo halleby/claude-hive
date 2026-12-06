@@ -1,6 +1,6 @@
 # Claude Hive line icons
 
-This folder is the master copy of hive's icon set: 92 line icons in eight groups, covering hive's lanes, lane actions, card controls,
+This folder is the master copy of hive's icon set: 93 line icons in eight groups, covering hive's lanes, lane actions, card controls,
 navigation, card badges, list controls and project icons. They were made with the `kubai-icons` skill's line style: outline variant,
 stroke 2 (the style's regular weight, matched to text at 400), drawn in `currentColor` so they take the surrounding text
 colour in either theme.

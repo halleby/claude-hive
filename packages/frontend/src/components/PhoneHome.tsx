@@ -117,8 +117,6 @@ function NotifyOffer() {
   );
 }
 
-const NOTHING_WAITING = "Nothing is waiting for you. Everything is running on its own.";
-
 /**
  * Home on a phone (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The page at phone width): one list, By status or
  * By project, built from the same data as the desktop's column and list. It uses no secure-context API.
@@ -131,7 +129,7 @@ export function PhoneHome({
   /** Home's open entries, held by the page so they outlive this list's By status / By project switch. */
   openEntries: OpenEntries;
 }) {
-  const { items, loaded, error } = useForYou();
+  const { items, error } = useForYou();
   const { groups, loaded: boardLoaded } = useCardsInProgress();
   const [by, setBy] = useState<By>(readBy);
   const { remote } = useRemote();
@@ -191,7 +189,6 @@ export function PhoneHome({
                 onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
               />
             ))}
-            {loaded && items.length === 0 && !error ? <p className={styles.none}>{NOTHING_WAITING}</p> : null}
           </section>
           <section className={styles.section} aria-labelledby="phone-working">
             <h2 className={styles.sectionTitle} id="phone-working">

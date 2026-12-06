@@ -6,6 +6,7 @@ import { WaitsForPicker } from "./WaitsForPicker";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
 import styles from "./PhaseListForm.module.css";
+import { TextField } from "./ui/TextField";
 
 interface Item {
   /** Only for React: keeps a phase's fields with it when the list is reordered. */
@@ -128,8 +129,7 @@ export function PhaseListForm({ projectId, chatId, draft, onChanged }: { project
               </div>
               <label className={styles.field}>
                 Title
-                <input
-                  type="text"
+                <TextField
                   className={styles.control}
                   aria-label={`Title of phase ${n}`}
                   value={item.title}

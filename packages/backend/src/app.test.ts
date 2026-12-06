@@ -4,7 +4,7 @@ import { request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app";
 import { ProjectChats } from "./chats";
 import { HiveDb } from "./db";
@@ -540,6 +540,36 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
     expect(r.body.projects.map((p: { name: string; color: string }) => [p.name, p.color])).toEqual([["flux", "blue"], ["hive", "orange"]]);
   });
 
+  describe("the project order route (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md)", () => {
+    it("reorders the projects with PUT /api/projects/order (not read as a project id by the /projects/:id guard), and the list and the board follow", async () => {
+      db.insertProject({ id: "p3", name: "third", path: "/nowhere/third", trustWarning: false, color: "green", icon: "anchor", notify: true });
+      const names = (b: { projects: { id: string }[] }) => b.projects.map((p) => p.id);
+      const put = await send("PUT", "/api/projects/order", { projectIds: ["p3", "p1", "p2"] });
+      expect(put.status).toBe(200);
+      expect(names(put.body)).toEqual(["p3", "p1", "p2"]);
+      expect(names((await send("GET", "/api/projects")).body)).toEqual(["p3", "p1", "p2"]);
+      expect(names((await send("GET", "/api/board")).body)).toEqual(["p3", "p1", "p2"]);
+    });
+
+    it("keeps a hidden project in its place, and skips unknown ids", async () => {
+      db.insertProject({ id: "p3", name: "third", path: "/nowhere/third", trustWarning: false, color: "green", icon: "anchor", notify: true });
+      const put = await send("PUT", "/api/projects/order", { projectIds: ["p3", "p1"] });
+      expect(put.body.projects.map((p: { id: string }) => p.id)).toEqual(["p3", "p2", "p1"]);
+      const unknown = await send("PUT", "/api/projects/order", { projectIds: ["nope", "p1", "p3"] });
+      expect(unknown.status).toBe(200);
+      expect(unknown.body.projects.map((p: { id: string }) => p.id)).toEqual(["p1", "p2", "p3"]);
+    });
+
+    it("answers 400 for a missing body, a non-array, non-strings and duplicates", async () => {
+      expect((await send("PUT", "/api/projects/order")).status).toBe(400);
+      expect((await send("PUT", "/api/projects/order", {})).status).toBe(400);
+      expect((await send("PUT", "/api/projects/order", { projectIds: "p1" })).status).toBe(400);
+      expect((await send("PUT", "/api/projects/order", { projectIds: [1, 2] })).status).toBe(400);
+      const dup = await send("PUT", "/api/projects/order", { projectIds: ["p1", "p1"] });
+      expect(dup).toMatchObject({ status: 400, body: { error: "projectIds must be a list of distinct project ids." } });
+    });
+  });
+
   it("switches a project's notifications, and answers 400 for a notify that isn't a boolean", async () => {
     const ok = await send("PATCH", "/api/projects/p1", { notify: false });
     expect(ok.status).toBe(200);
@@ -622,6 +652,18 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
       expect([method, path, r.status, r.body]).toEqual([method, path, 404, { error: "No such project." }]);
     }
     expect((await send("GET", "/api/projects")).status).toBe(200);
+  });
+
+  // docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Sign off & pause
+  it("passes { pause: true } from POST /api/cards/:id/signoff to Hive.signoff, and pause false without it", async () => {
+    const card = hive.createCard("p1", "Font", "Make the font adjustable.");
+    const signoff = vi.spyOn(hive, "signoff").mockResolvedValue(hive.board().cards.find((c) => c.id === card.id)!);
+    expect((await send("POST", `/api/cards/${card.id}/signoff`, { pause: true })).status).toBe(200);
+    expect(signoff).toHaveBeenLastCalledWith(card.id, { pause: true });
+    expect((await send("POST", `/api/cards/${card.id}/signoff`)).status).toBe(200);
+    expect(signoff).toHaveBeenLastCalledWith(card.id, { pause: false });
+    expect((await send("POST", `/api/cards/${card.id}/signoff`, { pause: "yes" })).status).toBe(200);
+    expect(signoff).toHaveBeenLastCalledWith(card.id, { pause: false });
   });
 });
 

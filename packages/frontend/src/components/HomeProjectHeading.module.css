@@ -2,6 +2,7 @@
    A name too long for the line takes it whole, and Chat and Ideas drop under it together, as on the Board: a name
    never breaks mid-word to make room for them. */
 .heading {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -11,6 +12,44 @@
 .actions {
   display: flex;
   gap: var(--space-2);
+}
+
+/* The grip that moves the project (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Project order): in
+   the gutter left of the mark, so nothing else on the heading moves. Transparent but in the tab order, shown on hover,
+   on focus and while lifted. */
+.grip {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--reorder-grip-width);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.heading:hover .grip,
+.grip:focus-visible,
+.grip[data-lifted] {
+  opacity: 1;
+}
+
+.grip:hover {
+  color: var(--color-text);
+}
+
+/* Picked up, the box around the heading and its grip shows the focus. */
+.grip[data-lifted]:focus-visible {
+  outline: none;
 }
 
 /* The name as a heading: the large mark, then the name in the skin's heading face, well over the tile titles under it,

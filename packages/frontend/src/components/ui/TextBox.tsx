@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type ComponentPropsWithRef, type KeyboardEvent } from "react";
 import { registerUnsent, setFieldValue, takeUnsent } from "../unsentText";
+import { NO_PASSWORD_MANAGERS } from "./noPasswordManagers";
 
 interface Props extends ComponentPropsWithRef<"textarea"> {
   /** What the box's button does. */
@@ -51,5 +52,5 @@ export function TextBox({ onSend, canSend, onKeyDown, keep, ref, ...rest }: Prop
     if (canSend) onSend();
   }
 
-  return <textarea {...rest} ref={setRef} onKeyDown={keyDown} />;
+  return <textarea {...rest} {...NO_PASSWORD_MANAGERS} ref={setRef} onKeyDown={keyDown} />;
 }

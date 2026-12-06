@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { FolderCompletion } from "@hive/shared";
 import { api } from "../api/client";
 import styles from "./ProjectPathInput.module.css";
+import { TextField } from "./ui/TextField";
 
 interface Props {
   id: string;
@@ -80,10 +81,9 @@ export function ProjectPathInput({ id, value, onChange, placeholder }: Props) {
 
   return (
     <div className={styles.box} data-takes-escape={open || undefined}>
-      <input
+      <TextField
         id={id}
         className={styles.input}
-        type="text"
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={open}

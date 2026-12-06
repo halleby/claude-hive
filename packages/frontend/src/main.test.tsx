@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -56,7 +56,9 @@ describe("the phone's gate", () => {
   it("renders the app at once on localhost, asking nothing of /api/pair", async () => {
     const pairStatus = vi.spyOn(api, "pairStatus");
     mountAt("/");
-    expect(await screen.findByText("Nothing is waiting for you. Everything is running on its own.")).toBeTruthy();
+    await waitFor(() => expect(api.forYou).toHaveBeenCalled());
+    await act(async () => {});
+    expect(document.querySelector("main > div:last-child")!.children).toHaveLength(0);
     expect(pairStatus).not.toHaveBeenCalled();
   });
 });
@@ -64,7 +66,9 @@ describe("the phone's gate", () => {
 describe("routes", () => {
   it("/ shows Home, with its header link current", async () => {
     mountAt("/");
-    expect(await screen.findByText("Nothing is waiting for you. Everything is running on its own.")).toBeTruthy();
+    await waitFor(() => expect(api.forYou).toHaveBeenCalled());
+    await act(async () => {});
+    expect(document.querySelector("main > div:last-child")!.children).toHaveLength(0);
     expect(screen.getByRole("link", { name: "Home" }).getAttribute("aria-current")).toBe("page");
   });
 
@@ -86,7 +90,9 @@ describe("routes", () => {
   it("/for-you is replaced by /, so Back can't return to it", async () => {
     const length = window.history.length;
     mountAt("/for-you");
-    expect(await screen.findByText("Nothing is waiting for you. Everything is running on its own.")).toBeTruthy();
+    await waitFor(() => expect(api.forYou).toHaveBeenCalled());
+    await act(async () => {});
+    expect(document.querySelector("main > div:last-child")!.children).toHaveLength(0);
     expect(window.location.pathname).toBe("/");
     expect(window.history.length).toBe(length);
   });

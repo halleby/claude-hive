@@ -887,4 +887,16 @@ describe("notifications", () => {
     await quiet();
     expect(forYou).toHaveBeenCalled();
   });
+
+  it("doesn't look at For you again when the projects are reordered, since Home's waits don't depend on the order", async () => {
+    start();
+    await quiet();
+    const forYou = vi.spyOn(hive, "forYou");
+    hub.emit({ type: "projects.reordered", projectIds: ["p2", "p1"] });
+    await quiet();
+    expect(forYou).not.toHaveBeenCalled();
+    hub.emit({ type: "turn.ended", cardId: "c1" });
+    await quiet();
+    expect(forYou).toHaveBeenCalled();
+  });
 });

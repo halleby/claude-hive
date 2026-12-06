@@ -17,6 +17,7 @@ export * from "./sizes";
 export * from "./words";
 export * from "./skippedLanes";
 export * from "./park";
+export * from "./projectOrder";
 import type { ErrorAction, LaneActionState } from "./laneActions";
 import type { VerifyBullet } from "./specChapters";
 import type { ChainEntry, WaitLink } from "./waits";
@@ -676,6 +677,11 @@ export interface CardPauseInfo {
   since: string;
   stopped: string | null;
   leftQueue: boolean;
+  /**
+   * Sign off & pause paused the card as it signed off: Resume starts the lane's role, and Back to Spec is offered beside
+   * it (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md). Missing reads as false.
+   */
+  signoff?: boolean;
 }
 
 /**
@@ -1433,6 +1439,16 @@ export interface UpdateProjectBody {
 }
 
 /**
+ * Change the order of projects (PUT /api/projects/order): the projects the page shows, in their new order. The server
+ * fits them into the places they hold with `fillSlots`, so a hidden project keeps its place, and skips ids it doesn't
+ * know. It answers ProjectsResponse, every project in the new order
+ * (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
+ */
+export interface ReorderProjectsBody {
+  projectIds: string[];
+}
+
+/**
  * What removing a project would delete (GET /api/projects/:id/removal): its cards, how many of them have work that isn't
  * on main, counted with git and without fetching, and its chats. DELETE /api/projects/:id answers with a DeleteResult.
  */
@@ -1527,6 +1543,15 @@ export interface GoodBody {
  */
 export interface ReviewBody {
   signoff?: boolean;
+}
+
+/**
+ * Sign off (POST /api/cards/:id/signoff). `pause` true is Sign off & pause: the card signs off and waits, paused, in the
+ * next lane with nothing started, until you press Resume
+ * (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
+ */
+export interface SignoffBody {
+  pause?: boolean;
 }
 
 /** What deleting a card left behind (DELETE /api/cards/:id): a line for each git step that failed, with git's reason. */
@@ -1791,6 +1816,11 @@ export type HiveEvent =
   | { type: "project.updated"; project: ProjectSummary }
   /** The project was removed. Sent after the `card.deleted` of each of its cards. */
   | { type: "project.deleted"; projectId: string }
+  /**
+   * The order of projects changed: every project's id, in the new order. The one event that carries the order;
+   * `project.updated` never does (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
+   */
+  | { type: "projects.reordered"; projectIds: string[] }
   | { type: "card.updated"; card: CardSummary }
   /** A piece of the text block being written. */
   | { type: "chat.delta"; cardId: string; text: string }

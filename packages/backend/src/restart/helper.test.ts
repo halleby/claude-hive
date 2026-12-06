@@ -405,6 +405,24 @@ describe("a restart", () => {
     expect(read(world.stamp)).toBe("AB12CD");
   });
 
+  it("backs up hive.db, its -wal and -shm, and never hive.db.lock (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md)", async () => {
+    const world = makeWorld({ lockChanged: false });
+    writeFileSync(`${world.db}-shm`, "old shm");
+    writeFileSync(`${world.db}.lock`, "the claim");
+    const backedUp: string[] = [];
+    const { deps } = fakeDeps({
+      starts: [() => {
+        backedUp.push(...readdirSync(join(world.data, "restart")).sort());
+        return "answers";
+      }],
+    });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.started);
+
+    expect(backedUp).toEqual(["hive.db", "hive.db-shm", "hive.db-wal"]);
+    expect(read(`${world.db}.lock`)).toBe("the claim");
+  });
+
   it("puts node_modules back at once when one can't be moved aside", async () => {
     const world = makeWorld({ lockChanged: true, oldLockHash: null });
     const xModules = join(world.checkout, "packages", "x", "node_modules");

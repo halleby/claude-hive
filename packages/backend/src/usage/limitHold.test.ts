@@ -194,6 +194,105 @@ describe("LimitHold", () => {
     expect(late.hold.standing()).toBeNull();
   });
 
+  // docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Retry when the limit lifts: a talk reply's hit is told.
+  it("stands on a talk reply's hit, stored and armed, offering no notice; a hands-off hit of the same reset stays silent", () => {
+    const { db, hold, lifts } = setup();
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "c1", notice: "told" });
+    expect(hold.standing()).toMatchObject({ type: "five_hour", resetsAt: RESET, readLifts: true, notice: null });
+    expect(hold.notice()).toBeNull();
+    expect(db.getSetting(LIMIT_SETTING)).toMatchObject({ hold: { type: "five_hour" }, notified: { type: "five_hour", resetsAt: RESET } });
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "c2" });
+    expect(hold.notice()).toBeNull();
+    // And after a lift, the same limit and reset hit by a hands-off turn still sends nothing.
+    hold.retryAll();
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "c2" });
+    expect(hold.notice()).toBeNull();
+    hold.retryAll();
+    lifts.length = 0;
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: null, notice: "told" });
+    vi.advanceTimersByTime(Date.parse(RESET) - T0 + LIMIT_RESET_GRACE_MS);
+    expect(lifts).toEqual(["timer"]);
+  });
+
+  it("offers its notice for a hands-off hit of a later reset after a talk reply's hit", () => {
+    const { hold } = setup();
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: null, notice: "told" });
+    hold.hit({ type: "seven_day", resetsAt: LATER, cardId: "c2" });
+    expect(hold.notice()).toEqual({ key: `limit:seven_day@${LATER}`, type: "seven_day", resetsAt: LATER, firstCardId: null });
+  });
+
+  it("moves a standing hold to a talk reply's later reset and keeps the notice it offers", () => {
+    const { db, hold } = setup();
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "c1" });
+    hold.hit({ type: "seven_day", resetsAt: LATER, cardId: "c2", notice: "told" });
+    expect(hold.standing()).toMatchObject({ type: "seven_day", resetsAt: LATER, readLifts: true });
+    expect(hold.notice()?.key).toBe(`limit:five_hour@${RESET}`);
+    expect(db.getSetting(LIMIT_SETTING)).toMatchObject({ notified: { type: "seven_day", resetsAt: LATER } });
+    // An earlier reset doesn't move it.
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "c3", notice: "told" });
+    expect(hold.standing()).toMatchObject({ type: "seven_day", resetsAt: LATER });
+  });
+
+  it("sets readLifts false on a talk reply's hit with the same reset after a read lift", () => {
+    const { hold, lifts } = setup();
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "c1", notice: "told" });
+    hold.read([window("session", 99, RESET)]);
+    expect(lifts).toEqual(["read"]);
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "c1", notice: "told" });
+    expect(hold.standing()?.readLifts).toBe(false);
+    hold.read([window("session", 99, RESET)]);
+    expect(lifts).toEqual(["read"]);
+  });
+
+  // A setup's or a project chat's hit tells nobody: the first hands-off card that waits offers the notification.
+  it("sets the hold on a setup's or chat's hit, offering and marking nothing; the first hands-off hit offers the notice", () => {
+    const { db, hold } = setup();
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "setup-card", notice: "none" });
+    expect(hold.standing()).toMatchObject({ type: "five_hour", resetsAt: RESET, notice: null });
+    expect(hold.notice()).toBeNull();
+    expect(db.getSetting(LIMIT_SETTING)).toMatchObject({ notified: null });
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "c2" });
+    expect(hold.notice()).toEqual({ key: `limit:five_hour@${RESET}`, type: "five_hour", resetsAt: RESET, firstCardId: "c2" });
+    // Once offered, a later hands-off hit of the same limit offers it again under the same key, not a second one.
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "c3" });
+    expect(hold.notice()).toMatchObject({ key: `limit:five_hour@${RESET}`, firstCardId: "c2" });
+  });
+
+  it("offers the notice when a hands-off card waits on a hold nobody was told of, once, named after that card", () => {
+    const { hold } = setup();
+    hold.cardWaits("c1");
+    expect(hold.notice()).toBeNull();
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: null, notice: "none" });
+    hold.cardWaits("planner-card");
+    expect(hold.notice()).toEqual({ key: `limit:five_hour@${RESET}`, type: "five_hour", resetsAt: RESET, firstCardId: "planner-card" });
+    hold.cardWaits("developer-card");
+    expect(hold.notice()?.firstCardId).toBe("planner-card");
+  });
+
+  it("offers nothing when a hands-off card waits on a limit a talk reply found, even one a setup set first", () => {
+    const told = setup();
+    told.hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "refine-card", notice: "told" });
+    told.hold.cardWaits("planner-card");
+    expect(told.hold.notice()).toBeNull();
+
+    const both = setup(new HiveDb(":memory:"));
+    both.hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "setup-card", notice: "none" });
+    both.hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "refine-card", notice: "told" });
+    both.hold.cardWaits("planner-card");
+    both.hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "developer-card" });
+    expect(both.hold.notice()).toBeNull();
+  });
+
+  it("moves a standing hold to a setup's later reset without offering, until a hands-off card waits on it", () => {
+    const { hold } = setup();
+    hold.hit({ type: "five_hour", resetsAt: RESET, cardId: "c1" });
+    hold.hit({ type: "seven_day", resetsAt: LATER, cardId: null, notice: "none" });
+    expect(hold.standing()).toMatchObject({ type: "seven_day", resetsAt: LATER });
+    expect(hold.notice()?.key).toBe(`limit:five_hour@${RESET}`);
+    hold.cardWaits("c2");
+    expect(hold.notice()).toMatchObject({ key: `limit:seven_day@${LATER}`, firstCardId: "c2" });
+  });
+
   it("carries the waiting cards on with Retry all even when no hold stands", () => {
     const { hold, lifts } = setup();
     hold.retryAll();

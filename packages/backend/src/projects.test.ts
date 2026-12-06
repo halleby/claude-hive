@@ -1,7 +1,7 @@
 // Project colors, the removal preview and removing a project
 // (docs/specs/2026-11-28-project-colors-on-a-new-projects-page.md), driven through a fake runner on throwaway repos.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -286,6 +286,116 @@ describe("project colors and removing a project", () => {
         closeFileDbs();
         removeTemp(dir);
       }
+    });
+  });
+
+  // ---------- the board order (docs/specs/2026-12-02-project-sorting-order.md) ----------
+
+  describe("the project order", () => {
+    let dir: string;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "hive-order-"));
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    const row = (id: string, color: ProjectColor = "blue") =>
+      ({ id, name: id, path: `/nowhere/${id}`, trustWarning: false, color, icon: "anchor" as const, notify: true });
+    const ids = (d: HiveDb) => d.listProjects().map((p) => p.id);
+
+    it("lists the projects as setProjectOrder put them", () => {
+      for (const id of ["a", "b", "c"]) db.insertProject(row(id));
+      expect(ids(db)).toEqual(["a", "b", "c"]);
+      db.setProjectOrder(["c", "a", "b"]);
+      expect(ids(db)).toEqual(["c", "a", "b"]);
+    });
+
+    it("keeps the order when the database file is reopened", () => {
+      const path = join(dir, "hive.db");
+      const first = new HiveDb(path);
+      for (const id of ["a", "b", "c"]) first.insertProject(row(id));
+      first.setProjectOrder(["b", "c", "a"]);
+      first.close();
+      const reopened = new HiveDb(path);
+      expect(ids(reopened)).toEqual(["b", "c", "a"]);
+      reopened.close();
+    });
+
+    it("rewrites every position as 0 to n-1 on a reorder, hidden projects included", () => {
+      const path = join(dir, "hive.db");
+      const first = new HiveDb(path);
+      for (const id of ["a", "b", "c", "d"]) first.insertProject(row(id));
+      first.setProjectOrder(["d", "a", "b", "c"]);
+      first.close();
+      const raw = new Database(path, { readonly: true });
+      const positions = raw.prepare("SELECT id, position FROM projects ORDER BY position").all();
+      raw.close();
+      expect(positions).toEqual([
+        { id: "d", position: 0 },
+        { id: "a", position: 1 },
+        { id: "b", position: 2 },
+        { id: "c", position: 3 },
+      ]);
+    });
+
+    it("puts a project added after a reorder last", () => {
+      for (const id of ["a", "b"]) db.insertProject(row(id));
+      db.setProjectOrder(["b", "a"]);
+      db.insertProject(row("c"));
+      expect(ids(db)).toEqual(["b", "a", "c"]);
+    });
+
+    it("backfills positions in created_at order on a database from before, and changes nothing the second time", () => {
+      const path = join(dir, "hive.db");
+      const old = new HiveDb(path);
+      old.insertProject(row("later"));
+      old.insertProject(row("earlier"));
+      old.close();
+      const raw = new Database(path);
+      raw.prepare("UPDATE projects SET created_at = ? WHERE id = 'earlier'").run("2026-11-01T08:00:00.000Z");
+      raw.prepare("UPDATE projects SET created_at = ? WHERE id = 'later'").run("2026-11-02T08:00:00.000Z");
+      raw.exec("ALTER TABLE projects DROP COLUMN position");
+      raw.close();
+
+      const once = new HiveDb(path);
+      expect(ids(once)).toEqual(["earlier", "later"]);
+      once.setProjectOrder(["later", "earlier"]);
+      once.close();
+      const twice = new HiveDb(path);
+      expect(ids(twice)).toEqual(["later", "earlier"]);
+      twice.close();
+    });
+
+    it("assigns a color backfill by created_at even after a reorder", () => {
+      const path = join(dir, "hive.db");
+      const old = new HiveDb(path);
+      old.insertProject(row("a"));
+      old.insertProject(row("b"));
+      old.setProjectOrder(["b", "a"]);
+      old.close();
+      const raw = new Database(path);
+      raw.prepare("UPDATE projects SET created_at = ? WHERE id = 'a'").run("2026-11-01T08:00:00.000Z");
+      raw.prepare("UPDATE projects SET created_at = ? WHERE id = 'b'").run("2026-11-02T08:00:00.000Z");
+      raw.exec("ALTER TABLE projects DROP COLUMN color");
+      raw.close();
+      const reopened = new HiveDb(path);
+      expect(reopened.getProject("a")!.color).toBe("blue");
+      expect(reopened.getProject("b")!.color).toBe("orange");
+      expect(ids(reopened)).toEqual(["b", "a"]);
+      reopened.close();
+    });
+
+    it("reorderProjects emits one projects.reordered with every id, and none when nothing changes", () => {
+      for (const id of ["a", "b", "c"]) db.insertProject(row(id));
+      events.length = 0;
+      const answer = hive.reorderProjects(["c", "a"]);
+      expect(answer.projects.map((p) => p.id)).toEqual(["c", "b", "a"]);
+      expect(events.filter((e) => e.type === "projects.reordered")).toEqual([
+        { type: "projects.reordered", projectIds: ["c", "b", "a"] },
+      ]);
+      events.length = 0;
+      hive.reorderProjects(["c", "a"]);
+      hive.reorderProjects([]);
+      expect(events.filter((e) => e.type === "projects.reordered")).toEqual([]);
     });
   });
 

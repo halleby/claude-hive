@@ -147,6 +147,8 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   }));
   r.get("/folders", route((req) => completeFolders(String(req.query.path ?? ""), homedir())));
   r.get("/projects", route(() => hive.projects()));
+  // Before the guard below, which would read `order` as a project id.
+  r.put("/projects/order", route((req) => hive.reorderProjects(body(req).projectIds)));
   // A project being removed is gone to every request about it, as a card being deleted is.
   r.use("/projects/:id", (req, res, next) => {
     if (hive.isRemoving(param(req, "id"))) res.status(404).json({ error: "No such project." });
@@ -221,7 +223,8 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
     serveMockup(req, res, next);
   });
   r.post("/cards/:id/review", route((req) => hive.reviewFromPage(param(req, "id"), req.body ?? {})));
-  r.post("/cards/:id/signoff", route((req) => hive.signoff(param(req, "id"))));
+  // `{ pause: true }` is Sign off & pause (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
+  r.post("/cards/:id/signoff", route((req) => hive.signoff(param(req, "id"), { pause: body(req).pause === true })));
   r.post("/cards/:id/back-to-spec", route((req) => hive.backToSpec(param(req, "id"))));
   r.post("/cards/:id/back-to-build", route((req) => hive.backToBuild(param(req, "id"))));
   r.post("/cards/:id/move-on", route((req) => hive.moveOn(param(req, "id"))));

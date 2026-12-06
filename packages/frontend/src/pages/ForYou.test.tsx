@@ -93,9 +93,11 @@ describe("ForYou page", () => {
     unmount();
     spy.mockResolvedValue({ items: [] });
     const second = show();
-    await screen.findByText("Nothing is waiting for you. Everything is running on its own.");
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+    await act(async () => {});
     const empty = second.container.querySelector("main > div:last-child")!;
-    expect(empty.textContent).toBe("Nothing is waiting for you. Everything is running on its own.");
+    expect(empty.children).toHaveLength(0);
+    expect(empty.textContent).toBe("");
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
   });
 
@@ -334,7 +336,7 @@ describe("ForYou page", () => {
     forYou.mockResolvedValue({ items: [] });
     finish();
     await waitFor(() => expect(forYou).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText("Nothing is waiting for you. Everything is running on its own.")).toBeTruthy();
+    await waitFor(() => expect(document.querySelector("main > div:last-child")!.children).toHaveLength(0));
   });
 
   it("calls the matching api for Back to Spec, and shows a refusal in the entry", async () => {
@@ -411,9 +413,11 @@ describe("ForYou page", () => {
   });
 
   it("shows the empty state", async () => {
-    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    const spy = vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
     show();
-    expect(await screen.findByText("Nothing is waiting for you. Everything is running on its own.")).toBeTruthy();
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    await act(async () => {});
+    expect(document.querySelector("main > div:last-child")!.children).toHaveLength(0);
   });
 });
 
@@ -426,11 +430,13 @@ describe("a still Home", () => {
   it("with nothing waiting: the line in <main>'s list, a header with no data-clear, no canvas, and a click on bare background changes nothing (Verify 1)", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
     const { container } = show();
-    await screen.findByText(EMPTY);
+    await waitFor(() => expect(api.forYou).toHaveBeenCalled());
+    await act(async () => {});
     await screen.findByText("No cards in progress.");
     const main = container.querySelector("main")!;
     const list = container.querySelector("main > div:last-child")!;
-    expect(list.textContent).toBe(EMPTY);
+    expect(list.textContent).toBe("");
+    expect(list.children).toHaveLength(0);
     expect(container.querySelector("header")!.hasAttribute("data-clear")).toBe(false);
     expect(container.querySelector("canvas")).toBeNull();
     const before = container.innerHTML;
@@ -456,7 +462,8 @@ describe("a still Home", () => {
         </MemoryRouter>
       </ThemeProvider>,
     );
-    await screen.findByText(EMPTY);
+    await waitFor(() => expect(forYou).toHaveBeenCalled());
+    await act(async () => {});
     const header = container.querySelector("header")!;
     const before = { className: header.className, attributes: attributes(header) };
     expect(header.hasAttribute("data-clear")).toBe(false);

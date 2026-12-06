@@ -1,9 +1,16 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PhoneSettings, ProjectSummary } from "@hive/shared";
+import type { HiveEvent, PhoneSettings, ProjectSummary } from "@hive/shared";
 
-vi.mock("../../api/events", () => ({ useHiveEvents: () => {}, useStreamOpen: () => {} }));
+// Collects the handlers the mounted hooks register, so a test can send an event.
+const events = vi.hoisted(() => ({ handlers: new Set<(event: HiveEvent) => void>() }));
+vi.mock("../../api/events", () => ({
+  useHiveEvents: (handler: (event: HiveEvent) => void) => {
+    events.handlers.add(handler);
+  },
+  useStreamOpen: () => {},
+}));
 
 const push = vi.hoisted(() => ({ turnOn: vi.fn(), close: vi.fn(), permission: "default" as string | null }));
 vi.mock("../phonePush", async (orig) => {
@@ -38,6 +45,7 @@ function show(settings: PhoneSettings, permission: string | null) {
 }
 
 beforeEach(() => {
+  events.handlers.clear();
   push.turnOn.mockReset();
   push.close.mockReset();
 });

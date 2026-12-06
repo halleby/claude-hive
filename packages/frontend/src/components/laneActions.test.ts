@@ -84,6 +84,15 @@ describe("laneActionsFor", () => {
     expect(actionOf(laneActionsFor({ ...detail, pending }), "good")?.reason).toBe("Answer the product owner first");
   });
 
+  // docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Sign off & pause
+  it("reads whether Sign off & pause paused the card: Back to Spec beside Resume only then", () => {
+    const since = "2026-12-05T10:00:00";
+    const atSignoff = { ...detail, lane: "plan" as const, state: "paused" as const, paused: { since, stopped: null, leftQueue: false, signoff: true } };
+    expect(laneActionsFor(atSignoff).map((a) => [a.id, a.enabled])).toEqual([["back-to-spec", true], ["resume", true]]);
+    const other = { ...atSignoff, paused: { since, stopped: null, leftQueue: false } };
+    expect(laneActionsFor(other).map((a) => a.id)).toEqual(["resume"]);
+  });
+
   it("reads the spec's review and whether it has text", () => {
     const spec = (review: "none" | "fresh", text: string | null) => ({
       ...detail, lane: "spec" as const, spec: { path: "docs/specs/x.md", text, review, signoffAfterReview: false, signoffAfterAnswers: false },
@@ -187,6 +196,15 @@ describe("LANE_ACTION_CALLS", () => {
     expect(spy.mock.calls.at(-1)).toEqual(["c1"]);
     await LANE_ACTION_CALLS["review-signoff"]("c1");
     expect(spy).toHaveBeenLastCalledWith("c1", { signoff: true });
+  });
+
+  // docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Sign off & pause
+  it("calls signoff with no body, and signoff-pause with a pause request", async () => {
+    const spy = vi.spyOn(api, "signoff").mockResolvedValue({} as never);
+    await LANE_ACTION_CALLS.signoff("c1");
+    expect(spy.mock.calls.at(-1)).toEqual(["c1"]);
+    await LANE_ACTION_CALLS["signoff-pause"]("c1");
+    expect(spy).toHaveBeenLastCalledWith("c1", { pause: true });
   });
 
   it("lands, and lands with a discard", async () => {

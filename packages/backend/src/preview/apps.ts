@@ -689,6 +689,25 @@ export type RunResult =
 /** A run that failed. */
 export type FailedRun = Extract<RunResult, { ok: false }>;
 
+/** The commands `runToEnd` has running, so the hive can end them as it exits. */
+const runs = new Set<ChildProcess>();
+
+/**
+ * As the hive exits: ends the tree of every command `runToEnd` still runs, synchronously, with `killTreeSync` as
+ * `processApps().killAll()` does. Each runs apart from the hive's terminal, so a Ctrl+C never reaches it, and a
+ * landing's tests would otherwise run on in a worktree that the restart's recovery switches back to its branch
+ * (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
+ */
+export function killRunsToEnd(): void {
+  for (const child of runs) {
+    try {
+      killTreeSync(child);
+    } catch {
+      // the tree is gone already
+    }
+  }
+}
+
 /**
  * Runs a command to its end in a folder, as Ship runs the tests on the squash: whether it passed, why not, its last
  * lines of output, and for a failed run the lines that name its failures, wherever they were. Past the time limit its
@@ -707,6 +726,7 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
       resolve({ ok: false, reason: `It couldn't start: ${(error as Error).message}`, output, code: null, failures });
       return;
     }
+    runs.add(child);
     const keep = (lines: string[]) => {
       output.push(...lines);
       if (output.length > OUTPUT_LINES) output.splice(0, output.length - OUTPUT_LINES);
@@ -741,11 +761,13 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
       }, LINGER_MS);
     }, timeoutMs);
     child.on("error", (error) => {
+      runs.delete(child);
       clearTimeout(timer);
       clearTimeout(lingering);
       resolve({ ok: false, reason: `It couldn't start: ${error.message}`, output, code: null, failures });
     });
     child.on("close", (code, signal) => {
+      runs.delete(child);
       clearTimeout(timer);
       clearTimeout(lingering);
       if (partial) keep([partial]);

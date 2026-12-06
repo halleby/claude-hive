@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ProjectSummary } from "@hive/shared";
 import { useNewIdea } from "./newIdeaContext";
 import styles from "./AddIdea.module.css";
+import { TextField } from "./ui/TextField";
 
 /**
  * The one-line field in a project's Ideas cell or panel. Enter opens New idea with this project chosen and what you
@@ -20,9 +21,8 @@ export function AddIdea({ project }: { project: ProjectSummary }) {
         setIdea("");
       }}
     >
-      <input
+      <TextField
         className={styles.input}
-        type="text"
         aria-label={`Add an idea to ${project.name}`}
         placeholder="Add an idea"
         value={idea}

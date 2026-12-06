@@ -109,8 +109,10 @@ describe("PhoneHome by status", () => {
   it("says so when nothing is waiting and nothing works", async () => {
     mockData([], {});
     show();
-    expect(await screen.findByText("Nothing is waiting for you. Everything is running on its own.")).toBeTruthy();
     expect(await screen.findByText("Nothing is working right now.")).toBeTruthy();
+    const needs = document.getElementById("phone-needs-you")!;
+    expect(needs.textContent!.trim()).toBe("Needs you");
+    expect(needs.parentElement!.children).toHaveLength(1);
   });
 
   it("lists each shown project's heading with Chat, its asking form and Ideas", async () => {

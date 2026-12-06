@@ -1,10 +1,10 @@
 // The app runner on real throwaway servers (docs/specs/2026-11-27-try-it-runs-the-app.md, The runner).
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  openableUrl, processApps, runToEnd, type AppEntry, type AppRunner, type OnceChange, type OnceEntry,
+  killRunsToEnd, openableUrl, processApps, runToEnd, type AppEntry, type AppRunner, type OnceChange, type OnceEntry,
 } from "./apps";
 import { acceptsConnections, waitFor } from "../testing";
 
@@ -173,6 +173,31 @@ describe("the app runner", () => {
     const slow = await runToEnd("echo start; sleep 30", worktree, 300);
     expect(slow).toMatchObject({ ok: false, code: null });
   }, 15000);
+
+  it("ends the tree of every command still running as the hive exits, and touches none that has ended", async () => {
+    make();
+    const cwd = join(worktree, "app");
+    expect(await runToEnd("echo ended", cwd, 5000)).toMatchObject({ ok: true });
+    // A grandchild, as `dotnet test` runs its test host. Its pid is written for the test to look for: on Windows
+    // Git Bash's own pid is no use to Node, so the Windows pid is read from /proc/<pid>/winpid.
+    const running = runToEnd('sleep 29 & p=$!; (cat /proc/$p/winpid 2>/dev/null || echo $p) > pid; wait', cwd, 60_000);
+    await waitFor(() => existsSync(join(cwd, "pid")) && readFileSync(join(cwd, "pid"), "utf8").trim() !== "");
+    const pid = Number(readFileSync(join(cwd, "pid"), "utf8").trim());
+    expect(() => process.kill(pid, 0)).not.toThrow();
+    killRunsToEnd();
+    // It ends far inside the sleep and the time limit. The run's own reason isn't checked: `sh` may report its
+    // killed job and exit 0. What counts is that nothing of the tree runs on.
+    await running;
+    await waitFor(() => {
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    killRunsToEnd();
+  }, 30000);
 });
 
 // The setup's command that runs once (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md, The run-once

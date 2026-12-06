@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,6 +91,21 @@ describe("ProjectFilter", () => {
     expect(boxes.map((b) => b.closest("label")!.textContent)).toEqual(["All projects", "A", "B", "C"]);
     expect(box("All projects")).toBeChecked();
     for (const name of ["A", "B", "C"]) expect(box(name)).not.toBeChecked();
+  });
+
+  it("follows projects.reordered in the list without another load", async () => {
+    await show();
+    await userEvent.click(await screen.findByRole("button", { name: "Projects: All projects" }));
+    const group = screen.getByRole("group", { name: "Show projects" });
+    const order = () =>
+      within(group)
+        .getAllByRole("checkbox")
+        .map((c) => c.closest("label")?.textContent ?? "")
+        .filter((t) => !t.startsWith("All projects"));
+    expect(order()).toEqual(["A", "B", "C"]);
+    act(() => listeners.forEach((l) => l({ type: "projects.reordered", projectIds: ["C", "A", "B"] })));
+    expect(order()).toEqual(["C", "A", "B"]);
+    expect(api.board).toHaveBeenCalledTimes(1);
   });
 
   it("ticks a project, staying open, and names the button after it", async () => {

@@ -9,6 +9,7 @@ import { HiveMark } from "../components/HiveMark";
 import { Button } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
 import styles from "./Pair.module.css";
+import { TextField } from "../components/ui/TextField";
 
 interface Props {
   /** The phone's cookie named a phone that was signed out on the desktop. */
@@ -162,8 +163,7 @@ export function Pair({ signedOut = false, linkError = null, paired = false, onPa
           )}
           <label className={styles.field}>
             Passphrase
-            <input
-              type="text"
+            <TextField
               className={styles.control}
               value={passphrase}
               onChange={(event) => setPassphrase(event.target.value)}

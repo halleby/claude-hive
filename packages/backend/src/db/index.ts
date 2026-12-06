@@ -211,6 +211,8 @@ CREATE TABLE IF NOT EXISTS usage_files (
 
 /** Columns added after the first slice; added to an existing database on open. */
 const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
+  // The board order of the projects (upstream 5f34c53, docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
+  { table: "projects", column: "position", type: "INTEGER" },
   { table: "cards", column: "idea_title", type: "TEXT" },
   { table: "cards", column: "spec_path", type: "TEXT" },
   { table: "cards", column: "reviewed_spec_hash", type: "TEXT" },
@@ -291,7 +293,20 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   { table: "phones", column: "app", type: "TEXT" },
   { table: "phones", column: "permission", type: "TEXT" },
   { table: "phones", column: "push_error", type: "TEXT" },
+  // A talk, setup or chat turn that hit the plan's usage limit runs again by itself once the limit lifts: the ISO time
+  // of the hit, or null (upstream a2f807b, docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
+  { table: "sessions", column: "retry_on_lift", type: "TEXT" },
+  { table: "chats", column: "retry_on_lift", type: "TEXT" },
 ];
+
+/** The worktree setup's role name. */
+export const SETUP_ROLE = "setup";
+
+/**
+ * The lanes a setup's pending retry lives on in: a lane change to any other drops it, since the developer goes ahead on
+ * the failed setup there, and two sessions mustn't install into one worktree at once.
+ */
+export const SETUP_RETRY_LANES: readonly Lane[] = ["refine", "mockup", "spec", "plan", "tryit"];
 
 /**
  * The spec keeper's turn under way, kept until it succeeds so Retry and a restart can tell what it was judging
@@ -323,6 +338,11 @@ export interface CardPause {
   turn: { what: "turn" | "review"; sessionId: string | null; started: boolean } | null;
   stopped: string | null;
   leftQueue: boolean;
+  /**
+   * Sign off & pause paused the card as it signed off: nothing started, and Resume starts the lane's role. Missing reads
+   * as false, so stored pauses stay valid (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
+   */
+  signoff?: boolean;
 }
 
 export type CardWait =
@@ -436,6 +456,8 @@ export interface ChatRow {
   turnRunning: boolean;
   /** What the last turn was started with. */
   lastMessage: string | null;
+  /** The ISO time a chat turn hit the plan's usage limit, while it waits to run again once the limit lifts; or null. */
+  retryOnLift: string | null;
   /** The open question, or null. */
   pending: PendingItem | null;
   /** Make it an idea's draft while its form is open, or null. */
@@ -607,6 +629,8 @@ export interface SessionRow {
   cwd: string | null;
   /** The round or review the session belongs to: "round 2", "review 1", "Amendment 1 review". */
   label: string | null;
+  /** The ISO time a talk or setup turn hit the plan's usage limit, while it waits to run again once it lifts; or null. */
+  retryOnLift: string | null;
 }
 
 /** Who started a turn: your message or answer, or the hive (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md). */
@@ -780,6 +804,7 @@ export class HiveDb {
     for (const row of untitled) fill.run(titleFromIdea(row.idea_text), row.id);
     this.backfillProjectColors();
     this.backfillProjectIcons();
+    this.backfillProjectPositions();
     this.backfillVisits();
     // When the hive started recording waits: older visits say "Not recorded", never 0. Written once, on first open.
     if (this.getSetting<string>("needsYouSince") === undefined) this.setSetting("needsYouSince", now());
@@ -901,6 +926,21 @@ export class HiveDb {
         taken.push(icon);
         fill.run(icon, row.id);
       }
+    });
+  }
+
+  /**
+   * Every project has a position: one without gets one in `created_at` order, after the highest stored, so a second
+   * run changes nothing.
+   */
+  private backfillProjectPositions(): void {
+    const rows = this.db.prepare("SELECT id FROM projects WHERE position IS NULL ORDER BY created_at, rowid").all() as
+      { id: string }[];
+    if (rows.length === 0) return;
+    const fill = this.db.prepare(
+      "UPDATE projects SET position = (SELECT COALESCE(MAX(position), -1) + 1 FROM projects) WHERE id = ?");
+    this.transaction(() => {
+      for (const row of rows) fill.run(row.id);
     });
   }
 
@@ -1054,7 +1094,7 @@ export class HiveDb {
   // ---------- projects ----------
 
   listProjects(): ProjectRow[] {
-    return (this.db.prepare("SELECT * FROM projects ORDER BY created_at").all() as any[]).map(toProject);
+    return (this.db.prepare("SELECT * FROM projects ORDER BY position, created_at, rowid").all() as any[]).map(toProject);
   }
 
   getProject(id: string): ProjectRow | undefined {
@@ -1069,8 +1109,15 @@ export class HiveDb {
 
   insertProject(p: ProjectRow): void {
     this.db
-      .prepare("INSERT INTO projects (id, name, path, trust_warning, color, icon, notify, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .prepare("INSERT INTO projects (id, name, path, trust_warning, color, icon, notify, created_at, position) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM projects))")
       .run(p.id, p.name, p.path, p.trustWarning ? 1 : 0, p.color, p.icon, p.notify ? 1 : 0, now());
+  }
+
+  /** Rewrites the position of every named project as 0…n−1, in the order given. */
+  setProjectOrder(ids: string[]): void {
+    const set = this.db.prepare("UPDATE projects SET position = ? WHERE id = ?");
+    this.transaction(() => ids.forEach((id, i) => set.run(i, id)));
   }
 
   setTrustWarning(id: string, warning: boolean): void {
@@ -1253,6 +1300,13 @@ export class HiveDb {
     this.transaction(() => {
       this.db.prepare(`UPDATE cards SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
       this.db.prepare("UPDATE lane_visits SET left_at = ? WHERE card_id = ? AND left_at IS NULL").run(at, id);
+      // A lane change is moving on from a turn that hit the limit, so its pending retry goes; a setup's lasts until Build.
+      const setupKeeps = SETUP_RETRY_LANES.includes(patch.lane!);
+      this.db
+        .prepare(
+          "UPDATE sessions SET retry_on_lift = NULL WHERE card_id = ? AND retry_on_lift IS NOT NULL AND NOT (role = ? AND ?)",
+        )
+        .run(id, SETUP_ROLE, setupKeeps ? 1 : 0);
       const after = this.db.prepare("SELECT amendment FROM cards WHERE id = ?").get(id) as { amendment: string | null };
       this.openVisit(id, patch.lane!, after.amendment, at);
       // On the new visit, so a lane's wait counts in that lane.
@@ -1398,8 +1452,15 @@ export class HiveDb {
     return (this.db.prepare("SELECT * FROM sessions WHERE turn_running = 1").all() as any[]).map(toSession);
   }
 
+  /** The sessions whose turn hit the limit and waits to run again once it lifts, the oldest hit first. */
+  sessionsRetryingOnLift(): SessionRow[] {
+    return (this.db.prepare("SELECT * FROM sessions WHERE retry_on_lift IS NOT NULL ORDER BY retry_on_lift, rowid")
+      .all() as any[]).map(toSession);
+  }
+
   updateSession(
-    id: string, patch: { turnRunning?: boolean; existsYet?: boolean; lastMessage?: string | null },
+    id: string,
+    patch: { turnRunning?: boolean; existsYet?: boolean; lastMessage?: string | null; retryOnLift?: string | null },
   ): void {
     if (patch.turnRunning !== undefined)
       this.db.prepare("UPDATE sessions SET turn_running = ? WHERE id = ?").run(patch.turnRunning ? 1 : 0, id);
@@ -1407,6 +1468,8 @@ export class HiveDb {
       this.db.prepare("UPDATE sessions SET exists_yet = ? WHERE id = ?").run(patch.existsYet ? 1 : 0, id);
     if (patch.lastMessage !== undefined)
       this.db.prepare("UPDATE sessions SET last_message = ? WHERE id = ?").run(patch.lastMessage, id);
+    if (patch.retryOnLift !== undefined)
+      this.db.prepare("UPDATE sessions SET retry_on_lift = ? WHERE id = ?").run(patch.retryOnLift, id);
   }
 
   // ---------- turns (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md) ----------
@@ -1678,11 +1741,12 @@ export class HiveDb {
 
   updateChat(
     id: string,
-    patch: Partial<Pick<ChatRow, "existsYet" | "turnRunning" | "lastMessage" | "pending" | "draft" | "updatedAt">>,
+    patch: Partial<Pick<ChatRow,
+      "existsYet" | "turnRunning" | "lastMessage" | "retryOnLift" | "pending" | "draft" | "updatedAt">>,
   ): void {
     const cols: Record<string, string> = {
-      existsYet: "exists_yet", turnRunning: "turn_running", lastMessage: "last_message", pending: "pending",
-      draft: "draft", updatedAt: "updated_at",
+      existsYet: "exists_yet", turnRunning: "turn_running", lastMessage: "last_message", retryOnLift: "retry_on_lift",
+      pending: "pending", draft: "draft", updatedAt: "updated_at",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -1809,7 +1873,8 @@ function toHeld(r: any): HeldTurnRow {
 function toChat(r: any): ChatRow {
   return {
     id: r.id, projectId: r.project_id, title: r.title, sessionId: r.session_id, existsYet: !!r.exists_yet,
-    turnRunning: !!r.turn_running, lastMessage: r.last_message ?? null, pending: r.pending ? JSON.parse(r.pending) : null,
+    turnRunning: !!r.turn_running, lastMessage: r.last_message ?? null, retryOnLift: r.retry_on_lift ?? null,
+    pending: r.pending ? JSON.parse(r.pending) : null,
     draft: r.draft ? toDraft(JSON.parse(r.draft)) : null, createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
@@ -1957,7 +2022,7 @@ function toSession(r: any): SessionRow {
   return {
     id: r.id, cardId: r.card_id, lane: r.lane, role: r.role, kind: r.kind, startedAt: r.started_at,
     turnRunning: !!r.turn_running, existsYet: !!r.exists_yet, lastMessage: r.last_message,
-    cwd: r.cwd ?? null, label: r.label ?? null,
+    cwd: r.cwd ?? null, label: r.label ?? null, retryOnLift: r.retry_on_lift ?? null,
   };
 }
 

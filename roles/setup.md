@@ -34,7 +34,10 @@ end with your report.
   - Set `open: true` on exactly one entry that has a URL: the page a person opens to try the app, such as a
     frontend, not its API. Set `open: false` on every other entry.
   - Check each start command by starting it briefly and opening its URL exactly as you report it, then stop
-    everything you started. Leave nothing running.
+    everything you started. Leave nothing running. Run the very command you report, with `sh -c` in its folder (on
+    Windows, Git Bash's `sh`, which the hive runs it with), not a version of it.
+  - A variable written in front of a command reaches only that command: in `PORT=5200 npm run build && npm start`,
+    `npm start` doesn't get `PORT`. Put each variable in front of the command that reads it.
   - Use only the card's ports, so nothing clashes with the person's own copy of the app.
 - **The app's own data:** your message names the data folder, `.hive-data/` in this worktree, which git ignores.
   Where the app keeps its data (a database, uploads, a state folder) outside the worktree, and an environment variable
