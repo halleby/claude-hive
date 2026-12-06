@@ -63,7 +63,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 - The look changes through tokens, never component by component: raw values live only in
   `packages/frontend/src/styles/tokens.css`, and `styles/rules.test.ts` enforces DESIGN-PRINCIPLES.md's styling rules.
 - The page is skinnable: Settings picks one of four skins (one is the default), Light or Dark, Comfortable or Compact
-  (Compact tightens lists and the Board; what the owner reads keeps its size), and how a card shows its state. Every
+  (Compact tightens lists and the Board; what the owner reads keeps its size), and which marks show a card's state. Every
   skin shares one structure and differs only in token values. CONCEPT.md's Settings names them, and DESIGN.md records
   them.
 - Pause and Resume: the owner sets any card from Refine to Ship aside, where it stands, and picks it up at the same point; a paused card starts nothing and leaves Home.

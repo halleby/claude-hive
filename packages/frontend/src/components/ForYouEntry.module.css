@@ -2,7 +2,7 @@
    (docs/specs/2026-12-04-collapsed-entries-on-home.md). The toggle, then the head: the project and title, the age, the
    coupon track with its own stub lit, one line of what the entry wants and its main action. Open, the body follows
    the head: what the session said, then the actions. Under the Card state setting's default the lit stub is its one
-   state mark. */
+   state mark; other ticked marks join it. */
 .entry {
   position: relative;
   display: grid;
@@ -28,7 +28,7 @@
   border-color: var(--color-border-strong);
 }
 
-/* The rail: drawn only by Rail and icon, and Pill, rail and icon, which give it a width (tokens.css) */
+/* The rail: drawn only when Card state ticks Rail, which gives it a width (tokens.css) */
 .entry::before {
   content: "";
   position: absolute;
@@ -129,7 +129,7 @@
   line-height: var(--leading-tight);
 }
 
-/* Icon by title, and Rail and icon: the hand before the title, in the state's ink */
+/* Icon by title: the hand before the title, in the state's ink */
 .stateIcon {
   display: inline-flex;
   margin-right: var(--space-2);
@@ -160,14 +160,13 @@
   max-width: var(--mini-track-max-width-wide);
 }
 
-/* The tag ("Try it · your turn"): the entry's pill under Outlined pill and Pill, rail and icon */
+/* The tag ("Try it · your turn"): the entry's pill when Card state ticks Pill, outlined or filled as it says */
 .tag {
   flex: none;
 }
 
-/* Under the other Card states it's plain words in secondary ink: the track's lit stub, the icon or the rail says the
-   state */
-:global(:root:not([data-card-state="outline"]):not([data-card-state="pill"])) .tag {
+/* Without Pill it's plain words in secondary ink: the track's lit stub, the icon or the rail says the state */
+:global(:root:not([data-card-marks~="pill"])) .tag {
   height: auto;
   padding: 0;
   background: none;
@@ -175,7 +174,7 @@
   font-size: var(--text-md);
 }
 
-:global(:root:not([data-card-state="outline"]):not([data-card-state="pill"])) .tag > svg {
+:global(:root:not([data-card-marks~="pill"])) .tag > svg {
   display: none;
 }
 

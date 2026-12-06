@@ -3,19 +3,23 @@
  * is Andon, the default, Fluent calm, Swiss precision or Hyperlegible; `<html data-skin>` always carries one of them.
  * The theme (docs/specs/2026-11-29-dark-theme-chosen-in-settings.md) is Light, Dark or Match system, and `<html
  * data-theme>` always carries the resolved "light" or "dark": Match system never reaches CSS. tokens.css keys on both.
- * The card state and the density (docs/changelog/2026-12-03-coupon-track-on-tiles-and-home.md) are `<html
- * data-card-state>` and `<html data-density>`: how a tile, a mini tile and a Home entry say a card's state, and
- * Comfortable or Compact. global.css, tokens.css and the tiles' stylesheets key on them.
+ * The card state (docs/changelog/2026-12-05-card-state-marks-you-mix.md) is `<html data-card-marks>`, the ticked
+ * marks as a token list, and `<html data-card-pill>`, the pill's look: which marks a tile, a mini tile and a Home entry
+ * say a card's state with. The density (docs/changelog/2026-12-03-coupon-track-on-tiles-and-home.md) is `<html
+ * data-density>`, Comfortable or Compact. global.css, tokens.css and the tiles' stylesheets key on them.
  *
  * Its twin is the pre-paint script at the top of index.html's <head>. It repeats readSkin, readTheme, resolveTheme,
- * readCardState and readDensity so the built page's first paint is already in the stored look, before any module
- * loads. A change to how a choice is read or resolved goes in both.
+ * readCardMarks, readCardPill and readDensity so the built page's first paint is already in the stored look, before
+ * any module loads. A change to how a choice is read or resolved goes in both.
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 
 export const THEME_KEY = "hive.theme";
 export const SKIN_KEY = "hive.skin";
-export const CARD_STATE_KEY = "hive.cardState";
+export const CARD_MARKS_KEY = "hive.cardMarks";
+export const CARD_PILL_KEY = "hive.cardPill";
+/** The Card state pick before marks could be mixed. Read while the new keys are missing, and never written. */
+export const LEGACY_CARD_STATE_KEY = "hive.cardState";
 export const DENSITY_KEY = "hive.density";
 /**
  * Where the Board kept its own Compact switch before Density was app-wide. Read as the density while `hive.density`
@@ -64,46 +68,108 @@ function applySkin(skin: Skin) {
 }
 
 /**
- * How a tile, a mini tile and a Home entry say a card's state (DESIGN-PRINCIPLES.md, Look): the coupon track's lit stub,
- * the default; an icon before the title; a rail and that icon; an outlined pill; or the filled pill with the rail and
- * the project's mark, the look before skins. The card page's track always carries the state, whatever is picked.
+ * The marks a tile, a mini tile and a Home entry can say a card's state with (DESIGN-PRINCIPLES.md, Look), ticked in
+ * any mix: the track's current stub lit as a lamp, the default; the state's icon before the title; a rail on the
+ * leading edge; the pill; and the project's mark by its name, its colour block and icon, which says the project, not
+ * the state. The card page's track always carries the state, whatever is ticked
+ * (docs/changelog/2026-12-05-card-state-marks-you-mix.md, docs/changelog/2026-12-06-project-mark-tick.md).
  */
-export type CardStateStyle = "coupon" | "icon" | "rail" | "outline" | "pill";
+export type CardMark = "track" | "icon" | "rail" | "pill" | "project";
 
-/** The card states in Settings' order, with the names it shows. Coupon track is the default. */
-export const CARD_STATES: readonly { style: CardStateStyle; label: string }[] = [
-  { style: "coupon", label: "Coupon track" },
-  { style: "icon", label: "Icon by title" },
-  { style: "rail", label: "Rail and icon" },
-  { style: "outline", label: "Outlined pill" },
-  { style: "pill", label: "Pill, rail and icon" },
+/** A ticked pill's look: a thin outline of its state's ink, or the filled tint. */
+export type PillStyle = "outline" | "filled";
+
+/** The marks in Settings' order, with the names it shows. `<html data-card-marks>` lists them in this order too. */
+export const CARD_MARKS: readonly { mark: CardMark; label: string }[] = [
+  { mark: "track", label: "Lit track" },
+  { mark: "icon", label: "Icon by title" },
+  { mark: "rail", label: "Rail" },
+  { mark: "pill", label: "Pill" },
+  { mark: "project", label: "Project mark" },
 ];
 
-export const DEFAULT_CARD_STATE: CardStateStyle = "coupon";
+/** The marks that say the state. One of them always stays ticked, so the Board never shows cards with no state. */
+export const STATE_MARKS: readonly CardMark[] = ["track", "icon", "rail", "pill"];
 
-const isCardState = (value: unknown): value is CardStateStyle => CARD_STATES.some((entry) => entry.style === value);
+/** The pill's looks in Settings' order. Outlined, the quieter one, is the default. */
+export const PILL_STYLES: readonly { style: PillStyle; label: string }[] = [
+  { style: "outline", label: "Outlined" },
+  { style: "filled", label: "Filled" },
+];
 
-// Storage can be missing, refuse or hold something else: then cards show the coupon track, and a pick still works for
-// the visit.
-export function readCardState(): CardStateStyle {
+export const DEFAULT_CARD_MARKS: readonly CardMark[] = ["track"];
+export const DEFAULT_CARD_PILL: PillStyle = "outline";
+
+/**
+ * The marks each old Card state pick meant, read while `hive.cardMarks` is missing. Coupon track, a missing pick and
+ * an unknown one are Lit track alone, the default. Pill, rail and icon, stored as `pill`, is Pill (Filled), Rail and
+ * Project mark.
+ */
+export const LEGACY_CARD_MARKS: ReadonlyMap<string, readonly CardMark[]> = new Map<string, readonly CardMark[]>([
+  ["icon", ["icon"]],
+  ["rail", ["icon", "rail"]],
+  ["outline", ["pill"]],
+  ["pill", ["rail", "pill", "project"]],
+]);
+
+/** Known marks only, each once, in Settings' order. */
+export function orderCardMarks(marks: readonly string[]): CardMark[] {
+  return CARD_MARKS.map((entry) => entry.mark).filter((mark) => marks.includes(mark));
+}
+
+/** Whether a mix says the state: Project mark alone doesn't. */
+export const saysState = (marks: readonly CardMark[]) => marks.some((mark) => STATE_MARKS.includes(mark));
+
+function legacyMarks(pick: string | null): CardMark[] {
+  return [...((pick !== null && LEGACY_CARD_MARKS.get(pick)) || DEFAULT_CARD_MARKS)];
+}
+
+// Storage can be missing, refuse or hold something else: then cards show the lit track, and a tick still works for
+// the visit. While no marks are stored, the old Card state pick decides; a mix with no state mark gets Lit track.
+export function readCardMarks(): CardMark[] {
   try {
-    const stored = localStorage.getItem(CARD_STATE_KEY);
-    return isCardState(stored) ? stored : DEFAULT_CARD_STATE;
+    const stored = localStorage.getItem(CARD_MARKS_KEY);
+    const marks = stored === null ? legacyMarks(localStorage.getItem(LEGACY_CARD_STATE_KEY)) : orderCardMarks(stored.split(/\s+/));
+    return saysState(marks) ? marks : orderCardMarks(["track", ...marks]);
   } catch {
-    return DEFAULT_CARD_STATE;
+    return [...DEFAULT_CARD_MARKS];
   }
 }
 
-export function storeCardState(style: CardStateStyle) {
+// As the marks: with no pill style stored, the old pick decides, and only Pill, rail and icon was filled.
+export function readCardPill(): PillStyle {
   try {
-    localStorage.setItem(CARD_STATE_KEY, style);
+    const stored = localStorage.getItem(CARD_PILL_KEY);
+    if (stored === "outline" || stored === "filled") return stored;
+    return localStorage.getItem(LEGACY_CARD_STATE_KEY) === "pill" ? "filled" : DEFAULT_CARD_PILL;
+  } catch {
+    return DEFAULT_CARD_PILL;
+  }
+}
+
+// Nothing writes or deletes the old key: an older hive, after Restart and update rolls back, still finds its pick.
+export function storeCardMarks(marks: readonly CardMark[]) {
+  try {
+    localStorage.setItem(CARD_MARKS_KEY, marks.join(" "));
   } catch {
     // Remembered for this visit only.
   }
 }
 
-function applyCardState(style: CardStateStyle) {
-  document.documentElement.dataset.cardState = style;
+export function storeCardPill(pill: PillStyle) {
+  try {
+    localStorage.setItem(CARD_PILL_KEY, pill);
+  } catch {
+    // Remembered for this visit only.
+  }
+}
+
+function applyCardMarks(marks: readonly CardMark[]) {
+  document.documentElement.dataset.cardMarks = marks.join(" ");
+}
+
+function applyCardPill(pill: PillStyle) {
+  document.documentElement.dataset.cardPill = pill;
 }
 
 /**
@@ -208,9 +274,13 @@ export interface ThemeValue {
   /** The skin the page is in. */
   skin: Skin;
   setSkin: (skin: Skin) => void;
-  /** How tiles, mini tiles and Home's entries say a card's state. */
-  cardState: CardStateStyle;
-  setCardState: (style: CardStateStyle) => void;
+  /** The marks tiles, mini tiles and Home's entries say a card's state with, in Settings' order. */
+  cardMarks: readonly CardMark[];
+  /** Ignores a mix with no state mark. */
+  setCardMarks: (marks: readonly CardMark[]) => void;
+  /** A ticked pill's look. */
+  cardPill: PillStyle;
+  setCardPill: (pill: PillStyle) => void;
   /** Comfortable or Compact. */
   density: Density;
   setDensity: (density: Density) => void;
@@ -242,7 +312,8 @@ export function useDensity(): { density: Density; setDensity: (density: Density)
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [choice, setChoiceState] = useState<ThemeChoice>(readTheme);
   const [skin, setSkinState] = useState<Skin>(readSkin);
-  const [cardState, setCardStateState] = useState<CardStateStyle>(readCardState);
+  const [cardMarks, setCardMarksState] = useState<readonly CardMark[]>(readCardMarks);
+  const [cardPill, setCardPillState] = useState<PillStyle>(readCardPill);
   const [density, setDensityState] = useState<Density>(readDensity);
   const [systemDark, setSystemDark] = useState(() => darkQuery()?.matches ?? false);
   const resolved = resolveTheme(choice, systemDark);
@@ -267,19 +338,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [skin]);
 
   useLayoutEffect(() => {
-    applyCardState(cardState);
-  }, [cardState]);
+    applyCardMarks(cardMarks);
+  }, [cardMarks]);
+
+  useLayoutEffect(() => {
+    applyCardPill(cardPill);
+  }, [cardPill]);
 
   useLayoutEffect(() => {
     applyDensity(density);
   }, [density]);
 
-  // Another tab picked a theme, a skin, a card state or a density, or cleared the site's storage (key null).
+  // Another tab picked a theme, a skin, card state marks, a pill style or a density, or cleared the site's storage
+  // (key null).
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key === THEME_KEY || event.key === null) setChoiceState(readTheme());
       if (event.key === SKIN_KEY || event.key === null) setSkinState(readSkin());
-      if (event.key === CARD_STATE_KEY || event.key === null) setCardStateState(readCardState());
+      if (event.key === CARD_MARKS_KEY || event.key === null) setCardMarksState(readCardMarks());
+      if (event.key === CARD_PILL_KEY || event.key === null) setCardPillState(readCardPill());
       if (event.key === DENSITY_KEY || event.key === null) setDensityState(readDensity());
     };
     window.addEventListener("storage", onStorage);
@@ -303,11 +380,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setSkinState(next);
   }, []);
 
-  // As with the skin, the page changes in the click's own frame.
-  const setCardState = useCallback((next: CardStateStyle) => {
-    storeCardState(next);
-    applyCardState(next);
-    setCardStateState(next);
+  // As with the skin, the page changes in the click's own frame. A mix with no state mark is refused: Settings greys the
+  // last one's tick, and this holds for any other caller.
+  const setCardMarks = useCallback((next: readonly CardMark[]) => {
+    const marks = orderCardMarks(next);
+    if (!saysState(marks)) return;
+    storeCardMarks(marks);
+    applyCardMarks(marks);
+    setCardMarksState(marks);
+  }, []);
+
+  const setCardPill = useCallback((next: PillStyle) => {
+    storeCardPill(next);
+    applyCardPill(next);
+    setCardPillState(next);
   }, []);
 
   const setDensity = useCallback((next: Density) => {
@@ -318,8 +404,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const system = systemName();
   const value = useMemo(
-    () => ({ choice, resolved, systemDark, system, setChoice, skin, setSkin, cardState, setCardState, density, setDensity }),
-    [choice, resolved, systemDark, system, setChoice, skin, setSkin, cardState, setCardState, density, setDensity],
+    () => ({
+      choice,
+      resolved,
+      systemDark,
+      system,
+      setChoice,
+      skin,
+      setSkin,
+      cardMarks,
+      setCardMarks,
+      cardPill,
+      setCardPill,
+      density,
+      setDensity,
+    }),
+    [choice, resolved, systemDark, system, setChoice, skin, setSkin, cardMarks, setCardMarks, cardPill, setCardPill, density, setDensity],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

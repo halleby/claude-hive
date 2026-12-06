@@ -409,9 +409,9 @@ Rules:
 - The One Lit Thing Rule. On the card page exactly one element is lit at a time.
 - The Colour Means Status Rule. Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. Paused is grey.
 - The Paused Is Grey Rule. Paused is a quiet grey from the neutral tokens (`--color-paused*`): Andon's is `#6e7378` in light and `#8a8f94` in dark, the skin's own neutral in the other skins. It never takes a lamp, and never the violet of versions. Tiles mark it with the pause icon and the word "Paused"; its coupon stub is the plain current outline.
-- The Project Mark Rule. A project is marked by its mark: its icon in `--color-project-on` on a square block of its colour, `lg` 24px, `md` 20px or `sm` 16px, always by its name, never a stripe, a rail, a tile border or a coupon stub; a card carries the `sm` mark only under the Pill, rail and icon card state.
+- The Project Mark Rule. A project is marked by its mark: its icon in `--color-project-on` on a square block of its colour, `lg` 24px, `md` 20px or `sm` 16px, always by its name, never a stripe, a rail, a tile border or a coupon stub; a card carries the `sm` mark only when Settings' Card state ticks Project mark.
 - The Quiet Board Rule. Amber is the lamp: no amber phase bands, no needs-you tile tint, no side rail on the error line.
-- The Signature Track Rule. The coupon track is full size on the card page and in miniature on tiles, mini tiles and Home entries; only cards in progress carry one, and under any card state but Coupon track it only marks the lane.
+- The Signature Track Rule. The coupon track is full size on the card page and in miniature on tiles, mini tiles and Home entries; only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.
 - The Sentence Case Rule. Sentence case everywhere: no `text-transform`, no letter-spacing, in any skin.
 - The Bundled Fonts Rule. Fonts are bundled OFL files in `public/fonts/`, declared with `@font-face` in `tokens.css` and served by the hive; nothing loads from the network.
 - The Flat Rule. No shadow outside popovers.
@@ -420,15 +420,15 @@ Don't:
 - Don't mark a project with a stripe, rail, border or a bare colour spot; it is the project mark, its icon on a square of its colour.
 - Don't use uppercase or letter-spacing.
 - Don't add a shadow outside popovers, or load a font from the network.
-- Don't mark a state with a glyph in text, or draw a card's state twice.
+- Don't mark a state with a glyph in text, or show a card state mark Settings' Card state doesn't tick.
 - Don't give an Ideas or Done card a track, or let Density change a reading size.
-- Don't write dark or skin styles in a component; only `tokens.css` mentions `data-theme` and `data-skin`; `global.css` alone maps `data-card-state` to the visible mark.
+- Don't write dark or skin styles in a component; only `tokens.css` mentions `data-theme` and `data-skin`; each card state rule asks for its own mark in `data-card-marks` with `~=`.
 Do:
 - Do light only what needs you, and let a lamp carry its own ink.
 - Do keep one lit thing at a time on the card page; dim the coupon stub while a question waits.
 - Do change a skin by token values only; use role tokens (`var(--color-*)`) in every component.
 - Do draw icons from the one line set, in front of words, in `currentColor`.
-- Do give a card one state mark, the one Settings' Card state picks (default Coupon track: `data-card-state`, `hive.cardState`); Density (`data-density`, `hive.density`) turns padding and gap tokens only.
+- Do show every card state mark Settings' Card state ticks, in any mix, keeping one of Lit track, Icon by title, Rail and Pill ticked (default Lit track alone: `data-card-marks`, `hive.cardMarks`; the pill's look `data-card-pill`, `hive.cardPill`); Density (`data-density`, `hive.density`) turns padding and gap tokens only.
 - (+2 more)
 Map: packages/frontend/src/styles/tokens.css
 Full: .impeccable/design-full.md (read a section when you need its detail)

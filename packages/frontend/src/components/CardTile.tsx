@@ -46,7 +46,7 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
   const waitLine = limitWaitLine(card.waiting) ?? restartWaitLine(card.waiting);
   const waitIcon = card.waiting?.kind === "restart" ? "badges.restart-wait" : "badges.limit-wait";
   const laneName = LANES.find((lane) => lane.id === card.lane)?.name ?? card.lane;
-  // The tile's state, for the rail and the state's icon that some Card states draw: gray once it has landed, and none
+  // The tile's state, for the rail and the state's icon that Card state can tick: gray once it has landed, and none
   // for an idea.
   const state = badge?.tone ?? (card.lane === "done" ? "done" : undefined);
   const stateIcon = badge ? STATE_ICON[badge.tone] : undefined;
@@ -117,9 +117,9 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
         title={compact ? card.title : undefined}
         onClick={() => onOpen?.(card)}
       >
-        {/* Icon by title, and Rail and icon (Settings' Card state): the state's icon before the title; under the coupon
-            track too on a card with no track (an idea), which has no stub to light. Decorative: the pill, kept for
-            screen readers in every style, says the state's word. */}
+        {/* Icon by title (Settings' Card state): the state's icon before the title; under Lit track too on a card
+            with no track (an idea), which has no stub to light. Decorative: the pill, kept for screen readers under
+            every mix, says the state's word. */}
         {stateIcon ? (
           <span className={styles.stateIcon} data-card-mark="icon" data-untracked={!inProgress(card) || undefined}>
             <Icon name={stateIcon} size="md" />
@@ -168,8 +168,8 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
             </Button>
           ) : null}
           {/* The coupon track, on a card in progress only: an idea and a landed card say where they are by their lane.
-              Under Coupon track, the default, its own stub carries the state; under the other Card states it only
-              marks the lane. */}
+              With Lit track ticked, the default, its own stub carries the state; without it the track only marks the
+              lane. */}
           {inProgress(card) ? (
             <LaneSteps current={card.lane} compact state={stubStateOf(card)} hint={queued} skipped={card.skipped ?? []} />
           ) : null}
@@ -191,8 +191,8 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
           </button>
         </div>
       )}
-      {/* The pill: drawn by Outlined pill and Pill, rail and icon, on its own line so it never shortens the track, and
-          kept for screen readers by every other Card state (global.css, data-card-mark), where it takes no room. */}
+      {/* The pill: shown when Card state ticks Pill, on its own line so it never shortens the track, and kept for
+          screen readers otherwise (global.css, data-card-mark), where it takes no room. */}
       {badge && !compact && !confirming ? (
         <Badge size="sm" tone={badge.tone} data-card-mark="pill" className={styles.pill}>
           {badge.label}

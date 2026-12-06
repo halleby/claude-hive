@@ -169,13 +169,14 @@ ul {
 }
 
 /*
- * Card state (Settings' Card state; theme.tsx and index.html's pre-paint script write <html data-card-state>). A tile,
- * a mini tile and a Home entry draw every style's mark, each tagged data-card-mark, and only the chosen style's shows.
- * The coupon track, the default, needs no rule here: LaneSteps.module.css lights its stub, and quiets it under the
- * other styles. The pill stays for screen readers in every style, so the state's word is said once whatever shows;
- * the icon and the project mark are decorative.
+ * Card state (Settings' Card state; theme.tsx and index.html's pre-paint script write <html data-card-marks>, the ticked
+ * marks as a token list, and <html data-card-pill>). A tile, a mini tile and a Home entry draw every mark, each tagged
+ * data-card-mark, and every ticked mark shows. Each rule asks for its own token with ~=. Lit track, the default, needs
+ * no rule here: LaneSteps.module.css lights its stub, and quiets it when Lit track isn't ticked. The pill stays for
+ * screen readers under every mix, so the state's word is said once whatever shows; the icon and the project mark are
+ * decorative.
  */
-:root:not([data-card-state="outline"]):not([data-card-state="pill"]) [data-card-mark="pill"] {
+:root:not([data-card-marks~="pill"]) [data-card-mark="pill"] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -184,16 +185,15 @@ ul {
   white-space: nowrap;
 }
 
-/* The icon by the title: under Icon by title and Rail and icon; under the coupon track (the default, also before the
-   attribute is written) only on a card with no track, an idea that needs you, which has no stub to light. */
-:root:not([data-card-state="icon"]):not([data-card-state="rail"]) [data-card-mark="icon"]:not([data-untracked]),
-:root[data-card-state="outline"] [data-card-mark="icon"],
-:root[data-card-state="pill"] [data-card-mark="icon"] {
+/* The icon by the title: when Icon by title is ticked. A card with no track, an idea that needs you, has no stub to
+   light, so its icon also stands in for Lit track (ticked, or the default before the attribute is written). */
+:root:not([data-card-marks~="icon"]) [data-card-mark="icon"]:not([data-untracked]),
+:root[data-card-marks]:not([data-card-marks~="icon"]):not([data-card-marks~="track"]) [data-card-mark="icon"][data-untracked] {
   display: none;
 }
 
-/* The project's mark by its name on a card: the look before skins only. Its headings always carry it. */
-:root:not([data-card-state="pill"]) [data-card-mark="project"] {
+/* The project's mark by its name on a card: when Project mark is ticked. Its headings always carry it. */
+:root:not([data-card-marks~="project"]) [data-card-mark="project"] {
   display: none;
 }
 

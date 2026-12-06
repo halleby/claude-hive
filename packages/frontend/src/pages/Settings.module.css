@@ -58,11 +58,44 @@
   font-size: var(--text-sm);
 }
 
-/* A phone: each Look field takes the width, and a choice of four or five (Skin, Card state) is a list down the
-   screen, one option a row, rather than a box that wraps unevenly */
+/* Card state: a tick for each mark, one row each, as the Projects filter's rows; the Pill row carries its style */
+.marks {
+  display: flex;
+  flex-direction: column;
+}
+
+.markRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--menu-row-height);
+}
+
+.markTick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--menu-row-height);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+/* The last state mark's tick: greyed by the browser, and nothing to press */
+.markTick:has(input:disabled) {
+  cursor: default;
+}
+
+/* A phone: each Look field takes the width, and a choice of four (Skin) is a list down the screen, one option a row,
+   rather than a box that wraps unevenly. Card state's rows are thumb-high */
 @media (max-width: 40rem) {
   .lookField {
     flex: 1 1 100%;
+  }
+
+  .markRow,
+  .markTick {
+    min-height: var(--target-touch);
   }
 
   .lookField .stackOnPhone {

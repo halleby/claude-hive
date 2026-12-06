@@ -2,20 +2,25 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- The skin, the theme, the card state and the density, set before the stylesheet loads so the built page's first
-         paint is already in them. Its twin is src/components/theme.tsx (readSkin, readTheme, resolveTheme,
-         readCardState, readDensity): a change to how a choice is read or resolved goes in both. -->
+    <!-- The skin, the theme, the card state's marks and pill style, and the density, set before the stylesheet loads so
+         the built page's first paint is already in them. Its twin is src/components/theme.tsx (readSkin, readTheme,
+         resolveTheme, readCardMarks, readCardPill, readDensity): a change to how a choice is read or resolved goes in
+         both. -->
     <script>
       (function () {
         var choice = null;
         var skin = null;
-        var cardState = null;
+        var marks = null;
+        var pill = null;
+        var oldCardState = null;
         var density = null;
         var oldCompact = null;
         try {
           choice = localStorage.getItem("hive.theme");
           skin = localStorage.getItem("hive.skin");
-          cardState = localStorage.getItem("hive.cardState");
+          marks = localStorage.getItem("hive.cardMarks");
+          pill = localStorage.getItem("hive.cardPill");
+          oldCardState = localStorage.getItem("hive.cardState");
           density = localStorage.getItem("hive.density");
           oldCompact = localStorage.getItem("hive.boardCompact");
         } catch (e) {
@@ -27,10 +32,30 @@
         var root = document.documentElement;
         root.dataset.theme = dark ? "dark" : "light";
         root.dataset.skin = skin === "fluent" || skin === "swiss" || skin === "legible" ? skin : "andon";
-        root.dataset.cardState =
-          cardState === "icon" || cardState === "rail" || cardState === "outline" || cardState === "pill"
-            ? cardState
-            : "coupon";
+        // The ticked marks in Settings' order, built only from known tokens. While none are stored, the old Card state
+        // pick decides. A mix with no state mark (Project mark alone) gets Lit track.
+        var order = ["track", "icon", "rail", "pill", "project"];
+        var picked = [];
+        if (marks === null) {
+          picked =
+            oldCardState === "icon"
+              ? ["icon"]
+              : oldCardState === "rail"
+                ? ["icon", "rail"]
+                : oldCardState === "outline"
+                  ? ["pill"]
+                  : oldCardState === "pill"
+                    ? ["rail", "pill", "project"]
+                    : ["track"];
+        } else {
+          var words = marks.split(/\s+/);
+          for (var i = 0; i < order.length; i++) {
+            if (words.indexOf(order[i]) !== -1) picked.push(order[i]);
+          }
+        }
+        if (picked.length === 0 || (picked.length === 1 && picked[0] === "project")) picked.unshift("track");
+        root.dataset.cardMarks = picked.join(" ");
+        root.dataset.cardPill = pill === "outline" || pill === "filled" ? pill : oldCardState === "pill" ? "filled" : "outline";
         // With no density stored, the Board's old Compact switch decides.
         root.dataset.density =
           density === "compact" || density === "comfortable"

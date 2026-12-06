@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { NOTIFY_KINDS, type NotificationSettingsPatch, type NotifyTexts } from "@hive/shared";
 import { api } from "../api/client";
 import { ago } from "../components/ago";
@@ -16,7 +16,7 @@ import { Button } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
 import { Segmented } from "../components/ui/Segmented";
 import { Switch } from "../components/ui/Switch";
-import { CARD_STATES, DENSITIES, SKINS, useTheme, type ThemeChoice } from "../components/theme";
+import { CARD_MARKS, DENSITIES, PILL_STYLES, SKINS, STATE_MARKS, useTheme, type PillStyle, type ThemeChoice } from "../components/theme";
 import styles from "./Settings.module.css";
 
 const THEMES: { choice: ThemeChoice; label: string }[] = [
@@ -215,12 +215,70 @@ function DesktopNotifications() {
 }
 
 /**
+ * Card state (docs/changelog/2026-12-05-card-state-marks-you-mix.md): a tick for each mark the Board's tiles and Home's
+ * entries can show a card's state with, in any mix, and the pill's look beside Pill. One of the four state marks stays
+ * ticked: its tick greys while it's the only one. Project mark says the project, so it never counts.
+ */
+function CardStateField() {
+  const labelId = useId();
+  const hintId = useId();
+  const { cardMarks, setCardMarks, cardPill, setCardPill } = useTheme();
+  const stateMarks = cardMarks.filter((mark) => STATE_MARKS.includes(mark));
+  // You asked for a pill, so a pill style ticks Pill too. Unticking Pill keeps the style for next time.
+  const pickPill = (style: PillStyle) => {
+    setCardPill(style);
+    if (!cardMarks.includes("pill")) setCardMarks([...cardMarks, "pill"]);
+  };
+  return (
+    <div className={styles.lookField}>
+      <span className={styles.lookLabel} id={labelId}>
+        Card state
+      </span>
+      <div role="group" aria-labelledby={labelId} className={styles.marks}>
+        {CARD_MARKS.map(({ mark, label }) => {
+          const ticked = cardMarks.includes(mark);
+          const last = ticked && stateMarks.length === 1 && stateMarks[0] === mark;
+          return (
+            <div key={mark} className={styles.markRow}>
+              <label className={styles.markTick}>
+                <input
+                  type="checkbox"
+                  checked={ticked}
+                  disabled={last}
+                  aria-describedby={last ? hintId : undefined}
+                  onChange={() => setCardMarks(ticked ? cardMarks.filter((m) => m !== mark) : [...cardMarks, mark])}
+                />
+                {label}
+              </label>
+              {mark === "pill" ? (
+                <Segmented label="Pill style">
+                  {PILL_STYLES.map((entry) => (
+                    <Button key={entry.style} compact aria-pressed={cardPill === entry.style} onClick={() => pickPill(entry.style)}>
+                      {entry.label}
+                    </Button>
+                  ))}
+                </Segmented>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      <p className={styles.lookHint} id={hintId}>
+        Tick the marks that show a card&apos;s state on the Board&apos;s tiles and Home&apos;s entries. Without Lit track, the
+        track still shows the lane. One of Lit track, Icon by title, Rail and Pill stays ticked. The card page&apos;s track
+        always shows the state.
+      </p>
+    </div>
+  );
+}
+
+/**
  * The Settings page behind the ☰ menu: how the hive looks, kept in this browser, then whether notifications reach
  * you, and what they tell you about. On a paired phone the notifications are the phone's own.
  */
 export function Settings() {
   const { remote } = useRemote();
-  const { choice, systemDark, system, setChoice, skin, setSkin, density, setDensity, cardState, setCardState } = useTheme();
+  const { choice, systemDark, system, setChoice, skin, setSkin, density, setDensity } = useTheme();
   return (
     <>
       <Header />
@@ -274,17 +332,7 @@ export function Settings() {
               </Segmented>
               <p className={styles.lookHint}>Compact makes Home&apos;s entries rows and fits the Board to the window. What you read keeps its size.</p>
             </div>
-            <div className={styles.lookField}>
-              <span className={styles.lookLabel}>Card state</span>
-              <Segmented label="Card state" className={`${styles.themeChoice} ${styles.stackOnPhone}`}>
-                {CARD_STATES.map((entry) => (
-                  <Button key={entry.style} aria-pressed={cardState === entry.style} onClick={() => setCardState(entry.style)}>
-                    {entry.label}
-                  </Button>
-                ))}
-              </Segmented>
-              <p className={styles.lookHint}>How the Board&apos;s tiles and Home&apos;s entries show that a card needs you. The card page&apos;s track always shows it.</p>
-            </div>
+            <CardStateField />
           </div>
         </Panel>
         <RemoteAccessPanel className={styles.panel} />

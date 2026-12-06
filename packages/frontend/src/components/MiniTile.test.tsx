@@ -161,7 +161,7 @@ describe("MiniTile on a phone", () => {
     expect(screen.getByText("flux")).toBeInTheDocument();
   });
 
-  it("puts the project's small mark before its name, tagged for Pill, rail and icon", () => {
+  it("puts the project's small mark before its name, tagged for the Project mark tick", () => {
     phone();
     showNamed();
     const tag = screen.getByRole("link").querySelector('[data-card-mark="project"]')!;

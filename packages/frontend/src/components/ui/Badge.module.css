@@ -62,9 +62,10 @@
   padding: 0;
 }
 
-/* Outlined pill (Settings' Card state): a card's pill on a tile, a mini tile or a Home entry, data-card-mark, drawn as
-   its icon and words in a thin outline of its state's ink, on the pane */
-:global(:root[data-card-state="outline"]) .badge[data-card-mark] {
+/* Pill ticked and Outlined (Settings' Card state): a card's pill on a tile, a mini tile or a Home entry,
+   data-card-mark, drawn as its icon and words in a thin outline of its state's ink, on the pane. Both tokens, since
+   without Pill an entry's tag is plain words and must take no outline */
+:global(:root[data-card-marks~="pill"][data-card-pill="outline"]) .badge[data-card-mark] {
   background: none;
   box-shadow: inset 0 0 0 var(--border-width) currentColor;
 }

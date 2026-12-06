@@ -29,8 +29,8 @@ interface Props {
  * A card in progress in For you's In progress column (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md).
  * The whole tile is one link with For you's location state, so the card page goes back to For you after a lane action
  * as it does from an entry. With nothing to press inside it, it's one Tab stop, and Cmd-click opens a new tab. Its
- * title, then its lane and the coupon track in miniature, whose own stub carries the state under the Card state
- * setting's default; the other Card states draw their own mark (global.css, data-card-mark).
+ * title, then its lane and the coupon track in miniature, whose own stub carries the state while Card state ticks
+ * Lit track, the default; the other ticked marks draw their own (global.css, data-card-mark).
  */
 export function MiniTile({ card, mark, projectName, showProject = true }: Props) {
   const phone = usePhoneWidth();
@@ -55,7 +55,7 @@ export function MiniTile({ card, mark, projectName, showProject = true }: Props)
     >
       {phone && showProject && projectName ? (
         <span className={styles.project}>
-          {/* The project's mark on a card: Pill, rail and icon only. Its name always shows. */}
+          {/* The project's mark on a card: when Card state ticks Project mark. Its name always shows. */}
           {mark ? (
             <span className={styles.projectMark} data-card-mark="project">
               <ProjectMark size="sm" color={mark.color} icon={mark.icon} />
@@ -78,8 +78,8 @@ export function MiniTile({ card, mark, projectName, showProject = true }: Props)
         <span className={styles.lane}>{laneName}</span>
         <LaneSteps current={card.lane} compact state={stubStateOf(card)} hint={queued} skipped={card.skipped ?? []} />
       </span>
-      {/* On its own line, so it never shortens the track: drawn by Outlined pill and Pill, rail and icon, and taking no
-          room under the other Card states (global.css, data-card-mark). */}
+      {/* On its own line, so it never shortens the track: shown when Card state ticks Pill, and taking no room
+          otherwise (global.css, data-card-mark). */}
       {badge ? (
         <Badge size="sm" tone={badge.tone} data-card-mark="pill" className={styles.pill}>
           {badge.label}

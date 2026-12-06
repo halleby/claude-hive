@@ -32,4 +32,8 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   on 2026-12-04, `src/push.attack.test.ts` (both), `src/queue.test.ts` and `src/phone.test.ts`; in the frontend,
   `packages/frontend/src/pages/Tokens.test.tsx` "gives each round an id", which queries the rounds before they render. Ship's second test run
   only hides them from a landing; each wants its root cause found and fixed. Surfaced by
-  `2026-12-03-ship-runs-failing-tests-once-more`.
+  `2026-12-03-ship-runs-failing-tests-once-more`. Found on 2026-12-05 for `apps.test.ts`: its servers listen on fixed
+  ports 5971–5982, inside the cards' port range, so two worktrees that run the suite at once (Ship on one card, Build
+  on another) fight over the same ports; and a server its teardown missed outlives its run (two did, on 5980 and
+  5981, hours after their parents ended), so that port fails the file in every later run until the process is
+  stopped. Free ports per run, or a port range per worktree, would remove both.

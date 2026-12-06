@@ -17,8 +17,8 @@
   transition: border-color var(--duration-fast);
 }
 
-/* The rail, in the state's colour from global.css's data-state mapping: drawn only by Rail and icon, and Pill, rail
-   and icon, which give it a width (tokens.css) */
+/* The rail, in the state's colour from global.css's data-state mapping: drawn only when Card state ticks Rail,
+   which gives it a width (tokens.css) */
 .tile::before {
   content: "";
   position: absolute;
@@ -33,7 +33,7 @@
   text-decoration: none;
 }
 
-/* The title, and before it the state's icon under Icon by title and Rail and icon */
+/* The title, and before it the state's icon when Card state ticks Icon by title */
 .head {
   display: flex;
   align-items: flex-start;

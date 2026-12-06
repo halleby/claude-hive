@@ -411,7 +411,7 @@ Four skins share one structure and differ only in token values: **Andon** (the d
 - Quiet by default; lit only for needs-you and stopped.
 - Hairlines and surface steps carry structure; panels carry no shadow.
 - One signature move, the coupon track, in every skin: full size on the card page, in miniature on Board tiles, Home's mini tiles and entries, and the phone's Home.
-- A card's state is shown once, in the style Settings' Card state picks; the default is the coupon track itself.
+- A card's state shows in every mark Settings' Card state ticks, in any mix; the default is the coupon track's lit stub alone.
 - A skin is a set of token values; components never know which skin is on.
 
 ## Colors
@@ -441,7 +441,7 @@ The palette is graphite and floor-grey with two lamp colours held in reserve. Ea
 
 **The Colour Means Status Rule.** Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. The accent never marks a state.
 
-**The Project Mark Rule.** A project is marked by its project mark: the project's icon in `--color-project-on` (the skin's on-accent, held to 3:1 on every project colour) on a square block of its colour, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only under the Pill, rail and icon card state; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by its square shape, its icon, its fixed small size and its place.
+**The Project Mark Rule.** A project is marked by its project mark: the project's icon in `--color-project-on` (the skin's on-accent, held to 3:1 on every project colour) on a square block of its colour, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only when Settings' Card state ticks Project mark; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by its square shape, its icon, its fixed small size and its place.
 
 **The Quiet Board Rule.** Amber is the lamp and nothing else: no amber phase bands ("you" and "with you" are ruled in ink, "hands off" in a hairline), no needs-you tint or border on a tile, and no side rail on an error line (a hairline in the stopped colour).
 
@@ -497,7 +497,7 @@ Corners are small and per skin: Andon 2/3/4px, Fluent calm 2/4/8px, Swiss precis
 ### Status pill and card state
 Icon plus a sentence-case word in a 14% state tint with 70%-ink text. Needs-you and stopped are lit as lamps on the stub and the question card.
 
-On a Board tile, a Home mini tile and a Home entry, a card's state takes one channel, picked in Settings' **Card state** (`<html data-card-state>`, kept in `hive.cardState`, set before first paint by the script in `index.html` and by `components/theme.tsx`): **Coupon track** (the default: the current stub carries the state), **Icon by title**, **Rail and icon** (a 3px rail, 4px on an entry), **Outlined pill** (icon and word in a thin outline of the state colour), and **Pill, rail and icon** (stored as `pill`: the filled pill, the rail and the project's `sm` mark). Every tile draws every style's mark, tagged `data-card-mark` (`pill`, `icon`, `project`, `tag`), and `global.css` shows only the picked one; the pill stays for screen readers in every style, visually hidden where it isn't drawn, so the state is spoken once. Compact shows a pill's icon alone. Under any style but Coupon track the track only marks the lane.
+On a Board tile, a Home mini tile and a Home entry, a card's state shows in every mark Settings' **Card state** ticks, in any mix (`<html data-card-marks>`, a token list in Settings' order such as `track rail`, and `<html data-card-pill>`, kept in `hive.cardMarks` and `hive.cardPill`, with the old `hive.cardState` read while they're missing (its `pill`, Pill, rail and icon, as Rail, Filled Pill and Project mark), set before first paint by the script in `index.html` and by `components/theme.tsx`): **Lit track** (the default and the only mark at first: the current stub carries the state), **Icon by title**, **Rail** (a 3px rail, 4px on an entry), **Pill**, Outlined (icon and word in a thin outline of the state colour) or Filled, and **Project mark** (the project's `sm` mark by its name; it says the project, so it never counts as the one state mark that stays ticked). Every tile draws every mark, tagged `data-card-mark` (`pill`, `icon`, `project`, `tag`), and each rule asks for its own mark with `[data-card-marks~="…"]`; a missing attribute reads as Lit track. The pill stays for screen readers under every mix, visually hidden unless Pill is ticked, so the state is spoken once; without Pill an entry's tag is plain words. Compact shows a pill's icon alone. Without Lit track the track only marks the lane.
 
 ### Panels
 Surface-1, a 1px hairline, the large radius, 24px padding, no shadow; the title sits in a 44px head ruled off by a hairline.
@@ -506,10 +506,10 @@ Surface-1, a 1px hairline, the large radius, 24px padding, no shadow; the title 
 The one lit thing: a 2px needs-you lamp border all round, a 24px square lamp with the hand icon in its own ink, the question at reading size.
 
 ### The coupon track in miniature
-The same ten stubs on Board tiles, Home's mini tiles and entries, and the phone's Home (`LaneSteps` in its `compact` form): 16px tall (20px on a wide entry), 2px gap, ten stubs of one width so tracks line up, no names inside the stubs; the lane's name sits above the track. Lanes behind the card are filled quietly, lanes to come are a hairline outline, the current stub is outlined in ink and carries the state: lit as a lamp (with its own ink) for needs you and stopped, the loader in secondary ink while working, plain when done. A skipped lane (shared `skippedLanes`, `CardSummary.skipped`) is dashed with a hairline struck through it. A track under 10rem (Compact's lanes) drops the state's icon and keeps the lamp or outline. Only a card in progress carries a track: Ideas tiles, Done tiles and Home's "Ideas · ready" entry have none. An idea that needs you shows the lit hand before its title instead, under the coupon track too (`data-untracked` on its icon mark). The track is aria-hidden; the pill, the mini tile's link name and the entry's tag speak the state and lane once. Delete shows over the end of the track row on hover and focus, taking no room.
+The same ten stubs on Board tiles, Home's mini tiles and entries, and the phone's Home (`LaneSteps` in its `compact` form): 16px tall (20px on a wide entry), 2px gap, ten stubs of one width so tracks line up, no names inside the stubs; the lane's name sits above the track. Lanes behind the card are filled quietly, lanes to come are a hairline outline, the current stub is outlined in ink and carries the state: lit as a lamp (with its own ink) for needs you and stopped, the loader in secondary ink while working, plain when done. A skipped lane (shared `skippedLanes`, `CardSummary.skipped`) is dashed with a hairline struck through it. A track under 10rem (Compact's lanes) drops the state's icon and keeps the lamp or outline. Only a card in progress carries a track: Ideas tiles, Done tiles and Home's "Ideas · ready" entry have none. An idea that needs you shows the lit hand before its title instead, under Lit track too (`data-untracked` on its icon mark). The track is aria-hidden; the pill, the mini tile's link name and the entry's tag speak the state and lane once. Delete shows over the end of the track row on hover and focus, taking no room.
 
 ### Settings' Look panel
-Skin, Theme, Density and Card state are choices kept in this browser. Each Card state option draws its own sample. At phone width Skin and Card state list down the screen, one option a row. A switch's knob in every dark skin is that skin's `--on-accent` (`--knob-on`), so an on switch shows on a light accent; the light skins keep a white knob on a dark accent.
+Skin, Theme, Density and Card state are choices kept in this browser. Card state is five native checkboxes in rows, Lit track, Icon by title, Rail, Pill and Project mark, with a compact Outlined / Filled segmented control beside Pill; the last ticked state mark's tick is greyed and takes the hint as its description. At phone width Skin lists down the screen, one option a row, and Card state's rows are 44px tall. A switch's knob in every dark skin is that skin's `--on-accent` (`--knob-on`), so an on switch shows on a light accent; the light skins keep a white knob on a dark accent.
 
 ### The coupon track (signature, every skin)
 The card's journey as ten equal stubs in one row, 36px tall with a 3px gap, so the journey reads as a ruler. Lanes behind the card are filled quietly (surface-3, secondary ink) and are links; the current stub sits on the pane with a strong outline and carries its state (lit as a lamp for needs you and stopped; quiet for working and done); lanes to come are a hairline outline with a faint icon; a skipped lane is dashed with its name struck through. A lane being looked back at takes a double ink edge.
@@ -522,7 +522,7 @@ The card's journey as ten equal stubs in one row, 36px tall with a 3px gap, so t
 - **Do** change a skin by token values only; use role tokens (`var(--color-*)`) in every component.
 - **Do** draw icons from the one line set, in front of words, in `currentColor`.
 - **Do** keep figures in mono with tabular numerals.
-- **Do** give a card one state mark: the one Settings' Card state picks, with the coupon track as the default.
+- **Do** show every card state mark Settings' Card state ticks, in any mix, and keep one of Lit track, Icon by title, Rail and Pill ticked; the default is Lit track alone.
 - **Do** put a lane's name above a miniature track and keep its ten stubs one width.
 - **Do** hold text to 4.5:1 and focus rings and field edges to 3:1 in every skin and theme.
 
@@ -532,7 +532,7 @@ The card's journey as ten equal stubs in one row, 36px tall with a 3px gap, so t
 - **Don't** use uppercase or letter-spacing.
 - **Don't** add a shadow outside popovers, or load a font from the network.
 - **Don't** mark a state with a glyph in text.
-- **Don't** give an Ideas or Done card a track, or draw a card's state twice.
+- **Don't** give an Ideas or Done card a track, or show a card state mark Settings' Card state doesn't tick.
 - **Don't** light amber on a phase band, a tile or an error line; amber is the lamp.
 - **Don't** let Density change a reading size.
-- **Don't** write dark or skin styles in a component; only `tokens.css` mentions `data-theme` and `data-skin`; `global.css` alone maps `data-card-state` to the visible mark, and `data-density` only turns down tokens.
+- **Don't** write dark or skin styles in a component; only `tokens.css` mentions `data-theme` and `data-skin`; each card state rule asks for its own mark in `data-card-marks` with `~=`, and `data-density` only turns down tokens.

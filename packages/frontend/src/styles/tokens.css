@@ -832,7 +832,7 @@
   --entry-track-width-collapsed: 176px;
   /* The least room a tile's track takes before it drops under Start */
   --mini-track-min-width: 80px;
-  /* A card's status rail: drawn only by Rail and icon, and by Pill, rail and icon (the Card state setting) */
+  /* A card's status rail: drawn only when the Card state setting ticks Rail */
   --card-rail-width: 0px;
   --card-rail-width-wide: 0px;
   /* Comfortable, the default: Home's entries, the tiles and the lists at their reading sizes */
@@ -849,9 +849,8 @@
   --board-panel-gap: var(--space-4);
 }
 
-/* Rail and icon, and Pill, rail and icon: the rail on a tile's leading edge, wider on a Home entry */
-:root[data-card-state="rail"],
-:root[data-card-state="pill"] {
+/* Rail ticked in Card state: the rail on a tile's leading edge, wider on a Home entry */
+:root[data-card-marks~="rail"] {
   --card-rail-width: var(--rail-width);
   --card-rail-width-wide: var(--rail-width-wide);
 }

@@ -267,15 +267,15 @@
   color: var(--state-on-lamp);
 }
 
-/* Under any Card state but the coupon track (Settings), the track only marks where the card is: the chosen style says
-   the state, so the stub stays plain and drops the state's icon */
-:global(:root[data-card-state]:not([data-card-state="coupon"])) .segment[data-status="current"] {
+/* Without Lit track ticked in Card state (Settings), the track only marks where the card is: the ticked marks say the
+   state, so the stub stays plain and drops the state's icon. A missing attribute reads as the default, Lit track */
+:global(:root[data-card-marks]:not([data-card-marks~="track"])) .segment[data-status="current"] {
   min-width: 0;
   border-color: var(--color-stub-current-border);
   background: var(--color-surface);
   color: var(--color-text-secondary);
 }
 
-:global(:root[data-card-state]:not([data-card-state="coupon"])) .segmentMark {
+:global(:root[data-card-marks]:not([data-card-marks~="track"])) .segmentMark {
   display: none;
 }

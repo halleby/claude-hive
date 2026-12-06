@@ -237,8 +237,8 @@ export function ForYouEntry({
   // Compact's open row keeps its actions in the head's right column, beside the title and the track, as Compact's row
   // did before entries collapsed; on a phone and in Comfortable they stay at the body's end.
   const actionsInHead = density === "compact" && !phone;
-  // The project's mark by its name on an entry: Pill, rail and icon only (global.css, data-card-mark). Home's project
-  // headings always carry it.
+  // The project's mark by its name on an entry: when Card state ticks Project mark (global.css, data-card-mark).
+  // Home's project headings always carry it.
   const projectMark = (
     <span className={styles.projectMark} data-card-mark="project">
       <ProjectMark size="sm" color={item.projectColor} icon={item.projectIcon} />
@@ -282,8 +282,8 @@ export function ForYouEntry({
         title={open ? "Close this entry" : "Open this entry"}
         onClick={() => onOpenChange(!open)}
       />
-      {/* What a collapsed entry shows, and the top of an open one. Every card-state mark sits here, so each Card state
-          draws as before in both states. */}
+      {/* What a collapsed entry shows, and the top of an open one. Every card-state mark sits here, so each mix of Card
+          state marks draws as before in both states. */}
       <div className={styles.head} onClick={headClick}>
         {phone && showProject ? (
           <span className={styles.project}>
@@ -292,8 +292,8 @@ export function ForYouEntry({
           </span>
         ) : null}
         <span className={styles.title}>
-          {/* Icon by title, and Rail and icon (Settings' Card state): the hand before the title; under the coupon track
-              too for a ready idea, which has no track to light. */}
+          {/* Icon by title (Settings' Card state): the hand before the title; under Lit track too for a ready idea,
+              which has no track to light. */}
           <span className={styles.stateIcon} data-card-mark="icon" data-untracked={item.card.lane === "ideas" || undefined}>
             <Icon name={STATE_ICON[state]!} size="md" />
           </span>
@@ -311,8 +311,8 @@ export function ForYouEntry({
         </span>
         <span className={styles.ago}>{ago(item.since, nowMs)}</span>
         {/* Where the card is, and what it wants there: the coupon track, its own stub lit, beside the lane and the kind.
-            An idea that's ready has no track: it hasn't started, and the tag says "Ideas · ready". Outlined pill and
-            Pill, rail and icon draw the tag as the entry's pill instead. A Refine card's route says what it leaves out
+            An idea that's ready has no track: it hasn't started, and the tag says "Ideas · ready". With Pill ticked
+            in Card state, the tag is drawn as the entry's pill. A Refine card's route says what it leaves out
             here, so Good on the row is never pressed blind. */}
         <div className={styles.where}>
           {item.card.lane !== "ideas" ? (

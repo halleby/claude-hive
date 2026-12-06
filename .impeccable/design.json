@@ -209,7 +209,7 @@
       "Hairlines and surface steps carry structure; panels carry no shadow.",
       "One signature move, the coupon track, in every skin.",
       "A skin is a set of token values; components never know which skin is on.",
-      "A card's state is shown once, in the style Settings' Card state picks; the default is the coupon track."
+      "A card's state shows in every mark Settings' Card state ticks, in any mix; the default is the coupon track's lit stub alone."
     ],
     "rules": [
       {
@@ -234,7 +234,7 @@
       },
       {
         "name": "The Project Mark Rule",
-        "body": "A project is marked by its project mark: the project's icon in `--color-project-on` (the skin's on-accent, held to 3:1 on every project colour) on a square block of its colour, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only under the Pill, rail and icon card state; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by its square shape, its icon, its fixed small size and its place.",
+        "body": "A project is marked by its project mark: the project's icon in `--color-project-on` (the skin's on-accent, held to 3:1 on every project colour) on a square block of its colour, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only when Settings' Card state ticks Project mark; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by its square shape, its icon, its fixed small size and its place.",
         "section": "colors"
       },
       {
@@ -254,7 +254,7 @@
       },
       {
         "name": "The Signature Track Rule",
-        "body": "The coupon track is every skin's signature: the card's journey as ten equal stubs. In miniature on Board tiles, mini tiles and Home entries; only cards in progress carry one, and under any card state but Coupon track it only marks the lane.",
+        "body": "The coupon track is every skin's signature: the card's journey as ten equal stubs. In miniature on Board tiles, mini tiles and Home entries; only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.",
         "section": "components"
       },
       {
@@ -280,7 +280,7 @@
       "Do draw icons from the one line set, in front of words, in currentColor.",
       "Do keep figures in mono with tabular numerals.",
       "Do hold text to 4.5:1 and focus rings and field edges to 3:1 in every skin and theme.",
-      "Do give a card one state mark, the one Settings' Card state picks, with the coupon track as the default."
+      "Do show every card state mark Settings' Card state ticks, in any mix, and keep one of Lit track, Icon by title, Rail and Pill ticked; the default is Lit track alone."
     ],
     "donts": [
       "Don't use colour for anything but status.",
@@ -289,7 +289,7 @@
       "Don't add a shadow outside popovers, or load a font from the network.",
       "Don't mark a state with a glyph in text.",
       "Don't write dark or skin styles in a component; only tokens.css mentions data-theme and data-skin.",
-      "Don't give an Ideas or Done card a track, draw a card's state twice, or let Density change a reading size."
+      "Don't give an Ideas or Done card a track, show a card state mark Settings' Card state doesn't tick, or let Density change a reading size."
     ]
   }
 }

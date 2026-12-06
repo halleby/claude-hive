@@ -36,7 +36,7 @@ export function stubStateOf(card: CardSummary): StubState | null {
   return card.lane === "done" ? "done" : null;
 }
 
-/** The state's icon, as the pill draws it: the mark Icon by title and Rail and icon put before a card's title. */
+/** The state's icon, as the pill draws it: the mark Card state's Icon by title puts before a card's title. */
 export const STATE_ICON: Partial<Record<BadgeTone, IconName>> = {
   "needs-you": "badges.needs-you",
   working: "badges.working",

@@ -1,11 +1,11 @@
 // How a card shows its state on the Board's tiles, Home's mini tiles and Home's entries
-// (docs/changelog/2026-12-03-coupon-track-on-tiles-and-home.md): every style's mark is drawn, tagged data-card-mark,
-// and global.css shows only the one Settings' Card state picks. The coupon track, the default, carries the state on its
-// own stub; under the other styles it only marks the lane. Stylesheets stay empty in tests, so the rules are read as
-// text, as styles/rules.test.ts reads them.
+// (docs/changelog/2026-12-03-coupon-track-on-tiles-and-home.md, docs/changelog/2026-12-05-card-state-marks-you-mix.md):
+// every mark is drawn, tagged data-card-mark, and the stylesheets show each mark Settings' Card state ticks. With Lit
+// track ticked, the default, the track carries the state on its own stub; without it the track only marks the lane.
+// Stylesheets stay empty in tests, so the rules are read as text, as styles/rules.test.ts reads them.
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { CardSummary, ForYouItem } from "@hive/shared";
 import { CardTile } from "./CardTile";
 import { ForYouEntry } from "./ForYouEntry";
@@ -246,27 +246,33 @@ describe("the Card state rules", () => {
   const global = sheet("global.css");
   const tokens = sheet("tokens.css");
 
-  it("keeps the pill for screen readers but hides it from the eye, unless Outlined pill or Pill, rail and icon is picked", () => {
-    const body = rule(global, ':root:not([data-card-state="outline"]):not([data-card-state="pill"]) [data-card-mark="pill"]');
+  it("keeps the pill for screen readers but hides it from the eye, unless Pill is ticked", () => {
+    const body = rule(global, ':root:not([data-card-marks~="pill"]) [data-card-mark="pill"]');
     expect(body).toContain("position: absolute;");
     expect(body).toContain("clip-path: inset(50%);");
     expect(body).not.toContain("display: none");
   });
 
-  it("shows the icon by the title only under Icon by title and Rail and icon, and a card's project mark only under Pill, rail and icon", () => {
+  it("shows the icon by the title only when Icon by title is ticked, and on a card with no track also under Lit track; a card's project mark only when Project mark is ticked", () => {
     expect(
       rule(
         global,
-        ':root:not([data-card-state="icon"]):not([data-card-state="rail"]) [data-card-mark="icon"]:not([data-untracked]), :root[data-card-state="outline"] [data-card-mark="icon"], :root[data-card-state="pill"] [data-card-mark="icon"]',
+        ':root:not([data-card-marks~="icon"]) [data-card-mark="icon"]:not([data-untracked]), :root[data-card-marks]:not([data-card-marks~="icon"]):not([data-card-marks~="track"]) [data-card-mark="icon"][data-untracked]',
       ),
     ).toContain("display: none;");
-    expect(rule(global, ':root:not([data-card-state="pill"]) [data-card-mark="project"]')).toContain("display: none;");
+    expect(rule(global, ':root:not([data-card-marks~="project"]) [data-card-mark="project"]')).toContain("display: none;");
   });
 
-  it("gives the rail a width only under Rail and icon, and Pill, rail and icon", () => {
+  it("names no old Card state style anywhere: every rule asks for a mark", () => {
+    for (const [path, source] of Object.entries(sheets)) {
+      expect(strip(source), path).not.toContain("data-card-state");
+    }
+  });
+
+  it("gives the rail a width only when Rail is ticked", () => {
     expect(tokens).toMatch(/--card-rail-width: 0px;/);
     expect(tokens).toMatch(/--card-rail-width-wide: 0px;/);
-    const on = rule(tokens, ':root[data-card-state="rail"], :root[data-card-state="pill"]');
+    const on = rule(tokens, ':root[data-card-marks~="rail"]');
     expect(on).toContain("--card-rail-width: var(--rail-width);");
     expect(on).toContain("--card-rail-width-wide: var(--rail-width-wide);");
     for (const name of ["CardTile.module.css", "MiniTile.module.css"]) {
@@ -275,15 +281,15 @@ describe("the Card state rules", () => {
     expect(rule(sheet("ForYouEntry.module.css"), ".entry::before")).toContain("width: var(--card-rail-width-wide);");
   });
 
-  it("lights the track's own stub as a lamp under the coupon track, and quiets it to the plain outline under the others", () => {
+  it("lights the track's own stub as a lamp while Lit track is ticked, and quiets it to the plain outline when it isn't", () => {
     const steps = sheet("LaneSteps.module.css");
     expect(rule(steps, '.segment[data-status="current"][data-state="needs-you"], .segment[data-status="current"][data-state="stopped"]')).toContain(
       "background: var(--state-lamp);",
     );
-    const quiet = rule(steps, ':global(:root[data-card-state]:not([data-card-state="coupon"])) .segment[data-status="current"]');
+    const quiet = rule(steps, ':global(:root[data-card-marks]:not([data-card-marks~="track"])) .segment[data-status="current"]');
     expect(quiet).toContain("background: var(--color-surface);");
     expect(quiet).toContain("border-color: var(--color-stub-current-border);");
-    expect(rule(steps, ':global(:root[data-card-state]:not([data-card-state="coupon"])) .segmentMark')).toContain("display: none;");
+    expect(rule(steps, ':global(:root[data-card-marks]:not([data-card-marks~="track"])) .segmentMark')).toContain("display: none;");
   });
 
   it("keeps the ten stubs one width, and the lane's name above a mini tile's track, so tracks line up", () => {
@@ -294,10 +300,81 @@ describe("the Card state rules", () => {
     expect(rule(sheet("MiniTile.module.css"), ".meta")).toContain("display: grid;");
   });
 
-  it("outlines a card's pill under Outlined pill", () => {
-    expect(rule(sheet("Badge.module.css"), ':global(:root[data-card-state="outline"]) .badge[data-card-mark]')).toContain(
-      "background: none;",
-    );
+  it("outlines a card's pill when Pill is ticked with Outlined", () => {
+    const outlined = rule(sheet("Badge.module.css"), ':global(:root[data-card-marks~="pill"][data-card-pill="outline"]) .badge[data-card-mark]');
+    expect(outlined).toContain("background: none;");
+    expect(outlined).toContain("box-shadow: inset 0 0 0 var(--border-width) currentColor;");
+  });
+
+  it("draws a Home entry's tag as plain words, with no icon, unless Pill is ticked", () => {
+    const entry = sheet("ForYouEntry.module.css");
+    const plain = rule(entry, ':global(:root:not([data-card-marks~="pill"])) .tag');
+    expect(plain).toContain("background: none;");
+    expect(plain).toContain("padding: 0;");
+    expect(plain).toContain("color: var(--color-text-secondary);");
+    expect(rule(entry, ':global(:root:not([data-card-marks~="pill"])) .tag > svg')).toContain("display: none;");
+  });
+});
+
+describe("the Card state rules applied to a page", () => {
+  // jsdom matches selectors as a browser does, so each mix is checked against the marks a tile draws, with the rules'
+  // own selectors (the tests above hold the sheets to them). A mark is hidden when its hiding rule matches it.
+  const global = sheet("global.css");
+  const tokens = sheet("tokens.css");
+  const steps = sheet("LaneSteps.module.css");
+  const PILL_HIDDEN = ':root:not([data-card-marks~="pill"]) [data-card-mark="pill"]';
+  const ICON_HIDDEN =
+    ':root:not([data-card-marks~="icon"]) [data-card-mark="icon"]:not([data-untracked]), :root[data-card-marks]:not([data-card-marks~="icon"]):not([data-card-marks~="track"]) [data-card-mark="icon"][data-untracked]';
+  const PROJECT_HIDDEN = ':root:not([data-card-marks~="project"]) [data-card-mark="project"]';
+  const RAIL_ON = ':root[data-card-marks~="rail"]';
+  const TRACK_QUIET = ':root[data-card-marks]:not([data-card-marks~="track"])';
+
+  function mark(attributes: Record<string, string>): HTMLElement {
+    const el = document.createElement("span");
+    for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
+    return document.body.appendChild(el);
+  }
+
+  function page(marks: string | null) {
+    const root = document.documentElement;
+    if (marks === null) delete root.dataset.cardMarks;
+    else root.dataset.cardMarks = marks;
+    return {
+      pill: !mark({ "data-card-mark": "pill" }).matches(PILL_HIDDEN),
+      icon: !mark({ "data-card-mark": "icon" }).matches(ICON_HIDDEN),
+      untrackedIcon: !mark({ "data-card-mark": "icon", "data-untracked": "true" }).matches(ICON_HIDDEN),
+      project: !mark({ "data-card-mark": "project" }).matches(PROJECT_HIDDEN),
+      rail: root.matches(RAIL_ON),
+      litTrack: !root.matches(TRACK_QUIET),
+    };
+  }
+
+  afterEach(() => {
+    delete document.documentElement.dataset.cardMarks;
+    document.body.replaceChildren();
+  });
+
+  it("uses the selectors the sheets hold", () => {
+    expect(rule(global, PILL_HIDDEN)).not.toBe("");
+    expect(rule(global, ICON_HIDDEN)).not.toBe("");
+    expect(rule(global, PROJECT_HIDDEN)).not.toBe("");
+    expect(rule(tokens, RAIL_ON)).not.toBe("");
+    expect(rule(steps, `:global(${TRACK_QUIET}) .segmentMark`)).not.toBe("");
+  });
+
+  it("shows every ticked mark, and only those", () => {
+    expect(page("track rail")).toEqual({ pill: false, icon: false, untrackedIcon: true, project: false, rail: true, litTrack: true });
+    expect(page("icon pill project")).toEqual({ pill: true, icon: true, untrackedIcon: true, project: true, rail: false, litTrack: false });
+    expect(page("rail")).toEqual({ pill: false, icon: false, untrackedIcon: false, project: false, rail: true, litTrack: false });
+    expect(page("rail pill project")).toEqual({ pill: true, icon: false, untrackedIcon: false, project: true, rail: true, litTrack: false });
+  });
+
+  it("matches whole tokens only, so no mark's name lights another", () => {
+    expect(page("tracks pills")).toEqual({ pill: false, icon: false, untrackedIcon: false, project: false, rail: false, litTrack: false });
+  });
+
+  it("reads a missing attribute as the default, Lit track, so a page never paints wrong before the script runs", () => {
+    expect(page(null)).toEqual(page("track"));
   });
 });
 
