@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useForYou } from "./forYou";
 import { useCardsInProgress } from "./cardsInProgress";
+import { useFoldedProjects } from "./foldedProjects";
 import { ForYouEntry } from "./ForYouEntry";
 import { HomeProjectHeading } from "./HomeProjectHeading";
 import { MiniTile } from "./MiniTile";
+import { ProjectFilter } from "./ProjectFilter";
 import { blockedFix, blockedTitle } from "./settings/PhoneNotifications";
 import { useAppKind } from "./phoneApp";
 import { readPermission, turnOn, usePhoneSettings } from "./phonePush";
@@ -119,7 +121,9 @@ function NotifyOffer() {
 
 /**
  * Home on a phone (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The page at phone width): one list, By status or
- * By project, built from the same data as the desktop's column and list. It uses no secure-context API.
+ * By project, built from the same data as the desktop's column and list. It uses no secure-context API. The Projects
+ * filter sits beside By status / By project, and By project's headings fold a project's cards away
+ * (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md).
  */
 export function PhoneHome({
   nowMs = Date.now(),
@@ -132,6 +136,8 @@ export function PhoneHome({
   const { items, error } = useForYou();
   const { groups, loaded: boardLoaded } = useCardsInProgress();
   const [by, setBy] = useState<By>(readBy);
+  const folds = useFoldedProjects();
+  const id = useId();
   const { remote } = useRemote();
   const standalone = useStandalone();
 
@@ -160,13 +166,16 @@ export function PhoneHome({
   return (
     <main className={styles.home} data-by={by}>
       {remote && standalone ? <NotifyOffer /> : null}
-      <div className={styles.by} role="group" aria-label="Sort Home">
-        <Button aria-pressed={by === "status"} onClick={() => choose("status")}>
-          By status
-        </Button>
-        <Button aria-pressed={by === "project"} onClick={() => choose("project")}>
-          By project
-        </Button>
+      <div className={styles.controls}>
+        <div className={styles.by} role="group" aria-label="Sort Home">
+          <Button aria-pressed={by === "status"} onClick={() => choose("status")}>
+            By status
+          </Button>
+          <Button aria-pressed={by === "project"} onClick={() => choose("project")}>
+            By project
+          </Button>
+        </div>
+        <ProjectFilter />
       </div>
       {error ? (
         <p className={styles.error} role="alert">
@@ -234,29 +243,37 @@ export function PhoneHome({
         groups.map(({ project, cards, ideas, chats }) => {
           const entries = items.filter((item) => item.card.projectId === project.id);
           const tiles = cards.filter((card) => !waitingIds.has(card.id));
+          const cardsId = `${id}-cards-${project.id}`;
           return (
             <section key={project.id} className={styles.section} aria-label={project.name}>
-              <HomeProjectHeading project={project} chats={chats} ideas={ideas} />
-              {entries.map((item) => (
-                <ForYouEntry
-                  key={item.card.id}
-                  item={item}
-                  nowMs={nowMs}
-                  open={openEntries.isOpen(item.card.id)}
-                  onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
-                  showProject={false}
-                />
-              ))}
-              {tiles.length > 0 ? (
-                <ul className={styles.tiles}>
-                  {tiles.map((card) => (
-                    <li key={card.id}>
-                      <MiniTile card={card} mark={project} projectName={project.name} showProject={false} />
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {entries.length + tiles.length === 0 ? <p className={styles.none}>Nothing in progress.</p> : null}
+              <HomeProjectHeading
+                project={project}
+                chats={chats}
+                ideas={ideas}
+                fold={{ folded: folds.isFolded(project.id), onToggle: () => folds.toggle(project.id), controls: cardsId }}
+              />
+              <div id={cardsId} className={styles.foldable} hidden={folds.isFolded(project.id)}>
+                {entries.map((item) => (
+                  <ForYouEntry
+                    key={item.card.id}
+                    item={item}
+                    nowMs={nowMs}
+                    open={openEntries.isOpen(item.card.id)}
+                    onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
+                    showProject={false}
+                  />
+                ))}
+                {tiles.length > 0 ? (
+                  <ul className={styles.tiles}>
+                    {tiles.map((card) => (
+                      <li key={card.id}>
+                        <MiniTile card={card} mark={project} projectName={project.name} showProject={false} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {entries.length + tiles.length === 0 ? <p className={styles.none}>Nothing in progress.</p> : null}
+              </div>
             </section>
           );
         })

@@ -34,6 +34,7 @@ vi.mock("../api/events", async () => {
 
 import { api, HttpError } from "../api/client";
 import { InProgressColumn } from "./InProgressColumn";
+import { FOLDED_PROJECTS_KEY, resetFoldedProjects } from "./foldedProjects";
 import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "./projectFilterContext";
 
 const project = (id: string, name: string, color: ProjectSummary["color"]): ProjectSummary => ({
@@ -560,11 +561,10 @@ describe("InProgressColumn", () => {
       expect(rule(source, ".column[data-still] .lifted")).toContain("transition: none");
     });
 
-    it("opens every project's group, the first too, with the 2px ink rule, and keeps the projects' old small headings gone", () => {
+    it("sets every project's group apart by space alone, with no rule, and keeps the projects' old small headings gone", () => {
       const source = css("/InProgressColumn.module.css");
       const project = rule(source, ".project");
-      expect(project).toContain("padding-top: var(--space-3)");
-      expect(project).toContain("border-top: var(--project-rule-width) solid var(--color-text)");
+      expect(project).not.toContain("border-top");
       expect(source).not.toContain(".project + .project");
       expect(rule(source, ".column")).toContain("gap: var(--space-7)");
       expect(source).not.toContain(".projectName");
@@ -596,5 +596,69 @@ describe("InProgressColumn", () => {
         "grid-template-columns: minmax(0, var(--for-you-width))",
       );
     });
+  });
+});
+
+describe("InProgressColumn folds", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetFoldedProjects();
+    listeners.clear();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    resetFoldedProjects();
+  });
+
+  const foldButton = (name: string) =>
+    within(screen.getByRole("region", { name })).getByRole("button", { name: new RegExp(`^(Fold|Unfold) ${name}$`) });
+
+  it("folds a project's tiles away under its heading, keeps it in this browser, and unfolds them", async () => {
+    vi.spyOn(api, "board").mockResolvedValue(board);
+    const { unmount } = show();
+    const fluxSection = await screen.findByRole("region", { name: "flux" });
+    const fold = foldButton("flux");
+    expect(fold).toHaveAccessibleName("Fold flux");
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+    const tiles = document.getElementById(fold.getAttribute("aria-controls")!)!;
+    expect(tiles.tagName).toBe("UL");
+    expect(fluxSection).toContainElement(tiles);
+    await act(async () => fold.click());
+    expect(foldButton("flux")).toHaveAccessibleName("Unfold flux");
+    expect(foldButton("flux")).toHaveAttribute("aria-expanded", "false");
+    expect(tiles).not.toBeVisible();
+    expect(within(fluxSection).getByRole("heading", { level: 3, name: "flux" })).toBeVisible();
+    // The other projects stay as they were.
+    expect(within(screen.getByRole("region", { name: "hive" })).getByRole("link", { name: "Card h-spec, Spec, working" })).toBeVisible();
+    expect(JSON.parse(localStorage.getItem(FOLDED_PROJECTS_KEY)!)).toEqual(["p1"]);
+
+    unmount();
+    resetFoldedProjects();
+    show();
+    await screen.findByRole("region", { name: "flux" });
+    expect(foldButton("flux")).toHaveAttribute("aria-expanded", "false");
+    await act(async () => foldButton("flux").click());
+    expect(foldButton("flux")).toHaveAttribute("aria-expanded", "true");
+    expect(within(screen.getByRole("region", { name: "flux" })).getByRole("link", { name: "Card f-refine, Refine, needs you" })).toBeVisible();
+    expect(JSON.parse(localStorage.getItem(FOLDED_PROJECTS_KEY)!)).toEqual([]);
+  });
+
+  it("folds Nothing in progress away too, for a project with no tiles", async () => {
+    vi.spyOn(api, "board").mockResolvedValue(board);
+    show();
+    await screen.findByRole("region", { name: "empty" });
+    await act(async () => foldButton("empty").click());
+    expect(within(screen.getByRole("region", { name: "empty" })).getByText("Nothing in progress.")).not.toBeVisible();
+  });
+
+  it("has no rule between projects: space alone sets the groups apart", () => {
+    const source = css("/InProgressColumn.module.css");
+    const project = rule(source, ".project");
+    expect(project).not.toContain("border");
+    expect(project).not.toContain("--project-rule-width");
+    expect(rule(source, ".column")).toContain("gap: var(--space-7)");
+    expect(project).toContain("gap: var(--space-3)");
+    expect(source).toMatch(/\.tiles\[hidden\],\s*\.none\[hidden\]\s*\{\s*display: none;/);
   });
 });

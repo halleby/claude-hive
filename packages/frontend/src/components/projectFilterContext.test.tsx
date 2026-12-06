@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -339,13 +339,14 @@ describe("ProjectFilterProvider", () => {
   });
 });
 
-describe("at phone width", () => {
+
+describe("at phone width, now that Home holds the filter", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
   });
 
-  it("shows every project whatever a stored filter hides, and leaves the stored filter alone", async () => {
+  it("applies a stored filter, and the filter's actions work", async () => {
     vi.stubGlobal("matchMedia", (q: string) => ({
       matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {},
     }));
@@ -357,9 +358,11 @@ describe("at phone width", () => {
       </ProjectFilterProvider>,
     );
     await screen.findByText("3");
+    await waitFor(() => expect(text("shown")).toBe("A,C"));
+    expect(text("filtered")).toBe("true");
+    expect(text("label")).toBe("2 projects");
+    await click("show all");
     expect(text("shown")).toBe("A,B,C");
-    expect(text("filtered")).toBe("false");
-    expect(text("label")).toBe("All projects");
-    expect(stored()).toBe(JSON.stringify(["B"]));
+    expect(stored()).toBe(JSON.stringify([]));
   });
 });

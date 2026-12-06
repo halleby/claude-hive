@@ -8,10 +8,20 @@
     padding: var(--space-5) var(--space-3) var(--space-8);
   }
 
-  /* By status / By project: the pressed-button group of the Board's By lane / By project, across the phone */
+  /* By status / By project, then the Projects filter at its own width. The row is what the filter's sheet spans. */
+  .controls {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* By status / By project: the pressed-button group of the Board's By lane / By project, across the rest of the row */
   .by {
     display: flex;
+    flex: 1;
     gap: var(--space-1);
+    min-width: 0;
   }
 
   .by > * {
@@ -29,12 +39,25 @@
     border-top: var(--border-width) solid var(--color-border-strong);
   }
 
-  /* By project: the heavy ink rule opens every project's group, the first too, as on Home's In progress column
-     (docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md). In By project only the groups are sections,
-     and this outranks the hairline above. */
+  /* By project: space alone sets the projects' groups apart, with no rule, as on Home's In progress column
+     (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md). In By project only the groups
+     are sections; this outranks the hairline above, and doubles the page's gap between groups. */
   .home[data-by="project"] .section {
-    padding-top: var(--space-3);
-    border-top: var(--project-rule-width) solid var(--color-text);
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .home[data-by="project"] .section + .section {
+    padding-top: var(--space-6);
+  }
+
+  /* What a heading's chevron folds away: the project's entries and tiles. It adds no box, so the group's gap holds. */
+  .foldable {
+    display: contents;
+  }
+
+  .foldable[hidden] {
+    display: none;
   }
 
   .sectionTitle {

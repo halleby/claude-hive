@@ -59,9 +59,20 @@ type Outcome =
   | { kind: "moved"; commit: string | null; at: string | null }
   | { kind: "error"; message: string };
 
+interface RulebookProps {
+  project: ProjectSummary;
+  /** Told each rulebook the section shows, as read or as saved: the Projects row's summary ("1 rule") reads it. */
+  onView?: (view: RulebookData) => void;
+}
+
 /** A project's rulebook on the Projects page: read it, edit it, save it to main. */
-export function Rulebook({ project }: { project: ProjectSummary }) {
+export function Rulebook({ project, onView }: RulebookProps) {
   const [view, setView] = useState<RulebookData | null>(null);
+  const onViewRef = useRef(onView);
+  onViewRef.current = onView;
+  useEffect(() => {
+    if (view) onViewRef.current?.(view);
+  }, [view]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [roles, setRoles] = useState<RoleInfo[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);

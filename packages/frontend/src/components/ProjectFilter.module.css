@@ -77,3 +77,32 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* A phone: the filter sits on Home beside By status / By project, and opens as a sheet across that row's width, over a
+   scrim, as ☰ and New idea do. The row (PhoneHome's .controls) is the sheet's box; the scrim is only rendered here. */
+@media (max-width: 40rem) {
+  .wrap {
+    position: static;
+  }
+
+  .panel {
+    left: 0;
+    right: 0;
+    min-width: 0;
+    max-height: calc(100vh - 4 * var(--target-touch));
+    overflow-y: auto;
+    margin-top: var(--space-1);
+  }
+
+  .row {
+    min-height: var(--target-touch);
+    padding: 0 var(--space-4);
+  }
+
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    background: var(--color-scrim);
+  }
+}

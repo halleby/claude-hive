@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { usePhoneWidth } from "./phone";
 import { useProjectFilter } from "./projectFilterContext";
 import { Button } from "./ui/Button";
 import { ProjectMark } from "./ui/ProjectMark";
@@ -7,12 +8,14 @@ import styles from "./ProjectFilter.module.css";
 /**
  * The Projects dropdown in the header (docs/specs/2026-11-28-project-filter-in-the-header.md): All projects and a
  * checkbox per project. It's a disclosure like ☰, and stays open while you tick. With one project there's nothing to
- * narrow, so it isn't shown.
+ * narrow, so it isn't shown. On a phone it sits on Home beside By status / By project, and opens as a sheet across the
+ * width over a scrim, as ☰ does (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md).
  */
 export function ProjectFilter() {
   const panelId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const phone = usePhoneWidth();
   const { projects, isShown, filtered, label, showAll, toggle } = useProjectFilter();
 
   // A click anywhere outside closes it.
@@ -57,6 +60,7 @@ export function ProjectFilter() {
           <path d="M4.5 6.5 8 10l3.5-3.5" />
         </svg>
       </Button>
+      {open && phone ? <div className={styles.scrim} data-testid="filter-scrim" onClick={() => setOpen(false)} /> : null}
       {open && (
         <fieldset id={panelId} className={styles.panel}>
           <legend className={styles.hidden}>Show projects</legend>

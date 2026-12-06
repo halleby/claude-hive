@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,7 +32,7 @@ vi.mock("../api/events", async () => {
 });
 
 import { api } from "../api/client";
-import { Projects, removalText } from "./Projects";
+import { pickerName, Projects, removalText, rulebookSummary } from "./Projects";
 
 const flux: ProjectSummary = { id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue", icon: "anchor" };
 const hive: ProjectSummary = { id: "p2", name: "hive", path: "~/work/hive", trustWarning: true, notify: true, color: "green", icon: "anchor" };
@@ -59,9 +59,20 @@ const rulebookSection = () => screen.getAllByRole("region", { name: "Rulebook" }
 
 const panel = (name: string) => screen.getByRole("region", { name });
 
+/** Open a project's row: its trust warning, Rulebook and Remove project show only in an open row. */
+async function openRow(name: string) {
+  const toggle = within(panel(name)).getByRole("button", { name });
+  if (toggle.getAttribute("aria-expanded") !== "true") await userEvent.click(toggle);
+}
+
+/** The row's mark, the button that opens its Color and Icon picker. */
+const markButton = (name: string) => within(panel(name)).getByRole("button", { name: `Color and icon of ${name}` });
+const openPicker = (name: string) => userEvent.click(markButton(name));
+
 /** Open the confirm for a project, and wait for the preview's answer. */
 async function openConfirm(name: string, removal: ProjectRemoval = { cards: 3, unlanded: 1, chats: 0 }) {
   vi.spyOn(api, "projectRemoval").mockResolvedValue(removal);
+  await openRow(name);
   await userEvent.click(within(panel(name)).getByRole("button", { name: "Remove project" }));
   await screen.findByText(new RegExp(`^Remove ${name}\\?`));
 }
@@ -87,12 +98,14 @@ describe("Projects page", () => {
     expect(screen.getByRole("heading", { name: "Projects" })).toBeInTheDocument();
     expect(screen.getByText("Every repo on the board. Add one from the Board.")).toBeInTheDocument();
     const p = within(panel("flux"));
-    const heading = p.getByRole("heading", { name: "flux" });
-    const mark = heading.querySelector("[data-project-color]")!;
+    expect(p.getByRole("heading", { name: "flux" })).toBeInTheDocument();
+    const mark = markButton("flux").querySelector("[data-project-color]")!;
     expect(mark).toHaveAttribute("data-project-color", "blue");
     expect(mark).toHaveAttribute("data-size", "lg");
     expect(mark.querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
     expect(p.getByText("~/work/flux")).toBeInTheDocument();
+    await openRow("flux");
+    await openRow("hive");
     expect(p.queryByRole("button", { name: "Check again" })).toBeNull();
     expect(within(panel("hive")).getByRole("button", { name: "Check again" })).toBeInTheDocument();
   });
@@ -100,6 +113,7 @@ describe("Projects page", () => {
   it("takes a project from the board Check again returns", async () => {
     await show();
     vi.spyOn(api, "checkProject").mockResolvedValue({ projects: [flux, { ...hive, trustWarning: false }], cards: [], chats: [] });
+    await openRow("hive");
     await userEvent.click(within(panel("hive")).getByRole("button", { name: "Check again" }));
     expect(within(panel("hive")).queryByRole("button", { name: "Check again" })).toBeNull();
   });
@@ -107,29 +121,31 @@ describe("Projects page", () => {
   describe("Color", () => {
     it("is a radio group of the 8 colors, labelled by name, with the current one checked", async () => {
       await show();
+      await openPicker("flux");
       const group = within(panel("flux")).getByRole("group", { name: "Color" });
       const radios = within(group).getAllByRole("radio");
       expect(radios.map((r) => (r as HTMLInputElement).labels?.[0]?.textContent)).toEqual(PROJECT_COLORS.map((c) => c.name));
       expect(within(group).getByRole("radio", { name: "Blue" })).toBeChecked();
       expect(within(group).getByRole("radio", { name: "Orange" })).not.toBeChecked();
       expect(within(group).getByTitle("Orange")).toBeInTheDocument();
+      await openPicker("hive");
       expect(within(panel("hive")).getByRole("radio", { name: "Green" })).toBeChecked();
     });
 
     it("saves a pick at once, and shows the saved color", async () => {
       await show();
       const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, color: "pink" });
+      await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Pink" }));
       expect(update).toHaveBeenCalledWith("p1", { color: "pink" });
       expect(within(panel("flux")).getByRole("radio", { name: "Pink" })).toBeChecked();
-      expect(
-        within(panel("flux")).getByRole("heading", { name: "flux" }).querySelector("[data-project-color]"),
-      ).toHaveAttribute("data-project-color", "pink");
+      expect(markButton("flux").querySelector("[data-project-color]")).toHaveAttribute("data-project-color", "pink");
     });
 
     it("shows an error and goes back to the stored color when saving fails", async () => {
       await show();
       vi.spyOn(api, "updateProject").mockRejectedValue(new Error("Pick one of the palette's colors."));
+      await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Pink" }));
       expect(await within(panel("flux")).findByRole("alert")).toHaveTextContent("Pick one of the palette's colors.");
       expect(within(panel("flux")).getByRole("radio", { name: "Blue" })).toBeChecked();
@@ -138,10 +154,11 @@ describe("Projects page", () => {
   });
 
   describe("Icon", () => {
-    const headMark = () => within(panel("flux")).getByRole("heading", { name: "flux" }).querySelector("[data-project-color]")!;
+    const headMark = () => markButton("flux").querySelector("[data-project-color]")!;
 
     it("is a radio group of every project icon, in order, named by the icon's name, with the current one checked", async () => {
       await show();
+      await openPicker("flux");
       const group = within(panel("flux")).getByRole("group", { name: "Icon" });
       const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
       expect(radios).toHaveLength(48);
@@ -155,6 +172,7 @@ describe("Projects page", () => {
 
     it("draws the picked icon in the project's color and the others in none", async () => {
       await show();
+      await openPicker("flux");
       const group = within(panel("flux")).getByRole("group", { name: "Icon" });
       const swatches = [...group.querySelectorAll("label")].map((l) => l.querySelector("[data-project-color]"));
       expect(swatches.filter(Boolean)).toHaveLength(1);
@@ -168,6 +186,7 @@ describe("Projects page", () => {
       const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, icon: "bee" });
       expect(headMark().querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
       expect(headMark()).toHaveAttribute("data-size", "lg");
+      await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
       expect(update).toHaveBeenCalledWith("p1", { icon: "bee" });
       expect(within(panel("flux")).getByRole("radio", { name: "Bee" })).toBeChecked();
@@ -177,6 +196,7 @@ describe("Projects page", () => {
     it("puts the old icon back and shows an error when saving fails", async () => {
       await show();
       vi.spyOn(api, "updateProject").mockRejectedValue(new Error("Pick one of the project icons."));
+      await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
       expect(await within(panel("flux")).findByRole("alert")).toHaveTextContent("Pick one of the project icons.");
       expect(within(panel("flux")).getByRole("radio", { name: "Anchor" })).toBeChecked();
@@ -187,6 +207,7 @@ describe("Projects page", () => {
     it("says 'Could not change the icon.' when the failure carries no message", async () => {
       await show();
       vi.spyOn(api, "updateProject").mockRejectedValue("boom");
+      await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
       expect(await within(panel("flux")).findByRole("alert")).toHaveTextContent("Could not change the icon.");
     });
@@ -195,6 +216,7 @@ describe("Projects page", () => {
       await show();
       const answers: ((p: ProjectSummary) => void)[] = [];
       vi.spyOn(api, "updateProject").mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+      await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Cat" }));
       expect(answers).toHaveLength(2);
@@ -209,6 +231,7 @@ describe("Projects page", () => {
       await show();
       const answers: ((p: ProjectSummary) => void)[] = [];
       vi.spyOn(api, "updateProject").mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+      await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Cat" }));
       await act(async () => answers[0]!({ ...flux, icon: "bee" }));
@@ -234,6 +257,7 @@ describe("Projects page", () => {
       await show();
       emit({ type: "project.updated", project: { ...flux, icon: "atom" } });
       expect(headMark().querySelector('svg[data-icon="projects.atom"]')).not.toBeNull();
+      await openPicker("flux");
       expect(within(panel("flux")).getByRole("radio", { name: "Atom" })).toBeChecked();
     });
   });
@@ -241,6 +265,7 @@ describe("Projects page", () => {
   it("upserts on project.updated and drops a panel on project.deleted", async () => {
     await show();
     emit({ type: "project.updated", project: { ...flux, color: "teal", name: "flux2" } });
+    await openPicker("flux2");
     expect(within(panel("flux2")).getByRole("radio", { name: "Teal" })).toBeChecked();
     emit({ type: "project.deleted", projectId: "p2" });
     expect(screen.queryByRole("region", { name: "hive" })).toBeNull();
@@ -272,6 +297,7 @@ describe("Projects page", () => {
       let answer: (r: ProjectRemoval) => void = () => {};
       vi.spyOn(api, "projectRemoval").mockReturnValue(new Promise((r) => (answer = r)));
       const remove = vi.spyOn(api, "removeProject");
+      await openRow("flux");
       await userEvent.click(within(panel("flux")).getByRole("button", { name: "Remove project" }));
       expect(screen.getByText("Counting the cards…")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
@@ -339,6 +365,7 @@ describe("Projects page", () => {
       await show();
       let fail: (error: Error) => void = () => {};
       vi.spyOn(api, "projectRemoval").mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      await openRow("flux");
       await userEvent.click(within(panel("flux")).getByRole("button", { name: "Remove project" }));
       expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
       await act(async () => fail(new Error("git isn't answering.")));
@@ -402,11 +429,357 @@ describe("Projects page", () => {
 describe("Projects page rulebook", () => {
   it("puts each project's Rulebook between Color and Remove project", async () => {
     await show();
+    await openRow("flux");
+    await openRow("hive");
+    await openPicker("flux");
     const p = panel("flux");
     const text = p.textContent!;
     expect(rulebookSection()).toHaveLength(2);
     expect(await within(p).findByText(/No rulebook yet/)).toBeTruthy();
     expect(text.indexOf("Color")).toBeLessThan(text.indexOf("Rulebook"));
     expect(p.textContent!.indexOf("Rulebook")).toBeLessThan(p.textContent!.indexOf("Remove project"));
+  });
+});
+
+describe("Projects page rows", () => {
+  const row = (name: string) => screen.getByRole("region", { name });
+  const toggle = (name: string) => within(row(name)).getByRole("button", { name });
+  const body = (name: string) => document.getElementById(toggle(name).getAttribute("aria-controls")!)!;
+
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it("shows every row collapsed: a disclosure named by the project, with its path, its rulebook in a word and a chevron", async () => {
+    await show();
+    for (const name of ["flux", "hive"]) {
+      const button = toggle(name);
+      expect(button).toHaveAttribute("aria-expanded", "false");
+      expect(body(name)).not.toBeVisible();
+      expect(within(row(name)).getByRole("heading", { name })).toContainElement(button);
+      expect(button.querySelector('svg[data-icon="controls.expand"]')).not.toBeNull();
+    }
+    expect(await within(row("flux")).findByText("No rulebook")).toBeInTheDocument();
+    expect(toggle("flux")).toHaveAccessibleDescription("~/work/flux No rulebook");
+    expect(within(row("flux")).getByText("~/work/flux")).toHaveAttribute("title", "~/work/flux");
+    expect(screen.queryByRole("region", { name: "Rulebook" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove project" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+  });
+
+  it("opens a row to its trust warning, rulebook and Remove, from the keyboard too, and closes it again", async () => {
+    await show();
+    await userEvent.click(toggle("hive"));
+    expect(toggle("hive")).toHaveAttribute("aria-expanded", "true");
+    expect(body("hive")).toBeVisible();
+    const open = within(row("hive"));
+    expect(open.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+    expect(await open.findByText(/No rulebook yet/)).toBeInTheDocument();
+    expect(open.getByRole("region", { name: "Rulebook" })).toBeInTheDocument();
+    expect(open.getByRole("button", { name: "Remove project" })).toBeInTheDocument();
+    // The other row stays as it was.
+    expect(toggle("flux")).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle("hive"));
+    expect(toggle("hive")).toHaveAttribute("aria-expanded", "false");
+    expect(within(row("hive")).queryByRole("button", { name: "Remove project" })).toBeNull();
+
+    toggle("flux").focus();
+    await userEvent.keyboard("{Enter}");
+    expect(toggle("flux")).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard(" ");
+    expect(toggle("flux")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("says how many rules the rulebook holds, in the row and again when the rulebook changes", async () => {
+    expect(rulebookSummary({ path: "docs/hive/rulebook.md", blob: null, groups: [], unread: 0, changed: null })).toBe("No rulebook");
+    expect(rulebookSummary({ path: "docs/hive/rulebook.md", blob: "b1", groups: [], unread: 2, changed: null })).toBe("No rules");
+    expect(
+      rulebookSummary({ path: "docs/hive/rulebook.md", blob: "b1", groups: [{ role: null, rules: ["One"] }], unread: 0, changed: null }),
+    ).toBe("1 rule");
+    await show();
+    expect(await within(row("flux")).findByText("No rulebook")).toBeInTheDocument();
+    vi.mocked(api.rulebook).mockResolvedValue({
+      path: "docs/hive/rulebook.md",
+      blob: "b2",
+      groups: [
+        { role: null, rules: ["Ask before adding a library.", "Use the existing button styles."] },
+        { role: "designer", rules: ["Put test data in every mockup."] },
+      ],
+      unread: 0,
+      changed: null,
+    });
+    emit({ type: "rulebook.updated", projectId: "p1" });
+    expect(await within(row("flux")).findByText("3 rules")).toBeInTheDocument();
+    expect(within(row("hive")).getByText("No rulebook")).toBeInTheDocument();
+  });
+
+  it("keeps a rulebook edit while its row is closed", async () => {
+    await show();
+    await userEvent.click(toggle("flux"));
+    await userEvent.click(await within(row("flux")).findByRole("button", { name: "Add a rule" }));
+    await userEvent.type(within(row("flux")).getByRole("textbox", { name: "Rule for Every role" }), "Ask first");
+    await userEvent.click(toggle("flux"));
+    await userEvent.click(toggle("flux"));
+    expect(within(row("flux")).getByRole("textbox", { name: "Rule for Every role" })).toHaveValue("Ask first");
+  });
+
+  it("drops an open Remove question when its row closes", async () => {
+    await show();
+    await userEvent.click(toggle("flux"));
+    await openConfirm("flux");
+    await userEvent.click(toggle("flux"));
+    await userEvent.click(toggle("flux"));
+    expect(within(row("flux")).getByRole("button", { name: "Remove project" })).toBeInTheDocument();
+    expect(within(row("flux")).queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+
+  it("remembers which rows are open in this browser, and forgets a removed project's", async () => {
+    await show();
+    await userEvent.click(toggle("hive"));
+    expect(JSON.parse(localStorage.getItem("hive.openProjects")!)).toEqual(["p2"]);
+    cleanup();
+    await show();
+    expect(toggle("hive")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("flux")).toHaveAttribute("aria-expanded", "false");
+    emit({ type: "project.deleted", projectId: "p2" });
+    await userEvent.click(toggle("flux"));
+    expect(JSON.parse(localStorage.getItem("hive.openProjects")!)).toEqual(["p1"]);
+  });
+
+  it("starts every row collapsed when the stored list can't be read", async () => {
+    localStorage.setItem("hive.openProjects", "{not json");
+    await show();
+    expect(toggle("flux")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("hive")).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+describe("Projects page mark picker", () => {
+  const row = (name: string) => screen.getByRole("region", { name });
+  const markButton = (name: string) => within(row(name)).getByRole("button", { name: pickerName(name) });
+  const markOf = (name: string) => markButton(name).querySelector("[data-project-color]")!;
+  const picker = (name: string) => within(row(name)).getByRole("dialog", { name: pickerName(name) });
+
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it("is the row's mark, a button named for what it opens, in a collapsed row and in an open one", async () => {
+    await show();
+    const mark = markButton("flux");
+    expect(mark).toHaveAccessibleName("Color and icon of flux");
+    expect(mark).toHaveAttribute("aria-haspopup", "dialog");
+    expect(mark).toHaveAttribute("aria-expanded", "false");
+    expect(markOf("flux")).toHaveAttribute("data-project-color", "blue");
+    expect(markOf("flux")).toHaveAttribute("data-size", "lg");
+    expect(markOf("flux").querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await userEvent.click(mark);
+    expect(mark).toHaveAttribute("aria-expanded", "true");
+    expect(mark).toHaveAttribute("aria-controls", picker("flux").id);
+    // The cursor goes to the checked color, where the arrow keys pick from.
+    expect(within(picker("flux")).getByRole("radio", { name: "Blue" })).toHaveFocus();
+    // The mark closes what it opened.
+    await userEvent.click(mark);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await userEvent.click(within(row("hive")).getByRole("button", { name: "hive" }));
+    await userEvent.click(markButton("hive"));
+    expect(within(picker("hive")).getByRole("radio", { name: "Green" })).toBeChecked();
+  });
+
+  it("holds the 8 colors and the 48 icons as two radio groups, each with one name and the current one checked", async () => {
+    await show();
+    await userEvent.click(markButton("flux"));
+    const colors = within(picker("flux")).getByRole("group", { name: "Color" });
+    const colorRadios = within(colors).getAllByRole("radio") as HTMLInputElement[];
+    expect(colorRadios.map((r) => r.labels?.[0]?.textContent)).toEqual(PROJECT_COLORS.map((c) => c.name));
+    expect(new Set(colorRadios.map((r) => r.name))).toEqual(new Set(["color-p1"]));
+    expect(within(colors).getByRole("radio", { name: "Blue" })).toBeChecked();
+    const icons = within(picker("flux")).getByRole("group", { name: "Icon" });
+    const iconRadios = within(icons).getAllByRole("radio") as HTMLInputElement[];
+    expect(iconRadios).toHaveLength(48);
+    expect(iconRadios.map((r) => r.labels?.[0]?.textContent)).toEqual(PROJECT_ICONS.map((i) => i.name));
+    expect(new Set(iconRadios.map((r) => r.name))).toEqual(new Set(["icon-p1"]));
+    expect(within(icons).getByRole("radio", { name: "Anchor" })).toBeChecked();
+  });
+
+  it("saves a picked color through the update call, and the mark shows it", async () => {
+    await show();
+    const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, color: "pink" });
+    await userEvent.click(markButton("flux"));
+    await userEvent.click(within(picker("flux")).getByRole("radio", { name: "Pink" }));
+    expect(update).toHaveBeenCalledWith("p1", { color: "pink" });
+    expect(within(picker("flux")).getByRole("radio", { name: "Pink" })).toBeChecked();
+    expect(markOf("flux")).toHaveAttribute("data-project-color", "pink");
+    // Picking keeps the picker open, so the icon can be picked next.
+    expect(picker("flux")).toBeInTheDocument();
+  });
+
+  it("saves a picked icon through the update call, and the mark shows it", async () => {
+    await show();
+    const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, icon: "bee" });
+    await userEvent.click(markButton("flux"));
+    await userEvent.click(within(picker("flux")).getByRole("radio", { name: "Bee" }));
+    expect(update).toHaveBeenCalledWith("p1", { icon: "bee" });
+    expect(markOf("flux").querySelector('svg[data-icon="projects.bee"]')).not.toBeNull();
+  });
+
+  it("shows a failed save in the picker and puts the stored pick back", async () => {
+    await show();
+    vi.spyOn(api, "updateProject").mockRejectedValue(new Error("Pick one of the palette's colors."));
+    await userEvent.click(markButton("flux"));
+    await userEvent.click(within(picker("flux")).getByRole("radio", { name: "Pink" }));
+    expect(await within(picker("flux")).findByRole("alert")).toHaveTextContent("Pick one of the palette's colors.");
+    expect(within(picker("flux")).getByRole("radio", { name: "Blue" })).toBeChecked();
+    expect(markOf("flux")).toHaveAttribute("data-project-color", "blue");
+  });
+
+  it("moves within each radio group with the arrow keys, saving each step", async () => {
+    await show();
+    const update = vi.spyOn(api, "updateProject").mockImplementation(async (_id, body) => ({ ...flux, ...body }));
+    await userEvent.click(markButton("flux"));
+    await userEvent.keyboard("{ArrowRight}");
+    const second = PROJECT_COLORS[1]!;
+    expect(within(picker("flux")).getByRole("radio", { name: second.name })).toHaveFocus();
+    expect(update).toHaveBeenLastCalledWith("p1", { color: second.id });
+    // Tab goes on to the Icon group, where the arrows move among the icons only.
+    await userEvent.tab();
+    expect(within(picker("flux")).getByRole("radio", { name: "Anchor" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(within(picker("flux")).getByRole("radio", { name: PROJECT_ICONS[1]!.name })).toHaveFocus();
+    expect(update).toHaveBeenLastCalledWith("p1", { icon: PROJECT_ICONS[1]!.id });
+  });
+
+  it("moves a whole row of icons on Up and Down, as many as the grid draws across", async () => {
+    await show();
+    const update = vi.spyOn(api, "updateProject").mockImplementation(async (_id, body) => ({ ...flux, ...body }));
+    await userEvent.click(markButton("flux"));
+    const grid = within(picker("flux")).getByRole("group", { name: "Icon" }).querySelector("div")!;
+    // jsdom lays nothing out: the grid's columns are given as a browser resolves them, 12 across.
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) =>
+      element === grid ? ({ gridTemplateColumns: Array(12).fill("32px").join(" ") } as CSSStyleDeclaration) : real(element, pseudo),
+    );
+    within(picker("flux")).getByRole("radio", { name: "Anchor" }).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(within(picker("flux")).getByRole("radio", { name: PROJECT_ICONS[12]!.name })).toHaveFocus();
+    expect(within(picker("flux")).getByRole("radio", { name: PROJECT_ICONS[12]!.name })).toBeChecked();
+    expect(update).toHaveBeenLastCalledWith("p1", { icon: PROJECT_ICONS[12]!.id });
+    await userEvent.keyboard("{ArrowUp}");
+    expect(within(picker("flux")).getByRole("radio", { name: "Anchor" })).toHaveFocus();
+    expect(update).toHaveBeenLastCalledWith("p1", { icon: "anchor" });
+    // Up from the top row goes nowhere.
+    const calls = update.mock.calls.length;
+    await userEvent.keyboard("{ArrowUp}");
+    expect(within(picker("flux")).getByRole("radio", { name: "Anchor" })).toHaveFocus();
+    expect(update).toHaveBeenCalledTimes(calls);
+  });
+
+  it("closes on Escape and gives the cursor back to the mark, leaving an open Remove question open", async () => {
+    await show();
+    await userEvent.click(within(row("flux")).getByRole("button", { name: "flux" }));
+    await openConfirm("flux");
+    await userEvent.click(markButton("flux"));
+    expect(markButton("flux").closest("[data-takes-escape]")).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(markButton("flux")).toHaveFocus();
+    expect(markButton("flux")).toHaveAttribute("aria-expanded", "false");
+    expect(markButton("flux").closest("[data-takes-escape]")).toBeNull();
+    expect(within(row("flux")).getByRole("button", { name: "Remove" })).toBeInTheDocument();
+  });
+
+  it("closes on a click outside and when the cursor leaves it", async () => {
+    await show();
+    await userEvent.click(markButton("flux"));
+    await userEvent.click(screen.getByRole("heading", { name: "Projects" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.click(markButton("flux"));
+    act(() => within(row("hive")).getByRole("button", { name: "hive" }).focus());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens over a scrim on a phone, and a tap on the scrim closes it", async () => {
+    const query = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: vi.fn(() => query) });
+    try {
+      await show();
+      await userEvent.click(markButton("flux"));
+      await userEvent.click(within(row("flux")).getByTestId("picker-scrim"));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    }
+  });
+
+  it("draws the picker on the popover ground, and as a sheet across the width with 44px targets on a phone", () => {
+    const source = Object.entries(
+      import.meta.glob<string>("./Projects.module.css", { query: "?raw", import: "default", eager: true }),
+    )[0]![1];
+    const rule = (from: string, selector: string) =>
+      from.slice(from.indexOf(`${selector} {`), from.indexOf("}", from.indexOf(`${selector} {`)));
+    const picker = rule(source, ".picker");
+    expect(picker).toContain("background: var(--color-popover-bg)");
+    expect(picker).toContain("border: var(--border-width) solid var(--color-border-strong)");
+    expect(picker).toContain("box-shadow: var(--shadow-popover)");
+    const phone = source.slice(source.indexOf("@media (max-width: 40rem)"));
+    expect(rule(phone, ".picker")).toContain("left: var(--space-3)");
+    expect(rule(phone, ".picker")).toContain("right: var(--space-3)");
+    expect(rule(phone, ".markButton")).toContain("width: var(--target-touch)");
+    expect(rule(phone, ".target")).toContain("height: var(--target-touch)");
+    expect(rule(phone, ".scrim")).toContain("background: var(--color-scrim)");
+  });
+});
+
+describe("Projects page row chevron", () => {
+  it("points right while the row is closed and down while it's open, as Home's entries and folds turn", () => {
+    const source = Object.entries(
+      import.meta.glob<string>("./Projects.module.css", { query: "?raw", import: "default", eager: true }),
+    )[0]![1];
+    const rule = (selector: string) => source.slice(source.indexOf(`${selector} {`), source.indexOf("}", source.indexOf(`${selector} {`)));
+    expect(rule(".chevron")).toContain("transform: rotate(-90deg)");
+    expect(rule('.toggle[aria-expanded="true"] .chevron')).toContain("transform: none");
+    expect(source.replace(/\/\*[\s\S]*?\*\//g, "")).not.toContain("transition");
+  });
+});
+
+describe("Projects page trust cue", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it("shows the warning icon and Trust warning in a closed row whose project has a trust warning, and in no other", async () => {
+    await show();
+    const hiveToggle = within(screen.getByRole("region", { name: "hive" })).getByRole("button", { name: "hive" });
+    expect(hiveToggle).toHaveAttribute("aria-expanded", "false");
+    const cue = within(hiveToggle).getByText("Trust warning");
+    expect(cue.querySelector('svg[data-icon="controls.trust-warning"]')).not.toBeNull();
+    expect(await within(hiveToggle).findByText("No rulebook")).toBeInTheDocument();
+    expect(hiveToggle).toHaveAccessibleDescription("~/work/hive Trust warning No rulebook");
+    // It sits beside the rulebook summary, before it.
+    expect(cue.nextElementSibling).toHaveTextContent("No rulebook");
+    const fluxToggle = within(screen.getByRole("region", { name: "flux" })).getByRole("button", { name: "flux" });
+    expect(within(fluxToggle).queryByText("Trust warning")).toBeNull();
+  });
+
+  it("goes when Check again clears the warning", async () => {
+    await show();
+    vi.spyOn(api, "checkProject").mockResolvedValue({ projects: [flux, { ...hive, trustWarning: false }], cards: [], chats: [] });
+    const row = screen.getByRole("region", { name: "hive" });
+    await userEvent.click(within(row).getByRole("button", { name: "hive" }));
+    await userEvent.click(within(row).getByRole("button", { name: "Check again" }));
+    expect(within(row).queryByText("Trust warning")).toBeNull();
+  });
+
+  it("draws the cue in the needs-you ink, never the lamp's fill, and on the path's line on a phone", () => {
+    const source = Object.entries(
+      import.meta.glob<string>("./Projects.module.css", { query: "?raw", import: "default", eager: true }),
+    )[0]![1];
+    const rule = (from: string, selector: string) =>
+      from.slice(from.indexOf(`${selector} {`), from.indexOf("}", from.indexOf(`${selector} {`)));
+    const trust = rule(source, ".trust");
+    expect(trust).toContain("color: var(--color-needs-you-text)");
+    expect(trust).not.toContain("background");
+    const phone = source.slice(source.indexOf("@media (max-width: 40rem)"));
+    expect(rule(phone, ".toggle")).toContain('"path trust chevron"');
   });
 });

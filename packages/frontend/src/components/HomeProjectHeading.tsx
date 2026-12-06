@@ -2,7 +2,7 @@ import type { FocusEvent, KeyboardEvent, PointerEvent } from "react";
 import type { ProjectChatSummary, ProjectSummary } from "@hive/shared";
 import { useLastChat } from "./lastChat";
 import { ASKING_LABEL, chatPath } from "./ProjectHeading";
-import { ButtonLink } from "./ui/Button";
+import { Button, ButtonLink } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./HomeProjectHeading.module.css";
@@ -23,6 +23,18 @@ interface Props {
   size?: "heading" | "row";
   /** The grip that moves the project; left out while the column shows fewer than two projects. */
   grip?: HeadingGrip;
+  /** The toggle that folds the project's cards away under the heading; left out where Home lists no cards under it. */
+  fold?: HeadingFold;
+}
+
+/**
+ * What a heading's fold toggle needs (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md):
+ * whether the project is folded, the press, and the id of what it folds.
+ */
+export interface HeadingFold {
+  folded: boolean;
+  onToggle: () => void;
+  controls?: string;
 }
 
 /** What the column hands the heading's grip (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Project order). */
@@ -40,11 +52,12 @@ export interface HeadingGrip {
 /**
  * A project's heading in Home's In progress column (docs/specs/2026-11-30-chat-and-ideas-on-home-s-project-heading.md,
  * docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md): its mark and name, then Chat and Ideas as links,
- * so Cmd-click opens a new tab as the mini tiles under it do. With a `grip`, a button with the grip icon sits in the
+ * so Cmd-click opens a new tab as the mini tiles under it do. With a `fold`, a chevron after Ideas folds the project's
+ * cards away and back, so the name stays in line with the tiles under it. With a `grip`, a button with the grip icon sits in the
  * gutter left of the mark and moves the project (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md,
  * Project order).
  */
-export function HomeProjectHeading({ project, chats, ideas, size = "heading", grip }: Props) {
+export function HomeProjectHeading({ project, chats, ideas, size = "heading", grip, fold }: Props) {
   const asking = chats.some((chat) => chat.state === "asking");
   const lastId = useLastChat(project.id);
 
@@ -88,6 +101,18 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", gr
         <ButtonLink size="sm" to={`/projects/${project.id}/ideas`} aria-label={ideas > 0 ? `Ideas, ${ideas}` : undefined}>
           Ideas{ideas > 0 ? <span className={styles.count}>{ideas}</span> : null}
         </ButtonLink>
+        {fold ? (
+          <Button
+            size="sm"
+            icon="controls.fold"
+            className={styles.fold}
+            aria-expanded={!fold.folded}
+            aria-controls={fold.controls}
+            aria-label={`${fold.folded ? "Unfold" : "Fold"} ${project.name}`}
+            title={fold.folded ? "Show this project's cards" : "Put this project's cards away"}
+            onClick={fold.onToggle}
+          />
+        ) : null}
       </span>
     </div>
   );

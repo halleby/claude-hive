@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
-import { usePhoneWidth } from "./phone";
 import { applyProjectEvent } from "./projectList";
 
 /**
@@ -156,15 +155,11 @@ export function ProjectFilterProvider({ children }: { children: ReactNode }) {
     [loaded, projects, effective, commit],
   );
 
-  // A phone has no Projects filter, so it shows every project whatever this browser stored: a filter set on the desktop
-  // at this origin stays in storage, untouched, and takes effect again at desktop width.
-  const phone = usePhoneWidth();
+  // The same filter at every width: a phone sets it from Home, beside By status / By project
+  // (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md).
   const value = useMemo<ProjectFilterValue>(
-    () =>
-      phone
-        ? { projects, isShown: () => true, filtered: false, label: ALL_PROJECTS, showAll: () => {}, toggle: () => {} }
-        : { projects, isShown, filtered, label, showAll, toggle },
-    [phone, projects, isShown, filtered, label, showAll, toggle],
+    () => ({ projects, isShown, filtered, label, showAll, toggle }),
+    [projects, isShown, filtered, label, showAll, toggle],
   );
   return <ProjectFilterContext.Provider value={value}>{children}</ProjectFilterContext.Provider>;
 }

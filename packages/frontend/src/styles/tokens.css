@@ -632,8 +632,10 @@
   /* How tall a chat's reply field grows with what you write before it scrolls */
   --chat-reply-max-height: 40vh;
   --for-you-width: 760px;
-  /* For you's In progress column, left of the list (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md) */
-  --progress-col-width: 272px;
+  /* For you's In progress column, left of the list (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md). 336px,
+     so a heading keeps its name, Chat, Ideas and the fold chevron on one line in every skin
+     (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md) */
+  --progress-col-width: 336px;
   /* The most lines a mini tile's title takes in For you's In progress column */
   --mini-tile-title-lines: 2;
 
@@ -659,11 +661,15 @@
   /* Moves a mark onto the first line of a name that wraps, as --icon-first-line-md does for an icon */
   --project-mark-first-line: calc((1lh - var(--project-mark-size)) / 2);
   --project-mark-first-line-sm: calc((1lh - var(--project-mark-size-sm)) / 2);
-  /* The Projects page's Icon picker: its icons in rows of this many */
+  /* The Projects page's Icon picker: its icons in rows of this many; on a phone, its icons and colors in even rows of
+     44px targets that fit a 360px screen */
   --project-icon-columns: 12;
+  --project-icon-columns-touch: 6;
+  --project-color-columns-touch: 4;
   /* The mark's icon ink: the skin's on-accent, held to 3:1 on every project colour by skins.test.ts */
   --color-project-on: var(--on-accent);
-  /* The ink rule that opens each project's group on Home */
+  /* Retired: the ink rule that opened each project's group on Home. Space alone sets the groups apart now
+     (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md); kept defined for upstream CSS */
   --project-rule-width: 2px;
   --project-swatch-ring-gap: 3px;
   --card-project-label-max-width: 160px;

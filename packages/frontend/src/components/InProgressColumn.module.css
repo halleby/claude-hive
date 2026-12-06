@@ -41,15 +41,15 @@
   font-size: var(--text-md);
 }
 
-/* A heavy ink rule opens every project's group, the first too, so each project reads as its own group
-   (docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md). Heavier than the page's hairlines on purpose. */
+/* Space alone sets each project's group apart: the column's gap between groups is three times the gap inside one, and
+   the heading in the heading face opens it. No rule between projects
+   (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md). */
 .project {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: var(--project-rule-width) solid var(--color-text);
 }
+
 
 /* A project with nothing in progress says so under its heading. */
 .none {
@@ -64,6 +64,12 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* A project folded by its heading's chevron keeps only its heading. */
+.tiles[hidden],
+.none[hidden] {
+  display: none;
 }
 
 /* A save of the order that failed (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Project order), in the stopped colors. */

@@ -14,7 +14,8 @@ vi.mock("../api/events", () => ({
 import { api } from "../api/client";
 import { ForYouProvider } from "./forYou";
 import { PhoneHome, HOME_BY_KEY } from "./PhoneHome";
-import { ProjectFilterProvider } from "./projectFilterContext";
+import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "./projectFilterContext";
+import { FOLDED_PROJECTS_KEY, resetFoldedProjects } from "./foldedProjects";
 import { RemoteContext } from "./remote";
 import { NOTIFY_OFFER_KEY } from "./PhoneHome";
 import { stopPhoneApp } from "./phoneApp";
@@ -360,13 +361,80 @@ describe("PhoneHome's CSS", () => {
     return start === -1 ? "" : source.slice(start, source.indexOf("}", start));
   };
 
-  it("opens every By project group, the first too, with the 2px ink rule", () => {
+  it("sets By project's groups apart with no rule", () => {
     const groups = rule('.home[data-by="project"] .section');
-    expect(groups).toContain("padding-top: var(--space-3)");
-    expect(groups).toContain("border-top: var(--project-rule-width) solid var(--color-text)");
+    expect(groups).toContain("padding-top: 0");
+    expect(groups).toContain("border-top: 0");
   });
 
   it("keeps By status's hairline between its sections", () => {
     expect(rule(".section + .section")).toContain("border-top: var(--border-width) solid var(--color-border-strong)");
+  });
+});
+
+describe("PhoneHome folds and filters", () => {
+  beforeEach(() => resetFoldedProjects());
+  afterEach(() => {
+    localStorage.clear();
+    resetFoldedProjects();
+  });
+
+  it("shows the Projects filter beside By status / By project, and the filter narrows the phone's Home", async () => {
+    mockData([], { cards: [card("c1", "p1", "build"), card("c2", "p2", "build")] });
+    show();
+    await screen.findByText(/Card c1/);
+    const sort = screen.getByRole("group", { name: "Sort Home" });
+    const filter = await screen.findByRole("button", { name: "Projects: All projects" });
+    expect(sort.parentElement).toBe(filter.parentElement!.parentElement);
+    expect(sort.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(filter);
+    await userEvent.click(screen.getByRole("checkbox", { name: "hive" }));
+    await waitFor(() => expect(screen.queryByText(/Card c1/)).toBeNull());
+    expect(screen.getByText(/Card c2/)).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(PROJECT_FILTER_KEY)!)).toEqual(["p1"]);
+    // A tap on the scrim closes the sheet, as ☰'s does.
+    await userEvent.click(screen.getByTestId("filter-scrim"));
+    expect(screen.queryByRole("checkbox", { name: "hive" })).toBeNull();
+  });
+
+  it("folds a project's entries and tiles in By project, keeps the heading, and remembers it in this browser", async () => {
+    mockData([entry("a", "p1")], { cards: [card("a", "p1", "tryit", "needs-you"), card("b", "p1", "build")] });
+    const { unmount } = show();
+    await screen.findByText("Text a");
+    await userEvent.click(screen.getByRole("button", { name: "By project" }));
+    const fluxGroup = await screen.findByRole("region", { name: "flux" });
+    await userEvent.click(within(fluxGroup).getByRole("button", { name: "Fold flux" }));
+    expect(within(fluxGroup).getByRole("button", { name: "Unfold flux" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(fluxGroup).getByText("Text a")).not.toBeVisible();
+    expect(within(fluxGroup).getByText(/Card b/)).not.toBeVisible();
+    expect(within(fluxGroup).getByRole("heading", { level: 3, name: "flux" })).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "hive" })).getByText("Nothing in progress.")).toBeVisible();
+    expect(JSON.parse(localStorage.getItem(FOLDED_PROJECTS_KEY)!)).toEqual(["p1"]);
+    unmount();
+    resetFoldedProjects();
+    show();
+    const again = await screen.findByRole("region", { name: "flux" });
+    expect(within(again).getByRole("button", { name: "Unfold flux" })).toBeInTheDocument();
+  });
+
+  it("offers no fold in By status's Projects list", async () => {
+    mockData([], { cards: [card("c1", "p1", "build")] });
+    show();
+    await screen.findByRole("heading", { name: "Projects" });
+    await screen.findByText(/Card c1/);
+    expect(screen.queryByRole("button", { name: /^(Fold|Unfold) / })).toBeNull();
+  });
+
+  it("sets By project's groups apart with space alone, twice the gap inside a group, and no rule", () => {
+    const source = Object.entries(
+      import.meta.glob<string>("./PhoneHome.module.css", { query: "?raw", import: "default", eager: true }),
+    )[0]![1];
+    const rule = (selector: string) => {
+      const start = source.indexOf(`${selector} {`);
+      return start === -1 ? "" : source.slice(start, source.indexOf("}", start));
+    };
+    expect(rule('.home[data-by="project"] .section')).toContain("border-top: 0");
+    expect(rule('.home[data-by="project"] .section + .section')).toContain("padding-top: var(--space-6)");
+    expect(source).not.toContain("--project-rule-width");
   });
 });

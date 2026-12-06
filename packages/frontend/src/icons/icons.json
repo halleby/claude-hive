@@ -1,5 +1,5 @@
 {
-  "about": "93 line icons for Claude Hive, in eight groups (lanes, laneActions, cardControls, navigation, badges, usage, controls, projects). Each key is hive's own id (Lane, LaneActionId and the card's badges, from packages/shared/src); each value is a file in svg/. Kubai line style, outline variant, stroke 2, drawn in currentColor.",
+  "about": "95 line icons for Claude Hive, in eight groups (lanes, laneActions, cardControls, navigation, badges, usage, controls, projects). Each key is hive's own id (Lane, LaneActionId and the card's badges, from packages/shared/src); each value is a file in svg/. Kubai line style, outline variant, stroke 2, drawn in currentColor.",
   "lanes": {
     "ideas": "lightbulb",
     "refine": "message-square-text",
@@ -78,6 +78,9 @@
   "controls": {
     "earlier": "chevron-left",
     "later": "chevron-right",
+    "expand": "chevron-down",
+    "fold": "chevron-down",
+    "trust-warning": "triangle-alert",
     "move-up": "arrow-up",
     "move-down": "arrow-down",
     "add": "plus",

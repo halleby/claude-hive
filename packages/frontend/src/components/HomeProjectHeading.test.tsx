@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectChatSummary, ProjectSummary } from "@hive/shared";
@@ -216,5 +217,49 @@ describe("HomeProjectHeading", () => {
       expect(count).toContain("font-size: var(--text-xs)");
       expect(count).toContain("font-variant-numeric: tabular-nums");
     });
+  });
+});
+
+describe("HomeProjectHeading's fold toggle", () => {
+  it("sits after Ideas as a button with aria-expanded and the chevron, named Fold or Unfold and the project", async () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <MemoryRouter>
+        <HomeProjectHeading project={flux} chats={[]} ideas={2} fold={{ folded: false, onToggle, controls: "cards-p1" }} />
+      </MemoryRouter>,
+    );
+    const fold = screen.getByRole("button", { name: "Fold flux" });
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+    expect(fold).toHaveAttribute("aria-controls", "cards-p1");
+    expect(fold.querySelector('svg[data-icon="controls.fold"]')).not.toBeNull();
+    const ideas = screen.getByRole("link", { name: "Ideas, 2" });
+    expect(ideas.nextElementSibling).toBe(fold);
+    expect(ideas.parentElement).toBe(fold.parentElement);
+    await userEvent.click(fold);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    rerender(
+      <MemoryRouter>
+        <HomeProjectHeading project={flux} chats={[]} ideas={2} fold={{ folded: true, onToggle }} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("button", { name: "Unfold flux" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("isn't there without a fold", () => {
+    render(
+      <MemoryRouter>
+        <HomeProjectHeading project={flux} chats={[]} ideas={0} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("button", { name: /Fold|Unfold/ })).toBeNull();
+  });
+
+  it("turns the chevron to point right while folded, and is a 44px square on a phone", () => {
+    const source = Object.entries(
+      import.meta.glob<string>("./HomeProjectHeading.module.css", { query: "?raw", import: "default", eager: true }),
+    )[0]![1];
+    expect(source).toMatch(/\.fold\[aria-expanded="false"\] svg \{\s*transform: rotate\(-90deg\);/);
+    const phone = source.slice(source.indexOf("@media (max-width: 40rem)"));
+    expect(phone).toContain("width: var(--target-touch)");
   });
 });

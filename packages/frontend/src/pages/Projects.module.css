@@ -20,45 +20,195 @@
   font-size: var(--text-md);
 }
 
-.panel {
+/* The rows: one bordered surface with a hairline between rows. Nothing clips it, so a row's picker can hang over the
+   rows below. */
+.list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  min-width: 0;
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
 }
 
+.row + .row {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* A row's head: the mark, then the disclosure across the rest of the row */
 .head {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+}
+
+/* The whole head lights while the pointer is on the disclosure, which takes every click but the mark's */
+.head:has(.toggle:hover) {
+  background: var(--color-row-hover);
+}
+
+.row:first-child > .head {
+  border-start-start-radius: var(--radius-lg);
+  border-start-end-radius: var(--radius-lg);
+}
+
+.row:last-child:not([data-open]) > .head {
+  border-end-start-radius: var(--radius-lg);
+  border-end-end-radius: var(--radius-lg);
+}
+
+/* The mark is a button: the project's mark in a 32px target, ringed on hover and while its picker is open */
+.markWrap {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.markButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--target-min);
+  height: var(--target-min);
+  padding: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: pointer;
+}
+
+.markButton:hover,
+.markButton[aria-expanded="true"] {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-muted);
+}
+
+.heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+}
+
+/* The disclosure: the name, the path cut to the room left, the rulebook in a word, and the chevron at the row's end */
+.toggle {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "name path trust summary chevron";
   align-items: baseline;
-  gap: var(--space-2) var(--space-5);
+  /* The line sits in the middle of the row's height, level with the mark */
+  align-content: center;
+  column-gap: var(--space-5);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--target-min) + 2 * var(--space-2));
+  padding: var(--space-2) var(--space-5) var(--space-2) var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .name {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin: 0;
+  grid-area: name;
+  min-width: 0;
+  overflow: hidden;
   font-family: var(--font-head);
   font-size: var(--text-xl);
   font-weight: var(--weight-head);
-}
-
-.nameText {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .path {
+  grid-area: path;
+  min-width: 0;
+  overflow: hidden;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.colors {
+.summary {
+  grid-area: summary;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The trust warning's cue, in a closed row too: the icon and its words in the needs-you ink the open row's warning
+   panel uses. Ink only, never the lamp's fill: the row isn't lit. */
+.trust {
+  grid-area: trust;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--space-1);
+  color: var(--color-needs-you-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+/* Right while closed, down while open, as Home's entries and folds turn, without a transition */
+.chevron {
+  grid-area: chevron;
+  align-self: center;
+  color: var(--color-text-muted);
+  transform: rotate(-90deg);
+}
+
+.toggle:hover .chevron {
+  color: var(--color-text);
+}
+
+.toggle[aria-expanded="true"] .chevron {
+  transform: none;
+}
+
+/* An open row: what it holds starts under the name */
+.body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-5);
+  padding: var(--space-2) var(--space-5) var(--space-6)
+    calc(var(--space-3) + var(--target-min) + var(--space-2) + var(--space-2));
+}
+
+.body[hidden] {
+  display: none;
+}
+
+/* The picker: a popover under the mark, on the popover ground with a strong hairline and the page's one shadow */
+.picker {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  box-sizing: border-box;
+  width: max-content;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  background: var(--color-popover-bg);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -80,7 +230,7 @@
   gap: var(--space-1);
 }
 
-/* The 48 icons as an even grid of rows, not a ragged strip; on a phone, as many 44px columns as fit. */
+/* The 48 icons as an even grid of rows, not a ragged strip: 12 across, and 6 across on a phone. */
 .iconGrid {
   display: grid;
   grid-template-columns: repeat(var(--project-icon-columns), var(--target-min));
@@ -127,14 +277,14 @@
   background: var(--project-color);
 }
 
-/* The current color is drawn as picked: an accent ring, set off from the swatch by a gap of the panel's surface. */
+/* The current color is drawn as picked: an accent ring, set off from the swatch by a gap of the popover's ground. */
 .radio:checked + .hidden + .swatch {
   box-shadow:
-    0 0 0 var(--project-swatch-ring-gap) var(--color-surface),
+    0 0 0 var(--project-swatch-ring-gap) var(--color-popover-bg),
     0 0 0 calc(var(--project-swatch-ring-gap) + var(--focus-width)) var(--color-picked-border);
 }
 
-/* An icon that isn't picked: the icon in secondary ink on the panel, lit with a muted ground on hover. The picked one
+/* An icon that isn't picked: the icon in secondary ink on the popover, lit with a hairline on hover. The picked one
    carries data-project-color and fills with it. */
 .iconSwatch {
   display: flex;
@@ -148,6 +298,7 @@
 
 .target:hover .iconSwatch:not([data-project-color]) {
   box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong);
+  color: var(--color-text);
 }
 
 .iconSwatch[data-project-color] {
@@ -157,7 +308,7 @@
 
 .radio:checked + .hidden + .iconSwatch {
   box-shadow:
-    0 0 0 var(--project-swatch-ring-gap) var(--color-surface),
+    0 0 0 var(--project-swatch-ring-gap) var(--color-popover-bg),
     0 0 0 calc(var(--project-swatch-ring-gap) + var(--focus-width)) var(--color-picked-border);
 }
 
@@ -165,18 +316,6 @@
 .radio:focus-visible + .hidden + .iconSwatch {
   outline: var(--focus-width) solid var(--color-focus);
   outline-offset: calc(var(--project-swatch-ring-gap) + var(--focus-width) * 2);
-}
-
-/* A phone's targets are 44px (DESIGN-PRINCIPLES, Phone width). */
-@media (max-width: 40rem) {
-  .target {
-    width: var(--target-touch);
-    height: var(--target-touch);
-  }
-
-  .iconGrid {
-    grid-template-columns: repeat(auto-fill, var(--target-touch));
-  }
 }
 
 .remove {
@@ -214,6 +353,13 @@
   color: var(--color-stopped-text);
 }
 
+/* In the picker an error sits under its own row of choices, no wider than the picker */
+.choices .error {
+  max-width: 100%;
+  box-sizing: border-box;
+  font-size: var(--text-sm);
+}
+
 .note {
   display: flex;
   flex-direction: column;
@@ -234,4 +380,60 @@
 
 .empty {
   color: var(--color-text-muted);
+}
+
+/* A phone (DESIGN-PRINCIPLES, Phone width): 44px targets, the path on its own line under the name, and the picker as a
+   sheet across the width at the foot of the screen, over a scrim that is only rendered there. */
+@media (max-width: 40rem) {
+  .target {
+    width: var(--target-touch);
+    height: var(--target-touch);
+  }
+
+  .iconGrid {
+    grid-template-columns: repeat(var(--project-icon-columns-touch), var(--target-touch));
+  }
+
+  .swatches {
+    display: grid;
+    grid-template-columns: repeat(var(--project-color-columns-touch), var(--target-touch));
+  }
+
+  .markButton {
+    width: var(--target-touch);
+    height: var(--target-touch);
+  }
+
+  .toggle {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "name summary chevron"
+      "path trust chevron";
+    row-gap: var(--space-1);
+    column-gap: var(--space-3);
+    min-height: calc(var(--target-touch) + 2 * var(--space-2));
+    padding-right: var(--space-4);
+  }
+
+  .body {
+    padding: var(--space-2) var(--space-4) var(--space-5);
+  }
+
+  .picker {
+    position: fixed;
+    top: auto;
+    left: var(--space-3);
+    right: var(--space-3);
+    bottom: var(--space-3);
+    width: auto;
+    max-height: calc(100vh - 2 * var(--target-touch));
+    overflow-y: auto;
+  }
+
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    background: var(--color-scrim);
+  }
 }
