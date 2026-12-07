@@ -455,4 +455,111 @@ describe("Build lane", () => {
     await waitFor(() => hive.card(id).lane === "check");
     expect(hive.card(id).state).not.toBe("stopped");
   });
+
+  // A question belongs to the lane it was asked in (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md).
+  describe("a question and the lane it was asked in", () => {
+    const ask = (turn: FakeTurn, text = "Round up or down?", signal = new AbortController().signal) =>
+      turn.handlers.canUseTool(
+        "AskUserQuestion",
+        { questions: [{ question: text, header: "Rounding", options: [{ label: "Up", description: "" }], multiSelect: false }] },
+        signal,
+      );
+    const openOf = (sessionId: string) => db.openPendingForSession(sessionId);
+
+    /** The developer asks, and the hive restarts while the question waits: the restarted hive resumes the developer. */
+    async function askedThenRestarted() {
+      const s = await inBuild();
+      void ask(s.developer);
+      await waitFor(() => hive.card(s.id).pending !== null);
+      const asked = hive.card(s.id).pending!;
+      const restarted = newHive();
+      restarted.recoverAfterRestart();
+      const resumed = lastOf("developer");
+      expect(resumed).not.toBe(s.developer);
+      expect(resumed.request.resume).toBe(true);
+      return { ...s, asked, restarted, resumed };
+    }
+
+    it("closes when the card leaves Build, with a line in Build's chat, after a restart cut it off", async () => {
+      const { id, asked, restarted, resumed } = await askedThenRestarted();
+      // Until the card moves, the question still shows.
+      expect(restarted.card(id).pending?.id).toBe(asked.id);
+      await resumed.end({ kind: "ok", report: done });
+      await waitFor(() => restarted.card(id).lane === "check");
+      expect(restarted.card(id).pending).toBeNull();
+      expect(restarted.forYou().items.find((i) => i.card.id === id && i.kind === "question")).toBeUndefined();
+      expect(db.getPending(asked.id)).toMatchObject({ answered: true, left: "build" });
+      const notes = db.chatFor(id, "build").filter((c) => c.kind === "message" && c.text.startsWith("Not answered"));
+      expect(notes).toEqual([expect.objectContaining({ from: "hive", text: "Not answered, the card left Build:\nRound up or down?" })]);
+      restarted.close();
+    });
+
+    it("refuses an answer from a page opened before the card moved, and starts no turn", async () => {
+      const { id, asked, restarted, resumed } = await askedThenRestarted();
+      await resumed.end({ kind: "ok", report: done });
+      await waitFor(() => restarted.card(id).lane === "check");
+      const turns = runner.turns.length;
+      expect(() => restarted.answer(asked.id, { answers: { "Round up or down?": "Up" } }))
+        .toThrow(expect.objectContaining({ status: 409, message: "That question was closed when the card left Build." }));
+      expect(() => restarted.answer(asked.id, { chat: "Why?" }))
+        .toThrow(expect.objectContaining({ status: 409, message: "That question was closed when the card left Build." }));
+      expect(runner.turns.length).toBe(turns);
+      restarted.close();
+    });
+
+    it("leaves one question when the resumed session asks again, and the answer reaches it once", async () => {
+      const { id, asked, restarted, resumed } = await askedThenRestarted();
+      const turns = runner.turns.length;
+      const again = ask(resumed);
+      await waitFor(() => restarted.card(id).pending?.id !== asked.id);
+      const open = openOf(resumed.request.sessionId!);
+      expect(open).toHaveLength(1);
+      expect(restarted.card(id).pending!.id).toBe(open[0]!.id);
+      // The cut-off copy closes quietly: the new question asks the same.
+      expect(db.getPending(asked.id)).toMatchObject({ answered: true, left: null });
+      expect(db.chatFor(id, "build").some((c) => c.kind === "message" && c.text.startsWith("Not answered"))).toBe(false);
+      restarted.answer(open[0]!.id, { answers: { "Round up or down?": "Up" } });
+      await expect(again).resolves.toMatchObject({ behavior: "allow", updatedInput: { answers: { "Round up or down?": "Up" } } });
+      expect(runner.turns.length).toBe(turns);
+      expect(restarted.card(id).pending).toBeNull();
+      restarted.close();
+    });
+
+    it("keeps two questions asked in parallel on one live turn open", async () => {
+      const { id, developer } = await inBuild();
+      void ask(developer, "Round up or down?");
+      void ask(developer, "Which printer first?");
+      await waitFor(() => openOf(developer.request.sessionId!).length === 2);
+      expect(developer.interrupted).toBe(false);
+      expect(hive.card(id).pending).not.toBeNull();
+    });
+
+    it("ends a live turn's wait as withdrawn when the card leaves the lane", async () => {
+      const { id, developer } = await inBuild();
+      const asked = ask(developer);
+      await waitFor(() => hive.card(id).pending !== null);
+      db.updateCard(id, { lane: "check" });
+      await expect(asked).resolves.toEqual({ behavior: "deny", message: "The question was withdrawn.", interrupt: true });
+      expect(hive.card(id).pending).toBeNull();
+      expect(events.filter((e) => e.type === "pending.updated").at(-1)).toMatchObject({ cardId: id, pending: null });
+    });
+
+    it("closes an open question asked in a lane the card has left, as you answer it, with its line", async () => {
+      const { id, developer } = await inBuild();
+      const asked = ask(developer);
+      await waitFor(() => hive.card(id).pending !== null);
+      const item = hive.card(id).pending!;
+      // Moved past the hook, as the rows stranded before this fix were.
+      db.db.prepare("UPDATE cards SET lane = 'check' WHERE id = ?").run(id);
+      const turns = runner.turns.length;
+      expect(() => hive.answer(item.id, { chat: "What does the spec say?" }))
+        .toThrow(expect.objectContaining({ status: 409, message: "That question was closed when the card left Build." }));
+      expect(db.getPending(item.id)).toMatchObject({ answered: true, left: "build" });
+      expect(db.chatFor(id, "build").at(-1)).toMatchObject({ text: "Not answered, the card left Build:\nRound up or down?" });
+      await expect(asked).resolves.toMatchObject({ behavior: "deny", interrupt: true });
+      expect(() => hive.answer(item.id, { answers: { "Round up or down?": "Up" } }))
+        .toThrow(expect.objectContaining({ status: 409, message: "That question was closed when the card left Build." }));
+      expect(runner.turns.length).toBe(turns);
+    });
+  });
 });

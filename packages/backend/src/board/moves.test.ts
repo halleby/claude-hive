@@ -218,3 +218,35 @@ describe("Park's move", () => {
     for (const lane of ["ideas", "ship", "done"] as const) expect(laneAfter(lane, "park")).toBeNull();
   });
 });
+
+// Check holds the card while an issue waits for your answer, on every way out
+// (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, Check holds the card while an issue waits).
+describe("an issue that waits for you", () => {
+  it("keeps a judged batch of spec fixes in Check to ask, while an earlier batch's issue waits", () => {
+    expect(laneAfterJudging(["spec-fixed"], false, [], true)).toBe("ask");
+    expect(laneAfterJudging(["spec-fixed", "no-change"], true, ["tryit"], true)).toBe("ask");
+    expect(laneAfterJudging([], false, [], true)).toBe("ask");
+    expect(laneAfterJudging(["fix"], false, [], true)).toBe("ask");
+    expect(laneAfterJudging(["spec-fixed"], false, [], false)).toBe("tryit");
+  });
+
+  it("lets a severe verdict still win over an earlier waiting issue", () => {
+    expect(laneAfterJudging(["severe"], false, [], true)).toBe("check");
+    expect(laneAfterJudging(["spec-fixed", "severe"], false, ["tryit"], true)).toBe("check");
+  });
+
+  it("keeps a passing round in Check with only waiting issues", () => {
+    expect(laneAfterCheck("done", 0, 1, false, 0, [], 1)).toBe("check");
+    expect(laneAfterCheck("done", 0, 1, true, 0, ["tryit"], 2)).toBe("check");
+    expect(laneAfterCheck("done", 0, 1, false, 0, [], 0)).toBe("tryit");
+    // Bugs still go to Build: the waiting issue is asked on the round that passes.
+    expect(laneAfterCheck("done", 1, 1, false, 0, [], 1)).toBe("build");
+  });
+
+  it("sends a left-out Check's done report to Check with only waiting issues", () => {
+    expect(laneAfterBuild("done", false, { skip: ["check"], waitingIssues: 1 })).toBe("check");
+    expect(laneAfterBuild("done", false, { skip: ["check", "tryit"], waitingIssues: 1 })).toBe("check");
+    expect(laneAfterBuild("done", false, { skip: ["check"], waitingIssues: 0 })).toBe("tryit");
+    expect(laneAfterBuild("done", true, { skip: ["check"], waitingIssues: 1 })).toBe("build");
+  });
+});

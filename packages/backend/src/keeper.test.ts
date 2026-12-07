@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { HiveEvent, PendingItem } from "@hive/shared";
+import type { HiveEvent, PendingItem, SpecIssue } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -428,13 +428,22 @@ describe("the spec keeper", () => {
       await waitFor(() => hive.card(id).lane === "ship");
     });
 
-    it("a card caught in Try it with a question still goes to Build on Change the code", async () => {
+    // Rewritten from "a card caught in Try it with a question still goes to Build on Change the code", with the
+    // person's yes in the Spec chat on 2026-12-06 (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md,
+    // Key decisions). The guards keep a real card in Check while an issue waits, so the move goes through the database.
+    it("a Check question closes when the card enters Try it, and answering it is refused", async () => {
       const { id } = await asked();
+      const q = question(id)!;
+      const developers = turnsOf("developer").length;
       db.updateCard(id, { lane: "tryit" });
-      answer(id, ["Change the code"]);
-      await waitFor(() => turnsOf("developer").length === 2);
-      expect(hive.card(id).lane).toBe("build");
-      expect(db.getCard(id)!.keeperFixes).toMatchObject({ from: "tryit" });
+      expect(hive.card(id).pending).toBeNull();
+      expect(db.chatFor(id, "check").at(-1)).toMatchObject({
+        kind: "message", from: "hive", text: `Not answered, the card left Check:\n${q.questions[0]!.question}`,
+      });
+      expect(() => hive.answer(q.id, { answers: { [q.questions[0]!.question]: "Change the code" } }))
+        .toThrow(expect.objectContaining({ status: 409, message: "That question was closed when the card left Check." }));
+      expect(turnsOf("developer")).toHaveLength(developers);
+      expect(hive.card(id).lane).toBe("tryit");
     });
 
     it("a card waiting for your answer gets no Retry line after a restart; the question is its way on", async () => {
@@ -769,6 +778,169 @@ describe("the spec keeper", () => {
       const message = lastOf("spec-writer").request.message;
       expect(message).toContain("Write `plain` for every judgment");
       expect(message).toContain('"Change the spec" (`specChanges`) and "Keep the spec" (`codeChanges`)');
+    });
+  });
+
+  // Check holds the card while an issue waits, and the keeper's question shows first
+  // (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md).
+  describe("an issue that waits for you", () => {
+    const WAITS = "The spec keeper's question waits here. Your answers move the card on.";
+    type Private = {
+      startKeeper(cardId: string, kind: "batch", issues: SpecIssue[]): void;
+      startReviewer(cardId: string): void;
+    };
+    const internals = () => hive as unknown as Private;
+
+    /** A card in Check with one issue waiting for you, and the keeper's question about it open. */
+    async function waiting() {
+      const s = await judging();
+      await judge(s.id, s.keeper, () => ({ verdict: "spec-wrong", level: "changes-signoff", recommendation: "Keep prefs.json." }));
+      const asked = question(s.id)!;
+      expect(asked.issueIds).toHaveLength(1);
+      return { ...s, asked, waitingId: asked.issueIds![0]! };
+    }
+
+    /** A new open issue, judged in a batch turn of its own. */
+    async function laterBatch(id: string, j: (i: number, issueId: string) => KeeperJudgmentInput) {
+      const later = db.addIssue(id, { foundIn: "check", where: "Design, Labels", problem: "The spec says 10pt.", guess: "12pt" });
+      const keepers = turnsOf("spec-writer").length;
+      internals().startKeeper(id, "batch", db.issuesFor(id).filter((i) => i.id === later));
+      await waitFor(() => turnsOf("spec-writer").length === keepers + 1);
+      await judge(id, lastOf("spec-writer"), j);
+      return later;
+    }
+
+    it("keeps the card in Check when a later batch judges only spec fixes, and asks every waiting issue again", async () => {
+      const { id, asked, waitingId } = await waiting();
+      const later = await laterBatch(id, () => ({ verdict: "spec-wrong", level: "minor" }));
+      const card = hive.card(id);
+      expect(card).toMatchObject({ lane: "check", state: "needs-you" });
+      expect(card.issues.find((i) => i.id === later)).toMatchObject({ status: "spec-fixed" });
+      expect(db.getPending(asked.id)).toMatchObject({ answered: true });
+      const now = question(id)!;
+      expect(now.id).not.toBe(asked.id);
+      expect(now.issueIds).toEqual([waitingId]);
+      expect(db.db.prepare("SELECT COUNT(*) AS n FROM pending_items WHERE card_id = ? AND answer IS NULL").get(id))
+        .toEqual({ n: 1 });
+      // Your answer to the new question moves the card on, as before.
+      answer(id, ["Change the code"]);
+      await waitFor(() => turnsOf("developer").length === 2);
+      expect(hive.card(id).lane).toBe("build");
+    });
+
+    it("keeps a severe verdict ahead of an earlier waiting issue", async () => {
+      const { id } = await waiting();
+      await laterBatch(id, () => ({ verdict: "code-wrong", level: "severe", reason: "Prefs are per user." }));
+      expect(hive.card(id).lane).toBe("check");
+      expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["back-to-spec", "move-on"] });
+    });
+
+    it("keeps a passing round in Check with only a waiting issue, and asks it", async () => {
+      const { id, asked, waitingId } = await waiting();
+      // As the 0a0bce69 bug left it: the issue waits, and no keeper question is open.
+      db.setPendingAnswer(asked.id, { withdrawn: true });
+      const reviewers = turnsOf("reviewer").length;
+      internals().startReviewer(id);
+      await waitFor(() => turnsOf("reviewer").length === reviewers + 1);
+      await lastOf("reviewer").end({ kind: "ok", report: passing });
+      await waitFor(() => question(id) !== null);
+      expect(hive.card(id)).toMatchObject({ lane: "check", state: "needs-you" });
+      expect(question(id)!.issueIds).toEqual([waitingId]);
+      expect(db.chatFor(id, "check").at(-1)).toMatchObject({ kind: "message", text: WAITS });
+    });
+
+    it("keeps Move on past a failed keeper turn in Check while an issue waits, and shows the question", async () => {
+      const { id, waitingId } = await waiting();
+      db.addIssue(id, { foundIn: "check", where: "Design, Labels", problem: "The spec says 10pt.", guess: "12pt" });
+      const keepers = turnsOf("spec-writer").length;
+      internals().startKeeper(id, "batch", db.issuesFor(id).filter((i) => i.status === "open"));
+      await waitFor(() => turnsOf("spec-writer").length === keepers + 1);
+      await lastOf("spec-writer").end({ kind: "ok", report: { status: "done", blockedReason: null, summary: "", judgments: [] } });
+      await waitFor(() => hive.card(id).chat.at(-1)?.kind === "error");
+      expect(hive.card(id).chat.at(-1)).toMatchObject({ actions: ["retry", "move-on"] });
+
+      await hive.moveOn(id);
+      expect(hive.card(id)).toMatchObject({ lane: "check", state: "needs-you" });
+      expect(db.getCard(id)!.judging).toBeNull();
+      expect(question(id)!.issueIds).toEqual([waitingId]);
+      expect(db.chatFor(id, "check").at(-1)).toMatchObject({ kind: "message", text: WAITS });
+      expect(db.chatFor(id, "check").at(-2)).toMatchObject({ text: "You moved on past the spec keeper. Its issues aren't judged." });
+    });
+
+    it("keeps the plain Move on in Check while an issue waits, and shows the question", async () => {
+      const { id, asked, waitingId } = await waiting();
+      db.setPendingAnswer(asked.id, { withdrawn: true });
+      db.addEvent(id, "error", { lane: "check", message: "The reviewer couldn't review.", actions: ["retry", "move-on"] }, "e-check");
+      await hive.moveOn(id);
+      expect(hive.card(id)).toMatchObject({ lane: "check", state: "needs-you" });
+      expect(question(id)!.issueIds).toEqual([waitingId]);
+      expect(db.chatFor(id, "check").at(-1)).toMatchObject({ kind: "message", text: WAITS });
+    });
+
+    it("shows the keeper's question on the card page and Home over a newer question of another session", async () => {
+      const { id, asked } = await waiting();
+      db.insertPending({
+        item: {
+          id: "newer", kind: "question",
+          questions: [{ question: "Round up or down?", header: "Rounding", options: [{ label: "Up", description: "" }], multiSelect: false }],
+        },
+        cardId: id, sessionId: lastOf("developer").request.sessionId!,
+      });
+      expect(hive.card(id).pending!.id).toBe(asked.id);
+      expect(hive.forYou().items.find((i) => i.card.id === id)!.pending!.id).toBe(asked.id);
+    });
+
+    describe("at startup", () => {
+      it("closes an open question asked in a lane the card has left, with its line in that lane's chat", async () => {
+        const s = await inBuild();
+        void s.developer.handlers.canUseTool("AskUserQuestion", {
+          questions: [{ question: "Round up or down?", header: "Rounding", options: [{ label: "Up", description: "" }], multiSelect: false }],
+        }, new AbortController().signal);
+        await waitFor(() => hive.card(s.id).pending !== null);
+        const item = hive.card(s.id).pending!;
+        // Stranded before this fix: the card moved past the hook, and the turn isn't running any more.
+        db.db.prepare("UPDATE cards SET lane = 'tryit' WHERE id = ?").run(s.id);
+        db.updateSession(s.developer.request.sessionId!, { turnRunning: false });
+
+        const restarted = newHive();
+        restarted.recoverAfterRestart();
+        expect(restarted.card(s.id).pending).toBeNull();
+        expect(db.getPending(item.id)).toMatchObject({ answered: true, left: "build" });
+        expect(db.chatFor(s.id, "build").at(-1)).toMatchObject({ text: "Not answered, the card left Build:\nRound up or down?" });
+        restarted.close();
+      });
+
+      it("closes a Check card's stale developer questions and asks its waiting issue, with no Retry line", async () => {
+        const { id, asked, waitingId } = await waiting();
+        db.setPendingAnswer(asked.id, { withdrawn: true });
+        const developer = lastOf("developer").request.sessionId!;
+        for (const n of [1, 2, 3]) {
+          db.insertPending({
+            item: {
+              id: `copy-${n}`, kind: "question",
+              questions: [{ question: "Round up or down?", header: "Rounding", options: [{ label: "Up", description: "" }], multiSelect: false }],
+            },
+            cardId: id, sessionId: developer,
+          });
+        }
+        db.db.prepare("UPDATE pending_items SET lane = 'build' WHERE id LIKE 'copy-%'").run();
+        const turns = runner.turns.length;
+
+        const restarted = newHive();
+        restarted.recoverAfterRestart();
+        for (const n of [1, 2, 3]) expect(db.getPending(`copy-${n}`)).toMatchObject({ answered: true, left: "build" });
+        const now = restarted.card(id).pending as Extract<PendingItem, { kind: "question" }>;
+        expect(now.issueIds).toEqual([waitingId]);
+        expect(restarted.card(id)).toMatchObject({ lane: "check", state: "needs-you" });
+        expect(db.chatFor(id, "check").some((c) => c.kind === "error")).toBe(false);
+        expect(db.chatFor(id, "build").filter((c) => c.kind === "message" && c.text.startsWith("Not answered"))).toEqual([
+          expect.objectContaining({
+            text: "Not answered, the card left Build:\nRound up or down?\nRound up or down?\nRound up or down?",
+          }),
+        ]);
+        expect(runner.turns.length).toBe(turns);
+        restarted.close();
+      });
     });
   });
 });

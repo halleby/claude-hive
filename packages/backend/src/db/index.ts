@@ -297,6 +297,9 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // of the hit, or null (upstream a2f807b, docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
   { table: "sessions", column: "retry_on_lift", type: "TEXT" },
   { table: "chats", column: "retry_on_lift", type: "TEXT" },
+  // The card's lane when the item opened, read from the card's row by insertPending; a lane change closes the open items
+  // asked in the lane left (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md). Backfilled on arrival.
+  { table: "pending_items", column: "lane", type: "TEXT" },
 ];
 
 /** The worktree setup's role name. */
@@ -714,7 +717,14 @@ export interface PendingRow {
   sessionId: string;
   item: PendingItem;
   answered: boolean;
+  /** The card's lane when the item opened; null only on a row from before the column that the backfill couldn't place. */
+  lane: Lane | null;
+  /** The lane the card left when that closed the item, unanswered; null for any other item. */
+  left: Lane | null;
 }
+
+/** Items closed because the card left the lane they were asked in, as one group: one card, one lane left. */
+export type QuestionsClosed = (cardId: string, lane: Lane, closed: PendingRow[], at: string) => void;
 
 /**
  * One API response from Claude Code's transcripts, counted once by its `message.id`
@@ -766,6 +776,12 @@ const CUT = "(SELECT COALESCE(parked_at, '') FROM cards WHERE id = ?)";
 
 export class HiveDb {
   readonly db: Database.Database;
+  /**
+   * Called with the items a lane change, or `closeLeftQuestions`, closed: inside the move's transaction, after the
+   * rows are written. The hive sets it, to write the chat line, end any live waiter and tell the page
+   * (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, Closing on a lane change).
+   */
+  onQuestionsClosed?: QuestionsClosed;
 
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -790,6 +806,17 @@ export class HiveDb {
             END)
           FROM cards JOIN projects ON projects.id = cards.project_id
           WHERE cards.id = sessions.card_id)`);
+      }
+      // Items already there take the lane they were asked in: a spec keeper item (one with issueIds) hangs on the spec
+      // writer's session but is asked in Build or Check, so it takes its card's lane when that's one of them and Check
+      // otherwise; any other item takes its session's lane.
+      if (table === "pending_items" && column === "lane") {
+        this.db.exec(`UPDATE pending_items SET lane = CASE
+          WHEN json_extract(payload, '$.issueIds') IS NOT NULL THEN COALESCE(
+            (SELECT CASE WHEN cards.lane IN ('build', 'check') THEN cards.lane END FROM cards WHERE cards.id = pending_items.card_id),
+            'check')
+          ELSE (SELECT sessions.lane FROM sessions WHERE sessions.id = pending_items.session_id)
+        END`);
       }
       // Cards already there when the column arrives take their newest history row as the start of their wait.
       if (column === "waiting_since") {
@@ -1245,6 +1272,7 @@ export class HiveDb {
     // The paused span: opened when a patch sets `paused`, closed when one clears it.
     let pausedOpens = false;
     let pausedCloses = false;
+    let laneLeft: Lane | null = null;
     if (patch.state !== undefined || patch.lane !== undefined || patch.paused !== undefined) {
       const before = this.db.prepare("SELECT state, lane, paused FROM cards WHERE id = ?").get(id) as
         { state: CardState; lane: Lane; paused: string | null } | undefined;
@@ -1253,6 +1281,7 @@ export class HiveDb {
       const wasPaused = !!before?.paused;
       const isPaused = patch.paused !== undefined ? patch.paused !== null : wasPaused;
       laneChanged = !!before && patch.lane !== undefined && patch.lane !== before.lane;
+      if (laneChanged) laneLeft = before!.lane;
       if (before && isPaused) {
         // Paused: no wait for you opens, and the open one closes as the pause starts.
         spanCloses = !wasPaused || laneChanged;
@@ -1300,6 +1329,9 @@ export class HiveDb {
     this.transaction(() => {
       this.db.prepare(`UPDATE cards SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
       this.db.prepare("UPDATE lane_visits SET left_at = ? WHERE card_id = ? AND left_at IS NULL").run(at, id);
+      // A question or permission belongs to the lane it was asked in: leaving the lane closes it, unanswered
+      // (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, Closing on a lane change).
+      const closed = this.closeOpenPending(id, laneLeft!);
       // A lane change is moving on from a turn that hit the limit, so its pending retry goes; a setup's lasts until Build.
       const setupKeeps = SETUP_RETRY_LANES.includes(patch.lane!);
       this.db
@@ -1311,6 +1343,8 @@ export class HiveDb {
       this.openVisit(id, patch.lane!, after.amendment, at);
       // On the new visit, so a lane's wait counts in that lane.
       spans();
+      // Last, so nothing of this move can fail after the hive has heard of the closed items.
+      if (closed.length > 0) this.onQuestionsClosed?.(id, laneLeft!, closed, at);
     });
   }
 
@@ -1529,11 +1563,15 @@ export class HiveDb {
 
   // ---------- pending items ----------
 
+  /** Adds an item, asked in the lane the card's row has now: no caller passes the lane, so none can pass it wrong. */
   insertPending(p: { item: PendingItem; cardId: string; sessionId: string }): void {
     const { id, kind, ...payload } = p.item;
     this.db
-      .prepare("INSERT INTO pending_items (id, card_id, session_id, kind, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(id, p.cardId, p.sessionId, kind, JSON.stringify(payload), now());
+      .prepare(
+        `INSERT INTO pending_items (id, card_id, session_id, kind, payload, created_at, lane)
+         SELECT ?, ?, ?, ?, ?, ?, lane FROM cards WHERE id = ?`,
+      )
+      .run(id, p.cardId, p.sessionId, kind, JSON.stringify(payload), now(), p.cardId);
   }
 
   getPending(id: string): PendingRow | undefined {
@@ -1541,12 +1579,85 @@ export class HiveDb {
     return r ? toPending(r) : undefined;
   }
 
-  /** The card's unanswered item, if any. */
+  /**
+   * The card's unanswered item, if any: an open spec keeper item first, then the newest
+   * (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, The spec keeper's question). Home, the card page
+   * and the lane guards read this, so all of them show and route to the keeper's question while issues wait.
+   */
   openPendingFor(cardId: string): PendingRow | undefined {
     const r = this.db
-      .prepare("SELECT * FROM pending_items WHERE card_id = ? AND answer IS NULL ORDER BY created_at DESC LIMIT 1")
+      .prepare(
+        `SELECT * FROM pending_items WHERE card_id = ? AND answer IS NULL
+         ORDER BY json_extract(payload, '$.issueIds') IS NOT NULL DESC, created_at DESC, rowid DESC LIMIT 1`,
+      )
       .get(cardId);
     return r ? toPending(r) : undefined;
+  }
+
+  /** The card's open spec keeper item (one with `issueIds`), newest first, if any. */
+  openKeeperPendingFor(cardId: string): PendingRow | undefined {
+    const r = this.db
+      .prepare(
+        `SELECT * FROM pending_items WHERE card_id = ? AND answer IS NULL AND json_extract(payload, '$.issueIds') IS NOT NULL
+         ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+      )
+      .get(cardId);
+    return r ? toPending(r) : undefined;
+  }
+
+  /** Every unanswered item of one session, oldest first. */
+  openPendingForSession(sessionId: string): PendingRow[] {
+    return (this.db
+      .prepare("SELECT * FROM pending_items WHERE session_id = ? AND answer IS NULL ORDER BY created_at, rowid")
+      .all(sessionId) as any[]).map(toPending);
+  }
+
+  /**
+   * Closes the card's open items asked in `lane`, as the card leaves it, with `{ withdrawn: true, left }`; returns them,
+   * oldest first. The caller tells the hive.
+   */
+  private closeOpenPending(cardId: string, lane: Lane): PendingRow[] {
+    const open = (this.db
+      .prepare("SELECT * FROM pending_items WHERE card_id = ? AND answer IS NULL AND lane = ? ORDER BY created_at, rowid")
+      .all(cardId, lane) as any[]).map(toPending);
+    for (const p of open) this.setPendingAnswer(p.id, { withdrawn: true, left: lane });
+    return open.map((p) => ({ ...p, answered: true, left: lane }));
+  }
+
+  /**
+   * Closes every open item whose lane isn't its card's lane now, on one card or on all, as a lane change would have:
+   * each card and lane left is one group for `onQuestionsClosed`. The startup sweep and the answer guard use it
+   * (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, The startup sweep). Returns what it closed.
+   */
+  closeLeftQuestions(cardId?: string): PendingRow[] {
+    const rows = (this.db
+      .prepare(
+        `SELECT pending_items.* FROM pending_items JOIN cards ON cards.id = pending_items.card_id
+         WHERE pending_items.answer IS NULL AND pending_items.lane IS NOT NULL AND pending_items.lane <> cards.lane
+           AND (? IS NULL OR pending_items.card_id = ?)
+         ORDER BY pending_items.card_id, pending_items.created_at, pending_items.rowid`,
+      )
+      .all(cardId ?? null, cardId ?? null) as any[]).map(toPending);
+    if (rows.length === 0) return [];
+    const at = now();
+    const closed: PendingRow[] = [];
+    this.transaction(() => {
+      const groups = new Map<string, PendingRow[]>();
+      for (const row of rows) {
+        const key = `${row.cardId} ${row.lane}`;
+        groups.set(key, [...(groups.get(key) ?? []), row]);
+      }
+      for (const group of groups.values()) {
+        const { cardId: id, lane } = group[0]!;
+        const done = group.map((p) => {
+          this.setPendingAnswer(p.id, { withdrawn: true, left: lane });
+          return { ...p, answered: true, left: lane };
+        });
+        closed.push(...done);
+        this.onQuestionsClosed?.(id, lane!, done, at);
+      }
+    });
+    return closed;
   }
 
   setPendingAnswer(id: string, answer: unknown): void {
@@ -2060,10 +2171,17 @@ function toVisit(r: any): VisitRow {
 }
 
 function toPending(r: any): PendingRow {
+  let left: Lane | null = null;
+  if (r.answer !== null) {
+    const answer = JSON.parse(r.answer) as { left?: unknown } | null;
+    if (answer && typeof answer === "object" && typeof answer.left === "string") left = answer.left as Lane;
+  }
   return {
     id: r.id, cardId: r.card_id, sessionId: r.session_id,
     item: { id: r.id, kind: r.kind, ...JSON.parse(r.payload) } as PendingItem,
     answered: r.answer !== null,
+    lane: (r.lane ?? null) as Lane | null,
+    left,
   };
 }
 

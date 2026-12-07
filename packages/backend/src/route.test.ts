@@ -365,6 +365,49 @@ describe("a route that leaves out lanes", () => {
       expect(reviewerSessions(id)).toHaveLength(0);
     });
 
+    // Check holds the card while an issue waits for you, the left-out Check too
+    // (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, Check holds the card while an issue waits).
+    const WAITS = "The spec keeper's question waits here. Your answers move the card on.";
+    const waitingOn = (issueId: string) => db.judgeIssue(issueId, {
+      verdict: "spec-wrong", level: "changes-signoff", reason: "prefs.json works.", recommendation: "Keep prefs.json.",
+      repeats: null, plain: null,
+    }, "waiting", 0);
+    const keeperQuestion = (id: string) => hive.card(id).pending as Extract<PendingItem, { kind: "question" }> | null;
+
+    it("enters Check with only a waiting issue, and asks it rather than going on", async () => {
+      const { id, developer } = await inBuild(["check"]);
+      const issue = db.addIssue(id, { foundIn: "build", ...storage });
+      waitingOn(issue);
+      const writers = turnsOf("spec-writer").length;
+      await developerDone(id, developer);
+      await waitFor(() => keeperQuestion(id) !== null);
+      expect(hive.card(id)).toMatchObject({ lane: "check", state: "needs-you" });
+      expect(keeperQuestion(id)!.issueIds).toEqual([issue]);
+      expect(turnsOf("spec-writer")).toHaveLength(writers);
+      expect(reviewerSessions(id)).toHaveLength(0);
+      expect(lastLine(id)).toBe(`Check is left out of the card's route, so no review or test round runs. ${WAITS}`);
+    });
+
+    it("in a keeper-only Check with only a waiting issue, Retry asks it rather than moving on", async () => {
+      const { id, developer } = await inBuild(["check"]);
+      const writers = turnsOf("spec-writer").length;
+      await developerDone(id, developer, built([storage]));
+      await waitFor(() => turnsOf("spec-writer").length === writers + 1);
+      // As after a restart that cut the keeper off: no judging, no error line, and the issue waits with no question.
+      await lastOf("spec-writer").end({ kind: "error", message: "Cut off." });
+      db.updateCard(id, { judging: null });
+      db.db.prepare("DELETE FROM events WHERE card_id = ? AND type = 'error'").run(id);
+      const issue = db.issuesFor(id)[0]!.id;
+      waitingOn(issue);
+      (hive as unknown as { offerCheckWayOn(card: unknown): void }).offerCheckWayOn(db.getCard(id)!);
+      const before = turnsOf("spec-writer").length;
+      await hive.retry(id);
+      expect(hive.card(id)).toMatchObject({ lane: "check", state: "needs-you" });
+      expect(keeperQuestion(id)!.issueIds).toEqual([issue]);
+      expect(turnsOf("spec-writer")).toHaveLength(before);
+      expect(lastLine(id)).toBe(WAITS);
+    });
+
     it("brings a card Ship sent back through Build straight back to Ship", async () => {
       const { id, developer } = await inBuild(["check"]);
       db.updateCard(id, { shipAfterCheck: true });

@@ -85,15 +85,18 @@ export function laneAfterCheckPasses(shipAfterCheck: boolean, skip: readonly Ski
 /**
  * Where the developer's report leaves the card: a done report moves it to Check; anything else keeps it in Build. A
  * `done` report while a merge of main is still unfinished doesn't count as done. With Check left out of the route, a
- * done report goes to Check only for the spec keeper's batch, when spec issues are open, and otherwise straight on to
- * the lane after Check.
+ * done report goes to Check only for the spec keeper's batch, when spec issues are open, or to ask an issue that waits
+ * for you, and otherwise straight on to the lane after Check
+ * (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, Check holds the card while an issue waits).
  */
 export function laneAfterBuild(
   report: "done" | "blocked" | "missing", mergeUnfinished = false,
-  { skip = [], openIssues = 0, shipAfterCheck = false }: { skip?: readonly SkipLane[]; openIssues?: number; shipAfterCheck?: boolean } = {},
+  { skip = [], openIssues = 0, waitingIssues = 0, shipAfterCheck = false }: {
+    skip?: readonly SkipLane[]; openIssues?: number; waitingIssues?: number; shipAfterCheck?: boolean;
+  } = {},
 ): Lane {
   if (report !== "done" || mergeUnfinished) return "build";
-  if (!skip.includes("check") || openIssues > 0) return "check";
+  if (!skip.includes("check") || openIssues > 0 || waitingIssues > 0) return "check";
   return laneAfterCheckPasses(shipAfterCheck, skip);
 }
 
@@ -112,14 +115,15 @@ export function laneAfterLanding(result: "landed" | "conflict" | "stopped"): Lan
  * Where the reviewer's report leaves the card. A `done` report without bugs moves it to Try it; with bugs, it goes
  * back to Build while the round is under the limit, and otherwise stays in Check for you. A `blocked` or missing
  * report keeps it in Check, and so does a round without bugs while spec issues are open: the spec keeper judges them
- * first (docs/specs/2026-11-28-spec-keeper.md, The batch).
+ * first (docs/specs/2026-11-28-spec-keeper.md, The batch). So does one while an issue waits for your answer: the
+ * keeper's question is asked in Check (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md).
  */
 export function laneAfterCheck(
   report: "done" | "blocked" | "missing", bugs: number, round: number, shipAfterCheck = false, openIssues = 0,
-  skip: readonly SkipLane[] = [],
+  skip: readonly SkipLane[] = [], waitingIssues = 0,
 ): Lane {
   if (report !== "done") return "check";
-  if (bugs === 0 && openIssues > 0) return "check";
+  if (bugs === 0 && (openIssues > 0 || waitingIssues > 0)) return "check";
   // A card Ship sent back goes straight back to Ship, with no second Try it (docs/specs/2026-11-27-ship-lane.md).
   // The spec keeper's questions are asked in Check, so none waits here (docs/specs/2026-11-28-keeper-questions-in-check.md).
   if (bugs === 0) return laneAfterCheckPasses(shipAfterCheck, skip);
@@ -246,12 +250,15 @@ export type AfterJudging = "check" | "ask" | "build" | "tryit" | "ship";
 
 /**
  * Where a judged batch leaves the card, first match winning: a severe issue stops it in Check; an issue that waits for
- * you keeps it in Check and asks, the batch's code fixes waiting for your answers; a code fix sends it to Build;
- * otherwise Try it, or Ship for a card Ship sent back (docs/specs/2026-11-28-keeper-questions-in-check.md).
+ * you, from this batch or an earlier one (`waitingBefore`), keeps it in Check and asks, the batch's code fixes waiting
+ * for your answers; a code fix sends it to Build; otherwise Try it, or Ship for a card Ship sent back
+ * (docs/specs/2026-11-28-keeper-questions-in-check.md, docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md).
  */
-export function laneAfterJudging(fates: IssueFate[], shipAfterCheck: boolean, skip: readonly SkipLane[] = []): AfterJudging {
+export function laneAfterJudging(
+  fates: IssueFate[], shipAfterCheck: boolean, skip: readonly SkipLane[] = [], waitingBefore = false,
+): AfterJudging {
   if (fates.includes("severe")) return "check";
-  if (fates.includes("waits")) return "ask";
+  if (fates.includes("waits") || waitingBefore) return "ask";
   if (fates.includes("fix")) return "build";
   return laneAfterCheckPasses(shipAfterCheck, skip);
 }

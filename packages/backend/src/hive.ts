@@ -39,7 +39,7 @@ import {
   HiveDb, projectSummary, testerOf, SETUP_RETRY_LANES, SETUP_ROLE, type AmendmentRow, type CardPause, type CardRow,
   type CardWait, type HeldTurnRow, type KeeperJudging,
   type MockupState,
-  type PendingRow, type SessionRow, type TurnOrigin, type TurnRow, type VisitRow,
+  type PendingRow, type QuestionsClosed, type SessionRow, type TurnOrigin, type TurnRow, type VisitRow,
 } from "./db";
 import { isProjectColor, isProjectIcon, nextProjectColor, nextProjectIcon } from "./db/projectColor";
 import type { EventHub } from "./events";
@@ -863,7 +863,21 @@ interface RetryEntry {
 /** A question waiting for an answer that a live turn is blocked on. */
 interface Waiter {
   resolve(answer: AnswerBody): void;
+  /**
+   * Ends the wait unanswered, as an abort does: the card left the lane the question was asked in
+   * (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, Closing on a lane change).
+   */
+  withdraw(): void;
 }
+
+/**
+ * Check holds the card while an issue waits for your answer, whichever way out it would take
+ * (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, Check holds the card while an issue waits).
+ */
+const KEEPER_QUESTION_WAITS = "The spec keeper's question waits here. Your answers move the card on.";
+
+/** A lane's name as the page shows it: "Build", "Try it". */
+const laneName = (lane: Lane): string => LANES.find((l) => l.id === lane)?.name ?? lane;
 
 const localDate = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD in local time
 
@@ -1080,7 +1094,33 @@ export class Hive {
         if (card.waiting?.kind === "limit" && !this.deleting.has(card.id)) this.emitCard(card.id);
       }
     });
+    deps.db.onQuestionsClosed = this.questionsClosed;
   }
+
+  /**
+   * The card left the lane where these items were asked, and `HiveDb` closed them, inside the move's transaction: one
+   * line in that lane's chat, in Park's shape, says what wasn't answered; a live turn waiting on one stops waiting; and
+   * the page gets the question the card has now (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md,
+   * Closing on a lane change). Park withdraws its items before its move, so it finds nothing here.
+   */
+  private questionsClosed: QuestionsClosed = (cardId, lane, closed, at) => {
+    try {
+      const asked = closed.flatMap((p) =>
+        p.item.kind === "question" ? p.item.questions.map((q) => q.question) : [`Permission: ${p.item.toolName}`]);
+      const text = [`Not answered, the card left ${laneName(lane)}:`, ...asked].join("\n");
+      this.db.addEvent(cardId, "chat", { from: "hive", text, lane }, randomUUID(), at);
+      for (const p of closed) {
+        const waiter = this.waiters.get(p.id);
+        if (!waiter) continue;
+        this.waiters.delete(p.id);
+        waiter.withdraw();
+      }
+      this.deps.hub.emit({ type: "pending.updated", cardId, pending: this.db.openPendingFor(cardId)?.item ?? null });
+    } catch (error) {
+      // The move stands either way: a failed note must not roll it back.
+      this.log(`Closing the questions card ${cardId} left in ${lane} with failed: ${String(error)}`);
+    }
+  };
 
   private get db() {
     return this.deps.db;
@@ -1096,6 +1136,8 @@ export class Hive {
 
   /** Stops watching spec folders. */
   close(): void {
+    // Tests build a second hive on the same database: only this hive's hook goes.
+    if (this.db.onQuestionsClosed === this.questionsClosed) this.db.onQuestionsClosed = undefined;
     this.watch.closeAll();
     for (const timer of [...this.appTimers.values(), ...this.setupTimers.values()]) clearTimeout(timer);
     for (const cancel of this.apiTimers.values()) cancel();
@@ -1284,13 +1326,12 @@ export class Hive {
   /** Every session the card ran, oldest first, as its Sessions page lists them. Reads only each transcript's title. */
   async sessionList(cardId: string): Promise<SessionSummary[]> {
     this.requireCard(cardId);
-    const open = this.db.openPendingFor(cardId);
     return Promise.all(this.db.sessionsFor(cardId).map(async (session) => {
       const reader = this.deps.transcripts ?? NO_TRANSCRIPTS;
       const info = session.cwd ? await reader.info(session.id, session.cwd) : null;
       // Claude Code gives no title for a file it can't summarise: the file may still be there.
       const found = info !== null || (!!session.cwd && (await reader.messages(session.id, session.cwd)).length > 0);
-      return this.sessionSummary(session, this.db.turnsFor(session.id), info?.title ?? null, found, open);
+      return this.sessionSummary(session, this.db.turnsFor(session.id), info?.title ?? null, found);
     }));
   }
 
@@ -1392,9 +1433,7 @@ export class Hive {
       ? await Promise.all([reader.info(session.id, session.cwd), reader.messages(session.id, session.cwd)])
       : [null, []];
     const turns = this.db.turnsFor(session.id);
-    const summary = this.sessionSummary(
-      session, turns, info?.title ?? null, info !== null || messages.length > 0, this.db.openPendingFor(cardId),
-    );
+    const summary = this.sessionSummary(session, turns, info?.title ?? null, info !== null || messages.length > 0);
     const notResumable = summary.transcript === "gone" ? "The transcript is gone."
       : summary.transcript === "never-written" ? "The transcript was never written."
         : !session.cwd || !existsSync(session.cwd)
@@ -1422,11 +1461,10 @@ export class Hive {
    * turn hasn't written anything yet is there too, with nothing in it so far. Otherwise it was never written, when its
    * first turn never created it, or else it's gone.
    */
-  private sessionSummary(
-    session: SessionRow, turns: TurnRow[], title: string | null, found: boolean, open: PendingRow | undefined,
-  ): SessionSummary {
+  private sessionSummary(session: SessionRow, turns: TurnRow[], title: string | null, found: boolean): SessionSummary {
     const transcript: TranscriptState = found || session.turnRunning ? "there" : session.existsYet ? "gone" : "never-written";
-    const asking = open?.sessionId === session.id && (open.item.kind === "question" || open.item.kind === "permission");
+    // Any open question or permission of its own, the keeper's on the spec writer's session included.
+    const asking = this.db.openPendingForSession(session.id).length > 0;
     return {
       id: session.id, asking, role: session.role, lane: session.lane, label: session.label, kind: session.kind,
       startedAt: session.startedAt, running: session.turnRunning, title, transcript,
@@ -2670,8 +2708,15 @@ export class Hive {
    * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, The moves).
    */
   private async keeperOnlyCheck(cardId: string): Promise<void> {
-    const open = this.db.issuesFor(cardId).filter((i) => i.status === "open");
+    const issues = this.db.issuesFor(cardId);
+    const open = issues.filter((i) => i.status === "open");
     if (open.length > 0) return this.startKeeper(cardId, "batch", open);
+    // An issue that waits for you is asked here, and your answers move the card on
+    // (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, Check holds the card while an issue waits).
+    if (issues.some((i) => i.status === "waiting")) {
+      this.addNote(cardId, "check", KEEPER_QUESTION_WAITS);
+      return this.askWaitingIssues(cardId);
+    }
     await this.oneMoveAtATime(cardId, async () => {
       const card = this.requireCard(cardId);
       await this.afterLeftOutCheck(cardId, "check", laneAfterCheckPasses(card.shipAfterCheck, routeSkip(card.route)));
@@ -2715,10 +2760,21 @@ export class Hive {
       // (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
       const back: Partial<CardRow> = { ...(card.shipAfterCheck ? { shipAfterCheck: false } : {}), ...this.tryItBack(card) };
       if (Object.keys(back).length > 0) this.db.updateCard(cardId, back);
+      // An issue that waits for you holds the card in Check on every way out: its question is asked here, and your
+      // answers move the card on (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md).
+      const waits = issues.some((i) => i.status === "waiting");
+      const askHere = () => {
+        this.addNote(cardId, "check", KEEPER_QUESTION_WAITS);
+        this.askWaitingIssues(cardId);
+        return this.summary(cardId);
+      };
       // Past a keeper turn that failed: the issues it was judging stay open, shown as not judged.
       if (card.judging) {
         this.db.updateCard(cardId, { judging: null });
-        this.addNote(cardId, "check", "You moved the card on to Try it past the spec keeper. Its issues aren't judged.");
+        this.addNote(cardId, "check", waits
+          ? "You moved on past the spec keeper. Its issues aren't judged."
+          : "You moved the card on to Try it past the spec keeper. Its issues aren't judged.");
+        if (waits) return askHere();
       } else if (issues.some((i) => i.status === "severe")) {
         // After a severe verdict, the batch is taken as built: the severe issue and its code fixes are asked here, and
         // your answers move the card on.
@@ -2734,6 +2790,8 @@ export class Hive {
         this.addNote(cardId, "check", "You moved the card on to Try it as built.");
         this.startKeeper(cardId, "as-built", open);
         return this.summary(cardId);
+      } else if (waits) {
+        return askHere();
       } else {
         this.addNote(cardId, "check", "You moved the card on to Try it as built.");
       }
@@ -3389,9 +3447,18 @@ export class Hive {
   answer(itemId: string, body: AnswerBody, opts: { alreadyInChat?: boolean } = {}): void {
     const pending = this.db.getPending(itemId);
     if (!pending) throw new HttpError(404, "Nothing is waiting with that id.");
-    if (pending.answered) throw new HttpError(409, "That has already been answered.");
+    // A question belongs to the lane it was asked in: one the card left is closed, and no turn starts for it, from a
+    // page opened before the move or after (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md,
+    // Answering a closed or left question).
+    const closedWords = (lane: Lane) => `That question was closed when the card left ${laneName(lane)}.`;
+    if (pending.answered) throw new HttpError(409, pending.left ? closedWords(pending.left) : "That has already been answered.");
+    const card = this.requireCard(pending.cardId);
+    if (pending.lane && pending.lane !== card.lane) {
+      this.db.closeLeftQuestions(pending.cardId);
+      throw new HttpError(409, closedWords(pending.lane));
+    }
     // A paused card's question waits until you resume it, Chat about this included.
-    this.refuseWhilePaused(this.requireCard(pending.cardId));
+    this.refuseWhilePaused(card);
     if (isChat(body)) return this.chatAbout(pending, body.chat, opts);
     if (pending.item.kind === "question" && !isAnswers(body)) throw new HttpError(400, "Send answers.");
     if (pending.item.kind === "permission" && !("allow" in body)) throw new HttpError(400, "Send allow.");
@@ -5241,11 +5308,10 @@ export class Hive {
 
     // 4. Running turns stop with the role's handlers off. A turn that waited on a question leaves no paused turn: your
     // answer after Resume starts it again. One that waited on a permission runs again on Resume.
-    const open = this.db.openPendingFor(cardId);
     const running = this.cardSessions(cardId).filter((s) => s.role !== SETUP && this.turns.has(s.id));
     const main = running[0];
     if (main) {
-      const asks = open?.sessionId === main.id && open.item.kind === "question";
+      const asks = this.sessionItem(main.id)?.item.kind === "question";
       const what = main.role === SPEC_REVIEWER ? "review" : "turn";
       pause = {
         ...pause,
@@ -5420,14 +5486,15 @@ export class Hive {
     this.timedOut.delete(session.id);
     this.db.updateSession(session.id, { turnRunning: false });
     this.pulse.now(cardId, session.id);
-    const open = this.db.openPendingFor(cardId);
-    if (open && open.sessionId === session.id) {
+    let withdrew = false;
+    for (const open of this.db.openPendingForSession(session.id)) {
       this.waiters.delete(open.id);
       if (open.item.kind === "permission") {
         this.db.setPendingAnswer(open.id, { withdrawn: true });
-        this.deps.hub.emit({ type: "pending.updated", cardId, pending: null });
+        withdrew = true;
       }
     }
+    if (withdrew) this.deps.hub.emit({ type: "pending.updated", cardId, pending: this.db.openPendingFor(cardId)?.item ?? null });
     // A blind review starts again as a new review, as after the limit.
     if (session.role === SPEC_REVIEWER) this.reviews.delete(cardId);
     if (!background) this.deps.hub.emit({ type: "chat.activity", cardId, text: null });
@@ -6361,7 +6428,10 @@ export class Hive {
     const issues = this.db.issuesFor(cardId);
     const open = issues.filter((i) => i.status === "open");
     const sent = issues.filter((i) => i.status === "sent");
-    const to = laneAfterBuild("done", false, { skip, openIssues: open.length, shipAfterCheck: card.shipAfterCheck });
+    const waitingIssues = issues.filter((i) => i.status === "waiting").length;
+    const to = laneAfterBuild("done", false, {
+      skip, openIssues: open.length, waitingIssues, shipAfterCheck: card.shipAfterCheck,
+    });
     this.db.transaction(() => {
       this.db.updateCard(cardId, { build });
       if (sent.length > 0) {
@@ -6373,12 +6443,14 @@ export class Hive {
     if (to === "check") {
       this.db.transaction(() => {
         this.db.updateCard(cardId, { lane: "check", check: null });
-        this.addNote(cardId, "check",
-          "Check is left out of the card's route, so no review or test round runs. The spec keeper judges the open spec issues.");
+        this.addNote(cardId, "check", open.length > 0
+          ? "Check is left out of the card's route, so no review or test round runs. The spec keeper judges the open spec issues."
+          : `Check is left out of the card's route, so no review or test round runs. ${KEEPER_QUESTION_WAITS}`);
       });
       this.emitCard(cardId);
       await this.stopCardServers(cardId, "build");
-      this.startKeeper(cardId, "batch", open);
+      if (open.length > 0) this.startKeeper(cardId, "batch", open);
+      else this.askWaitingIssues(cardId);
       return;
     }
     await this.afterLeftOutCheck(cardId, "build", to as "tryit" | "ship");
@@ -6955,8 +7027,10 @@ export class Hive {
     const before = this.db.issuesFor(cardId);
     // This round's issues are open too: they're stored with the round below.
     const openIssues = before.filter((i) => i.status === "open").length + reported.length;
+    // An issue waiting for your answer keeps a passing round in Check, where its question is asked.
+    const waitingIssues = before.filter((i) => i.status === "waiting").length;
     const to = move
-      ? laneAfterCheck("done", bugs.length, check.round, card.shipAfterCheck, openIssues, routeSkip(card.route))
+      ? laneAfterCheck("done", bugs.length, check.round, card.shipAfterCheck, openIssues, routeSkip(card.route), waitingIssues)
       : "check";
     const fail = (message: string, actions: LaneErrorAction<"check">[]) => this.addError(cardId, "check", message, actions);
     const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
@@ -7003,6 +7077,11 @@ export class Hive {
     this.emitCard(cardId);
     if (!move) return;
     if (judge.length > 0) return this.startKeeper(cardId, "batch", judge);
+    if (to === "check" && bugs.length === 0) {
+      // Only issues that wait for you: their question is the card's way on.
+      this.addNote(cardId, "check", KEEPER_QUESTION_WAITS);
+      return this.askWaitingIssues(cardId);
+    }
     if (to === "ship") void this.stopCardServers(cardId, "check");
     if (to === "tryit") {
       this.tryItNote(cardId);
@@ -7211,7 +7290,9 @@ export class Hive {
     const fates = new Map(judgments.map((j) => [j.issueId, fateOf(j, kind, card.keeperRounds)] as const));
     const all = [...fates.values()];
     const severe = all.includes("severe");
-    const to = laneAfterJudging(all, card.shipAfterCheck, routeSkip(card.route));
+    // An earlier batch's issue still waiting for you keeps the card in Check, asking, whatever this batch found.
+    const waitingBefore = this.db.issuesFor(cardId).some((i) => i.status === "waiting" && !fates.has(i.id));
+    const to = laneAfterJudging(all, card.shipAfterCheck, routeSkip(card.route), waitingBefore);
     // A batch stopped on a severe issue acts on nothing else yet: Move on asks the rest, Back to Spec settles them. A
     // batch that asks you holds its code fixes back as judged until your answers, which send them on with yours.
     const statusOf = (fate: IssueFate): IssueStatus =>
@@ -7377,12 +7458,18 @@ export class Hive {
 
   /**
    * Every issue waiting for you is asked in one question, while the card stays in Check
-   * (docs/specs/2026-11-28-keeper-questions-in-check.md, Asking in Check).
+   * (docs/specs/2026-11-28-keeper-questions-in-check.md, Asking in Check). Another session's open item doesn't hold it
+   * back, and an open keeper item is replaced by one that holds every waiting issue, so your answer covers them all
+   * once (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, The spec keeper's question).
    */
   private askWaitingIssues(cardId: string): void {
-    if (this.db.openPendingFor(cardId)) return;
     const waiting = this.db.issuesFor(cardId).filter((i) => i.status === "waiting" && i.judgment);
     if (waiting.length === 0) return;
+    const open = this.db.openKeeperPendingFor(cardId);
+    if (open) {
+      this.db.setPendingAnswer(open.id, { withdrawn: true });
+      this.waiters.delete(open.id);
+    }
     this.raiseKeeperQuestion(cardId, waiting, false);
   }
 
@@ -7455,22 +7542,27 @@ export class Hive {
    */
   private async moveAfterAnswers(cardId: string): Promise<void> {
     const card = this.requireCard(cardId);
-    if (card.lane !== "check" && card.lane !== "tryit") return;
+    // The keeper's questions are asked in Check and close when the card leaves it, so no answer arrives from elsewhere
+    // (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, The spec keeper's question).
+    if (card.lane !== "check") {
+      if (card.judging?.kind === "answers") this.db.updateCard(cardId, { judging: null });
+      return;
+    }
     const issues = this.db.issuesFor(cardId);
-    // Another question still waiting means the answers aren't all in yet.
-    if (this.db.openPendingFor(cardId) || issues.some((i) => i.status === "waiting")) {
+    // Another keeper question, or an issue still waiting, means the answers aren't all in yet. Another session's open
+    // item doesn't hold the card: it closes with the card's move, with its note.
+    if (this.db.openKeeperPendingFor(cardId) || issues.some((i) => i.status === "waiting")) {
       if (card.judging?.kind === "answers") this.db.updateCard(cardId, { judging: null });
       return;
     }
     const held = issues.filter((i) => i.status === "held");
     // The batch's own code fixes, held back as judged while you were asked.
-    const batchFixes = card.lane === "check" ? issues.filter((i) => i.status === "judged") : [];
+    const batchFixes = issues.filter((i) => i.status === "judged");
     const to = laneAfterAnswers(held.length > 0, batchFixes.length > 0, card.shipAfterCheck, routeSkip(card.route));
     const clearJudging: Partial<CardRow> = card.judging?.kind === "answers" ? { judging: null } : {};
     await this.oneMoveAtATime(cardId, async () => {
       if (to === "build") {
-        const from = card.lane === "tryit" ? "tryit" : "check";
-        if (from === "tryit") await this.apps.clear(cardId);
+        const from = "check";
         const ids = [...batchFixes, ...held].map((i) => i.id);
         const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
         this.db.transaction(() => {
@@ -7493,12 +7585,8 @@ export class Hive {
         });
         this.emitCard(cardId);
         await this.stopCardServers(cardId, "check");
-      } else if (card.lane === "check") {
+      } else {
         await this.moveToTryIt(cardId, "check", clearJudging);
-      } else if (clearJudging.judging === null) {
-        // A card already in Try it, answering a question it had when this changed, stays where it is.
-        this.db.updateCard(cardId, clearJudging);
-        this.emitCard(cardId);
       }
     });
   }
@@ -7584,6 +7672,17 @@ export class Hive {
    * nothing starts a build or a review by itself, since that would spend a long Opus turn without anyone asking.
    */
   recoverAfterRestart(): void {
+    // A question or permission belongs to the lane it was asked in: one whose card has left that lane closes now, with
+    // its line in that lane's chat, paused cards included, so no resumed turn meets a stale row. Then a Check card with
+    // issues waiting for you and no keeper question gets it asked, as the 0a0bce69 bug left one
+    // (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, The startup sweep).
+    this.db.closeLeftQuestions();
+    for (const card of this.db.listCards()) {
+      if (card.lane !== "check" || card.paused || card.judging) continue;
+      if (!this.db.issuesFor(card.id).some((i) => i.status === "waiting")) continue;
+      if (this.db.openKeeperPendingFor(card.id)) continue;
+      this.askWaitingIssues(card.id);
+    }
     // No turn is live at startup: every turn row still open was cut off.
     this.db.endOpenTurns("cut off");
     for (const session of this.db.listRunningSessions()) {
@@ -8456,7 +8555,7 @@ export class Hive {
       out.push({
         kind: "card", id: card.id, projectId: card.projectId, lane: card.lane, who: this.whoOf(card, session),
         title: card.title, startedAt: row && !row.endedAt ? row.startedAt : null,
-        asks: this.db.openPendingFor(card.id)?.sessionId === sessionId,
+        asks: this.db.openPendingForSession(sessionId).some((p) => this.waiters.has(p.id)),
         resumes: this.resumesAfterRestart(card, session),
       });
     }
@@ -9055,6 +9154,14 @@ export class Hive {
             ...(offersSignoff ? { offersSignoff: true } : {}),
           }
         : { id: randomUUID(), kind: "permission", toolName, detail: JSON.stringify(input).slice(0, 500) };
+    // A session that asks again closes its own cut-off copies: items nothing waits on any more, such as a question a
+    // restart cut off before you answered. No chat line, since the new question asks the same. A question a live turn
+    // still waits on stays, so parallel subagents can each ask; and a keeper item isn't a question its session asked
+    // (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, A session asks again).
+    for (const old of this.db.openPendingForSession(session.id)) {
+      if (this.waiters.has(old.id) || (old.item.kind === "question" && old.item.issueIds)) continue;
+      this.db.setPendingAnswer(old.id, { withdrawn: true });
+    }
     this.db.insertPending({ item, cardId, sessionId: session.id });
     // Asking you ends a Review & sign off request, whichever session asks: plain code reads the pending row, never prose
     // (docs/specs/2026-11-29-review-sign-off.md). A question that offers Send & sign off leaves the request to its
@@ -9069,13 +9176,14 @@ export class Hive {
     // A ready or waiting said before the question no longer holds: the session says it again once you've answered
     // (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, What it's stored as).
     if (asked?.turnStatus) this.db.updateCard(cardId, { turnStatus: null });
-    this.deps.hub.emit({ type: "pending.updated", cardId, pending: item });
+    // The card shows the spec keeper's question first, while one is open.
+    this.deps.hub.emit({ type: "pending.updated", cardId, pending: this.db.openPendingFor(cardId)?.item ?? item });
     this.setState(cardId, "needs-you");
 
     let answer: AnswerBody;
     try {
       answer = await new Promise<AnswerBody>((resolve, reject) => {
-        this.waiters.set(item.id, { resolve });
+        this.waiters.set(item.id, { resolve, withdraw: () => reject(new Error("withdrawn")) });
         if (signal.aborted) reject(new Error("aborted"));
         else signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
       });
@@ -9101,13 +9209,24 @@ export class Hive {
 
   /** A turn that ended with a question still open (stopped, or failed) leaves nothing waiting on it. */
   private dropOpenPending(cardId: string, sessionId: string): void {
-    const open = this.db.openPendingFor(cardId);
-    if (open && open.sessionId === sessionId && this.waiters.has(open.id)) {
+    let dropped = false;
+    for (const open of this.db.openPendingForSession(sessionId)) {
+      if (!this.waiters.has(open.id)) continue;
       this.waiters.delete(open.id);
       this.withdrawn.add(sessionId);
       this.db.setPendingAnswer(open.id, { withdrawn: true });
-      this.deps.hub.emit({ type: "pending.updated", cardId, pending: null });
+      dropped = true;
     }
+    if (dropped) this.deps.hub.emit({ type: "pending.updated", cardId, pending: this.db.openPendingFor(cardId)?.item ?? null });
+  }
+
+  /**
+   * The session's own open item: the one its live turn waits on, else its newest. The card's `openPendingFor` puts a
+   * keeper item first, which isn't the session's own question.
+   */
+  private sessionItem(sessionId: string): PendingRow | undefined {
+    const open = this.db.openPendingForSession(sessionId);
+    return open.findLast((p) => this.waiters.has(p.id)) ?? open.at(-1);
   }
 
   private writeBrief(cardId: string, brief: Brief): string {

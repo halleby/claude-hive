@@ -347,6 +347,9 @@ describe("Park", { timeout: 30_000 }, () => {
         "Not answered, the card was parked:\nRound up or down?",
         `Parked. The work is kept on ${s.branch}.`,
       ]);
+      // Park closes it before its move, so the lane change finds nothing left to close and adds no second line
+      // (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, Closing on a lane change).
+      expect(lines(build).filter((l) => l.startsWith("Not answered"))).toEqual(["Not answered, the card was parked:\nRound up or down?"]);
     });
 
     it("parks every issue nobody settled, and leaves the settled ones", async () => {

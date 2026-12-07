@@ -46,6 +46,8 @@ Lanes are the columns, and projects are the rows (swimlanes). The page can also 
 
 **Any session's question** can be talked over before you answer it, with **Chat about this** on the question or by typing in the reply box. The question closes unanswered, and the session replies to what you wrote. In Refine, Mockup, Spec and project chats it then waits for you: talk as long as you like, and it asks again, reworded, once the talk has settled it. In Plan, Build and Check, and an amendment's own turn, it asks again at once, with its reply in the question. The spec keeper's questions, permissions and a question asked while a review is applied are answered as they are.
 
+**A question belongs to the lane it was asked in.** When the card leaves that lane, the question or permission closes, and the lane's chat says "Not answered, the card left Build:" with what was asked. Answering a closed question is refused, and starts no turn. A session that asks again closes its own cut-off copies.
+
 **Spec** is mostly reading. You press **Review** when you think the spec is ready. **Sign off** stays greyed out until a review has run, while it runs, and again if the spec has changed since the review read it. **Review & sign off** runs the same review, then signs off and moves the card to Plan by itself if the review asks you nothing. While the spec writer applies a review, after Review or Review & sign off, its question card offers **Send & sign off** beside Send: with it, the card signs off and moves to Plan by itself once the review is applied. Send, a Stop or a failure leaves Sign off to you, and so does any other question. An amendment from Try it is the exception: it signs off on its own unless you write in its chat (see Amendment). **Sign off & pause**, beside Sign off and greyed whenever it is, signs off the same way but holds the card, paused, in Plan with no planner started (in Build with no developer, when the route leaves out Plan). Resume starts it there; **Back to Spec** reopens the spec instead, with no turn started, and it needs a new review and sign-off.
 
 **Check** asks you only when the spec keeper has a question about a spec change. It comes with the keeper's recommendation, as soon as the batch that raises it is judged. The card waits in Check with ● needs you, and the question shows in Check's chat and on Home. Your answer moves the card, and Check's chat says where before you give it:
@@ -54,6 +56,8 @@ Lanes are the columns, and projects are the rows (swimlanes). The page can also 
 - Otherwise: on to Try it, or to Ship for a card that Ship sent back.
 
 A **Keep it as built** answer, or one in your own words, first goes to the spec keeper, which writes it into the spec. The card moves once that's done.
+
+**Check holds the card while any issue waits for your answer,** whichever batch judged it and whichever way out the card would take: a passing round, a later batch, a left-out Check or Move on. The keeper's question shows first, and lists every waiting issue.
 
 **Try it** is prepared so your testing is quick:
 
