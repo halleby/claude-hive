@@ -1,6 +1,9 @@
 import { useId, useMemo, useState } from "react";
 import { useForYou } from "./forYou";
-import { useCardsInProgress } from "./cardsInProgress";
+import { useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
+import { FolderHead } from "./FolderHead";
+import { FolderRow } from "./FolderRow";
+import { useHomeFolder } from "./homeFolder";
 import { useFoldedProjects } from "./foldedProjects";
 import { ForYouEntry } from "./ForYouEntry";
 import { HomeProjectHeading } from "./HomeProjectHeading";
@@ -125,16 +128,32 @@ function NotifyOffer() {
  * filter sits beside By status / By project, and By project's headings fold a project's cards away
  * (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md).
  */
-export function PhoneHome({
-  nowMs = Date.now(),
-  openEntries,
-}: {
+export function PhoneHome(props: PhoneHomeProps) {
+  return props.board ? <Phone {...props} board={props.board} /> : <OwnBoard {...props} />;
+}
+
+interface PhoneHomeProps {
   nowMs?: number;
   /** Home's open entries, held by the page so they outlive this list's By status / By project switch. */
   openEntries: OpenEntries;
-}) {
+  /** The board Home reads; without one the list reads its own. */
+  board?: CardsInProgress;
+}
+
+function OwnBoard(props: PhoneHomeProps) {
+  return <Phone {...props} board={useCardsInProgress()} />;
+}
+
+const inProgressOf = (groups: ProgressGroup[]) => groups.reduce((sum, group) => sum + group.cards.length, 0);
+
+function Phone({
+  nowMs = Date.now(),
+  openEntries,
+  board,
+}: PhoneHomeProps & { board: CardsInProgress }) {
   const { items, error } = useForYou();
-  const { groups, loaded: boardLoaded } = useCardsInProgress();
+  const { groups, loaded: boardLoaded } = board;
+  const home = useHomeFolder(board);
   const [by, setBy] = useState<By>(readBy);
   const folds = useFoldedProjects();
   const id = useId();
@@ -162,6 +181,78 @@ export function PhoneHome({
   // A paused card has its own section after Working, and Working no longer lists it.
   const working = useMemo(() => quiet.filter(({ card }) => !card.paused), [quiet]);
   const paused = useMemo(() => quiet.filter(({ card }) => card.paused), [quiet]);
+
+  const projectSection = ({ project, cards, ideas, chats }: ProgressGroup) => {
+    const entries = items.filter((item) => item.card.projectId === project.id);
+    const tiles = cards.filter((card) => !waitingIds.has(card.id));
+    const cardsId = `${id}-cards-${project.id}`;
+    return (
+      <section key={project.id} className={styles.section} aria-label={project.name}>
+        <HomeProjectHeading
+          project={project}
+          chats={chats}
+          ideas={ideas}
+          fold={{ folded: folds.isFolded(project.id), onToggle: () => folds.toggle(project.id), controls: cardsId }}
+        />
+        <div id={cardsId} className={styles.foldable} hidden={folds.isFolded(project.id)}>
+          {entries.map((item) => (
+            <ForYouEntry
+              key={item.card.id}
+              item={item}
+              nowMs={nowMs}
+              open={openEntries.isOpen(item.card.id)}
+              onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
+              showProject={false}
+            />
+          ))}
+          {tiles.length > 0 ? (
+            <ul className={styles.tiles}>
+              {tiles.map((card) => (
+                <li key={card.id}>
+                  <MiniTile card={card} mark={project} projectName={project.name} showProject={false} />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {entries.length + tiles.length === 0 ? <p className={styles.none}>Nothing in progress.</p> : null}
+        </div>
+      </section>
+    );
+  };
+
+  const groupOf = new Map(groups.map((group) => [group.project.id, group]));
+  const projectsIn = (ids: string[]) => ids.flatMap((projectId) => groupOf.get(projectId) ?? []);
+  const byProject = home.folder ? (
+    <>
+      <FolderHead
+        name={home.folder.folder.name}
+        projects={home.folder.shownIds.length}
+        inProgress={inProgressOf(projectsIn(home.folder.shownIds))}
+        outside={home.outside}
+      />
+      {projectsIn(home.folder.shownIds).map(projectSection)}
+    </>
+  ) : (
+    home.shown.map((unit) => {
+      if (unit.kind === "project") {
+        const group = groupOf.get(unit.key);
+        return group ? projectSection(group) : null;
+      }
+      const inside = projectsIn(unit.shownIds);
+      return (
+        <section key={unit.key} className={styles.section} aria-label={unit.folder.name}>
+          <FolderRow
+            name={unit.folder.name}
+            address={unit.folder.address}
+            folderKey={unit.key}
+            projects={inside.length}
+            inProgress={inProgressOf(inside)}
+            needsYou={home.needsYouIn(unit.shownIds)}
+          />
+        </section>
+      );
+    })
+  );
 
   return (
     <main className={styles.home} data-by={by}>
@@ -240,43 +331,7 @@ export function PhoneHome({
           </section>
         </>
       ) : (
-        groups.map(({ project, cards, ideas, chats }) => {
-          const entries = items.filter((item) => item.card.projectId === project.id);
-          const tiles = cards.filter((card) => !waitingIds.has(card.id));
-          const cardsId = `${id}-cards-${project.id}`;
-          return (
-            <section key={project.id} className={styles.section} aria-label={project.name}>
-              <HomeProjectHeading
-                project={project}
-                chats={chats}
-                ideas={ideas}
-                fold={{ folded: folds.isFolded(project.id), onToggle: () => folds.toggle(project.id), controls: cardsId }}
-              />
-              <div id={cardsId} className={styles.foldable} hidden={folds.isFolded(project.id)}>
-                {entries.map((item) => (
-                  <ForYouEntry
-                    key={item.card.id}
-                    item={item}
-                    nowMs={nowMs}
-                    open={openEntries.isOpen(item.card.id)}
-                    onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
-                    showProject={false}
-                  />
-                ))}
-                {tiles.length > 0 ? (
-                  <ul className={styles.tiles}>
-                    {tiles.map((card) => (
-                      <li key={card.id}>
-                        <MiniTile card={card} mark={project} projectName={project.name} showProject={false} />
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {entries.length + tiles.length === 0 ? <p className={styles.none}>Nothing in progress.</p> : null}
-              </div>
-            </section>
-          );
-        })
+        byProject
       )}
     </main>
   );

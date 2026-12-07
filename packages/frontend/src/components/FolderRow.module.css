@@ -1,0 +1,130 @@
+/* A folder's row in Home's In progress column: the grip in the gutter, then one link that is the whole row. */
+.row {
+  position: relative;
+  display: flex;
+}
+
+/* The whole row opens the folder: the mark, the name over its counts, the lamp, and the chevron where a project's fold
+   sits. */
+.link {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  min-width: 0;
+  gap: var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.link:hover .name {
+  color: var(--color-link);
+}
+
+/* The mark sits on the name's first line, as a project heading's does. */
+.mark {
+  margin-block: calc((var(--leading-tight) * var(--text-2xl) - var(--project-mark-size)) / 2);
+}
+
+.text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+/* As loud as a project's name: the skin's heading face at the heading's size. */
+.name {
+  font-family: var(--font-head);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+  overflow-wrap: break-word;
+}
+
+.counts {
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The lamp: the hand on the needs-you lamp, in its own ink, while something in the folder needs you. */
+.lamp {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  margin-block: calc((var(--leading-tight) * var(--text-2xl) - var(--lamp-size)) / 2);
+  border-radius: var(--radius-sm);
+  background: var(--color-needs-you-lamp);
+  color: var(--color-on-needs-you-lamp);
+}
+
+/* The chevron, where a project's fold toggle sits: square, the small button's size, in secondary ink. */
+.open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  margin-block: calc((var(--leading-tight) * var(--text-2xl) - var(--control-height-sm)) / 2);
+  color: var(--color-text-secondary);
+}
+
+.link:hover .open {
+  color: var(--color-text);
+}
+
+/* The grip that moves the folder with all its projects: in the gutter left of the mark, as a project heading's. */
+.grip {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--reorder-grip-width);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.row:hover .grip,
+.grip:focus-visible,
+.grip[data-lifted] {
+  opacity: 1;
+}
+
+.grip:hover {
+  color: var(--color-text);
+}
+
+.grip[data-lifted]:focus-visible {
+  outline: none;
+}
+
+/* A phone's targets are 44px (DESIGN-PRINCIPLES, Phone width): the whole row is the link, at least that tall. */
+@media (max-width: 40rem) {
+  .link {
+    align-items: center;
+    min-height: var(--target-touch);
+  }
+
+  .mark,
+  .lamp,
+  .open {
+    margin-block: 0;
+  }
+}

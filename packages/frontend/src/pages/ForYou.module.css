@@ -17,6 +17,26 @@
   min-width: 0;
 }
 
+/* Home for one folder (docs/specs/2026-12-06-project-folders-on-home.md): what the list shows, and the way back, which
+   below 60rem is the page's only one. */
+.folderNote {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.folderNote p {
+  margin: 0;
+}
+
+/* How many more wait for you elsewhere, in the needs-you text colour; the figure is tabular. */
+.more {
+  color: var(--color-needs-you-text);
+  font-variant-numeric: tabular-nums;
+}
+
 .error {
   padding: var(--space-2) var(--space-4);
   border: var(--border-width) solid var(--color-stopped-border);

@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   BoardResponse,
   CardSummary,
+  ForYouItem,
   HiveEvent,
   ProjectChatSummary,
   ProjectSummary,
@@ -35,6 +36,7 @@ vi.mock("../api/events", async () => {
 import { api, HttpError } from "../api/client";
 import { InProgressColumn } from "./InProgressColumn";
 import { FOLDED_PROJECTS_KEY, resetFoldedProjects } from "./foldedProjects";
+import { ForYouProvider } from "./forYou";
 import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "./projectFilterContext";
 
 const project = (id: string, name: string, color: ProjectSummary["color"]): ProjectSummary => ({
@@ -471,7 +473,7 @@ describe("InProgressColumn", () => {
       const ids = ["flux", "hive", "empty"].map((name) => grip(name).getAttribute("aria-describedby"));
       expect(new Set(ids).size).toBe(1);
       expect(document.getElementById(ids[0]!)?.textContent).toBe(
-        "Press Space to pick the project up, the up and down arrows to move it, Space to drop it, and Escape to put it back.",
+        "Press Space to pick it up, the up and down arrows to move it, Space to drop it, and Escape to put it back.",
       );
     });
 
@@ -662,5 +664,189 @@ describe("InProgressColumn folds", () => {
     expect(rule(source, ".column")).toContain("gap: var(--space-7)");
     expect(project).toContain("gap: var(--space-3)");
     expect(source).toMatch(/\.tiles\[hidden\],\s*\.none\[hidden\]\s*\{\s*display: none;/);
+  });
+});
+
+describe("InProgressColumn folders", () => {
+  // docs/specs/2026-12-06-project-folders-on-home.md. clau-apps sits in C:\code beside claude-hive and flux, so it's a
+  // folder; its projects come in the stored order between the loose ones.
+  const at = (id: string, name: string, path: string): ProjectSummary => ({ ...project(id, name, "blue"), path });
+  const hiveP = at("p-hive", "claude-hive", "C:\\code\\claude-hive");
+  const doe = at("p-doe", "claudoes", "C:\\code\\clau-apps\\claudoes");
+  const fluxP = at("p-flux", "flux", "C:\\code\\flux");
+  const focus = at("p-focus", "claufocus", "C:\\code\\clau-apps\\claufocus");
+  const zap = at("p-zap", "clauzap", "C:\\code\\clau-apps\\clauzap");
+  const folderBoard: BoardResponse = {
+    projects: [hiveP, doe, fluxP, focus, zap],
+    cards: [card("d-build", "p-doe", "build"), card("f-spec", "p-focus", "spec", "needs-you"), card("h-tryit", "p-hive", "tryit", "needs-you")],
+    chats: [],
+  };
+  const entry = (cardId: string, projectId: string): ForYouItem => ({
+    card: { ...card(cardId, projectId, "spec", "needs-you"), title: `Title ${cardId}` },
+    projectName: "x",
+    projectColor: "blue",
+    projectIcon: "anchor",
+    since: new Date().toISOString(),
+    kind: "stuck",
+    text: "It stopped",
+    pending: null,
+    actions: [],
+    app: null,
+    once: null,
+    mockup: null,
+    whatYouGet: null,
+    idea: null,
+  });
+
+  function Where() {
+    const location = useLocation();
+    return <p data-testid="where">{location.pathname + location.search}</p>;
+  }
+
+  function showAt(path = "/") {
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <ProjectFilterProvider>
+          <ForYouProvider>
+            <Where />
+            <InProgressColumn />
+          </ForYouProvider>
+        </ProjectFilterProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  const where = () => screen.getByTestId("where").textContent;
+  const row = () => screen.getByRole("link", { name: /^Open clau-apps: / });
+
+  beforeEach(() => {
+    localStorage.clear();
+    listeners.clear();
+    vi.spyOn(api, "board").mockResolvedValue(folderBoard);
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows one clau-apps row among the loose projects' headings, with its counts", async () => {
+    showAt();
+    await screen.findByRole("region", { name: "clau-apps" });
+    expect(sectionNames()).toEqual(["claude-hive", "clau-apps", "flux"]);
+    expect(row()).toHaveAccessibleName("Open clau-apps: 3 projects · 2 in progress");
+    expect(row().getAttribute("href")).toBe("/?folder=clau-apps");
+    expect(screen.queryByRole("heading", { name: "claudoes" })).toBeNull();
+    expect(within(screen.getByRole("region", { name: "clau-apps" })).queryByRole("link", { name: "Chat" })).toBeNull();
+  });
+
+  it("lights the row's lamp while a folder card needs you, and names it and an asking chat", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [entry("f-spec", "p-focus")] });
+    vi.spyOn(api, "board").mockResolvedValue({ ...folderBoard, chats: [chat("c-zap", "p-zap", "asking")] });
+    showAt();
+    await waitFor(() => expect(row()).toHaveAccessibleName("Open clau-apps: 3 projects · 2 in progress, needs you"));
+    expect(row().querySelector("[data-lamp]")?.getAttribute("title")).toBe("Needs you: Title f-spec and clauzap's chat");
+  });
+
+  it("keeps the lamp dark while only a loose project needs you", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [entry("h-tryit", "p-hive")] });
+    showAt();
+    await screen.findByRole("region", { name: "clau-apps" });
+    await waitFor(() => expect(api.forYou).toHaveBeenCalled());
+    await act(async () => {});
+    expect(row()).toHaveAccessibleName("Open clau-apps: 3 projects · 2 in progress");
+    expect(row().querySelector("[data-lamp]")).toBeNull();
+  });
+
+  it("opens Home for the folder alone, and All projects comes back out to the row", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [entry("h-tryit", "p-hive")] });
+    showAt();
+    await screen.findByRole("region", { name: "clau-apps" });
+    fireEvent.click(row());
+    expect(where()).toBe("/?folder=clau-apps");
+    const all = await screen.findByRole("link", { name: "All projects" });
+    expect(screen.getByRole("complementary", { name: "clau-apps" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "clau-apps" })).toBeTruthy();
+    const folderColumn = screen.getByRole("complementary", { name: "clau-apps" });
+    expect(within(folderColumn).getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual([
+      "claudoes",
+      "claufocus",
+      "clauzap",
+    ]);
+    expect(document.activeElement).toBe(all);
+    // A loose project's entry waits, so All projects takes its asking form and names it.
+    await waitFor(() => expect(all.hasAttribute("data-asking")).toBe(true));
+    expect(all.getAttribute("title")).toBe("Needs you: Title h-tryit");
+    fireEvent.click(all);
+    expect(where()).toBe("/");
+    await screen.findByRole("region", { name: "clau-apps" });
+    expect(document.activeElement).toBe(row());
+  });
+
+  it("stays inside the folder on a fresh load at its address, with the folder's counts", async () => {
+    showAt("/?folder=clau-apps");
+    await screen.findByRole("heading", { level: 2, name: "clau-apps" });
+    expect(screen.getByRole("complementary", { name: "clau-apps" }).textContent).toContain("3 projects · 2 in progress");
+    expect(screen.queryByRole("region", { name: "claude-hive" })).toBeNull();
+  });
+
+  it("counts only the shown projects, and drops the row when the filter hides all of them", async () => {
+    localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["p-zap"]));
+    const view = showAt();
+    await screen.findByRole("region", { name: "clau-apps" });
+    expect(row()).toHaveAccessibleName("Open clau-apps: 2 projects · 2 in progress");
+    view.unmount();
+    localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["p-zap", "p-doe", "p-focus"]));
+    showAt();
+    await screen.findByRole("region", { name: "flux" });
+    expect(sectionNames()).toEqual(["claude-hive", "flux"]);
+  });
+
+  describe("moving", () => {
+    const ROW = 40;
+    let saveSpy: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      saveSpy = vi.spyOn(api, "reorderProjects").mockImplementation(() => new Promise<ProjectsResponse>(() => {}));
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const section = this.closest("section");
+        const aside = this.closest("aside");
+        const index = section && aside ? Array.from(aside.querySelectorAll(":scope > section")).indexOf(section) : -1;
+        const top = this.tagName === "ASIDE" ? 0 : index * ROW;
+        const height = this.tagName === "ASIDE" ? 10 * ROW : index === -1 ? 0 : ROW;
+        return { top, bottom: top + height, left: 0, right: 200, width: 200, height, x: 0, y: top, toJSON: () => ({}) };
+      });
+    });
+
+    const live = (name: string) =>
+      screen.getByRole("complementary", { name }).querySelector('[aria-live="polite"]')!.textContent;
+
+    it("drags the folder's row above claude-hive and saves every project, the folder's side by side, hidden ones too", async () => {
+      localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["p-zap"]));
+      showAt();
+      await screen.findByRole("region", { name: "clau-apps" });
+      const handle = screen.getByRole("button", { name: "Move the clau-apps folder" });
+      expect(handle.getAttribute("title")).toBe("Drag to move the folder and all its projects");
+      fireEvent.pointerDown(handle, { pointerId: 1, clientX: 10, clientY: ROW + ROW / 2, button: 0 });
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: ROW + ROW / 2 - 5 });
+      expect(live("In progress")).toBe("Picked up the clau-apps folder, position 2 of 3.");
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: 10 });
+      expect(sectionNames()).toEqual(["clau-apps", "claude-hive", "flux"]);
+      fireEvent.pointerUp(handle, { pointerId: 1, clientX: 10, clientY: 10 });
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+      expect(saveSpy).toHaveBeenCalledWith(["p-doe", "p-focus", "p-zap", "p-hive", "p-flux"]);
+      expect(live("In progress")).toBe("Dropped the clau-apps folder at position 1 of 3.");
+    });
+
+    it("moves a project inside the folder with Space and the arrows, saving only the folder's shown projects", async () => {
+      showAt("/?folder=clau-apps");
+      await screen.findByRole("region", { name: "claufocus" });
+      const handle = screen.getByRole("button", { name: "Move claufocus" });
+      expect(handle.getAttribute("title")).toBe("Drag to change the order of projects in clau-apps");
+      act(() => handle.focus());
+      fireEvent.keyDown(handle, { key: " " });
+      fireEvent.keyDown(handle, { key: "ArrowUp" });
+      fireEvent.keyDown(screen.getByRole("button", { name: "Move claufocus" }), { key: " " });
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+      expect(saveSpy).toHaveBeenCalledWith(["p-focus", "p-doe", "p-zap"]);
+      expect(live("clau-apps")).toBe("Dropped claufocus at position 1 of 3.");
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState, type MouseEvent } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import {
   LANES, leavesOutLine, routeSkip, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
 } from "@hive/shared";
@@ -12,7 +12,7 @@ import { ProjectMark } from "./ui/ProjectMark";
 import { LaneSteps } from "./LaneSteps";
 import { STATE_ICON } from "./cardBadge";
 import { useForYou } from "./forYou";
-import { FROM_FOR_YOU } from "./fromForYou";
+import { fromHome } from "./fromForYou";
 import { LANE_ACTION_CALLS, useStillAsking, type LaneActionCall } from "./laneActions";
 import { ConfirmRow } from "./ConfirmRow";
 import { LandConfirm } from "./LandConfirm";
@@ -164,6 +164,9 @@ export function ForYouEntry({
   showProject?: boolean;
 }) {
   const phone = usePhoneWidth();
+  const location = useLocation();
+  // The card page reads this, and takes you back to this Home address, folder and all, after a lane action.
+  const fromHere = fromHome(location.pathname + location.search);
   const { density } = useDensity();
   const bodyId = useId();
   // The entry is keyed by card, so it outlives one question: an error counts only for the item it was about.
@@ -261,8 +264,7 @@ export function ForYouEntry({
       ))}
       <ButtonLink
         to={cardPath}
-        // The card page reads this, and takes you back here after a lane action.
-        state={FROM_FOR_YOU}
+        state={fromHere}
         compact
         variant={answered || actions.length > 0 ? "secondary" : "primary"}
       >
@@ -304,8 +306,7 @@ export function ForYouEntry({
               {item.projectName} ·{" "}
             </>
           )}
-          {/* The card page reads the state, and takes you back here after a lane action. */}
-          <Link to={cardPath} state={FROM_FOR_YOU} className={styles.titleLink} title={item.card.title}>
+          <Link to={cardPath} state={fromHere} className={styles.titleLink} title={item.card.title}>
             {item.card.title}
           </Link>
         </span>

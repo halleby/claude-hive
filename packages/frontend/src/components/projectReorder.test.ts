@@ -66,7 +66,7 @@ describe("followLive", () => {
 describe("the spoken words", () => {
   it("are the spec's, word for word", () => {
     expect(REORDER_HELP).toBe(
-      "Press Space to pick the project up, the up and down arrows to move it, Space to drop it, and Escape to put it back.",
+      "Press Space to pick it up, the up and down arrows to move it, Space to drop it, and Escape to put it back.",
     );
     expect(spoken.pickedUp("flux", 2, 4)).toBe("Picked up flux, position 2 of 4.");
     expect(spoken.moved("flux", 3, 4)).toBe("flux, position 3 of 4.");

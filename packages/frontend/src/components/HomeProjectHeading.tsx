@@ -47,6 +47,10 @@ export interface HeadingGrip {
   describedBy?: string;
   /** The project is picked up or dragged: the grip stays shown. */
   lifted?: boolean;
+  /** The grip's name, "Move <project>" when left out. */
+  label?: string;
+  /** The grip's tooltip, "Drag to change the order of projects" when left out. */
+  title?: string;
 }
 
 /**
@@ -69,8 +73,8 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", gr
           type="button"
           ref={grip.ref}
           className={styles.grip}
-          aria-label={`Move ${project.name}`}
-          title="Drag to change the order of projects"
+          aria-label={grip.label ?? `Move ${project.name}`}
+          title={grip.title ?? "Drag to change the order of projects"}
           aria-describedby={grip.describedBy}
           data-lifted={grip.lifted || undefined}
           onPointerDown={grip.onPointerDown}

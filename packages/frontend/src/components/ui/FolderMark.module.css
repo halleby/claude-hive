@@ -1,0 +1,14 @@
+/* The folder mark: an outline square the size of the large project mark, the folder icon in secondary ink. It has no
+   fill, so it never reads as a project's colour block. */
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--project-mark-size);
+  height: var(--project-mark-size);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+}

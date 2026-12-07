@@ -1,7 +1,7 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { LANES, ordinal, type CardSummary, type ProjectSummary } from "@hive/shared";
 import { cardBadge, queueLabel, STATE_ICON, stubStateOf } from "./cardBadge";
-import { FROM_FOR_YOU } from "./fromForYou";
+import { fromHome } from "./fromForYou";
 import { limitWaitLine, pausedTime, restartWaitLine } from "./waitWords";
 import { WaitText } from "./ActivityLine";
 import { PausedSince } from "./PausedSince";
@@ -34,6 +34,7 @@ interface Props {
  */
 export function MiniTile({ card, mark, projectName, showProject = true }: Props) {
   const phone = usePhoneWidth();
+  const location = useLocation();
   const laneName = LANES.find((lane) => lane.id === card.lane)?.name ?? card.lane;
   const badge = cardBadge(card);
   const stateIcon = badge ? STATE_ICON[badge.tone] : undefined;
@@ -48,7 +49,7 @@ export function MiniTile({ card, mark, projectName, showProject = true }: Props)
   return (
     <Link
       to={`/cards/${card.id}`}
-      state={FROM_FOR_YOU}
+      state={fromHome(location.pathname + location.search)}
       className={styles.tile}
       data-state={badge?.tone}
       aria-label={label}

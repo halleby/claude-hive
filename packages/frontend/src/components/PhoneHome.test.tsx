@@ -441,3 +441,61 @@ describe("PhoneHome folds and filters", () => {
     expect(source).not.toContain("--project-rule-width");
   });
 });
+
+describe("PhoneHome with project folders", () => {
+  const at = (id: string, name: string, path: string): ProjectSummary => ({ ...project(id, name, "blue"), path });
+  const loose = at("p1", "claude-hive", "C:/code/claude-hive");
+  const appA = at("p2", "a", "C:/code/clau-apps/a");
+  const appB = at("p3", "b", "C:/code/clau-apps/b");
+
+  function showAt(url: string) {
+    return render(
+      <MemoryRouter initialEntries={[url]}>
+        <ProjectFilterProvider>
+          <ForYouProvider>
+            <PhoneHome openEntries={ALL_OPEN} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+          </ForYouProvider>
+        </ProjectFilterProvider>
+      </MemoryRouter>,
+    );
+  }
+  function data(by: "project" | "status") {
+    localStorage.setItem(HOME_BY_KEY, by);
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [{ ...entry("e", "p2"), projectName: "a" }] });
+    vi.spyOn(api, "board").mockResolvedValue({
+      projects: [loose, appA, appB],
+      cards: [card("e", "p2", "tryit", "needs-you"), card("t", "p2", "build")],
+      chats: [],
+    } as BoardResponse);
+  }
+
+  it("By project at / shows the folder as one row, with no move button and no inner headings", async () => {
+    data("project");
+    showAt("/");
+    expect(await screen.findByRole("link", { name: /^Open clau-apps: 2 projects/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Move the clau-apps folder" })).toBeNull();
+    expect(screen.getByRole("region", { name: "claude-hive" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "a" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "b" })).toBeNull();
+  });
+
+  it("By project at /?folder= shows All projects, the folder's name and only its projects", async () => {
+    data("project");
+    showAt("/?folder=clau-apps");
+    expect(await screen.findByRole("link", { name: /^All projects/ })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("heading", { level: 2, name: "clau-apps" })).toBeTruthy();
+    const a = await screen.findByRole("region", { name: "a" });
+    expect(within(a).getByText("Text e")).toBeTruthy();
+    expect(within(a).getByRole("link", { name: /^Card t/ })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "b" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "claude-hive" })).toBeNull();
+  });
+
+  it("By status stays flat inside a folder", async () => {
+    data("status");
+    showAt("/?folder=clau-apps");
+    const projects = await screen.findByRole("region", { name: "Projects" });
+    await waitFor(() => expect(within(projects).getByText("claude-hive")).toBeTruthy());
+    expect(within(projects).getByText("a")).toBeTruthy();
+  });
+});

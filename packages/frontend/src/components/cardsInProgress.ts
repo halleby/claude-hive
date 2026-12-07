@@ -19,6 +19,11 @@ export interface ProgressGroup {
 export interface CardsInProgress {
   /** Every project the Projects filter shows, in board order, with or without a card in progress. */
   groups: ProgressGroup[];
+  /**
+   * Every project in the order the column draws, hidden ones included: Home's folders and a top-level drop read it
+   * (docs/specs/2026-12-06-project-folders-on-home.md).
+   */
+  projects: ProjectSummary[];
   /** The cards across `groups`. */
   count: number;
   /** The first load has settled, either way. */
@@ -179,10 +184,12 @@ export function useCardsInProgress(): CardsInProgress {
     [send, setOverride],
   );
 
-  const groups = useMemo(() => {
+  const ordered = useMemo(() => {
     const byId = new Map(projects.map((project) => [project.id, project]));
-    return shownOrder(projects, override)
-      .map((id) => byId.get(id)!)
+    return shownOrder(projects, override).map((id) => byId.get(id)!);
+  }, [projects, override]);
+  const groups = useMemo(() => {
+    return ordered
       .filter((project) => isShown(project.id))
       .map((project) => ({
         project,
@@ -190,8 +197,8 @@ export function useCardsInProgress(): CardsInProgress {
         ideas: cards.filter((card) => card.projectId === project.id && card.lane === "ideas").length,
         chats: chats.filter((chat) => chat.projectId === project.id),
       }));
-  }, [projects, override, cards, chats, isShown]);
+  }, [ordered, cards, chats, isShown]);
   const count = useMemo(() => groups.reduce((sum, group) => sum + group.cards.length, 0), [groups]);
 
-  return { groups, count, loaded, error, reorder, saveError };
+  return { groups, projects: ordered, count, loaded, error, reorder, saveError };
 }

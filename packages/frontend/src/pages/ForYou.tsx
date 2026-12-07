@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { Header } from "../components/Header";
 import { ForYouEntry } from "../components/ForYouEntry";
 import { InProgressColumn } from "../components/InProgressColumn";
+import { useCardsInProgress } from "../components/cardsInProgress";
 import { useForYou } from "../components/forYou";
+import { useHomeFolder } from "../components/homeFolder";
 import { RestartLine } from "../components/RestartLine";
 import { PhoneHome } from "../components/PhoneHome";
 import { usePhoneWidth } from "../components/phone";
@@ -17,16 +20,44 @@ export function ForYou() {
     return () => clearInterval(timer);
   }, []);
 
+  // One board read for Home (docs/specs/2026-12-06-project-folders-on-home.md): the column, the list and the phone read
+  // the same projects, so they agree on the folders.
+  const board = useCardsInProgress();
+  const home = useHomeFolder(board);
+  const navigate = useNavigate();
+
   const phone = usePhoneWidth();
-  // Which entries are open lives here, so it outlives live updates and the switch between the phone's Home and this one.
+  // Which entries are open lives here, so it outlives live updates, the switch between the phone's Home and this one,
+  // and going in and out of a folder: it's fed every entry, not only the folder's.
   const ids = useMemo(() => items.map((item) => item.card.id), [items]);
   const openEntries = useOpenEntries(ids);
+
+  // An address Home can't show, for a folder that's gone or all hidden, opens all of Home, and Back doesn't return to it.
+  useEffect(() => {
+    if (home.unknown) void navigate("/", { replace: true });
+  }, [home.unknown, navigate]);
+
+  // Going in or out of a folder starts the page at its top.
+  const folderKey = home.folder?.key ?? null;
+  const shownKey = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!board.loaded) return;
+    const was = shownKey.current;
+    shownKey.current = folderKey;
+    if (was !== undefined && was !== folderKey) window.scrollTo(0, 0);
+  }, [board.loaded, folderKey]);
+
+  const shownIds = home.shownIds;
+  const listed = useMemo(
+    () => (shownIds ? items.filter((item) => shownIds.has(item.card.projectId)) : items),
+    [items, shownIds],
+  );
 
   if (phone) {
     return (
       <>
         <Header />
-        <PhoneHome nowMs={nowMs} openEntries={openEntries} />
+        <PhoneHome nowMs={nowMs} openEntries={openEntries} board={board} />
       </>
     );
   }
@@ -35,14 +66,29 @@ export function ForYou() {
       <Header />
       <RestartLine />
       <main className={styles.main}>
-        <InProgressColumn />
+        <InProgressColumn board={board} />
         <div className={styles.list}>
           {error ? (
             <p className={styles.error} role="alert">
               {error}
             </p>
           ) : null}
-          {items.map((item) => (
+          {home.folder ? (
+            <div className={styles.folderNote}>
+              <p>
+                Only {home.folder.folder.name}.{" "}
+                {home.outsideEntries > 0 ? (
+                  <>
+                    <span className={styles.more}>{home.outsideEntries} more</span>{" "}
+                    {home.outsideEntries === 1 ? "waits" : "wait"} for you in other projects.{" "}
+                  </>
+                ) : null}
+                <Link to="/">All projects</Link>
+              </p>
+              {listed.length === 0 ? <p>Nothing in {home.folder.folder.name} waits for you.</p> : null}
+            </div>
+          ) : null}
+          {listed.map((item) => (
             <ForYouEntry
               key={item.card.id}
               item={item}

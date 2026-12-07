@@ -16,7 +16,7 @@ import { CardSize } from "../components/CardSize";
 import { CardTitle } from "../components/CardTitle";
 import { CardMenu } from "../components/CardMenu";
 import { DeleteCard } from "../components/DeleteCard";
-import { cameFromForYou, useBackToHome } from "../components/fromForYou";
+import { cameFromForYou, homeOf, useBackToHome } from "../components/fromForYou";
 import { ParkCard } from "../components/ParkCard";
 import {
   greyedReason,
@@ -806,7 +806,7 @@ export function Card() {
   const closeDelete = useCallback(() => setAsking((now) => (now === "delete" ? null : now)), []);
   const closePark = useCallback(() => setAsking((now) => (now === "park" ? null : now)), []);
   const fromForYou = cameFromForYou(location.state);
-  const back = useBackToHome(live?.detail.id ?? null, fromForYou);
+  const back = useBackToHome(live?.detail.id ?? null, fromForYou, homeOf(location.state));
   // A lane action the server accepted, reported by the component that pressed it. Opened from For you, anything but
   // Stop takes you back there, once the list has caught up (docs/specs/2026-11-28-back-to-for-you-after-a-lane-action.md).
   const laneActionDone = useCallback(

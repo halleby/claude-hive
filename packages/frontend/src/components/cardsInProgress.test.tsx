@@ -439,3 +439,24 @@ describe("useCardsInProgress", () => {
     expect(result.current.count).toBe(2);
   });
 });
+
+describe("useCardsInProgress projects", () => {
+  // docs/specs/2026-12-06-project-folders-on-home.md, One board read for Home.
+  beforeEach(() => {
+    localStorage.clear();
+    listeners.clear();
+    openListeners.clear();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("hands out every project in the column's order, a filtered-out one too, and follows a drop's override", async () => {
+    localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["p2"]));
+    vi.spyOn(api, "board").mockResolvedValue(board);
+    vi.spyOn(api, "reorderProjects").mockImplementation(() => new Promise<ProjectsResponse>(() => {}));
+    const { result } = await loadedHook(({ children }) => <ProjectFilterProvider>{children}</ProjectFilterProvider>);
+    expect(result.current.projects.map((p) => p.name)).toEqual(["flux", "hive", "quiet"]);
+    expect(result.current.groups.map((g) => g.project.name)).toEqual(["flux", "quiet"]);
+    act(() => result.current.reorder(["p3", "p1"]));
+    expect(result.current.projects.map((p) => p.name)).toEqual(["quiet", "hive", "flux"]);
+  });
+});

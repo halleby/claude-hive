@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoardResponse, CardSummary, ForYouItem } from "@hive/shared";
 
@@ -15,6 +15,7 @@ import { ForYouProvider, useForYou } from "../components/forYou";
 import { ForYouEntry } from "../components/ForYouEntry";
 import { ThemeProvider } from "../components/theme";
 import { cameFromForYou } from "../components/fromForYou";
+import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "../components/projectFilterContext";
 import { ForYou } from "./ForYou";
 
 const base = (id: string, kind: ForYouItem["kind"], lane: ForYouItem["card"]["lane"], text: string): ForYouItem => ({
@@ -509,5 +510,132 @@ describe("ForYou page at phone width", () => {
     expect(await screen.findByText("Test it by hand")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Sort Home" })).toBeNull();
     expect(screen.getByRole("complementary")).toBeTruthy();
+  });
+});
+
+describe("ForYou inside a folder", () => {
+  // docs/specs/2026-12-06-project-folders-on-home.md, Home for one folder. clau-apps sits in C:\code beside claude-hive.
+  const project = (id: string, name: string, path: string) =>
+    ({ id, name, path, trustWarning: false, notify: true, color: "blue", icon: "anchor" }) as BoardResponse["projects"][number];
+  const folderBoard: BoardResponse = {
+    projects: [
+      project("p-hive", "claude-hive", "C:\\code\\claude-hive"),
+      project("p-doe", "claudoes", "C:\\code\\clau-apps\\claudoes"),
+      project("p-focus", "claufocus", "C:\\code\\clau-apps\\claufocus"),
+    ],
+    cards: [] as CardSummary[],
+    chats: [],
+  };
+  const inProject = (id: string, projectId: string): ForYouItem => {
+    const item = base(id, "stuck", "build", "It stopped");
+    item.card = { ...item.card, projectId };
+    return item;
+  };
+
+  function Where() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    return (
+      <>
+        <p data-testid="where">{location.pathname + location.search}</p>
+        <button type="button" onClick={() => void navigate(-1)}>
+          Browser back
+        </button>
+      </>
+    );
+  }
+
+  function showAt(entries: string[]) {
+    return render(
+      <ThemeProvider>
+        <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+          <ProjectFilterProvider>
+            <ForYouProvider>
+              <Where />
+              <Routes>
+                <Route path="/" element={<ForYou />} />
+                <Route path="*" element={<p>elsewhere</p>} />
+              </Routes>
+            </ForYouProvider>
+          </ProjectFilterProvider>
+        </MemoryRouter>
+      </ThemeProvider>,
+    );
+  }
+
+  const where = () => screen.getByTestId("where").textContent;
+  const list = () => document.querySelector("main > div:last-child") as HTMLElement;
+  const entryTitles = () => within(list()).queryAllByRole("link", { name: /^Title / }).map((link) => link.textContent);
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(api, "board").mockResolvedValue(folderBoard);
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  });
+
+  it("lists only the folder's entries under its note, and says how many more wait elsewhere", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({
+      items: [inProject("in", "p-focus"), inProject("out", "p-hive")],
+    });
+    showAt(["/?folder=clau-apps"]);
+    await waitFor(() => expect(list().textContent).toContain("Only clau-apps."));
+    await waitFor(() => expect(entryTitles()).toEqual(["Title in"]));
+    expect(list().textContent).toContain("Only clau-apps. 1 more waits for you in other projects. All projects");
+    expect(within(list()).getByRole("link", { name: "All projects" }).getAttribute("href")).toBe("/");
+    expect(list().textContent).not.toContain("Nothing in clau-apps");
+    // A fresh load at the folder's address stays inside.
+    expect(where()).toBe("/?folder=clau-apps");
+  });
+
+  it("says 2 more wait, and nothing inside waits, in words", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({
+      items: [inProject("a", "p-hive"), inProject("b", "p-hive")],
+    });
+    showAt(["/?folder=clau-apps"]);
+    await waitFor(() => expect(list().textContent).toContain("2 more wait for you in other projects."));
+    expect(list().textContent).toContain("Nothing in clau-apps waits for you.");
+    expect(entryTitles()).toEqual([]);
+  });
+
+  it("reads Only clau-apps. All projects with nothing waiting elsewhere", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [inProject("in", "p-doe")] });
+    showAt(["/?folder=clau-apps"]);
+    await waitFor(() => expect(entryTitles()).toEqual(["Title in"]));
+    expect(list().querySelector("p")?.textContent).toBe("Only clau-apps. All projects");
+  });
+
+  it("replaces an address for an unknown folder with /, so Back doesn't return to it", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [inProject("out", "p-hive")] });
+    showAt(["/elsewhere", "/?folder=nope"]);
+    await waitFor(() => expect(where()).toBe("/"));
+    expect(list().textContent).not.toContain("Only");
+    fireEvent.click(screen.getByRole("button", { name: "Browser back" }));
+    expect(where()).toBe("/elsewhere");
+  });
+
+  it("replaces the address of a folder whose projects are all hidden", async () => {
+    localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["p-doe", "p-focus"]));
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    showAt(["/?folder=clau-apps"]);
+    await waitFor(() => expect(where()).toBe("/"));
+  });
+
+  it("keeps an entry opened at / open after going into the folder and out again", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({
+      items: [inProject("in", "p-focus"), inProject("out", "p-hive")],
+    });
+    showAt(["/"]);
+    await openEntry("in");
+    const toggle = () => screen.getByRole("button", { name: "Details for “Title in”" });
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(await screen.findByRole("link", { name: /^Open clau-apps: / }));
+    expect(where()).toBe("/?folder=clau-apps");
+    await waitFor(() => expect(entryTitles()).toEqual(["Title in"]));
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(within(list()).getByRole("link", { name: "All projects" }));
+    expect(where()).toBe("/");
+    await waitFor(() => expect(entryTitles()).toEqual(["Title in", "Title out"]));
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(window.scrollTo).toHaveBeenCalledTimes(2);
   });
 });

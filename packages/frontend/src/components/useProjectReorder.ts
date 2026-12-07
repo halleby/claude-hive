@@ -11,7 +11,6 @@ import {
   type PointerEvent,
 } from "react";
 import { useReducedMotion } from "./animation";
-import type { ProgressGroup } from "./cardsInProgress";
 import type { HeadingGrip } from "./HomeProjectHeading";
 import { dropIndex, followLive, moveTo, REORDER_HELP, spoken } from "./projectReorder";
 
@@ -24,7 +23,7 @@ const SCROLL_STEP = 12;
 interface Move {
   id: string;
   mode: "pointer" | "keys";
-  /** The shown projects' ids in the order the column draws while the move is on. */
+  /** The shown items' keys in the order the column draws while the move is on. */
   preview: string[];
   /** The lifted copy is settling into its slot after a drop. */
   settling: boolean;
@@ -59,22 +58,28 @@ export interface ReorderColumnProps {
   "data-still": true | undefined;
 }
 
-export interface ProjectReorder {
-  /** The groups in the order to draw: the move's preview while one is on. */
-  groups: ProgressGroup[];
+/** What moves: a project, or a folder of projects at Home's top level. `name` is what the live region says. */
+export interface ReorderItem {
+  key: string;
+  name: string;
+}
+
+export interface ProjectReorder<T extends ReorderItem> {
+  /** The items in the order to draw: the move's preview while one is on. */
+  items: T[];
   columnProps: ReorderColumnProps;
   helpId: string;
   help: string;
   /** What the live region says. */
   announcement: string;
-  /** The grip for a project's heading; undefined while the column shows fewer than two projects. */
-  grip: (id: string) => HeadingGrip | undefined;
+  /** The grip for an item's heading; undefined while the column shows fewer than two items. */
+  grip: (key: string) => HeadingGrip | undefined;
   sectionRef: (id: string) => (element: HTMLElement | null) => void;
-  /** The project dragged with the pointer: its section is an empty slot, and `copy` follows the pointer. */
+  /** The item dragged with the pointer: its section is an empty slot, and `copy` follows the pointer. */
   slotId: string | null;
-  /** The project picked up with the keys: outlined and raised in place. */
+  /** The item picked up with the keys: outlined and raised in place. */
   liftedId: string | null;
-  copy: ProgressGroup | null;
+  copy: T | null;
   copyRef: (element: HTMLDivElement | null) => void;
   settling: boolean;
 }
@@ -83,9 +88,14 @@ export interface ProjectReorder {
  * Moving a project in Home's In progress column (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Home: moving a
  * project): a drag on a heading's grip, or Space and the arrow keys on it. The move keeps its own preview order while
  * it's on, and hands it to `reorder` when it's dropped. Everything that changes per pointer move is set on the DOM
- * through refs and custom properties, so only a change of order renders.
+ * through refs and custom properties, so only a change of order renders. The items are keyed, so the top level moves
+ * loose projects and folders alike, and a folder's view moves its projects
+ * (docs/specs/2026-12-06-project-folders-on-home.md, Moving).
  */
-export function useProjectReorder(groups: ProgressGroup[], reorder: (visibleIds: string[]) => void): ProjectReorder {
+export function useProjectReorder<T extends ReorderItem>(
+  items: T[],
+  reorder: (visibleIds: string[]) => void,
+): ProjectReorder<T> {
   const still = useReducedMotion();
   const helpId = useId();
   const [move, setMoveState] = useState<Move | null>(null);
@@ -105,8 +115,8 @@ export function useProjectReorder(groups: ProgressGroup[], reorder: (visibleIds:
   const liftTimer = useRef(0);
   const slideTimers = useRef(new Map<HTMLElement, number>());
 
-  const ids = useMemo(() => groups.map((group) => group.project.id), [groups]);
-  const byId = useMemo(() => new Map(groups.map((group) => [group.project.id, group])), [groups]);
+  const ids = useMemo(() => items.map((item) => item.key), [items]);
+  const byId = useMemo(() => new Map(items.map((item) => [item.key, item])), [items]);
   // What the handlers read, as of the last render.
   const latest = useRef({ ids, byId, reorder, still });
   latest.current = { ids, byId, reorder, still };
@@ -118,7 +128,7 @@ export function useProjectReorder(groups: ProgressGroup[], reorder: (visibleIds:
 
   // The controller: every handler reads refs, so it's made once.
   const c = useMemo(() => {
-    const nameOf = (id: string) => latest.current.byId.get(id)?.project.name ?? "";
+    const nameOf = (id: string) => latest.current.byId.get(id)?.name ?? "";
     const headingOf = (id: string) => {
       const section = sections.current.get(id);
       return (section?.firstElementChild as HTMLElement | null) ?? section ?? null;
@@ -466,8 +476,8 @@ export function useProjectReorder(groups: ProgressGroup[], reorder: (visibleIds:
   useEffect(() => () => c.end(), [c]);
 
   const order = useMemo(
-    () => (move ? move.preview.flatMap((id) => byId.get(id) ?? []) : groups),
-    [move, byId, groups],
+    () => (move ? move.preview.flatMap((id) => byId.get(id) ?? []) : items),
+    [move, byId, items],
   );
 
   const sectionRefs = useRef(new Map<string, (element: HTMLElement | null) => void>());
@@ -498,7 +508,7 @@ export function useProjectReorder(groups: ProgressGroup[], reorder: (visibleIds:
 
   const grip = useCallback(
     (id: string): HeadingGrip | undefined =>
-      groups.length < 2
+      items.length < 2
         ? undefined
         : {
             ref: gripRef(id),
@@ -508,7 +518,7 @@ export function useProjectReorder(groups: ProgressGroup[], reorder: (visibleIds:
             describedBy: helpId,
             lifted: move?.id === id,
           },
-    [groups.length, gripRef, c, helpId, move?.id],
+    [items.length, gripRef, c, helpId, move?.id],
   );
 
   const columnRef = useCallback((element: HTMLElement | null) => {
@@ -523,7 +533,7 @@ export function useProjectReorder(groups: ProgressGroup[], reorder: (visibleIds:
   );
 
   return {
-    groups: order,
+    items: order,
     columnProps: {
       ref: columnRef,
       "data-folded": move ? true : undefined,

@@ -40,7 +40,7 @@ export function followLive(
 
 /** Every grip's `aria-describedby` line. */
 export const REORDER_HELP =
-  "Press Space to pick the project up, the up and down arrows to move it, Space to drop it, and Escape to put it back.";
+  "Press Space to pick it up, the up and down arrows to move it, Space to drop it, and Escape to put it back.";
 
 /** What the live region says; `position` counts from 1, among the projects the column shows. */
 export const spoken = {
