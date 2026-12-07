@@ -14,6 +14,18 @@ import type { HiveTools, RunningTurn, SessionRunner, StdioServer, TurnHandlers, 
 
 export const SETTING_SOURCES = ["user", "project", "local"] as const;
 
+/**
+ * What every turn that ends with a report gets on top of the hive's environment
+ * (docs/specs/2026-12-06-hands-off-turns-can-t-start-background-w.md). The SDK asks for the report as soon as the turn
+ * stops, and the runner then ends the input, so background work would be cut off with its turn: no Bash or Agent
+ * `run_in_background`, and a command that hits its timeout stops instead of moving to the background. A foreground
+ * command may ask for up to 30 minutes, so a full test run fits in one call.
+ */
+export const HANDS_OFF_ENV = {
+  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+  BASH_MAX_TIMEOUT_MS: "1800000",
+} as const;
+
 /** An async iterable the query reads its prompt from; messages pushed mid-turn join the running turn. */
 export class InputQueue implements AsyncIterable<SDKUserMessage> {
   private items: SDKUserMessage[] = [];
@@ -311,11 +323,14 @@ export class SdkRunner implements SessionRunner {
           // would read as off, so it counts as unset. The account's own feature flag and admin policy still apply
           // (docs/specs/2026-12-02-artifact-tools-in-hive-sessions.md). An SDK session gets no task-list tools unless
           // CLAUDE_CODE_ENABLE_TODO_TOOLS is set; naming them in `tools` would replace the default tool set instead.
+          // A turn that ends with a report gets HANDS_OFF_ENV, forced over the hive's own values: its background work
+          // would end with the turn. Talk turns and project chats keep background tasks.
           env: {
             ...process.env,
             PLAYWRIGHT_MCP_HEADLESS: "true",
             CLAUDE_CODE_ARTIFACT: process.env.CLAUDE_CODE_ARTIFACT || "1",
             ...(request.taskTools ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" } : {}),
+            ...(request.outputFormat ? HANDS_OFF_ENV : {}),
           },
           canUseTool: (toolName, toolInput, { signal }) =>
             handlers.canUseTool(toolName, toolInput, signal),

@@ -240,6 +240,29 @@ describe("SdkRunner environment", () => {
     expect(withTasks.PLAYWRIGHT_MCP_HEADLESS).toBe("true");
     expect(withTasks.CLAUDE_CODE_ARTIFACT).toBe("1");
   });
+
+  // docs/specs/2026-12-06-hands-off-turns-can-t-start-background-w.md, The runner test.
+  it("turns background tasks off and raises the Bash ceiling to 30 minutes only for a turn with a report", async () => {
+    vi.stubEnv("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", undefined);
+    vi.stubEnv("BASH_MAX_TIMEOUT_MS", undefined);
+    const report = await envOf({ outputFormat: { type: "object", properties: {} } });
+    expect(report.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).toBe("1");
+    expect(report.BASH_MAX_TIMEOUT_MS).toBe("1800000");
+    const talk = await envOf();
+    expect(talk.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).toBeUndefined();
+    expect(talk.BASH_MAX_TIMEOUT_MS).toBeUndefined();
+  });
+
+  it("forces both values over the hive's own on a report turn, and passes the hive's own on to a talk turn", async () => {
+    vi.stubEnv("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "0");
+    vi.stubEnv("BASH_MAX_TIMEOUT_MS", "60000");
+    const report = await envOf({ outputFormat: { type: "object", properties: {} } });
+    expect(report.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).toBe("1");
+    expect(report.BASH_MAX_TIMEOUT_MS).toBe("1800000");
+    const talk = await envOf();
+    expect(talk.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).toBe("0");
+    expect(talk.BASH_MAX_TIMEOUT_MS).toBe("60000");
+  });
 });
 
 // Narration (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Narration).

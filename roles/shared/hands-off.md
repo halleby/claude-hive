@@ -13,7 +13,9 @@ You run without the person: nobody chats with you here, and the hive acts on you
 - **Background work:** nothing wakes you once you stop. Your turn ends, and the hive asks for your report at once,
   even while work you started still runs. So never use `run_in_background`, for a subagent or a command. Several
   subagents in one message still run side by side. Give a long command, such as a full test run, a `timeout` of up to
-  600000 ms. Before your report, wait for every subagent and command you started, and stop any server you started.
+  1800000 ms. Before your report, wait for every subagent and command you started, and stop any server you started.
+- **A server for a check:** start it, probe it and stop it inside one foreground command. Before your report, check
+  that its port is free.
 - **A missing tool:** if your work needs a tool you don't have, such as an Artifact tool to read a claude.ai artifact,
   don't work around it: don't fetch the page another way or guess what it holds. Check for it before the part of the
   work that needs it. Do the rest, and name the tool and what you left undone where your own instructions say. When
