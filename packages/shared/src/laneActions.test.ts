@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LANE_ACTIONS, LANE_ACTION_LABEL, laneActions, turnStatusLine,
+  LANE_ACTIONS, LANE_ACTION_LABEL, NO_BRIEF, laneActions, turnStatusLine,
   type ChatItem, type ErrorAction, type LaneActionId, type LaneActionInput, type LaneActionState, type MockupInfo,
   type ReviewState, type ShipPlan,
 } from "./index";
@@ -242,6 +242,22 @@ describe("laneActions", () => {
     expect(one("stop", { lane: "check", waiting: true })).toMatchObject({ enabled: true });
     // Not waiting: the lane's actions as before.
     expect(ids({ lane: "check", waiting: false })).toEqual(["retry", "back-to-build", "move-on", "back-to-spec", "pause"]);
+  });
+
+  it("offers only Stop and Pause while a Refine, Mockup or Spec card waits for Claude's API", () => {
+    for (const lane of ["refine", "mockup", "spec"] as const) {
+      expect(actions({ lane, waiting: true, spec: { review: "fresh", hasText: true }, mockup: named }).map((a) => a.id)).toEqual(["stop", "pause"]);
+    }
+  });
+
+  it("greys Good and Good skip in Refine until the card has a brief", () => {
+    for (const id of ["good", "skip-mockup"] as const) {
+      expect(why(id, { hasBrief: false })).toBe(NO_BRIEF);
+      expect(why(id, { hasBrief: false, pending: true })).toBe("Answer the product owner first");
+      expect(why(id, { hasBrief: false, turnRunning: true })).toBe("Wait for the product owner to finish");
+      expect(why(id, {})).toBe("enabled");
+      expect(why(id, { hasBrief: true })).toBe("enabled");
+    }
   });
 
   it("greys Send back and Accept with Try it's reasons", () => {

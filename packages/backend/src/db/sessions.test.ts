@@ -222,3 +222,35 @@ describe("retry_on_lift on an older database", () => {
     reopened.close();
   });
 });
+
+// docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md, Carrying on: the stored message keeps its origin.
+describe("last_origin beside the stored message", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "hive-origin-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("round-trips through updateSession and getSession, and reads null on an older database", () => {
+    const path = join(dir, "hive.db");
+    const old = new HiveDb(path);
+    old.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
+    old.insertCard(card("c1"));
+    old.insertSession({ id: "s1", cardId: "c1", lane: "refine", role: "product-owner", kind: "conversation" });
+    expect(old.getSession("s1")!.lastOrigin).toBeNull();
+    old.updateSession("s1", { lastMessage: "The idea.", lastOrigin: "hive" });
+    expect(old.getSession("s1")).toMatchObject({ lastMessage: "The idea.", lastOrigin: "hive" });
+    old.updateSession("s1", { lastOrigin: "you" });
+    expect(old.getSession("s1")).toMatchObject({ lastMessage: "The idea.", lastOrigin: "you" });
+    old.close();
+    const raw = new Database(path);
+    raw.exec("ALTER TABLE sessions DROP COLUMN last_origin");
+    raw.close();
+
+    const reopened = new HiveDb(path);
+    expect(reopened.getSession("s1")).toMatchObject({ lastMessage: "The idea.", lastOrigin: null });
+    reopened.updateSession("s1", { lastOrigin: "hive" });
+    expect(reopened.getSession("s1")!.lastOrigin).toBe("hive");
+    reopened.close();
+  });
+});

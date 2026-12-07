@@ -499,6 +499,8 @@ describe("the Mockup lane", () => {
       const skipped = hive.createCard(hive.board().projects[0]!.id, "Other", "Another idea.");
       await hive.moveCard(skipped.id, "refine");
       await waitFor(() => hive.card(skipped.id).setup?.status === "done");
+      // Good needs a brief (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md).
+      await runner.last.request.hiveTools!.writeBrief!(brief);
       await runner.last.end();
       await hive.good(skipped.id, { skipMockup: true });
       await expect(hive.keepMockup(skipped.id)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/no mockup/) });

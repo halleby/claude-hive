@@ -2,6 +2,7 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardDetail, ChatItem, ShipPlan, SpecIssue } from "@hive/shared";
+import { NO_BRIEF } from "@hive/shared";
 import { api } from "../api/client";
 import {
   LANE_ACTION_CALLS, LaneActionDoneProvider, actionOf, greyedReason, landActions, laneActionsFor, stillAsking,
@@ -22,7 +23,14 @@ const detail: CardDetail = {
   moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
   branch: "hive/x",
   worktreePath: "/r/.claude/worktrees/x",
-  brief: null,
+  brief: {
+    title: "Seed price history",
+    problem: "There is no price history.",
+    whoItsFor: "Growers",
+    whatDoneLooksLike: ["A price history"],
+    outOfScope: [],
+    openPoints: [],
+  },
   mockup: null,
   spec: null,
   specPath: null,
@@ -228,6 +236,17 @@ describe("laneActionsFor and the idea's fields", () => {
   it("reads a missing extra as filled", () => {
     const ideas = { ...detail, lane: "ideas" as const };
     expect(actionOf(laneActionsFor(ideas), "start")).toMatchObject({ enabled: true, reason: null });
+  });
+});
+
+describe("laneActionsFor and the brief", () => {
+  it("greys Good and Good skip in Refine with NO_BRIEF while the card has no brief, and enables them with one", () => {
+    const none = laneActionsFor({ ...detail, brief: null });
+    expect(actionOf(none, "good")).toMatchObject({ enabled: false, reason: NO_BRIEF });
+    expect(actionOf(none, "skip-mockup")).toMatchObject({ enabled: false, reason: NO_BRIEF });
+    const some = laneActionsFor(detail);
+    expect(actionOf(some, "good")).toMatchObject({ enabled: true });
+    expect(actionOf(some, "skip-mockup")).toMatchObject({ enabled: true });
   });
 });
 

@@ -44,6 +44,7 @@ export function laneActionsFor(detail: CardDetail, extras: LaneActionExtras = {}
     hasFeedback: extras.hasFeedback ?? false,
     ideaFilled: extras.ideaFilled,
     mockup: detail.mockup,
+    hasBrief: detail.brief !== null,
     sendBack: detail.sendBack !== null,
     waiting: detail.waiting !== null,
     turnStatus: detail.turnStatus,

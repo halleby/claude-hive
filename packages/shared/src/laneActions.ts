@@ -144,6 +144,9 @@ export type ErrorAction = Extract<
 /** The error actions a lane lists: what an error line written to lane `L` may carry. */
 export type LaneErrorAction<L extends Lane> = Extract<(typeof LANE_ACTIONS)[L][number], ErrorAction>;
 
+/** Why Good is greyed in Refine until the product owner has written a brief. */
+export const NO_BRIEF = "Good needs a brief: the product owner hasn't written one yet.";
+
 /** What the rules read. All of it is on CardDetail, or ShipPlan, today. */
 export interface LaneActionInput {
   lane: Lane;
@@ -164,6 +167,8 @@ export interface LaneActionInput {
   hasFeedback: boolean;
   /** Ideas' title and text are both filled. Missing reads as filled, so only the card page's own fields grey Start. */
   ideaFilled?: boolean;
+  /** The card has a brief. Missing reads as true, so a caller that doesn't know never greys Good. */
+  hasBrief?: boolean;
   /** Your Send back words are stored: the spec keeper is reading them, or its pick failed. Missing reads as none. */
   sendBack?: boolean;
   /** The card's mockup, read in Mockup: Keep needs a named one, and pages in its folder. Missing reads as none. */
@@ -276,7 +281,7 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
       return greyed(input.ideaFilled === false ? "The idea needs a title and a text." : null);
     case "good":
     case "skip-mockup":
-      return greyed(busyReason(input, "product owner"));
+      return greyed(busyReason(input, "product owner") ?? (input.hasBrief === false ? NO_BRIEF : null));
     case "keep":
       return greyed(keepReason(input));
     case "dont-keep":

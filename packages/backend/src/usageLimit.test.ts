@@ -3,7 +3,7 @@
 // hive's own waits run on a captured timer, fired by hand, so no test waits for 30 s or a reset.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { resetWords, type ChatItem } from "@hive/shared";
+import { NO_BRIEF, resetWords, type ChatItem } from "@hive/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
@@ -213,12 +213,22 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
     return { id: card.id, po };
   }
 
-  /** A Refine card whose product owner wrote the brief, then hit the 5-hour limit. */
+  /**
+   * A Refine card whose product owner wrote the brief, then hit the 5-hour limit on your reply: `po` is that reply's
+   * turn. An opening turn that hits the limit waits instead (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md).
+   */
   async function poHit(title = "Chat") {
-    const r = await inRefine(title);
+    return replyHits(await inRefine(title));
+  }
+
+  /** `poHit` on a card already in Refine, its opening turn running. */
+  async function replyHits(r: { id: string; po: FakeTurn }) {
     await r.po.request.hiveTools!.writeBrief!(brief);
-    await r.po.end(limitHit());
-    return r;
+    await r.po.end();
+    hive.sendMessage(r.id, "Make it per site.");
+    const po = lastOf("product-owner", r.id);
+    await po.end(limitHit());
+    return { id: r.id, po };
   }
 
   /** A Refine card whose setup hit the 5-hour limit; its product owner's first turn is running. */
@@ -506,9 +516,12 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
 
     it("runs nothing, and throws nothing, at the lift after the card is parked or deleted", async () => {
       // Park isn't built yet (canMove allows only Ideas → Refine): its lane change to Ideas stands in for it.
-      const parked = await poHit("Parked");
+      // Both cards enter Refine first: an opening turn waits once the first hit holds the hive.
+      const inParked = await inRefine("Parked");
+      const inDeleted = await inRefine("Deleted");
+      const parked = await replyHits(inParked);
       db.updateCard(parked.id, { lane: "ideas", worktreePath: null });
-      const deleted = await poHit("Deleted");
+      const deleted = await replyHits(inDeleted);
       await hive.deleteCard(deleted.id);
       const before = runner.turns.length;
       expect(() => hive.retryAll()).not.toThrow();
@@ -557,16 +570,17 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
 
     it("leaves a new pending retry with no notice when the retried turn hits the limit again, and a read doesn't lift it twice", async () => {
       const { id, po } = await poHit();
+      const before = turnsOf("product-owner", id).length;
       source.reads.push(okUsageRead(3));
       await usage.read();
-      await waitFor(() => turnsOf("product-owner", id).length === 2);
+      await waitFor(() => turnsOf("product-owner", id).length === before + 1);
       await lastOf("product-owner", id).end(limitHit());
       expect(db.getSession(po.request.sessionId)!.retryOnLift).not.toBeNull();
       expect(hive.limitNotice()).toBeNull();
       expect(limit.standing()?.readLifts).toBe(false);
       source.reads.push(okUsageRead(3));
       await usage.read();
-      expect(turnsOf("product-owner", id)).toHaveLength(2);
+      expect(turnsOf("product-owner", id)).toHaveLength(before + 1);
       expect(limit.standing()).not.toBeNull();
     });
 
@@ -576,7 +590,11 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       await po.end();
       await hive.good(id, { skipMockup: true });
       expect(db.getSession(setup.request.sessionId)!.retryOnLift).not.toBeNull();
+      // The spec writer's first turn waits under the setup's hold, and starts with the setup at the lift.
+      expect(turnsOf("spec-writer", id)).toHaveLength(0);
+      expect(stored(id)).toMatchObject({ kind: "limit", what: "turn", started: false });
       hive.retryAll();
+      expect(turnsOf("spec-writer", id)).toHaveLength(1);
       await waitFor(() => runner.setupTurns.length === 2);
       expect(runner.setupTurns[1]!.request.sessionId).not.toBe(setup.request.sessionId);
       expect(notes(id)).toContain("You pressed Retry all. The worktree's setup runs again.");
@@ -1027,6 +1045,256 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       await hive.resume(id);
       await waitFor(() => runner.setupTurns.length === 2);
       expect(notes(id)).toContain("You resumed the card. The worktree's setup runs again.");
+    });
+  });
+
+  // docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md: a talk-lane turn the hive starts waits for the limit.
+  describe("a talk lane's turn the hive starts", () => {
+    const opening = "Make the printer font adjustable.";
+
+    /** An idea started while a setup's or a chat's hold stands: in Refine, its product owner's opening turn held back. */
+    async function heldInRefine(title = "Held") {
+      limit.hit({ type: "five_hour", resetsAt: RESET, cardId: null, notice: "none" });
+      const card = hive.createCard(projectId, title, opening);
+      await hive.moveCard(card.id, "refine");
+      await waitFor(() => hive.card(card.id).setup?.status === "done");
+      return { id: card.id, sessionId: db.getSessionFor(card.id, "refine", "product-owner")!.id };
+    }
+
+    it("holds back the product owner's opening turn when an idea starts while the limit holds", async () => {
+      const { id, sessionId } = await heldInRefine();
+      expect(turnsOf("product-owner", id)).toHaveLength(0);
+      expect(hive.card(id)).toMatchObject({
+        lane: "refine", state: "working", waiting: { kind: "limit", name: "5-hour limit", resetsAt: RESET },
+      });
+      expect(stored(id)).toMatchObject({ kind: "limit", what: "turn", sessionId, started: false });
+      expect(hive.forYou().items.map((i) => i.card.id)).not.toContain(id);
+      expect(notes(id)).toContain(
+        `The 5-hour limit holds, so the product owner doesn't start yet. It starts by itself ${resetWhen(RESET)}, or as soon as the limit lifts.`);
+      expect(() => hive.sendMessage(id, "Hello?")).toThrow("The card waits for the 5-hour limit. Stop it first.");
+      expect(hive.limitNotice()).toMatchObject({ key: `limit:five_hour@${RESET}`, cardId: id, lane: "Refine" });
+      expect(db.getSession(sessionId)).toMatchObject({ lastOrigin: "hive", lastMessage: expect.stringContaining(opening) });
+    });
+
+    it("runs the held-back product owner once at Retry all, with the idea, as a turn the hive started", async () => {
+      const { id, sessionId } = await heldInRefine();
+      hive.retryAll();
+      expect(turnsOf("product-owner", id)).toHaveLength(1);
+      const po = lastOf("product-owner", id);
+      expect(po.request.sessionId).toBe(sessionId);
+      expect(po.request.resume).toBe(false);
+      expect(po.request.message).toContain(opening);
+      expect(db.lastTurnFor(sessionId)!.origin).toBe("hive");
+      expect(notes(id).at(-1)).toBe("You pressed Retry all. The product owner starts.");
+      po.handlers.onSessionCreated();
+      await po.request.hiveTools!.writeBrief!(brief);
+      await po.end();
+      expect(hive.card(id)).toMatchObject({ state: "needs-you", waiting: null, brief: { title: brief.title } });
+    });
+
+    it("notes that a setup that hit the limit in Refine runs again by itself, and runs it at Retry all", async () => {
+      const { id } = await setupHit();
+      expect(notes(id)).toContain("The worktree's setup hit the 5-hour limit. It runs again by itself when the limit lifts.");
+      expect(notes(id).some((n) => n.includes("didn't finish"))).toBe(false);
+      hive.retryAll();
+      await waitFor(() => runner.setupTurns.length === 2);
+      await runner.setupTurns[1]!.end({ kind: "ok", report: EMPTY_SETUP_REPORT });
+      await waitFor(() => hive.card(id).setup?.status === "done");
+      expect(notes(id).some((n) => n.startsWith("The worktree is set up."))).toBe(true);
+    });
+
+    it("keeps today's note for a setup that hits the limit in Build", async () => {
+      runner.holdSetup = true;
+      const card = hive.createCard(projectId, "Late setup", opening);
+      await hive.moveCard(card.id, "refine");
+      await waitFor(() => runner.setupTurns.length === 1);
+      const po = lastOf("product-owner", card.id);
+      po.handlers.onSessionCreated();
+      await po.request.hiveTools!.writeBrief!(brief);
+      await po.end();
+      await hive.good(card.id, { skipMockup: true });
+      const writer = lastOf("spec-writer", card.id);
+      const detail = hive.card(card.id);
+      writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nThe spec.\n");
+      writer.handlers.onSessionCreated();
+      await writer.end();
+      hive.review(card.id);
+      await lastOf("spec-reviewer", card.id).end({ kind: "ok", report: noFindings });
+      await hive.signoff(card.id);
+      await lastOf("planner", card.id).end({ kind: "ok", report: plan });
+      await waitFor(() => hive.card(card.id).lane === "build");
+      await runner.setupTurns[0]!.end(limitHit());
+      await waitFor(() => hive.card(card.id).setup?.status === "failed");
+      expect(notes(card.id)).toContain(
+        `The worktree's setup didn't finish: The setup hit the 5-hour limit. It resets ${resetWhen(RESET)}. Retry then, or after ` +
+          "you switch account. The developer installs what it needs itself.");
+      expect(notes(card.id).some((n) => n.includes("runs again by itself"))).toBe(false);
+    });
+
+    it("stops a held-back product owner with Retry, greys Good until a brief exists, and Retry waits again", async () => {
+      const { id, sessionId } = await heldInRefine();
+      await hive.stop(id);
+      expect(lastLine(id)).toMatchObject({ kind: "error", message: "The product owner was stopped.", actions: ["retry"] });
+      expect(hive.card(id)).toMatchObject({ state: "needs-you", waiting: null });
+      const entry = hive.forYou().items.find((i) => i.card.id === id)!;
+      for (const good of ["good", "skip-mockup"]) {
+        expect(entry.actions.find((a) => a.id === good)).toMatchObject({ enabled: false, reason: NO_BRIEF });
+      }
+      await expect(hive.good(id)).rejects.toThrow(NO_BRIEF);
+      await expect(hive.good(id, { skipMockup: true })).rejects.toThrow(NO_BRIEF);
+      expect(hive.card(id).lane).toBe("refine");
+      await hive.retry(id);
+      expect(turnsOf("product-owner", id)).toHaveLength(0);
+      expect(stored(id)).toMatchObject({ kind: "limit", what: "turn", sessionId, started: false });
+      expect(hive.card(id).state).toBe("working");
+      hive.retryAll();
+      expect(turnsOf("product-owner", id)).toHaveLength(1);
+      expect(lastOf("product-owner", id).request.message).toContain(opening);
+      expect(db.lastTurnFor(sessionId)!.origin).toBe("hive");
+    });
+
+    it("joins a reply after Stop to the opening message as your turn, which at the limit keeps the plain line", async () => {
+      const { id, sessionId } = await heldInRefine();
+      await hive.stop(id);
+      const first = db.getSession(sessionId)!.lastMessage!;
+      expect(first).toContain(opening);
+      hive.sendMessage(id, "Per printer.");
+      expect(turnsOf("product-owner", id)).toHaveLength(1);
+      const po = lastOf("product-owner", id);
+      expect(po.request.message).toBe(`${first}\n\nPer printer.`);
+      expect(db.lastTurnFor(sessionId)!.origin).toBe("you");
+      po.handlers.onSessionCreated();
+      await po.end(limitHit());
+      expect(lastLine(id)).toMatchObject({
+        kind: "error", actions: ["retry"],
+        message: `The product owner hit the 5-hour limit. It resets ${resetWhen(RESET)}. Retry then, or after you switch account.`,
+      });
+      expect(hive.card(id)).toMatchObject({ state: "needs-you", waiting: null });
+      expect(db.getSession(sessionId)!.retryOnLift).not.toBeNull();
+      hive.retryAll();
+      expect(turnsOf("product-owner", id)).toHaveLength(2);
+      expect(lastOf("product-owner", id).request.message).toBe(`${first}\n\nPer printer.`);
+    });
+
+    it("holds back the designer's and the spec writer's first turns, and Back to Spec's revision turn", async () => {
+      const m = await inRefine("Mockup");
+      const s = await inRefine("Spec");
+      for (const r of [m, s]) {
+        await r.po.request.hiveTools!.writeBrief!(brief);
+        await r.po.end();
+      }
+      limit.hit({ type: "five_hour", resetsAt: RESET, cardId: null, notice: "none" });
+      await hive.good(m.id);
+      await hive.good(s.id, { skipMockup: true });
+      expect(turnsOf("designer", m.id)).toHaveLength(0);
+      expect(turnsOf("spec-writer", s.id)).toHaveLength(0);
+      expect(hive.card(m.id)).toMatchObject({ lane: "mockup", state: "working", waiting: { kind: "limit" } });
+      expect(hive.card(s.id)).toMatchObject({ lane: "spec", state: "working", waiting: { kind: "limit" } });
+      expect(notes(m.id).at(-1)).toContain("so the designer doesn't start yet");
+      expect(notes(s.id).at(-1)).toContain("so the spec writer doesn't start yet");
+      hive.retryAll();
+      expect(turnsOf("designer", m.id)).toHaveLength(1);
+      expect(turnsOf("spec-writer", s.id)).toHaveLength(1);
+
+      // Back to Spec from a blocked plan, on a spec writer whose last turn was your message.
+      const p = await inSpec("Revise");
+      hive.sendMessage(p.id, "Tighten the Outcome.");
+      await lastOf("spec-writer", p.id).end();
+      hive.review(p.id);
+      await lastOf("spec-reviewer", p.id).end({ kind: "ok", report: noFindings });
+      await hive.signoff(p.id);
+      await lastOf("planner", p.id).end({ kind: "ok", report: { ...plan, status: "blocked", blockedReason: "The spec contradicts the code." } });
+      const writerId = db.getSessionFor(p.id, "spec", "spec-writer")!.id;
+      expect(db.lastTurnFor(writerId)!.origin).toBe("you");
+      limit.hit({ type: "five_hour", resetsAt: RESET, cardId: null, notice: "none" });
+      const writers = turnsOf("spec-writer", p.id).length;
+      await hive.backToSpec(p.id);
+      expect(turnsOf("spec-writer", p.id)).toHaveLength(writers);
+      expect(hive.card(p.id)).toMatchObject({ lane: "spec", state: "working", waiting: { kind: "limit" } });
+      await hive.stop(p.id);
+      expect(lastLine(p.id)).toMatchObject({ kind: "error", message: "The spec writer was stopped.", actions: ["retry"] });
+      await hive.retry(p.id);
+      expect(turnsOf("spec-writer", p.id)).toHaveLength(writers);
+      expect(stored(p.id)).toMatchObject({ kind: "limit", what: "turn", sessionId: writerId, started: false });
+      hive.retryAll();
+      expect(turnsOf("spec-writer", p.id)).toHaveLength(writers + 1);
+      expect(lastOf("spec-writer", p.id).request.message).toContain("The spec contradicts the code.");
+      expect(db.lastTurnFor(writerId)!.origin).toBe("hive");
+    });
+
+    it("lets an opening turn that hits the limit wait, offer the notification, and carry on where it stopped", async () => {
+      const { id, po } = await inRefine("Hit");
+      await po.end(limitHit());
+      expect(hive.card(id)).toMatchObject({ state: "working", waiting: { kind: "limit", resetsAt: RESET } });
+      expect(stored(id)).toMatchObject({ kind: "limit", what: "turn", sessionId: po.request.sessionId, started: true });
+      expect(notes(id).at(-1)).toBe(hitLine("product owner"));
+      expect(hive.card(id).chat.some((c) => c.kind === "error")).toBe(false);
+      expect(hive.limitNotice()).toMatchObject({ key: `limit:five_hour@${RESET}`, cardId: id, lane: "Refine" });
+      hive.retryAll();
+      const again = lastOf("product-owner", id);
+      expect(again.request.sessionId).toBe(po.request.sessionId);
+      expect(again.request.resume).toBe(true);
+      expect(again.request.message).toBe("Your last turn stopped at the plan's usage limit. Carry on where you stopped.");
+      expect(db.lastTurnFor(po.request.sessionId)!.origin).toBe("hive");
+    });
+
+    it("tries an opening turn again after a passing API failure", async () => {
+      const { id, po } = await inRefine("Overloaded");
+      await po.end(overloaded);
+      expect(stored(id)).toMatchObject({ kind: "api", attempt: 1, running: false });
+      expect(hive.card(id).state).toBe("working");
+      expect(apiTimers.pending()).toHaveLength(1);
+      apiTimers.fire();
+      const again = lastOf("product-owner", id);
+      expect(again.request.sessionId).toBe(po.request.sessionId);
+      expect(again.request.message).toBe("Your last turn stopped on an API error. Carry on where you stopped.");
+    });
+
+    it("pauses a held-back product owner, and Resume under the hold waits again", async () => {
+      const { id, sessionId } = await heldInRefine();
+      await hive.pause(id);
+      expect(db.getCard(id)!.paused).toMatchObject({ turn: { what: "turn", sessionId, started: false } });
+      await hive.resume(id);
+      expect(turnsOf("product-owner", id)).toHaveLength(0);
+      expect(stored(id)).toMatchObject({ kind: "limit", what: "turn", sessionId, started: false });
+      expect(hive.card(id).state).toBe("working");
+      hive.retryAll();
+      expect(turnsOf("product-owner", id)).toHaveLength(1);
+      expect(db.lastTurnFor(sessionId)!.origin).toBe("hive");
+    });
+
+    it("falls back to the last turn row's origin for a session with no stored origin", async () => {
+      // poHit's reply was yours; a session row from before last_origin reads null.
+      const { id, po } = await poHit();
+      db.updateSession(po.request.sessionId, { lastOrigin: null });
+      const before = turnsOf("product-owner", id).length;
+      await hive.retry(id);
+      // Yours, so it isn't held back while the reply's hold stands.
+      expect(turnsOf("product-owner", id)).toHaveLength(before + 1);
+      expect(db.lastTurnFor(po.request.sessionId)!.origin).toBe("you");
+    });
+
+    it("still holds back a spec keeper batch while an amendment is open", async () => {
+      const { id, amender } = await amending();
+      const planners = turnsOf("planner", id).length;
+      await amender.end({
+        kind: "ok", report: { status: "done", blockedReason: null, summary: "The limit is now 32.", review: false, reason: "One line." },
+      });
+      await waitFor(() => turnsOf("planner", id).length === planners + 1);
+      const developers = turnsOf("developer", id).length;
+      await lastOf("planner", id).end({ kind: "ok", report: plan });
+      await waitFor(() => turnsOf("developer", id).length === developers + 1);
+      const reviewers = turnsOf("reviewer", id).length;
+      await lastOf("developer", id).end({ kind: "ok", report: built });
+      await waitFor(() => turnsOf("reviewer", id).length === reviewers + 1);
+      expect(db.getCard(id)!.amendment).not.toBeNull();
+      limit.hit({ type: "five_hour", resetsAt: RESET, cardId: null });
+      const writers = turnsOf("spec-writer", id).length;
+      await lastOf("reviewer", id).end({ kind: "ok", report: review([{ where: "Design", problem: "Silent on defaults.", guess: "12" }]) });
+      expect(turnsOf("spec-writer", id)).toHaveLength(writers);
+      expect(db.getCard(id)).toMatchObject({ judging: { kind: "batch" }, waiting: { kind: "limit", started: false } });
+      hive.retryAll();
+      expect(turnsOf("spec-writer", id)).toHaveLength(writers + 1);
     });
   });
 });

@@ -296,6 +296,7 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // A talk, setup or chat turn that hit the plan's usage limit runs again by itself once the limit lifts: the ISO time
   // of the hit, or null (upstream a2f807b, docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
   { table: "sessions", column: "retry_on_lift", type: "TEXT" },
+  { table: "sessions", column: "last_origin", type: "TEXT" },
   { table: "chats", column: "retry_on_lift", type: "TEXT" },
   // The card's lane when the item opened, read from the card's row by insertPending; a lane change closes the open items
   // asked in the lane left (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md). Backfilled on arrival.
@@ -634,6 +635,12 @@ export interface SessionRow {
   label: string | null;
   /** The ISO time a talk or setup turn hit the plan's usage limit, while it waits to run again once it lifts; or null. */
   retryOnLift: string | null;
+  /**
+   * Who started the turn `lastMessage` belongs to, stored with it, so a turn that never started keeps its origin through
+   * Retry, the carry-on and Resume; null for a row from before the column, which falls back to the last turn row
+   * (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md).
+   */
+  lastOrigin: TurnOrigin | null;
 }
 
 /** Who started a turn: your message or answer, or the hive (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md). */
@@ -1494,7 +1501,10 @@ export class HiveDb {
 
   updateSession(
     id: string,
-    patch: { turnRunning?: boolean; existsYet?: boolean; lastMessage?: string | null; retryOnLift?: string | null },
+    patch: {
+      turnRunning?: boolean; existsYet?: boolean; lastMessage?: string | null; retryOnLift?: string | null;
+      lastOrigin?: TurnOrigin | null;
+    },
   ): void {
     if (patch.turnRunning !== undefined)
       this.db.prepare("UPDATE sessions SET turn_running = ? WHERE id = ?").run(patch.turnRunning ? 1 : 0, id);
@@ -1504,6 +1514,8 @@ export class HiveDb {
       this.db.prepare("UPDATE sessions SET last_message = ? WHERE id = ?").run(patch.lastMessage, id);
     if (patch.retryOnLift !== undefined)
       this.db.prepare("UPDATE sessions SET retry_on_lift = ? WHERE id = ?").run(patch.retryOnLift, id);
+    if (patch.lastOrigin !== undefined)
+      this.db.prepare("UPDATE sessions SET last_origin = ? WHERE id = ?").run(patch.lastOrigin, id);
   }
 
   // ---------- turns (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md) ----------
@@ -2153,6 +2165,7 @@ function toSession(r: any): SessionRow {
     id: r.id, cardId: r.card_id, lane: r.lane, role: r.role, kind: r.kind, startedAt: r.started_at,
     turnRunning: !!r.turn_running, existsYet: !!r.exists_yet, lastMessage: r.last_message,
     cwd: r.cwd ?? null, label: r.label ?? null, retryOnLift: r.retry_on_lift ?? null,
+    lastOrigin: r.last_origin === "you" || r.last_origin === "hive" ? r.last_origin : null,
   };
 }
 

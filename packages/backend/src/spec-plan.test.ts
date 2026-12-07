@@ -142,6 +142,8 @@ describe("Spec and Plan lanes", () => {
       await hive.moveCard(card.id, "refine");
       await expect(hive.good(card.id, { skipMockup: true })).rejects.toMatchObject({ status: 409 });
       await expect(hive.good(card.id)).rejects.toMatchObject({ status: 409 });
+      // A brief first: without one Good is refused before the spec format is read.
+      await runner.last.request.hiveTools!.writeBrief!(brief);
       await runner.last.end();
       format.cleanup();
       await expect(hive.good(card.id, { skipMockup: true })).rejects.toThrow(/spec format is missing/);

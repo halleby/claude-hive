@@ -25,7 +25,7 @@ import {
   CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
   startWaitReason, stillWaits, waitingChain, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
-  howToVerify, whatYouGet, PROJECT_ICONS, fillSlots,
+  howToVerify, whatYouGet, PROJECT_ICONS, fillSlots, NO_BRIEF,
 } from "@hive/shared";
 import {
   CHECK_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterCheckPasses,
@@ -2184,6 +2184,7 @@ export class Hive {
           route: card.route?.route ?? null,
           branch: card.branch,
           seeding: card.lane === "tryit" && card.seed?.state === "running",
+          hasBrief: !!card.brief,
         };
         return {
           card: this.summaryOf(card),
@@ -2280,6 +2281,8 @@ export class Hive {
   async good(cardId: string, body: GoodBody = {}): Promise<CardSummary> {
     const card = this.requireCard(cardId);
     this.refuseWhilePaused(card);
+    // A talk card can wait for Claude's API now: Good is refused then, as the other moves are.
+    this.refuseWhileWaiting(card);
     if (card.lane === "mockup") return this.leaveMockup(cardId, body ?? {});
     if (body?.skipMockup !== undefined && typeof body.skipMockup !== "boolean") {
       throw new HttpError(400, "skipMockup must be true or false.");
@@ -2289,6 +2292,8 @@ export class Hive {
     // The page's greyed reason in the same words (shared laneActions' busyReason): a waiting question first.
     if (this.db.openPendingFor(cardId)) throw new HttpError(409, "Answer the product owner first.");
     if (this.anyTurnRunning(cardId)) throw new HttpError(409, "Wait for the product owner to finish.");
+    // Refine moves on only with a brief, in the page's words (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md).
+    if (card.lane === "refine" && !card.brief) throw new HttpError(409, NO_BRIEF);
     if (to === "spec") {
       const spec = this.prepareSpec();
       return this.oneMoveAtATime(cardId, async () => {
@@ -4137,7 +4142,10 @@ export class Hive {
     const timedOut = this.timedOut.delete(sessionId);
     if (timedOut) return this.endSetup(cardId, { reason: "It ran longer than 10 minutes and was stopped." });
     if (stopped || (outcome.kind === "ok" && outcome.interrupted)) return this.endSetup(cardId, { reason: "It was stopped." });
-    if (outcome.kind === "error") return this.endSetup(cardId, { reason: outcome.line ?? `It failed: ${sentence(outcome.message)}` });
+    if (outcome.kind === "error") {
+      const limit = outcome.apiError?.kind === "limit" ? { type: outcome.apiError.limit?.type ?? "unknown" } : {};
+      return this.endSetup(cardId, { reason: outcome.line ?? `It failed: ${sentence(outcome.message)}`, ...limit });
+    }
     const report = parseSetupReport(outcome.report);
     if (!report) return this.endSetup(cardId, { reason: "It didn't return a report." });
     if (report.status === "blocked") return this.endSetup(cardId, { reason: sentence(report.reason) });
@@ -4147,7 +4155,7 @@ export class Hive {
   /** A setup ends done or failed: stored, noted in the card's current lane, and Build goes on if it was waiting. */
   private endSetup(
     cardId: string,
-    end: { reason: string } | { done: Extract<ReturnType<typeof parseSetupReport>, { status: "done" }> },
+    end: { reason: string; type?: string } | { done: Extract<ReturnType<typeof parseSetupReport>, { status: "done" }> },
     { continueBuild = true } = {},
   ): void {
     const card = this.requireCard(cardId);
@@ -4176,7 +4184,12 @@ export class Hive {
       : { ...was, status: "failed", reason: end.reason };
     this.setSetup(cardId, setup);
     this.db.addEvent(cardId, "setup", setup, randomUUID());
-    const note = setup.status === "done"
+    // A setup that hit the limit runs again by itself when it lifts, in the lanes its retry lasts through
+    // (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md, The worktree's setup).
+    const hitLimit = !("done" in end) && end.type !== undefined && SETUP_RETRY_LANES.includes(card.lane);
+    const note = hitLimit
+      ? `The worktree's setup hit the ${limitWords((end as { type: string }).type)}. It runs again by itself when the limit lifts.`
+      : setup.status === "done"
       ? [
           "The worktree is set up.",
           setup.copied.length ? `Copied: ${some(setup.copied)}.` : "No local files were copied.",
@@ -5447,10 +5460,12 @@ export class Hive {
    * A turn that would start on a paused card becomes its paused turn, with its message stored as the session's last.
    * A paused card holds one turn at most: a second is logged and dropped, and its session keeps the message it had.
    */
-  private holdForPause(card: CardRow, session: SessionRow, previous: string | null): void {
+  private holdForPause(
+    card: CardRow, session: SessionRow, previous: { message: string | null; origin: TurnOrigin | null },
+  ): void {
     const paused = card.paused!;
     if (paused.turn) {
-      this.db.updateSession(session.id, { lastMessage: previous });
+      this.db.updateSession(session.id, { lastMessage: previous.message, lastOrigin: previous.origin });
       this.log(`Card ${card.id} is paused and holds a turn already, so the ${this.whoOf(card, session)}'s turn was dropped.`);
       return;
     }
@@ -8026,13 +8041,21 @@ export class Hive {
   /**
    * Whether a session's turns wait for Claude's API instead of failing: the hands-off ones. The planner, developer,
    * reviewer and blind spec reviewer; and the spec writer's while it judges as the spec keeper, makes an amendment you
-   * haven't taken over, or applies a review. Chat replies, setup and the committer's own path don't.
+   * haven't taken over, or applies a review. A talk lane's turn the hive starts (`origin` hive: an opening turn, Back
+   * to Spec's revision turn, and Retry, carry-on or Resume of one) waits too. Chat replies, setup and the committer's
+   * own path don't.
    */
-  private waitsOnApi(card: CardRow, session: SessionRow): boolean {
+  private waitsOnApi(card: CardRow, session: SessionRow, origin?: TurnOrigin): boolean {
     const work = [LANE_ROLE.plan, LANE_ROLE.build, LANE_ROLE.check, TESTER, SPEC_REVIEWER];
     if (work.includes(session.role)) return true;
     // Check's seeder is hands-off; Try it's never holds the app back (docs/specs/2026-12-04-seed-the-test-data-before-check-s-tester.md).
     if (session.role === SEEDER) return session.lane === "check";
+    // A talk turn the hive starts follows no message of yours, so it waits instead of failing. Only ever true: the spec
+    // writer's own rules below still decide during an amendment, where a keeper batch or a review apply waits as before
+    // (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md, Which talk-lane turns wait).
+    if (origin === "hive" && this.saysStatus(session.role) && !(session.role === LANE_ROLE.spec && this.amending(card))) {
+      return true;
+    }
     if (session.role !== LANE_ROLE.spec) return false;
     const amendment = this.amending(card);
     return !!card.judging || (!!amendment && !amendment.takenOver) || card.reviewApplying;
@@ -8191,10 +8214,13 @@ export class Hive {
    * What a hands-off session is told when its turn runs again after it was cut off (`restart`), stopped at the plan's
    * limit (`limit`), on a passing API failure (`api`), or by Pause (`pause`): one line of why, then the role's own
    * carry-on words. Null for a role the hive doesn't resume, which gets its last message again; after a pause every
-   * role is resumed, and one with no words of its own is told to carry on where it stopped.
+   * role is resumed, and one with no words of its own is told to carry on where it stopped. So is a talk role after a
+   * limit or an API wait: its turns the hive starts wait (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md).
+   * A talk turn cut off by a restart still gets null, and its "Send a message to carry on." line.
    */
   private carryOnMessage(card: CardRow, session: SessionRow, why: "restart" | "limit" | "api" | "pause"): string | null {
-    const words = this.carryOnWords(card, session) ?? (why === "pause" ? "Carry on where you stopped." : null);
+    const plain = why === "pause" || (why !== "restart" && this.saysStatus(session.role));
+    const words = this.carryOnWords(card, session) ?? (plain ? "Carry on where you stopped." : null);
     if (!words) return null;
     const lead = why === "restart" ? "Your last turn was cut off when the hive stopped."
       : why === "limit" ? "Your last turn stopped at the plan's usage limit."
@@ -8436,7 +8462,14 @@ export class Hive {
       const session = wait.sessionId ? this.db.getSession(wait.sessionId) : undefined;
       if (session) {
         const keeper = session.role === LANE_ROLE.spec && !!card.judging;
+        // Read before the handler runs, which may clear them.
+        const ownHandler = keeper || (session.role === LANE_ROLE.spec && (!!this.amending(card) || card.reviewApplying));
         await this.dispatchTurnEnd(cardId, session, keeper, { kind: "ok", interrupted: true }, true, false);
+        // A stopped talk turn writes no line: you reply to carry on. A turn the hive started that waited has nothing to
+        // reply to, so it leaves Retry (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md, Stop and Pause).
+        if (!ownHandler && this.saysStatus(session.role) && !this.gone(cardId)) {
+          this.addError(cardId, session.lane, `The ${this.whoOf(card, session)} was stopped.`, ["retry"]);
+        }
       }
     }
     this.settle(cardId);
@@ -8795,8 +8828,10 @@ export class Hive {
     // The project's rules for this role ride after everything else the role gets; with none, the request is as before.
     const rules = rulesBlock(this.rulebookOf(card.projectId), session.role);
     if (rules) turnOptions.extraInstructions = [turnOptions.extraInstructions, rules].filter(Boolean).join("\n\n");
-    // Stored first: Retry after a turn that couldn't start sends this message again.
-    this.db.updateSession(sessionId, { lastMessage: message });
+    // Stored first: Retry after a turn that couldn't start sends this message again, as the one who started it, so a turn
+    // that never ran keeps its origin through Retry, the carry-on and Resume
+    // (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md, Carrying on).
+    this.db.updateSession(sessionId, { lastMessage: message, lastOrigin: origin });
     // Resolved before the turn is marked running, so a broken role file leaves no running turn behind.
     const role = this.deps.role(session.role);
     // While the restart's gate is up, every turn waits in a held row, talk and setup included, and starts after the
@@ -8810,13 +8845,13 @@ export class Hive {
     // every start without your press: the limit lifting, an API retry, a setup's end, a restart's carry-on. A setup runs
     // in the background and passes (docs/specs/2026-12-04-pause-a-card.md, While paused).
     if (!background && card.paused) {
-      this.holdForPause(card, session, session.lastMessage);
+      this.holdForPause(card, session, { message: session.lastMessage, origin: session.lastOrigin });
       return;
     }
     // While the plan's limit holds, a hands-off turn waits with its message stored, and starts when the limit lifts
     // (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md, Holding back new turns). The blind review is held
     // back in review(), before its session exists.
-    if (!background && session.role !== SPEC_REVIEWER && this.hold.standing() && this.waitsOnApi(card, session)) {
+    if (!background && session.role !== SPEC_REVIEWER && this.hold.standing() && this.waitsOnApi(card, session, origin)) {
       this.holdBack(cardId, session, chatLane, "turn");
       return;
     }
@@ -8951,7 +8986,7 @@ export class Hive {
 
           // A hands-off turn that hit the plan's limit, or a passing API failure, waits instead of failing: its role's
           // handler doesn't run, so nothing it would clear is cleared (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md).
-          const handsOff = !background && this.waitsOnApi(this.requireCard(cardId), session);
+          const handsOff = !background && this.waitsOnApi(this.requireCard(cardId), session, origin);
           const apiError = !stopped && outcome.kind === "error" ? outcome.apiError : undefined;
           let ended = outcome;
           let waits = false;
@@ -9063,9 +9098,13 @@ export class Hive {
     return label;
   }
 
-  /** Who started the session's last turn, so Retry sends its message again as theirs. */
+  /**
+   * Who started the session's last message, so Retry sends it again as theirs: the origin stored beside it, else the
+   * last turn row's (a row from before the column), else the hive. A turn that never started has no row, so the stored
+   * origin comes first (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md, Carrying on).
+   */
   private lastOrigin(sessionId: string): TurnOrigin {
-    return this.db.lastTurnFor(sessionId)?.origin ?? "hive";
+    return this.db.getSession(sessionId)?.lastOrigin ?? this.db.lastTurnFor(sessionId)?.origin ?? "hive";
   }
 
   /**
@@ -9086,6 +9125,18 @@ export class Hive {
       // Home's entry reads the lane's last line, which is no longer the limit line: card.updated has it fetch again.
       this.emitCard(cardId);
       return;
+    }
+    // A session whose stored turn never ran (an opening turn Stop ended while it waited for the limit): your words go
+    // behind the stored message, as one turn, so the session doesn't start without the idea or the brief. A turn held
+    // for the restart joins its own held row in startTurn instead
+    // (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md, A reply instead of Retry).
+    if (
+      !running && !session.turnRunning && session.lastMessage && !this.db.lastTurnFor(sessionId) &&
+      !this.db.heldForSession(sessionId)
+    ) {
+      return this.startTurn(cardId, sessionId, `${session.lastMessage}\n\n${message}`, {
+        ...(options ?? this.turnOptions(role)), origin: "you",
+      });
     }
     if (!running) return this.startTurn(cardId, sessionId, message, { ...(options ?? this.turnOptions(role)), origin: "you" });
     if (running.push(message)) return;

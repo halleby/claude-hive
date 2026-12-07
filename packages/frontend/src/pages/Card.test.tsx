@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AmendmentInfo, CardDetail, ErrorAction, ForYouItem, PendingItem, ShipPlan } from "@hive/shared";
+import { NO_BRIEF } from "@hive/shared";
 import { api } from "../api/client";
 import type { CardLive } from "../components/cardState";
 import { ForYouProvider, useForYou } from "../components/forYou";
@@ -672,7 +673,7 @@ describe("back to For you after a lane action", () => {
   };
   const errorLine = (...actions: ErrorAction[]) =>
     ({ kind: "error", id: "e1", at: "t", message: "The turn failed.", actions }) as const;
-  const refineCard: CardDetail = { ...detail, lane: "refine", chat: [chat("product-owner", "Ready when you are.", "p1")] };
+  const refineCard: CardDetail = { ...detail, lane: "refine", brief: specCard.brief, chat: [chat("product-owner", "Ready when you are.", "p1")] };
   const tryItCard: CardDetail = { ...specCard, lane: "tryit", spec: { ...specCard.spec!, review: "fresh" }, chat: [] };
 
   let go: (to: string) => void = () => {};
@@ -984,7 +985,7 @@ describe("the lane bar and the Send row", () => {
   };
   const err = (...actions: ErrorAction[]) =>
     ({ kind: "error", id: "e1", at: "t", message: "The turn failed.", actions }) as const;
-  const refine: CardDetail = { ...detail, lane: "refine", chat: [chat("product-owner", "Ready.", "p1")] };
+  const refine: CardDetail = { ...detail, lane: "refine", brief: specCard.brief, chat: [chat("product-owner", "Ready.", "p1")] };
 
   it("Refine (How to verify 1): Good sits above the Brief in the bar and in the Send row", () => {
     show({ ...refine });
@@ -995,6 +996,24 @@ describe("the lane bar and the Send row", () => {
       expect(place.getByRole("button", { name: "Good · on to Mockup" })).toBeEnabled();
       expect(place.getByRole("button", { name: "Good · skip to Spec" })).toBeEnabled();
     }
+  });
+
+  it("Refine with no brief: both Goods are greyed in the bar and the Send row, with the reason shown", () => {
+    show({ ...refine, brief: null });
+    for (const place of [laneBar(), sendRow()]) {
+      expect(place.getByRole("button", { name: "Good · on to Mockup" })).toBeDisabled();
+      expect(place.getByRole("button", { name: "Good · skip to Spec" })).toBeDisabled();
+    }
+    expect(screen.getAllByText(NO_BRIEF).length).toBeGreaterThan(0);
+  });
+
+  it("Refine with a brief: both Goods are enabled and no brief reason shows", () => {
+    show({ ...refine });
+    for (const place of [laneBar(), sendRow()]) {
+      expect(place.getByRole("button", { name: "Good · on to Mockup" })).toBeEnabled();
+      expect(place.getByRole("button", { name: "Good · skip to Spec" })).toBeEnabled();
+    }
+    expect(screen.queryByText(NO_BRIEF)).toBeNull();
   });
 
   it("Refine with a turn running: both places show Stop and greyed Goods with their reason", () => {
@@ -1592,7 +1611,7 @@ describe("Esc on the card page (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.m
     // Good is greyed while a turn runs, so its row only shows between turns; Chat.test.tsx puts a row beside a running
     // reply.
     const stop = vi.spyOn(api, "stop").mockResolvedValue(undefined as never);
-    page({ ...detail, lane: "refine", turnStatus: { status: "waiting", waitingFor: "per printer or all printers" } }, "/cards/c1");
+    page({ ...detail, lane: "refine", brief: specCard.brief, turnStatus: { status: "waiting", waitingFor: "per printer or all printers" } }, "/cards/c1");
     await userEvent.click(laneBar().getByRole("button", { name: "Good · on to Mockup" }));
     expect(screen.getByRole("group", { name: "Confirm Good · on to Mockup" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
@@ -1633,6 +1652,7 @@ describe("Card size and route", () => {
   const sized = {
     ...detail,
     lane: "refine",
+    brief: specCard.brief,
     size: { size: "small", by: "product-owner", reason: "A few files.", at: "2026-12-03T10:00:00Z" },
     sizes: [{ size: "small", by: "product-owner", reason: "A few files.", at: "2026-12-03T10:00:00Z" }],
     route: { route: "spec", reason: "Nothing to show." },

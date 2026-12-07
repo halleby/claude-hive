@@ -182,7 +182,15 @@ describe("LaneBar, Spec's review state", () => {
   });
 });
 
-const refine = (over: Partial<CardDetail> = {}): CardDetail => detail("none", { lane: "refine", spec: null, ...over });
+const BRIEF: CardDetail["brief"] = {
+    title: "Adjustable printer font",
+    problem: "Labels are too small to read.",
+    whoItsFor: "Operators",
+    whatDoneLooksLike: ["Font size per printer"],
+    outOfScope: [],
+    openPoints: [],
+  };
+const refine = (over: Partial<CardDetail> = {}): CardDetail => detail("none", { lane: "refine", spec: null, brief: BRIEF, ...over });
 const goodOnToMockup = () => bar().getByRole("button", { name: "Good · on to Mockup" });
 const goodSkip = () => bar().getByRole("button", { name: "Good · skip to Spec" });
 
@@ -341,7 +349,7 @@ describe("LaneBar", () => {
 describe("LaneBar, the talk lanes' turn status", () => {
   const waitingFor = { status: "waiting", waitingFor: "where the guidance lives" } as const;
   const refine = (over: Partial<CardDetail> = {}) =>
-    detail("none", { lane: "refine", spec: null, ...over });
+    detail("none", { lane: "refine", spec: null, brief: BRIEF, ...over });
   const TalkBar = ({ d }: { d: CardDetail }) => (
     <LaneBar cardId={d.id} actions={laneActionsFor(d)} onMoved={() => {}} state={<TurnStatusLine detail={d} />} />
   );
