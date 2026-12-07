@@ -256,10 +256,19 @@ describe("the real shared files", () => {
     expect(holding).toEqual(["project-chat.md"]);
   });
 
-  it("gives a rider the Hands-off rules in its message: the spec keeper's text ends with hands-off.md's", () => {
+  it("gives a rider the Hands-off rules in its message: the spec keeper's text holds hands-off.md's and ends with writing.md's", () => {
     const keeper = loadRole("spec-keeper");
-    expect(keeper.instructions.endsWith(byId("hands-off").text)).toBe(true);
-    expect(keeper.shared).toEqual(["hands-off"]);
+    expect(keeper.instructions).toContain(byId("hands-off").text);
+    expect(keeper.instructions.endsWith(byId("writing").text)).toBe(true);
+    expect(keeper.shared).toEqual(["hands-off", "writing"]);
+  });
+
+  // docs/specs/2026-12-07-hive-sessions-write-in-asd-ste100.md, The test: a new role file fails this until someone
+  // decides whether it writes for the person.
+  it("names every role file but the committer in writing.md", () => {
+    const files = listRoles().map((entry) => entry.name).filter((name) => name !== "committer").sort();
+    expect([...byId("writing").roles].sort()).toEqual(files);
+    expect(byId("writing").roles).toHaveLength(16);
   });
 });
 
@@ -371,17 +380,17 @@ describe("Hive.roles()", () => {
   it("lists the shared files, and each role's own text with the shared files it gets and the session it rides in (docs/specs/2026-12-03-review-the-role-instructions.md)", () => {
     const { roles, shared } = hiveWith(listRoles(), () => listShared()).roles();
     expect(shared!.map((file) => [file.title, file.roles.length])).toEqual([
-      ["Hands-off roles", 13], ["Sizing the work", 6], ["Talk roles", 3],
+      ["Hands-off roles", 13], ["Sizing the work", 6], ["Talk roles", 3], ["Writing for the person", 16],
     ]);
     const by = (name: string) => roles.find((r) => r.name === name)!;
     const own = (name: string) => parseRole(name, readFileSync(join(ROLES_DIR, `${name}.md`), "utf8")).instructions;
-    expect(by("developer").shared).toEqual(["hands-off", "sizing"]);
+    expect(by("developer").shared).toEqual(["hands-off", "sizing", "writing"]);
     expect(by("developer").instructions).toBe(own("developer"));
-    expect(by("product-owner").shared).toEqual(["sizing", "talk"]);
+    expect(by("product-owner").shared).toEqual(["sizing", "talk", "writing"]);
     for (const rider of ["spec-keeper", "feedback-reader", "spec-amender"]) expect(by(rider).ridesIn, rider).toBe("spec-writer");
     for (const rider of ["idea-draft", "phases-draft"]) expect(by(rider).ridesIn, rider).toBe("project-chat");
     expect(by("developer")).not.toHaveProperty("ridesIn");
-    expect(by("project-chat")).not.toHaveProperty("shared");
+    expect(by("project-chat").shared).toEqual(["writing"]);
     expect(by("project-chat")).not.toHaveProperty("ridesIn");
     expect(by("manager")).toMatchObject({ planned: true });
     expect(by("manager")).not.toHaveProperty("shared");
