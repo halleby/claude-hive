@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isStandalone, PHONE_QUERY, STANDALONE_QUERY, usePhoneWidth, useStandalone } from "./phone";
+import { isStandalone, PHONE_QUERY, STACKED_QUERY, STANDALONE_QUERY, usePhoneWidth, useStackedWidth, useStandalone } from "./phone";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,6 +46,31 @@ describe("usePhoneWidth", () => {
     expect(result.current).toBe(true);
     act(() => stub.set(false));
     expect(result.current).toBe(false);
+    unmount();
+    expect(stub.listeners.size).toBe(0);
+  });
+});
+
+describe("useStackedWidth (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md)", () => {
+  it("asks for the 60rem query", () => {
+    expect(STACKED_QUERY).toBe("(max-width: 60rem)");
+    const stub = stubMatchMedia(true);
+    const { result } = renderHook(() => useStackedWidth());
+    expect(stub.matchMedia).toHaveBeenCalledWith(STACKED_QUERY);
+    expect(result.current).toBe(true);
+  });
+
+  it("is false where matchMedia is missing", () => {
+    vi.stubGlobal("matchMedia", undefined);
+    const { result } = renderHook(() => useStackedWidth());
+    expect(result.current).toBe(false);
+  });
+
+  it("follows the window as it crosses 60rem, and stops listening on unmount", () => {
+    const stub = stubMatchMedia(false);
+    const { result, unmount } = renderHook(() => useStackedWidth());
+    act(() => stub.set(true));
+    expect(result.current).toBe(true);
     unmount();
     expect(stub.listeners.size).toBe(0);
   });

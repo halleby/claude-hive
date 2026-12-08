@@ -400,6 +400,20 @@ components:
     typography: "{typography.andon-body}"
     rounded: "{rounded.andon-lg}"
     padding: "24px"
+  fold-panel:
+    backgroundColor: "{colors.andon-light-surface-1}"
+    textColor: "{colors.andon-light-ink}"
+    typography: "{typography.andon-head}"
+    rounded: "{rounded.andon-lg}"
+    height: "44px"
+    padding: "8px 24px"
+  chat-row:
+    backgroundColor: "transparent"
+    textColor: "{colors.andon-light-ink}"
+    typography: "{typography.andon-head}"
+    rounded: "{rounded.andon-lg}"
+    height: "44px"
+    padding: "12px 24px"
   status-pill:
     backgroundColor: "{colors.andon-light-surface-3}"
     textColor: "{colors.andon-light-ink-2}"
@@ -429,6 +443,8 @@ Rules:
 - The Sentence Case Rule. Sentence case everywhere: no `text-transform`, no letter-spacing, in any skin.
 - The Bundled Fonts Rule. Fonts are bundled OFL files in `public/fonts/`, declared with `@font-face` in `tokens.css` and served by the hive; nothing loads from the network.
 - The Flat Rule. No shadow outside popovers.
+- The Earlier Work Folds Rule. Earlier work folds to one row with a summary: a `FoldPanel` is Panel's frame with a head that is one button (chevron, title, a one-line summary cut with an ellipsis, two lines below 40rem), its counts in mono with tabular numerals; open, the body shows under it, and which folds are open is kept in this browser (`hive.openFolds`). Fold rows sit in `.folds`, closer together than panels.
+- The Chat Closes To A Row Rule. On the stacked card page (below 60rem) the chat closes to one row, a `ChatRow`: chevron, the chat's title, then "12 messages ·" and up to two lines of what the session does or said last. In the side layout a session's message has no box, set through `--bubble-session-*` on the chat panel.
 Don't:
 - Don't use colour for anything but status.
 - Don't mark a project with a stripe, rail, border or a bare colour spot; it is the project mark, its icon on a square of its colour.

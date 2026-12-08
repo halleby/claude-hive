@@ -39,15 +39,14 @@ export function LaneActionButtons({ actions, press, busy, compact, quiet = false
 }
 
 /**
- * The line under a place's buttons: why the main action is greyed (`greyedReason`), then the place's own error for a
- * refused press. `end` lines it up with buttons at the row's end, as next to Send.
+ * The line under a place's buttons: why its action is greyed, then the place's own error for a refused press.
  */
-export function LaneActionNote({ reason, error, align }: { reason: string | null; error: string | null; align?: "end" }) {
+export function LaneActionNote({ reason, error }: { reason: string | null; error: string | null }) {
   if (!reason && !error) return null;
   return (
     <>
       {reason ? (
-        <p className={styles.reason} data-align={align}>
+        <p className={styles.reason}>
           {reason}
         </p>
       ) : null}

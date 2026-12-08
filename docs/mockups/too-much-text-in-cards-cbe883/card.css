@@ -1,0 +1,1498 @@
+/*
+ * The card page, copied from the app's CSS modules (Card, Panel, Button, ChatBubble, Chat, PendingCard, LaneBar,
+ * LaneSteps, Rounds, ChecklistView) with role tokens only. What is new in this mockup is marked NEW.
+ */
+
+/* ---------- Page ---------- */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.main {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: var(--space-6) var(--space-8) var(--space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+}
+
+/* ---------- Header (the graphite shell) ---------- */
+.header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  min-height: calc(var(--control-height) + var(--space-2) + var(--border-width));
+  padding: var(--space-1) var(--space-8);
+  background: var(--color-header-bg);
+  border-bottom: var(--border-width) solid var(--color-header-border);
+  color-scheme: var(--color-scheme);
+  color: var(--color-text);
+}
+
+.hname {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+}
+
+.hmark {
+  width: var(--logo-size, 24px);
+  height: var(--logo-size, 24px);
+  fill: none;
+}
+
+.hmark .accent,
+.activity .logo .accent {
+  stroke: var(--color-logo-accent);
+  fill: var(--color-logo-accent);
+}
+
+.hmark .cell,
+.activity .logo .cell {
+  fill: none;
+  stroke: var(--color-logo);
+}
+
+.hnav {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.hlink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-control);
+  font-weight: var(--weight-label);
+  white-space: nowrap;
+}
+
+.hcount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--pill-height-sm);
+  height: var(--pill-height-sm);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--color-needs-you-bg);
+  color: var(--color-needs-you-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.hright {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.hmeter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hmeter b {
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-weight: var(--weight-regular);
+}
+
+.hbar {
+  width: 56px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.hbar i {
+  display: block;
+  height: 100%;
+  background: var(--color-text);
+}
+
+.hversion {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* ---------- Icons ---------- */
+.icon {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.icon[data-size="md"] {
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
+}
+
+.icon[data-size="sm"] {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+}
+
+/* ---------- Top band ---------- */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.titleGroup {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.project {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--card-title-line-height);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  white-space: nowrap;
+}
+
+.pmark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--project-mark-size-md);
+  height: var(--project-mark-size-md);
+  border-radius: var(--radius-md);
+  background: var(--project-color);
+  color: var(--color-project-on);
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  white-space: nowrap;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+/* ---------- Coupon track ---------- */
+.steps {
+  flex: 1 1 100%;
+  display: flex;
+  gap: var(--stub-gap);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--stub-height);
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--color-stub-future-border);
+  border-radius: var(--stub-radius);
+  color: var(--color-text-muted);
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+.step[data-status="past"] {
+  border-color: var(--color-stub-used-bg);
+  background: var(--color-stub-used-bg);
+  color: var(--color-stub-used-text);
+  cursor: pointer;
+}
+
+.step[data-status="current"] {
+  border-color: var(--color-stub-current-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.step .mark {
+  color: var(--color-text-secondary);
+}
+
+.step[data-status="current"][data-state="needs-you"] {
+  border-color: var(--color-needs-you-lamp);
+  background: var(--color-needs-you-lamp);
+  color: var(--color-on-needs-you-lamp);
+}
+
+.step[data-status="current"][data-state="needs-you"] .mark {
+  color: inherit;
+}
+
+.steps[data-dim] .step[data-status="current"][data-state] {
+  border-color: var(--color-stub-current-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.steps[data-dim] .step[data-status="current"][data-state] .mark {
+  color: var(--color-text-secondary);
+}
+
+.step[data-status="future"] .icon,
+.step[data-status="skipped"] .icon {
+  color: var(--color-faint);
+}
+
+.step[data-status="skipped"] {
+  border-style: dashed;
+}
+
+.step[data-status="skipped"] .sname {
+  text-decoration: line-through;
+}
+
+@media (max-width: 72rem) {
+  .step {
+    justify-content: center;
+    padding: 0 var(--space-2);
+  }
+
+  .step:not([data-status="current"]) .sname {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .step[data-status="current"] {
+    flex: 0 0 auto;
+    padding: 0 var(--space-4);
+  }
+}
+
+/* ---------- Columns ---------- */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  grid-template-rows: 1fr;
+  align-items: stretch;
+  flex: 1;
+  min-height: var(--chat-min-height);
+}
+
+/* NEW: a hands-off lane (Plan, Build, Check, Ship) and Done. The session's chat takes a narrow side column, and the
+   lane's result takes the rest. */
+.columns[data-layout="side"] {
+  grid-template-columns: minmax(0, var(--mk-side-width)) minmax(0, 1fr);
+}
+
+.columns > * {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.columns > .chatPanel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.rightStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.laneBarSlot {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: var(--space-6);
+  margin-bottom: calc(-1 * var(--space-6));
+  background: var(--color-page);
+}
+
+.columns > .specColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  overflow: hidden;
+}
+
+.specColumn > .laneBarSlot {
+  position: static;
+}
+
+.specColumn > .specPanel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.specBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-width: 60rem) {
+  .page,
+  .mk-has-controls .page {
+    height: auto;
+    flex: none;
+  }
+
+  .main {
+    flex: none;
+  }
+
+  .columns,
+  .columns[data-layout="side"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    flex: none;
+    min-height: 0;
+  }
+
+  .columns > *,
+  .columns > .chatPanel,
+  .columns > .specColumn,
+  .specColumn > .specPanel {
+    overflow: visible;
+  }
+
+  .specBody {
+    overflow-y: visible;
+  }
+
+  .laneBarSlot {
+    position: static;
+  }
+
+  /*
+   * NEW, stacked: one order for every lane. What waits for you (the question, or an error line) leads, then the lane
+   * bar, then the chat as one closed row, then the lane's work, then Try it's feedback box, then the folds.
+   */
+  .columns > .rightStack,
+  .columns > .specColumn {
+    display: contents;
+  }
+
+  .columns > .chatPanel {
+    order: 3;
+  }
+
+  .rightStack > *,
+  .specColumn > * {
+    order: 4;
+  }
+
+  .rightStack > .stackNeeds,
+  .specColumn > .stackNeeds {
+    order: 1;
+  }
+
+  .rightStack > .laneBarSlot,
+  .specColumn > .laneBarSlot {
+    order: 2;
+  }
+
+  .rightStack > .stackFeedback {
+    order: 5;
+  }
+
+  .rightStack > .folds {
+    order: 6;
+  }
+}
+
+/* What waits for you, lifted above the chat: only on a stacked page */
+.stackNeeds,
+.stackFeedback {
+  display: none;
+}
+
+/* The chat's closed row: only on a stacked page */
+.chatToggle {
+  display: none;
+}
+
+@media (max-width: 60rem) {
+  .stackNeeds,
+  .stackFeedback {
+    display: block;
+  }
+
+  .stackNeeds .row {
+    align-items: stretch;
+  }
+
+  .stackNeeds .bubble {
+    max-width: 100%;
+  }
+
+  /* Inside the chat they would show twice */
+  .log [data-needs],
+  .chatPanel .feedback {
+    display: none;
+  }
+
+  .columns > .chatPanel {
+    padding: 0;
+  }
+
+  .chatPanel > .ptitle {
+    display: none;
+  }
+
+  .chatToggle {
+    display: flex;
+  }
+
+  .chatPanel .chat {
+    display: none;
+  }
+
+  .chatPanel[data-open] .chat {
+    display: flex;
+    padding: var(--space-5) var(--space-6) var(--space-6);
+    border-top: var(--border-width) solid var(--color-border);
+  }
+
+  .chatPanel[data-open] .foldChevron {
+    transform: rotate(90deg);
+  }
+
+  /* The closed chat row: the speaker, then two lines of what it is doing or said last */
+  .chatToggle .foldSummary {
+    flex-basis: 100%;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    padding-left: calc(var(--icon-size-md) + var(--space-4));
+    white-space: normal;
+  }
+
+  .chatToggle {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-block: var(--space-3);
+  }
+
+  .headLine {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+}
+
+/* ---------- Panel ---------- */
+.panel {
+  min-width: 0;
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+}
+
+.ptitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--panel-head-min-height);
+  margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) var(--space-5);
+  padding: var(--space-2) var(--space-6);
+  border-bottom: var(--border-width) solid var(--color-border);
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+/* NEW: the panel title's quiet tail, such as "Product owner · ready" */
+.ptitle .ptail {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+}
+
+/* ---------- NEW: a folded panel (earlier work) ---------- */
+.fold {
+  min-width: 0;
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.foldHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: var(--panel-head-min-height);
+  padding: var(--space-2) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.foldHead:hover {
+  background: var(--color-row-hover);
+}
+
+.foldChevron {
+  color: var(--color-text-muted);
+  transition: transform var(--duration-fast);
+}
+
+.fold[data-open] .foldChevron {
+  transform: rotate(90deg);
+}
+
+.foldTitle {
+  flex: none;
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+.foldSummary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.foldSummary .num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.fold[data-open] .foldHead {
+  border-bottom: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.foldBody {
+  display: none;
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+.fold[data-open] .foldBody {
+  display: block;
+}
+
+.folds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* ---------- Buttons ---------- */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: calc(var(--space-1) / 2) var(--space-6);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-label);
+  font-size: var(--text-control);
+  font-weight: var(--weight-label);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+
+.button[data-compact] {
+  min-height: var(--control-height-compact);
+  padding: calc(var(--space-1) / 2) var(--space-5);
+}
+
+.button[data-size="sm"] {
+  min-height: var(--control-height-sm);
+  padding: calc(var(--space-1) / 2) var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.button[data-variant="primary"] {
+  background: var(--color-primary-bg);
+  border-color: transparent;
+  color: var(--color-primary-text);
+}
+
+.button[data-variant="primary"]:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.button[data-variant="ghost"] {
+  border-color: transparent;
+  color: var(--color-accent-text);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 40rem) {
+  .button,
+  .button[data-compact],
+  .button[data-size="sm"] {
+    min-height: var(--target-touch);
+  }
+}
+
+/* ---------- Lane bar ---------- */
+.bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.barRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.barButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.state {
+  flex: auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+  color: var(--color-text-secondary);
+}
+
+.state .sep {
+  color: var(--color-text-muted);
+}
+
+.state[data-turn="ready"] .icon {
+  color: var(--color-working-text);
+}
+
+.state[data-turn="waiting"] .icon {
+  color: var(--color-needs-you-text);
+}
+
+.state[data-review="stale"] {
+  color: var(--color-needs-you-text);
+}
+
+.state[data-paused] {
+  color: var(--color-paused-text);
+}
+
+.reason {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.bar .reason {
+  text-align: right;
+}
+
+/* ---------- Chat ---------- */
+.chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-right: var(--space-2);
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.row[data-from="you"] {
+  align-items: flex-end;
+}
+
+/* NEW: a run of messages from one speaker shows the speaker once, and sits closer together */
+.row[data-cont] {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+/* In the side column, boxless messages keep the log's full gap, so each reads as its own */
+.columns[data-layout="side"] .row[data-cont] {
+  margin-top: 0;
+}
+
+.label {
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  line-height: var(--leading-tight);
+  color: var(--color-text-muted);
+}
+
+.bubble {
+  max-width: 85%;
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-muted);
+  font-family: var(--font-chat);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
+  overflow-wrap: anywhere;
+}
+
+.bubble p + p,
+.bubble p + ul,
+.bubble ul + p {
+  margin-top: var(--space-3);
+}
+
+.bubble ul {
+  padding-left: var(--space-7);
+}
+
+.bubble[data-from="you"] {
+  background: var(--color-bubble-own-bg);
+  border-color: var(--color-bubble-own-border);
+}
+
+.bubble[data-from="error"] {
+  background: var(--color-stopped-bg);
+  border-color: var(--color-stopped-border);
+  color: var(--color-stopped-text);
+}
+
+.bubble .errorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+/* NEW: in the side column a session's messages are text under its name, with no box; your own keep the bubble */
+.columns[data-layout="side"] .bubble {
+  max-width: 100%;
+}
+
+.columns[data-layout="side"] .bubble[data-from="session"] {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+}
+
+/* A hive note: one muted line */
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.note b {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-semibold);
+}
+
+/* NEW: a long note shows two lines, and "Show all" opens it */
+.note[data-long] .noteText {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.note[data-long][data-open] .noteText {
+  display: block;
+}
+
+.noteMore {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+code {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+/* The activity line */
+.activity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.activity .grow {
+  flex: 1;
+}
+
+.activity svg.logo {
+  flex: none;
+  width: var(--project-mark-size-md);
+  height: var(--project-mark-size-md);
+}
+
+
+/* The reply row */
+.reply {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  row-gap: var(--space-3);
+}
+
+.reply > * {
+  grid-column: 1 / -1;
+}
+
+.reply > .input {
+  grid-row: 2;
+  grid-column: 1;
+  min-height: var(--control-height-reply);
+  padding: calc((var(--control-height-reply) - 1lh - 2 * var(--border-width)) / 2) var(--space-4);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: var(--font-chat);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
+  resize: none;
+  field-sizing: content;
+}
+
+.reply > .input:disabled {
+  background: var(--color-surface-muted);
+  cursor: not-allowed;
+}
+
+.reply .send,
+.reply .stop {
+  grid-row: 2;
+  min-height: var(--control-height-reply);
+  margin-left: var(--space-3);
+}
+
+.reply .send {
+  grid-column: 2;
+}
+
+.reply .stop {
+  grid-column: 3;
+}
+
+.sendRowEnd {
+  justify-self: end;
+}
+
+.sendRowNote {
+  justify-self: end;
+}
+
+/* NEW, "Actions: once": each lane action shows once, in the lane bar, at every width. The Send row keeps only Send,
+   and the activity line and the error line keep their words. */
+html[data-mk-actions="once"] .sendRowEnd,
+html[data-mk-actions="once"] .sendRowNote,
+html[data-mk-actions="once"] .reply .stop,
+html[data-mk-actions="once"] .activityStop,
+html[data-mk-actions="once"] .errorActions {
+  display: none;
+}
+
+/* "Twice (today)": on a phone the bar leaves Stop to the chat */
+@media (max-width: 40rem) {
+  html[data-mk-actions="twice"] .bar [data-action="Stop"] {
+    display: none;
+  }
+}
+
+/* ---------- The question card (PendingCard) ---------- */
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border: var(--lamp-border-width) solid var(--color-needs-you-lamp);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.pending[data-paused] {
+  border-width: var(--border-width);
+  border-color: var(--color-border);
+}
+
+.lamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  border-radius: var(--radius-sm);
+  background: var(--color-needs-you-lamp);
+  color: var(--color-on-needs-you-lamp);
+}
+
+.pending[data-paused] .lamp {
+  background: var(--color-paused-bg);
+  color: var(--color-paused-text);
+}
+
+.qlegend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.qtext {
+  font-family: var(--font-chat);
+  font-size: var(--text-read);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-read);
+}
+
+.qdesc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-left: var(--space-6);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: var(--leading-read);
+}
+
+.qdesc strong {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.qoptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.qfoot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+/* ---------- Documents: the brief and the spec ---------- */
+.doc {
+  font-family: var(--font-ui);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
+  max-width: var(--measure);
+}
+
+.doc h1 {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-head);
+  font-size: var(--text-doc-1);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+.doc h2 {
+  margin: var(--space-7) 0 var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--border-width) solid var(--color-border);
+  font-family: var(--font-head);
+  font-size: var(--text-doc-2);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+.doc h2:first-child,
+.doc h3:first-child {
+  margin-top: 0;
+}
+
+.doc h3 {
+  margin: var(--space-6) 0 var(--space-2);
+  font-family: var(--font-head);
+  font-size: var(--text-doc-3);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+.doc p + p,
+.doc p + ul,
+.doc ul + p {
+  margin-top: var(--space-3);
+}
+
+.doc ul {
+  padding-left: var(--space-7);
+}
+
+.doc li + li {
+  margin-top: var(--space-2);
+}
+
+/* NEW: the route, at the brief's end, under a hairline instead of in a boxed band at its top */
+.route {
+  margin-top: var(--space-7);
+  padding-top: var(--space-5);
+  border-top: var(--border-width) solid var(--color-border);
+  max-width: var(--measure);
+}
+
+.routeHead {
+  font-family: var(--font-head);
+  font-size: var(--text-doc-3);
+  font-weight: var(--weight-head);
+}
+
+.routeLine {
+  margin: var(--space-2) 0 var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.switchRow {
+  display: grid;
+  grid-template-columns: 5rem auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: var(--border-width) solid var(--color-border);
+  font-size: var(--text-md);
+}
+
+.switchRow:first-of-type {
+  border-top: 0;
+}
+
+.switchRow .why {
+  color: var(--color-text-muted);
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.switch i {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+}
+
+.switch i::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+
+.switch[data-on] i {
+  background: var(--color-control-accent);
+}
+
+.switch[data-on] i::after {
+  left: 16px;
+}
+
+/* NEW: the spec's head lines as quiet text, not boxed bands */
+.headLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+/* ---------- Mockup panel ---------- */
+.mockupOpen {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.mockupPath {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+/* ---------- Lists: the checklist, bullets and reports ---------- */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--border-width) solid var(--color-border);
+  line-height: var(--leading-body);
+}
+
+.item:first-child {
+  border-top: 0;
+}
+
+.item .tick {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-size);
+  height: calc(1em * var(--leading-body));
+  color: var(--color-text-secondary);
+}
+
+.item[data-status="done"] {
+  color: var(--color-text-secondary);
+}
+
+.item[data-status="running"] {
+  font-weight: var(--weight-semibold);
+}
+
+.ring {
+  width: var(--tick-size);
+  height: var(--tick-size);
+  border: var(--tick-line) solid var(--color-faint);
+  border-radius: 50%;
+}
+
+.section + .section {
+  margin-top: var(--space-6);
+}
+
+.sectionHead {
+  margin-bottom: var(--space-3);
+  font-family: var(--font-head);
+  font-size: var(--text-doc-4);
+  font-weight: var(--weight-head);
+}
+
+.result {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  white-space: nowrap;
+}
+
+.result[data-r="pass"] {
+  background: var(--color-working-bg);
+  color: var(--color-working-text);
+}
+
+.result[data-r="fail"] {
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+}
+
+.result[data-r="cant"] {
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral-text);
+}
+
+.evidence {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.bulletText {
+  flex: 1;
+  min-width: 0;
+}
+
+.files {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.files li + li {
+  margin-top: var(--space-1);
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-5);
+  font-size: var(--text-md);
+}
+
+.kv dt {
+  color: var(--color-text-muted);
+}
+
+.kv dd {
+  margin: 0;
+}
+
+.appRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.appState {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-working-text);
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tickPair {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* The feedback box in Try it */
+.feedback {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.feedback textarea {
+  min-height: calc(var(--control-height-reply) * 2.4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: var(--font-chat);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
+  resize: vertical;
+}
+
+.feedbackRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+/* Paused: the title steps back */
+html[data-mk-state="paused"] .cardTitle {
+  color: var(--color-text-secondary);
+}
+
+/* ---------- Phone ---------- */
+@media (max-width: 40rem) {
+  .main {
+    padding: var(--space-5) var(--space-5) var(--space-7);
+  }
+
+  .header {
+    padding: var(--space-1) var(--space-5);
+  }
+
+  .hnav .hlink:not(:first-child),
+  .hright .hmeter,
+  .hversion {
+    display: none;
+  }
+
+  .project .pname {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .cardTitle {
+    font-size: var(--text-2xl);
+  }
+
+  .steps {
+    gap: var(--lane-strip-gap);
+  }
+
+  .step {
+    min-height: var(--target-touch);
+    padding: 0;
+  }
+
+  .step[data-status="current"] {
+    padding: 0 var(--space-3);
+  }
+
+  .foldSummary {
+    white-space: normal;
+  }
+
+  .foldHead {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .switchRow {
+    grid-template-columns: 4rem auto;
+  }
+
+  .switchRow .why {
+    grid-column: 1 / -1;
+  }
+}

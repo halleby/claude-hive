@@ -5,7 +5,7 @@ import { resetWords, type CardDetail, type ReviewState } from "@hive/shared";
 import { api } from "../api/client";
 import type { MockupInfo } from "@hive/shared";
 import { LaneActionDoneProvider, laneActionsFor } from "./laneActions";
-import { LaneBar, REVIEW_TEXT, ReviewStateLine, TurnStatusLine } from "./LaneBar";
+import { LaneBar, REVIEW_TEXT, SpecStateLine, TurnStatusLine } from "./LaneBar";
 
 function detail(review: ReviewState, over: Partial<CardDetail> = {}, text: string | null = "# Spec"): CardDetail {
   return {
@@ -58,9 +58,9 @@ function detail(review: ReviewState, over: Partial<CardDetail> = {}, text: strin
 
 afterEach(() => vi.restoreAllMocks());
 
-/** The bar as the Spec view draws it: its review state line and every action on offer. */
+/** The bar as the Spec view draws it: its one state line and every action on offer. */
 function SpecBar({ d, onMoved = () => {} }: { d: CardDetail; onMoved?: () => void }) {
-  return <LaneBar cardId={d.id} actions={laneActionsFor(d)} onMoved={onMoved} state={<ReviewStateLine detail={d} />} />;
+  return <LaneBar cardId={d.id} actions={laneActionsFor(d)} onMoved={onMoved} state={<SpecStateLine detail={d} />} />;
 }
 function PlainBar({ d, onMoved = () => {} }: { d: CardDetail; onMoved?: () => void }) {
   return <LaneBar cardId={d.id} actions={laneActionsFor(d)} onMoved={onMoved} />;
@@ -178,7 +178,7 @@ describe("LaneBar, Spec's review state", () => {
   });
 
   it("draws no state line without a spec", () => {
-    expect(render(<ReviewStateLine detail={{ ...detail("none"), spec: null }} />).container).toBeEmptyDOMElement();
+    expect(render(<SpecStateLine detail={{ ...detail("none"), spec: null }} />).container).toBeEmptyDOMElement();
   });
 });
 
@@ -487,5 +487,29 @@ describe("LaneBar, paused", () => {
     bar(pausedDetail());
     await userEvent.click(screen.getByRole("button", { name: "Resume" }));
     expect(resume).toHaveBeenCalledWith("c1");
+  });
+});
+
+describe("SpecStateLine", () => {
+  const ready = { status: "ready" as const, waitingFor: null };
+  it("joins the turn status and the review in one status region", () => {
+    const d = detail("fresh", { turnStatus: ready });
+    render(<SpecStateLine detail={d} />);
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent(`Spec ready · ${REVIEW_TEXT.fresh}`);
+  });
+  it("says only the review without a turn status", () => {
+    render(<SpecStateLine detail={detail("stale")} />);
+    expect(screen.getByRole("status")).toHaveTextContent(REVIEW_TEXT.stale);
+    expect(screen.getByRole("status").textContent).not.toContain("·");
+  });
+  it("says only the turn when the spec isn't written", () => {
+    render(<SpecStateLine detail={detail("none", { turnStatus: ready }, null)} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Spec ready");
+    expect(screen.getByRole("status").textContent).not.toContain("·");
+    expect(screen.getByRole("status").textContent).not.toContain("No review");
+  });
+  it("draws nothing with neither", () => {
+    expect(render(<SpecStateLine detail={detail("none", {}, null)} />).container).toBeEmptyDOMElement();
   });
 });

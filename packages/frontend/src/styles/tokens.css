@@ -630,6 +630,9 @@
   --color-stub-future-border: var(--border);
   --color-stub-current-border: var(--border-strong);
   --chat-min-height: 320px;
+  /* The chat's column in the hands-off lanes, Plan to Done: the lane's result takes the rest
+     (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, The side layout) */
+  --card-side-column: 24rem;
   --chat-log-min-height: 240px;
   --chat-log-max-height: 70vh;
   /* The cap of the card page, Sessions, Tokens, Projects, Role prompts, Settings and project chats (docs/specs/2026-11-30-wider-pages-on-desktop-screens.md) */

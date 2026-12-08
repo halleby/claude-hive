@@ -27,7 +27,7 @@ look (`docs/specs/2026-12-01-restyle-hive-fully-in-the-cockpit-s-inst.md`), whos
   `--color-stopped-lamp`, and `--state-lamp` through `[data-state]`); working, versions and done only ever take their
   tint.
 - **One lit thing at a time.** While a question or permission waits on the card page, the question card is the lamp:
-  the lane bar's actions and the Send row's go quiet (none drawn primary; an action that asks first still asks), the
+  the lane bar's actions go quiet (none drawn primary; an action that asks first still asks), the
   reply's Send isn't primary, and the coupon track's stub drops its lamp and its colour to the plain current outline.
 - **The signature move is the coupon track,** the same in every skin: a card's journey through the ten lanes as ten
   stubs of one width (`components/LaneSteps.tsx`). The lanes behind it are filled quietly and link back to themselves,
@@ -61,8 +61,8 @@ The CSS is built so that the whole app can be restyled without touching any comp
 - **Figures are mono with tabular numerals:** counts, percentages, tokens, money, ports and the version.
 - **Targets are 32, 28 and 24px** (a button, a compact one, a small one), which pass WCAG 2.2's 24px minimum. Text holds 4.5:1 in every skin and theme; disabled controls are the only exception. A focus ring, a field's edge and a picked option's edge hold 3:1.
 - **Compact is token values and one row layout:** `<html data-density="compact">` turns `tokens.css`'s padding and gap tokens down (never a reading size), and Home's entries become rows. The Board's own Compact (lanes sharing the width, Done as a count) follows the same setting.
-- **A field and the buttons beside it share one height.** A chat's reply field starts one line high at `--control-height-reply`, with Send and Stop beside it at the same height, and grows with what you write; the lane's actions take the next line, at its end.
-- **Reading is its own size:** a chat's messages, a question, the brief and the spec are set at `--text-read` (15px in Andon, Fluent calm and Swiss precision, 17px in Hyperlegible) at `--leading-read` (1.5), in a column of about 72 characters (`--measure`). A document's headings are real steps over it (`--text-doc-1`…`4`: 1.6×, 1.4×, 1.25× and 1.15×), in the skin's heading face; a section head is never the same size as the text under it.
+- **A field and the buttons beside it share one height.** A chat's reply field starts one line high at `--control-height-reply`, with Send beside it at the same height, and grows with what you write. The reply row holds the box and Send only; the lane's actions are the lane bar's.
+- **Reading is its own size:** a chat's messages, a question, the brief and the spec are set at `--text-read` (15px in Andon, Fluent calm and Swiss precision, 17px in Hyperlegible) at `--leading-read` (1.5), in a column of about 72 characters (`--measure`). The side column's chat is the one exception: a session's messages there are set at `--text-base` and `--leading-body`, with no box (see Card page). A document's headings are real steps over it (`--text-doc-1`…`4`: 1.6×, 1.4×, 1.25× and 1.15×), in the skin's heading face; a section head is never the same size as the text under it.
 - **Links have a colour of their own in every skin** (`--color-link`, the skin's `--link`), apart from the text and held to 4.5:1, with no underline until you hover them. Ghost buttons use `--color-accent-text`, the accent 70% mixed with ink, never the raw accent. A recommended option is an ordinary button whose words end "(Recommended)", drawn plain until you pick it: no outline, no tag, and never picked for you. That holds for a question's options; a lane action the hive recommends, such as a sized card's "Good · skip to Spec (Recommended)", is the lane's main action and is drawn primary.
 - **Selected inside a group, picked when alone.** In a segmented control (`ui/Segmented`: By lane / By project, Settings' skin and theme) the pressed item is selected: `--color-selected-bg` (surface-3) with ink at 600. A pressed thing that stands alone (a question's picked answer, a feed's picked answer, the picked sound) is picked: `--color-picked-bg` with a `--color-picked-border`, and a question's picked answer carries a check after its words.
 - **Focus is its own ring, never picked's look:** one rule in `global.css`, a 2px ring in the skin's `--color-focus`, standing `--focus-offset` off what it rings (the coupon track's stubs ring inside). Selected text and the caret take the focus colour too, and scrollbars the strong hairline.
@@ -96,7 +96,7 @@ The CSS is built so that the whole app can be restyled without touching any comp
   a project chat or a card whose lane has a reply box, you pick a chat, or the card moves to a new lane while you're
   on its page. It doesn't while a question waits, when the box is greyed out, when you're typing in another field, or
   on any live update afterwards. A chat screen gets this from `useFocusOnArrival` (`components/focusOnArrival.ts`).
-- **Esc stops a chat's reply,** as Stop does, on a card in Refine, Mockup or Spec and in a project chat, while Stop
+- **Esc stops a chat's reply,** as the bar's Stop does, on a card in Refine, Mockup or Spec and in a project chat, while Stop
   is shown. It doesn't stop anything while you're typing in another field, on a card whose reply box is greyed out,
   or on a card that waits for Claude's API. It works on the hive's page only, not in the mockup's own tab. If the
   reply was answering the message you last sent from the reply box, and the box is empty, that message comes back
@@ -138,46 +138,77 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
   the whole width (see Look). The title carries no state at all: the track's stub shows it and says its word. On a
   phone the project's mark stands alone, its name kept for screen readers. In a tight band the name gives way first,
   down to the mark alone.
-- **Left is where you talk:** the lane's chat, or in Try it your feedback box. **Right is what the lane is about,**
-  under the lane bar. Each half is half the width, and below 60rem they stack.
+- **One focus per lane** (`docs/changelog/2026-12-07-one-focus-per-lane-on-the-card-page.md`). Each lane has one thing
+  you read or press, and the rest goes quiet or folds. Each live lane view draws, in DOM order, the lead, the lane bar,
+  the chat, then the work, so Tab follows reading. Two layouts, set on `.columns` as `data-layout`:
+  - **`even`** (Ideas, Refine, Mockup, Spec): two columns of `1fr`. Left is where you talk, right is what the lane is about.
+  - **`side`** (Plan, Build, Check, Try it, Ship, Done): `minmax(0, var(--card-side-column)) minmax(0, 1fr)`, with
+    `--card-side-column` 24rem. The chat is a narrow column on the left over both rows. The lane bar is the right
+    column's first row, and the work scrolls on its own under it. The bar is no longer sticky, and has no band.
+  - Below 60rem both stack (see Stacked order).
 
-| Lane | Left: where you talk | Right: what the lane is about, under the lane bar |
-| --- | --- | --- |
-| Ideas | The project chat the idea came from, if any | The idea, with Save |
-| Refine | Product owner | The brief |
-| Mockup | Designer | The mockup, then the brief |
-| Spec | Spec writer | The spec |
-| Plan | Planner | The plan |
-| Build | Developer | What sent it back, Check's bugs, the checklist |
-| Check | Reviewer, then the seeder's and the tester's lines | The Check round: the reviewer's part and the tester's part (each How-to-verify bullet as Pass, Fail or Can't verify), then Small bugs; the build |
-| Try it | Your call: Try it's notes and your feedback box | Try it: the app, then Test data, then the test guide (Yours to try first, then The tester passed N, every bullet with Pass and Fail); then Check, Build, Plan |
-| Ship | Landing | Ship: Try it skipped, above what Land on main will do, while the route leaves Try it out; then Check, Build, Plan |
-| Done | The exception: the landed commit | The spec, Check, Build, Plan |
+| Lane | Layout | The focus | What goes quieter or folds |
+| --- | --- | --- | --- |
+| Ideas | even | The idea, with Save | Keeps its look |
+| Refine | even | The brief; a question while one waits | The route line and lane switches sit after the brief's last section, under a hairline, with no band |
+| Mockup | even | The mockup | The brief folds to one row under it |
+| Spec | even | The spec; a question while one waits | One state line (the writer's status and the review state, joined by " · "); Put back, Keep it after all and the amendment are plain lines in secondary ink |
+| Plan | side | The plan | |
+| Build | side | The checklist, under what sent the card back | |
+| Check | side | The Check round | Build folds |
+| Try it | side | The app and the test guide | Check, Build and Plan fold |
+| Ship | side | What Land on main will do | Check, Build and Plan fold |
+| Done | side | The spec, with the landed commit in the side column | Check, Build and Plan fold |
 
-A look-back at a finished lane follows the same table, with no lane bar and nothing to press.
+A look-back at a finished lane keeps the even split and has no folds, with no lane bar and nothing to press.
 
-- **The planner's wait line is a needs-you tint, never a lamp:** the coupon track's stub already lights the lane. Park is its first and main button, and the line says which card the idea will wait for.
+- **The side column's chat has no boxes for the session.** A session's message is its name, then its words, at
+  `--text-base` and `--leading-body`. `ChatBubble` reads the container properties `--bubble-session-bg`,
+  `--bubble-session-border-color`, `--bubble-session-padding`, `--bubble-session-size` and `--bubble-session-leading`;
+  `.columns[data-layout="side"] > .chatPanel` sets them. Your own messages keep the bubble, and error and wait lines
+  their tint. This is the one place chat text isn't `--text-read`.
+- **A speaker's name shows once for a run of messages,** in every chat (cards, look-backs, project chats). A continued
+  message hides its name visually and keeps it for screen readers. A Hive note or an error line ends a run. A Hive
+  note is clamped to two lines, with **Show all** only when the clamp cuts it, and **Show less** once open.
+- **A fold** (`ui/FoldPanel`) is a panel whose head is one button: a chevron (right while closed, down while open), the
+  title and a one-line summary cut with an ellipsis (two lines below 40rem). It sets `aria-expanded` and
+  `aria-controls`. Open, the body shows under the head. What you open stays open for every card, per lane and panel,
+  in this browser. The summary counts are mono with tabular numerals, for example "Passed in round 2 · the tester
+  passed 5 of 6 · 2 small bugs" for Check. A fold shows only where its panel showed before.
+- **Stacked order, below 60rem:** one column in this order: the lead, the lane bar, the chat row, the work (Try it's
+  feedback box after the Try it panel, then the folds). Done stacks the landed commit, the spec, then the folds. The
+  chat is one closed row: a button with the chevron, the chat's title, "12 messages ·" and up to two lines (the
+  activity text while a turn runs, "Paused" while paused, else the first line of the session's last message, or of
+  the chat's newest message when no session spoke, and "No messages yet" only with no message at all). It starts closed on every visit and lane change. While it's closed, the lead is the open question card, or, with no question, the
+  last chat line while it's an error or wait line, drawn above the bar. So a waiting question is always first, and an
+  error line behind it stays at the chat's end. While it's open, there is no lead.
+
+- **The planner's wait line is a needs-you tint, never a lamp:** the coupon track's stub already lights the lane. The line says which card the idea will wait for, with its link. Park is the lane bar's first and main button.
 - **A lane the card's route left out has no panel:** no Plan panel, and no Check panel unless the card has a Check round to show. The lane strip strikes it through, a coming one too.
 
-**Where lane actions show:**
+**Where lane actions show: once, in the lane bar, at every width.**
 
-- **The lane bar,** at the top of the right column (`components/LaneBar.tsx`), shows every action on offer, Stop
-  included. It sticks while its column scrolls, and isn't drawn when it has nothing to show. In Spec it shows only Stop,
-  Retry, Pause and Resume until the spec is written.
-- **Next to Send** in Refine, Mockup and Spec, and **next to Send back** in Try it: the same list, but Stop, which
-  sits beside Send. Each lane view calls `laneActionsFor` once and gives that list to every place.
-- **Under a chat with no reply box** (Plan, Build, Check, Ship): Stop, beside the turn it stops: next to the activity
-  line inside the chat, wherever the log has got to.
-- **On a phone** the columns stack, so the lane bar leaves Stop to the chat, and Stop shows once.
-- **An error line** keeps its own buttons.
+- **The lane bar** (`components/LaneBar.tsx`) sits above the lane's work and shows every action on offer, Stop
+  included, on a phone too. It isn't drawn when it has nothing to show. In Spec it shows only Stop, Retry, Pause and
+  Resume until the spec is written.
+- **The reply row holds the box and Send only.** No lane action and no Stop sits beside Send or beside the activity
+  line. Each lane view calls `laneActionsFor` once and gives that list to the bar.
+- **An error line keeps its words only,** and a plan's wait line its words and link. Their actions are the bar's: Park
+  is first and primary there, with its confirm row.
+- **A stopped card's way on is lit:** while the lane's newest chat line is an error, the first of its actions on offer
+  and enabled (Retry, else Move on or Back to Build) is the bar's main button, and nothing else is. On the card page
+  only: Home keeps the shared main action.
+- **Try it:** Accept is the bar's lit main button, on the card page only (Home is unchanged). The bar leaves out Send
+  back. `TryItFeedback` draws one plain Send back under the box, with Send back's own reason while it's greyed, its
+  error, Edit and Your earlier feedback.
 - **Not lane actions,** so they stay with what they act on: Save, Keep it after all, the app's own buttons, Edit.
 
 - **The bar holds buttons, Spec's review state and the reason, never a prompt.** One reason line, from
-  `greyedReason`, shows under the bar and under the Send row: why the main action is greyed, or nothing. It names the
+  `greyedReason`, shows once, under the bar: why the main action is greyed, or nothing. It names the
   real blocker: while a question or permission waits it says to answer ("Answer the product owner first"), and only
   while the session works on with nothing waiting does it say to wait ("Wait for the product owner to finish").
-- **Each place presses on its own** (`useLaneActionPress`): its own error line, and all its buttons wait while its call
-  runs. The bar's buttons are compact; next to Send they are full size.
+- **The bar presses through `useLaneActionPress`:** its own error line, and all its buttons wait while its call
+  runs. The bar's buttons are compact.
 
 ## After an upstream merge
 

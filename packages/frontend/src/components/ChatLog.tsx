@@ -1,7 +1,7 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
-  LANES, planWaitWords, type CardDetail, type CardWaiting, type ChatAuthor, type ChatItem, type LaneActionState, type PendingItem,
+  LANES, planWaitWords, type CardDetail, type CardWaiting, type ChatAuthor, type ChatItem, type PendingItem,
 } from "@hive/shared";
 import { apiWaitLine, limitWaitLine, pausedChatLines, restartWaitLine } from "./waitWords";
 import { ActivityLine } from "./ActivityLine";
@@ -22,25 +22,27 @@ export function isAtBottom(box: { scrollHeight: number; scrollTop: number; clien
   return box.scrollHeight - box.scrollTop - box.clientHeight <= BOTTOM_SLACK;
 }
 
+/** An error or wait line, as the log draws it: its words only, and a wait's link to the card it comes with. */
+export function ChatLine({ item }: { item: Extract<ChatItem, { kind: "error" }> }) {
+  return (
+    <ChatBubble from={item.wait ? "wait" : "error"}>
+      {item.wait ? <WaitText message={item.message} wait={item.wait} /> : <p>{item.message}</p>}
+    </ChatBubble>
+  );
+}
+
 /**
  * A chat's messages and error lines. A session's message and your own render as Markdown; the hive's notes stay plain,
- * and a message with a `cardId` links to that card. Only the last line gets `lastActions` as its buttons.
+ * and a message with a `cardId` links to that card. A message that directly follows one from the same author is a
+ * continued one: its name is kept for screen readers only. A Hive note or an error line ends a run.
  */
-export function ChatItems({
-  items,
-  lastActions = [],
-  onAction,
-  afterActions,
-}: {
-  items: ChatItem[];
-  lastActions?: LaneActionState[];
-  onAction?: (action: LaneActionState) => void;
-  /** Shown under the last line's buttons: the confirm row of an action that asks first. */
-  afterActions?: ReactNode;
-}) {
-  return items.map((item, index) =>
-    item.kind === "message" ? (
-      <ChatBubble key={item.id} from={item.from}>
+export function ChatItems({ items }: { items: ChatItem[] }) {
+  return items.map((item, index) => {
+    if (item.kind !== "message") return <ChatLine key={item.id} item={item} />;
+    const prev = items[index - 1];
+    const continued = item.from !== "hive" && prev?.kind === "message" && prev.from === item.from;
+    return (
+      <ChatBubble key={item.id} from={item.from} continued={continued}>
         {item.cardId ? (
           <Link to={`/cards/${item.cardId}`}>{item.text}</Link>
         ) : item.from === "hive" ? (
@@ -49,30 +51,8 @@ export function ChatItems({
           <Markdown variant="chat">{item.text}</Markdown>
         )}
       </ChatBubble>
-    ) : (
-      <ChatBubble key={item.id} from={item.wait ? "wait" : "error"}>
-        {item.wait ? <WaitText message={item.message} wait={item.wait} /> : <p>{item.message}</p>}
-        {onAction && index === items.length - 1 && lastActions.length > 0 ? (
-          <div className={styles.actions}>
-            {lastActions.map((action) => (
-              <Button
-                key={action.id}
-                compact
-                variant={action.primary ? "primary" : undefined}
-                icon={`laneActions.${action.id}`}
-                disabled={!action.enabled}
-                title={action.reason ?? undefined}
-                onClick={() => onAction(action)}
-              >
-                {action.label}
-              </Button>
-            ))}
-          </div>
-        ) : null}
-        {onAction && index === items.length - 1 ? afterActions : null}
-      </ChatBubble>
-    ),
-  );
+    );
+  });
 }
 
 /**
@@ -114,23 +94,16 @@ interface Props {
   onError: (message: string) => void;
   /** Where a pending item's answer goes; the card's own endpoint when left out. */
   answer?: AnswerFn;
-  /** The buttons the last chat line offers, when it's an error line. */
-  lastActions?: LaneActionState[];
-  onAction?: (action: LaneActionState) => void;
-  /** Under the last error line's buttons. */
-  afterActions?: ReactNode;
+  /**
+   * The page draws what waits for you above the lane bar, so the log leaves it out
+   * (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked): the question card while one waits, else
+   * the last error or wait line. With a question waiting, the error line stays at the log's end.
+   */
+  leadOutside?: boolean;
   /** Framed: the log scrolls on its own inside the panel, and its box keeps a floor. */
   framed?: boolean;
   /** What the log says while it has nothing in it. */
   emptyText?: string;
-  /**
-   * Drawn beside the activity line, or where it would be: Stop, under a chat with no reply box, so it sits beside the
-   * turn it stops rather than at the foot of the pane. The line and it sit in a row just after the log, so a screen
-   * reader isn't told "Stop" each turn; the line has a live region of its own there, so it's still announced. The log
-   * hugs its content, so the row stays right under the last message. Null keeps the row, and its live region, with no
-   * Stop in it: a live region that mounts with its text already in it isn't announced.
-   */
-  lineEnd?: ReactNode;
 }
 
 export interface ChatLogHandle {
@@ -155,7 +128,7 @@ function useSecondClock(active: boolean): number {
  * you're there, and flags what arrived while you were scrolled up.
  */
 export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
-  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, lastActions, onAction, afterActions, framed, emptyText, lineEnd },
+  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, leadOutside = false, framed, emptyText },
   ref,
 ) {
   const now = useSecondClock(waiting?.kind === "api");
@@ -165,6 +138,9 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
   const pausedLines = paused ? pausedChatLines({ ...paused, pending }) : [];
   const isPaused = pausedLines.length > 0;
   const line = isPaused ? null : waitLine ?? activity ?? (turnRunning && !streaming && !pending ? WORKING : null);
+  const last = items[items.length - 1];
+  const shown = leadOutside && !pending && last?.kind === "error" ? items.slice(0, -1) : items;
+  const drawnPending = leadOutside ? null : pending;
   const [unseen, setUnseen] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   // Whether the log was at its bottom before the latest content arrived; kept by the scroll listener.
@@ -178,20 +154,20 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
 
   // After a render that changed what the log shows: follow it from the bottom, or flag what arrived while scrolled up.
   useLayoutEffect(() => {
-    const pendingId = pending?.id;
+    const pendingId = drawnPending?.id;
     const before = seenRef.current;
-    seenRef.current = { chat: items.length, streaming, pending: pendingId };
+    seenRef.current = { chat: shown.length, streaming, pending: pendingId };
     if (before === null || followRef.current) {
       followRef.current = true;
       toBottom();
       return;
     }
     const added =
-      items.length > before.chat ||
+      shown.length > before.chat ||
       (streaming !== "" && streaming !== before.streaming) ||
       (pendingId !== undefined && pendingId !== before.pending);
     if (added) setUnseen(true);
-  }, [items.length, streaming, pending?.id, line, pausedLines.length]);
+  }, [shown.length, streaming, drawnPending?.id, line, pausedLines.length]);
 
   // The log's own box changes size when the window does, or when something below it grows (a hint, Stop, an error
   // line, a taller reply box, a project chat's draft form). Keep the log at its bottom here if it was there before the
@@ -228,7 +204,7 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
 
   useImperativeHandle(ref, () => ({ jumpToBottom }));
 
-  const empty = items.length === 0 && !streaming && !line && !pending && !isPaused;
+  const empty = shown.length === 0 && !streaming && !line && !drawnPending && !isPaused;
   const activityLine = line ? (
     <ActivityLine
       text={line}
@@ -236,40 +212,29 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
       wait={waitLine !== null || Boolean(activity && activityWait)}
     />
   ) : null;
-  // With Stop beside it, the line leaves the live region for the row after it. While a question waits, a tool's line
-  // keeps its place above the question card, inside the log, and the row holds Stop alone.
-  const lineInRow = lineEnd !== undefined && !pending;
+  // The streaming bubble follows the run rule against the last item, so the name doesn't flicker as the block lands.
+  const streamingContinued = streamingFrom !== "hive" && last?.kind === "message" && last.from === streamingFrom;
 
   return (
-    <div className={styles.logBox} data-framed={framed || undefined} data-turn-row={lineEnd !== undefined || undefined}>
+    <div className={styles.logBox} data-framed={framed || undefined}>
       <div className={styles.log} role="log" aria-live="polite" ref={logRef} onScroll={onLogScroll}>
-        <ChatItems items={items} lastActions={lastActions} onAction={onAction} afterActions={afterActions} />
+        <ChatItems items={shown} />
         {streaming ? (
-          <ChatBubble from={streamingFrom} streaming>
+          <ChatBubble from={streamingFrom} streaming continued={streamingContinued}>
             {streamingFrom === "hive" ? streaming : <Markdown variant="chat">{streaming}</Markdown>}
           </ChatBubble>
         ) : null}
         {/* A wait's line stands still, and so does a tool's line left above a question or permission that waits for
             you, as the Sessions feed's line does while its session asks. */}
-        {lineInRow ? null : activityLine}
+        {activityLine}
         {pausedLines.map((text) => (
           <ChatBubble key={text} from="hive">
             {text}
           </ChatBubble>
         ))}
-        {pending ? <PendingCard item={pending} onError={onError} answer={answer} paused={isPaused} /> : null}
+        {drawnPending ? <PendingCard item={drawnPending} onError={onError} answer={answer} paused={isPaused} /> : null}
         {empty && emptyText ? <p className={styles.empty}>{emptyText}</p> : null}
       </div>
-      {lineEnd !== undefined ? (
-        <div className={styles.turnRow}>
-          {/* The line keeps a live region of its own, always there so a new line is announced, as it was inside the
-              log; only Stop stays out of it. */}
-          <div className={styles.turnLine} aria-live="polite">
-            {lineInRow ? activityLine : null}
-          </div>
-          {lineEnd}
-        </div>
-      ) : null}
       {unseen ? (
         <Button compact className={styles.newMessages} onClick={jumpToBottom}>
           ↓ New messages

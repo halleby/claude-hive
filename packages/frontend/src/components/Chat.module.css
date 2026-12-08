@@ -9,6 +9,11 @@
   flex: 1;
 }
 
+/* The stacked page's closed chat row: the chat stays mounted, out of sight */
+.chat[hidden] {
+  display: none;
+}
+
 .footer {
   display: flex;
   flex-direction: column;
@@ -17,11 +22,6 @@
 
 .footer:empty {
   display: none;
-}
-
-.sendRowEnd {
-  grid-column: 1 / -1;
-  justify-self: end;
 }
 
 /* Below 60rem the page scrolls, so a framed chat no longer fills the panel. */
@@ -51,14 +51,10 @@
   color: var(--color-stopped-text);
 }
 
-/*
- * The reply form as one grid: the label, then the field with Send and Stop beside it at its height, then the hint, the
- * lane's actions at the line's end, and the notes. The actions row adds no box of its own (display: contents), so Send,
- * Stop and the lane's actions stay one group in the page while they lay out on two lines.
- */
+/* The reply form as one grid: the label, then the field with Send beside it at its height, then the hint. */
 .reply {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   row-gap: var(--space-3);
 }
@@ -96,23 +92,11 @@
   color: var(--color-text-muted);
 }
 
-.actions {
-  display: contents;
-}
-
-.reply .send,
-.reply .stop {
+.reply .send {
   grid-row: 2;
+  grid-column: 2;
   min-height: var(--control-height-reply);
   margin-left: var(--space-3);
-}
-
-.reply .send {
-  grid-column: 2;
-}
-
-.reply .stop {
-  grid-column: 3;
 }
 
 .hint {
@@ -127,16 +111,14 @@
 }
 
 /* A phone: the field and Send are a thumb's height, and the field's words 16px, so iOS doesn't zoom into it. The narrow
-   field wraps its placeholder, and grows with what you write, so Send and Stop stretch to its height and stay level */
+   field wraps its placeholder, and grows with what you write, so Send stretches to its height and stays level */
 @media (max-width: 40rem) {
   .reply > .input,
-  .reply .send,
-  .reply .stop {
+  .reply .send {
     min-height: var(--target-touch);
   }
 
-  .reply .send,
-  .reply .stop {
+  .reply .send {
     align-self: stretch;
   }
 

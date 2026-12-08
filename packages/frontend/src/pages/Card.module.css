@@ -73,66 +73,101 @@
   flex: 1 1 100%;
 }
 
+/*
+ * A lane's view (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md): the DOM holds what waits for you, the
+ * lane bar, the chat, then the lane's work, in reading order. On a wide window the chat takes the left column over both
+ * rows, the bar is an auto row over the right column, and the work scrolls on its own under it. Rows have no gap: the
+ * bar keeps its own space under it, so a lane with no bar starts its work at the top.
+ */
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-6);
-  grid-template-rows: 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "chat bar"
+    "chat work";
+  column-gap: var(--space-6);
   align-items: stretch;
   flex: 1;
   min-height: var(--chat-min-height);
 }
 
-/* Each column scrolls on its own, whatever it is: a panel, a stack, or a wrapper. */
-.columns > * {
-  min-height: 0;
-  overflow-y: auto;
+/* Plan to Done: the session works on its own, so its chat is a side column and the lane's result takes the rest */
+.columns[data-layout="side"] {
+  grid-template-columns: minmax(0, var(--card-side-column)) minmax(0, 1fr);
+}
+
+.bar {
+  grid-area: bar;
+  margin-bottom: var(--space-6);
+}
+
+/* The bar had nothing to show */
+.bar:empty {
+  display: none;
 }
 
 /*
  * A chat panel is never squeezed below its title, the log's floor and its footer. Its automatic minimum holds the grid
- * row at that height, and on a shorter window the row runs past the frame and the window scrolls.
+ * rows at that height, and on a shorter window they run past the frame and the window scrolls.
  */
 .columns > .chatPanel {
+  grid-area: chat;
   display: flex;
   flex-direction: column;
   min-height: auto;
-  overflow: visible;
 }
 
-/* The right column: the lane bar first, then what the lane is about. */
-.rightStack {
+/* A chat area that isn't a live chat (Ideas' copy of a project chat, Done's landed commit): it scrolls on its own */
+.chatArea {
+  grid-area: chat;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* What the lane is about, under the bar: its panels, then the folds */
+.work {
+  grid-area: work;
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The earlier work, folded to a row each, closer together than panels */
+.folds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.folds:empty {
+  display: none;
 }
 
 /*
- * The lane bar stays at the top while its column scrolls. The page's own color behind it, and a band of it below, so
- * what scrolls under the bar never shows beside or right under it; the band takes the stack's gap's place.
+ * The side column's chat reads as text under each speaker's name: a session's message has no box, at the body's size.
+ * Your own messages keep the bubble, and error and wait lines their tint.
  */
-.laneBar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding-bottom: var(--space-6);
-  margin-bottom: calc(-1 * var(--space-6));
-  background: var(--color-page);
+.columns[data-layout="side"] > .chatPanel {
+  --bubble-session-bg: transparent;
+  --bubble-session-border-color: transparent;
+  --bubble-session-padding: 0;
+  --bubble-session-size: var(--text-base);
+  --bubble-session-leading: var(--leading-body);
 }
 
-/* Spec's right column doesn't scroll: the bar, then the Spec panel, whose title and head stay put over the spec. */
-.columns > .specColumn {
+/* Spec's work area doesn't scroll: the Spec panel's title and head stay put over the spec, which scrolls. */
+.specWork {
+  grid-area: work;
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  min-height: 0;
   overflow: hidden;
 }
 
-.specColumn > .laneBar {
-  position: static;
-}
-
-.specColumn > .specPanel {
+.specWork > .specPanel {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -155,11 +190,49 @@
   overflow-y: auto;
 }
 
+/* What waits for you, above the bar while the stacked page's chat row is closed: the error line and the question card
+   at the full width */
+.lead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* The stacked chat row's chat, open under the row. The chat row is the panel's head, so the panel has no padding. */
+.chatPanel[data-stacked] {
+  padding: 0;
+}
+
+.chatPanel[data-stacked] > .chatBody {
+  padding: var(--space-5) var(--space-6) var(--space-6);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* A finished lane, looked back at: the even split, each column scrolling on its own. */
+.pastColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  grid-template-rows: 1fr;
+  align-items: stretch;
+  flex: 1;
+  min-height: var(--chat-min-height);
+}
+
+.pastColumns > * {
+  min-height: 0;
+  overflow-y: auto;
+}
+
 /* An artifact with no chat beside it, kept in the right-hand column. */
 .right {
   grid-column: 2;
 }
 
+/*
+ * Stacked: one column in the DOM's order, what waits for you, the bar, the chat row, then the lane's work. The page
+ * scrolls, not the columns.
+ */
 @media (max-width: 60rem) {
   .page {
     height: auto;
@@ -170,16 +243,21 @@
   }
 
   .columns {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
     flex: none;
     min-height: 0;
   }
 
-  .columns > *,
-  .columns > .chatPanel,
-  .columns > .specColumn,
-  .specColumn > .specPanel {
+  .bar {
+    margin-bottom: 0;
+  }
+
+  .work,
+  .chatArea,
+  .specWork,
+  .specWork > .specPanel {
     overflow: visible;
   }
 
@@ -187,9 +265,15 @@
     overflow-y: visible;
   }
 
-  /* The page scrolls, not the column: the bar stays in the flow. */
-  .laneBar {
-    position: static;
+  .pastColumns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    flex: none;
+    min-height: 0;
+  }
+
+  .pastColumns > * {
+    overflow: visible;
   }
 
   .right {

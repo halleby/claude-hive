@@ -7,22 +7,39 @@ import { useEffect, useState } from "react";
  */
 export const PHONE_QUERY = "(max-width: 40rem)";
 
-function query(): MediaQueryList | null {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(PHONE_QUERY) : null;
+/**
+ * The card page's stacked layout (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked, below 60rem):
+ * below it the card page is one column, and the chat closes to one row. `pages/Card.module.css` writes it out as
+ * `@media (max-width: 60rem)`; styles/stackedWidth.test.ts checks the two agree.
+ */
+export const STACKED_QUERY = "(max-width: 60rem)";
+
+function query(media: string): MediaQueryList | null {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(media) : null;
+}
+
+/** Whether `media` matches right now, following the window as it resizes. False where `matchMedia` is missing. */
+function useMedia(media: string): boolean {
+  const [matches, setMatches] = useState(() => query(media)?.matches ?? false);
+  useEffect(() => {
+    const list = query(media);
+    if (!list) return;
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener?.("change", update);
+    return () => list.removeEventListener?.("change", update);
+  }, [media]);
+  return matches;
 }
 
 /** Whether the window is phone width right now, following the window as it resizes. False where `matchMedia` is missing. */
 export function usePhoneWidth(): boolean {
-  const [phone, setPhone] = useState(() => query()?.matches ?? false);
-  useEffect(() => {
-    const list = query();
-    if (!list) return;
-    const update = () => setPhone(list.matches);
-    update();
-    list.addEventListener?.("change", update);
-    return () => list.removeEventListener?.("change", update);
-  }, []);
-  return phone;
+  return useMedia(PHONE_QUERY);
+}
+
+/** Whether the card page is stacked right now (60rem or narrower), following the window. False where `matchMedia` is missing. */
+export function useStackedWidth(): boolean {
+  return useMedia(STACKED_QUERY);
 }
 
 /**

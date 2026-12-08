@@ -21,6 +21,10 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   horizontally, and By project keeps its panels; the phone layout reworked Home only. A phone Board could list each
   project's cards with their tracks, as the phone's Home does. Surfaced by the finish review of
   `2026-12-03-coupon-track-on-tiles-and-home`.
+- **Spec's reason line names the wrong blocker while a question waits** — `reviewReason` and `signOffReason` in
+  `packages/shared/src/laneActions.ts` check `turnRunning` before `pending`, so the bar says "Wait for the spec writer
+  to finish" while the spec writer's question waits; `busyReason` says "Answer the spec writer first". Surfaced by the
+  finish review of `2026-12-07-one-focus-per-lane-on-the-card-page`, where the stacked question sits right above it.
 - **Backend tests that fail under load on Windows** — in a full run they fail about one run in two, and pass when run
   alone: `packages/backend/src/preview/apps.test.ts`, `src/preview/windowsProcesses.test.ts`, and at times
   `src/restart/helper.test.ts`, `src/rulebook/index.test.ts`, `src/remote.attack.test.ts`, and, in two full runs

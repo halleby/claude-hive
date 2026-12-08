@@ -15,6 +15,12 @@
   background: var(--color-surface-muted);
 }
 
+/* Send back, under the box at its end: plain, since Accept is the lane's lit main action, in the bar */
+.send {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .feedback {
   width: 100%;
   min-height: 6rem;

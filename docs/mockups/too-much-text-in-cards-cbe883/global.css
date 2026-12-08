@@ -1,0 +1,270 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Native scrollbars, inputs and checkboxes follow the theme, and so does the tick in a checkbox the browser draws */
+:root {
+  color-scheme: var(--color-scheme);
+  accent-color: var(--color-control-accent);
+  /* Scrollbars in the skin's own hairline, not the browser's grey */
+  scrollbar-color: var(--color-scrollbar) transparent;
+}
+
+body {
+  margin: 0;
+  background: var(--color-page);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Links in the accent's own ink, with no underline until you hover them. Both rules are :where(), so they have no
+   specificity: a link drawn as a button (ButtonLink), a row or a tile keeps its own colour and stays without an
+   underline under the pointer, since any class rule of its own wins. Between the two, the hover comes later, so a
+   plain text link still underlines. */
+:where(a) {
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+:where(a:hover) {
+  color: var(--color-link-hover);
+  text-decoration: underline;
+  text-underline-offset: var(--link-underline-offset);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+/* A field's placeholder in muted ink, which holds AA on every surface; the browser's own gray doesn't */
+::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+/* The one focus rule: a 2px ring in the skin's focus colour, standing 2px off what it rings, so it never reads as a
+   border or as picked (a tint and a check) */
+:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* Selected text and the caret take the skin's focus colour, not the browser's */
+::selection {
+  background: var(--color-selection);
+  color: var(--color-text);
+}
+
+input,
+textarea {
+  caret-color: var(--color-focus);
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+/* A project's palette key becomes its color: a component sets data-project-color and styles with var(--project-color). */
+[data-project-color="blue"] {
+  --project-color: var(--color-project-blue);
+}
+
+[data-project-color="orange"] {
+  --project-color: var(--color-project-orange);
+}
+
+[data-project-color="green"] {
+  --project-color: var(--color-project-green);
+}
+
+[data-project-color="purple"] {
+  --project-color: var(--color-project-purple);
+}
+
+[data-project-color="pink"] {
+  --project-color: var(--color-project-pink);
+}
+
+[data-project-color="teal"] {
+  --project-color: var(--color-project-teal);
+}
+
+[data-project-color="amber"] {
+  --project-color: var(--color-project-amber);
+}
+
+[data-project-color="slate"] {
+  --project-color: var(--color-project-slate);
+}
+
+[data-project-color="indigo"] {
+  --project-color: var(--color-project-indigo);
+}
+
+[data-project-color="sky"] {
+  --project-color: var(--color-project-sky);
+}
+
+[data-project-color="lime"] {
+  --project-color: var(--color-project-lime);
+}
+
+[data-project-color="rose"] {
+  --project-color: var(--color-project-rose);
+}
+
+[data-project-color="red"] {
+  --project-color: var(--color-project-red);
+}
+
+[data-project-color="brown"] {
+  --project-color: var(--color-project-brown);
+}
+
+[data-project-color="mint"] {
+  --project-color: var(--color-project-mint);
+}
+
+[data-project-color="gold"] {
+  --project-color: var(--color-project-gold);
+}
+
+/* A card state becomes its colours, in the same pattern: a component sets data-state on its root and draws its rail
+   or pill with var(--state-color), var(--state-tint) and var(--state-border). --state-lamp and --state-on-lamp are its
+   lit fill and the ink on it: a real lamp for needs you and stopped, and only the quiet tint for the others. Values other than these five (such as
+   the lane bar's data-state="true") match nothing. */
+[data-state="working"] {
+  --state-color: var(--color-working);
+  --state-tint: var(--color-working-bg);
+  --state-ink: var(--color-working-text);
+  --state-border: var(--color-border);
+  --state-lamp: var(--color-working-bg);
+  --state-on-lamp: var(--color-working-text);
+}
+
+[data-state="needs-you"] {
+  --state-color: var(--color-needs-you);
+  --state-tint: var(--color-needs-you-bg);
+  --state-ink: var(--color-needs-you-text);
+  --state-border: var(--color-needs-you-border);
+  --state-lamp: var(--color-needs-you-lamp);
+  --state-on-lamp: var(--color-on-needs-you-lamp);
+}
+
+[data-state="stopped"] {
+  --state-color: var(--color-stopped);
+  --state-tint: var(--color-stopped-bg);
+  --state-ink: var(--color-stopped-text);
+  --state-border: var(--color-stopped-border);
+  --state-lamp: var(--color-stopped-lamp);
+  --state-on-lamp: var(--color-on-stopped-lamp);
+}
+
+[data-state="versions"] {
+  --state-color: var(--color-versions);
+  --state-tint: var(--color-versions-bg);
+  --state-ink: var(--color-versions-text);
+  --state-border: var(--color-border);
+  --state-lamp: var(--color-versions-bg);
+  --state-on-lamp: var(--color-versions-text);
+}
+
+[data-state="paused"] {
+  --state-color: var(--color-paused);
+  --state-tint: var(--color-paused-bg);
+  --state-ink: var(--color-paused-text);
+  --state-border: var(--color-border);
+  --state-lamp: var(--color-paused-bg);
+  --state-on-lamp: var(--color-paused-text);
+}
+
+[data-state="done"] {
+  --state-color: var(--color-done);
+  --state-tint: var(--color-done-bg);
+  --state-ink: var(--color-done-text);
+  --state-border: var(--color-border);
+  --state-lamp: var(--color-done-bg);
+  --state-on-lamp: var(--color-done-text);
+}
+
+/*
+ * Card state (Settings' Card state; theme.tsx and index.html's pre-paint script write <html data-card-marks>, the ticked
+ * marks as a token list, and <html data-card-pill>). A tile, a mini tile and a Home entry draw every mark, each tagged
+ * data-card-mark, and every ticked mark shows. Each rule asks for its own token with ~=. Lit track, the default, needs
+ * no rule here: LaneSteps.module.css lights its stub, and quiets it when Lit track isn't ticked. The pill stays for
+ * screen readers under every mix, so the state's word is said once whatever shows; the icon and the project mark are
+ * decorative.
+ */
+:root:not([data-card-marks~="pill"]) [data-card-mark="pill"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The icon by the title: when Icon by title is ticked. A card with no track, an idea that needs you, has no stub to
+   light, so its icon also stands in for Lit track (ticked, or the default before the attribute is written). */
+:root:not([data-card-marks~="icon"]) [data-card-mark="icon"]:not([data-untracked]),
+:root[data-card-marks]:not([data-card-marks~="icon"]):not([data-card-marks~="track"]) [data-card-mark="icon"][data-untracked] {
+  display: none;
+}
+
+/* The project's mark by its name on a card: when Project mark is ticked. Its headings always carry it. */
+:root:not([data-card-marks~="project"]) [data-card-mark="project"] {
+  display: none;
+}
+
+/*
+ * The one shared pulse, on the mark of work under way: a working session's spark. The checklist's in-progress loader is
+ * a static icon (docs/changelog/2026-12-01-line-icons.md). A component sets data-pulse on the mark that pulses. (The
+ * Usage page's spinner is kept from main apart.)
+ */
+[data-pulse] {
+  animation: hive-pulse var(--pulse-duration) infinite;
+}
+
+@keyframes hive-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--color-working-glow);
+  }
+
+  70% {
+    box-shadow: 0 0 0 var(--pulse-spread) transparent;
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* It stops for anyone who asks for less motion */
+@media (prefers-reduced-motion: reduce) {
+  [data-pulse] {
+    animation: none;
+  }
+}
+
+/* A phone: text fields are 16px, so iOS doesn't zoom into one that gets focus. Fields with a class of their own say the
+   same in their own stylesheet, since a class beats this. */
+@media (max-width: 40rem) {
+  input,
+  textarea,
+  select {
+    font-size: var(--text-input-touch);
+  }
+}

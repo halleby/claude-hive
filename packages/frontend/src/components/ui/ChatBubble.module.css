@@ -18,12 +18,53 @@
   color: var(--color-text-muted);
 }
 
+/* A continued message: its name stays for screen readers, and the run sits a little closer together */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.row[data-continued] {
+  margin-top: calc(var(--space-3) - var(--space-6));
+}
+
 /* The hive's own notes: a quiet line in the UI font, its label a step stronger */
 .note {
   color: var(--color-text-muted);
   font-family: var(--font-ui);
   font-size: var(--text-md);
   overflow-wrap: anywhere;
+}
+
+/* A note shows two lines at most; one the clamp cuts gets "Show all", which opens it. The clamp is always on, so the
+   note can measure whether it cuts. */
+.noteText {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.note[data-open] .noteText {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+  overflow: visible;
+}
+
+.noteMore {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  cursor: pointer;
 }
 
 .noteLabel {
@@ -61,6 +102,25 @@
   background: var(--color-needs-you-bg);
   border-color: var(--color-needs-you-border);
   color: var(--color-needs-you-text);
+}
+
+/*
+ * A session's bubble reads container properties, so a layout can drop its box: set --bubble-session-bg and
+ * --bubble-session-border-color to transparent, --bubble-session-padding to 0, and the size and leading it wants.
+ * Left unset, each falls back to the bubble's look above.
+ */
+.bubble[data-session] {
+  padding: var(--bubble-session-padding, var(--space-3) var(--space-5));
+  border-color: var(--bubble-session-border-color, var(--color-border));
+  background: var(--bubble-session-bg, var(--color-surface-muted));
+  font-size: var(--bubble-session-size, var(--text-read));
+  line-height: var(--bubble-session-leading, var(--leading-read));
+}
+
+/* Its Markdown sets its own reading size, so it takes the bubble's */
+.bubble[data-session] > * {
+  font-size: var(--bubble-session-size, var(--text-read));
+  line-height: var(--bubble-session-leading, var(--leading-read));
 }
 
 .bubble[data-streaming] {

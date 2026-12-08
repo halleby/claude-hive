@@ -33,7 +33,18 @@ function RouteLine({ route }: { route: CardRoute }) {
   );
 }
 
-/** `children` sits under the route line: Refine's lane switches. */
+/** The route line and the lane switches, after the brief's last section, under a hairline; nothing when neither. */
+function RouteEnd({ route, children }: { route?: CardRoute | null; children?: ReactNode }) {
+  if (!route && !children) return null;
+  return (
+    <div className={styles.routeEnd} data-route-end>
+      {route ? <RouteLine route={route} /> : null}
+      {children}
+    </div>
+  );
+}
+
+/** `children` sits after the route line, at the brief's end: Refine's lane switches. */
 export function BriefPanel({
   brief,
   route,
@@ -46,16 +57,13 @@ export function BriefPanel({
   if (!brief) {
     return (
       <div className={styles.brief}>
-        {route ? <RouteLine route={route} /> : null}
-        {children}
         <p className={styles.empty}>The brief appears here once the product owner writes it.</p>
+        <RouteEnd route={route}>{children}</RouteEnd>
       </div>
     );
   }
   return (
     <div className={styles.brief}>
-      {route ? <RouteLine route={route} /> : null}
-      {children}
       <h2 className={styles.title}>{brief.title}</h2>
       <Section heading="Problem">
         <p>{brief.problem}</p>
@@ -72,6 +80,7 @@ export function BriefPanel({
       <Section heading="Open points">
         <List items={brief.openPoints} />
       </Section>
+      <RouteEnd route={route}>{children}</RouteEnd>
     </div>
   );
 }

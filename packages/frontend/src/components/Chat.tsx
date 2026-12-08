@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { canChatAbout, type CardDetail, type ChatAuthor, type ChatItem, type Lane, type LaneActionId, type LaneActionState } from "@hive/shared";
 import { api } from "../api/client";
-import { LANE_ACTION_CALLS, actionOf, laneActionsFor, useLaneActionDone, useLaneActionPress, useStillAsking } from "./laneActions";
-import { ConfirmRow } from "./ConfirmRow";
+import { LANE_ACTION_CALLS, actionOf, laneActionsFor, useLaneActionDone } from "./laneActions";
 import { ChatItems, ChatLog, isAtBottom, type ChatLogHandle } from "./ChatLog";
 import { comesBack, forgetSent, rememberSent, useEscToStop, usePutBack } from "./escToStop";
 import { useFocusOnArrival } from "./focusOnArrival";
@@ -38,25 +37,23 @@ interface Props {
   activityWait?: boolean;
   /** The five chat lanes: the log scrolls on its own between the panel's title and the footer. */
   framed?: boolean;
-  /** Put at the right end of the Send row: the lane's actions, next to Send. */
-  sendRowEnd?: ReactNode;
-  /** Shown under the Send row: the reason line, and the row's own error. */
-  sendRowNote?: ReactNode;
   /** Takes the reply form's place (Try it's feedback form). */
   footer?: ReactNode;
-  /** The lane view's one list of lane actions, for Stop and the error line; read from the card when left out. */
+  /** The lane view's one list of lane actions, for Esc's Stop; read from the card when left out. */
   actions?: LaneActionState[];
+  /**
+   * The stacked page's chat row is closed (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked): the
+   * chat stays mounted and hidden, so a half-written reply is kept. The question card and a last error line are drawn
+   * above the lane bar instead of in the log, and the reply box doesn't take the cursor on arrival.
+   */
+  collapsed?: boolean;
+  /** The chat's root, for the chat row's `aria-controls`. */
+  id?: string;
+  className?: string;
 }
 
-/**
- * The lane actions the last chat line offers: those it carries, when it's an error, among the ones on offer. An older
- * error line offers none: the server only acts on the lane's last line.
- */
-function errorLineActions(chat: ChatItem[], actions: LaneActionState[]): LaneActionState[] {
-  const last = chat.at(-1);
-  if (last?.kind !== "error") return [];
-  return actions.filter((action) => last.actions.some((id) => id === action.id));
-}
+/** The lanes with no reply box: their sessions work on their own, and Try it has its feedback form instead. */
+const NO_REPLY: ReadonlySet<Lane> = new Set<Lane>(["plan", "build", "check", "tryit", "ship"]);
 
 /**
  * A finished lane's chat, looked back at: only what was said, with nothing to type into or press
@@ -73,11 +70,11 @@ export function PastChat({ items }: { items: ChatItem[] }) {
 
 export { isAtBottom };
 
-export function Chat({ detail, streaming, activity, activityWait, framed, sendRowEnd, sendRowNote, footer, actions: given }: Props) {
+export function Chat({ detail, streaming, activity, activityWait, framed, footer, actions: given, collapsed = false, id, className }: Props) {
   const actions = given ?? laneActionsFor(detail);
   const stop = actionOf(actions, "stop");
   const laneActionDone = useLaneActionDone();
-  const readOnly = detail.lane === "plan" || detail.lane === "build" || detail.lane === "check" || detail.lane === "ship";
+  const replies = !NO_REPLY.has(detail.lane);
   const hint = replyHint(detail);
   const closed = hint !== null;
   const [text, setText] = useState("");
@@ -86,8 +83,16 @@ export function Chat({ detail, streaming, activity, activityWait, framed, sendRo
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const canSend = !closed && text.trim() !== "";
   // The lane's chat mounts afresh for each lane (it's keyed by lane), so this key is the arrival. Lanes without a reply
-  // box leave the ref null, and the hook does nothing there.
-  useFocusOnArrival(replyRef, `${detail.id}/${detail.lane}`, !closed && detail.pending === null);
+  // box leave the ref null, and the hook does nothing there. A closed chat row uses the key up, so opening it later
+  // doesn't take the cursor.
+  useFocusOnArrival(replyRef, `${detail.id}/${detail.lane}`, !closed && detail.pending === null && !collapsed);
+
+  // Opening the chat row shows the chat at its newest message.
+  const wasCollapsed = useRef(collapsed);
+  useEffect(() => {
+    if (wasCollapsed.current && !collapsed) logRef.current?.jumpToBottom();
+    wasCollapsed.current = collapsed;
+  }, [collapsed]);
 
   async function send() {
     const body = text.trim();
@@ -103,15 +108,6 @@ export function Chat({ detail, streaming, activity, activityWait, framed, sendRo
     }
   }
 
-  // The error line's buttons press like the lane bar's: greyed while their call runs, one request per press.
-  const errorPress = useLaneActionPress(detail.id, { onMoved: () => {} });
-  const shownError = errorPress.error ?? error;
-  const errorActions = errorLineActions(detail.chat, actions).map((action) =>
-    errorPress.busy ? { ...action, enabled: false } : action,
-  );
-  // An action that asks first (Park on a plan's wait) draws its confirm row under the line's buttons.
-  const errorAsking = useStillAsking(errorActions, errorPress.confirming, errorPress.cancel);
-
   /** Run a call; a lane action's `id` is reported once the call succeeds. Says whether it succeeded. */
   async function run(action: () => Promise<unknown>, id?: LaneActionId): Promise<boolean> {
     setError(null);
@@ -125,11 +121,11 @@ export function Chat({ detail, streaming, activity, activityWait, framed, sendRo
     }
   }
 
-  // Esc presses the Send row's Stop, and brings back the message the stopped reply was answering
-  // (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md). Only with this reply form drawn and open, and not while the card
-  // waits for Claude's API: Spec's hands-off turns and the waits are left to the Stop button.
+  // Esc presses Stop, which the lane bar shows, and brings back the message the stopped reply was answering
+  // (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md). Only in a lane with a reply form, open, and not while the card
+  // waits for Claude's API: Spec's hands-off turns and the waits are left to the bar's Stop.
   const putBack = usePutBack(replyRef, setText);
-  useEscToStop(replyRef, !readOnly && !footer && stop !== undefined && !closed && detail.waiting === null, async () => {
+  useEscToStop(replyRef, replies && !footer && stop !== undefined && !closed && detail.waiting === null, async () => {
     const back = comesBack(`card:${detail.id}`, detail.chat);
     if ((await run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")) && back !== null) putBack(back);
   });
@@ -139,7 +135,12 @@ export function Chat({ detail, streaming, activity, activityWait, framed, sendRo
   useEffect(() => () => forgetSent(`card:${detail.id}`), [detail.id]);
 
   return (
-    <div className={styles.chat} data-framed={framed || undefined}>
+    <div
+      id={id}
+      className={[styles.chat, className].filter(Boolean).join(" ")}
+      data-framed={framed || undefined}
+      hidden={collapsed}
+    >
       <ChatLog
         ref={logRef}
         framed={framed}
@@ -153,41 +154,17 @@ export function Chat({ detail, streaming, activity, activityWait, framed, sendRo
         paused={detail.paused ? detail : null}
         onError={setError}
         waiting={detail.waiting}
-        lastActions={errorActions}
-        // An error line only carries error actions, and each has its call.
-        onAction={(action) => void errorPress.press(action)}
-        afterActions={
-          errorAsking ? (
-            <ConfirmRow
-              action={errorAsking}
-              busy={errorPress.busy}
-              onConfirm={() => void errorPress.confirm()}
-              onCancel={errorPress.cancel}
-            />
-          ) : null
-        }
-        // With no reply box, Stop sits beside the turn it stops: the activity line, wherever the log has got to. The row
-        // is there between turns too (null: no Stop), so the line's live region already exists when a turn starts and
-        // its first line is announced.
-        lineEnd={
-          readOnly && !footer ? (
-            stop ? (
-              <Button compact icon="laneActions.stop" onClick={() => run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")}>
-                {stop.label}
-              </Button>
-            ) : null
-          ) : undefined
-        }
+        leadOutside={collapsed}
       />
       <div className={styles.footer}>
-        {shownError ? (
+        {error ? (
           <p className={styles.error} role="alert">
-            {shownError}
+            {error}
           </p>
         ) : null}
         {footer ? (
           footer
-        ) : readOnly ? null : (
+        ) : !replies ? null : (
           <form
             className={styles.reply}
             onSubmit={(event) => {
@@ -211,29 +188,16 @@ export function Chat({ detail, streaming, activity, activityWait, framed, sendRo
               onChange={(event) => setText(event.target.value)}
             />
             {hint ? <p className={styles.hint}>{hint}</p> : null}
-            {/* Send and Stop sit beside the field at its height; the lane's actions take the next line, at its end. While
-                a question waits, Send isn't primary: the question's own Send is the one lit action. */}
-            <div className={styles.actions}>
-              <Button
-                type="submit"
-                className={styles.send}
-                variant={detail.pending === null ? "primary" : undefined}
-                disabled={!canSend}
-              >
-                Send
-              </Button>
-              {stop ? (
-                <Button
-                  className={styles.stop}
-                  icon="laneActions.stop"
-                  onClick={() => run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")}
-                >
-                  {stop.label}
-                </Button>
-              ) : null}
-              {sendRowEnd ? <div className={styles.sendRowEnd}>{sendRowEnd}</div> : null}
-            </div>
-            {sendRowNote}
+            {/* Send sits beside the field at its height; the lane's actions are the bar's alone. While a question waits,
+                Send isn't primary: the question's own Send is the one lit action. */}
+            <Button
+              type="submit"
+              className={styles.send}
+              variant={detail.pending === null ? "primary" : undefined}
+              disabled={!canSend}
+            >
+              Send
+            </Button>
           </form>
         )}
       </div>

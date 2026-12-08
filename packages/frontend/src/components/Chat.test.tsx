@@ -120,10 +120,22 @@ describe("Chat framing", () => {
     expect(container.querySelector("[data-framed]")).toBeNull();
   });
 
-  it("puts the node for the end of the Send row inside it", () => {
-    render(<Chat detail={base} streaming="" activity={null} framed sendRowEnd={<button>Good</button>} />);
-    const send = screen.getByRole("button", { name: "Send" });
-    expect(send.parentElement).toContainElement(screen.getByRole("button", { name: "Good" }));
+  // docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Lane actions once: the reply row is the box and Send.
+  it("holds only the box and Send in its reply row, with Stop on offer", () => {
+    const running = { ...base, turnRunning: true };
+    render(<Chat detail={running} streaming="" activity={null} framed actions={laneActionsFor(running)} />);
+    const form = screen.getByRole("button", { name: "Send" }).closest("form")!;
+    expect([...form.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Send"]);
+  });
+
+  it("hides a collapsed chat and keeps what you typed, and shows it again", async () => {
+    const { container, rerender } = render(<Chat detail={base} streaming="" activity={null} framed />);
+    await userEvent.type(screen.getByLabelText("Your reply"), "Half a reply");
+    rerender(<Chat detail={base} streaming="" activity={null} framed collapsed />);
+    expect(container.firstElementChild).toHaveAttribute("hidden");
+    rerender(<Chat detail={base} streaming="" activity={null} framed />);
+    expect(container.firstElementChild).not.toHaveAttribute("hidden");
+    expect(screen.getByLabelText("Your reply")).toHaveValue("Half a reply");
   });
 });
 
@@ -135,26 +147,18 @@ describe("Chat's footer, Send row and actions", () => {
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
   });
 
-  it("shows the Send row's note under the Send row", () => {
-    render(<Chat detail={base} streaming="" activity={null} framed sendRowNote={<p>Why it is greyed</p>} />);
-    const note = screen.getByText("Why it is greyed");
-    const send = screen.getByRole("button", { name: "Send" });
-    expect(send.closest("form")).toContainElement(note);
-    // After the row of buttons, not before it.
-    expect(send.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it("draws no reason line under the reply row: it shows once, under the lane bar", () => {
+    const card = { ...base, lane: "refine", turnRunning: true } as CardDetail;
+    const actions = laneActionsFor(card);
+    expect(actions.some((action) => action.reason)).toBe(true);
+    render(<Chat detail={card} streaming="" activity={null} framed actions={actions} />);
+    for (const action of actions) if (action.reason) expect(screen.queryByText(action.reason)).toBeNull();
   });
 
-  it("holds the nodes it's given at the Send row's end, after Send", () => {
-    render(
-      <Chat detail={base} streaming="" activity={null} framed sendRowEnd={<><button>One</button><button>Two</button></>} />,
-    );
-    const send = screen.getByRole("button", { name: "Send" });
-    const one = screen.getByRole("button", { name: "One" });
-    const two = screen.getByRole("button", { name: "Two" });
-    expect(send.parentElement).toContainElement(one);
-    expect(send.parentElement).toContainElement(two);
-    expect(send.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(one.compareDocumentPosition(two) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it("draws none of the lanes' actions it's given, Good and Stop included", () => {
+    const running = { ...base, state: "working", turnRunning: true } as CardDetail;
+    render(<Chat detail={running} streaming="" activity={null} framed actions={laneActionsFor(running)} />);
+    for (const name of [/Good/, /Stop/, /Pause/]) expect(screen.queryByRole("button", { name })).toBeNull();
   });
 
   it("draws no end node without one", () => {
@@ -162,19 +166,25 @@ describe("Chat's footer, Send row and actions", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
-  it("takes Stop from a passed actions list, not from the card", async () => {
+  it("takes Esc's Stop from a passed actions list, not from the card", async () => {
     const stop = vi.spyOn(api, "stop").mockResolvedValue({} as never);
     const running = { ...base, turnRunning: true };
     const { rerender } = render(<Chat detail={running} streaming="" activity={null} actions={[]} />);
-    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(stop).not.toHaveBeenCalled();
     rerender(<Chat detail={base} streaming="" activity={null} actions={laneActionsFor(running)} />);
-    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await userEvent.keyboard("{Escape}");
     expect(stop).toHaveBeenCalledWith("c1");
   });
 
-  it("shows Stop beside Send for a Refine turn that runs, from the card when no list is passed", () => {
+  it("reads Stop from the card when no list is passed: Esc stops a Refine turn, with no Stop button beside Send", async () => {
+    const stop = vi.spyOn(api, "stop").mockResolvedValue({} as never);
     render(<Chat detail={{ ...base, turnRunning: true }} streaming="" activity={null} />);
-    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    await userEvent.keyboard("{Escape}");
+    expect(stop).toHaveBeenCalledWith("c1");
   });
 });
 
@@ -407,22 +417,22 @@ describe("Chat reply box placeholder", () => {
   });
 });
 
-describe("Chat's Stop icons", () => {
-  it("draws the stop icon on Stop beside Send, which keeps its name", () => {
+// Stop is the lane bar's alone (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Lane actions once); its
+// icon is pinned with the bar's buttons in LaneActionButtons.test.tsx.
+describe("Chat draws no Stop", () => {
+  it("draws no Stop beside Send while a Refine turn runs", () => {
     render(<Chat detail={{ ...base, turnRunning: true }} streaming="" activity={null} />);
-    const stop = screen.getByRole("button", { name: "Stop" });
-    expect(stop.querySelector('svg[data-icon="laneActions.stop"]')).not.toBeNull();
-    expect(stop).toHaveTextContent(/^Stop$/);
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
-  it("draws the stop icon on Stop under a read-only chat", () => {
-    render(<Chat detail={{ ...base, lane: "build", turnRunning: true }} streaming="" activity={null} />);
-    const stop = screen.getByRole("button", { name: "Stop" });
-    expect(stop.querySelector('svg[data-icon="laneActions.stop"]')).not.toBeNull();
+  it("draws no Stop under a read-only chat, and keeps the activity line inside the log", () => {
+    render(<Chat detail={{ ...base, lane: "build", turnRunning: true }} streaming="" activity="Reading Card.tsx" />);
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.getByRole("log")).toHaveTextContent("Reading Card.tsx");
   });
 });
 
-describe("Chat error line buttons", () => {
+describe("Chat's error line", () => {
   const failed: CardDetail = {
     ...base,
     lane: "check",
@@ -430,26 +440,19 @@ describe("Chat error line buttons", () => {
     chat: [{ kind: "error", id: "e1", at: "t", message: "The reviewer failed.", actions: ["retry"] }],
   };
 
-  it("sends one request for a double press, and greys the button while its call runs", async () => {
-    let finish: () => void = () => {};
-    const retry = vi.spyOn(api, "retry").mockImplementation(() => new Promise<never>((resolve) => { finish = () => resolve(undefined as never); }));
+  // The error line keeps its words; its Retry is the lane bar's (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md).
+  it("draws the error line's words with no buttons, though Retry is on offer", () => {
+    expect(laneActionsFor(failed).some((action) => action.id === "retry")).toBe(true);
     render(<Chat detail={failed} streaming="" activity={null} framed />);
-    const button = screen.getByRole("button", { name: "Retry" });
-    fireEvent.click(button);
-    fireEvent.click(button);
-    expect(retry).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled());
-    await act(async () => finish());
-    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled());
+    expect(screen.getByText("The reviewer failed.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
-  it("shows a refusal under the chat and presses again after it", async () => {
-    const retry = vi.spyOn(api, "retry").mockRejectedValueOnce(new Error("Nope")).mockResolvedValue(undefined as never);
-    render(<Chat detail={failed} streaming="" activity={null} framed />);
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Nope");
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(retry).toHaveBeenCalledTimes(2));
+  it("leaves the last error line out of the log while collapsed, for the page to draw above the bar", () => {
+    const { rerender } = render(<Chat detail={failed} streaming="" activity={null} framed collapsed />);
+    expect(screen.queryByText("The reviewer failed.")).toBeNull();
+    rerender(<Chat detail={failed} streaming="" activity={null} framed />);
+    expect(screen.getByText("The reviewer failed.")).toBeInTheDocument();
   });
 });
 
@@ -459,22 +462,20 @@ describe("Chat while the card waits", () => {
     ...base, lane, state: "working", turnRunning: false, waiting: w,
   });
 
-  it("shows the limit's wait line where Thinking sits, with Stop, in a lane with no reply box", async () => {
-    const stop = vi.spyOn(api, "stop").mockResolvedValue(undefined as never);
+  it("shows the limit's wait line where Thinking sits in a lane with no reply box, and leaves Stop to the bar", () => {
+    expect(laneActionsFor(waiting("check", limit)).some((action) => action.id === "stop")).toBe(true);
     render(<Chat detail={waiting("check", limit)} streaming="" activity={null} framed />);
     expect(screen.getByText("Waiting for the limit")).toBeInTheDocument();
     expect(screen.queryByText("Thinking…")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
-    expect(stop).toHaveBeenCalledWith("c1");
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
-  it("keeps the Stop next to Send in Spec, and the line goes with the wait", () => {
+  it("shows the wait line in Spec with no Stop beside Send, and the line goes with the wait", () => {
     const { rerender } = render(<Chat detail={waiting("spec", limit)} streaming="" activity={null} framed />);
     expect(screen.getByText("Waiting for the limit")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     rerender(<Chat detail={waiting("spec", null)} streaming="" activity={null} framed />);
     expect(screen.queryByText(/Waiting for the limit/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
   it("counts an api wait down each second, and reads minutes from a minute up", () => {
@@ -723,8 +724,9 @@ describe("Esc stops the reply (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md
   ] as [string, CardDetail, boolean][])("does nothing when %s", async (_name, detail, stopShown) => {
     const stop = vi.spyOn(api, "stop").mockResolvedValue(undefined as never);
     render(<Chat detail={detail} streaming="" activity={null} framed />);
-    // Stop is on offer where a turn runs or waits: Esc leaves it to the button.
-    expect(screen.queryByRole("button", { name: "Stop" }) !== null).toBe(stopShown);
+    // Stop is on offer where a turn runs or waits: Esc leaves it to the lane bar's button, and the chat draws none.
+    expect(laneActionsFor(detail).some((action) => action.id === "stop")).toBe(stopShown);
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     act(() => (document.activeElement as HTMLElement | null)?.blur());
     expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(true);
     expect(stop).not.toHaveBeenCalled();

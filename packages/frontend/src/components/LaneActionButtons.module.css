@@ -10,10 +10,6 @@
   font-size: var(--text-md);
 }
 
-.reason[data-align="end"] {
-  text-align: right;
-}
-
 .error {
   padding: var(--space-3) var(--space-5);
   border: var(--border-width) solid var(--color-stopped-border);

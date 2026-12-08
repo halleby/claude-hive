@@ -1,0 +1,162 @@
+/* The mockup's own controls: not part of the hive's page. Drawn plainly, under a dashed rule, so they never read as
+   the app. */
+:root {
+  --mk-controls-height: 44px;
+  /* The proposed side column for a hands-off lane's chat */
+  --mk-side-width: 24rem;
+}
+
+/* The controls, then the page, fill the window: the page's columns still scroll on their own */
+.mk-has-controls #root {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.mk-has-controls .page {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+@media (max-width: 60rem) {
+  .mk-has-controls #root {
+    height: auto;
+  }
+}
+
+.mk-controls {
+  flex: none;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  min-height: var(--mk-controls-height);
+  padding: var(--space-2) var(--space-6);
+  background: var(--color-surface);
+  border-bottom: var(--border-width) dashed var(--color-border-strong);
+  color: var(--color-text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.mk-tag {
+  padding: 0 var(--space-2);
+  border: var(--border-width) dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.mk-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mk-group > span {
+  color: var(--color-text-muted);
+}
+
+.mk-seg {
+  display: inline-flex;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.mk-seg button {
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-left: var(--border-width) solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.mk-seg button:first-child {
+  border-left: 0;
+}
+
+.mk-seg button[aria-pressed="true"] {
+  background: var(--color-selected-bg);
+  color: var(--color-selected-text);
+  font-weight: var(--weight-semibold);
+}
+
+.mk-notesButton {
+  margin-left: auto;
+  padding: var(--space-1) var(--space-4);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+/* What changed in this lane: a drawer at the right, over the page */
+.mk-notes {
+  position: fixed;
+  bottom: var(--space-4);
+  right: var(--space-4);
+  z-index: 30;
+  width: min(26rem, calc(100vw - 2 * var(--space-4)));
+  max-height: 70dvh;
+  overflow-y: auto;
+  padding: var(--space-5) var(--space-6);
+  border: var(--border-width) dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-popover-bg);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+}
+
+.mk-notes[hidden] {
+  display: none;
+}
+
+.mk-notes h2 {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+}
+
+.mk-notes h3 {
+  margin: var(--space-5) 0 var(--space-2);
+  font-family: var(--font-head);
+  font-size: var(--text-md);
+}
+
+.mk-notes ul {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.mk-notes li + li {
+  margin-top: var(--space-1);
+}
+
+.mk-notes .focus {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+/* Phone width: the page in a 390px frame */
+.mk-phone {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+.mk-phone iframe {
+  width: 390px;
+  height: 844px;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-page);
+}

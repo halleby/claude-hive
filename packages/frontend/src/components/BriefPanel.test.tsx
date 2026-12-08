@@ -34,6 +34,23 @@ describe("BriefPanel", () => {
     expect(screen.getByText(/Recommended: Skip to Spec\./).parentElement).toHaveTextContent("Recommended: Skip to Spec. A one-line change.");
   });
 
+  it("puts the route line and the switches after the last section, in the hairline end", () => {
+    render(
+      <BriefPanel
+        brief={{ title: "T", problem: "p", whoItsFor: "w", whatDoneLooksLike: [], outOfScope: [], openPoints: ["q"] }}
+        route={{ route: "spec", reason: "Small." }}
+      >
+        <p>Switches</p>
+      </BriefPanel>,
+    );
+    const open = screen.getByRole("heading", { name: "Open points" }).parentElement!;
+    const end = screen.getByText("Switches").parentElement!;
+    expect(end).toHaveAttribute("data-route-end");
+    expect(end).toContainElement(screen.getByText(/Recommended:/));
+    expect(open.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(end.compareDocumentPosition(screen.getByRole("heading", { name: "Problem" })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+
   it("draws no route line without a route", () => {
     render(<BriefPanel brief={null} />);
     expect(screen.queryByText(/Recommended:/)).toBeNull();

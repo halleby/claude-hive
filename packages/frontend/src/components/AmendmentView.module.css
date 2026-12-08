@@ -5,11 +5,8 @@
 }
 
 .band {
-  padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-muted);
-  margin-bottom: var(--space-4);
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-3);
 }
 
 .heading {

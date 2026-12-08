@@ -1,21 +1,20 @@
 import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { CardDetail, LaneActionState } from "@hive/shared";
 import { api } from "../api/client";
-import { ConfirmRow } from "./ConfirmRow";
-import { LaneActionButtons, LaneActionNote } from "./LaneActionButtons";
-import { actionOf, greyedReason, useLaneActionPress, useStillAsking, type LaneActionCalls } from "./laneActions";
+import { LaneActionNote } from "./LaneActionButtons";
+import { actionOf, useLaneActionPress, type LaneActionCalls } from "./laneActions";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
 import styles from "./TryItFeedback.module.css";
 
 interface Props {
   detail: CardDetail;
-  /** The feedback box's words: the Try it view holds them, since the lane bar's Send back sends them too. */
+  /** The feedback box's words: the Try it view holds them, so the box can move on a stacked page and lose nothing. */
   text: string;
   setText: Dispatch<SetStateAction<string>>;
   /** The box's textarea, for the view that writes a failed bullet's line into it and focuses it. */
   boxRef?: RefObject<HTMLTextAreaElement | null>;
-  /** The Try it view's one list of lane actions. */
+  /** The Try it view's one list of lane actions: the box draws only its Send back. */
   actions: LaneActionState[];
   /** The view's calls: Send back's, which sends `text`. */
   calls: LaneActionCalls;
@@ -25,18 +24,19 @@ interface Props {
 
 /**
  * Try it's feedback form, where the left column's reply box would be: your stored Send back words with Edit after a
- * failed pick, the box (or your words in its place while the spec keeper reads them), Send back with the lane's other actions, the
- * reason line, and your earlier feedback (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md, Try it).
+ * failed pick, the box (or your words in its place while the spec keeper reads them), Send back, its own reason while
+ * it's greyed, and your earlier feedback. Send back is the one lane action drawn here, plain, as Send stays with the
+ * reply; Accept and the rest are the lane bar's (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Lane
+ * actions once).
  */
 export function TryItFeedback({ detail, text, setText, boxRef, actions, calls, onMoved }: Props) {
-  const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(detail.id, { calls, onMoved });
+  const { press, busy, error } = useLaneActionPress(detail.id, { calls, onMoved });
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const reading = detail.turnRunning && detail.sendBack !== null;
   const sendBack = actionOf(actions, "send-back");
   const waiting = busy || editing;
   const paused = detail.paused != null;
-  const asking = useStillAsking(actions, confirming, cancel);
   const canSendBack = !waiting && !!sendBack?.enabled;
   // Feedback that started an amendment is still feedback you sent: its words are listed too.
   const earlier = detail.history.tryit.flatMap((round) =>
@@ -96,10 +96,19 @@ export function TryItFeedback({ detail, text, setText, boxRef, actions, calls, o
         />
       )}
       {paused ? <p className={styles.hint}>Resume the card to send feedback</p> : null}
-      {/* Pause never shows next to Send back; Resume does. */}
-      <LaneActionButtons actions={actions.filter((action) => action.id !== "pause")} press={pressHere} busy={waiting} />
-      {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}
-      <LaneActionNote reason={greyedReason(actions)} error={error ?? editError} />
+      {sendBack ? (
+        <div className={styles.send}>
+          <Button
+            icon="laneActions.send-back"
+            disabled={waiting || !sendBack.enabled}
+            title={sendBack.reason ?? undefined}
+            onClick={() => void pressHere(sendBack)}
+          >
+            {sendBack.label}
+          </Button>
+        </div>
+      ) : null}
+      <LaneActionNote reason={sendBack && !sendBack.enabled ? sendBack.reason : null} error={error ?? editError} />
       {earlier.length > 0 ? (
         <details>
           <summary>Your earlier feedback</summary>

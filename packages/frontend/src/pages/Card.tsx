@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, canPark, lanesBefore, routeSkip, type CardDetail, type CheckRound, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, canPark, lanesBefore, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
@@ -18,18 +18,13 @@ import { CardMenu } from "../components/CardMenu";
 import { DeleteCard } from "../components/DeleteCard";
 import { cameFromForYou, homeOf, useBackToHome } from "../components/fromForYou";
 import { ParkCard } from "../components/ParkCard";
-import {
-  greyedReason,
-  LaneActionDoneProvider,
-  laneActionsFor,
-  useStillAsking,
-  useLaneActionPress,
-  type LaneActionCalls,
-} from "../components/laneActions";
-import { LaneActionButtons, LaneActionNote } from "../components/LaneActionButtons";
-import laneBarStyles from "../components/LaneBar.module.css";
-import { ConfirmRow } from "../components/ConfirmRow";
-import { LaneBar, ReviewStateLine, TurnStatusLine, turnStatusText } from "../components/LaneBar";
+import { LaneActionDoneProvider, laneActionsFor, type LaneActionCalls } from "../components/laneActions";
+import { LaneBar, SpecStateLine, TurnStatusLine, turnStatusText } from "../components/LaneBar";
+import { ChatLine } from "../components/ChatLog";
+import { ChatRow, chatRowLine, messageCount } from "../components/ChatRow";
+import { PendingCard } from "../components/PendingCard";
+import { FoldPanel } from "../components/ui/FoldPanel";
+import { briefSummary, buildSummary, checkFound, checkSummary, planSummary } from "../components/foldSummaries";
 import { queueLabel } from "../components/cardBadge";
 import { Chat, PastChat } from "../components/Chat";
 import { Header } from "../components/Header";
@@ -53,31 +48,34 @@ import { Icon } from "../components/ui/Icon";
 import { Panel } from "../components/ui/Panel";
 import { ProjectMark } from "../components/ui/ProjectMark";
 import type { CardLive } from "../components/cardState";
-import { usePhoneWidth } from "../components/phone";
+import { useStackedWidth } from "../components/phone";
 import styles from "./Card.module.css";
 
-function PlanPanel({ detail }: { detail: CardDetail }) {
-  return (
-    <Panel title="Plan">
-      {detail.plan ? (
-        <PlanView plan={detail.plan} />
-      ) : (
-        <p className={styles.muted}>
-          {detail.lane === "plan" && detail.turnRunning
-            ? "The planner is writing the plan…"
-            : "The plan appears here once the planner has written it."}
-        </p>
-      )}
-    </Panel>
+/** The plan, or why there's none yet: Plan's own panel, and the body of a later lane's Plan fold. */
+function PlanBody({ detail }: { detail: CardDetail }) {
+  return detail.plan ? (
+    <PlanView plan={detail.plan} />
+  ) : (
+    <p className={styles.muted}>
+      {detail.lane === "plan" && detail.turnRunning
+        ? "The planner is writing the plan…"
+        : "The plan appears here once the planner has written it."}
+    </p>
   );
 }
 
-function BuildPanel({ detail }: { detail: CardDetail }) {
-  if (!detail.build && detail.issues.length === 0 && detail.decisions.length === 0) return null;
+/** Whether the card has a build to show: a report, or issues or decisions from the build. */
+function hasBuild(detail: CardDetail): boolean {
+  return detail.build !== null || detail.issues.length > 0 || detail.decisions.length > 0;
+}
+
+/** Build folded to one row with its summary, in Check and the lanes after it; only with a build to show. */
+function BuildFold({ detail, id }: { detail: CardDetail; id: string }) {
+  if (!hasBuild(detail)) return null;
   return (
-    <Panel title="Build">
+    <FoldPanel id={id} title="Build" summary={buildSummary(detail.build, detail.issues, detail.decisions)}>
       <BuildView build={detail.build} issues={detail.issues} decisions={detail.decisions} lane={detail.lane} />
-    </Panel>
+    </FoldPanel>
   );
 }
 
@@ -251,7 +249,7 @@ export function PastLaneView({ detail, lane }: { detail: CardDetail; lane: Lane 
   // (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md, The card page).
   if (lane === "ideas" && chat.length === 0) {
     return (
-      <div className={styles.columns}>
+      <div className={styles.pastColumns}>
         <div className={styles.right}>
           <PastArtifact detail={detail} lane={lane} />
         </div>
@@ -259,7 +257,7 @@ export function PastLaneView({ detail, lane }: { detail: CardDetail; lane: Lane 
     );
   }
   return (
-    <div className={styles.columns}>
+    <div className={styles.pastColumns}>
       {/* Try it's talk is your feedback, so it goes on the left with the lane's chat. */}
       {lane === "tryit" ? (
         <PastTryItTalk detail={detail} chat={chat} />
@@ -279,11 +277,46 @@ interface ViewProps {
 }
 
 /**
- * The lane bar at the top of a right column, in a wrapper that sticks while the column scrolls. Not drawn while it has
- * nothing to show (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md, Where lane actions show). While a
- * question or permission waits, its actions go quiet, so the question is the one lit thing on the page. On a phone the
- * columns stack and the chat already offers Stop wherever there is one (beside Send, or beside the turn it stops), so
- * the bar leaves Stop out there rather than show it twice.
+ * Which layout a lane's view takes (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Two layouts): an even
+ * split where you talk with the session (Ideas to Spec), and a 24rem chat column beside the lane's result where it works
+ * on its own (Plan to Done).
+ */
+type Layout = "even" | "side";
+
+/**
+ * A lane's view in four areas, in the DOM in reading order: what waits for you (only while the stacked page's chat row
+ * is closed), the lane bar, the chat, then the lane's work. On a wide window the grid puts the chat in the left column
+ * over both rows and the bar as its own row over the work, so Tab goes the way you read at every width.
+ */
+function LaneColumns({
+  layout,
+  lead,
+  bar,
+  chat,
+  workClassName = styles.work,
+  children,
+}: {
+  layout: Layout;
+  lead?: ReactNode;
+  bar?: ReactNode;
+  chat?: ReactNode;
+  workClassName?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.columns} data-layout={layout}>
+      {lead}
+      {bar}
+      {chat}
+      <div className={workClassName}>{children}</div>
+    </div>
+  );
+}
+
+/**
+ * The lane bar, over the lane's work (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Lane actions once):
+ * every lane action on offer, Stop included at every width, shown once on the page. Not drawn while it has nothing to
+ * show. While a question or permission waits, its actions go quiet, so the question is the one lit thing on the page.
  */
 function LaneBarSlot({
   cardId,
@@ -303,81 +336,165 @@ function LaneBarSlot({
   /** The card, while it's paused: the bar says since when and what waits for Resume. */
   paused?: CardDetail | null;
 }) {
-  const phone = usePhoneWidth();
-  const shown = phone ? actions.filter((action) => action.id !== "stop") : actions;
-  if (shown.length === 0 && !state && !paused?.paused) return null;
+  if (actions.length === 0 && !state && !paused?.paused) return null;
   return (
-    <div className={styles.laneBar}>
-      <LaneBar cardId={cardId} actions={shown} calls={calls} onMoved={onMoved} state={state} quiet={quiet} paused={paused?.paused ? paused : null} />
+    <div className={styles.bar}>
+      <LaneBar cardId={cardId} actions={actions} calls={calls} onMoved={onMoved} state={state} quiet={quiet} paused={paused?.paused ? paused : null} />
     </div>
   );
 }
 
 /**
- * The lane's actions next to Send: all but Stop, which Chat draws beside Send, at the row's end; then the reason line
- * and the row's own error under it. The row presses through its own hook, so its error and wait are its own.
+ * A stopped card's way on, lit (the approved mockup, docs/mockups/too-much-text-in-cards-cbe883/, Stopped): while the
+ * lane's newest chat line is an error, the first of its actions on offer and enabled is the bar's main button, and
+ * nothing else is, now that the line has no buttons of its own. On the card page only: Home keeps shared PRIMARY.
  */
-function useSendRow(cardId: string, actions: LaneActionState[], onMoved: () => void, quiet: boolean) {
-  const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(cardId, { onMoved });
-  // Next to Send: all but Stop, and never Pause. Resume shows there while the card is paused.
-  const row = actions.filter((action) => action.id !== "stop" && action.id !== "pause");
-  const asking = useStillAsking(actions, confirming, cancel);
+function wayOnFirst(actions: LaneActionState[], detail: CardDetail): LaneActionState[] {
+  const last = detail.chat.at(-1);
+  if (last?.kind !== "error" || detail.paused) return actions;
+  const lit = actions.find((action) => action.enabled && last.actions.some((id) => id === action.id));
+  if (!lit) return actions;
+  return actions.map((action) => ({ ...action, primary: action === lit }));
+}
+
+/** The view's one list of lane actions, as the card page offers it: a stopped card's way on lit. */
+const cardActions = (detail: CardDetail, extras?: Parameters<typeof laneActionsFor>[1]) =>
+  wayOnFirst(laneActionsFor(detail, extras), detail);
+
+/** A question or permission waits on the card: the lane's actions go quiet beside it (they keep their confirmations). */
+const quietFor = (detail: CardDetail) => detail.pending !== null && !detail.paused;
+
+/**
+ * The stacked page's chat row (below 60rem): it starts closed on every visit and every lane change, and isn't stored.
+ * On a wide window there's no row, and the chat is always open.
+ */
+function useChatRow(lane: Lane) {
+  const stacked = useStackedWidth();
+  const [openLane, setOpenLane] = useState<Lane | null>(null);
+  const open = openLane === lane;
   return {
-    sendRowEnd: row.length > 0 ? <LaneActionButtons actions={row} press={press} busy={busy} quiet={quiet} /> : undefined,
-    sendRowNote: (
-      <>
-        {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}
-        <LaneActionNote reason={greyedReason(actions)} error={error} align="end" />
-      </>
-    ),
+    stacked,
+    open: stacked && open,
+    collapsed: stacked && !open,
+    toggle: () => setOpenLane(open ? null : lane),
   };
 }
 
+type ChatRowState = ReturnType<typeof useChatRow>;
+
 /**
- * A lane where you talk with its session: the chat on the left, and on the right the lane bar, then what the lane is
- * about. `actions` is the view's one list, for Chat's Stop and error line; `shown` is what the bar and the Send row
- * offer, the same list but in Spec before there's a spec.
+ * What waits for you, above the lane bar while the stacked page's chat row is closed: the open question card, greyed
+ * while the card is paused, or with no question the last chat line while it's an error or wait line. So the question is
+ * always first on the page. An error line behind a question stays at the log's end, one tap away. Drawn here and not
+ * in the log, one place at a time (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked, below 60rem).
+ */
+function Lead({ detail }: { detail: CardDetail }) {
+  const [error, setError] = useState<string | null>(null);
+  const last = detail.chat.at(-1);
+  const line = !detail.pending && last?.kind === "error" ? last : null;
+  if (!line && !detail.pending) return null;
+  return (
+    <div className={styles.lead}>
+      {detail.pending ? <PendingCard item={detail.pending} onError={setError} paused={detail.paused != null} /> : null}
+      {line ? <ChatLine item={line} /> : null}
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The lane's chat in its panel. On a stacked page the panel's title gives way to the chat row, and the chat stays
+ * mounted while the row is closed, so a half-written reply is kept.
+ */
+function LaneChat({
+  live,
+  title,
+  actions,
+  row,
+  footer,
+}: {
+  live: CardLive;
+  title: string;
+  actions: LaneActionState[];
+  row: ChatRowState;
+  footer?: ReactNode;
+}) {
+  const { detail } = live;
+  const chatId = useId();
+  return (
+    <Panel
+      title={row.stacked ? undefined : title}
+      className={styles.chatPanel}
+      data-stacked={row.stacked || undefined}
+      data-open={row.open || undefined}
+    >
+      {row.stacked ? (
+        <ChatRow
+          title={title}
+          open={row.open}
+          onToggle={row.toggle}
+          controls={chatId}
+          count={messageCount(detail.chat)}
+          line={chatRowLine({ items: detail.chat, turnRunning: detail.turnRunning, activity: live.activity, paused: detail.paused != null })}
+        />
+      ) : null}
+      <Chat
+        key={detail.lane}
+        id={chatId}
+        className={styles.chatBody}
+        framed
+        detail={detail}
+        streaming={live.streaming}
+        activity={live.activity}
+        activityWait={live.activityWait}
+        actions={actions}
+        collapsed={row.collapsed}
+        footer={footer}
+      />
+    </Panel>
+  );
+}
+
+/**
+ * A lane with a live chat: the lead while the stacked chat row is closed, the bar, the chat, then what the lane is
+ * about. `actions` is the view's one list, for the chat's Esc; `shown` is what the bar offers, the same list but in Spec
+ * before there's a spec.
  */
 function ChatLane({
   live,
   onMoved,
+  layout,
   chatTitle,
   actions,
   shown = actions,
   state,
-  rightClassName = styles.rightStack,
+  workClassName,
   children,
 }: ViewProps & {
+  layout: Layout;
   chatTitle: string;
   actions: LaneActionState[];
   shown?: LaneActionState[];
   state?: ReactNode;
-  rightClassName?: string;
+  workClassName?: string;
   children: ReactNode;
 }) {
   const { detail } = live;
-  // A question or permission waits: the lane's own actions go quiet beside it (they keep their confirmations).
-  const quiet = detail.pending !== null && !detail.paused;
-  const sendRow = useSendRow(detail.id, shown, onMoved, quiet);
+  const row = useChatRow(detail.lane);
   return (
-    <div className={styles.columns}>
-      <Panel title={chatTitle} className={styles.chatPanel}>
-        <Chat
-          key={detail.lane}
-          framed
-          detail={detail}
-          streaming={live.streaming}
-          activity={live.activity}
-          activityWait={live.activityWait}
-          actions={actions}
-          {...sendRow}
-        />
-      </Panel>
-      <div className={rightClassName}>
-        <LaneBarSlot cardId={detail.id} actions={shown} onMoved={onMoved} state={state} quiet={quiet} paused={detail} />
-        {children}
-      </div>
-    </div>
+    <LaneColumns
+      layout={layout}
+      lead={row.collapsed ? <Lead detail={detail} /> : null}
+      bar={<LaneBarSlot cardId={detail.id} actions={shown} onMoved={onMoved} state={state} quiet={quietFor(detail)} paused={detail} />}
+      chat={<LaneChat live={live} title={chatTitle} actions={actions} row={row} />}
+      workClassName={workClassName}
+    >
+      {children}
+    </LaneColumns>
   );
 }
 
@@ -406,28 +523,30 @@ function IdeasView({ live, onMoved }: ViewProps) {
     },
   };
   return (
-    <div className={styles.columns}>
-      {detail.chat.length > 0 ? (
-        <Panel title={PAST_CHAT_TITLE.ideas}>
-          <div className={styles.stack}>
-            <PastChat items={detail.chat} />
-            {detail.fromChat ? (
-              <Link to={`/projects/${detail.projectId}/chat/${detail.fromChat.id}`}>Open the chat</Link>
-            ) : null}
-          </div>
-        </Panel>
-      ) : null}
-      <div className={`${styles.right} ${styles.rightStack}`}>
-        <LaneBarSlot cardId={detail.id} actions={actions} calls={calls} onMoved={onMoved} />
-        <ParkedLine cardId={detail.id} parks={detail.parks} />
-        <IdeaPanel detail={detail} title={title} text={text} onTitle={setTitle}
-          onText={setText}
-          waitsFor={waitsFor}
-          onWaitsFor={setWaitsFor}
-          onChanged={onMoved}
-        />
-      </div>
-    </div>
+    <LaneColumns
+      layout="even"
+      bar={<LaneBarSlot cardId={detail.id} actions={actions} calls={calls} onMoved={onMoved} />}
+      chat={
+        detail.chat.length > 0 ? (
+          <Panel title={PAST_CHAT_TITLE.ideas} className={styles.chatArea}>
+            <div className={styles.stack}>
+              <PastChat items={detail.chat} />
+              {detail.fromChat ? (
+                <Link to={`/projects/${detail.projectId}/chat/${detail.fromChat.id}`}>Open the chat</Link>
+              ) : null}
+            </div>
+          </Panel>
+        ) : null
+      }
+    >
+      <ParkedLine cardId={detail.id} parks={detail.parks} />
+      <IdeaPanel detail={detail} title={title} text={text} onTitle={setTitle}
+        onText={setText}
+        waitsFor={waitsFor}
+        onWaitsFor={setWaitsFor}
+        onChanged={onMoved}
+      />
+    </LaneColumns>
   );
 }
 
@@ -462,9 +581,9 @@ function WaitsLine({ detail }: { detail: CardDetail }) {
 }
 
 function RefineView({ live, onMoved }: ViewProps) {
-  const actions = laneActionsFor(live.detail);
+  const actions = cardActions(live.detail);
   return (
-    <ChatLane live={live} onMoved={onMoved} chatTitle="Product owner" actions={actions} state={turnStatusText(live.detail) ? <TurnStatusLine detail={live.detail} /> : undefined}>
+    <ChatLane live={live} onMoved={onMoved} layout="even" chatTitle="Product owner" actions={actions} state={turnStatusText(live.detail) ? <TurnStatusLine detail={live.detail} /> : undefined}>
       <Panel title="Brief">
         <BriefPanel brief={live.detail.brief} route={live.detail.route ?? null}>
           <RouteSwitches cardId={live.detail.id} route={live.detail.route} onChanged={onMoved} />
@@ -474,29 +593,30 @@ function RefineView({ live, onMoved }: ViewProps) {
   );
 }
 
+/** Mockup: the mockup is the focus, and the brief folds to one row under it. */
 function MockupView({ live, onMoved }: ViewProps) {
   const { detail } = live;
-  const actions = laneActionsFor(detail);
+  const actions = cardActions(detail);
   return (
-    <ChatLane live={live} onMoved={onMoved} chatTitle="Designer" actions={actions} state={turnStatusText(detail) ? <TurnStatusLine detail={detail} /> : undefined}>
+    <ChatLane live={live} onMoved={onMoved} layout="even" chatTitle="Designer" actions={actions} state={turnStatusText(detail) ? <TurnStatusLine detail={detail} /> : undefined}>
       <Panel title="Mockup">
         <MockupPanel cardId={detail.id} mockup={detail.mockup} />
       </Panel>
-      <Panel title="Brief">
+      <FoldPanel id="mockup:brief" title="Brief" summary={detail.brief ? briefSummary(detail.brief) : []}>
         <BriefPanel brief={detail.brief} />
-      </Panel>
+      </FoldPanel>
     </ChatLane>
   );
 }
 
 /**
- * Spec: the right column doesn't scroll. The bar, with the review state, sits above the Spec panel, whose head stays put
- * and whose body scrolls the spec. Before the spec is written, the review means nothing yet: the bar and the Send row
- * offer only Stop and Retry.
+ * Spec: the work area doesn't scroll. The bar, with the one state line, sits above the Spec panel, whose head stays put
+ * and whose body scrolls the spec. Before the spec is written, the review means nothing yet: the bar offers only Stop,
+ * Retry, Pause and Resume.
  */
 function SpecLaneView({ live, onMoved }: ViewProps) {
   const { detail } = live;
-  const actions = laneActionsFor(detail);
+  const actions = cardActions(detail);
   // A Spec card has its spec's path from the start; "a spec" here is one the spec writer has written.
   const written = detail.spec?.text != null;
   // Pause and Resume end the bar in every lane from Refine to Ship, before the spec is written too.
@@ -507,18 +627,12 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
     <ChatLane
       live={live}
       onMoved={onMoved}
+      layout="even"
       chatTitle="Spec writer"
       actions={actions}
       shown={shown}
-      state={
-        turnStatusText(detail) || written ? (
-          <div className={laneBarStyles.states}>
-            <TurnStatusLine detail={detail} />
-            {written ? <ReviewStateLine detail={detail} /> : null}
-          </div>
-        ) : undefined
-      }
-      rightClassName={styles.specColumn}
+      state={turnStatusText(detail) || written ? <SpecStateLine detail={detail} /> : undefined}
+      workClassName={styles.specWork}
     >
       <Panel title="Spec" className={styles.specPanel}>
         <div className={styles.specHead}>
@@ -536,26 +650,18 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
 
 function PlanLaneView({ live, onMoved }: ViewProps) {
   return (
-    <ChatLane live={live} onMoved={onMoved} chatTitle="Planner" actions={laneActionsFor(live.detail)}>
-      <PlanPanel detail={live.detail} />
+    <ChatLane live={live} onMoved={onMoved} layout="side" chatTitle="Planner" actions={cardActions(live.detail)}>
+      <Panel title="Plan">
+        <PlanBody detail={live.detail} />
+      </Panel>
     </ChatLane>
-  );
-}
-
-/** A round that sends the card back: the reviewer's bugs, a tester's fail, or an app process that didn't come up. */
-function checkFound(check: CheckRound): boolean {
-  const tester = check.tester;
-  return (
-    check.bugs.length > 0 ||
-    (tester?.bullets.some((b) => b.result === "fail") ?? false) ||
-    (tester?.app.length ?? 0) > 0
   );
 }
 
 function BuildLaneView({ live, onMoved }: ViewProps) {
   const { detail } = live;
   return (
-    <ChatLane live={live} onMoved={onMoved} chatTitle="Developer" actions={laneActionsFor(detail)}>
+    <ChatLane live={live} onMoved={onMoved} layout="side" chatTitle="Developer" actions={cardActions(detail)}>
       {detail.feedback ? (
         <Panel title={detail.shipAfterCheck ? "Sent back from Ship" : "Sent back from Try it"}>
           <p className={styles.feedbackText}>{detail.feedback}</p>
@@ -586,7 +692,7 @@ function BuildLaneView({ live, onMoved }: ViewProps) {
 function CheckLaneView({ live, onMoved }: ViewProps) {
   const { detail } = live;
   return (
-    <ChatLane live={live} onMoved={onMoved} chatTitle="Reviewer and tester" actions={laneActionsFor(detail)}>
+    <ChatLane live={live} onMoved={onMoved} layout="side" chatTitle="Reviewer and tester" actions={cardActions(detail)}>
       {detail.checkRun?.reviewer ? (
         <Panel title="Check">
           <CheckView
@@ -600,31 +706,44 @@ function CheckLaneView({ live, onMoved }: ViewProps) {
           <CheckView check={detail.check} />
         </Panel>
       ) : null}
-      <BuildPanel detail={detail} />
+      <div className={styles.folds}>
+        <BuildFold detail={detail} id="check:build" />
+      </div>
     </ChatLane>
   );
 }
 
-/** Check, Build and Plan, under Try it's and Ship's own panel. */
-function EarlierWork({ detail, bulletsInGuide = false, bulletsElsewhere }: {
-  detail: CardDetail; bulletsInGuide?: boolean; bulletsElsewhere?: string;
+/**
+ * Check, Build and Plan folded to one row each, under Try it's, Ship's and Done's own panel. Each shows only where its
+ * panel showed before: Build with a build, issues or decisions; Plan not when the route leaves it out, and in Done only
+ * with a plan.
+ */
+function EarlierWork({ detail, lane, bulletsInGuide = false, bulletsElsewhere }: {
+  detail: CardDetail; lane: "tryit" | "ship" | "done"; bulletsInGuide?: boolean; bulletsElsewhere?: string;
 }) {
+  const showPlan = lane === "done" ? detail.plan !== null : !routeSkip(detail.route).includes("plan");
   return (
-    <>
+    <div className={styles.folds}>
       {detail.check ? (
-        <Panel title="Check">
+        <FoldPanel id={`${lane}:check`} title="Check" summary={checkSummary(detail.check)}>
           <CheckView check={detail.check} bulletsInGuide={bulletsInGuide} bulletsElsewhere={bulletsElsewhere} />
-        </Panel>
+        </FoldPanel>
       ) : null}
-      <BuildPanel detail={detail} />
-      {routeSkip(detail.route).includes("plan") ? null : <PlanPanel detail={detail} />}
-    </>
+      <BuildFold detail={detail} id={`${lane}:build`} />
+      {showPlan ? (
+        <FoldPanel id={`${lane}:plan`} title="Plan" summary={detail.plan ? planSummary(detail.plan) : []}>
+          <PlanBody detail={detail} />
+        </FoldPanel>
+      ) : null}
+    </div>
   );
 }
 
 /**
- * Try it: your call on the left, Try it's chat lines with your feedback form where the reply box would be; the bar,
- * the app and the test guide on the right. The view holds the feedback words, so the bar's Send back sends them too.
+ * Try it: your call in the side column, Try it's chat lines with your feedback form where the reply box would be; the
+ * bar, the app and the test guide in the work area. Accept is the bar's main button on the card page, and Send back
+ * stays with the feedback box, plain. The view holds the feedback words, so the box can move to after the Try it panel
+ * on a stacked page and lose nothing.
  */
 function TryItView({ live, onMoved }: ViewProps) {
   const { detail } = live;
@@ -653,109 +772,105 @@ function TryItView({ live, onMoved }: ViewProps) {
   );
   const removeLine = useCallback((line: string) => setText((typed) => removeFailLine(typed, line)), []);
   const reading = detail.turnRunning && detail.sendBack !== null;
-  const actions = laneActionsFor(detail, { hasFeedback: text.trim() !== "" });
+  // Accept is the main button here, and Send back plain: on the card page only, so shared PRIMARY and Home keep theirs
+  // (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Accept is Try it's main button).
+  const actions = wayOnFirst(
+    laneActionsFor(detail, { hasFeedback: text.trim() !== "" }).map((action) =>
+      action.id === "accept" ? { ...action, primary: true } : action.id === "send-back" ? { ...action, primary: false } : action,
+    ),
+    detail,
+  );
+  const barActions = actions.filter((action) => action.id !== "send-back");
   const calls: LaneActionCalls = {
     "send-back": async () => {
       await api.feedback(detail.id, text.trim());
       setText("");
     },
   };
+  const row = useChatRow(detail.lane);
+  const feedback = (
+    <TryItFeedback
+      detail={detail}
+      text={text}
+      setText={setText}
+      boxRef={boxRef}
+      actions={actions}
+      calls={calls}
+      onMoved={onMoved}
+    />
+  );
   return (
-    <div className={styles.columns}>
-      <Panel title={PAST_CHAT_TITLE.tryit} className={styles.chatPanel}>
-        <Chat
-          key={detail.lane}
-          framed
-          detail={detail}
-          streaming={live.streaming}
-          activity={live.activity}
-          activityWait={live.activityWait}
-          actions={actions}
-          footer={
-            <TryItFeedback
-              detail={detail}
-              text={text}
-              setText={setText}
-              boxRef={boxRef}
-              actions={actions}
-              calls={calls}
-              onMoved={onMoved}
-            />
-          }
-        />
-      </Panel>
-      <div className={styles.rightStack}>
-        <LaneBarSlot cardId={detail.id} actions={actions} calls={calls} onMoved={onMoved} quiet={detail.pending !== null && !detail.paused} paused={detail} />
-        <TryItPanel
-          detail={detail}
-          guide={
-            <LiveTestGuide
-              detail={detail}
-              parts={parts}
-              text={text}
-              addLine={addLine}
-              removeLine={removeLine}
-              focusEnd={focusEnd}
-              reading={reading}
-              onReload={onMoved}
-            />
-          }
-        />
-        <EarlierWork detail={detail} bulletsInGuide />
-      </div>
-    </div>
+    <LaneColumns
+      layout="side"
+      lead={row.collapsed ? <Lead detail={detail} /> : null}
+      bar={<LaneBarSlot cardId={detail.id} actions={barActions} calls={calls} onMoved={onMoved} quiet={quietFor(detail)} paused={detail} />}
+      chat={<LaneChat live={live} title={PAST_CHAT_TITLE.tryit ?? "Your call"} actions={actions} row={row} footer={row.stacked ? undefined : feedback} />}
+    >
+      <TryItPanel
+        detail={detail}
+        guide={
+          <LiveTestGuide
+            detail={detail}
+            parts={parts}
+            text={text}
+            addLine={addLine}
+            removeLine={removeLine}
+            focusEnd={focusEnd}
+            reading={reading}
+            onReload={onMoved}
+          />
+        }
+      />
+      {/* Stacked, the feedback box follows the Try it panel, one place at a time. */}
+      {row.stacked ? <Panel>{feedback}</Panel> : null}
+      <EarlierWork detail={detail} lane="tryit" bulletsInGuide />
+    </LaneColumns>
   );
 }
 
-/** Ship: the Landing chat on the left; the bar and what Land on main will do on the right. */
+/** Ship: the Landing chat in the side column; the bar and what Land on main will do in the work area. */
 function ShipView({ live, onMoved }: ViewProps) {
   const { detail } = live;
   const { plan, error } = useShipPlan(detail);
-  const actions = laneActionsFor(detail, { shipPlan: plan });
+  const actions = cardActions(detail, { shipPlan: plan });
   return (
-    <div className={styles.columns}>
-      <Panel title="Landing" className={styles.chatPanel}>
-        <Chat key={detail.lane} framed detail={detail} streaming={live.streaming} activity={live.activity} activityWait={live.activityWait} actions={actions} />
-      </Panel>
-      <div className={styles.rightStack}>
-        <LaneBarSlot cardId={detail.id} actions={actions} onMoved={onMoved} quiet={detail.pending !== null && !detail.paused} paused={detail} />
-        <ShipPanel plan={plan} error={error} detail={detail} />
-        {/* Try it skipped lists the bullets, so Check's panel doesn't list them again. */}
-        <EarlierWork
-          detail={detail}
-          bulletsElsewhere={showsTryItSkipped(detail) ? "Each bullet's result is in Try it skipped above." : undefined}
-        />
-      </div>
-    </div>
+    <ChatLane live={live} onMoved={onMoved} layout="side" chatTitle="Landing" actions={actions}>
+      <ShipPanel plan={plan} error={error} detail={detail} />
+      {/* Try it skipped lists the bullets, so Check's fold doesn't list them again. */}
+      <EarlierWork
+        detail={detail}
+        lane="ship"
+        bulletsElsewhere={showsTryItSkipped(detail) ? "Each bullet's result is in Try it skipped above." : undefined}
+      />
+    </ChatLane>
   );
 }
 
-/** Done: the exception to the rule, with the landed commit on the left. */
+/** Done: the landed commit in the side column, then the spec and the folds. */
 function DoneView({ detail }: { detail: CardDetail }) {
   return (
-    <div className={styles.columns}>
-      <DonePanel landed={detail.landed} />
-      <div className={styles.stack}>
-        {detail.spec ? (
-          <Panel title="Spec">
-            <SpecView spec={detail.spec} />
-          </Panel>
-        ) : null}
-        {detail.check ? (
-          <Panel title="Check">
-            <CheckView check={detail.check} />
-          </Panel>
-        ) : null}
-        <BuildPanel detail={detail} />
-        {detail.plan ? <PlanPanel detail={detail} /> : null}
-      </div>
-    </div>
+    <LaneColumns
+      layout="side"
+      chat={
+        <div className={styles.chatArea}>
+          <DonePanel landed={detail.landed} />
+        </div>
+      }
+    >
+      {detail.spec ? (
+        <Panel title="Spec">
+          <SpecView spec={detail.spec} />
+        </Panel>
+      ) : null}
+      <EarlierWork detail={detail} lane="done" />
+    </LaneColumns>
   );
 }
 
 /**
  * The card's current lane. Left is where you talk, right is what the lane is about, under the lane bar
- * (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md).
+ * (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md); one focus per lane, in an even split or beside a
+ * side column (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md).
  */
 export function LaneView({ live, onMoved }: ViewProps) {
   switch (live.detail.lane) {

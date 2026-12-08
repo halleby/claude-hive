@@ -1,7 +1,8 @@
 // The card page in the skins (docs/changelog/2026-12-03-skins-and-the-coupon-track-on-the-card-page.md): the coupon
 // track as its lane strip, the card's stub the one place its state shows, and one lit thing at a time: while a question
-// waits, the question is lit and the lane's actions, the reply's Send and the stub go quiet. Stop sits beside the turn
-// it stops, once.
+// waits, the question is lit and the lane's actions, the reply's Send and the stub go quiet. Each lane takes one of two
+// layouts, and Stop shows once, in the lane bar, at every width
+// (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md).
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -98,13 +99,13 @@ const cssRule = (selector: string) => {
   return start === -1 ? "" : css.slice(start, css.indexOf("}", start));
 };
 
-/** A window as narrow as a phone: PHONE_QUERY matches. */
+/** A window as narrow as a phone: PHONE_QUERY matches, and STACKED_QUERY with it. */
 function phoneWidth() {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     writable: true,
     value: (media: string) => ({
-      matches: media === "(max-width: 40rem)",
+      matches: media === "(max-width: 40rem)" || media === "(max-width: 60rem)",
       media,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -210,7 +211,7 @@ describe("one lit thing at a time", () => {
     expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("data-variant", "primary");
   });
 
-  it("quiets the lane bar, the Send row and the reply's Send while a question waits, and lights the question", () => {
+  it("quiets the lane bar and the reply's Send while a question waits, and lights the question", () => {
     page({ lane: "refine", pending: question });
     expect(screen.getByRole("group", { name: "Lane actions" })).toHaveAttribute("data-quiet", "true");
     for (const button of laneBar().getAllByRole("button")) expect(button).not.toHaveAttribute("data-variant", "primary");
@@ -238,48 +239,90 @@ describe("one lit thing at a time", () => {
   });
 });
 
-describe("Stop, beside the turn it stops", () => {
-  it("sits beside the activity line in a chat with no reply box, in the row right after the log", () => {
+describe("Stop, once in the lane bar", () => {
+  it("shows Stop once, in the lane bar, with the activity line inside the log", () => {
     page({ lane: "build", state: "working", turnRunning: true });
-    const log = screen.getByRole("log");
-    const stop = screen.getAllByRole("button", { name: "Stop" }).find((button) => !laneBarGroup().contains(button))!;
-    expect(stop.parentElement).toContainElement(screen.getByText("Thinking…"));
-    expect(log.nextElementSibling).toBe(stop.parentElement);
+    expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(1);
     expect(laneBar().getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(screen.getByRole("log")).toContainElement(screen.getByText("Thinking…"));
   });
 
-  it("keeps Stop out of every live region, so a screen reader isn't told Stop each turn, and announces the line beside it", () => {
+  it("keeps Stop out of every live region, so a screen reader isn't told Stop each turn, and announces the line in the log", () => {
     page({ lane: "build", state: "working", turnRunning: true });
     const live = screen.getByRole("log");
     expect(live).toHaveAttribute("aria-live", "polite");
     for (const stop of screen.getAllByRole("button", { name: "Stop" })) expect(stop.closest('[role="log"], [aria-live]')).toBeNull();
-    expect(live.contains(screen.getByText("Thinking…"))).toBe(false);
-    expect(screen.getByText("Thinking…").closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
+    expect(live.contains(screen.getByText("Thinking…"))).toBe(true);
   });
 
-  it("keeps a Build question in the log, with Stop alone in the row after it, while the question waits", () => {
+  it("keeps a Build question in the log, with Stop only in the bar, while the question waits", () => {
     page({ lane: "build", state: "needs-you", turnRunning: true, pending: question });
     const live = screen.getByRole("log");
-    for (const stop of screen.getAllByRole("button", { name: "Stop" })) expect(live.contains(stop)).toBe(false);
     expect(live.querySelector("legend")).not.toBeNull();
-    expect(live.nextElementSibling).toHaveTextContent(/^Stop$/);
+    expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(1);
+    expect(live.contains(laneBar().getByRole("button", { name: "Stop" }))).toBe(false);
   });
 
-  it("shows once on a phone: the chat's, and the lane bar leaves it out", () => {
+  it("shows once on a phone, in the lane bar, with the chat closed to its row", () => {
     phoneWidth();
     page({ lane: "build", state: "working", turnRunning: true });
     expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(1);
-    expect(screen.getByRole("log").nextElementSibling).toContainElement(screen.getByRole("button", { name: "Stop" }));
-    // The bar keeps Pause only (docs/specs/2026-12-04-pause-a-card.md).
-    expect(within(screen.getByRole("group", { name: "Lane actions" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Pause"]);
+    // The bar keeps Stop on a phone too, then Pause (docs/specs/2026-12-04-pause-a-card.md).
+    expect(laneBar().getAllByRole("button").map((b) => b.textContent)).toEqual(["Stop", "Pause"]);
+    expect(screen.getByRole("button", { name: /^Developer/ })).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("keeps Stop beside Send in Refine on a phone, once", () => {
+  it("keeps Stop in the bar in Refine on a phone, once, and none in the reply form", () => {
     phoneWidth();
     page({ lane: "refine", turnRunning: true });
     const stops = screen.getAllByRole("button", { name: "Stop" });
     expect(stops).toHaveLength(1);
-    expect(stops[0]!.closest("form")).not.toBeNull();
+    expect(stops[0]!.closest("form")).toBeNull();
+    expect(laneBarGroup()).toContainElement(stops[0]!);
+  });
+});
+
+describe("two layouts, picked per lane (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md)", () => {
+  const cardCss = import.meta.glob<string>("./Card.module.css", { query: "?raw", import: "default", eager: true })["./Card.module.css"]!;
+  const tokens = import.meta.glob<string>("../styles/tokens.css", { query: "?raw", import: "default", eager: true })["../styles/tokens.css"]!;
+  const rule = (source: string, selector: string) => {
+    const start = source.indexOf(`${selector} {`);
+    return start === -1 ? "" : source.slice(start, source.indexOf("}", start));
+  };
+
+  it("gives the side layout a 24rem chat column, and the lane's result the rest", () => {
+    expect(rule(cardCss, '.columns[data-layout="side"]')).toContain(
+      "grid-template-columns: minmax(0, var(--card-side-column)) minmax(0, 1fr);",
+    );
+    expect(tokens).toMatch(/--card-side-column:\s*24rem;/);
+    expect(rule(cardCss, ".columns")).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);");
+  });
+
+  it("puts the chat over both rows, and the bar as a row over the work, with no sticky band", () => {
+    const columns = rule(cardCss, ".columns");
+    expect(columns).toMatch(/grid-template-areas:\s*"chat bar"\s*"chat work"/);
+    expect(cardCss).not.toContain("position: sticky");
+  });
+
+  it("stacks into one column under the 60rem query, in the DOM's order", () => {
+    const stacked = cardCss.slice(cardCss.indexOf("@media (max-width: 60rem) {"));
+    expect(rule(stacked, "  .columns")).toContain("flex-direction: column");
+  });
+
+  it.each([
+    ["ideas", "even"],
+    ["refine", "even"],
+    ["mockup", "even"],
+    ["spec", "even"],
+    ["plan", "side"],
+    ["build", "side"],
+    ["check", "side"],
+    ["tryit", "side"],
+    ["ship", "side"],
+    ["done", "side"],
+  ] as const)("lays %s out %s", (lane, layout) => {
+    page({ lane, chat: [{ kind: "message", id: "m1", at: "t", from: "you", text: "hi" }] });
+    expect(document.querySelector("[data-layout]")).toHaveAttribute("data-layout", layout);
   });
 });
 

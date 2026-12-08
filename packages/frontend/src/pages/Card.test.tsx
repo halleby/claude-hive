@@ -14,6 +14,8 @@ import { ThemeProvider } from "../components/theme";
 import { Card, LaneView, lookBackLanes } from "./Card";
 import { ForYou } from "./ForYou";
 import { skippedLanes } from "../components/skippedLanes";
+import { OPEN_FOLDS_KEY, resetOpenFoldsForTests } from "../components/openFolds";
+import { laneActionsFor } from "../components/laneActions";
 
 // The full page is rendered with its header stubbed and its live state handed in, so these tests reach no backend.
 vi.mock("../components/Header", () => ({ Header: () => null }));
@@ -68,12 +70,36 @@ const detail: CardDetail = {
   waitedBy: [],
 };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+  resetOpenFoldsForTests();
+  delete (window as { matchMedia?: unknown }).matchMedia;
+});
 
-/** The lane bar at the top of the right column; every lane action on offer is in it. */
+/** The lane bar over the lane's work; every lane action on offer is in it, once on the page. */
 const laneBar = () => within(screen.getByRole("group", { name: "Lane actions" }));
-/** The Send row next to the reply box's Send button, where Refine, Mockup and Spec repeat the lane's actions. */
-const sendRow = () => within(screen.getByRole("button", { name: "Send" }).parentElement!);
+/** The reply form around the reply box's Send button: the box and Send, nothing else. */
+const replyForm = () => screen.getByRole("button", { name: "Send" }).closest("form")!;
+
+/** Each label shows on exactly one button on the page (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md). */
+function onceOnPage(...labels: string[]) {
+  for (const name of labels) expect(screen.getAllByRole("button", { name }), name).toHaveLength(1);
+}
+
+/** A window 60rem wide or narrower: the card page stacks. `phone` makes PHONE_QUERY match too. */
+function stackedWidth(phone = false) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (media: string) => ({
+      matches: media === "(max-width: 60rem)" || (phone && media === "(max-width: 40rem)"),
+      media,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }),
+  });
+}
 
 function show(over: Partial<CardDetail>) {
   render(
@@ -84,17 +110,32 @@ function show(over: Partial<CardDetail>) {
 }
 
 describe("LaneView", () => {
-  it("gives Mockup the Designer chat with its Good buttons, and the Mockup panel above the Brief", () => {
+  it("gives Mockup the Designer chat with its Good buttons in the bar, and the Mockup panel above the Brief's fold", () => {
     show({ mockup: { folder: "docs/mockups/c1", current: null, kept: null, files: [] } });
     expect(screen.getByRole("heading", { name: "Designer" })).toBeInTheDocument();
-    for (const place of [laneBar(), sendRow()]) {
-      expect(place.getByRole("button", { name: "Good · keep in docs/mockups" })).toBeInTheDocument();
-      expect(place.getByRole("button", { name: "Good · don't keep" })).toBeInTheDocument();
-    }
+    expect(laneBar().getByRole("button", { name: "Good · keep in docs/mockups" })).toBeInTheDocument();
+    expect(laneBar().getByRole("button", { name: "Good · don't keep" })).toBeInTheDocument();
+    onceOnPage("Good · keep in docs/mockups", "Good · don't keep");
     expect(screen.getByText("The designer's mockup shows here once it has one.")).toBeInTheDocument();
-    const headings = screen.getAllByRole("heading").map((h) => h.textContent);
-    expect(headings.indexOf("Mockup")).toBeGreaterThan(-1);
-    expect(headings.indexOf("Mockup")).toBeLessThan(headings.indexOf("Brief"));
+    const mockup = screen.getByRole("heading", { name: "Mockup" });
+    const brief = screen.getByRole("button", { name: /^Brief/ });
+    expect(brief).toHaveAttribute("aria-expanded", "false");
+    expect(mockup.compareDocumentPosition(brief) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("folds Mockup's brief to a row with its summary, and opens it to the brief", async () => {
+    const brief = {
+      title: "Font", problem: "Too small.", whoItsFor: "Users.", whatDoneLooksLike: ["a", "b", "c", "d", "e", "f"],
+      outOfScope: ["w", "x", "y", "z"], openPoints: [],
+    } as unknown as CardDetail["brief"];
+    show({ brief, mockup: { folder: "docs/mockups/c1", current: null, kept: null, files: [] } });
+    const row = screen.getByRole("button", { name: /^Brief/ });
+    expect(row).toHaveTextContent("What done looks like: 6 points · Out of scope: 4");
+    expect(screen.queryByText("Too small.")).toBeNull();
+    await userEvent.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Too small.")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(OPEN_FOLDS_KEY)!)).toEqual(["mockup:brief"]);
   });
 
   it("shows the amendment band above the Spec when the card carries one", () => {
@@ -105,12 +146,12 @@ describe("LaneView", () => {
     expect(within(band).queryByText("Settings are now per printer.")).toBeNull();
   });
 
-  it("gives Refine two Good buttons, in the bar and in the Send row", () => {
+  it("gives Refine two Good buttons, once, in the bar, and none in the reply form", () => {
     show({ lane: "refine" });
-    for (const place of [laneBar(), sendRow()]) {
-      expect(place.getByRole("button", { name: "Good · on to Mockup" })).toBeInTheDocument();
-      expect(place.getByRole("button", { name: "Good · skip to Spec" })).toBeInTheDocument();
-    }
+    expect(laneBar().getByRole("button", { name: "Good · on to Mockup" })).toBeInTheDocument();
+    expect(laneBar().getByRole("button", { name: "Good · skip to Spec" })).toBeInTheDocument();
+    onceOnPage("Good · on to Mockup", "Good · skip to Spec");
+    expect([...replyForm().querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Send"]);
   });
 
   it("offers Keep it after all in Spec for a mockup that wasn't kept", () => {
@@ -596,10 +637,21 @@ describe("the card page's top band", () => {
 });
 
 describe("the card page's chat panels", () => {
-  it("frames the chat in a chat lane, with Good in Send's row in Refine", () => {
+  it("frames the chat in a chat lane, with Good in the bar and not in the reply form in Refine", () => {
     show({ lane: "refine" });
     expect(screen.getByRole("log").closest("[data-framed]")).not.toBeNull();
-    expect(sendRow().getByRole("button", { name: "Good · on to Mockup" })).toBeInTheDocument();
+    expect(within(replyForm()).queryByRole("button", { name: "Good · on to Mockup" })).toBeNull();
+    expect(laneBar().getByRole("button", { name: "Good · on to Mockup" })).toBeInTheDocument();
+  });
+
+  // docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, How to verify 1.
+  it("gives a running Build card the side layout, with Stop once, in the bar, and none in the chat", () => {
+    show({ lane: "build", state: "working", turnRunning: true });
+    const chatPanel = screen.getByRole("log").closest("section")!;
+    expect(chatPanel.parentElement).toHaveAttribute("data-layout", "side");
+    onceOnPage("Stop");
+    expect(laneBar().getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(within(chatPanel).queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
   it("frames Ship's Landing chat, like Plan, Build and Check", async () => {
@@ -901,9 +953,9 @@ describe("back to For you after a lane action", () => {
         spy: () => vi.spyOn(api, "stop").mockResolvedValue({} as never),
       },
       {
-        name: "Stop beside Send in Refine",
+        name: "Stop in Refine's bar",
         card: { ...refineCard, state: "working", turnRunning: true },
-        press: () => fireEvent.click(sendRow().getByRole("button", { name: "Stop" })),
+        press: () => fireEvent.click(laneBar().getByRole("button", { name: "Stop" })),
         spy: () => vi.spyOn(api, "stop").mockResolvedValue({} as never),
       },
       {
@@ -978,7 +1030,7 @@ describe("back to For you after a lane action", () => {
 });
 
 // docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md
-describe("the lane bar and the Send row", () => {
+describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Lane actions once)", () => {
   const before = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
   const clean: ShipPlan = {
     base: "origin/main", uncommitted: [], unpushed: 0, tests: "npm test", noTestsReason: null, checkoutBlocks: false, wouldQueue: null,
@@ -987,63 +1039,64 @@ describe("the lane bar and the Send row", () => {
     ({ kind: "error", id: "e1", at: "t", message: "The turn failed.", actions }) as const;
   const refine: CardDetail = { ...detail, lane: "refine", brief: specCard.brief, chat: [chat("product-owner", "Ready.", "p1")] };
 
-  it("Refine (How to verify 1): Good sits above the Brief in the bar and in the Send row", () => {
+  it("Refine: Good sits above the Brief in the bar, once", () => {
     show({ ...refine });
     const group = screen.getByRole("group", { name: "Lane actions" });
     expect(before(group, screen.getByRole("heading", { name: "Brief" }))).toBe(true);
     expect(group.closest("section")).toBeNull();
-    for (const place of [laneBar(), sendRow()]) {
-      expect(place.getByRole("button", { name: "Good · on to Mockup" })).toBeEnabled();
-      expect(place.getByRole("button", { name: "Good · skip to Spec" })).toBeEnabled();
-    }
+    expect(laneBar().getByRole("button", { name: "Good · on to Mockup" })).toBeEnabled();
+    expect(laneBar().getByRole("button", { name: "Good · skip to Spec" })).toBeEnabled();
+    onceOnPage("Good · on to Mockup", "Good · skip to Spec");
   });
 
-  it("Refine with no brief: both Goods are greyed in the bar and the Send row, with the reason shown", () => {
+  it("Refine with no brief: both Goods are greyed in the bar, once, with the reason shown once", () => {
     show({ ...refine, brief: null });
-    for (const place of [laneBar(), sendRow()]) {
-      expect(place.getByRole("button", { name: "Good · on to Mockup" })).toBeDisabled();
-      expect(place.getByRole("button", { name: "Good · skip to Spec" })).toBeDisabled();
-    }
-    expect(screen.getAllByText(NO_BRIEF).length).toBeGreaterThan(0);
+    expect(laneBar().getByRole("button", { name: "Good · on to Mockup" })).toBeDisabled();
+    expect(laneBar().getByRole("button", { name: "Good · skip to Spec" })).toBeDisabled();
+    onceOnPage("Good · on to Mockup", "Good · skip to Spec");
+    expect(laneBar().getByText(NO_BRIEF)).toBeInTheDocument();
+    expect(screen.getAllByText(NO_BRIEF)).toHaveLength(1);
   });
 
   it("Refine with a brief: both Goods are enabled and no brief reason shows", () => {
     show({ ...refine });
-    for (const place of [laneBar(), sendRow()]) {
-      expect(place.getByRole("button", { name: "Good · on to Mockup" })).toBeEnabled();
-      expect(place.getByRole("button", { name: "Good · skip to Spec" })).toBeEnabled();
-    }
+    expect(laneBar().getByRole("button", { name: "Good · on to Mockup" })).toBeEnabled();
+    expect(laneBar().getByRole("button", { name: "Good · skip to Spec" })).toBeEnabled();
     expect(screen.queryByText(NO_BRIEF)).toBeNull();
   });
 
-  it("Refine with a turn running: both places show Stop and greyed Goods with their reason", () => {
+  it("Refine with a turn running: the bar alone shows Stop and the greyed Goods, with the reason once under it", () => {
     show({ ...refine, state: "working", turnRunning: true });
-    // The reason line sits under the Send row, inside the same form.
-    const form = within(screen.getByRole("button", { name: "Send" }).closest("form")!);
-    for (const place of [laneBar(), form]) {
-      expect(place.getByRole("button", { name: "Stop" })).toBeInTheDocument();
-      expect(place.getByRole("button", { name: "Good · on to Mockup" })).toBeDisabled();
-      expect(place.getByRole("button", { name: "Good · skip to Spec" })).toBeDisabled();
-      expect(place.getByText("Wait for the product owner to finish")).toBeInTheDocument();
-    }
+    expect(laneBar().getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(laneBar().getByRole("button", { name: "Good · on to Mockup" })).toBeDisabled();
+    expect(laneBar().getByRole("button", { name: "Good · skip to Spec" })).toBeDisabled();
+    expect(laneBar().getByText("Wait for the product owner to finish")).toBeInTheDocument();
+    expect(screen.getAllByText("Wait for the product owner to finish")).toHaveLength(1);
+    onceOnPage("Stop", "Good · on to Mockup", "Good · skip to Spec");
+    expect([...replyForm().querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Send"]);
   });
 
   describe("Spec (How to verify 2)", () => {
     const spec = specCard.spec!;
 
-    it("puts the review state and the three buttons in the bar, outside the Spec panel, and in the Send row", () => {
+    it("puts the state line and the three buttons in the bar, outside the Spec panel, once", () => {
       show({ ...specCard });
       const group = screen.getByRole("group", { name: "Lane actions" });
       const panel = screen.getByRole("heading", { name: "Spec" }).closest("section")!;
       expect(panel.contains(group)).toBe(false);
       expect(laneBar().getByRole("status")).toHaveTextContent("No review yet");
-      for (const place of [laneBar(), sendRow()]) {
-        for (const name of ["Review", "Review & sign off", "Sign off"]) {
-          expect(place.getByRole("button", { name })).toBeInTheDocument();
-        }
+      for (const name of ["Review", "Review & sign off", "Sign off"]) {
+        expect(laneBar().getByRole("button", { name })).toBeInTheDocument();
       }
+      onceOnPage("Review", "Review & sign off", "Sign off");
       // The state line is the bar's alone.
       expect(screen.getAllByRole("status")).toHaveLength(1);
+    });
+
+    it("joins the writer's ready and the review's state in one status line", () => {
+      show({ ...specCard, turnStatus: { status: "ready", waitingFor: null }, spec: { ...spec, review: "fresh" } });
+      expect(screen.getAllByRole("status")).toHaveLength(1);
+      expect(laneBar().getByRole("status")).toHaveTextContent("Spec ready · Reviewed: you can sign off");
     });
 
     it("draws neither the review state nor the three buttons before the spec is written, and no bar without Stop or Retry", () => {
@@ -1095,32 +1148,43 @@ describe("the lane bar and the Send row", () => {
       plan: { summary: "The plan", steps: [], chunks: [], tests: [] } as unknown as CardDetail["plan"],
     };
 
-    it("puts your call on the left and the bar, the app, the Test guide, Check, Build and Plan on the right", () => {
+    it("puts your call on the left with the box and Send back, and the bar, the app, the Test guide and Check, Build and Plan folded on the right", () => {
       show(tryit);
       const left = screen.getByRole("heading", { name: "Your call" }).closest("section")!;
       expect(within(left).getByText("Reading your words.")).toBeInTheDocument();
       expect(within(left).getByRole("textbox", { name: "What you found" })).toBeInTheDocument();
       expect(within(left).getByRole("button", { name: "Send back" })).toBeInTheDocument();
-      expect(within(left).getByRole("button", { name: "Accept" })).toBeInTheDocument();
+      expect(within(left).queryByRole("button", { name: "Accept" })).toBeNull();
       const group = screen.getByRole("group", { name: "Lane actions" });
       expect(left.contains(group)).toBe(false);
       const link = screen.getByRole("link", { name: "http://localhost:5230" });
       const guide = screen.getByRole("heading", { name: "Test guide" });
-      const h2 = (name: string) => screen.getByRole("heading", { level: 2, name });
+      const fold = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
       expect(left.contains(link)).toBe(false);
       expect(left.contains(guide)).toBe(false);
-      const order = [group, link, guide, h2("Check"), h2("Build"), h2("Plan")];
+      const order = [group, link, guide, fold("Check"), fold("Build"), fold("Plan")];
       for (let i = 0; i < order.length - 1; i++) expect(before(order[i]!, order[i + 1]!), `step ${i}`).toBe(true);
-      expect(laneBar().getByRole("button", { name: "Accept" })).toBeEnabled();
+      for (const name of ["Check", "Build", "Plan"]) expect(fold(name)).toHaveAttribute("aria-expanded", "false");
     });
 
-    it("enables Send back in both the bar and the footer once you type", async () => {
+    // How to verify 2: Accept is the bar's lit main button, and Send back shows only under the feedback box, plain.
+    it("lights Accept in the bar, and draws Send back once, under the box, not primary", () => {
+      show(tryit);
+      expect(laneBar().getByRole("button", { name: "Accept" })).toBeEnabled();
+      expect(laneBar().getByRole("button", { name: "Accept" })).toHaveAttribute("data-variant", "primary");
+      expect(laneBar().queryByRole("button", { name: "Send back" })).toBeNull();
+      onceOnPage("Accept", "Send back");
+      const box = screen.getByRole("textbox", { name: "What you found" });
+      const send = screen.getByRole("button", { name: "Send back" });
+      expect(before(box, send)).toBe(true);
+      expect(send).not.toHaveAttribute("data-variant", "primary");
+    });
+
+    it("enables Send back under the box once you type", async () => {
       show(tryit);
       const left = within(screen.getByRole("heading", { name: "Your call" }).closest("section")!);
-      expect(laneBar().getByRole("button", { name: "Send back" })).toBeDisabled();
       expect(left.getByRole("button", { name: "Send back" })).toBeDisabled();
       await userEvent.type(left.getByRole("textbox", { name: "What you found" }), "It crashes");
-      expect(laneBar().getByRole("button", { name: "Send back" })).toBeEnabled();
       expect(left.getByRole("button", { name: "Send back" })).toBeEnabled();
     });
 
@@ -1137,11 +1201,11 @@ describe("the lane bar and the Send row", () => {
       expect(left.queryByRole("textbox", { name: "What you found" })).toBeNull();
     });
 
-    it("sends the words from the bar's Send back too", async () => {
+    it("sends the words from Send back under the box", async () => {
       const feedback = vi.spyOn(api, "feedback").mockResolvedValue({} as never);
       show(tryit);
       await userEvent.type(screen.getByRole("textbox", { name: "What you found" }), "It crashes");
-      await userEvent.click(laneBar().getByRole("button", { name: "Send back" }));
+      await userEvent.click(screen.getByRole("button", { name: "Send back" }));
       expect(feedback).toHaveBeenCalledWith("c1", "It crashes");
       await waitFor(() => expect(screen.getByRole("textbox", { name: "What you found" })).toHaveValue(""));
     });
@@ -1470,15 +1534,19 @@ describe("the lane bar and the Send row", () => {
       { lane: "check", card: { chat: [err("back-to-build", "move-on")], check: { round: 1, summary: "S", bugs: [] } }, panel: "Check" },
     ];
 
-    it.each(cases)("draws the bar at the top of $lane's right column", ({ lane, card, panel }) => {
+    // The DOM follows the stacked order: the bar, the chat, then the work, which holds the lane's panel.
+    it.each(cases)("draws the bar, then the chat, then $lane's work, in the DOM's order", ({ lane, card, panel }) => {
       show({ lane, ...card });
       const group = screen.getByRole("group", { name: "Lane actions" });
       const wrapper = group.parentElement!;
-      const column = wrapper.parentElement!;
-      expect(column.firstElementChild).toBe(wrapper);
-      expect(column.contains(screen.getByRole("heading", { level: 2, name: panel }))).toBe(true);
+      const columns = wrapper.parentElement!;
+      expect(columns).toHaveAttribute("data-layout");
       const chatPanel = screen.getByRole("log").closest("section")!;
       expect(chatPanel.contains(group)).toBe(false);
+      const children = [...columns.children];
+      expect(children[0]).toBe(wrapper);
+      expect(children[1]).toBe(chatPanel);
+      expect(children[2]!.contains(screen.getByRole("heading", { level: 2, name: panel }))).toBe(true);
     });
 
     it("draws no bar for a Build card waiting on a question", () => {
@@ -1701,14 +1769,15 @@ describe("lanes a route leaves out", () => {
     expect(screen.queryByRole("button", { name: /Put back/ })).toBeNull();
   });
 
-  it("shows no Plan panel in Try it for a card that left out Plan", () => {
+  it("shows no Plan panel or fold in Try it for a card that left out Plan", () => {
     show({ lane: "tryit", route: { route: "spec", reason: "r", skip: ["plan"] }, plan: aPlan });
     expect(screen.queryByRole("heading", { name: "Plan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Plan/ })).toBeNull();
   });
 
-  it("shows the Plan panel when the route leaves out nothing", () => {
+  it("shows the Plan fold when the route leaves out nothing", () => {
     show({ lane: "tryit", plan: aPlan });
-    expect(screen.getByRole("heading", { name: "Plan" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Plan/ })).toBeInTheDocument();
   });
 });
 
@@ -1783,15 +1852,17 @@ describe("Check's panel and Try it skipped in Ship", () => {
       route: { route: "spec", reason: "r", skip: ["tryit"], recommended: [], flipped: ["tryit"] },
     });
     expect(await screen.findByRole("heading", { name: "Try it skipped" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Check/ }));
     expect(screen.getByText("Each bullet's result is in Try it skipped above.")).toBeInTheDocument();
     expect(screen.getAllByText("First thing.")).toHaveLength(1);
   });
 
-  it("lists the bullets in Check's panel when the route keeps Try it", async () => {
+  it("lists the bullets in Check's fold when the route keeps Try it", async () => {
     vi.spyOn(api, "shipPlan").mockResolvedValue(shipPlan);
     show({ lane: "ship", check, spec: { ...specCard.spec!, text: spec } });
     await screen.findByRole("heading", { name: "Land on main will:" });
     expect(screen.queryByRole("heading", { name: "Try it skipped" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Check/ }));
     expect(screen.getByText("ok")).toBeInTheDocument();
   });
 
@@ -1813,5 +1884,258 @@ describe("Check's panel and Try it skipped in Ship", () => {
     show({ lane: "build", smallBugsSent: [{ where: "a.ts:1", problem: "A small thing" }] });
     expect(screen.getByRole("heading", { name: "Small bugs from Check" })).toBeInTheDocument();
     expect(screen.getByText("A small thing")).toBeInTheDocument();
+  });
+});
+
+// docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Folds and How to verify 2.
+describe("Check, Build and Plan folded in Try it", () => {
+  const bullet = (n: number, result: string) => ({ n, key: `B${n}`, text: `Bullet ${n}.`, result, evidence: "seen" });
+  const folded: CardDetail = {
+    ...specCard,
+    lane: "tryit",
+    spec: { ...specCard.spec!, review: "fresh" },
+    chat: [],
+    check: {
+      round: 2, summary: "Clean.", bugs: [],
+      tester: {
+        outcome: "checked", reason: "", summary: "", mockup: null, app: [], shared: [], issues: [],
+        bullets: [1, 2, 3, 4, 5].map((n) => bullet(n, "pass")).concat([bullet(6, "cant-verify")]),
+      },
+    } as unknown as CardDetail["check"],
+    build: {
+      summary: "Built the folds.",
+      departures: [{ step: "2", what: "Moved a helper", why: "Shared" }],
+      files: Array.from({ length: 9 }, (_, i) => ({ path: `src/f${i}.ts`, added: 1, removed: 0 })),
+    },
+    decisions: [
+      { id: "d1", lane: "build", what: "One", alternative: "Two", source: "developer" },
+      { id: "d2", lane: "build", what: "Three", alternative: "Four", source: "developer" },
+    ],
+    issues: [{ id: "i1", foundIn: "build", where: "Folds", problem: "Silent", guess: "Guessed", status: "open", judgment: null, answer: null }],
+    plan: {
+      steps: [1, 2, 3, 4, 5].map((n) => ({ title: `Step ${n}`, detail: "", chunk: n < 3 ? "lead" : "folds", check: "" })),
+      chunks: [{ name: "lead", owns: [], model: "opus" }, { name: "folds", owns: [], model: "sonnet" }],
+      tests: ["a", "b", "c", "d"],
+    },
+  };
+  const fold = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+
+  it("shows each as a closed row with its summary", () => {
+    show(folded);
+    for (const name of ["Check", "Build", "Plan"]) expect(fold(name)).toHaveAttribute("aria-expanded", "false");
+    expect(fold("Check")).toHaveTextContent("Passed in round 2 · the tester passed 5 of 6");
+    expect(fold("Build")).toHaveTextContent(
+      "9 files changed · 1 departure from the plan · 2 decisions made without you · 1 spec issue",
+    );
+    expect(fold("Plan")).toHaveTextContent("5 steps in 2 chunks · 4 tests");
+    expect(screen.queryByText("Clean.")).toBeNull();
+    expect(screen.queryByText("Built the folds.")).toBeNull();
+  });
+
+  it("opens a fold to the panel's content in place", async () => {
+    show(folded);
+    await userEvent.click(fold("Build"));
+    expect(fold("Build")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Built the folds.")).toBeInTheDocument();
+    await userEvent.click(fold("Plan"));
+    expect(screen.getByText("Step 1")).toBeInTheDocument();
+  });
+
+  it("keeps an open fold open across a reload, in hive.openFolds", async () => {
+    page(folded, "/cards/c1");
+    await userEvent.click(fold("Check"));
+    expect(screen.getByText("Clean.")).toBeInTheDocument();
+    cleanup();
+    page(folded, "/cards/c1");
+    expect(fold("Check")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Clean.")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(OPEN_FOLDS_KEY)!)).toEqual(["tryit:check"]);
+  });
+
+  it("folds Build in Check, under the Check round", () => {
+    show({ ...folded, lane: "check" });
+    const check = screen.getByRole("heading", { name: "Check" });
+    expect(check.compareDocumentPosition(fold("Build")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(fold("Build")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("folds Check, Build and Plan under Done's spec", () => {
+    show({ ...folded, lane: "done", landed: { commit: "abc1234", subject: "Folds", base: "origin/main", remote: true } as unknown as CardDetail["landed"] });
+    const spec = screen.getByRole("heading", { name: "Spec" });
+    for (const name of ["Check", "Build", "Plan"]) {
+      expect(spec.compareDocumentPosition(fold(name)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+});
+
+// docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, How to verify 3: each lane action shows once.
+describe("each lane action shows once on the page, wide and stacked", () => {
+  const error = (...actions: ErrorAction[]) =>
+    ({ kind: "error", id: "e1", at: "t", message: "The turn failed.", actions }) as const;
+  const question: PendingItem = {
+    id: "q1", kind: "question",
+    questions: [{ question: "Per printer?", header: "Scope", multiSelect: false, options: [{ label: "Yes", description: "" }] }],
+  };
+  const named = { folder: "docs/mockups/c1", current: { kind: "pages" as const, page: "docs/mockups/c1/index.html" }, kept: null, files: ["index.html"] };
+  const paused = { since: "2026-12-04T14:02:00", stopped: "developer", leftQueue: false };
+  const cases: [string, CardDetail][] = [
+    ["Refine", { ...detail, lane: "refine", chat: [chat("product-owner", "Ready.", "p1")] }],
+    ["Refine running", { ...detail, lane: "refine", state: "working", turnRunning: true }],
+    ["Mockup", { ...detail, lane: "mockup", mockup: named }],
+    ["Spec", specCard],
+    ["Spec with a question", { ...specCard, pending: question }],
+    ["Plan failed", { ...detail, lane: "plan", chat: [error("retry", "back-to-spec")] }],
+    ["Build running", { ...detail, lane: "build", state: "working", turnRunning: true }],
+    ["Build paused", { ...detail, lane: "build", state: "paused", paused }],
+    ["Check failed", { ...detail, lane: "check", chat: [error("back-to-build", "move-on")], check: { round: 2, summary: "S", bugs: [] } }],
+    ["Try it", { ...specCard, lane: "tryit", spec: { ...specCard.spec!, review: "fresh" }, chat: [] }],
+    ["Try it failed pick", {
+      ...specCard, lane: "tryit", spec: { ...specCard.spec!, review: "fresh" }, sendBack: { text: "No" },
+      chat: [{ kind: "error", id: "e1", at: "t", message: "The pick failed", actions: ["retry", "back-to-build", "back-to-spec"] }],
+    }],
+  ];
+
+  for (const width of ["wide", "stacked"] as const) {
+    it.each(cases)(`%s, ${width}`, (_name, card) => {
+      if (width === "stacked") stackedWidth(true);
+      show(card);
+      const bar = screen.getByRole("group", { name: "Lane actions" });
+      for (const button of within(bar).getAllByRole("button")) {
+        if (button.closest('[role="group"][aria-label^="Confirm"]')) continue;
+        expect(screen.getAllByRole("button", { name: button.textContent! }), button.textContent!).toHaveLength(1);
+      }
+      for (const action of laneActionsFor(card)) {
+        expect(screen.queryAllByRole("button", { name: action.label }).length, action.label).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+});
+
+// docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked, below 60rem, and How to verify 3.
+describe("the stacked page", () => {
+  const before = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const question: PendingItem = {
+    id: "q1", kind: "question",
+    questions: [{ question: "Keep the slider?", header: "Look", multiSelect: false, options: [{ label: "Keep it", description: "" }] }],
+  };
+  const row = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+  const log = () => screen.getByRole("log", { hidden: true });
+
+  it("leads with the question, then the bar, then a closed Spec writer row; a tap opens the chat with the question at its end", async () => {
+    stackedWidth(true);
+    show({ ...specCard, pending: question });
+    const asked = screen.getByText("Keep the slider?");
+    const group = screen.getByRole("group", { name: "Lane actions" });
+    expect(before(asked, group)).toBe(true);
+    expect(before(group, row("Spec writer"))).toBe(true);
+    expect(row("Spec writer")).toHaveAttribute("aria-expanded", "false");
+    expect(log().contains(asked)).toBe(false);
+
+    await userEvent.click(row("Spec writer"));
+    expect(row("Spec writer")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByText("Keep the slider?")).toHaveLength(1);
+    const inLog = screen.getByText("Keep the slider?");
+    expect(log().contains(inLog)).toBe(true);
+    expect(before(screen.getByRole("group", { name: "Lane actions" }), inLog)).toBe(true);
+  });
+
+  it("says the chat's count and the session's last words on the closed row", () => {
+    stackedWidth();
+    show({ ...specCard, chat: [chat("you", "Per printer.", "y1"), chat("spec-writer", "Here's the spec.\nMore.", "s1")] });
+    expect(row("Spec writer")).toHaveTextContent("2 messages · Here's the spec.");
+  });
+
+  it("starts closed, keeps the chat mounted, and keeps a half-written reply across closing and opening", async () => {
+    stackedWidth();
+    show({ ...specCard });
+    expect(row("Spec writer")).toHaveAttribute("aria-expanded", "false");
+    expect(log().closest("[hidden]")).not.toBeNull();
+    await userEvent.click(row("Spec writer"));
+    await userEvent.type(screen.getByRole("textbox", { name: "Your reply" }), "Half a thought");
+    await userEvent.click(row("Spec writer"));
+    await userEvent.click(row("Spec writer"));
+    expect(screen.getByRole("textbox", { name: "Your reply" })).toHaveValue("Half a thought");
+  });
+
+  // Check round 1's bug: a review cut off by a restart left an error line behind the spec writer's question, and the
+  // lead drew the error line first.
+  it("leads with the question alone when an error line comes before it, and keeps the line at the log's end", async () => {
+    stackedWidth(true);
+    show({
+      ...specCard,
+      pending: question,
+      chat: [...specCard.chat, { kind: "error", id: "e1", at: "t", message: "The review wasn't finished.", actions: ["retry"] }],
+    });
+    const asked = screen.getByText("Keep the slider?");
+    const group = screen.getByRole("group", { name: "Lane actions" });
+    const columns = group.closest("[data-layout]")!;
+    expect(columns.firstElementChild!.contains(asked)).toBe(true);
+    expect(before(asked, group)).toBe(true);
+    expect(before(group, row("Spec writer"))).toBe(true);
+    const line = screen.getByText("The review wasn't finished.");
+    expect(log().contains(line)).toBe(true);
+    expect(before(group, line)).toBe(true);
+    expect(screen.getAllByText("The review wasn't finished.")).toHaveLength(1);
+  });
+
+  it("leads with a last error line while closed, and keeps it at the log's end once open", async () => {
+    stackedWidth();
+    show({ ...detail, lane: "plan", chat: [{ kind: "error", id: "e1", at: "t", message: "The planner failed.", actions: ["retry"] }] });
+    const line = screen.getByText("The planner failed.");
+    expect(log().contains(line)).toBe(false);
+    expect(before(line, screen.getByRole("group", { name: "Lane actions" }))).toBe(true);
+    await userEvent.click(row("Planner"));
+    expect(screen.getAllByText("The planner failed.")).toHaveLength(1);
+    expect(log().contains(screen.getByText("The planner failed."))).toBe(true);
+  });
+
+  it("draws Try it's feedback box after the Try it panel, with no box in the closed chat", () => {
+    stackedWidth();
+    show({ ...specCard, lane: "tryit", spec: { ...specCard.spec!, review: "fresh" }, chat: [], check: { round: 1, summary: "S", bugs: [] } });
+    const box = screen.getByRole("textbox", { name: "What you found" });
+    expect(before(screen.getByRole("heading", { name: "Try it" }), box)).toBe(true);
+    expect(before(box, row("Check"))).toBe(true);
+    expect(screen.getAllByRole("textbox", { name: "What you found" })).toHaveLength(1);
+  });
+
+  it("draws no chat row and no lead on a wide window", () => {
+    show({ ...specCard, pending: question });
+    expect(screen.queryByRole("button", { name: /^Spec writer/ })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Spec writer" })).toBeInTheDocument();
+    expect(log().contains(screen.getByText("Keep the slider?"))).toBe(true);
+  });
+});
+
+// The finish review's first fix: a stopped card's way on is the bar's lit main button, as the mockup draws it.
+describe("a stopped card's way on, lit in the bar", () => {
+  const error = (...actions: ErrorAction[]) =>
+    ({ kind: "error", id: "e1", at: "t", message: "The turn failed.", actions }) as const;
+  const primaries = () =>
+    within(screen.getByRole("group", { name: "Lane actions" }))
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("data-variant") === "primary")
+      .map((b) => b.textContent);
+
+  it("lights Retry in Build, and nothing else", () => {
+    show({ lane: "build", chat: [error("retry", "back-to-spec")] });
+    expect(primaries()).toEqual(["Retry"]);
+  });
+
+  it("lights Retry over Refine's Good", () => {
+    show({ lane: "refine", chat: [error("retry")] });
+    expect(primaries()).toEqual(["Retry"]);
+  });
+
+  it("lights Retry over Try it's Accept after a failed pick", () => {
+    show({
+      ...specCard, lane: "tryit", spec: { ...specCard.spec!, review: "fresh" }, sendBack: { text: "No" },
+      chat: [error("retry", "back-to-build", "back-to-spec")],
+    });
+    expect(primaries()).toEqual(["Retry"]);
+  });
+
+  it("keeps the lane's own main button when the newest line isn't an error", () => {
+    show({ lane: "refine", chat: [error("retry"), chat("product-owner", "Back again.", "p2")] });
+    expect(primaries()).toEqual(["Good · on to Mockup"]);
   });
 });

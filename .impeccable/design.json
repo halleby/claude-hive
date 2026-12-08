@@ -200,6 +200,23 @@
       "html": "<section class=\"ds-panel\"><h3 class=\"ds-panel-title\">Brief</h3><p class=\"ds-panel-body\">What done looks like.</p></section>",
       "css": ".ds-panel { background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-6); color: var(--color-text); } .ds-panel-title { display: flex; align-items: center; min-height: var(--panel-head-min-height); margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) var(--space-5); padding: var(--space-2) var(--space-6); border-bottom: var(--border-width) solid var(--color-border); font-family: var(--font-head); font-size: var(--text-lg); font-weight: var(--weight-head); line-height: var(--leading-tight); } .ds-panel-body { margin: 0; font-family: var(--font-ui); font-size: var(--text-read); line-height: var(--leading-read); }"
     }
+    ,
+    {
+      "name": "Fold Panel",
+      "kind": "card",
+      "refersTo": "fold-panel",
+      "description": "Earlier work folded to one row: Panel's frame with a head that is one button, holding a chevron (right closed, down open), the title in the heading face and a one-line summary in secondary ink, counts in mono with tabular numerals, cut with an ellipsis (two lines below 40rem). Open, the body shows in place under a hairline; the open state is kept in this browser (hive.openFolds).",
+      "html": "<section class=\"ds-fold\"><button class=\"ds-fold-head\" aria-expanded=\"false\"><span class=\"ds-fold-chevron\">&#9662;</span><span class=\"ds-fold-title\">Plan</span><span class=\"ds-fold-summary\"><span class=\"ds-num\">4</span> steps · <span class=\"ds-num\">3</span> chunks</span></button></section>",
+      "css": ".ds-fold { background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); } .ds-fold-head { display: flex; align-items: center; gap: var(--space-4); width: 100%; min-height: var(--panel-head-min-height); padding: var(--space-2) var(--space-6); border: 0; border-radius: var(--radius-lg); background: transparent; color: var(--color-text); text-align: left; cursor: pointer; } .ds-fold-head:hover { background: var(--color-row-hover); } .ds-fold-chevron { display: inline-flex; color: var(--color-text-muted); transform: rotate(-90deg); transition: transform var(--duration-fast); } .ds-fold-title { flex: none; font-family: var(--font-head); font-size: var(--text-lg); font-weight: var(--weight-head); line-height: var(--leading-tight); } .ds-fold-summary { flex: 1; min-width: 0; overflow: hidden; color: var(--color-text-secondary); font-size: var(--text-md); white-space: nowrap; text-overflow: ellipsis; } .ds-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Chat Row",
+      "kind": "card",
+      "refersTo": "chat-row",
+      "description": "The stacked card page's chat closed to one row (below 60rem): a fold's head with the chevron, the chat's title, then the count in mono (\"12 messages ·\") and up to two lines of what the session does or said last, lined up under the title.",
+      "html": "<button class=\"ds-chat-row\" aria-expanded=\"false\"><span class=\"ds-chat-chevron\">&#9662;</span><span class=\"ds-chat-title\">Spec writer</span><span class=\"ds-chat-summary\"><span class=\"ds-num\">12</span> messages · Reading the spec's open questions</span></button>",
+      "css": ".ds-chat-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-4); width: 100%; min-height: var(--panel-head-min-height); padding: var(--space-3) var(--space-6); border: 0; border-radius: var(--radius-lg); background: transparent; color: var(--color-text); text-align: left; cursor: pointer; } .ds-chat-row:hover { background: var(--color-row-hover); } .ds-chat-chevron { display: inline-flex; color: var(--color-text-muted); transform: rotate(-90deg); } .ds-chat-title { font-family: var(--font-head); font-size: var(--text-lg); font-weight: var(--weight-head); line-height: var(--leading-tight); } .ds-chat-summary { grid-column: 2; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; color: var(--color-text-secondary); font-size: var(--text-md); overflow-wrap: anywhere; } .ds-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }"
+    }
   ],
   "narrative": {
     "northStar": "The Andon Line",
@@ -251,6 +268,16 @@
         "name": "The Flat Rule",
         "body": "No shadow outside popovers.",
         "section": "elevation"
+      },
+      {
+        "name": "The Earlier Work Folds Rule",
+        "body": "Earlier work folds to one row with a summary: a Fold Panel is Panel's frame with a head that is one button (chevron, title, a one-line summary cut with an ellipsis, two lines below 40rem), counts in mono with tabular numerals. Open, the body shows under it; which folds are open is kept in this browser (hive.openFolds). Fold rows sit closer together than panels.",
+        "section": "components"
+      },
+      {
+        "name": "The Chat Closes To A Row Rule",
+        "body": "On the stacked card page (below 60rem) the chat closes to one row: chevron, the chat's title, then \"12 messages ·\" and up to two lines of what the session does or said last. In the side layout a session's message has no box (--bubble-session-* set on the chat panel).",
+        "section": "components"
       },
       {
         "name": "The Signature Track Rule",

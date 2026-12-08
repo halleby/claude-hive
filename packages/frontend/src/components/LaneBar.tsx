@@ -25,20 +25,15 @@ const ANSWERS_NOTE = " · signs off by itself once it's applied";
  * Spec's review state, the one state line a lane bar carries: where the review stands, and whether it signs the card
  * off by itself. Drawn only once there's a spec.
  */
-export function ReviewStateLine({ detail }: { detail: CardDetail }) {
+function reviewText(detail: CardDetail): string | null {
   const spec = detail.spec;
   if (!spec) return null;
   const requested =
     spec.signoffAfterReview &&
     (spec.review === "running" || spec.review === "applying") &&
     detail.pending?.kind !== "question";
-  const note = requested ? (spec.signoffAfterAnswers ? ANSWERS_NOTE : SIGNOFF_NOTE) : null;
-  return (
-    <p className={styles.state} data-review={spec.review} role="status">
-      {REVIEW_TEXT[spec.review]}
-      {note}
-    </p>
-  );
+  const note = requested ? (spec.signoffAfterAnswers ? ANSWERS_NOTE : SIGNOFF_NOTE) : "";
+  return REVIEW_TEXT[spec.review] + note;
 }
 
 /**
@@ -52,13 +47,42 @@ export function turnStatusText(detail: CardDetail): string | null {
 }
 
 /** `turnStatusText` as a state line: "Spec ready" with the done circle, or what it waits for, with the hand. */
+function TurnStatusParts({ detail, line }: { detail: CardDetail; line: string }) {
+  return (
+    <>
+      <Icon name={detail.turnStatus?.status === "ready" ? "lanes.done" : "badges.needs-you"} size="md" className={styles.stateIcon} />
+      {line}
+    </>
+  );
+}
+
 export function TurnStatusLine({ detail }: { detail: CardDetail }) {
   const line = turnStatusText(detail);
   if (!line) return null;
   return (
     <p className={styles.state} data-turn-status={detail.turnStatus?.status} role="status">
-      <Icon name={detail.turnStatus?.status === "ready" ? "lanes.done" : "badges.needs-you"} size="md" className={styles.stateIcon} />
-      {line}
+      <TurnStatusParts detail={detail} line={line} />
+    </p>
+  );
+}
+
+/**
+ * Spec's two state lines as one status region: the writer's turn status and the review's state, joined with " · ".
+ * Each part is drawn only when it applies; with neither, nothing is drawn.
+ */
+export function SpecStateLine({ detail }: { detail: CardDetail }) {
+  const turn = turnStatusText(detail);
+  const review = detail.spec?.text != null ? reviewText(detail) : null;
+  if (!turn && !review) return null;
+  return (
+    <p className={styles.specState} role="status">
+      {turn ? (
+        <span className={styles.specTurn} data-turn-status={detail.turnStatus?.status}>
+          <TurnStatusParts detail={detail} line={turn} />
+        </span>
+      ) : null}
+      {turn && review ? " · " : null}
+      {review ? <span data-review={detail.spec?.review}>{review}</span> : null}
     </p>
   );
 }

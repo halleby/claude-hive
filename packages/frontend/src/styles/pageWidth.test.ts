@@ -62,9 +62,13 @@ describe("page widths", () => {
     expect(tokens).toMatch(/--usage-page-width:\s*960px;/);
   });
 
+  // docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md: an even split by default, and one column below 60rem,
+  // the DOM's order (the lead, the bar, the chat, the work) as it stands.
   it("splits the card page evenly, and stacks its columns below 60rem", () => {
     const card = page("Card");
     expect(rule(card, ".columns")).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)");
-    expect(rule(media(card, "(max-width: 60rem)"), ".columns")).toContain("grid-template-columns: minmax(0, 1fr);");
+    const stacked = rule(media(card, "(max-width: 60rem)"), ".columns");
+    expect(stacked).toContain("display: flex;");
+    expect(stacked).toContain("flex-direction: column;");
   });
 });

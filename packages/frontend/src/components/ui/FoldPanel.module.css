@@ -1,0 +1,89 @@
+/* A panel folded to one line: Panel's frame, a head that is one button, and the body in place under it */
+.fold {
+  min-width: 0;
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: var(--panel-head-min-height);
+  padding: var(--space-2) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.head:hover {
+  background: var(--color-row-hover);
+}
+
+/* Right while closed, down while open */
+.chevron {
+  display: inline-flex;
+  color: var(--color-text-muted);
+  transform: rotate(-90deg);
+  transition: transform var(--duration-fast);
+}
+
+.chevron[data-open="true"] {
+  transform: none;
+}
+
+.title {
+  flex: none;
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+.summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.fold[data-open] .head {
+  border-bottom: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.body {
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+.body[hidden] {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+  }
+}

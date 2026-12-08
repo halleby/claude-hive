@@ -6,6 +6,8 @@ import type { CardDetail, ErrorAction } from "@hive/shared";
 import { applyCardEvent, type CardLive } from "./cardState";
 import { api } from "../api/client";
 import { Chat } from "./Chat";
+import { LaneBar } from "./LaneBar";
+import { laneActionsFor } from "./laneActions";
 
 const detail: CardDetail = {
   id: "c1",
@@ -218,8 +220,16 @@ describe("applyCardEvent", () => {
   });
 });
 
+/**
+ * The lane bar the card page draws for this card: an error line's actions, and Stop, show there once
+ * (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Lane actions once).
+ */
+function barFor(d: CardDetail) {
+  return render(<LaneBar cardId={d.id} actions={laneActionsFor(d)} onMoved={() => {}} />);
+}
+
 describe("Chat", () => {
-  it("shows streaming text, Stop while a turn runs, and Retry on a retryable error", () => {
+  it("shows streaming text and the error line's words, and leaves Stop and Retry to the lane bar", () => {
     const withError: CardDetail = {
       ...detail,
       chat: [
@@ -227,10 +237,15 @@ describe("Chat", () => {
         { kind: "error", id: "e1", at: "t", message: "Not logged in", actions: ["retry"] },
       ],
     };
-    render(<Chat detail={withError} streaming="Partial rep" activity="reading a.ts…" />);
+    const { unmount } = render(<Chat detail={withError} streaming="Partial rep" activity="reading a.ts…" />);
     expect(screen.getByText("hello there")).toBeInTheDocument();
     expect(screen.getByText("Partial rep")).toBeInTheDocument();
     expect(screen.getByText("reading a.ts…")).toBeInTheDocument();
+    expect(screen.getByText("Not logged in")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    unmount();
+    barFor(withError);
     expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
@@ -260,9 +275,10 @@ describe("Chat", () => {
 
   const errorLine = (id: string, actions: ErrorAction[]) =>
     ({ kind: "error", id, at: "t", message: `Failed ${id}`, actions }) as const;
-  const buttons = () => screen.getAllByRole("button").map((b) => b.textContent);
+  // The bar ends with Pause in every lane from Refine to Ship (docs/specs/2026-12-04-pause-a-card.md).
+  const buttons = () => screen.getAllByRole("button").map((b) => b.textContent).filter((label) => label !== "Pause");
 
-  it("Check: an error line shows its actions in the lane's order and calls each endpoint", async () => {
+  it("Check: an error line's actions show in the bar in the lane's order, and call each endpoint", async () => {
     const calls = {
       retry: vi.spyOn(api, "retry").mockResolvedValue(undefined),
       backToBuild: vi.spyOn(api, "backToBuild").mockResolvedValue({} as never),
@@ -275,7 +291,7 @@ describe("Chat", () => {
       turnRunning: false,
       chat: [errorLine("e1", ["move-on", "back-to-spec", "retry", "back-to-build"])],
     };
-    render(<Chat detail={d} streaming="" activity={null} />);
+    barFor(d);
     expect(buttons()).toEqual(["Retry", "Back to Build", "Move on", "Back to Spec"]);
     for (const name of ["Retry", "Back to Build", "Move on", "Back to Spec"]) {
       await userEvent.click(screen.getByRole("button", { name }));
@@ -283,44 +299,45 @@ describe("Chat", () => {
     for (const spy of Object.values(calls)) expect(spy).toHaveBeenCalledWith("c1");
   });
 
-  it("Spec: an error line with review shows Review, labelled by the definition", async () => {
+  it("Spec: an error line with review offers Review in the bar, labelled by the definition", async () => {
     const review = vi.spyOn(api, "review").mockResolvedValue({ ok: true });
     const spec = { path: "docs/specs/x.md", text: "# X", review: "stale" as const, signoffAfterReview: false, signoffAfterAnswers: false };
     const d: CardDetail = { ...detail, lane: "spec", turnRunning: false, spec, chat: [errorLine("e1", ["retry", "review"])] };
-    render(<Chat detail={d} streaming="" activity={null} />);
+    barFor(d);
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /again/i })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Review" }));
     expect(review).toHaveBeenCalledWith("c1");
   });
 
-  it("Refine: a retry-only line shows Retry only", () => {
+  it("Refine: a retry-only line offers Retry only", () => {
     const d: CardDetail = { ...detail, lane: "refine", turnRunning: false, chat: [errorLine("e1", ["retry"])] };
-    render(<Chat detail={d} streaming="" activity={null} />);
+    barFor(d);
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Back to|Move on|Review/ })).toBeNull();
   });
 
-  it("an older error line has no buttons", () => {
+  it("an older error line offers nothing", () => {
     const d: CardDetail = {
       ...detail,
       lane: "check",
       turnRunning: false,
       chat: [errorLine("e1", ["retry", "move-on"]), errorLine("e2", ["retry"])],
     };
-    render(<Chat detail={d} streaming="" activity={null} />);
+    barFor(d);
     expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Move on" })).toBeNull();
   });
 
-  it("greys error-line buttons with a reason while a turn runs, and shows Stop only then", () => {
+  it("greys an error line's actions with a reason while a turn runs, and offers Stop only then", () => {
     const d: CardDetail = { ...detail, lane: "check", turnRunning: true, chat: [errorLine("e1", ["retry"])] };
-    const { rerender } = render(<Chat detail={d} streaming="" activity={null} />);
+    const { rerender } = render(<LaneBar cardId={d.id} actions={laneActionsFor(d)} onMoved={() => {}} />);
     const retry = screen.getByRole("button", { name: "Retry" });
     expect(retry).toBeDisabled();
     expect(retry).toHaveAttribute("title", "Wait for the running turn to finish");
     expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
-    rerender(<Chat detail={{ ...d, turnRunning: false }} streaming="" activity={null} />);
+    const idle = { ...d, turnRunning: false };
+    rerender(<LaneBar cardId={idle.id} actions={laneActionsFor(idle)} onMoved={() => {}} />);
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
@@ -393,10 +410,12 @@ describe("Chat", () => {
     expect(screen.getByLabelText("Your reply")).toBeEnabled();
   });
 
-  it("has no reply box in Plan, but still shows Stop and questions", () => {
-    render(<Chat detail={{ ...detail, lane: "plan", turnRunning: true }} streaming="" activity={null} />);
+  it("has no reply box in Plan, and leaves Stop to the lane bar", () => {
+    const plan: CardDetail = { ...detail, lane: "plan", turnRunning: true };
+    render(<Chat detail={plan} streaming="" activity={null} />);
     expect(screen.queryByLabelText("Your reply")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(laneActionsFor(plan).some((action) => action.id === "stop")).toBe(true);
   });
 });
 

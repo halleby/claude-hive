@@ -58,10 +58,15 @@ function detail(over: Partial<CardDetail> = {}): CardDetail {
 
 afterEach(() => vi.restoreAllMocks());
 
-/** Holds the box's words and builds the calls as Card.tsx's TryItView does. */
+/**
+ * Holds the box's words and builds the list and the calls as Card.tsx's TryItView does: Accept primary, Send back plain
+ * (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Accept is Try it's main button).
+ */
 function Harness({ detail: d, onMoved, boxRef }: { detail: CardDetail; onMoved: () => void; boxRef?: React.RefObject<HTMLTextAreaElement | null> }) {
   const [text, setText] = useState("");
-  const actions = laneActionsFor(d, { hasFeedback: text.trim() !== "" });
+  const actions = laneActionsFor(d, { hasFeedback: text.trim() !== "" }).map((action) =>
+    action.id === "accept" ? { ...action, primary: true } : action.id === "send-back" ? { ...action, primary: false } : action,
+  );
   const calls: LaneActionCalls = {
     "send-back": async () => {
       await api.feedback(d.id, text.trim());
@@ -71,7 +76,6 @@ function Harness({ detail: d, onMoved, boxRef }: { detail: CardDetail; onMoved: 
   return <TryItFeedback detail={d} text={text} setText={setText} boxRef={boxRef} actions={actions} calls={calls} onMoved={onMoved} />;
 }
 
-const accept = () => screen.getByRole("button", { name: "Accept" });
 const send = () => screen.getByRole("button", { name: "Send back" });
 const box = () => screen.getByLabelText("What you found");
 
@@ -113,34 +117,31 @@ describe("TryItFeedback your call", () => {
     expect(onMoved).not.toHaveBeenCalled();
   });
 
-  it("Accept calls the API and reports it", async () => {
-    const accepted = vi.spyOn(api, "accept").mockResolvedValue({} as never);
-    const done = vi.fn();
-    render(
-      <LaneActionDoneProvider value={done}>
-        <Harness detail={detail()} onMoved={() => {}} />
-      </LaneActionDoneProvider>,
-    );
-    await userEvent.click(accept());
-    expect(accepted).toHaveBeenCalledWith("c1");
-    expect(done).toHaveBeenCalledWith("accept");
+  // Accept and the rest are the lane bar's; the box draws Send back alone, plain.
+  it("draws only Send back, not primary, though Accept is on offer and primary", async () => {
+    render(<Harness detail={detail()} onMoved={() => {}} />);
+    await userEvent.type(box(), "bug");
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Send back"]);
+    expect(send()).not.toHaveAttribute("data-variant", "primary");
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
   });
 
-  it("asks no keeper question: those are asked in Check", () => {
+  it("asks no keeper question: those are asked in Check", async () => {
     const pending: CardDetail["pending"] = {
       id: "q1", kind: "question", issueIds: ["i1"],
       questions: [{ question: "Outcome: silent.", header: "Issue", multiSelect: false, options: [{ label: "Keep it as built", description: "" }] }],
     };
     render(<Harness detail={detail({ pending })} onMoved={() => {}} />);
     expect(screen.queryByText("Outcome: silent.")).not.toBeInTheDocument();
-    expect(accept()).toBeEnabled();
+    await userEvent.type(box(), "bug");
+    expect(send()).toBeEnabled();
   });
 });
 
 describe("TryItFeedback while the spec keeper works", () => {
-  it("greys both buttons with the keeper's reason", () => {
+  it("greys Send back with its own reason, the keeper's", () => {
     render(<Harness detail={detail({ turnRunning: true })} onMoved={() => {}} />);
-    expect(accept()).toBeDisabled();
     expect(send()).toBeDisabled();
     expect(screen.getByText("The spec keeper is working. Wait for it to finish.")).toBeInTheDocument();
   });
@@ -163,29 +164,18 @@ describe("TryItFeedback after a failed pick", () => {
       chat: [{ kind: "error", id: "e1", at: "t", message: "The pick failed", actions: ["retry", "back-to-build", "back-to-spec"] }],
     });
 
-  it("shows the stored words with Edit, offers Retry, Back to Build and Back to Spec, and greys Accept with its reason", () => {
+  it("shows the stored words with Edit, and leaves Retry, Back to Build and Back to Spec to the bar", () => {
     render(<Harness detail={failedPick()} onMoved={() => {}} />);
     expect(screen.getByText("Not per printer")).toBeInTheDocument();
-    for (const name of ["Retry", "Back to Build", "Back to Spec", "Edit"]) {
-      expect(screen.getByRole("button", { name })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeEnabled();
+    for (const name of ["Retry", "Back to Build", "Back to Spec", "Accept"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
     }
-    expect(accept()).toBeDisabled();
-    expect(screen.getByText("Send your feedback, or edit it away first.")).toBeInTheDocument();
   });
 
-  it("Retry, Back to Build and Back to Spec call the shared calls and report onMoved", async () => {
-    const retry = vi.spyOn(api, "retry").mockResolvedValue({} as never);
-    const toBuild = vi.spyOn(api, "backToBuild").mockResolvedValue({} as never);
-    const toSpec = vi.spyOn(api, "backToSpec").mockResolvedValue({} as never);
-    const onMoved = vi.fn();
-    render(<Harness detail={failedPick()} onMoved={onMoved} />);
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(retry).toHaveBeenCalledWith("c1");
-    await userEvent.click(screen.getByRole("button", { name: "Back to Build" }));
-    expect(toBuild).toHaveBeenCalledWith("c1");
-    await userEvent.click(screen.getByRole("button", { name: "Back to Spec" }));
-    expect(toSpec).toHaveBeenCalledWith("c1");
-    expect(onMoved).toHaveBeenCalledTimes(3);
+  it("draws no reason that isn't Send back's: Accept's is the bar's", () => {
+    render(<Harness detail={failedPick()} onMoved={() => {}} />);
+    expect(screen.queryByText("Send your feedback, or edit it away first.")).toBeNull();
   });
 
   it("Edit calls the client and puts your words back in the box", async () => {

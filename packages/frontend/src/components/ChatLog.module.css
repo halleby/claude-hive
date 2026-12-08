@@ -27,42 +27,6 @@
   overflow-y: auto;
 }
 
-/*
- * A chat with no reply box: the log hugs its messages and the row after it holds the activity line with Stop beside
- * it, outside the live region. With few messages the row sits right under the last one; with many, the log scrolls
- * and the row stays under its visible end, where the latest message is.
- */
-.logBox[data-framed][data-turn-row] {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.logBox[data-framed][data-turn-row] .log {
-  position: static;
-  flex: 0 1 auto;
-  min-height: 0;
-}
-
-.turnRow {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  row-gap: var(--space-4);
-}
-
-/* The activity line's own live region: empty while no line shows, so it takes no room and Stop keeps its place. */
-.turnLine {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.turnLine:not(:empty) {
-  margin-inline-end: var(--space-4);
-}
-
 .newMessages {
   position: absolute;
   bottom: var(--space-3);
@@ -99,11 +63,4 @@
 .empty {
   color: var(--color-text-muted);
   font-style: italic;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
 }

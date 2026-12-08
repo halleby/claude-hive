@@ -1,7 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ChatAuthor, ChatItem, LaneActionState, PendingItem } from "@hive/shared";
+import type { ChatAuthor, ChatItem, PendingItem } from "@hive/shared";
 import { ChatItems, ChatLog } from "./ChatLog";
 import { planWaitLine } from "./cardFixtures";
 
@@ -16,10 +16,10 @@ const message = (id: string, from: ChatAuthor, text: string, cardId?: string): C
   ...(cardId ? { cardId } : {}),
 });
 
-function items(list: ChatItem[], lastActions: LaneActionState[] = [], onAction = vi.fn()) {
+function items(list: ChatItem[]) {
   return render(
     <MemoryRouter>
-      <ChatItems items={list} lastActions={lastActions} onAction={onAction} />
+      <ChatItems items={list} />
     </MemoryRouter>,
   ).container;
 }
@@ -77,13 +77,12 @@ describe("ChatItems", () => {
     expect(container.querySelector('[data-variant="chat"]')).toBeNull();
   });
 
-  it("keeps an error line plain text with its action buttons", () => {
-    const retry: LaneActionState = { id: "retry", label: "Retry", primary: false, enabled: true, reason: null };
-    const container = items([{ kind: "error", id: "e1", at: "t", message: "Failed: **x**", actions: ["retry"] }], [retry]);
+  it("keeps an error line plain text, with no buttons", () => {
+    const container = items([{ kind: "error", id: "e1", at: "t", message: "Failed: **x**", actions: ["retry"] }]);
     const bubble = container.querySelector('[data-from="error"]')! as HTMLElement;
     expect(bubble.querySelector("p")).toHaveTextContent("Failed: **x**");
     expect(bubble.querySelector('[data-variant="chat"]')).toBeNull();
-    expect(within(bubble).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(within(bubble).queryByRole("button")).toBeNull();
   });
 });
 
@@ -99,21 +98,6 @@ describe("ChatLog's streaming bubble", () => {
     const code = container.querySelector("[data-streaming] pre > code");
     expect(code).not.toBeNull();
     expect(code).toHaveTextContent("const a = 1; const b");
-  });
-});
-
-describe("ChatItems' error line icons", () => {
-  it("draws each action's icon in its button, which keeps its label as its name", () => {
-    const actions: LaneActionState[] = [
-      { id: "retry", label: "Retry", primary: false, enabled: true, reason: null },
-      { id: "back-to-spec", label: "Back to Spec", primary: false, enabled: true, reason: null },
-    ];
-    const container = items([{ kind: "error", id: "e1", at: "t", message: "Failed", actions: ["retry", "back-to-spec"] }], actions);
-    for (const action of actions) {
-      const button = within(container).getByRole("button", { name: action.label });
-      expect(button).toHaveTextContent(new RegExp(`^${action.label}$`));
-      expect(button.querySelector(`svg[data-icon="laneActions.${action.id}"]`)).not.toBeNull();
-    }
   });
 });
 
@@ -213,11 +197,8 @@ describe("ChatLog's activity line", () => {
 });
 
 describe("a plan's wait line", () => {
-  const act = (id: string, label: string, primary = false): LaneActionState => ({ id: id as LaneActionState["id"], label, primary, enabled: true, reason: null });
-  const buttons = [act("park", "Park", true), act("retry", "Retry"), act("back-to-spec", "Back to Spec")];
-
   it("says the lead, what's missing, the card it comes with and the advice, as a status", () => {
-    const container = items([planWaitLine()], buttons);
+    const container = items([planWaitLine()]);
     const status = within(container).getByRole("status");
     expect(status).toHaveTextContent("The plan has to wait for code that isn't in this card's worktree.");
     expect(status).toHaveTextContent("Missing the printer table");
@@ -227,22 +208,113 @@ describe("a plan's wait line", () => {
   });
 
   it("is drawn as a wait (the needs-you tint), never as an error", () => {
-    const container = items([planWaitLine()], buttons);
+    const container = items([planWaitLine()]);
     expect(container.querySelector('[data-from="wait"]')).not.toBeNull();
     expect(container.querySelector('[data-from="error"]')).toBeNull();
   });
 
-  it("offers Park first, as the primary button", () => {
-    const container = items([planWaitLine()], buttons);
-    const all = within(container).getAllByRole("button");
-    expect(all.map((b) => b.textContent)).toEqual(["Park", "Retry", "Back to Spec"]);
-    expect(all[0]).toHaveAttribute("data-variant", "primary");
-    expect(all[1]).not.toHaveAttribute("data-variant", "primary");
+  it("carries no buttons: the page draws the wait's actions in its lane bar", () => {
+    const container = items([planWaitLine()]);
+    expect(within(container).queryByRole("button")).toBeNull();
   });
 
   it("shows the message as written, with no link, when it names no card", () => {
-    const container = items([planWaitLine(null)], buttons);
+    const container = items([planWaitLine(null)]);
     expect(within(container).getByRole("status")).toHaveTextContent("Missing the printer table.");
     expect(within(container).queryByRole("link")).toBeNull();
+  });
+});
+
+describe("ChatLog with the lead outside", () => {
+  const question: PendingItem = {
+    id: "q1",
+    kind: "question",
+    questions: [{ question: "Round up or down?", header: "Rounding", options: [{ label: "Up", description: "" }], multiSelect: false }],
+  };
+  const err = (id: string): ChatItem => ({ kind: "error", id, at: "t", message: `Failed ${id}`, actions: [] });
+  const renderLog = (over: Partial<Parameters<typeof ChatLog>[0]> = {}) =>
+    render(
+      <MemoryRouter>
+        <ChatLog items={[]} streaming="" streamingFrom="developer" activity={null} turnRunning={false} pending={null} onError={() => {}} {...over} />
+      </MemoryRouter>,
+    );
+
+  it("draws the question card in the log by default, and leaves it out with leadOutside", () => {
+    renderLog({ pending: question });
+    expect(screen.getByText("Round up or down?")).toBeInTheDocument();
+    cleanup();
+    renderLog({ pending: question, leadOutside: true });
+    expect(screen.queryByText("Round up or down?")).toBeNull();
+  });
+
+  it("leaves out a last error or wait line, and keeps an error line that isn't last", () => {
+    renderLog({ items: [err("a"), message("m", "developer", "Hello"), err("b")], leadOutside: true });
+    expect(screen.getByText("Failed a")).toBeInTheDocument();
+    expect(screen.getByText("Hello")).toBeInTheDocument();
+    expect(screen.queryByText("Failed b")).toBeNull();
+    cleanup();
+    const { container } = renderLog({ items: [message("m", "developer", "Hello"), planWaitLine()], leadOutside: true });
+    expect(container.querySelector('[data-from="wait"]')).toBeNull();
+    cleanup();
+    renderLog({ items: [err("a"), message("m", "developer", "Hello"), err("b")] });
+    expect(screen.getByText("Failed b")).toBeInTheDocument();
+  });
+
+  // The page leads with the question alone, so an error line behind it stays at the log's end.
+  it("keeps a last error line in the log while a question waits, and leaves out only the question card", () => {
+    renderLog({ items: [message("m", "developer", "Hello"), err("b")], pending: question, leadOutside: true });
+    expect(screen.getByText("Failed b")).toBeInTheDocument();
+    expect(screen.queryByText("Round up or down?")).toBeNull();
+  });
+
+  it("keeps the activity line inside the log, and gives an error line no buttons", () => {
+    renderLog({ items: [err("a")], turnRunning: true });
+    const log = screen.getByRole("log");
+    expect(within(log).getByText("Thinking…")).toBeInTheDocument();
+    expect(within(log).queryByRole("button")).toBeNull();
+  });
+});
+
+describe("run-grouped names", () => {
+  const nameOf = (container: HTMLElement, index: number) => container.querySelectorAll('[data-from="developer"]:not([class*="bubble"])')[index];
+  const labels = (container: HTMLElement) => Array.from(container.querySelectorAll("span")).filter((s) => /^(Developer|You)$/.test(s.textContent ?? ""));
+  const hidden = (el: Element) => el.className.includes("visuallyHidden");
+
+  it("hides the second name of two messages from one author, but keeps it for screen readers", () => {
+    const container = items([message("a", "developer", "One"), message("b", "developer", "Two")]);
+    const names = labels(container);
+    expect(names).toHaveLength(2);
+    expect(hidden(names[0]!)).toBe(false);
+    expect(hidden(names[1]!)).toBe(true);
+    expect(container).toHaveTextContent("DeveloperOneDeveloperTwo");
+    expect(nameOf(container, 0)).toBeDefined();
+  });
+
+  it("shows the name again after a Hive note or an error line, and after another author", () => {
+    const container = items([
+      message("a", "developer", "One"),
+      message("n", "hive", "A note"),
+      message("b", "developer", "Two"),
+      { kind: "error", id: "e", at: "t", message: "Failed", actions: [] },
+      message("c", "developer", "Three"),
+      message("d", "you", "Reply"),
+      message("e2", "developer", "Four"),
+    ]);
+    const names = labels(container);
+    expect(names.map(hidden)).toEqual([false, false, false, false, false]);
+  });
+
+  it("applies the same rule to the streaming bubble, against the last item", () => {
+    const run = (list: ChatItem[]) =>
+      render(
+        <MemoryRouter>
+          <ChatLog items={list} streaming="Writing" streamingFrom="developer" activity={null} turnRunning pending={null} onError={() => {}} />
+        </MemoryRouter>,
+      ).container;
+    const after = run([message("a", "developer", "One")]);
+    expect(hidden(labels(after)[1]!)).toBe(true);
+    cleanup();
+    const afterNote = run([message("a", "developer", "One"), message("n", "hive", "Note")]);
+    expect(hidden(labels(afterNote)[1]!)).toBe(false);
   });
 });
