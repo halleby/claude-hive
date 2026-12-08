@@ -8,7 +8,7 @@ import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { APP_VERSION } from "@hive/shared";
+import { APP_VERSION, type CardSummary } from "@hive/shared";
 import { createApp } from "./app";
 import { ProjectChats } from "./chats";
 import { HiveDb } from "./db";
@@ -123,7 +123,12 @@ const rulebooks = new Rulebooks({
 // Project chats run beside the hive, on the same database, event stream and session runner.
 // A chat turn that hits the plan's limit sets the one hold, marking nothing as notified, and runs again once it lifts
 // (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Retry when the limit lifts).
-const chats = new ProjectChats({ db, hub, runner, role, rulebook: (projectId) => rulebooks.get(projectId), gate, limit });
+// The chat's add_idea reaches the hive through a closure: it runs only during a turn, after `hive` exists
+// (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md, Wiring).
+const chats = new ProjectChats({
+  db, hub, runner, role, rulebook: (projectId) => rulebooks.get(projectId), gate, limit,
+  addIdea: (chatId: string, title: string, text: string): CardSummary => hive.addIdeaFromChat(chatId, title, text),
+});
 const hive = new Hive({
   db, hub, git, runner, probe: new SdkTrustProbe(), role,
   listRoles: () => listRoles(), listShared: () => listShared(), specFormatDir,

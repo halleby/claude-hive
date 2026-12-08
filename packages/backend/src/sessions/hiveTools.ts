@@ -43,6 +43,15 @@ export const statusShape = {
   waitingFor: z.string().optional().describe("For waiting: what you need from them, in a few words on one line"),
 };
 
+// The same words roles/idea-draft.md uses, so both ways of making an idea give the same kind of text
+// (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md, The tool).
+export const addIdeaShape = {
+  title: z.string().describe("A short name for the card, a few words"),
+  text: z.string().describe(
+    "A few sentences: the problem, and what to do about it, in the person's own words where you can. No sections, no " +
+      "lists of requirements, no design"),
+};
+
 export const HIVE_TOOLS = {
   write_brief: {
     description: "Replace the card's brief with this one. Send every section each time; lists may be empty.",
@@ -78,6 +87,16 @@ export const HIVE_TOOLS = {
       "to move the card on. waiting: you want their reply first, as after they chat about one of your questions; say " +
       "what you're waiting for in waitingFor. Each call replaces the one before. It never moves the card.",
     shape: statusShape,
+  },
+  // The whole add rule rides here, since every turn sends it and a chat keeps the instructions of its first turn.
+  add_idea: {
+    description:
+      "Add one idea to this project's Ideas lane, as a new card that carries a copy of this chat. Call it only when " +
+      "the person asks in words to add something as an idea. Their ask permits this one change, whatever your " +
+      "instructions say about changing nothing or about Make it an idea. Call it once for each idea they name. Never " +
+      "offer an idea, and never ask whether to add one. It sets no Waits for and starts nothing. It answers with the " +
+      "card it added, or why it added none. After the calls, your reply names each idea added and each idea refused.",
+    shape: addIdeaShape,
   },
 } as const;
 

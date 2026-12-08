@@ -17,6 +17,9 @@ Each is an idea, not a brief and not a spec: no sections, no lists of requiremen
 each one out with the person in Refine, and reads this chat first. Don't plan, split or merge phases yourself: list
 the ones the chat settled, and leave open points in the texts.
 
+List phases other than the ones listed below as already made from this chat, unless the talk since then asks for one
+of them again. The person can set the first phase's Waits for to such a card in the form.
+
 Change nothing, and don't reply in the chat: your report is the whole answer. When the chat settled no phases, report
 `blocked`, with the reason in a sentence the person will read.
 

@@ -22,9 +22,9 @@ questions, read briefs, specs and transcripts, try the finished cards and land t
 ## Product Purpose
 
 Claude Hive is a kanban board for Claude Code work, in one web page on the owner's machine. An idea goes in as two
-sentences and is shaped with Claude in conversation: the brief, the mockup, the spec. Then Claude plans, builds and
-checks it on its own and hands it back to try. Accepted, it lands on main as one commit. Every repo is a row on the
-same board.
+sentences and is shaped with Claude in conversation: the brief, the mockup, the spec. An idea can also come out of a
+project chat, which adds it when asked. Then Claude plans, builds and checks it on its own and hands it back to try.
+Accepted, it lands on main as one commit. Every repo is a row on the same board.
 
 Success is the owner's attention spent only on shaping an idea and trying the result, with everything in between
 running without them, and nothing important lost or hidden on the way.

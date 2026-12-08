@@ -78,6 +78,11 @@ export interface HiveTools {
   setMockup?(input: { page?: string; link?: string }): Promise<string>;
   /** Say whether the talk lane's work is ready, or waits for the person's reply. Returns the text handed back. */
   setStatus?(input: { status: "ready" | "waiting"; waitingFor?: string }): Promise<string>;
+  /**
+   * Add one idea to the chat's project, when the person asks for it in words
+   * (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md). Returns the text handed back.
+   */
+  addIdea?(input: { title: string; text: string }): Promise<string>;
 }
 
 export interface TurnRequest {

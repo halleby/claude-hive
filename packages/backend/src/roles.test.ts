@@ -364,16 +364,21 @@ describe("Hive.roles()", () => {
     expect(Object.keys(input.properties)).toEqual(["page", "link"]);
   });
 
-  it("lists the project chat with nothing beyond its file, and the idea draft with its report (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md)", () => {
+  it("lists the project chat with its add_idea tool, and the idea draft with its report (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md, docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md)", () => {
     const real = listRoles().filter((e) => e.name === "project-chat" || e.name === "idea-draft");
     expect(real.map((e) => e.name)).toEqual(["idea-draft", "project-chat"]);
     for (const entry of real) expect(entry).toMatchObject({ role: { lane: "ideas", model: "opus", kind: "conversation" } });
 
     const roles = hiveWith(real).roles().roles;
     const chat = roles.find((r) => r.name === "project-chat")!;
-    expect(chat).toMatchObject({ report: null, tools: [], extras: [], taskTools: false });
+    expect(chat).toMatchObject({ report: null, extras: [], taskTools: false });
+    expect(chat.tools.map((t) => t.name)).toEqual(["add_idea"]);
+    const input = chat.tools[0]!.input as { properties: Record<string, unknown> };
+    expect(Object.keys(input.properties)).toEqual(["title", "text"]);
     expect(chat.instructions).toContain("AskUserQuestion");
-    expect(chat.instructions).toContain("Never change anything");
+    expect(chat.instructions).toContain("Never change a file or the repo");
+    expect(chat.instructions).toContain("Add ideas only when the person asks in words");
+    expect(chat.instructions).toContain("Never offer an idea");
     const draft = roles.find((r) => r.name === "idea-draft")!;
     expect(draft.report).toBe(IDEA_DRAFT_SCHEMA);
     expect(draft.tools).toEqual([]);
@@ -387,6 +392,9 @@ describe("Hive.roles()", () => {
     expect(draft.report).toBe(PHASES_DRAFT_SCHEMA);
     expect(draft.tools).toEqual([]);
     expect(draft.instructions).toContain("Make it phases");
+    // Ideas the chat already made, by the form or by add_idea, aren't listed again
+    // (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md, Role text).
+    expect(draft.instructions).toContain("List phases other than the ones listed below as already made from this chat");
   });
 
   it("says which roles get Claude Code's task-list tools: only the developer", () => {

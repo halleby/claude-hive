@@ -371,8 +371,10 @@ export const ROLE_TURNS: Record<string, RoleTurn> = {
   tester: { report: TESTER_SCHEMA, browser: true },
   seeder: { report: SEEDER_SCHEMA },
   committer: { report: COMMIT_SCHEMA },
-  // Rides in a project chat's session, at the top of each draft message (chats/index.ts). The chat itself, project-chat,
-  // gets nothing beyond its file.
+  // A project chat's own tool, which ProjectChats binds to the chat on every turn, draft turns too
+  // (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md). Card sessions never run as project-chat.
+  "project-chat": { tools: ["add_idea"] },
+  // Ride in a project chat's session, at the top of each draft message (chats/index.ts).
   "idea-draft": { report: IDEA_DRAFT_SCHEMA, ridesIn: "project-chat" },
   "phases-draft": { report: PHASES_DRAFT_SCHEMA, ridesIn: "project-chat" },
 };
@@ -1983,10 +1985,30 @@ export class Hive {
     return { id, fromChat };
   }
 
-  /** The checks of an add, in their order. Returns the chat the idea comes from, or null. Nothing is written. */
+  /**
+   * The chat's own add_idea: one idea in the chat's project, with the chat's copy and its "Made an idea" note, as
+   * createCard gives it. It leaves the chat's draft form alone, open or waiting on an Add & start, since those rules
+   * are the form's own (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md, The hive's side).
+   */
+  addIdeaFromChat(chatId: string, title: string, text: string): CardSummary {
+    const chat = this.db.getChat(chatId);
+    if (!chat) throw new HttpError(404, "No such chat.");
+    const projectId = chat.projectId;
+    this.checkIdeaAdd(projectId, title, text, chatId, undefined, undefined, true);
+    const id = randomUUID();
+    this.db.transaction(() => this.writeIdea(id, projectId, title, text, chatId, null));
+    this.emitCard(id);
+    this.deps.chats?.ideaMade(chatId, title.trim(), id);
+    return this.summary(id);
+  }
+
+  /**
+   * The checks of an add, in their order. Returns the chat the idea comes from, or null. Nothing is written.
+   * `skipFormWait` lets the chat's own add_idea past a form that waits on an Add & start.
+   */
   private checkIdeaAdd(
     projectId: string, title: string, text: string, chatId: string | null | undefined, cardId: string | undefined,
-    waitsFor: string | undefined,
+    waitsFor: string | undefined, skipFormWait = false,
   ): string | null {
     if (!this.db.getProject(projectId) || this.removingProjects.has(projectId)) throw new HttpError(404, "No such project.");
     if (typeof title !== "string" || !title.trim()) throw new HttpError(400, "Give the idea a title first.");
@@ -2002,7 +2024,7 @@ export class Hive {
       if (!chat) throw new HttpError(404, "No such chat.");
       if (chat.projectId !== projectId) throw new HttpError(409, "That chat is about another project.");
       // The chat's form waits on a card Add & start added: a second add would add the idea twice and orphan it.
-      if (chat.draft?.status === "start-failed") throw new HttpError(409, START_OR_CLOSE);
+      if (!skipFormWait && chat.draft?.status === "start-failed") throw new HttpError(409, START_OR_CLOSE);
     }
     return fromChat;
   }

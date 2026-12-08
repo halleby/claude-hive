@@ -428,6 +428,14 @@ describe("SdkRunner added MCP servers", () => {
     expect(options.allowedTools).toEqual(["mcp__hive__set_status", "mcp__browser"]);
   });
 
+  // docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md: pre-allowed, so it never reaches the chat's canUseTool.
+  it("allows the project chat's add_idea without a permission check", async () => {
+    const { mcpOptions } = await import("./sdkRunner");
+    const options = mcpOptions({ hiveTools: { addIdea: async () => "ok" } });
+    expect(Object.keys(options.mcpServers ?? {})).toEqual(["hive"]);
+    expect(options.allowedTools).toEqual(["mcp__hive__add_idea"]);
+  });
+
   it("runs the browser alone when the role has no hive tools", async () => {
     const options = await optionsFor({ mcp: { browser }, strictMcp: true });
     expect(options.mcpServers).toEqual({ browser });

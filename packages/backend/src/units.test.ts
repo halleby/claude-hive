@@ -199,6 +199,8 @@ describe("the SDK runner's helpers", () => {
     expect(describeTool("Read", { file_path: "/w/src/a.ts" }, "/w")).toBe("reading src/a.ts…");
     expect(describeTool("AskUserQuestion", {}, "/w")).toBeNull();
     expect(describeTool("mcp__hive__write_brief", {}, "/w")).toBe("updating the brief…");
+    // The project chat's activity line (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md).
+    expect(describeTool("mcp__hive__add_idea", { title: "Bigger text", text: "…" }, "/w")).toBe("adding an idea…");
   });
 });
 

@@ -11,6 +11,7 @@ import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
 import { answerAsMessage, chatAsMessage, chatResult, Hive } from "./hive";
+import { HIVE_TOOLS } from "./sessions/hiveTools";
 import type { TurnOutcome } from "./sessions/types";
 import { LimitHold, type Schedule } from "./usage/limitHold";
 import { IDEA_DRAFT_SCHEMA } from "./spec/reports";
@@ -701,6 +702,197 @@ describe("project chats", () => {
       expect(draftOf(chatId)).toBeNull();
       expect(notesOf(chatId)).toEqual([expect.objectContaining({ text: "Made an idea: Say why a card moved.", cardId: card.id })]);
       await waitFor(() => hive.card(card.id).setup?.status === "done");
+    });
+  });
+
+  // The chat's own add_idea (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md).
+  describe("add_idea", () => {
+    let logs: string[];
+
+    // As server.ts builds them: the chat reaches the hive through a closure that runs only during a turn.
+    beforeEach(() => {
+      logs = [];
+      chats = new ProjectChats({
+        db, hub, runner, role, log: (m) => logs.push(m), addIdea: (chatId, title, text) => hive.addIdeaFromChat(chatId, title, text),
+      });
+      hive = new Hive({ db, hub, git, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: "/nonexistent", chats });
+    });
+
+    const notesOf = (chatId: string) =>
+      chats.detail(chatId).chat.filter((item) => item.kind === "message" && item.from === "hive");
+    const addIdea = (turn: FakeTurn, title: string, text: string) => turn.request.hiveTools!.addIdea!({ title, text });
+
+    /** A chat that replied once, then a turn for "add that as an idea", still running. */
+    async function asked(ask = "Add that as an idea.") {
+      const { chatId } = await chatWithReply("The tiles are too small to read.", "They use --text-sm in Tile.module.css.");
+      chats.send(chatId, ask);
+      return { chatId, turn: runner.last };
+    }
+
+    it("adds the idea to Ideas at once, with the note that links to it, and opens no form", async () => {
+      const { chatId, turn } = await asked();
+      events.length = 0;
+      const answer = await addIdea(turn, " Bigger tile text ", " The tiles are too small. Use a larger size. ");
+      expect(answer).toBe("Added the idea “Bigger tile text” to the Ideas lane of repo.");
+
+      const cards = hive.board().cards;
+      expect(cards).toHaveLength(1);
+      const card = cards[0]!;
+      expect(db.getCard(card.id)).toMatchObject({
+        projectId, lane: "ideas", ideaTitle: "Bigger tile text", ideaText: "The tiles are too small. Use a larger size.", chatId,
+        waitsFor: null,
+      });
+      const note = { kind: "message", from: "hive", text: "Made an idea: Bigger tile text.", cardId: card.id };
+      expect(chats.detail(chatId).chat.at(-1)).toMatchObject(note);
+      expect(events).toContainEqual({ type: "card.updated", card: expect.objectContaining({ id: card.id, lane: "ideas" }) });
+      expect(events).toContainEqual({ type: "projectChat.message", chatId, item: expect.objectContaining(note) });
+      expect(draftOf(chatId)).toBeNull();
+      await turn.end();
+    });
+
+    it("adds one card per call, in call order, and a refused call doesn't stop the others", async () => {
+      const { chatId, turn } = await asked("Add points 2 and 4 as ideas.");
+      expect(await addIdea(turn, "Point two", "The second option.")).toBe("Added the idea “Point two” to the Ideas lane of repo.");
+      expect(await addIdea(turn, "  ", "No title.")).toBe("Not added: Give the idea a title first.");
+      expect(await addIdea(turn, "Point four", "The fourth option.")).toBe("Added the idea “Point four” to the Ideas lane of repo.");
+      await turn.end();
+
+      const notes = notesOf(chatId);
+      expect(notes.map((n) => n.kind === "message" && n.text)).toEqual(["Made an idea: Point two.", "Made an idea: Point four."]);
+      const ids = notes.map((n) => (n.kind === "message" ? n.cardId : undefined));
+      expect(ids.map((id) => db.getCard(id!)!.ideaTitle)).toEqual(["Point two", "Point four"]);
+      expect(db.listCards()).toHaveLength(2);
+    });
+
+    it("copies your ask and the chat's text before the call, not its reply after, and the product owner reads it", async () => {
+      const { chatId } = await chatWithReply("How does a card move from Build to Check?", "Through board/moves.ts.");
+      chats.send(chatId, "Add that as an idea.");
+      const turn = runner.last;
+      turn.handlers.onTextBlock("Adding it now.");
+      await addIdea(turn, "Say why a card moved", "Show the reason on the card.");
+      turn.handlers.onTextBlock("I added “Say why a card moved”.");
+      await turn.end();
+
+      const id = hive.board().cards[0]!.id;
+      expect(hive.card(id).fromChat).toMatchObject({ id: chatId });
+      expect(hive.card(id).chat.map((c) => c.kind === "message" && [c.from, c.text])).toEqual([
+        ["you", "How does a card move from Build to Check?"],
+        ["project-chat", "Through board/moves.ts."],
+        ["you", "Add that as an idea."],
+        ["project-chat", "Adding it now."],
+      ]);
+
+      await hive.moveCard(id, "refine");
+      await waitFor(() => hive.card(id).setup?.status === "done");
+      const message = runner.turns.find((t) => t.request.role.name === "product-owner")!.request.message;
+      expect(message).toContain("Before it was a card, this idea came out of a chat with the project.");
+      expect(message).toContain("you: Add that as an idea.\n\nclaude: Adding it now.");
+      expect(message).not.toContain("I added");
+    });
+
+    it("is offered on a new chat's turn, a chat from before it, and a draft turn, with the add rule in its description", async () => {
+      chats.create(projectId, "Hi.");
+      expect(runner.last.request.hiveTools?.addIdea).toBeTypeOf("function");
+      await runner.last.end();
+
+      // A chat from before the change: its session exists, and the next message resumes it.
+      db.insertChat({ id: "old", projectId, title: "Old", sessionId: "s-old" });
+      db.updateChat("old", { existsYet: true });
+      chats.send("old", "Add that as an idea.");
+      const resumed = runner.last;
+      expect(resumed.request).toMatchObject({ sessionId: "s-old", resume: true });
+      expect(await addIdea(resumed, "From an old chat", "It adds as a new chat does.")).toBe(
+        "Added the idea “From an old chat” to the Ideas lane of repo.");
+      await resumed.end();
+
+      const { chatId } = await chatWithReply();
+      chats.draft(chatId);
+      expect(runner.last.request.hiveTools?.addIdea).toBeTypeOf("function");
+      await runner.last.end({ kind: "ok", report: { status: "blocked", reason: "No idea yet.", title: "", text: "" } });
+
+      const { description } = HIVE_TOOLS.add_idea;
+      expect(description).toContain("only when the person asks in words");
+      expect(description).toContain("whatever your instructions say about changing nothing or about Make it an idea");
+      expect(description).toContain("once for each idea");
+      expect(description).toContain("Never offer an idea, and never ask whether to add one");
+      expect(description).toContain("your reply names each idea added and each idea refused");
+    });
+
+    it("refuses in text on a draft turn and for a chat being deleted, and adds nothing", async () => {
+      const { chatId } = await chatWithReply();
+      chats.draft(chatId);
+      const draftTurn = runner.last;
+      expect(await addIdea(draftTurn, "Sneaky", "From a draft turn.")).toBe(
+        "Not added: this turn drafts for the person's form. Your report is the whole answer.");
+      await draftTurn.end({ kind: "ok", report: { status: "done", reason: null, title: "Show the move", text: "Say why." } });
+
+      chats.send(chatId, "Add that as an idea.");
+      const turn = runner.last;
+      chats.delete(chatId);
+      expect(await addIdea(turn, "Too late", "The chat is going.")).toBe("Not added: the chat is being deleted.");
+      await turn.end({ kind: "error", message: "Interrupted." });
+      expect(db.listCards()).toEqual([]);
+    });
+
+    it("answers in text when the add fails another way, and logs it", async () => {
+      chats = new ProjectChats({
+        db, hub, runner, role, log: (m) => logs.push(m), addIdea: () => { throw new Error("disk full"); },
+      });
+      const { chatId } = await chatWithReply();
+      chats.send(chatId, "Add that as an idea.");
+      expect(await addIdea(runner.last, "Idea", "Text.")).toBe("Not added: disk full");
+      expect(logs).toEqual([`add_idea in chat ${chatId} failed: Error: disk full`]);
+      await runner.last.end();
+    });
+
+    it("leaves a ready form as it was, and isn't refused by a form that waits on an Add & start", async () => {
+      const { chatId } = await chatWithReply();
+      await drafted(chatId);
+      const ready = draftOf(chatId);
+      chats.send(chatId, "Add the other one as an idea.");
+      expect(await addIdea(runner.last, "The other one", "Something else.")).toBe(
+        "Added the idea “The other one” to the Ideas lane of repo.");
+      await runner.last.end();
+      expect(draftOf(chatId)).toEqual(ready);
+
+      repos[0]!.git("branch", "-m", "main", "trunk");
+      const started = await hive.createAndStart(projectId, "Show the move", "Say why a card moved.", chatId);
+      const waiting = draftOf(chatId);
+      expect(waiting).toMatchObject({ status: "start-failed", cardId: started.id });
+      chats.send(chatId, "Add a third as an idea.");
+      expect(await addIdea(runner.last, "A third", "One more.")).toBe("Added the idea “A third” to the Ideas lane of repo.");
+      await runner.last.end();
+      expect(draftOf(chatId)).toEqual(waiting);
+      expect(db.listCards()).toHaveLength(3);
+    });
+
+    it("lists a tool-added idea in the next idea draft and the next phases draft", async () => {
+      const { chatId, turn } = await asked();
+      await addIdea(turn, "Bigger tile text", "The tiles are too small.");
+      await turn.end();
+
+      chats.draft(chatId);
+      expect(runner.last.request.message).toContain("Ideas already made from this chat:\n- Bigger tile text");
+      await runner.last.end({ kind: "ok", report: { status: "blocked", reason: "The chat holds no new idea.", title: "", text: "" } });
+      await chats.closeDraft(chatId);
+
+      chats.draft(chatId, "phases");
+      expect(runner.last.request.message).toContain("Ideas already made from this chat:\n- Bigger tile text");
+      await runner.last.end({ kind: "ok", report: { status: "blocked", reason: "No phases.", phases: [] } });
+    });
+
+    it("refuses at the hive a gone chat, a project being removed, and an empty title", async () => {
+      expect(() => hive.addIdeaFromChat("nope", "Idea", "Text.")).toThrow(
+        expect.objectContaining({ status: 404, message: "No such chat." }));
+      const { chatId } = await chatWithReply();
+      expect(() => hive.addIdeaFromChat(chatId, " ", "Text.")).toThrow(
+        expect.objectContaining({ status: 400, message: "Give the idea a title first." }));
+      expect(() => hive.addIdeaFromChat(chatId, "Idea", " ")).toThrow(
+        expect.objectContaining({ status: 400, message: "Type an idea first." }));
+      (hive as unknown as { removingProjects: Set<string> }).removingProjects.add(projectId);
+      expect(() => hive.addIdeaFromChat(chatId, "Idea", "Text.")).toThrow(
+        expect.objectContaining({ status: 404, message: "No such project." }));
+      expect(db.listCards()).toEqual([]);
     });
   });
 

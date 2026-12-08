@@ -3,7 +3,7 @@
 // mirroring Hive.startTurn and deliver: nothing here knows about lanes, cards' sessions or For you.
 import { randomUUID } from "node:crypto";
 import {
-  IDEA_DRAFTING, PHASES_DRAFTING, ideaDraftBlock, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
+  IDEA_DRAFTING, PHASES_DRAFTING, ideaDraftBlock, type CardSummary, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
   type ProjectChatList, type ProjectChatSummary, type RestartHeld, type RestartRunning, type Rulebook,
 } from "@hive/shared";
 import type { ChatRow, HiveDb } from "../db";
@@ -15,7 +15,7 @@ import {
 } from "../hive";
 import type { RestartGate } from "../restart/gate";
 import type { LimitHold } from "../usage/limitHold";
-import type { Role, RunningTurn, SessionRunner, ToolDecision, TurnOutcome } from "../sessions/types";
+import type { HiveTools, Role, RunningTurn, SessionRunner, ToolDecision, TurnOutcome } from "../sessions/types";
 import { riderRules, rulesBlock } from "../rulebook/format";
 import { parseIdeaDraftReport, parsePhasesDraftReport } from "../spec/reports";
 import { chatSummary } from "./summary";
@@ -43,6 +43,11 @@ export interface ProjectChatsDeps {
    * server.ts passes the hive's.
    */
   limit?: LimitHold;
+  /**
+   * Hive.addIdeaFromChat, for the chat's own add_idea (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md).
+   * server.ts passes it; without it, the chat is offered no tool.
+   */
+  addIdea?: (chatId: string, title: string, text: string) => CardSummary;
 }
 
 /** Why held chat turns carry on, in the chat's note. */
@@ -535,6 +540,7 @@ export class ProjectChats {
     // Resolved before the turn is marked running, so a broken role file leaves no running turn behind.
     const role = this.deps.role(CHAT_ROLE);
     const rules = rulesBlock(this.deps.rulebook?.(row.projectId) ?? null, CHAT_ROLE);
+    const hiveTools = this.chatTools(chatId, draft);
     this.db.updateChat(chatId, { turnRunning: true });
     this.emitUpdated(chatId);
     // A draft turn's output, a deleted chat's late output, and anything after the turn's end go nowhere.
@@ -552,6 +558,7 @@ export class ProjectChats {
           message,
           ...(draft ? { outputFormat: ROLE_TURNS[draft === "phases" ? PHASES_ROLE : DRAFT_ROLE]!.report! } : {}),
           ...(rules ? { extraInstructions: rules } : {}),
+          ...(hiveTools ? { hiveTools } : {}),
         },
         {
           onTextDelta: (text) => {
@@ -600,6 +607,35 @@ export class ProjectChats {
       })
       // Nothing thrown while handling a turn's end may become an unhandled rejection, which would stop the hive.
       .catch((error: unknown) => this.log(`Handling the end of a turn in chat ${chatId} failed: ${String(error)}`));
+  }
+
+  /**
+   * The chat's own tools, from ROLE_TURNS, bound to the chat on every turn, draft turns too: a fixed list keeps the
+   * prompt cache, and a resumed session never loses a tool its history calls. A draft turn's call is refused in text
+   * (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md, The chat's side).
+   */
+  private chatTools(chatId: string, draft: DraftKind | null): HiveTools | undefined {
+    const addIdea = this.deps.addIdea;
+    if (!addIdea || !ROLE_TURNS[CHAT_ROLE]?.tools?.includes("add_idea")) return undefined;
+    return {
+      addIdea: ({ title, text }) => {
+        if (draft !== null) {
+          return Promise.resolve("Not added: this turn drafts for the person's form. Your report is the whole answer.");
+        }
+        if (this.deleting.has(chatId) || !this.db.getChat(chatId)) {
+          return Promise.resolve("Not added: the chat is being deleted.");
+        }
+        try {
+          const card = addIdea(chatId, title, text);
+          const project = this.db.getProject(card.projectId)?.name ?? "";
+          return Promise.resolve(`Added the idea “${card.title}” to the Ideas lane of ${project}.`);
+        } catch (error) {
+          // The tool answers in text whatever went wrong, so nothing throws into the session.
+          if (!(error instanceof HttpError)) this.log(`add_idea in chat ${chatId} failed: ${String(error)}`);
+          return Promise.resolve(`Not added: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      },
+    };
   }
 
   private onTurnEnded(chatId: string, turn: RunningTurn, draft: DraftKind | null, outcome: TurnOutcome): void {
