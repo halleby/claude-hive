@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { connect } from "node:net";
+import { connect, createServer, type AddressInfo, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKUsageReport } from "@anthropic-ai/claude-agent-sdk";
@@ -13,6 +13,7 @@ import type {
 import type {
   RunningTurn, SessionRunner, TranscriptMessage, TranscriptReader, TrustProbe, TurnHandlers, TurnOutcome, TurnRequest,
 } from "./sessions/types";
+import { PORT_RANGE } from "./preview/ports";
 import type { NotificationSender, Note } from "./notifications/sender";
 import type { PushFetch } from "./notifications/webPush";
 import type { SystemSounds } from "./notifications/sounds";
@@ -320,6 +321,42 @@ export function acceptsConnections(port: number): Promise<boolean> {
     socket.once("error", () => resolve(false));
   });
 }
+
+/**
+ * `n` distinct ports on 127.0.0.1 that the system hands out free, never one in the cards' range, for a test to listen
+ * on. A port the system hands out is never one a live listener holds, so a server a test left running, or the suite
+ * in another worktree, can't fail the test (docs/specs/2026-12-06-ship-s-test-run-stops-failing-on-flaky-t.md).
+ * Every server stays open until all `n` are found, so the ports differ, and all are closed before it returns.
+ */
+export async function freePorts<N extends number>(n: N): Promise<Ports<N>> {
+  const servers: Server[] = [];
+  const ports: number[] = [];
+  try {
+    while (ports.length < n) {
+      const opened = await Promise.allSettled(Array.from({ length: n - ports.length }, listenOnFreePort));
+      for (const result of opened) if (result.status === "fulfilled") servers.push(result.value);
+      const failed = opened.find((result) => result.status === "rejected");
+      if (failed) throw failed.reason;
+      for (const result of opened) {
+        const { port } = (result as PromiseFulfilledResult<Server>).value.address() as AddressInfo;
+        if (port < PORT_RANGE.first || port > PORT_RANGE.last) ports.push(port);
+      }
+    }
+  } finally {
+    await Promise.all(servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
+  }
+  return ports as Ports<N>;
+}
+
+/** `n` ports as a tuple of that length, so `const [a, b] = await freePorts(2)` gives two numbers. */
+type Ports<N extends number, T extends number[] = []> =
+  number extends N ? number[] : T["length"] extends N ? T : Ports<N, [...T, number]>;
+
+const listenOnFreePort = () => new Promise<Server>((resolve, reject) => {
+  const server = createServer();
+  server.once("error", reject);
+  server.listen(0, "127.0.0.1", () => resolve(server));
+});
 
 /** The ids of the issues a spec keeper message asks to judge, in order (docs/specs/2026-11-28-spec-keeper.md). */
 export const keeperIssueIds = (message: string): string[] =>

@@ -675,6 +675,27 @@ const FAILURE_LINES = 40;
  */
 const FAILURE = /^\s*(?:FAIL(?:ED)?\b|--- FAIL:)|\bFAILED\s*$|^\s*[×✕✗✖]\s|\b[1-9]\d* (?:failed|failing)\b/;
 
+/**
+ * A token that names a file: folders (`/` or `\`), then a name with an extension of letters only, then perhaps
+ * pytest's `::test id` or a `:line` or `:line:column`, which are cut.
+ */
+const FILE_TOKEN = /^((?:[A-Za-z]:)?[\\/]?(?:[^\s\\/:]+[\\/])*[\w@+-][\w.@+-]*\.[A-Za-z]+)(?:::\S*|:\d+(?::\d+)?)?$/;
+
+/**
+ * The test file a failure line names: its first token that looks like a file path, or null
+ * (docs/specs/2026-12-06-ship-s-test-run-stops-failing-on-flaky-t.md, Which files failed). A URL names no file, and
+ * nor does a line for one test (`×`, `✕`, `✗` or `✖` first): the test's name holds words that can look like a file.
+ */
+export function fileInFailure(line: string): string | null {
+  if (/^\s*[×✕✗✖]/.test(line)) return null;
+  for (const token of line.trim().split(/\s+/)) {
+    if (token.includes("://")) continue;
+    const match = FILE_TOKEN.exec(token);
+    if (match) return match[1]!;
+  }
+  return null;
+}
+
 /** How a command `runToEnd` ran ended. */
 export type RunResult =
   | { ok: true; reason: null; output: string[] }
@@ -684,6 +705,11 @@ export type RunResult =
       code: number | null;
       /** The lines that name a failure, from the whole run and not only its last lines: trimmed, each once, in order. */
       failures: string[];
+      /**
+       * The test files those lines name (`fileInFailure`), from every failure line and not only the kept ones: each
+       * once, in order.
+       */
+      files: string[];
     };
 
 /** A run that failed. */
@@ -717,13 +743,15 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
   return new Promise((resolve) => {
     const output: string[] = [];
     const failures: string[] = [];
+    const files: string[] = [];
     let partial = "";
     let timedOut = false;
     let child: ChildProcess;
     try {
       child = spawnShell(command, cwd);
     } catch (error) {
-      resolve({ ok: false, reason: `It couldn't start: ${(error as Error).message}`, output, code: null, failures });
+      const reason = `It couldn't start: ${(error as Error).message}`;
+      resolve({ ok: false, reason, output, code: null, failures, files });
       return;
     }
     runs.add(child);
@@ -731,9 +759,12 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
       output.push(...lines);
       if (output.length > OUTPUT_LINES) output.splice(0, output.length - OUTPUT_LINES);
       for (const line of lines) {
-        if (failures.length >= FAILURE_LINES) break;
+        if (!FAILURE.test(line)) continue;
+        // Files come from every failure line, so Ship's judgment sees every file a run named; the cap is the lines'.
+        const file = fileInFailure(line);
+        if (file && !files.includes(file)) files.push(file);
         const text = line.trim();
-        if (FAILURE.test(line) && !failures.includes(text)) failures.push(text);
+        if (failures.length < FAILURE_LINES && !failures.includes(text)) failures.push(text);
       }
     };
     const take = (chunk: Buffer) => {
@@ -746,7 +777,7 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
     const tooLong = (): FailedRun => {
       const minutes = Math.round(timeoutMs / 60_000) || 1;
       const reason = `It ran longer than ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
-      return { ok: false, reason, output, code: null, failures };
+      return { ok: false, reason, output, code: null, failures, files };
     };
     let lingering: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
@@ -764,7 +795,7 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
       runs.delete(child);
       clearTimeout(timer);
       clearTimeout(lingering);
-      resolve({ ok: false, reason: `It couldn't start: ${error.message}`, output, code: null, failures });
+      resolve({ ok: false, reason: `It couldn't start: ${error.message}`, output, code: null, failures, files });
     });
     child.on("close", (code, signal) => {
       runs.delete(child);
@@ -775,7 +806,7 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
       else if (code === 0) resolve({ ok: true, reason: null, output });
       else {
         const reason = code !== null ? `It exited with ${code}.` : `It was stopped by ${signal}.`;
-        resolve({ ok: false, reason, output, code, failures });
+        resolve({ ok: false, reason, output, code, failures, files });
       }
     });
   });

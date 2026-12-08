@@ -9,14 +9,12 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { folderInside, lsofPorts, windowsStartedInside } from "./ports";
 import { encodeCommand, makeProcessReader, parseProcessReport, processScript } from "./windowsProcesses";
-import { acceptsConnections, removeTemp, waitForAsync } from "../testing";
+import { acceptsConnections, freePorts, removeTemp, waitForAsync } from "../testing";
 
 const NOT_WINDOWS = process.platform !== "win32";
 const WINDOWS_ONLY = "reads real Windows processes";
 /** The 32-bit PowerShell that ships with every 64-bit Windows. */
 const POWERSHELL_32 = "C:\\Windows\\SysWOW64\\WindowsPowerShell\\v1.0\\powershell.exe";
-/** A card-range port no other test uses: not 5985 (WinRM), and not ports.test.ts's 5987 and 5988. */
-const PORT = 5993;
 
 const run = promisify(execFile);
 
@@ -69,11 +67,12 @@ describe("the Windows folder reader", () => {
     skip(NOT_WINDOWS, WINDOWS_ONLY);
     skip(!existsSync(POWERSHELL_32), "this Windows has no 32-bit PowerShell");
     const dir = folder();
-    const listen = `$l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, ${PORT}); $l.Start(); Start-Sleep 600`;
+    const [port] = await freePorts(1);
+    const listen = `$l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, ${port}); $l.Start(); Start-Sleep 600`;
     const pid = await started(spawn(POWERSHELL_32, ["-NoProfile", "-NonInteractive", "-EncodedCommand", encodeCommand(listen)], {
       cwd: dir, stdio: "ignore", windowsHide: true,
     }));
-    await waitForAsync(() => acceptsConnections(PORT), 20_000);
+    await waitForAsync(() => acceptsConnections(port), 20_000);
 
     // Its command line names no path and its parent is this test, so the folder is the only thing that matches.
     const real = realpathSync(dir);
@@ -81,9 +80,9 @@ describe("the Windows folder reader", () => {
     expect(windowsStartedInside(pid, real, report.processes)).toBe(false);
     expect(folderInside(report.folders.get(pid) ?? null, real)).toBe(true);
 
-    const stopped = await lsofPorts.stopListeners([PORT], dir);
-    expect(stopped).toEqual([{ port: PORT, pid }]);
-    await waitForAsync(async () => !(await acceptsConnections(PORT)));
+    const stopped = await lsofPorts.stopListeners([port], dir);
+    expect(stopped).toEqual([{ port, pid }]);
+    await waitForAsync(async () => !(await acceptsConnections(port)));
   }, 60_000);
 
   it("still lists the processes in Constrained Language Mode, with no folders and the reason", async ({ skip }) => {

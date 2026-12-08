@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  killRunsToEnd, openableUrl, processApps, runToEnd, type AppEntry, type AppRunner, type OnceChange, type OnceEntry,
+  fileInFailure, killRunsToEnd, openableUrl, processApps, runToEnd, type AppEntry, type AppRunner, type OnceChange,
+  type OnceEntry,
 } from "./apps";
-import { acceptsConnections, waitFor } from "../testing";
+import { lsofPorts } from "./ports";
+import { acceptsConnections, freePorts, waitFor } from "../testing";
 
 const listening = acceptsConnections;
 
@@ -30,6 +32,30 @@ describe("openableUrl", () => {
   });
 });
 
+// docs/specs/2026-12-06-ship-s-test-run-stops-failing-on-flaky-t.md, Which files failed: the files Ship compares.
+describe("fileInFailure", () => {
+  it.each([
+    ["❯ src/seeder.test.ts (42 tests | 2 failed) 200086ms", "src/seeder.test.ts"],
+    [" FAIL  src/remote.test.ts > remote access over Meshnet > x", "src/remote.test.ts"],
+    ["FAILED tests/test_x.py::test_y - AssertionError", "tests/test_x.py"],
+    ["src/a.test.ts:12:5", "src/a.test.ts"],
+    ["FAIL src\\preview\\apps.test.ts:7", "src\\preview\\apps.test.ts"],
+    ["FAILED ok.spec.js", "ok.spec.js"],
+  ])("names the file in %j", (line, file) => {
+    expect(fileInFailure(line)).toBe(file);
+  });
+
+  it.each([
+    ["× on the plan's limit: writes restart.json"],
+    ["   ✕ reads config.yaml (5 ms)"],
+    [" Test Files  1 failed | 100 passed (101)"],
+    ["--- FAIL: TestX (0.00s)"],
+    ["FAIL https://ci.example.com/run/12/log.html"],
+  ])("names no file in %j", (line) => {
+    expect(fileInFailure(line)).toBeNull();
+  });
+});
+
 describe("the app runner", () => {
   let worktree: string;
   let runner: AppRunner;
@@ -47,8 +73,9 @@ describe("the app runner", () => {
   // The tester's run waits for the app to settle before it starts (docs/specs/2026-12-02-tester-in-check-for-web-apps.md).
   it("settles once a process that comes up is running, and at once for a card with none", async () => {
     make();
+    const [port] = await freePorts(1);
     await runner.settled("nothing");
-    runner.start("card", [server(5977)], worktree, () => {});
+    runner.start("card", [server(port)], worktree, () => {});
     expect(runner.status("card")[0]!.state).toBe("starting");
     await runner.settled("card");
     expect(runner.status("card")[0]!.state).toBe("running");
@@ -56,9 +83,10 @@ describe("the app runner", () => {
 
   it("settles once a process that doesn't come up has stopped", async () => {
     make({ readyMs: 600 });
+    const [silent, broken] = await freePorts(2);
     runner.start("card", [
-      { what: "silent", command: `exec "${process.execPath}" -e "setTimeout(() => {}, 30000)"`, dir: ".", port: 5978, url: null },
-      { what: "broken", command: "echo boom; exit 3", dir: ".", port: 5979, url: null },
+      { what: "silent", command: `exec "${process.execPath}" -e "setTimeout(() => {}, 30000)"`, dir: ".", port: silent, url: null },
+      { what: "broken", command: "echo boom; exit 3", dir: ".", port: broken, url: null },
     ], worktree, () => {});
     await runner.settled("card");
     expect(runner.status("card").map((p) => p.state)).toEqual(["stopped", "stopped"]);
@@ -68,49 +96,54 @@ describe("the app runner", () => {
   it("starts each process in its folder, shows it running once its port listens, and stops the whole group", async () => {
     make();
     const changes: string[] = [];
-    runner.start("card", [server(5971)], worktree, (kind) => changes.push(kind));
+    const [port] = await freePorts(1);
+    runner.start("card", [server(port)], worktree, (kind) => changes.push(kind));
     expect(runner.status("card")[0]!.state).toBe("starting");
     await waitFor(() => runner.status("card")[0]!.state === "running");
-    expect(await listening(5971)).toBe(true);
+    expect(await listening(port)).toBe(true);
     await waitFor(() => runner.status("card")[0]!.output.includes("up"));
-    expect(runner.status("card")[0]!.output[0]).toBe("starting 5971");
-    expect(runner.livePorts("card")).toEqual([5971]);
+    expect(runner.status("card")[0]!.output[0]).toBe(`starting ${port}`);
+    expect(runner.livePorts("card")).toEqual([port]);
 
     await runner.stop("card");
     expect(runner.status("card")[0]).toMatchObject({ state: "stopped", reason: "Stopped." });
-    expect(await listening(5971)).toBe(false);
+    expect(await listening(port)).toBe(false);
     expect(changes).toContain("state");
   }, 20000);
 
   it("strips terminal colour codes from the output", async () => {
     make();
-    runner.start("card", [{ what: "colour", command: "printf '\\033[36mblue\\033[39m done\\n'; exit 0", dir: ".", port: 5976, url: null }], worktree, () => {});
+    const [port] = await freePorts(1);
+    runner.start("card", [{ what: "colour", command: "printf '\\033[36mblue\\033[39m done\\n'; exit 0", dir: ".", port, url: null }], worktree, () => {});
     await waitFor(() => runner.status("card")[0]!.state === "stopped");
     expect(runner.status("card")[0]!.output).toEqual(["blue done"]);
   });
 
   it("shows a process that exits by itself as stopped, with its exit and output", async () => {
     make();
-    runner.start("card", [{ what: "broken", command: "echo boom; exit 3", dir: ".", port: 5972, url: null }], worktree, () => {});
+    const [port] = await freePorts(1);
+    runner.start("card", [{ what: "broken", command: "echo boom; exit 3", dir: ".", port, url: null }], worktree, () => {});
     await waitFor(() => runner.status("card")[0]!.state === "stopped");
     expect(runner.status("card")[0]).toMatchObject({ reason: "Stopped (exit 3).", output: ["boom"] });
   });
 
   it("stops a process that never listens, once its time is up", async () => {
     make({ readyMs: 600 });
-    runner.start("card", [{ what: "silent", command: "sleep 30", dir: ".", port: 5973, url: null }], worktree, () => {});
+    const [port] = await freePorts(1);
+    runner.start("card", [{ what: "silent", command: "sleep 30", dir: ".", port, url: null }], worktree, () => {});
     await waitFor(() => runner.status("card")[0]!.state === "stopped", 8000);
     expect(runner.status("card")[0]!.reason).toMatch(/^Didn't come up in/);
   }, 15000);
 
   it("doesn't start a refused entry, and starts only what isn't running", async () => {
     make();
-    const refused: AppEntry = { ...server(5974), what: "outside", refused: "Its port 80 is outside the card's ports." };
-    runner.start("card", [server(5975), refused], worktree, () => {});
+    const [port, refusedPort] = await freePorts(2);
+    const refused: AppEntry = { ...server(refusedPort), what: "outside", refused: "Its port 80 is outside the card's ports." };
+    runner.start("card", [server(port), refused], worktree, () => {});
     await waitFor(() => runner.status("card")[0]!.state === "running");
     expect(runner.status("card")[1]).toMatchObject({ state: "stopped", reason: "Its port 80 is outside the card's ports." });
     const output = runner.status("card")[0]!.output;
-    runner.start("card", [server(5975)], worktree, () => {});
+    runner.start("card", [server(port)], worktree, () => {});
     expect(runner.status("card")[0]).toMatchObject({ state: "running", output });
   }, 20000);
 
@@ -172,6 +205,25 @@ describe("the app runner", () => {
     expect(many.ok ? [] : many.failures).toEqual(Array.from({ length: 40 }, (_, i) => `FAIL case ${i}`));
     const slow = await runToEnd("echo start; sleep 30", worktree, 300);
     expect(slow).toMatchObject({ ok: false, code: null });
+  }, 15000);
+
+  // docs/specs/2026-12-06-ship-s-test-run-stops-failing-on-flaky-t.md: the files come from the whole run, past the
+  // 40 lines it keeps.
+  it("names the files of every failure line, each once, past the 40 lines it keeps", async () => {
+    make();
+    const lines = [
+      ...Array.from({ length: 45 }, (_, i) => `FAIL case ${i}`),
+      " FAIL  src/late.test.ts > x",
+      " FAIL  src/late.test.ts > y",
+    ];
+    writeFileSync(join(worktree, "print.js"),
+      `process.stdout.write(${JSON.stringify(lines.join("\n") + "\n")}); process.exitCode = 1;`);
+    const result = await runToEnd(`"${process.execPath}" print.js`, worktree, 10000);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.failures).toHaveLength(40);
+    expect(result.files).toEqual(["src/late.test.ts"]);
+    expect(await runToEnd("echo start; sleep 30", worktree, 300)).toMatchObject({ ok: false, files: [] });
   }, 15000);
 
   it("ends the tree of every command still running as the hive exits, and touches none that has ended", async () => {
@@ -310,6 +362,20 @@ describe("the run-once", () => {
   }, 20000);
 
   describe("after the servers", () => {
+    /** The ports this test's servers took. */
+    let ports: number[] = [];
+    const track = <T extends number[]>(taken: T): T => {
+      ports.push(...taken);
+      return taken;
+    };
+    // A Stop during a server's `sleep 1` can leave its node running on Windows, holding the worktree, so the folder
+    // can't go (docs/CLAUDE_TODO.md). Stop what listens on the test's ports from inside it, as the hive's sweep does
+    // when a card leaves Try it. This runs before the run-once's own teardown.
+    afterEach(async () => {
+      if (ports.length) await lsofPorts.stopListeners(ports, worktree);
+      ports = [];
+    }, 30000);
+
     /** A node server that takes a moment before it listens, so the run-once has to wait for it. */
     const slowServer = (port: number): AppEntry => ({
       what: `server on ${port}`,
@@ -321,7 +387,8 @@ describe("the run-once", () => {
 
     it("waits while a server starts, and runs once it's running", async () => {
       make();
-      runner.start("card", [slowServer(5977)], worktree, () => {});
+      const [port] = track(await freePorts(1));
+      runner.start("card", [slowServer(port)], worktree, () => {});
       await runner.runOnce("card", once("echo installed"), worktree, onChange, { afterServers: true });
       expect(state()).toBe("waiting");
       await waitFor(() => runner.status("card")[0]!.state === "running", 15000);
@@ -331,31 +398,33 @@ describe("the run-once", () => {
 
     it("is dropped, naming the server, when a server stops before it's up; a refused one counts", async () => {
       make();
-      runner.start("card", [{ what: "Sync server", command: "sleep 1; exit 3", dir: ".", port: 5978, url: null }], worktree, () => {});
+      const [sync, api] = track(await freePorts(2));
+      runner.start("card", [{ what: "Sync server", command: "sleep 1; exit 3", dir: ".", port: sync, url: null }], worktree, () => {});
       await runner.runOnce("card", once("touch ran"), worktree, onChange, { afterServers: true });
       expect(state()).toBe("waiting");
       await waitFor(() => state() === "idle", 10000);
       expect(runner.onceStatus("card")!.reason).toBe("Didn't run: Sync server didn't start.");
       expect(existsSync(join(worktree, "ran"))).toBe(false);
 
-      runner.start("card", [{ ...slowServer(5979), what: "API", refused: "Its port 80 is outside the card's ports." }], worktree, () => {});
+      runner.start("card", [{ ...slowServer(api), what: "API", refused: "Its port 80 is outside the card's ports." }], worktree, () => {});
       await runner.runOnce("card", once("touch ran"), worktree, onChange, { afterServers: true });
       expect(runner.onceStatus("card")).toMatchObject({ state: "idle", reason: "Didn't run: API didn't start." });
     }, 20000);
 
     it("is dropped by the servers' Stop, and keeps waiting through their Restart", async () => {
       make();
-      runner.start("card", [slowServer(5980)], worktree, () => {});
+      // A port of its own each time: on Windows a stopped server lets go of its port a moment after taskkill.
+      const [first, second, third] = track(await freePorts(3));
+      runner.start("card", [slowServer(first)], worktree, () => {});
       await runner.runOnce("card", once("echo installed"), worktree, onChange, { afterServers: true });
       await runner.stop("card");
       expect(runner.onceStatus("card")).toMatchObject({ state: "idle", reason: "Didn't run: you stopped the servers." });
 
-      // A port of its own each time: on Windows a stopped server lets go of its port a moment after taskkill.
-      runner.start("card", [slowServer(5981)], worktree, () => {});
+      runner.start("card", [slowServer(second)], worktree, () => {});
       await runner.runOnce("card", once("echo installed"), worktree, onChange, { afterServers: true });
       await runner.stop("card", { restarting: true });
       expect(state()).toBe("waiting");
-      runner.start("card", [slowServer(5982)], worktree, () => {});
+      runner.start("card", [slowServer(third)], worktree, () => {});
       expect(state()).toBe("waiting");
       await waitFor(() => state() === "done", 15000);
     }, 40000);

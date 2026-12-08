@@ -341,16 +341,47 @@ describe("Ship lane", { timeout: 30_000 }, () => {
       expect(chat.some((l) => l.startsWith("ERROR"))).toBe(false);
     }, 60_000);
 
-    it("stops when the second run fails too, naming its failures and the first run's that differ", async () => {
-      const { id, worktree, branch } = await inShip({
+    // docs/changelog/2026-12-08-ship-lands-when-no-test-file-fails-twice.md: the two runs are judged per test file.
+    it("lands when the second run fails on other test files, with a note naming each run's failures", async () => {
+      const { id } = await inShip({
         test: firstThen("echo ' FAIL  src/a.test.ts > breaks first'; exit 1", "echo ' FAIL  src/b.test.ts > breaks second'; exit 1"),
+      });
+      await land(id);
+      await waitFor(() => hive.card(id).lane === "done", 30_000);
+      expect(sh(bare, "rev-list", "--count", "main")).toBe("2");
+      const chat = shipChat(id);
+      const flaky = "The tests failed in both runs, but every test file that failed passed in the other run, so a test may " +
+        "be flaky.\n\nFailed in the first run:\nFAIL  src/a.test.ts > breaks first\n\n" +
+        "Failed in the second run:\nFAIL  src/b.test.ts > breaks second";
+      expect(chat.indexOf(failedOnce)).toBeGreaterThan(-1);
+      expect(chat.indexOf(flaky)).toBeGreaterThan(chat.indexOf(failedOnce));
+      expect(chat).not.toContain("The tests passed.");
+      expect(chat.some((l) => l.startsWith("ERROR"))).toBe(false);
+    }, 60_000);
+
+    it("stops when a test file fails in both runs, naming it", async () => {
+      const { id, worktree, branch } = await inShip({ test: "echo ' FAIL  src/always.test.ts > always breaks'; exit 1" });
+      await land(id);
+      await waitFor(() => stopped(id), 30_000);
+      expect(shipChat(id)).toContain(failedOnce);
+      expect(shipChat(id).at(-1)).toBe(
+        "ERROR The tests failed on the squash. It exited with 1.\n\nFailed:\nFAIL  src/always.test.ts > always breaks\n\n" +
+        "Failed in both runs: src/always.test.ts\n\n FAIL  src/always.test.ts > always breaks [retry,back-to-build]",
+      );
+      expect(sh(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(branch);
+      expect(sh(bare, "rev-list", "--count", "main")).toBe("1");
+    }, 60_000);
+
+    it("stops when the second run names no test file, naming its failures and the first run's that differ", async () => {
+      const { id, worktree, branch } = await inShip({
+        test: firstThen("echo ' FAIL  src/a.test.ts > breaks first'; exit 1", "echo 'Tests  1 failed | 9 passed (10)'; exit 1"),
       });
       await land(id);
       await waitFor(() => stopped(id), 30_000);
       expect(shipChat(id)).toContain(failedOnce);
       expect(shipChat(id).at(-1)).toBe(
-        "ERROR The tests failed on the squash. It exited with 1.\n\nFailed:\nFAIL  src/b.test.ts > breaks second\n\n" +
-        "Failed in the first run:\nFAIL  src/a.test.ts > breaks first\n\n FAIL  src/b.test.ts > breaks second [retry,back-to-build]",
+        "ERROR The tests failed on the squash. It exited with 1.\n\nFailed:\nTests  1 failed | 9 passed (10)\n\n" +
+        "Failed in the first run:\nFAIL  src/a.test.ts > breaks first\n\nTests  1 failed | 9 passed (10) [retry,back-to-build]",
       );
       expect(sh(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(branch);
       expect(sh(bare, "rev-list", "--count", "main")).toBe("1");
@@ -364,7 +395,7 @@ describe("Ship lane", { timeout: 30_000 }, () => {
       await waitFor(() => stopped(id), 30_000);
       const error = shipChat(id).at(-1)!;
       expect(error).toMatch(
-        /^ERROR The tests failed on the squash\. It exited with 1\.\n\nFailed:\nFAIL {2}src\/early\.test\.ts > breaks early 34ms\n\nline 270\n/,
+        /^ERROR The tests failed on the squash\. It exited with 1\.\n\nFailed:\nFAIL {2}src\/early\.test\.ts > breaks early 34ms\n\nFailed in both runs: src\/early\.test\.ts\n\nline 270\n/,
       );
       expect(error).toMatch(/\nline 299 \[retry,back-to-build\]$/);
       expect(error).not.toContain("first run");

@@ -26,13 +26,30 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   to finish" while the spec writer's question waits; `busyReason` says "Answer the spec writer first". Surfaced by the
   finish review of `2026-12-07-one-focus-per-lane-on-the-card-page`, where the stacked question sits right above it.
 - **Backend tests that fail under load on Windows** — in a full run they fail about one run in two, and pass when run
-  alone: `packages/backend/src/preview/apps.test.ts`, `src/preview/windowsProcesses.test.ts`, and at times
+  alone: the git-heavy timeouts in `packages/backend/src/ship.test.ts` and `src/queue.test.ts`, and at times
   `src/restart/helper.test.ts`, `src/rulebook/index.test.ts`, `src/remote.attack.test.ts`, and, in two full runs
-  on 2026-12-04, `src/push.attack.test.ts` (both), `src/queue.test.ts` and `src/phone.test.ts`; in the frontend,
-  `packages/frontend/src/pages/Tokens.test.tsx` "gives each round an id", which queries the rounds before they render. Ship's second test run
-  only hides them from a landing; each wants its root cause found and fixed. Surfaced by
-  `2026-12-03-ship-runs-failing-tests-once-more`. Found on 2026-12-05 for `apps.test.ts`: its servers listen on fixed
-  ports 5971–5982, inside the cards' port range, so two worktrees that run the suite at once (Ship on one card, Build
-  on another) fight over the same ports; and a server its teardown missed outlives its run (two did, on 5980 and
-  5981, hours after their parents ended), so that port fails the file in every later run until the process is
-  stopped. Free ports per run, or a port range per worktree, would remove both.
+  on 2026-12-04, `src/push.attack.test.ts` (both) and `src/phone.test.ts`; in the frontend,
+  `packages/frontend/src/pages/Tokens.test.tsx` "gives each round an id", which queries the rounds before they
+  render. On 2026-12-08 two more full runs each failed one file that passed alone: `src/push.attack.test.ts` ("keeps
+  another phone's endpoint, handed in as this phone's own, on this phone's row alone": 2 sealed pushes, not 1), and
+  `src/forYou.test.ts` at import, when `CAN_SYMLINK` in `src/testing.ts` got `EPERM` removing its
+  `hive-symlink-probe-*` folder. Each wants its root cause found and fixed. Surfaced by
+  `2026-12-03-ship-runs-failing-tests-once-more`. `2026-12-08-ship-lands-when-no-test-file-fails-twice` moved
+  `src/preview/apps.test.ts`, `ports.test.ts` and `windowsProcesses.test.ts` from fixed card-range ports to free ports
+  from the system, and Ship now lands when no test file failed in both of its runs. Ship's two runs only hide the
+  flakes from a landing.
+- **A Stop during a server's start can leave it running on Windows** — the app runner's `stop` ends the shell's tree
+  with `killTree` (`preview/shell.ts`): a scan for the marked processes, then `taskkill /T`. A Stop while a command
+  such as `sleep 1; exec node …` is still in its `sleep` can miss the node that starts next, which then runs on in
+  the worktree. In `apps.test.ts`, "is dropped by the servers' Stop, and keeps waiting through their Restart" hit it
+  in both full runs on 2026-12-08: the node held the folder, and the test took about 220 s, most of it the `afterEach`'s `rmSync` retrying on `EPERM`.
+  Fixed card-range ports had hidden it, since old leftovers on 5980 and 5981 kept a new node from binding. The test
+  now stops what listens on its ports from inside the worktree before its teardown, as the hive's sweep does when a
+  card leaves Try it, so the leak no longer fails it. The race in `killTree` stays: a real card relies on that sweep.
+  The servers on 5980 and 5981, started on 2026-12-07 and 2026-12-08 by earlier runs, still ran then. Surfaced by
+  `2026-12-08-ship-lands-when-no-test-file-fails-twice`.
+- **`windowsProcesses.test.ts`'s Constrained Language Mode test failed in two parallel runs** — on 2026-12-08, with
+  the three port test files run twice at the same time, "still lists the processes in Constrained Language Mode"
+  failed in both: PowerShell's output didn't parse as the report. No port is involved. Two more pairs of parallel runs
+  passed; in the second pair the same PowerShell call ran 6 more times in each run, and every output parsed. Surfaced by
+  `2026-12-08-ship-lands-when-no-test-file-fails-twice`.

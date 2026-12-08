@@ -5888,15 +5888,17 @@ export class Hive {
           let result: RunResult = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS);
           // A run that exited failing goes once more on the same squash, each with the whole limit: some tests fail
           // only under load (docs/changelog/2026-12-03-ship-runs-failing-tests-once-more.md). A run that ran too long
-          // or couldn't start doesn't.
+          // or couldn't start doesn't. A second run that fails still lands when no test file failed in both runs
+          // (docs/changelog/2026-12-08-ship-lands-when-no-test-file-fails-twice.md).
           let first: FailedRun | null = null;
           if (!result.ok && result.code !== null) {
             first = result;
             note(`The tests failed. ${result.reason} Running them once more on the same squash.`);
             result = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS);
           }
-          if (!result.ok) return await stop(testsFailed(result, first), ["retry", "back-to-build"]);
-          note(first ? passedOnSecondRun(first) : "The tests passed.");
+          if (result.ok) note(first ? passedOnSecondRun(first) : "The tests passed.");
+          else if (first && noFileFailedTwice(first, result)) note(failedInOtherFiles(first, result));
+          else return await stop(testsFailed(result, first), ["retry", "back-to-build"]);
         } else {
           note(`No tests ran: ${test.why}.`);
         }
@@ -10081,18 +10083,35 @@ function sameFailures(a: string[], b: string[]): boolean {
   return key(a) === key(b);
 }
 
+/** The test files that failed in both runs, compared as printed, in the first run's order. */
+function filesInBoth(first: FailedRun, second: FailedRun): string[] {
+  return first.files.filter((file) => second.files.includes(file));
+}
+
+/**
+ * Whether a failed second run still lands: it exited by itself, both runs named a test file, and no file failed in
+ * both, so every test file that failed passed in the other run on the same squash
+ * (docs/specs/2026-12-06-ship-s-test-run-stops-failing-on-flaky-t.md, Ship's second run).
+ */
+function noFileFailedTwice(first: FailedRun, second: FailedRun): boolean {
+  return second.code !== null && first.files.length > 0 && second.files.length > 0
+    && filesInBoth(first, second).length === 0;
+}
+
 /**
  * Ship's error line when the tests failed on the squash: the run's failures, then its last 30 lines of output. After
- * a second run it also names the first run's failures when they differ. With no failure named, it's the reason and
- * the last lines alone.
+ * a second run it also names the first run's failures when they differ, and the test files that failed in both runs.
+ * With no failure named, it's the reason and the last lines alone.
  */
 function testsFailed(run: FailedRun, first: FailedRun | null): string {
   const tail = run.output.slice(-30).join("\n");
   const firstDiffers = first !== null && !sameFailures(first.failures, run.failures);
+  const both = first !== null && run.code !== null ? filesInBoth(first, run) : [];
   return [
     `The tests failed on the squash. ${run.reason}`,
     ...failedLines("Failed:", run.failures),
     ...(firstDiffers ? failedLines("Failed in the first run:", first.failures) : []),
+    ...(both.length ? [`Failed in both runs: ${both.join(", ")}`] : []),
     ...(tail ? [tail] : []),
   ].join("\n\n");
 }
@@ -10101,6 +10120,17 @@ function testsFailed(run: FailedRun, first: FailedRun | null): string {
 function passedOnSecondRun(first: FailedRun): string {
   const lead = "The tests passed on the second run, so a test may be flaky.";
   return [lead, ...failedLines("Failed in the first run:", first.failures)].join("\n\n");
+}
+
+/** Ship's note when both runs failed, but on different test files: each run's failures stay in its history. */
+function failedInOtherFiles(first: FailedRun, second: FailedRun): string {
+  const lead = "The tests failed in both runs, but every test file that failed passed in the other run, " +
+    "so a test may be flaky.";
+  return [
+    lead,
+    ...failedLines("Failed in the first run:", first.failures),
+    ...failedLines("Failed in the second run:", second.failures),
+  ].join("\n\n");
 }
 
 /** git's reason as a sentence, so the hive's next sentence doesn't run on from it. */
