@@ -1,0 +1,676 @@
+/* The mockup's own CSS: the new parts this card adds, in the hive's role tokens (hive.css is the running hive's own
+   stylesheet), and the mockup's chrome (.mk-*), which isn't part of the app. */
+
+/* ── Mockup chrome: a strip at the foot of every page, and notes ───────────────────────────────────────────── */
+.mk-bar {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 100;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 8px;
+  border: 1px dashed #b06ad8;
+  border-radius: 6px;
+  background: #faf5ff;
+  color: #4a2366;
+  font: 500 12px/1.3 "IBM Plex Sans", system-ui, sans-serif;
+  box-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.35);
+}
+
+.mk-bar b {
+  margin-right: 4px;
+  font-weight: 700;
+}
+
+.mk-bar a,
+.mk-bar button {
+  padding: 3px 8px;
+  border: 1px solid #d9b8ee;
+  border-radius: 4px;
+  background: #fff;
+  color: #4a2366;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mk-bar a[aria-current="page"],
+.mk-bar button[aria-pressed="true"] {
+  border-color: #7d3aa8;
+  background: #7d3aa8;
+  color: #fff;
+}
+
+.mk-bar .mk-sep {
+  width: 1px;
+  height: 18px;
+  background: #d9b8ee;
+}
+
+html[data-framed] .mk-bar {
+  display: none;
+}
+
+/* A note about the mockup, never part of the page */
+.mk-note {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px dashed #b06ad8;
+  border-radius: 4px;
+  background: #faf5ff;
+  color: #4a2366;
+  font: 400 13px/1.45 "IBM Plex Sans", system-ui, sans-serif;
+}
+
+.mk-note b {
+  font-weight: 600;
+}
+
+:root[data-theme="dark"] .mk-note,
+:root[data-theme="dark"] .mk-bar {
+  border-color: #9a64c4;
+  background: #2a1d36;
+  color: #ead7fb;
+}
+
+:root[data-theme="dark"] .mk-bar a,
+:root[data-theme="dark"] .mk-bar button {
+  border-color: #5c3a78;
+  background: #1f1628;
+  color: #ead7fb;
+}
+
+/* ── Pause before the planner (aa1618f) ───────────────────────────────────────────────────────────────────── */
+/* A line of its own under the buttons, at their end: in the lane bar and under the Send row's buttons */
+.m-pauseLine {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Beside Home's buttons, on their vertical middle */
+.m-pauseInline {
+  align-self: center;
+}
+
+/* The switch's compact form beside 28px buttons: the label in the label face, as the buttons' words are */
+.m-pauseSwitch {
+  min-height: var(--control-height-compact);
+  padding-top: calc((var(--control-height-compact) - var(--switch-height)) / 2);
+}
+
+.m-pauseSwitch > input {
+  top: calc((var(--control-height-compact) - var(--switch-height)) / 2);
+}
+
+.m-pauseSwitch [class*="_label_ctwwn"] {
+  font-family: var(--font-label);
+  font-size: var(--text-control);
+  font-weight: var(--weight-label);
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .m-pauseSwitch {
+    min-height: var(--target-touch);
+    padding-top: calc((var(--target-touch) - var(--switch-height)) / 2);
+  }
+
+  .m-pauseSwitch > input {
+    top: calc((var(--target-touch) - var(--switch-height)) / 2);
+  }
+
+  /* Home on a phone: a row of its own under the buttons */
+  .m-pauseInline {
+    flex-basis: 100%;
+  }
+}
+
+/* ── Usage page: Refresh and the subscriptions (a7a29f7, 691942b) ─────────────────────────────────────────── */
+.m-subtitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-1);
+}
+
+.m-subtitleRow > p {
+  margin-top: 0;
+}
+
+.m-subs {
+  display: flex;
+  flex-direction: column;
+}
+
+.m-sub {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6) 0;
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.m-sub:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.m-sub:last-child {
+  padding-bottom: 0;
+}
+
+.m-subHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.m-subWho {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.m-subLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.m-subName {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+.m-subRead {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.m-subRead time {
+  font-variant-numeric: tabular-nums;
+}
+
+.m-sub [class*="_limits_"] {
+  gap: var(--space-5);
+}
+
+/* A reset row: no percentage, an empty bar */
+.m-resetRow [class*="_limitReset_"] {
+  font-style: normal;
+}
+
+/* The spinner's line while Refresh reads */
+.m-hidden {
+  display: none !important;
+}
+
+/* ── The phone's header: the meter in the name's place (73f7954) ──────────────────────────────────────────── */
+@media (max-width: 40rem) {
+  /* Home's side padding goes from 12px to 8px, so the meter gets the room */
+  header[data-shell] [aria-label="Main"] a {
+    padding: 0 var(--space-2);
+  }
+
+  .m-meter {
+    display: grid;
+    grid-template-columns: auto minmax(16px, 40px) auto auto;
+    column-gap: var(--space-1);
+    row-gap: 1px;
+    align-content: center;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    min-height: var(--target-touch);
+    margin-right: auto;
+    padding: 0 var(--space-1);
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    line-height: var(--leading-tight);
+    text-decoration: none;
+  }
+
+  .m-meter:hover {
+    background: var(--color-surface-muted);
+    text-decoration: none;
+  }
+
+  .m-meter .m-w {
+    display: contents;
+  }
+
+  .m-meter .m-label {
+    color: var(--color-text-muted);
+    font-weight: var(--weight-semibold);
+  }
+
+  .m-meter svg {
+    width: 100%;
+  }
+
+  .m-meter .m-pct {
+    color: var(--color-usage-normal-text);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .m-meter [data-severity="warning"] .m-pct {
+    color: var(--color-usage-warning-text);
+  }
+
+  .m-meter [data-severity="critical"] .m-pct {
+    color: var(--color-usage-critical-text);
+  }
+
+  .m-meter .m-reset {
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* While the limit holds: two short red lines, a button that opens ☰ */
+  .m-limitNote {
+    display: inline-flex;
+    flex-direction: column;
+    justify-content: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    min-height: var(--target-touch);
+    margin-right: auto;
+    padding: 0 var(--space-4);
+    overflow: hidden;
+    border: var(--border-width) solid var(--color-stopped-border);
+    border-radius: var(--radius-md);
+    background: var(--color-usage-critical-bg);
+    color: var(--color-usage-critical-text);
+    font: inherit;
+    font-size: var(--text-xs);
+    line-height: var(--leading-tight);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .m-limitNote span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .m-limitNote span:first-child {
+    font-weight: var(--weight-semibold);
+  }
+
+  .m-limitNote time {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* New idea as a +: a 44px square, as ☰ is */
+  .m-plus {
+    width: var(--target-touch);
+    min-width: var(--target-touch);
+    padding: 0 !important;
+  }
+}
+
+/* ☰ on the phone: the limit's line with Retry all, and who is signed in (73f7954) */
+.m-sheetLimit {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+}
+
+.m-sheetLimitLine {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-stopped-border);
+  border-radius: var(--radius-md);
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+  font-size: var(--text-md);
+  /* It wraps in ☰'s narrow sheet, so it gets the body's leading */
+  line-height: var(--leading-body);
+}
+
+.m-sheetLimitLine svg {
+  flex: none;
+}
+
+.m-sheetLimitLine b {
+  font-weight: var(--weight-semibold);
+}
+
+.m-sheetLimitLine time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.m-signedIn {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.m-signedIn b {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+/* ── New idea on the keyboard (48e273b) ───────────────────────────────────────────────────────────────────── */
+/* A stand-in for Android's keyboard, so the form's end can be judged against it */
+.mk-keyboard {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 300px;
+  padding: 10px 4px 14px;
+  background: #d5d8de;
+  font: 500 18px/1 Roboto, "Segoe UI", system-ui, sans-serif;
+}
+
+:root[data-theme="dark"] .mk-keyboard {
+  background: #26282c;
+}
+
+.mk-keyboard .mk-suggest {
+  display: flex;
+  justify-content: space-around;
+  height: 28px;
+  color: #3c4043;
+  font-size: 15px;
+  align-items: center;
+}
+
+:root[data-theme="dark"] .mk-keyboard .mk-suggest {
+  color: #c4c7c5;
+}
+
+.mk-keyboard .mk-row {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+
+.mk-keyboard .mk-key {
+  flex: 0 0 calc((100% - 50px) / 10);
+  height: 44px;
+  border-radius: 6px;
+  background: #fff;
+  color: #202124;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-theme="dark"] .mk-keyboard .mk-key {
+  background: #45474b;
+  color: #e3e3e3;
+}
+
+.mk-keyboard .mk-key[data-wide] {
+  flex-basis: calc((100% - 50px) / 10 * 1.5);
+  background: #bfc3ca;
+}
+
+.mk-keyboard .mk-key[data-space] {
+  flex-basis: 48%;
+}
+
+:root[data-theme="dark"] .mk-keyboard .mk-key[data-wide] {
+  background: #34363a;
+}
+
+.mk-keyboard .mk-caption {
+  position: absolute;
+  top: -22px;
+  left: 8px;
+  color: #7d3aa8;
+  font: 500 11px/1 "IBM Plex Sans", system-ui, sans-serif;
+}
+
+/* The form ends on the keyboard: the visible screen, less the header, less the keyboard. Its fields scroll, and
+   Add, Add & start and Cancel stay pinned at its foot. */
+.m-onKeyboard {
+  display: flex !important;
+  flex-direction: column;
+  max-height: calc(var(--m-visible) - var(--m-header) - var(--space-2) - var(--space-3)) !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+
+.m-onKeyboard > .m-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+}
+
+.m-onKeyboard > [class*="_actions_"] {
+  flex: none;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.mk-scrollHint {
+  margin: 0;
+  color: #7d3aa8;
+  font: 500 11px/1.3 "IBM Plex Sans", system-ui, sans-serif;
+}
+
+/* ── The phone frames page ────────────────────────────────────────────────────────────────────────────────── */
+.mk-frames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px 28px;
+  padding: 24px 24px 96px;
+}
+
+.mk-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 390px;
+}
+
+.mk-frame h2 {
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+}
+
+.mk-frame p {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.mk-frame iframe {
+  width: 390px;
+  height: 844px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 18px;
+  background: var(--color-page);
+}
+
+/* ── The overview page ────────────────────────────────────────────────────────────────────────────────────── */
+.mk-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-8) 96px;
+}
+
+.mk-overview h1 {
+  font-family: var(--font-head);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-head);
+}
+
+.mk-overview h2 {
+  margin-bottom: var(--space-4);
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+}
+
+.mk-overview p,
+.mk-overview li,
+.mk-overview td {
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+}
+
+.mk-overview ul {
+  padding-left: 1.2em;
+}
+
+.mk-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: var(--space-4);
+}
+
+.mk-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.mk-card:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.mk-card b {
+  font-family: var(--font-label);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-label);
+}
+
+.mk-card span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.mk-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.mk-table th,
+.mk-table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.mk-table th {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.mk-table code {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.mk-table td:first-child {
+  white-space: nowrap;
+}
+
+/* A hidden first subscription leaves the next one first */
+.m-sub.m-hidden + .m-sub {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* The phone header's meter and red note exist only at phone width */
+.m-meter,
+.m-limitNote {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  /* The meter takes the right margin that pushed Home, + and ☰ to the end */
+  header[data-shell] nav[aria-label="Main"] {
+    margin-right: 0;
+  }
+
+  .m-meter {
+    display: grid;
+  }
+
+  .m-limitNote {
+    display: inline-flex;
+  }
+}
+
+/* The limit's parts of ☰'s sheet show only while the limit holds */
+.m-limitOnly {
+  display: none !important;
+}
+
+html[data-mk-limit] .m-limitOnly {
+  display: flex !important;
+}
+
+html[data-mk-limit] .m-okOnly {
+  display: none !important;
+}
+
+/* The New idea mockup: the visible screen above the keyboard, and the header's height */
+html[data-mk-keyboard] {
+  --m-visible: calc(100vh - 300px);
+  --m-header: 61px;
+}
+
+@media (max-width: 40rem) {
+  /* One row: the meter is the one item that gives way, so the header never wraps */
+  header[data-shell] {
+    flex-wrap: nowrap;
+  }
+
+  /* The bar stretches in its grid column, between 16px and 40px */
+  .m-meter svg[data-size="meter"] {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* The field you tapped, as the focus ring draws it */
+[data-mk-focus] {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}

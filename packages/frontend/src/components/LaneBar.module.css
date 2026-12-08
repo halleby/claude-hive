@@ -101,3 +101,9 @@
   color: var(--color-stopped-text);
   font-size: var(--text-md);
 }
+
+/* Spec's pause switch: a line of its own under the buttons, lined up with their end. */
+.control {
+  display: flex;
+  justify-content: flex-end;
+}

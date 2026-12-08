@@ -217,6 +217,18 @@ export async function diffFile(worktree: string, commit: string, path: string): 
   return diff.stdout;
 }
 
+/**
+ * The tracked files that differ between a commit and the worktree as it is on disk, committed or not, leaving out one
+ * path, matched literally: `git diff --name-only -z <commit> -- . :(exclude,literal)<path>`. An amendment with nothing
+ * to build goes straight back to Try it only while this is empty
+ * (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, An amendment with nothing to build).
+ */
+export async function changedSince(worktree: string, commit: string, except: string): Promise<string[]> {
+  const r = await git(worktree, ["diff", "--name-only", "-z", commit, "--", ".", `:(exclude,literal)${except}`]);
+  if (!r.ok) throw new GitError(reason(r.stderr));
+  return r.stdout.split("\0").filter(Boolean);
+}
+
 /** What bringing in main did (docs/specs/2026-11-26-build-lane-developer.md, Starting the developer). */
 export type MergeResult =
   | { kind: "clean"; commits: number }

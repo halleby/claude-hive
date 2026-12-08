@@ -1887,6 +1887,50 @@ describe("Check's panel and Try it skipped in Ship", () => {
   });
 });
 
+// docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows: the switch wherever Sign off is offered
+describe("the pause switch on the card page", () => {
+  const pauseName = { name: "Pause before the planner" };
+  const view = (card: Partial<CardDetail>) => (
+    <MemoryRouter>
+      <LaneView live={{ detail: { ...specCard, ...card }, streaming: "", activity: null, activityWait: false }} onMoved={() => {}} />
+    </MemoryRouter>
+  );
+  // The lane bar is the one place lane actions show (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md), so the
+  // switch shows there alone: the reply row holds the box and Send only.
+  it("shows one, in the lane bar, compact, in Spec with a written spec, and no Sign off & pause", () => {
+    render(view({}));
+    expect(laneBar().getAllByRole("switch", pauseName)).toHaveLength(1);
+    expect(screen.getAllByRole("switch", pauseName)).toHaveLength(1);
+    expect(within(screen.getByRole("button", { name: "Send" }).closest("form")!).queryByRole("switch")).toBeNull();
+    for (const sw of screen.getAllByRole("switch", pauseName)) expect(sw.closest("label")).toHaveAttribute("data-compact");
+    expect(screen.queryByText(/Sign off & pause/)).toBeNull();
+  });
+
+  it("names the developer on a route that leaves out Plan", () => {
+    render(view({ route: { route: "spec", reason: "r", recommended: [], skip: ["plan"], flipped: [] } }));
+    expect(screen.getAllByRole("switch", { name: "Pause before the developer" })).toHaveLength(1);
+  });
+
+  it("shows none before the spec is written, or while the card waits for Claude's API", () => {
+    const { unmount } = render(view({ spec: { ...specCard.spec!, text: null }, state: "working", turnRunning: true }));
+    expect(screen.queryByRole("switch")).toBeNull();
+    unmount();
+    render(view({ state: "working", waiting: { kind: "limit", name: "5-hour limit", resetsAt: null } }));
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("flips through the api from the lane bar, and both follow a live pauseBeforePlanner", async () => {
+    const spy = vi.spyOn(api, "setPauseBeforePlanner").mockResolvedValue({} as never);
+    const { rerender } = render(view({}));
+    await userEvent.click(laneBar().getByRole("switch", pauseName));
+    expect(spy).toHaveBeenCalledWith("c1", true);
+    rerender(view({ pauseBeforePlanner: true }));
+    for (const sw of screen.getAllByRole("switch", pauseName)) expect(sw).toBeChecked();
+    rerender(view({ pauseBeforePlanner: false }));
+    for (const sw of screen.getAllByRole("switch", pauseName)) expect(sw).not.toBeChecked();
+  });
+});
+
 // docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Folds and How to verify 2.
 describe("Check, Build and Plan folded in Try it", () => {
   const bullet = (n: number, result: string) => ({ n, key: `B${n}`, text: `Bullet ${n}.`, result, evidence: "seen" });

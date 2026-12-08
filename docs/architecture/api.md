@@ -1,0 +1,105 @@
+# Architecture — API
+
+```
+GET    /api/board                         Projects × lanes with their cards
+POST   /api/cards                         New idea { projectId, title, text, chatId?, start?, id?, waitsFor? }; start: add, then Start's move, and a failed start answers 200 with the card in Ideas and its moveError; id: the page's own UUID for the card, so a lost answer can be looked up (409 when a card has it); an add from a chat whose form waits on a card is refused with 409; waitsFor: the card it waits for, refused with 409 when gone, in another project, in Done or in the idea's chain, and refused together with start
+PATCH  /api/cards/:id                     Edit an idea { title, text, waitsFor? }, only in Ideas; waitsFor left out keeps the link, null clears it, and the current card is never refused
+POST   /api/cards/:id/move                Drag { lane }; also park and drop
+DELETE /api/cards/:id?also=              Delete the card and the ideas that wait for it: also names them, comma-separated, and must match the chain or it's 409; { left } lists anything git left behind
+GET    /api/cards/:id                     The card with every lane's history
+GET    /api/cards/:id/sessions            Every session the card ran, oldest first, with its transcript's state and title
+GET    /api/cards/:id/sessions/:sessionId One session's feed, built from its Claude Code transcript; another card's session is a 404
+GET    /api/cards/:id/tokens              What the card's sessions and subagents used: its lanes in board order, each visit a round, each with its rows
+GET    /api/cards/:id/visits              The card's lane history: every visit oldest first, with its times, what sent it back, its sessions, its chat and what it produced, with how long Claude worked and the card waited for you in each, and the card's time and sizes
+POST   /api/cards/:id/messages            Chat in the current lane { text }
+POST   /api/cards/:id/comments            Comment { on: spec | mockup, anchor, text }
+POST   /api/cards/:id/good                Leave Refine { skipMockup? } or Mockup { keep }
+GET    /api/cards/:id/mockup/<path>       A file of the card's mockup folder, sandboxed and never cached
+POST   /api/cards/:id/keep-mockup         Commit a mockup you didn't keep, while the card is in Spec
+POST   /api/cards/:id/review              Start the blind review of the spec { signoff? }
+POST   /api/cards/:id/signoff             Leave Spec (refused unless the review is fresh); no options: Pause before the planner decides, and a body with `pause` gets 400
+PUT    /api/cards/:id/pause-before-planner Set Pause before the planner { on }: 400 for a non-boolean, 409 outside Spec; answers the card's summary
+POST   /api/cards/:id/back-to-spec        Send a blocked plan or build, a Check stopped by a severe verdict, or a failed Send back pick, back to Spec
+POST   /api/cards/:id/back-to-build       One more Check round for a card Check stopped, or a failed Send back pick to Build
+POST   /api/cards/:id/move-on             Move a card Check stopped, couldn't review, or couldn't judge, on to Try it
+POST   /api/cards/:id/versions/:v/pick    Pick a mockup version
+POST   /api/cards/:id/feedback            Send back { text, lane? }: without a lane the keeper reads it and the card goes to Build or Spec; text is required
+DELETE /api/cards/:id/send-back           Edit: clear your stored Send back words after a failed pick
+POST   /api/cards/:id/stop                Stop the running turn, or end a wait for Claude's API as a stopped turn
+POST   /api/cards/:id/pause               Pause the card: its turns stop, it keeps its place and starts nothing until resumed; answers the card's summary
+POST   /api/cards/:id/resume              Resume a paused card: the stored turn runs again, and in Try it the app starts; answers the card's summary
+POST   /api/cards/:id/park                Park the card: back to Ideas, its work kept on its branch; answers the card's summary; 409 in Ship, Done and Ideas, while Build brings in main, while a Pause or Resume runs, and while the card holds turns for the restart
+POST   /api/cards/:id/seed                Prepare test data again, in Try it only: the app stops and the seeder runs again; 409 while it runs, while the card is paused or waits
+POST   /api/cards/:id/retry               Send a failed turn's message again
+POST   /api/cards/:id/accept              Accept in Try it
+GET    /api/cards/:id/ship                What Land on main would do now
+POST   /api/cards/:id/land                Land on main { discard? }: answers once the card lands or is queued
+POST   /api/cards/:id/leave-queue         Take a queued card out of its project's Land on main queue
+POST   /api/cards/:id/back-to-tryit       Out of Ship, until Ship is built
+POST   /api/cards/:id/setup               Set up the worktree (again)
+POST   /api/cards/:id/app/start           Start the card's app in Try it · /app/stop · /app/restart
+POST   /api/cards/:id/app/once/run        Run the setup's run-once command again, ending a running one first · /app/once/stop
+PATCH  /api/cards/:id/route               Change the lanes the route leaves out { skip }: any in Refine, only a Put back in Spec before the first sign-off, 409 elsewhere and for a card with no route, 400 for an unknown lane; answers the card's summary
+PUT    /api/cards/:id/ticks               Set or clear one How to verify tick in Try it { bullet, mark: pass | fail | null }
+GET    /api/for-you                       Everything waiting for you, each with its lane actions and, in Try it, its app, and in Mockup, its mockup, and in Refine and Spec, what you get
+GET    /api/roles                         Every role: its own text, the shared files it gets, and what its sessions get beyond them; with `shared`, the files in roles/shared/
+POST   /api/for-you/:itemId               Answer { answers, signoff? }, approve, decide, or chat about { chat }
+GET    /api/projects/:id/chats            The project's chats, newest first
+POST   /api/projects/:id/chats            New chat with its first message { text }
+GET    /api/chats/:id                     One chat, with its messages, question and draft
+POST   /api/chats/:id/messages            Chat { text }
+POST   /api/chats/:id/answer              Answer the chat's question { itemId, answers }, or chat about it { itemId, chat }
+POST   /api/chats/:id/stop                Stop the chat's turn
+POST   /api/chats/:id/draft               Make it an idea, or Make it phases with { kind: "phases" }: start the draft turn
+POST   /api/chats/:id/phases              Make it phases' Add { phases, waitsFor?, start? }: every phase an idea in one transaction, each waiting for the one before; { cards }
+DELETE /api/chats/:id/draft               Close the draft
+DELETE /api/chats/:id                     Delete the chat; ideas made from it keep their copy
+GET    /api/lanes/:lane/history           A lane across all cards
+GET    /api/projects/:id/rulebook        The project's rulebook from its base, read again first: { path, blob, groups, unread, changed }
+PUT    /api/projects/:id/rulebook        Save { groups, seen, over? }: { kind: saved | same | moved }; 409 while a Save runs or git refuses
+GET    /api/rules  · POST · PATCH         Planned: the shared rulebook and suggested rules
+GET    /api/projects · POST               Projects in board order; POST { path, create? } adds one, and answers { missing } for a folder that doesn't exist
+PUT    /api/projects/order                Reorder { projectIds }: the shown projects in their new order, fitted into their stored places with shared fillSlots so a hidden project keeps its own; 400 unless distinct strings; routed before the /projects/:id guard; answers every project, and sends one projects.reordered when the order changed
+PATCH  /api/projects/:id                  Change its color and icon { color?, icon? }; notify is still accepted and stored, but nothing reads it
+POST   /api/projects/:id/check            Run the trust probe again
+GET    /api/projects/:id/removal          What removing it would delete: { cards, unlanded, chats }, counted without fetching
+GET    /api/projects/:id/ideas            One project's ideas, oldest first, each with its text and the chat it came from: { project, ideas }
+GET    /api/projects/:id/wait-options?for= The cards an idea may wait for: the project's cards not in Done or being deleted, in lane order then oldest first, without the idea, each with loop (picking it would make the ideas wait for each other); the idea's current card stays once in Done
+DELETE /api/projects/:id                  Remove it: each card deleted as Delete card does, then its chats, then the project; { left }
+GET    /api/folders?path=                 The folder names that complete a typed path, as whole field values
+GET    /api/sizes                         What landed cards of each size took: `SizeStats { sizes: { size, cards, stayed, worked, waited, tokens }[] }`, from `Hive.sizeStats()`. Counts Done cards in every project that have a size and all their time recorded, under their final size. The times are those of the one counted card with the median stay (the lower middle on an even count), so they add up; tokens, as `cardTotals(tokensView(…)).tokens`, are their own median. Each Done card's figures are kept in memory (`sizeFigures`) and dropped when the card is deleted. Nothing is stored
+GET    /api/usage                         Plan usage: every window and the tips, as last read, the signed-in subscription (`account`: `{ id, name, plan }`, never an email), every other stored one (`others`, with its windows and `readAt`), `fixedFrom` on a test hive, and the limit hold with how many cards wait; starts no read
+POST   /api/usage/refresh                 A /usage read started after the press, waiting first for one in flight; answers once it's applied, a failed read's state included
+DELETE /api/usage/subscriptions/:id       Forget a stored subscription; 404 "No such subscription."; 409 while the usage is fixed from a file, which the page lists instead
+GET    /api/usage/history                 Usage history: the last 30 local days in the hive's time zone, by hour, day, project and weekday × hour, priced when read: `UsageHistory`; 404 when the hive runs without the history part
+POST   /api/usage/retry-all               Retry all: the limit hold lifts, and every waiting card carries on; answers the usage as it now stands
+GET    /api/health                        Status and the app's version
+GET    /api/settings                      The notification switches, sound and texts, whether a notification can reach you (on macOS looks for terminal-notifier afresh; `?check=1` reads it afresh on both systems, for Check again), and the system's sounds
+PATCH  /api/settings                      Change any of the switches, the sound or the texts { notifications }
+POST   /api/settings/test                 Send a test notification, whatever the switches say: { ok, doNotDisturb? } or { ok: false, message }
+POST   /api/settings/sound                Play a system sound on the machine the hive runs on { sound }, a macOS sound or on Windows a sound event's file: { ok } or { ok: false, message }
+POST   /api/presence                      The page is in front or not { tab, inFront }; saves the page's Origin for links
+GET    /api/events?tab=                   SSE stream; with the page's tab id, the tab counts as present while it's open (never a phone's)
+GET    /api/remote                        Remote access, desktop only: { on, address, problem, pairing, certificate, phones }
+PATCH  /api/remote                        Turn it on or off { on }; off closes the Meshnet listener and signs out every phone
+POST   /api/remote/check                  Read the Meshnet address now (Check again)
+POST   /api/remote/pairing · DELETE       Open a pairing offer (refused while Meshnet isn't up), or cancel it
+DELETE /api/remote/phones                 Sign out all phones: their rows go, and their open connections end
+GET    /api/phone                         A paired phone's own settings: { publicKey, subscribed, notify, problem }; loopback gets 404
+PATCH  /api/phone                         The phone's switches, app and permission { notify?, app?, permission? }; notify.projects is accepted and stored, but nothing reads it
+PUT    /api/phone/push · DELETE           Store or drop its push subscription (refused unless a push service the hive sends to)
+POST   /api/phone/test                    One test push to this phone
+GET    /api/pair                          On Meshnet { remote: true, paired, signedOut, mockupKey? }; on loopback { remote: false, … }
+POST   /api/pair                          Pair this phone { code } or { passphrase }, from the Meshnet listener only: sets its cookie
+GET    /api/m/:key/cards/:id/mockup/<path> A file of the card's mockup folder under a paired phone's key, as the mockup route serves it
+GET    /hive-ca.crt                       On the Meshnet address only, over http or https: the hive's CA certificate, for a phone to install
+GET    /api/restart                       Restart and update: the update, the restart's state and the held turns; `?check=1` fetches first
+POST   /api/restart                       Start Restart and update, or answer 409 with why it can't
+POST   /api/restart/now                   Restart now, without waiting for the running turns
+DELETE /api/restart                       Cancel the restart; while idle, closes a failed check's panel
+DELETE /api/restart/last                  Close Home's restart line
+```
+
+The mockup route is the one exception to the local-only guard: a sandboxed mockup page runs in an opaque origin, so its own module scripts, fonts and `fetch()` calls arrive with `Origin: null`. Only `GET` and `HEAD` of a mockup file are let through with it, and only that route sends `Access-Control-Allow-Origin: *`. Every other route still refuses any Origin that isn't the hive's own. Over Meshnet the same holds for the keyed route, `/api/m/<key>/cards/:id/mockup/…`: the sandboxed page's own files are cross-site requests that never carry the phone's `SameSite=Strict` cookie, so the phone's key in the path lets them through, and `mockupHref` builds that path once the page knows the key.
+
+`/api/remote*` and `/api/restart*` are the desktop's alone: the guard answers 403 to every request from the Meshnet listener, paired or not, before any cookie is read, and the routes refuse a remote request too.

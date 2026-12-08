@@ -51,6 +51,8 @@ describe("Send back and amendments", () => {
   let ports: ReturnType<typeof fakePorts>;
   /** Makes the amendment's sign-off commit fail, as a held index.lock would. */
   let failAmendmentCommit: boolean;
+  /** Awaited before git.changedSince answers, so a test can move the card while the planner's empty plan waits on git. */
+  let changedGate: Promise<void> | null = null;
   /** Hold a spec commit, or the amendment's diff, to stand in the middle of it. */
   let commitHold: ReturnType<typeof holdOnce<[string, string, string]>>;
   let diffHold: ReturnType<typeof holdOnce<[string, string, string]>>;
@@ -72,6 +74,10 @@ describe("Send back and amendments", () => {
           await diffHold.pass(worktree, commit, path);
           return git.diffFile(worktree, commit, path);
         },
+        changedSince: async (worktree: string, commit: string, except: string) => {
+          if (changedGate) await changedGate;
+          return git.changedSince(worktree, commit, except);
+        },
       },
     });
   const holdSpecCommit = () => commitHold.arm((_worktree, _path, message) => message.startsWith("Spec: "));
@@ -88,6 +94,7 @@ describe("Send back and amendments", () => {
     repo = makeRepo();
     ports = fakePorts();
     failAmendmentCommit = false;
+    changedGate = null;
     hive = newHive();
   });
   afterEach(() => {
@@ -316,6 +323,85 @@ describe("Send back and amendments", () => {
       const card = hive.card(s.id);
       expect(card.amendment).toBeNull();
       expect(card.history.tryit[0]).toMatchObject({ kind: "amendment", amendment: { n: 1, signedOff: "auto", reviewed: false } });
+    });
+
+    // docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, An amendment with nothing to build
+    describe("with nothing left to build", () => {
+      const nothing = {
+        status: "done", blockedReason: null, missing: null, waitsFor: null, steps: [], chunks: [], tests: [], size: null, sizeReason: null,
+      };
+      const question: SendBackPoint = { what: "Do these run inside the app?", kind: "spec", why: "A question about the design." };
+
+      it("goes straight back to Try it, with no Build or Check visit, no new seeder, the plan and Check's round as they were", async () => {
+        const s = await amending([question]);
+        const before = hive.card(s.id);
+        const seeders = turnsOf("seeder").length;
+        const planner = await signedOffOnItsOwn(s.id, s.amender);
+        await planner.end({ kind: "ok", report: nothing });
+        await waitFor(() => hive.card(s.id).lane === "tryit");
+        const card = hive.card(s.id);
+        expect(card).toMatchObject({ amendment: null, feedback: null, plan: before.plan, check: before.check });
+        expect(turnsOf("developer")).toHaveLength(1);
+        expect(turnsOf("reviewer")).toHaveLength(1);
+        expect(turnsOf("seeder")).toHaveLength(seeders);
+        expect(amendmentOf(s.id).step).toBe("after");
+        const plan = card.pastChats.plan!.flatMap((c) => (c.kind === "message" ? [c.text] : []));
+        expect(plan).toContain(
+          "Nothing is left to build for Amendment 1, and the code is as Check passed it, so the card goes back to Try it without Build or Check.",
+        );
+        expect(notes(s.id)).toContain("Back from Amendment 1 with nothing to build: the code is as you tried it.");
+        expect(card.history.tryit[0]).toMatchObject({ kind: "amendment", amendment: { n: 1, signedOff: "auto" } });
+        // History: Spec, Plan and Try it after the first Try it visit, and no Build or Check among them.
+        const lanes = db.visitsFor(s.id).map((v) => v.lane);
+        const after = lanes.slice(lanes.indexOf("tryit") + 1);
+        expect(after).toEqual(["spec", "plan", "tryit"]);
+        await waitFor(() => hive.card(s.id).state === "needs-you");
+      });
+
+      it("goes to Build when a bug travels with the amendment, the developer told there are no steps", async () => {
+        const s = await amending([question, crash]);
+        const planner = await signedOffOnItsOwn(s.id, s.amender);
+        await planner.end({ kind: "ok", report: nothing });
+        await waitFor(() => turnsOf("developer").length === 2);
+        expect(hive.card(s.id).lane).toBe("build");
+        const message = lastOf("developer").request.message;
+        expect(message).toContain("(None: nothing in the amended spec is left to build.)");
+        expect(message).toContain("The person's Try it feedback, which also had these points:");
+      });
+
+      it("goes to Build when the code changed since you sent it back, committed or not", async () => {
+        const s = await amending([question]);
+        writeFileSync(join(s.worktree, "app.txt"), "changed during the amendment\n");
+        const planner = await signedOffOnItsOwn(s.id, s.amender);
+        await planner.end({ kind: "ok", report: nothing });
+        await waitFor(() => turnsOf("developer").length === 2);
+        expect(hive.card(s.id).lane).toBe("build");
+      });
+
+      it("goes to Build when keeper fixes are held", async () => {
+        const s = await amending([question]);
+        const planner = await signedOffOnItsOwn(s.id, s.amender);
+        db.updateCard(s.id, { keeperFixes: { from: "check", ids: ["i1"] } });
+        await planner.end({ kind: "ok", report: nothing });
+        await waitFor(() => turnsOf("developer").length === 2);
+        expect(hive.card(s.id).lane).toBe("build");
+      });
+
+      it("moves nothing when the card is parked while git reads what changed", async () => {
+        const s = await amending([question]);
+        const planner = await signedOffOnItsOwn(s.id, s.amender);
+        let open!: () => void;
+        changedGate = new Promise((resolve) => { open = resolve; });
+        const ended = planner.end({ kind: "ok", report: nothing });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        await hive.park(s.id);
+        open();
+        await ended;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(hive.card(s.id).lane).toBe("ideas");
+        expect(turnsOf("developer")).toHaveLength(1);
+        expect(notes(s.id)).not.toContain("Back from Amendment 1 with nothing to build: the code is as you tried it.");
+      });
     });
 
     it("runs the blind review by itself when the spec writer asks for one, told what the amendment changed", async () => {

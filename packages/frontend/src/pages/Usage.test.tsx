@@ -490,20 +490,20 @@ describe("Usage page: the account", () => {
   const withAccount = (account: UsageInfo["account"]) => ({ ...base, account });
 
   it("names the account with a plan chip, for a Max and a Team plan", async () => {
-    const first = await showWith(withAccount({ name: "Hallaxy 💫", plan: "Max plan" }), historyOf());
+    const first = await showWith(withAccount({ id: "1111111111111111", name: "Hallaxy 💫", plan: "Max plan" }), historyOf());
     const box = screen.getByLabelText("Account");
-    expect(within(box).getByText("Claude Code is signed in as")).toBeTruthy();
+    expect(within(box).getByText("Claude Code is signed in to")).toBeTruthy();
     expect(within(box).getByText("Hallaxy 💫")).toBeTruthy();
     expect(within(box).getByText("Max plan")).toBeTruthy();
     first.unmount();
-    await showWith(withAccount({ name: "Hallaxy", plan: "Team plan" }), historyOf());
+    await showWith(withAccount({ id: "1111111111111111", name: "Hallaxy", plan: "Team plan" }), historyOf());
     expect(within(screen.getByLabelText("Account")).getByText("Team plan")).toBeTruthy();
   });
 
   it("shows the name alone for no plan, and no block for a null or missing account", async () => {
-    const first = await showWith(withAccount({ name: "Hallaxy", plan: null }), historyOf());
+    const first = await showWith(withAccount({ id: "1111111111111111", name: "Hallaxy", plan: null }), historyOf());
     const box = screen.getByLabelText("Account");
-    expect(box.textContent).toBe("Claude Code is signed in asHallaxy");
+    expect(box.textContent).toBe("Claude Code is signed in toHallaxy");
     first.unmount();
     const second = await showWith(withAccount(null), historyOf());
     expect(screen.queryByLabelText("Account")).toBeNull();
@@ -709,7 +709,7 @@ describe("Usage page: History", () => {
   });
 
   it("carries no style attribute anywhere on the page", async () => {
-    await showWith({ ...base, account: { name: "Hallaxy", plan: "Max plan" } }, historyOf());
+    await showWith({ ...base, account: { id: "1111111111111111", name: "Hallaxy", plan: "Max plan" } }, historyOf());
     fireEvent.click(within(history()).getByRole("button", { name: "30 days" }));
     expect(document.querySelectorAll("[style]")).toHaveLength(0);
   });
@@ -765,5 +765,162 @@ describe("Usage page: Busiest hours", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("Usage page: Refresh", () => {
+  it("shows Refresh after the updated line, and a press sends one request and says Reading… while it runs", async () => {
+    let finish: (info: UsageInfo) => void = () => {};
+    const refresh = vi.spyOn(api, "refreshUsage").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await showWith(base, historyOf());
+    const button = screen.getByRole("button", { name: "Refresh" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    const reading = screen.getByRole("button", { name: "Reading…" }) as HTMLButtonElement;
+    expect(reading.disabled).toBe(true);
+    await act(async () => finish(base));
+    expect((screen.getByRole("button", { name: "Refresh" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("is greyed while the hive's own read runs, and swallows a failed request", async () => {
+    const refresh = vi.spyOn(api, "refreshUsage").mockRejectedValue(new Error("offline"));
+    const first = await showWith({ ...base, status: "reading", windows: [], tips: null, readAt: null }, historyOf());
+    expect((screen.getByRole("button", { name: "Refresh" }) as HTMLButtonElement).disabled).toBe(true);
+    first.unmount();
+    await showWith(base, historyOf());
+    await act(async () => screen.getByRole("button", { name: "Refresh" }).click());
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect((screen.getByRole("button", { name: "Refresh" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("says Trying again… in place of the retry countdown while a refresh runs after a failed read", async () => {
+    vi.spyOn(api, "refreshUsage").mockReturnValue(new Promise(() => {}));
+    const failed: UsageInfo = { ...base, status: "failed", error: "offline", nextReadAt: "2026-11-29T09:45:00Z" };
+    await showWith(failed, historyOf());
+    expect(screen.getByText("Tries again in 4m 00s.")).toBeTruthy();
+    await act(async () => screen.getByRole("button", { name: "Refresh" }).click());
+    expect(screen.getByText("Trying again…")).toBeTruthy();
+    expect(screen.queryByText(/Tries again in/)).toBeNull();
+  });
+
+  it("says the usage is fixed and hides Refresh", async () => {
+    await showWith({ ...base, fixedFrom: "C:/hive/fixed-usage.json" }, historyOf());
+    expect(screen.getByText("Fixed usage from C:/hive/fixed-usage.json: a test file, not /usage.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Refresh|Reading/ })).toBeNull();
+  });
+});
+
+describe("Usage page: other subscriptions", () => {
+  const local = (d: number, h: number, mi: number) => new Date(2026, 10, d, h, mi);
+  const win = (label: string, percent: number, resetsAt: Date): UsageInfo["windows"][number] => ({
+    kind: "session",
+    label,
+    percent,
+    resetsAt: resetsAt.toISOString(),
+    severity: "warning",
+  });
+  const account = { id: "aaaaaaaaaaaaaaaa", name: "FOSS (Corvus)", plan: "Team plan" };
+  const other = {
+    id: "bbbbbbbbbbbbbbbb",
+    name: "Acme",
+    plan: "Max plan",
+    readAt: local(29, 13, 5).toISOString(),
+    windows: [win("Acme session", 64, local(29, 18, 0)), { ...win("Acme old", 30, local(29, 13, 50)), kind: "weekly_all" }],
+  };
+  const withOthers: UsageInfo = { ...base, account, others: [other], readAt: local(29, 13, 6).toISOString() };
+
+  beforeEach(() => vi.setSystemTime(local(29, 14, 0)));
+
+  it("says whom Claude Code is signed in to, with the plan, and leaves the plan out when there is none", async () => {
+    const first = await showWith({ ...base, account }, historyOf());
+    const box = screen.getByLabelText("Account");
+    expect(within(box).getByText("Claude Code is signed in to")).toBeTruthy();
+    expect(within(box).getByText("FOSS (Corvus)")).toBeTruthy();
+    expect(within(box).getByText("Team plan")).toBeTruthy();
+    first.unmount();
+    await showWith({ ...base, account: { ...account, plan: null } }, historyOf());
+    expect(screen.getByLabelText("Account").textContent).toBe("Claude Code is signed in toFOSS (Corvus)");
+  });
+
+  it("lists each other subscription with its name, plan, read time and age, Forget, and its windows", async () => {
+    await showWith(withOthers, historyOf());
+    const panel = screen.getByRole("region", { name: "Other subscriptions" });
+    expect(within(panel).getByText("Last known usage, read while you were signed in to each.")).toBeTruthy();
+    const section = within(panel).getByRole("region", { name: "Acme" });
+    expect(within(section).getByText("Max plan")).toBeTruthy();
+    expect(within(section).getByText("Read today at 13:05 · 55 min ago")).toBeTruthy();
+    expect(within(section).getByText("Acme session")).toBeTruthy();
+    expect(within(section).getByText("64% used")).toBeTruthy();
+    expect(within(section).getByRole("button", { name: "Forget" })).toBeTruthy();
+  });
+
+  it("shows a window whose reset passed since its read with an empty bar and the reset time", async () => {
+    await showWith(withOthers, historyOf());
+    const section = screen.getByRole("region", { name: "Acme" });
+    expect(within(section).getByText("Reset at 13:50, after this read")).toBeTruthy();
+    expect(within(section).queryByText("30% used")).toBeNull();
+    const meter = within(section).getByRole("meter", { name: "Acme old" });
+    expect(meter.getAttribute("aria-valuenow")).toBe("0");
+  });
+
+  // Check round 1: the rules that hold for Other subscriptions hold for Plan limits after a failed read too.
+  it("shows a Plan limits window whose reset passed since a failed read's windows were read as reset", async () => {
+    const failed: UsageInfo = {
+      ...base, status: "failed", error: "Claude Code didn't answer within 30 s", account, others: [],
+      readAt: other.readAt, windows: other.windows,
+    };
+    await showWith(failed, historyOf());
+    const limits = screen.getByRole("region", { name: "Plan limits" });
+    expect(within(limits).getByText("Reset at 13:50, after this read")).toBeTruthy();
+    expect(within(limits).queryByText("30% used")).toBeNull();
+    expect(within(limits).getByRole("meter", { name: "Acme old" }).getAttribute("aria-valuenow")).toBe("0");
+    // A window whose reset is still to come keeps its figure.
+    expect(within(limits).getByText("64% used")).toBeTruthy();
+  });
+
+  it("says no usage has been read for this subscription after a failed read names one with nothing stored", async () => {
+    const failed: UsageInfo = { ...base, status: "failed", error: "It failed", account, windows: [], readAt: null, others: [] };
+    const first = await showWith(failed, historyOf());
+    const limits = screen.getByRole("region", { name: "Plan limits" });
+    expect(within(limits).getByText("No usage has been read for this subscription yet.")).toBeTruthy();
+    first.unmount();
+    // A read that named no subscription, with others stored: the hive has read usage before.
+    await showWith({ ...failed, account: null, others: [other] }, historyOf());
+    expect(screen.getByText("No usage has been read for the account Claude Code is signed in with.")).toBeTruthy();
+  });
+
+  it("hides Forget while the usage is fixed from a file", async () => {
+    await showWith({ ...withOthers, fixedFrom: "C:/hive/fixed-usage.json" }, historyOf());
+    const section = screen.getByRole("region", { name: "Acme" });
+    expect(within(section).queryByRole("button", { name: "Forget" })).toBeNull();
+  });
+
+  it("calls forgetSubscription with the id once on a double click, and drops the section on a usage.updated without it", async () => {
+    let finish: (info: UsageInfo) => void = () => {};
+    const forget = vi.spyOn(api, "forgetSubscription").mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await showWith(withOthers, historyOf());
+    const button = screen.getByRole("button", { name: "Forget" });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(forget).toHaveBeenCalledTimes(1);
+    expect(forget).toHaveBeenCalledWith("bbbbbbbbbbbbbbbb");
+    await emit({ type: "usage.updated", usage: { ...withOthers, others: [] } });
+    expect(screen.queryByRole("region", { name: "Acme" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Other subscriptions" })).toBeNull();
+    await act(async () => finish({ ...withOthers, others: [] }));
+  });
+
+  it("leaves the panel out with no other subscriptions, or with the field missing", async () => {
+    const first = await showWith({ ...withOthers, others: [] }, historyOf());
+    expect(screen.queryByRole("region", { name: "Other subscriptions" })).toBeNull();
+    first.unmount();
+    await showWith(base, historyOf());
+    expect(screen.queryByRole("region", { name: "Other subscriptions" })).toBeNull();
   });
 });

@@ -449,6 +449,12 @@ export interface AmendmentInfo {
   signedOff: "auto" | "you" | null;
   /** A blind review read it before sign-off. */
   reviewed: boolean;
+  /**
+   * Sign off is yours: you wrote in its Spec chat, or pressed Back to Spec on it from a pause. Until then it signs off
+   * on its own (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Pause before the planner). Missing reads
+   * as false.
+   */
+  takenOver?: boolean;
 }
 
 /** One of Try it's rounds: a piece of your feedback, an amendment it started, or your acceptance. */
@@ -678,8 +684,8 @@ export interface CardPauseInfo {
   stopped: string | null;
   leftQueue: boolean;
   /**
-   * Sign off & pause paused the card as it signed off: Resume starts the lane's role, and Back to Spec is offered beside
-   * it (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md). Missing reads as false.
+   * A sign-off paused the card, with Pause before the planner on: Resume starts the lane's role, and Back to Spec is
+   * offered beside it (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md). Missing reads as false.
    */
   signoff?: boolean;
 }
@@ -841,6 +847,13 @@ export interface CardSummary {
    * isn't; missing reads as null.
    */
   paused?: CardPauseInfo | null;
+  /**
+   * Pause before the planner: the card's next sign-off, whichever it is, leaves it paused in Plan (in Build when its
+   * route leaves out Plan), and turns this off (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md). Set in
+   * Spec with PUT /api/cards/:id/pause-before-planner; cleared whenever the card changes lane. The backend always sends
+   * it; missing reads as false.
+   */
+  pauseBeforePlanner?: boolean;
   /**
    * How many times the card was parked (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md): 0 for a card never
    * parked. Delete's question on a tile and the Ideas page names the old branch from it. Missing reads as 0.
@@ -1571,12 +1584,11 @@ export interface ReviewBody {
 }
 
 /**
- * Sign off (POST /api/cards/:id/signoff). `pause` true is Sign off & pause: the card signs off and waits, paused, in the
- * next lane with nothing started, until you press Resume
- * (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
+ * Pause before the planner (PUT /api/cards/:id/pause-before-planner), set in Spec: with it on, the card's next sign-off
+ * leaves it paused in Plan (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
  */
-export interface SignoffBody {
-  pause?: boolean;
+export interface PauseBeforePlannerBody {
+  on: boolean;
 }
 
 /** What deleting a card left behind (DELETE /api/cards/:id): a line for each git step that failed, with git's reason. */
@@ -1754,17 +1766,39 @@ export interface UsageInfo {
    */
   limit: { name: string; resetsAt: string | null; waiting: number } | null;
   /**
-   * The account Claude Code is signed in with, from its `.claude.json`, read with every plan-usage read
-   * (docs/specs/2026-12-03-usage-history-on-the-usage-page.md). Null when the file gives none; left out before a read
-   * that has an account reader. The page treats missing and null alike.
+   * The subscription Claude Code is signed in to, from the SDK's accountInfo() on each read
+   * (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md). Null when unknown, before the first read ends, or
+   * not a subscription. The page treats missing and null alike.
    */
   account?: UsageAccount | null;
+  /**
+   * Every other subscription the hive has seen, with its last known windows, sorted by name. Shown only on the Usage
+   * page, always with its age; the header meter reads only their resets, for its clock. Missing reads as none.
+   */
+  others?: SubscriptionUsage[];
+  /**
+   * The path of the `fixed-usage.json` this usage was read from instead of `/usage`, on a test hive. Absent or null for
+   * a real read.
+   */
+  fixedFrom?: string | null;
 }
 
-/** The signed-in account: `oauthAccount.displayName`, and its plan's name ("Max plan"), null for a type with no name. */
+/**
+ * A subscription: `id` is the first 16 hex characters of the SHA-256 of its organization's name, so the name, which
+ * holds the email for a personal one, is never the key. `name` is the organization, or for the personal one the Claude
+ * username, or "Personal". Never an email. `plan` is "Max plan" and the like, null when none was sent.
+ */
 export interface UsageAccount {
+  id: string;
   name: string;
   plan: string | null;
+}
+
+/** Another subscription's last known usage: the windows of the last `ok` read made while it was signed in. */
+export interface SubscriptionUsage extends UsageAccount {
+  windows: UsageWindow[];
+  /** When `windows` were read (ISO). */
+  readAt: string;
 }
 
 // ---------- Usage history (GET /api/usage/history, docs/specs/2026-12-03-usage-history-on-the-usage-page.md) ----------

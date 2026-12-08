@@ -140,3 +140,142 @@ describe("the header on a phone", () => {
     expect(screen.getByText(APP_VERSION).className).toMatch(/version/);
   });
 });
+
+// The phone's header with the usage meter and the red limit note (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, The phone).
+describe("the header on a phone with usage", () => {
+  const phoneStub = () =>
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const win = (over: Record<string, unknown>) => ({ percent: 3, resetsAt: "2099-12-06T02:00:00Z", severity: "normal", ...over });
+  const info = (over: Record<string, unknown>) => ({
+    status: "ok",
+    windows: [win({ kind: "session", label: "Session" }), win({ kind: "weekly_all", label: "Week", percent: 12 })],
+    tips: null,
+    readAt: null,
+    error: null,
+    nextReadAt: null,
+    limit: null,
+    account: { id: "a1", name: "Ana", plan: "Max" },
+    ...over,
+  });
+
+  async function renderPhone(usage: ReturnType<typeof info>) {
+    phoneStub();
+    vi.spyOn(api, "forYou").mockResolvedValue({
+      items: [{ card: { id: "c1" } } as unknown as import("@hive/shared").ForYouItem],
+    });
+    vi.spyOn(api, "usage").mockResolvedValue(usage as never);
+    const { UsageProvider } = await import("./usage");
+    return render(
+      <MemoryRouter>
+        <ForYouProvider>
+          <UsageProvider>
+            <Header />
+          </UsageProvider>
+        </ForYouProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("holds the mark, a stacked meter that links to /usage, Home with its count, a + and ☰, and no words 'Claude Hive' in view", async () => {
+    const { container } = await renderPhone(info({}));
+    const mark = screen.getByRole("link", { name: "Claude Hive" });
+    expect(mark.getAttribute("href")).toBe("/");
+    expect(mark.textContent).toBe("");
+    expect(mark.querySelector("svg")).not.toBeNull();
+    const meter = await screen.findByRole("link", { name: /Usage: session 3% used, week 12% used/ });
+    expect(meter.getAttribute("href")).toBe("/usage");
+    expect(meter.getAttribute("data-layout")).toBe("stacked");
+    expect(meter.getAttribute("title")!.startsWith("Signed in to Ana (Max)\n")).toBe(true);
+    expect(await screen.findByRole("link", { name: "Home, 1 waiting" })).toBeTruthy();
+    const plus = screen.getByRole("button", { name: "New idea" });
+    expect(plus.textContent).toBe("");
+    expect(plus.querySelector('svg[data-icon="navigation.new-idea"]')).not.toBeNull();
+    expect(screen.getByRole("button", { name: "More" })).toBeTruthy();
+    // One meter only: the desktop's is not drawn.
+    expect(container.querySelectorAll('a[href="/usage"]')).toHaveLength(1);
+  });
+
+  it("order on the row: mark, meter, Home, +, ☰", async () => {
+    await renderPhone(info({}));
+    await screen.findByRole("link", { name: /Usage:/ });
+    const order = [
+      screen.getByRole("link", { name: "Claude Hive" }),
+      screen.getByRole("link", { name: /Usage:/ }),
+      screen.getByRole("link", { name: /^Home/ }),
+      screen.getByRole("button", { name: "New idea" }),
+      screen.getByRole("button", { name: "More" }),
+    ];
+    for (let i = 1; i < order.length; i++) {
+      expect(Boolean(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    }
+  });
+
+  it("while the limit holds a red note takes the meter's place, and a tap on it opens ☰ with the limit line, Retry all and the account", async () => {
+    await renderPhone(
+      info({ limit: { name: "5-hour limit", resetsAt: "2099-12-06T14:50:00Z", waiting: 2 } }),
+    );
+    const note = await screen.findByRole("button", { name: /5-hour limit hit · 2 cards wait/ });
+    expect(note.textContent).toMatch(/^5-hour limit hitresets /);
+    expect(screen.queryByRole("link", { name: /Usage:/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(note);
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByRole("button", { name: "Retry all" })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /5-hour limit hit · 2 cards wait/ }).length).toBeGreaterThan(0);
+    expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Signed in to Ana · Max")).toBeTruthy();
+  });
+
+  // Check round 1: a "Catching up…" line under the header must never wrap the row, so the row is a box of its own.
+  it("holds the mark, the meter, Home, + and ☰ in one row box, the header's first child", async () => {
+    const { container } = await renderPhone(info({}));
+    await screen.findByRole("link", { name: /Usage:/ });
+    const row = container.querySelector("header")!.firstElementChild!;
+    for (const el of [
+      screen.getByRole("link", { name: "Claude Hive" }),
+      screen.getByRole("link", { name: /Usage:/ }),
+      screen.getByRole("link", { name: /^Home/ }),
+      screen.getByRole("button", { name: "New idea" }),
+      screen.getByRole("button", { name: "More" }),
+    ]) {
+      expect(row.contains(el)).toBe(true);
+    }
+    expect(row.tagName).toBe("DIV");
+  });
+
+  it("opens ☰ from the red note with focus inside it, so Escape closes it; the note says expanded, not a menu", async () => {
+    await renderPhone(info({ limit: { name: "5-hour limit", resetsAt: "2099-12-06T14:50:00Z", waiting: 2 } }));
+    const note = await screen.findByRole("button", { name: /5-hour limit hit · 2 cards wait/ });
+    expect(note).not.toHaveAttribute("aria-haspopup");
+    expect(note).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(note);
+    expect(note).toHaveAttribute("aria-expanded", "true");
+    // The first item of ☰'s list, its Board link (the header's own Board link is hidden on a phone).
+    expect(document.activeElement?.closest("ul")).not.toBeNull();
+    expect(document.activeElement?.textContent).toBe("Board");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "false");
+    expect(note).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps the desktop header as it was above 40rem: the words, no stacked meter", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "usage").mockResolvedValue(info({}) as never);
+    const { UsageProvider } = await import("./usage");
+    render(
+      <MemoryRouter>
+        <ForYouProvider>
+          <UsageProvider>
+            <Header />
+          </UsageProvider>
+        </ForYouProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: "Claude Hive" }).textContent).toBe("Claude Hive");
+    const meter = await screen.findByRole("link", { name: /Usage:/ });
+    expect(meter.getAttribute("data-layout")).toBe("line");
+    expect(screen.getByRole("button", { name: "New idea" }).textContent).toBe("New idea");
+  });
+});

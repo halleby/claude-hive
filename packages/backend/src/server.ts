@@ -32,9 +32,11 @@ import { SdkRunner } from "./sessions/sdkRunner";
 import { SdkTranscripts } from "./sessions/sdkTranscripts";
 import { SdkTrustProbe } from "./sessions/trustProbe";
 import { refreshUsageAfterTurns, SdkUsageSource, UsageService } from "./usage";
-import { claudePaths, readAccount } from "./usage/account";
+import { claudePaths, readClaudeUser } from "./usage/account";
 import { UsageHistory } from "./usage/history";
+import { FIXED_USAGE_FILE } from "./usage/fixed";
 import { LimitHold } from "./usage/limitHold";
+import { SubscriptionStore } from "./usage/subscriptions";
 
 const port = Number(process.env.HIVE_PORT ?? 4317);
 const devPagePort = Number(process.env.HIVE_DEV_PAGE_PORT ?? 5173);
@@ -97,7 +99,12 @@ let hiveRef: Hive | null = null;
 const claude = claudePaths(process.env, homedir());
 const usage = new UsageService({
   source: new SdkUsageSource(), hub, hold: limit, waitingCount: () => hiveRef?.limitWaiting() ?? 0,
-  account: () => readAccount(claude.config),
+  // Every subscription's last known usage, and Claude Code's own names, which name a personal subscription.
+  subscriptions: new SubscriptionStore(db),
+  claudeUser: () => readClaudeUser(claude.config),
+  // A fixed-usage.json beside the database stands in for /usage, for checking.
+  fixedPath: join(dirname(dbPath), FIXED_USAGE_FILE),
+  log: (message) => console.log(message),
 });
 // Every Claude Code session's usage on this PC, from its transcripts: scanned at startup, after each turn and every
 // minute, one row per API response in hive.db.

@@ -54,7 +54,8 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 - Views: Home (everything waiting for you, each entry one row until a click opens it; a folder of projects is one row
   that opens Home for that folder alone), Board (by lane or by project), the
   card page (the chat beside what the lane produces), Ideas, project chats, History, Sessions, Tokens, Usage (the plan's
-  windows and their pace, and a history of every Claude Code session on this PC), Projects with their colour, icon and rulebook, Role
+  windows and their pace, the last known usage of every subscription, and a history of every Claude Code session on
+  this PC), Projects with their colour, icon and rulebook, Role
   prompts and Settings. CONCEPT.md's The Page describes each.
 - The UI's own words, defined in CONCEPT.md: card, lane, lane action, project chat, brief, mockup, spec, sign-off,
   amendment, spec keeper, Try it, Send back, Land on main, decided for you, needs you.
@@ -67,7 +68,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
   (Compact tightens lists and the Board; what the owner reads keeps its size), and which marks show a card's state. Every
   skin shares one structure and differs only in token values. CONCEPT.md's Settings names them, and DESIGN.md records
   them.
-- Pause and Resume: the owner sets any card from Refine to Ship aside, where it stands, and picks it up at the same point; a paused card starts nothing and leaves Home. Sign off & pause signs a spec off and holds the card, paused, before its planner or developer starts.
+- Pause and Resume: the owner sets any card from Refine to Ship aside, where it stands, and picks it up at the same point; a paused card starts nothing and leaves Home. With Pause before the planner on, any sign-off holds the card, paused, before its planner or developer starts.
 - Check tests a card with a page to open in a browser, on test data a seeder made, so the card reaches Try it already tested. Try it opens on that data, and its test guide lists first what the tester didn't pass. A card whose route leaves Try it out shows what nobody tried in Ship.
 - Park: the owner sends a card from Refine through Try it back to Ideas, its work kept on its branch. Start begins fresh on a new branch. The planner can also say a card has to wait for code that isn't in its worktree, and offers Park.
 

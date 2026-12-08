@@ -108,7 +108,7 @@ export function whatItWants(input: WaitInput): { kind: ForYouKind; text: string 
  * back is left off, since its feedback box is on the card page.
  */
 const ENTRY_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>([
-  "start", "good", "skip-mockup", "keep", "dont-keep", "review", "review-signoff", "signoff", "signoff-pause", "retry", "back-to-spec",
+  "start", "good", "skip-mockup", "keep", "dont-keep", "review", "review-signoff", "signoff", "retry", "back-to-spec",
   "back-to-build", "move-on", "accept", "pause",
   // Park is a lane action only on a plan's wait line, where Home offers it first
   // (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md).

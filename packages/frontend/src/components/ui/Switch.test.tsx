@@ -25,4 +25,15 @@ describe("Switch", () => {
     await userEvent.click(screen.getByRole("switch"));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("marks a compact row and puts its title on the whole row", () => {
+    const { container, rerender } = render(<Switch label="Pause" checked={false} onChange={() => {}} />);
+    const row = container.querySelector("label")!;
+    expect(row).not.toHaveAttribute("data-compact");
+    expect(row).not.toHaveAttribute("title");
+    rerender(<Switch label="Pause" checked={false} onChange={() => {}} compact title="What it does." />);
+    expect(row).toHaveAttribute("data-compact");
+    expect(row).toHaveAttribute("title", "What it does.");
+    expect(screen.getByRole("switch", { name: "Pause" })).toBeInTheDocument();
+  });
 });

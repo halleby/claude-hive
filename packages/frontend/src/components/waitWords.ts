@@ -33,12 +33,14 @@ export function restartWaitLine(waiting: CardWaiting | undefined | null): string
 
 /**
  * The Hive lines a paused card's chat draws from `paused` (docs/specs/2026-12-04-pause-a-card.md): never stored chat
- * rows. The first always says when you paused it; the others only where they apply.
+ * rows. The first says when you paused it, except after a sign-off that paused with Pause before the planner on: you
+ * didn't press Pause, and the hive's own sign-off note already says why the card waits
+ * (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md). The others only where they apply.
  */
 export function pausedChatLines(detail: Pick<CardDetail, "paused" | "lane" | "appStopped"> & { pending?: unknown }): string[] {
   const paused = detail.paused;
   if (!paused) return [];
-  const lines = [`You paused the card at ${resetWords(paused.since)}.`];
+  const lines = paused.signoff ? [] : [`You paused the card at ${resetWords(paused.since)}.`];
   // A turn that waited on a question isn't run again by Resume: your answer starts it, so the line would mislead.
   if (paused.stopped && !detail.pending) {
     lines.push(`The ${paused.stopped}'s turn stopped. Resume runs it again in the same session.`);

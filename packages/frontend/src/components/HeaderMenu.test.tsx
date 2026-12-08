@@ -373,3 +373,77 @@ describe("HeaderMenu: Install as an app and a remote page", () => {
     expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Look, notifications and remote access");
   });
 });
+
+// ☰'s phone sheet while the limit holds, and with a signed-in account (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, The phone).
+describe("HeaderMenu on a phone: the limit and the account", () => {
+  const usage = (over: Record<string, unknown>) => ({
+    status: "ok",
+    windows: [{ kind: "session", label: "Current session", percent: 42, resetsAt: null, severity: "normal" }],
+    tips: null,
+    readAt: null,
+    error: null,
+    nextReadAt: null,
+    limit: null,
+    ...over,
+  });
+
+  function showWith(info: ReturnType<typeof usage>, props: { open?: boolean; onOpenChange?: (open: boolean) => void } = {}) {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(api, "board").mockResolvedValue({ projects: [], cards: [], chats: [] } as BoardResponse);
+    vi.spyOn(api, "usage").mockResolvedValue(info as never);
+    return render(
+      <MemoryRouter>
+        <ProjectFilterProvider>
+          <UsageProvider>
+            <HeaderMenu {...props} />
+          </UsageProvider>
+        </ProjectFilterProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("puts the limit line and Retry all above the windows, and 'Signed in to <name> · <plan>' under them", async () => {
+    showWith(
+      usage({
+        limit: { name: "5-hour limit", resetsAt: "2026-11-29T14:50:00Z", waiting: 2 },
+        account: { id: "a1", name: "Ana", plan: "Max" },
+      }),
+      { open: true },
+    );
+    const retry = await screen.findByRole("button", { name: "Retry all" });
+    const line = screen.getByRole("link", { name: /5-hour limit hit · 2 cards wait/ });
+    const windows = await screen.findByText(/42% used/);
+    const account = screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Signed in to Ana · Max");
+    // The name in bold, as the mockup's <b> (phone-menu.html).
+    expect(account.querySelector("b")).toHaveTextContent(/^Ana$/);
+    // Document order: the limit line, Retry all, the windows, the account.
+    const before = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(line, retry)).toBe(true);
+    expect(before(retry, windows)).toBe(true);
+    expect(before(windows, account)).toBe(true);
+  });
+
+  it("leaves the plan out when the account has none, and shows no account line without one", async () => {
+    const { unmount } = showWith(usage({ account: { id: "a1", name: "Ana", plan: null } }), { open: true });
+    expect(await screen.findByText((_, el) => el?.tagName === "P" && el.textContent === "Signed in to Ana")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry all" })).toBeNull();
+    unmount();
+    showWith(usage({}), { open: true });
+    await screen.findByText(/42% used/);
+    expect(screen.queryByText(/Signed in to/)).toBeNull();
+  });
+
+  it("is opened and closed by the header when it is given the open state", async () => {
+    const onOpenChange = vi.fn();
+    showWith(usage({}), { open: false, onOpenChange });
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+  });
+});

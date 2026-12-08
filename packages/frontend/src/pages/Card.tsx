@@ -49,6 +49,7 @@ import { Panel } from "../components/ui/Panel";
 import { ProjectMark } from "../components/ui/ProjectMark";
 import type { CardLive } from "../components/cardState";
 import { useStackedWidth } from "../components/phone";
+import { PauseSwitch } from "../components/PauseSwitch";
 import styles from "./Card.module.css";
 
 /** The plan, or why there's none yet: Plan's own panel, and the body of a later lane's Plan fold. */
@@ -326,6 +327,7 @@ function LaneBarSlot({
   state,
   quiet = false,
   paused = null,
+  control,
 }: {
   cardId: string;
   actions: LaneActionState[];
@@ -335,11 +337,22 @@ function LaneBarSlot({
   quiet?: boolean;
   /** The card, while it's paused: the bar says since when and what waits for Resume. */
   paused?: CardDetail | null;
+  /** Under the bar's buttons: Spec's pause switch. */
+  control?: ReactNode;
 }) {
   if (actions.length === 0 && !state && !paused?.paused) return null;
   return (
     <div className={styles.bar}>
-      <LaneBar cardId={cardId} actions={actions} calls={calls} onMoved={onMoved} state={state} quiet={quiet} paused={paused?.paused ? paused : null} />
+      <LaneBar
+        cardId={cardId}
+        actions={actions}
+        calls={calls}
+        onMoved={onMoved}
+        state={state}
+        quiet={quiet}
+        paused={paused?.paused ? paused : null}
+        control={control}
+      />
     </div>
   );
 }
@@ -485,11 +498,31 @@ function ChatLane({
 }) {
   const { detail } = live;
   const row = useChatRow(detail.lane);
+  // Spec's Pause before the planner, wherever the place's list holds Sign off: a line of its own under the bar's
+  // buttons, the one place lane actions show (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows).
+  const pauseSwitch = shown.some((action) => action.id === "signoff") ? (
+    <PauseSwitch
+      compact
+      cardId={detail.id}
+      on={detail.pauseBeforePlanner === true}
+      developer={routeSkip(detail.route).includes("plan")}
+    />
+  ) : undefined;
   return (
     <LaneColumns
       layout={layout}
       lead={row.collapsed ? <Lead detail={detail} /> : null}
-      bar={<LaneBarSlot cardId={detail.id} actions={shown} onMoved={onMoved} state={state} quiet={quietFor(detail)} paused={detail} />}
+      bar={
+        <LaneBarSlot
+          cardId={detail.id}
+          actions={shown}
+          onMoved={onMoved}
+          state={state}
+          quiet={quietFor(detail)}
+          paused={detail}
+          control={pauseSwitch}
+        />
+      }
       chat={<LaneChat live={live} title={chatTitle} actions={actions} row={row} />}
       workClassName={workClassName}
     >

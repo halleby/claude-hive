@@ -364,3 +364,32 @@ describe("useCardLive, the phone app's first load", () => {
     expect(result.current.live!.streaming).toBe("typing");
   });
 });
+
+// docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, What stays: no event carries an amendment's takenOver
+describe("useCardLive: an amendment's takenOver", () => {
+  const amendment = { n: 1, words: "w", points: [], summary: null, signedOff: null, reviewed: false, takenOver: false };
+  const note = (): HiveEvent => ({
+    type: "chat.message", cardId: "c1", item: { kind: "message", id: "h1", at: "t", from: "hive", text: "note" },
+  });
+  const run = async (over: Partial<CardDetail>) => {
+    const fetchCard = vi.spyOn(api, "card").mockResolvedValue({ ...detail, lane: "spec", ...over });
+    const { result } = renderHook(() => useCardLive("c1"));
+    await waitFor(() => expect(result.current.live).not.toBeNull());
+    expect(fetchCard).toHaveBeenCalledTimes(1);
+    act(() => emit(note()));
+    return fetchCard;
+  };
+  it("loads the card again on a hive note in an untaken, unsigned amendment's Spec", async () => {
+    const fetchCard = await run({ amendment });
+    await waitFor(() => expect(fetchCard).toHaveBeenCalledTimes(2));
+  });
+  it("doesn't without an amendment", async () => {
+    expect(await run({ amendment: null })).toHaveBeenCalledTimes(1);
+  });
+  it("doesn't with it taken over", async () => {
+    expect(await run({ amendment: { ...amendment, takenOver: true } })).toHaveBeenCalledTimes(1);
+  });
+  it("doesn't once it signed off", async () => {
+    expect(await run({ amendment: { ...amendment, signedOff: "auto" } })).toHaveBeenCalledTimes(1);
+  });
+});

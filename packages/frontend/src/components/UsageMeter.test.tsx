@@ -364,3 +364,126 @@ describe("UsageMeter's gauge icon", () => {
     expect(screen.getByRole("link").firstElementChild?.getAttribute("data-icon")).toBe("navigation.usage");
   });
 });
+
+// The three layouts and the signed-in account (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, The phone).
+describe("UsageMeter's layouts", () => {
+  function showLayout(over: Partial<UsageInfo>, layout: "line" | "rows" | "stacked", onOpenMenu?: () => void) {
+    current = { ...base, ...over };
+    return render(
+      <MemoryRouter initialEntries={["/"]}>
+        <UsageMeter layout={layout} onOpenMenu={onOpenMenu} />
+      </MemoryRouter>,
+    );
+  }
+  const hit = (over: Partial<NonNullable<UsageInfo["limit"]>> = {}): Partial<UsageInfo> => ({
+    windows: [session, week],
+    limit: { name: "5-hour limit", resetsAt: "2026-11-29T14:50:00Z", waiting: 3, ...over },
+  });
+
+  it("marks each layout with data-layout", () => {
+    for (const layout of ["line", "rows", "stacked"] as const) {
+      const { unmount } = showLayout({ windows: [session, week] }, layout);
+      expect(screen.getByRole("link").getAttribute("data-layout")).toBe(layout);
+      unmount();
+    }
+  });
+
+  // The approved mockup (phone-home.html) writes the words, not Martin's letters.
+  it("stacked: the link to /usage holds session over week as its word, a bar, a percentage and a countdown, with no gauge", () => {
+    const { container } = showLayout({ windows: [session, week, { ...scoped, model: "Fable" }] }, "stacked");
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("href")).toBe("/usage");
+    const windows = [...link.querySelectorAll('[class*="window"]')];
+    expect(windows).toHaveLength(2);
+    expect(windows[0]!.textContent).toBe("Session16%30m 00s");
+    expect(windows[1]!.textContent).toBe("Week2%6d 15h");
+    expect(container.querySelector('svg[data-icon="navigation.usage"]')).toBeNull();
+    expect(link.querySelectorAll("svg")).toHaveLength(2);
+  });
+
+  it("stacked: a window with no countdown still has its fourth cell, so the next line stays in its columns", () => {
+    showLayout({ windows: [{ ...session, resetsAt: null }, week] }, "stacked");
+    const first = screen.getByRole("link").querySelector('[class*="window"]')!;
+    expect(first.children).toHaveLength(4);
+    expect(first.lastElementChild!.textContent).toBe("");
+  });
+
+  it("stacked: reading, unavailable and no-limits are one short note each, still a link to Usage", () => {
+    for (const [status, text] of [
+      ["reading", "Reading usage…"],
+      ["failed", "Usage unavailable"],
+      ["no-limits", "No plan limits"],
+    ] as const) {
+      const { unmount } = showLayout({ status, error: "timed out" }, "stacked");
+      const link = screen.getByRole("link", { name: text });
+      expect(link.getAttribute("href")).toBe("/usage");
+      expect(link.getAttribute("data-layout")).toBe("stacked");
+      unmount();
+    }
+  });
+
+  it("stacked while the limit holds: a red note button, not a link, named with the full line, that opens ☰", () => {
+    const open = vi.fn();
+    showLayout(hit(), "stacked", open);
+    expect(screen.queryByRole("link")).toBeNull();
+    const note = screen.getByRole("button", { name: `5-hour limit hit · 3 cards wait · resets ${resetWords("2026-11-29T14:50:00Z")}` });
+    expect(note.textContent).toMatch(/^5-hour limit hitresets /);
+    expect(note.textContent).toMatch(/resets \d\d:\d\d$/);
+    // The time is a mono figure, as the mockup's <time> is.
+    expect(note.querySelector("time")).toHaveTextContent(/^\d\d:\d\d$/);
+    expect(note.querySelector("time")!.className).toMatch(/limitTime/);
+    expect(screen.queryByRole("button", { name: "Retry all" })).toBeNull();
+    fireEvent.click(note);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("stacked note: the reset is a weekday and clock for another day", () => {
+    showLayout(hit({ name: "weekly limit", resetsAt: "2026-12-05T02:00:00Z" }), "stacked");
+    expect(screen.getByRole("button").textContent).toMatch(/^Weekly limit hitresets (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d\d:\d\d$/);
+  });
+
+  it("rows keeps the desktop's limit line with Retry all", () => {
+    showLayout(hit(), "rows");
+    expect(screen.getByRole("link").getAttribute("href")).toBe("/usage");
+    expect(screen.getByRole("button", { name: "Retry all" })).toBeTruthy();
+  });
+
+  it("starts every layout's tooltip with 'Signed in to <name> (<plan>)', and leaves the plan out when it has none", () => {
+    for (const layout of ["line", "rows", "stacked"] as const) {
+      const { unmount } = showLayout({ windows: [session, week], account: { id: "a1", name: "Ana", plan: "Max" } }, layout);
+      expect(screen.getByRole("link").getAttribute("title")!.startsWith("Signed in to Ana (Max)\n")).toBe(true);
+      unmount();
+    }
+    showLayout({ windows: [session, week], account: { id: "a1", name: "Ana", plan: null } }, "line");
+    expect(screen.getByRole("link").getAttribute("title")!.startsWith("Signed in to Ana\n")).toBe(true);
+  });
+
+  it("puts the account in the limit's tooltip and the red note's, and in the notes'", () => {
+    const account = { id: "a1", name: "Ana", plan: "Max" };
+    const a = showLayout({ ...hit(), account }, "line");
+    expect(screen.getByRole("link").getAttribute("title")!.startsWith("Signed in to Ana (Max)\n")).toBe(true);
+    a.unmount();
+    const b = showLayout({ ...hit(), account }, "stacked");
+    expect(screen.getByRole("button").getAttribute("title")!.startsWith("Signed in to Ana (Max)\n")).toBe(true);
+    b.unmount();
+    showLayout({ status: "reading", account }, "stacked");
+    expect(screen.getByRole("link").getAttribute("title")!.startsWith("Signed in to Ana (Max)\n")).toBe(true);
+  });
+
+  it("says no signed-in line without an account", () => {
+    showLayout({ windows: [session, week] }, "line");
+    expect(screen.getByRole("link").getAttribute("title")).not.toContain("Signed in to");
+  });
+
+  it("styles stacked as one four-column grid between the two bar tokens, windows as display: contents", () => {
+    const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split("}")[0] ?? "";
+    expect(rule('.meter[data-layout="stacked"]:not([data-note])')).toMatch(
+      /grid-template-columns:\s*auto minmax\(var\(--usage-phone-bar-min\), var\(--usage-phone-bar-max\)\) auto auto/,
+    );
+    expect(rule('.meter[data-layout="stacked"] .window')).toMatch(/display:\s*contents/);
+    // The last block of that selector is the red note's own; the first is the group it shares with the grid.
+    const note = css.slice(css.lastIndexOf('.limitNote[data-layout="stacked"] {')).split("}")[0] ?? "";
+    expect(note).toMatch(/color:\s*var\(--color-usage-critical-text\)/);
+    expect(note).toMatch(/border:[^;]*var\(--color-stopped-border\)/);
+  });
+});

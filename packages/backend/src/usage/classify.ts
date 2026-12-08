@@ -5,12 +5,29 @@ import type { SDKUsageReport } from "@anthropic-ai/claude-agent-sdk";
 import type { UsageStatus, UsageTips, UsageWindow } from "@hive/shared";
 import { parseTips } from "./tips";
 
-/** What a read of `/usage` brought back, before it's judged. */
+/**
+ * What the SDK's accountInfo() said, trimmed, empty as null. Backend only: it holds the email, so it stays in memory
+ * and is never stored, logged or sent (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Usage per subscription).
+ */
+export interface RawAccount {
+  organization: string;
+  email: string | null;
+  subscriptionType: string | null;
+}
+
+/**
+ * Who accountInfo() said is signed in, on the same query: a `RawAccount` when it answered with an organization, `"none"`
+ * when it answered without one (after `/logout`, an API key, a third-party provider), and null, or missing, when it
+ * rejected or didn't answer in time.
+ */
+export type ReadAccount = RawAccount | "none" | null;
+
+/** What a read of `/usage` brought back, before it's judged. classify() ignores `account`; the service files the read under it. */
 export type UsageRead =
   /** The read itself failed: an error, or no answer in time. */
-  | { kind: "error"; message: string }
+  | { kind: "error"; message: string; account?: ReadAccount }
   /** The query ended: its result's subtype (null without a result), the usage_report, and the message's text. */
-  | { kind: "done"; resultSubtype: string | null; report: SDKUsageReport | null; text: string };
+  | { kind: "done"; resultSubtype: string | null; report: SDKUsageReport | null; text: string; account?: ReadAccount };
 
 export interface UsageVerdict {
   status: Exclude<UsageStatus, "reading">;

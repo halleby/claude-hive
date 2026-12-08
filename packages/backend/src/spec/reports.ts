@@ -1,5 +1,5 @@
 // The fixed-format reports of the spec reviewer, the planner, the developer, Check's reviewer and the idea draft. Each is checked against its JSON schema by the SDK
-// (outputFormat) and again here, and every report can say it's blocked (docs/ARCHITECTURE.md, Role reports).
+// (outputFormat) and again here, and every report can say it's blocked (docs/architecture/sessions.md, Role reports).
 import {
   CARD_SIZES,
   type BulletResult, type Bug, type CardSize, type Departure, type IssueJudgment, type OnceCommand, type Plan,
@@ -640,7 +640,9 @@ export function parsePlanReport(raw: unknown): PlanReport | null {
   const chunksOk = raw.chunks.every(
     (c: unknown) => isObject(c) && typeof c.name === "string" && strings(c.owns) && typeof c.model === "string",
   );
-  if (!stepsOk || !chunksOk || raw.steps.length === 0) return null;
+  // A plan with no steps is read as it is: only an amendment's can be right, and the hive decides that
+  // (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, An amendment with nothing to build).
+  if (!stepsOk || !chunksOk) return null;
   return {
     status: "done",
     plan: {

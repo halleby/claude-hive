@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -155,5 +155,31 @@ describe("ProjectPathInput", () => {
     await userEvent.type(field(), "/");
     expect(await screen.findByText("and 3 more — keep typing")).toBeInTheDocument();
     expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
+});
+
+describe("ProjectPathInput on a phone", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("scrolls the focused field into view once the keyboard has settled, and still submits with Enter", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(api, "folders").mockResolvedValue(answer([]));
+    const onSubmit = vi.fn();
+    render(<Wrapper onSubmit={onSubmit} />);
+    const scroll = vi.fn();
+    field().scrollIntoView = scroll;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      act(() => field().focus());
+      expect(scroll).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    } finally {
+      vi.useRealTimers();
+    }
+    fireEvent.submit(field().closest("form")!);
+    expect(onSubmit).toHaveBeenCalled();
   });
 });

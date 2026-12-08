@@ -136,7 +136,8 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
   // waiting is thinking.
   const waitLine = waiting?.kind === "api" ? apiWaitLine(waiting.at, now) : (limitWaitLine(waiting ?? undefined) ?? restartWaitLine(waiting));
   const pausedLines = paused ? pausedChatLines({ ...paused, pending }) : [];
-  const isPaused = pausedLines.length > 0;
+  // Paused whatever the lines say: a sign-off's pause draws none of its own.
+  const isPaused = !!paused?.paused;
   const line = isPaused ? null : waitLine ?? activity ?? (turnRunning && !streaming && !pending ? WORKING : null);
   const last = items[items.length - 1];
   const shown = leadOutside && !pending && last?.kind === "error" ? items.slice(0, -1) : items;

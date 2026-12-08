@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CHECK_ROUNDS, KEEPER_FIX_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterJudging, laneAfterAnswers,
   laneAfterSendBack,
-  laneAfterPlan,
+  laneAfterEmptyPlan, laneAfterPlan,
 } from "./board/moves";
 import { loadRole, parseRole } from "./sessions/roles";
 import { describeTool, InputQueue } from "./sessions/sdkRunner";
@@ -66,7 +66,7 @@ describe("the spec keeper's routing (docs/specs/2026-11-28-spec-keeper.md)", () 
   });
 });
 
-describe("card moves (docs/ARCHITECTURE.md, Card Moves)", () => {
+describe("card moves (docs/architecture/card-moves.md)", () => {
   it("Refine → Mockup on Good, and Mockup → Spec on Good", () => {
     expect(laneAfter("refine", "good")).toBe("mockup");
     expect(laneAfter("mockup", "good")).toBe("spec");
@@ -225,6 +225,23 @@ describe("the idea draft's report (docs/specs/2026-11-28-chat-with-a-project-the
   it("says no draft came back when there's no report, or it has no known status", () => {
     expect(parseIdeaDraftReport(undefined)).toEqual({ reason: "No draft came back." });
     expect(parseIdeaDraftReport({ status: "maybe" })).toEqual({ reason: "No draft came back." });
+  });
+});
+
+// docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, An amendment with nothing to build
+describe("a done plan with no steps", () => {
+  it("stays in Plan outside an amendment, goes to Try it for an amendment that builds nothing, else to Build", () => {
+    const spec = { what: "A question", kind: "spec" as const, why: "" };
+    const bug = { what: "It crashes", kind: "bug" as const, why: "" };
+    const nothing = { points: [spec], heldFixes: 0, changed: [] };
+    expect(laneAfterEmptyPlan(null)).toBe("plan");
+    expect(laneAfterEmptyPlan(nothing)).toBe("tryit");
+    expect(laneAfterEmptyPlan({ ...nothing, points: [spec, spec] })).toBe("tryit");
+    expect(laneAfterEmptyPlan({ ...nothing, points: [spec, bug] })).toBe("build");
+    expect(laneAfterEmptyPlan({ ...nothing, points: [] })).toBe("build");
+    expect(laneAfterEmptyPlan({ ...nothing, heldFixes: 1 })).toBe("build");
+    expect(laneAfterEmptyPlan({ ...nothing, changed: ["src/app.ts"] })).toBe("build");
+    expect(laneAfterEmptyPlan({ ...nothing, changed: null })).toBe("build");
   });
 });
 

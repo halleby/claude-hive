@@ -791,3 +791,81 @@ describe("NewIdea's icon", () => {
     expect(button.querySelector('svg[data-icon="navigation.new-idea"]')).not.toBeNull();
   });
 });
+
+// On a phone New idea is a + alone, and the form's fields scroll above its buttons
+// (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, The phone).
+describe("NewIdea on a phone: the + and the scrolling fields", () => {
+  const stub = (matches: boolean) =>
+    vi.stubGlobal("matchMedia", () => ({ matches, addEventListener() {}, removeEventListener() {} }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is the new-idea icon alone, named New idea, and still opens the form", async () => {
+    stub(true);
+    board(project("p1", "flux"));
+    renderForm();
+    const button = screen.getByRole("button", { name: "New idea" });
+    expect(button.textContent).toBe("");
+    expect(button.querySelector('svg[data-icon="navigation.new-idea"]')).not.toBeNull();
+    expect(button).toHaveAttribute("data-icon-only");
+    await userEvent.click(button);
+    expect(await screen.findByRole("form", { name: "New idea" })).toBeInTheDocument();
+  });
+
+  it("keeps the words on a desktop width", () => {
+    stub(false);
+    board(project("p1", "flux"));
+    renderForm();
+    const button = screen.getByRole("button", { name: "New idea" });
+    expect(button.textContent).toBe("New idea");
+    expect(button).not.toHaveAttribute("data-icon-only");
+  });
+
+  it("holds the fields in a box and the actions row beside it, both inside the form", async () => {
+    stub(true);
+    board(project("p1", "flux"));
+    renderForm();
+    await openForm();
+    const form = await screen.findByRole("form", { name: "New idea" });
+    const fields = form.querySelector<HTMLElement>('[class*="fields"]')!;
+    const actions = form.querySelector<HTMLElement>('[class*="actions"]')!;
+    expect(fields.parentElement).toBe(form);
+    expect(actions.parentElement).toBe(form);
+    expect(fields.contains(screen.getByLabelText("Title"))).toBe(true);
+    expect(fields.contains(screen.getByLabelText("Idea"))).toBe(true);
+    expect(actions.contains(screen.getByRole("button", { name: "Add" }))).toBe(true);
+    expect(fields.contains(actions)).toBe(false);
+  });
+
+  it("still submits with Enter in the title field", async () => {
+    stub(true);
+    board(project("p1", "flux"));
+    const add = vi.spyOn(api, "newCard").mockResolvedValue({} as Awaited<ReturnType<typeof api.newCard>>);
+    renderForm();
+    await openForm();
+    await userEvent.type(await screen.findByLabelText("Title"), "T");
+    await userEvent.type(screen.getByLabelText("Idea"), "Text");
+    await userEvent.type(screen.getByLabelText("Title"), "{Enter}");
+    expect(add).toHaveBeenCalledWith({ projectId: "p1", title: "T", text: "Text" });
+  });
+
+  it("scrolls the focused field into view once the keyboard has settled, where the browser can", async () => {
+    stub(true);
+    board(project("p1", "flux"));
+    renderForm();
+    await openForm();
+    const text = await screen.findByLabelText("Idea");
+    const scroll = vi.fn();
+    text.scrollIntoView = scroll;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      act(() => text.focus());
+      expect(scroll).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

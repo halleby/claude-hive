@@ -40,7 +40,7 @@ import type {
   DeleteResult,
   GoodBody,
   ReviewBody,
-  SignoffBody,
+  PauseBeforePlannerBody,
   ReorderProjectsBody,
   MockupInfo,
   ProjectColor,
@@ -164,6 +164,9 @@ export const api = {
   cancelRestart: () => request<RestartInfo>("DELETE", "/restart"),
   closeLastRestart: () => request<RestartInfo>("DELETE", "/restart/last"),
   retryAll: () => request<UsageInfo>("POST", "/usage/retry-all"),
+  refreshUsage: () => request<UsageInfo>("POST", "/usage/refresh"),
+  forgetSubscription: (id: string) =>
+    request<UsageInfo>("DELETE", `/usage/subscriptions/${encodeURIComponent(id)}`),
   settings: (options?: { check?: boolean }) =>
     request<SettingsResponse>("GET", options?.check ? "/settings?check=1" : "/settings"),
   patchSettings: (patch: NotificationSettingsPatch) =>
@@ -225,8 +228,11 @@ export const api = {
   keepMockup: (id: string) => request<unknown>("POST", `/cards/${encodeURIComponent(id)}/keep-mockup`),
   // `{ signoff: true }` is Review & sign off: the backend signs the card off by itself if the review asks nothing.
   review: (id: string, body?: ReviewBody) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/review`, body),
-  // `{ pause: true }` is Sign off & pause: signed off, the card waits paused in the next lane until Resume.
-  signoff: (id: string, body?: SignoffBody) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/signoff`, body),
+  // Sign off takes no options: Pause before the planner, set on the card, decides whether it pauses.
+  signoff: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/signoff`),
+  // Spec: Pause before the planner, on or off (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
+  setPauseBeforePlanner: (id: string, on: boolean) =>
+    request<CardSummary>("PUT", `/cards/${encodeURIComponent(id)}/pause-before-planner`, { on } satisfies PauseBeforePlannerBody),
   backToSpec: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-spec`),
   backToBuild: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-build`),
   moveOn: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/move-on`),

@@ -1,4 +1,4 @@
-// Card moves are plain code (docs/ARCHITECTURE.md, Card Moves). Every lane the hive moves a card to is decided
+// Card moves are plain code (docs/architecture/card-moves.md). Every lane the hive moves a card to is decided
 // here, from what you did or from the fields of a role's report, never by reading prose.
 import type {
   Bug, CheckRound, IssueLevel, IssueVerdict, Lane, SendBackPoint, SetupReport, SkipLane, StartCommand, VerifyBullet,
@@ -72,6 +72,22 @@ export function laneAfterSendBack(points: readonly Pick<SendBackPoint, "kind">[]
 /** Where the planner's report leaves the card: a done plan moves it to Build; anything else keeps it in Plan. */
 export function laneAfterPlan(report: "done" | "blocked" | "waiting" | "missing"): Lane {
   return report === "done" ? "build" : "plan";
+}
+
+/**
+ * Where a done plan with no steps leaves the card (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, An
+ * amendment with nothing to build). Outside an amendment it's no plan, and the card stays in Plan. An amendment's goes
+ * straight back to Try it while nothing would reach the developer: every point of your feedback is `spec` (none `bug`,
+ * and not none at all), no keeper fixes are held, and no tracked file but the spec changed since the amendment's base
+ * (`changed` is null when git couldn't tell, which counts as changed). Otherwise it goes to Build like any plan.
+ */
+export function laneAfterEmptyPlan(
+  amendment: { points: readonly Pick<SendBackPoint, "kind">[]; heldFixes: number; changed: readonly string[] | null } | null,
+): Lane {
+  if (!amendment) return "plan";
+  const { points, heldFixes, changed } = amendment;
+  const onlySpec = points.length > 0 && points.every((p) => p.kind === "spec");
+  return onlySpec && heldFixes === 0 && changed !== null && changed.length === 0 ? "tryit" : "build";
 }
 
 /**

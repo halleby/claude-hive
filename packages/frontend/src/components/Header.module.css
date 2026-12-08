@@ -133,14 +133,33 @@
   display: contents;
 }
 
-/* A phone: the mark, Home with its count, New idea and ☰, stuck to the top while you scroll. */
+/* A phone: the mark, the usage meter, Home with its count, + and ☰ on one row, stuck to the top while you scroll. The
+   row never wraps: the meter is the one item that may shrink (its bars first, then its end is clipped), and the rest
+   keep their size (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, The phone). */
 @media (max-width: 40rem) {
+  /* The phone's header is its row, then the "Catching up…" line under it, when it shows. */
   .header {
     position: sticky;
     top: 0;
     z-index: 20;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-5);
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .header:has(> [data-catching-up]) {
+    flex-wrap: nowrap;
+  }
+
+  /* The row: never wraps, whatever shows under it. The meter is the one item that shrinks. */
+  .phoneRow {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
   }
 
   .nameText,
@@ -150,12 +169,21 @@
     display: none;
   }
 
+  .name {
+    min-height: var(--target-touch);
+  }
+
   .nav {
-    margin-right: auto;
+    flex-shrink: 0;
+  }
+
+  .right {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
   }
 
   .link {
     min-height: var(--target-touch);
-    padding: 0 var(--space-5);
+    padding: 0 var(--space-2);
   }
 }

@@ -268,6 +268,8 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // When the card was last parked (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md): every row of the card at or
   // before it belongs to an earlier start, and the per-card reads that serve the card page and the roles cut it off.
   { table: "cards", column: "parked_at", type: "TEXT" },
+  // Pause before the planner: the next sign-off pauses the card (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
+  { table: "cards", column: "pause_before_planner", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "issues", column: "status", type: "TEXT NOT NULL DEFAULT 'open'" },
   { table: "issues", column: "recommendation", type: "TEXT" },
   { table: "issues", column: "repeats", type: "TEXT" },
@@ -343,8 +345,8 @@ export interface CardPause {
   stopped: string | null;
   leftQueue: boolean;
   /**
-   * Sign off & pause paused the card as it signed off: nothing started, and Resume starts the lane's role. Missing reads
-   * as false, so stored pauses stay valid (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
+   * A sign-off paused the card, with Pause before the planner on: nothing started, and Resume starts the lane's role.
+   * Missing reads as false, so stored pauses stay valid (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
    */
   signoff?: boolean;
 }
@@ -599,6 +601,11 @@ export interface CardRow {
    * The current start). Rows at or before it belong to an earlier start: see `CUT`.
    */
   parkedAt: string | null;
+  /**
+   * Pause before the planner (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md): set in Spec, read by
+   * `Hive.signoff` at the move. Cleared here on any lane change, so the sign-off's move turns it off.
+   */
+  pauseBeforePlanner: boolean;
   /**
    * What the talk lane's session said through `set_status` as its last turn ended. Cleared when the role's next turn
    * starts, when a question opens, when a turn fails or stops, and here whenever the lane changes.
@@ -1202,7 +1209,7 @@ export class HiveDb {
       | "waitingSince" | "checklist" | "judging" | "keeperFixes" | "keeperRounds" | "blockJudged" | "mockup" | "sendBack"
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "onceActive" | "ticks"
       | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
-      | "parkedAt"
+      | "parkedAt" | "pauseBeforePlanner"
     > & { chatId?: string | null; waitsFor?: string | null },
   ): void {
     const at = now();
@@ -1252,7 +1259,7 @@ export class HiveDb {
       signoffAfterAnswers: "signoff_after_answers", queueTicket: "queue_ticket", onceActive: "once_active",
       ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits_for",
       size: "size", route: "route", paused: "paused", checkRun: "check_run", seed: "seed", smallBugsSent: "small_bugs_sent",
-      parkedAt: "parked_at",
+      parkedAt: "parked_at", pauseBeforePlanner: "pause_before_planner",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -1265,7 +1272,7 @@ export class HiveDb {
         values.push(value ? JSON.stringify(value) : null);
       }
       else if (["reviewApplying", "appStopped", "shipAfterCheck", "blockJudged", "signoffAfterReview",
-        "signoffAfterAnswers", "onceActive"].includes(key)) {
+        "signoffAfterAnswers", "onceActive", "pauseBeforePlanner"].includes(key)) {
         values.push(value ? 1 : 0);
       }
       else values.push(value);
@@ -1313,6 +1320,8 @@ export class HiveDb {
       if (laneChanged && !("turnStatus" in patch)) sets.push("turn_status = NULL");
       // A Check round under way belongs to Check (docs/specs/2026-12-02-tester-in-check-for-web-apps.md).
       if (laneChanged && !("checkRun" in patch)) sets.push("check_run = NULL");
+      // Pause before the planner lasts one Spec visit at most (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
+      if (laneChanged && !("pauseBeforePlanner" in patch)) sets.push("pause_before_planner = 0");
     }
     const spans = () => {
       if (spanOpens) this.openSpan(id, at);
@@ -2105,6 +2114,7 @@ function toCard(r: any): CardRow {
     // A seed from before SeedRun.lane and SeedRun.changed ran in Try it.
     seed: r.seed ? { lane: "tryit", changed: [], ...JSON.parse(r.seed) } : null,
     smallBugsSent: r.small_bugs_sent ? JSON.parse(r.small_bugs_sent) : [], parkedAt: r.parked_at ?? null,
+    pauseBeforePlanner: !!r.pause_before_planner,
     setup: r.setup ? JSON.parse(r.setup) : null, port: r.port ?? null, feedback: r.feedback ?? null,
     appStopped: !!r.app_stopped, onceActive: !!r.once_active, ticks: readTicks(r.tryit_ticks),
     landing: r.landing ? JSON.parse(r.landing) : null,

@@ -8,6 +8,7 @@ import {
   abortMerge,
   cardSlug,
   changedFiles,
+  changedSince,
   commitAll,
   commitFile,
   createCardWorktree,
@@ -165,6 +166,34 @@ describe("initEmptyRepo", () => {
   });
   it("refuses a repo that has commits", async () => {
     await expect(initEmptyRepo(makeRepo())).rejects.toBeInstanceOf(GitError);
+  });
+});
+
+// docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, An amendment with nothing to build
+describe("changedSince", () => {
+  it("lists tracked files changed since a commit, committed or not, leaving out the one path", async () => {
+    const root = makeRepo();
+    mkdirSync(join(root, "docs", "specs"), { recursive: true });
+    writeFileSync(join(root, "docs", "specs", "s.md"), "# Spec\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "spec");
+    const base = git(root, "rev-parse", "HEAD").trim();
+    expect(await changedSince(root, base, "docs/specs/s.md")).toEqual([]);
+    // The spec alone changes: nothing counts.
+    writeFileSync(join(root, "docs", "specs", "s.md"), "# Spec\n\nAmended.\n");
+    git(root, "commit", "-qam", "amend");
+    expect(await changedSince(root, base, "docs/specs/s.md")).toEqual([]);
+    // A committed change and an uncommitted one both count.
+    writeFileSync(join(root, "b.txt"), "b\n");
+    git(root, "add", "b.txt");
+    git(root, "commit", "-qm", "b");
+    writeFileSync(join(root, "a.txt"), "changed\n");
+    expect((await changedSince(root, base, "docs/specs/s.md")).sort()).toEqual(["a.txt", "b.txt"]);
+  });
+
+  it("throws GitError for a commit that isn't there", async () => {
+    const root = makeRepo();
+    await expect(changedSince(root, "0123456789abcdef0123456789abcdef01234567", "x.md")).rejects.toBeInstanceOf(GitError);
   });
 });
 

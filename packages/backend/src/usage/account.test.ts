@@ -1,11 +1,11 @@
-// The signed-in account and Claude Code's folders (docs/specs/2026-12-03-usage-history-on-the-usage-page.md, The
-// account): the four plans, every null case, CLAUDE_CONFIG_DIR, and nothing but a name and a plan leaving the file.
+// Claude Code's folders and the names in its config (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Usage
+// per subscription): every null case, CLAUDE_CONFIG_DIR, and nothing but two names leaving the file.
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { removeTemp } from "../testing";
-import { claudePaths, readAccount } from "./account";
+import { claudePaths, readClaudeUser } from "./account";
 
 let dir: string;
 beforeEach(() => {
@@ -19,48 +19,45 @@ function config(content: unknown): string {
   return p;
 }
 
-function signedIn(organizationType: unknown) {
-  return {
-    numStartups: 12,
-    oauthAccount: {
-      accountUuid: "11111111-2222-3333-4444-555555555555",
-      emailAddress: "someone@example.com",
-      organizationUuid: "66666666-7777-8888-9999-000000000000",
+const signedIn = (extra: Record<string, unknown> = {}) => ({
+  numStartups: 12,
+  oauthAccount: {
+    accountUuid: "11111111-2222-3333-4444-555555555555",
+    emailAddress: "someone@example.com",
+    organizationUuid: "66666666-7777-8888-9999-000000000000",
+    displayName: "Hallaxy 💫",
+    organizationType: "claude_max",
+    organizationName: "someone@example.com's Organization",
+    ...extra,
+  },
+});
+
+describe("readClaudeUser", () => {
+  it("returns the display name and the organization name", async () => {
+    expect(await readClaudeUser(config(signedIn()))).toEqual({
       displayName: "Hallaxy 💫",
-      organizationType,
-      organizationName: "Someone's Organization",
-    },
-  };
-}
-
-describe("readAccount", () => {
-  it.each([
-    ["claude_max", "Max plan"],
-    ["claude_pro", "Pro plan"],
-    ["claude_team", "Team plan"],
-    ["claude_enterprise", "Enterprise plan"],
-  ])("names %s as %s", async (type, plan) => {
-    expect(await readAccount(config(signedIn(type)))).toEqual({ name: "Hallaxy 💫", plan });
+      organizationName: "someone@example.com's Organization",
+    });
   });
 
-  it("gives no plan for a type it doesn't know, or none", async () => {
-    expect(await readAccount(config(signedIn("claude_someday")))).toEqual({ name: "Hallaxy 💫", plan: null });
-    expect(await readAccount(config(signedIn(undefined)))).toEqual({ name: "Hallaxy 💫", plan: null });
+  it("keeps the two names only: no email, no id, no type", async () => {
+    const user = await readClaudeUser(config(signedIn()));
+    expect(Object.keys(user!).sort()).toEqual(["displayName", "organizationName"]);
+    expect(JSON.stringify(user)).not.toMatch(/emailAddress|1111|claude_max|66666666/);
   });
 
-  it("keeps the name and the plan only: no email, no id", async () => {
-    const account = await readAccount(config(signedIn("claude_max")));
-    expect(Object.keys(account!).sort()).toEqual(["name", "plan"]);
-    expect(JSON.stringify(account)).not.toMatch(/example\.com|1111|Organization/);
+  it("gives null for a name that is missing, empty or not text", async () => {
+    expect(await readClaudeUser(config(signedIn({ displayName: "  ", organizationName: 7 })))).toEqual({
+      displayName: null,
+      organizationName: null,
+    });
   });
 
-  it("is null for a missing file, no account, no display name, or a file that doesn't parse", async () => {
-    expect(await readAccount(join(dir, "missing.json"))).toBeNull();
-    expect(await readAccount(config({ numStartups: 1 }))).toBeNull();
-    expect(await readAccount(config({ oauthAccount: { organizationType: "claude_max" } }))).toBeNull();
-    expect(await readAccount(config({ oauthAccount: { displayName: "  ", organizationType: "claude_max" } }))).toBeNull();
-    expect(await readAccount(config("{ not json"))).toBeNull();
-    expect(await readAccount(config("null"))).toBeNull();
+  it("is null for a missing file, no account, or a file that doesn't parse", async () => {
+    expect(await readClaudeUser(join(dir, "missing.json"))).toBeNull();
+    expect(await readClaudeUser(config({ numStartups: 1 }))).toBeNull();
+    expect(await readClaudeUser(config("{ not json"))).toBeNull();
+    expect(await readClaudeUser(config("null"))).toBeNull();
   });
 });
 

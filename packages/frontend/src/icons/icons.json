@@ -21,7 +21,6 @@
     "review": "file-search",
     "review-signoff": "signature",
     "signoff": "signature",
-    "signoff-pause": "pause",
     "retry": "rotate-cw",
     "stop": "stop",
     "back-to-spec": "undo-2",

@@ -10,7 +10,8 @@ import { useRestart } from "./restart";
 import { menuNote } from "./restartWords";
 import { useUsage } from "./usage";
 import { UsageBar } from "./UsageBar";
-import { resetShort, useCountdownNow } from "./usageTime";
+import { UsageMeter } from "./UsageMeter";
+import { clockResets, resetShort, retryAt, useCountdownNow } from "./usageTime";
 import { useNotifySettings } from "./notifySettings";
 import { Icon } from "./ui/Icon";
 import { IconButton } from "./ui/IconButton";
@@ -24,33 +25,60 @@ import styles from "./HeaderMenu.module.css";
 /** The phone-only section of ☰: the windows and resets the header's meter shows on a desktop, with a link to Usage. */
 function PhoneUsage({ onChoose }: { onChoose: () => void }) {
   const usage = useUsage();
-  const now = useCountdownNow(usage.windows.map((w) => w.resetsAt));
+  const now = useCountdownNow(clockResets(usage), retryAt(usage));
+  const account = usage.account;
   return (
-    <Link to="/usage" className={styles.usage} onClick={onChoose}>
-      <span className={styles.itemName}>Usage</span>
-      {usage.status === "reading" ? <span className={styles.itemNote}>Reading usage…</span> : null}
-      {usage.status === "no-limits" ? <span className={styles.itemNote}>No plan limits</span> : null}
-      {usage.status === "failed" ? <span className={styles.itemNote}>Usage unavailable</span> : null}
-      {usage.windows.length > 0 && usage.status !== "reading" && usage.status !== "no-limits"
-        ? usage.windows.map((w) => (
-            <span key={`${w.kind}-${w.label}`} className={styles.window} data-severity={w.severity}>
-              <span className={styles.windowLabel}>{w.label}</span>
-              <UsageBar percent={w.percent} severity={w.severity} size="meter" />
-              <span className={styles.windowText}>
-                {w.percent}% used, resets {resetShort(w.resetsAt, now)}
+    <>
+      {/* While the limit holds: the full line and Retry all come first. They sit outside the link below, since a
+          button doesn't belong inside one, and the line's own link closes the sheet as it opens Usage. */}
+      {usage.limit ? (
+        <div className={styles.usageLimit} onClick={(event) => (event.target as Element).closest("a") && onChoose()}>
+          <UsageMeter layout="rows" />
+        </div>
+      ) : null}
+      <Link to="/usage" className={styles.usage} onClick={onChoose}>
+        <span className={styles.itemName}>Usage</span>
+        {usage.status === "reading" ? <span className={styles.itemNote}>Reading usage…</span> : null}
+        {usage.status === "no-limits" ? <span className={styles.itemNote}>No plan limits</span> : null}
+        {usage.status === "failed" ? <span className={styles.itemNote}>Usage unavailable</span> : null}
+        {usage.windows.length > 0 && usage.status !== "reading" && usage.status !== "no-limits"
+          ? usage.windows.map((w) => (
+              <span key={`${w.kind}-${w.label}`} className={styles.window} data-severity={w.severity}>
+                <span className={styles.windowLabel}>{w.label}</span>
+                <UsageBar percent={w.percent} severity={w.severity} size="meter" />
+                <span className={styles.windowText}>
+                  {w.percent}% used, resets {resetShort(w.resetsAt, now)}
+                </span>
               </span>
-            </span>
-          ))
-        : null}
-    </Link>
+            ))
+          : null}
+      </Link>
+      {account ? (
+        <p className={styles.account}>
+          Signed in to <b className={styles.accountName}>{account.name}</b>
+          {account.plan ? ` · ${account.plan}` : ""}
+        </p>
+      ) : null}
+    </>
   );
 }
 
-export function HeaderMenu() {
+interface MenuState {
+  /** The open state, when the header holds it (so the phone's red limit note can open ☰). Left out, the menu keeps its own. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
+
+export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {}) {
   const phone = usePhoneWidth();
   const listId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const { pathname } = useLocation();
   const onRoles = pathname === "/roles" || pathname.startsWith("/roles/");
   const onProjects = pathname === "/projects";
@@ -67,6 +95,15 @@ export function HeaderMenu() {
   const standalone = useStandalone();
   const { canInstall, install } = useInstallOffer();
   const { info: restart, openPanel } = useRestart();
+
+  // Opened from outside the wrap (the phone's red limit note), focus moves to the first item, so Escape, which the wrap
+  // handles, closes it and a keyboard user lands in it.
+  useEffect(() => {
+    if (!open) return;
+    const wrap = wrapRef.current;
+    if (!wrap || wrap.contains(document.activeElement)) return;
+    wrap.querySelector<HTMLElement>("ul a, ul button")?.focus();
+  }, [open]);
 
   // A click anywhere outside closes it. On a phone the scrim, inside the wrap, closes it by its own click.
   useEffect(() => {

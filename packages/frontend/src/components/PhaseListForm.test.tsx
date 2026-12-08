@@ -126,3 +126,26 @@ describe("PhaseListForm", () => {
     expect(close).toHaveBeenCalledWith("c1");
   });
 });
+
+describe("PhaseListForm on a phone: the scrolling box and the actions row", () => {
+  it("holds the header, the list and the messages in one box, with the actions row beside it", () => {
+    const { container } = renderForm();
+    const form = container.firstElementChild as HTMLElement;
+    const fields = form.querySelector<HTMLElement>('[class*="fields"]')!;
+    const actions = form.querySelector<HTMLElement>('[class*="actions"]')!;
+    expect(fields.parentElement).toBe(form);
+    expect(actions.parentElement).toBe(form);
+    expect(fields.contains(screen.getByText("Phases · 3"))).toBe(true);
+    expect(fields.contains(screen.getByLabelText("Title of phase 1"))).toBe(true);
+    expect(fields.contains(actions)).toBe(false);
+    expect(actions.contains(screen.getByRole("button", { name: "Add a phase" }))).toBe(true);
+    expect(actions.contains(screen.getByRole("button", { name: "Cancel" }))).toBe(true);
+  });
+
+  it("still submits with Enter in a phase's idea field", async () => {
+    const add = vi.spyOn(api, "addPhases").mockResolvedValue({ cards: [] } as never);
+    renderForm();
+    await userEvent.type(screen.getByLabelText("Idea of phase 1"), "{Enter}");
+    expect(add).toHaveBeenCalled();
+  });
+});

@@ -1,4 +1,4 @@
-// The endpoints this slice builds (spec: API), a subset of docs/ARCHITECTURE.md's API.
+// The endpoints this slice builds (spec: API), a subset of docs/architecture/api.md.
 import { homedir } from "node:os";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { APP_VERSION, type HealthResponse, type UpdateIdeaBody, type UpdateProjectBody } from "@hive/shared";
@@ -116,6 +116,17 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
     hive.retryAll();
     return usage.info();
   }));
+  // Refresh on the Usage page (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Usage per subscription): a
+  // read that starts after the press, waiting first for one in flight. Answers once it's applied, after usage.updated
+  // went out; a failed read is a 200 too.
+  r.post("/usage/refresh", route(() => usage.refresh()));
+  // Forget a subscription's last known usage, by its id; every open page hears through usage.updated.
+  r.delete("/usage/subscriptions/:id", route((req) => {
+    if (usage.isFixed()) throw new HttpError(409, "The usage is fixed from a file, so there's nothing to forget.");
+    const info = usage.forget(param(req, "id"));
+    if (!info) throw new HttpError(404, "No such subscription.");
+    return info;
+  }));
   // Every Claude Code session's usage on this PC over the last 30 days, summed and priced now; starts no scan
   // (docs/specs/2026-12-03-usage-history-on-the-usage-page.md, What the page gets).
   r.get("/usage/history", route(() => {
@@ -223,8 +234,9 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
     serveMockup(req, res, next);
   });
   r.post("/cards/:id/review", route((req) => hive.reviewFromPage(param(req, "id"), req.body ?? {})));
-  // `{ pause: true }` is Sign off & pause (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
-  r.post("/cards/:id/signoff", route((req) => hive.signoff(param(req, "id"), { pause: body(req).pause === true })));
+  // Sign off takes no options; a stale page's `{ pause }` is refused (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
+  r.post("/cards/:id/signoff", route((req) => hive.signoffFromPage(param(req, "id"), req.body ?? {})));
+  r.put("/cards/:id/pause-before-planner", route((req) => hive.setPauseBeforePlanner(param(req, "id"), body(req).on)));
   r.post("/cards/:id/back-to-spec", route((req) => hive.backToSpec(param(req, "id"))));
   r.post("/cards/:id/back-to-build", route((req) => hive.backToBuild(param(req, "id"))));
   r.post("/cards/:id/move-on", route((req) => hive.moveOn(param(req, "id"))));

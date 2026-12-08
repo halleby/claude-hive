@@ -790,3 +790,86 @@ describe("ForYouEntry, a plan that waits", () => {
     expect(call).toHaveBeenCalledWith("c1");
   });
 });
+
+// docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows: Home's Spec entry
+describe("ForYouEntry's pause switch", () => {
+  const nowMs = Date.parse("2026-11-27T11:00:00Z");
+  const signOff = { id: "signoff", label: "Sign off", primary: true, enabled: true, reason: null } as const;
+  const review = { id: "review", label: "Review", primary: false, enabled: true, reason: null } as const;
+  const accept = { id: "accept", label: "Accept", primary: false, enabled: true, reason: null } as const;
+  const show = (entry: ForYouItem) =>
+    render(
+      <MemoryRouter>
+        <ForYouEntry open onOpenChange={() => {}} item={entry} nowMs={nowMs} />
+      </MemoryRouter>,
+    );
+  const specItem: ForYouItem = {
+    ...item, card: { ...item.card, lane: "spec", pauseBeforePlanner: true }, kind: "sign-off", actions: [review, signOff],
+  };
+  const phone = (matches: boolean) =>
+    vi.stubGlobal("matchMedia", () => ({ matches, addEventListener() {}, removeEventListener() {} }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Check round 2: a collapsed Spec row's main action is Sign off, which reads the switch, so the switch shows beside it.
+  it("sits right after Sign off on a collapsed row too, showing the card's value, and a click on it doesn't open the entry", async () => {
+    const onOpenChange = vi.fn();
+    vi.spyOn(api, "setPauseBeforePlanner").mockResolvedValue({} as never);
+    render(
+      <MemoryRouter>
+        <ForYouEntry open={false} onOpenChange={onOpenChange} item={specItem} nowMs={nowMs} />
+      </MemoryRouter>,
+    );
+    const signOffButton = screen.getByRole("button", { name: "Sign off" });
+    const sw = screen.getByRole("switch", { name: "Pause before the planner" });
+    expect(sw).toBeChecked();
+    expect(signOffButton.nextElementSibling).toBe(sw.closest("label")!.parentElement);
+    await userEvent.click(sw);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("is absent from a collapsed row whose main action isn't Sign off", () => {
+    const tryIt = { ...item, actions: [{ ...accept, primary: true }] };
+    render(
+      <MemoryRouter>
+        <ForYouEntry open={false} onOpenChange={() => {}} item={tryIt} nowMs={nowMs} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("sits right after Sign off in the actions row, compact, on the buttons' middle, showing the card's value", () => {
+    show(specItem);
+    const sw = screen.getByRole("switch", { name: "Pause before the planner" });
+    expect(sw).toBeChecked();
+    const label = sw.closest("label")!;
+    expect(label).toHaveAttribute("data-compact");
+    const wrap = label.parentElement!;
+    expect(screen.getByRole("button", { name: "Sign off" }).nextElementSibling).toBe(wrap);
+    expect(wrap).toHaveClass(styles.pauseInline!);
+    expect(css).toMatch(/\.pauseInline\s*\{\s*align-self:\s*center;/);
+  });
+
+  it("names the developer on a route that leaves out Plan", () => {
+    show({ ...specItem, card: { ...specItem.card, route: { route: "spec", reason: "r", recommended: [], skip: ["plan"], flipped: [] } } });
+    expect(screen.getByRole("switch", { name: "Pause before the developer" })).toBeInTheDocument();
+  });
+
+  it("is a row of its own under the buttons on a phone", () => {
+    phone(true);
+    show(specItem);
+    const wrap = screen.getByRole("switch", { name: "Pause before the planner" }).closest("label")!.parentElement!;
+    expect(screen.getByRole("button", { name: "Sign off" }).nextElementSibling).not.toBe(wrap);
+    expect(wrap).toHaveClass(styles.pauseRow!);
+    expect(css).toMatch(/\.pauseRow\s*\{\s*flex-basis:\s*100%;/);
+  });
+
+  it("is absent from other entries, from a Spec entry without Sign off, and its greyed reasons name no Sign off & pause", () => {
+    const { unmount } = show({ ...item, actions: [accept] });
+    expect(screen.queryByRole("switch")).toBeNull();
+    unmount();
+    show({ ...specItem, actions: [review] });
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByText(/Sign off & pause/)).toBeNull();
+  });
+});

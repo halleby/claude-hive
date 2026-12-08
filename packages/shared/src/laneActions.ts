@@ -7,8 +7,7 @@ import { startWaitReason, stillWaits, type WaitLink } from "./waits";
 
 export type LaneActionId =
   | "start" | "good" | "skip-mockup" | "keep" | "dont-keep" | "review" | "review-signoff" | "signoff" | "retry" | "back-to-spec" | "back-to-build" | "move-on"
-  | "send-back" | "accept" | "land" | "discard-and-land" | "leave-queue" | "back-to-tryit" | "stop" | "pause" | "resume" | "park"
-  | "signoff-pause";
+  | "send-back" | "accept" | "land" | "discard-and-land" | "leave-queue" | "back-to-tryit" | "stop" | "pause" | "resume" | "park";
 
 /**
  * Each lane's actions, in display order. Every action an error line can carry is in its lane's list: an action left
@@ -21,9 +20,9 @@ export const LANE_ACTIONS = {
   // Mockup's Good is two buttons: keep the mockup in docs/mockups, or don't (docs/specs/2026-11-28-mockup-lane-and-designer-role.md)
   mockup: ["keep", "dont-keep", "retry", "stop", "pause", "resume"],
   // Review & sign off starts the same review, then signs off by itself if it asks you nothing
-  // (docs/specs/2026-11-29-review-sign-off.md). Sign off & pause signs off as Sign off does, and holds the card paused in
-  // the next lane with nothing started (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
-  spec: ["review", "review-signoff", "signoff", "signoff-pause", "retry", "stop", "pause", "resume"],
+  // (docs/specs/2026-11-29-review-sign-off.md). Whether a sign-off pauses is the card's Pause before the planner switch,
+  // not an action (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
+  spec: ["review", "review-signoff", "signoff", "retry", "stop", "pause", "resume"],
   // Park is a card control in the card's ☰ (docs/specs/2026-12-03-park-moves-into-the-card-s-menu.md), and a lane action
   // only on the line that carries it: a plan that has to wait, where it's the main button
   // (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The actions).
@@ -48,7 +47,6 @@ export const LANE_ACTION_LABEL: Record<LaneActionId, string> = {
   review: "Review",
   "review-signoff": "Review & sign off",
   signoff: "Sign off",
-  "signoff-pause": "Sign off & pause",
   retry: "Retry",
   "back-to-spec": "Back to Spec",
   "back-to-build": "Back to Build",
@@ -106,7 +104,7 @@ export function turnStatusLine(lane: Lane, status: TurnStatus | null | undefined
 
 /** The actions that move the card on, or start the review that does: they ask first while the session waits. */
 const ASKS_WHILE_WAITING: ReadonlySet<LaneActionId> = new Set<LaneActionId>([
-  "good", "skip-mockup", "keep", "dont-keep", "review", "review-signoff", "signoff", "signoff-pause",
+  "good", "skip-mockup", "keep", "dont-keep", "review", "review-signoff", "signoff",
 ]);
 
 /** What Pause asks first on a queued card (docs/specs/2026-12-04-pause-a-card.md). */
@@ -201,8 +199,8 @@ export interface LaneActionInput {
    */
   seeding?: boolean;
   /**
-   * Sign off & pause paused the card (`CardPauseInfo.signoff`): Back to Spec is offered beside Resume
-   * (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md). Missing reads as false.
+   * A sign-off paused the card (`CardPauseInfo.signoff`), with Pause before the planner on: Back to Spec is offered
+   * beside Resume (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md). Missing reads as false.
    */
   pausedAtSignoff?: boolean;
 }
@@ -290,10 +288,9 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
     case "review-signoff":
       return greyed(reviewReason(input));
     case "signoff":
-    case "signoff-pause":
       return greyed(signOffReason(input.spec?.review ?? "none", input.turnRunning));
     case "back-to-spec":
-      // A card Sign off & pause paused offers it with nothing to wait for; otherwise only on the error line that carries it.
+      // A card a sign-off paused offers it with nothing to wait for; otherwise only on the error line that carries it.
       if (input.paused && input.pausedAtSignoff) return { offered: true, enabled: true, reason: null };
       return {
         ...greyed(input.turnRunning ? "Wait for the running turn to finish" : null),
@@ -348,7 +345,7 @@ export const RECOMMENDED_SUFFIX = " (Recommended)";
 export function laneActions(input: LaneActionInput): LaneActionState[] {
   const last = input.lastChat;
   const all: readonly LaneActionId[] = LANE_ACTIONS[input.lane];
-  // A paused card offers only Resume, and Back to Spec when Sign off & pause paused it. A waiting card offers only Stop
+  // A paused card offers only Resume, and Back to Spec when a sign-off paused it. A waiting card offers only Stop
   // and Pause: everything else waits for the turn it's waiting to run.
   const ids = input.paused
     ? all.filter((id) => id === "resume" || (id === "back-to-spec" && !!input.pausedAtSignoff))

@@ -1,0 +1,10 @@
+# Architecture — Time Worked and Waited
+
+`packages/backend/src/history/time.ts` is pure: it takes a card's visits, turns and spans and a `now`, and reads nothing from the database (`docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md`).
+
+- **`visitTimes()`** gives each visit its `waited`, the union of the card's spans clipped to the visit's window, and its `worked`, the union of every turn of the card, matched by time and not by `visitId`, clipped to the window, minus those spans. A running turn, an open span or an open visit ends at `now`. A visit that entered before `needsYouSince` gets null for both.
+- **`cardTime()`** adds up the visits outside Ideas and Done, per lane in board order. Worked and waited are null when any counted visit is unrecorded.
+- **Paused time** (`docs/specs/2026-12-04-pause-a-card.md`). `visitTimes()` gives each visit `stayed`: its window less the union of the card's paused spans clipped to it, an open span ending at `now`. `cardTime()` and `expectedFigures()` read `stayed`, so the Total and a size's median card leave paused hours out. A visit from before the card had paused spans keeps its whole window. History's `VisitEntry.time` carries `stayed` only for a visit the card was paused in; the page reads a missing one as the whole window. Worked and waited need no change, since a paused card runs no turn and has no needs-you span.
+- **`expectedFigures()`** works out, per size, the times of the one landed card with the median stay (the lower middle on an even count), and the tokens as their own median.
+- **`Hive.cardVisits()`** adds `time` to each `VisitEntry`, and `time` and `sizes` to `CardVisits`. `Hive.sizeStats()` uses the same functions, so one card's Total row and a size's expected figures can't disagree.
+- **Neither worked nor waited:** limit waits, the Land on main queue and the hive down while a card was working. `packages/shared/src/words.ts` holds `minutesText` and `tokenCount`, moved from the frontend's `tokenWords.ts` so the backend can word the past figures.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useId, useState, type MouseEvent } from "react";
 import { Link, useLocation } from "react-router";
 import {
   LANES, leavesOutLine, routeSkip, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
@@ -20,6 +20,7 @@ import { usePhoneWidth } from "./phone";
 import { useDensity } from "./theme";
 import { useRemote } from "./remote";
 import { OPEN_MOCKUP, openMockupHref } from "./mockupLink";
+import { PauseSwitch } from "./PauseSwitch";
 import { PendingCard } from "./PendingCard";
 import { Markdown } from "./ui/Markdown";
 import styles from "./ForYouEntry.module.css";
@@ -247,20 +248,34 @@ export function ForYouEntry({
       <ProjectMark size="sm" color={item.projectColor} icon={item.projectIcon} />
     </span>
   );
+  // Spec's Pause before the planner, wherever Sign off is offered: right after it, or on a phone a row of its own under
+  // the buttons (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows).
+  const hasSignoff = actions.some((action) => action.id === "signoff");
+  const pauseSwitch = hasSignoff ? (
+    <PauseSwitch
+      compact
+      cardId={item.card.id}
+      on={item.card.pauseBeforePlanner === true}
+      developer={routeSkip(item.card.route).includes("plan")}
+      className={phone ? styles.pauseRow : styles.pauseInline}
+    />
+  ) : null;
   const actionsRow = (
     <div className={styles.actions}>
       {actions.map((action) => (
-        <Button
-          key={action.id}
-          compact
-          icon={`laneActions.${action.id}`}
-          variant={action.primary ? "primary" : "secondary"}
-          disabled={busy || !action.enabled}
-          title={action.reason ?? undefined}
-          onClick={() => void press(action)}
-        >
-          {action.label}
-        </Button>
+        <Fragment key={action.id}>
+          <Button
+            compact
+            icon={`laneActions.${action.id}`}
+            variant={action.primary ? "primary" : "secondary"}
+            disabled={busy || !action.enabled}
+            title={action.reason ?? undefined}
+            onClick={() => void press(action)}
+          >
+            {action.label}
+          </Button>
+          {action.id === "signoff" && !phone ? pauseSwitch : null}
+        </Fragment>
       ))}
       <ButtonLink
         to={cardPath}
@@ -270,6 +285,7 @@ export function ForYouEntry({
       >
         {linkLabel(item)}
       </ButtonLink>
+      {phone ? pauseSwitch : null}
     </div>
   );
   return (
@@ -341,6 +357,8 @@ export function ForYouEntry({
             >
               {main.label}
             </Button>
+            {/* Sign off on a collapsed row reads the switch too, so it shows beside it: never a pause you didn't see. */}
+            {main.id === "signoff" ? pauseSwitch : null}
           </div>
         ) : null}
         {open && actionsInHead && !confirming ? <div className={styles.main}>{actionsRow}</div> : null}

@@ -130,7 +130,7 @@ describe("LaneBar, Spec's review state", () => {
   it.each(cases)("%s: Review & sign off sits between Review and Sign off and follows Review", (state) => {
     render(<SpecBar d={detail(state)} />);
     const buttons = bar().getAllByRole("button") as HTMLButtonElement[];
-    expect(buttons.map((b) => b.textContent)).toEqual(["Review", "Review & sign off", "Sign off", "Sign off & pause", "Pause"]);
+    expect(buttons.map((b) => b.textContent)).toEqual(["Review", "Review & sign off", "Sign off", "Pause"]);
     expect(buttons[1]!).toHaveProperty("disabled", buttons[0]!.disabled);
     expect(buttons[1]!.getAttribute("title")).toBe(buttons[0]!.getAttribute("title"));
   });
@@ -175,6 +175,39 @@ describe("LaneBar, Spec's review state", () => {
     const text = screen.getByRole("status").textContent ?? "";
     if (note) expect(text).toBe(`${REVIEW_TEXT[state]} · ${note}`);
     else expect(text).toBe(REVIEW_TEXT[state]);
+  });
+
+  // docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows: the review line's endings with the switch on
+  it.each<[string, ReviewState, boolean, Partial<CardDetail>, string]>([
+    ["Review & sign off", "running", false, {}, "signs off by itself if it asks you nothing, then pauses before the planner"],
+    ["Send & sign off", "applying", true, {}, "signs off by itself once it's applied, then pauses before the planner"],
+    [
+      "a route without Plan", "running", false,
+      { route: { route: "spec", reason: "r", recommended: [], skip: ["plan"], flipped: [] } },
+      "signs off by itself if it asks you nothing, then pauses before the developer",
+    ],
+  ])("switch on, %s: the line says it then pauses", (_n, state, answers, over, note) => {
+    const d = detail(state, { pauseBeforePlanner: true, ...over });
+    render(<SpecBar d={{ ...d, spec: { ...d.spec!, signoffAfterReview: true, signoffAfterAnswers: answers } }} />);
+    expect(screen.getByRole("status").textContent).toBe(`${REVIEW_TEXT[state]} · ${note}`);
+  });
+
+  it("switch on, during an open amendment not taken over: the line says the amendment's sign-off pauses", () => {
+    const amendment = { n: 1, words: "w", points: [], summary: null, signedOff: null, reviewed: false, takenOver: false };
+    const d = detail("none", { pauseBeforePlanner: true, amendment });
+    const { unmount } = render(<SpecBar d={d} />);
+    expect(screen.getByRole("status").textContent).toBe(
+      `${REVIEW_TEXT.none} · pauses before the planner when the amendment signs off`,
+    );
+    unmount();
+    render(<SpecBar d={{ ...d, amendment: { ...amendment, takenOver: true } }} />);
+    expect(screen.getByRole("status").textContent).toBe(REVIEW_TEXT.none);
+  });
+
+  it("switch off: no pause ending", () => {
+    const d = detail("running", { pauseBeforePlanner: false });
+    render(<SpecBar d={{ ...d, spec: { ...d.spec!, signoffAfterReview: true } }} />);
+    expect(screen.getByRole("status").textContent).toBe(`${REVIEW_TEXT.running} · signs off by itself if it asks you nothing`);
   });
 
   it("draws no state line without a spec", () => {
@@ -459,8 +492,8 @@ describe("LaneBar, paused", () => {
     expect(screen.getByRole("status")).toHaveTextContent("It left the Land on main queue.");
   });
 
-  // docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Sign off & pause
-  it("shows Back to Spec beside Resume on a card Sign off & pause paused, and presses back-to-spec", async () => {
+  // docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md: a sign-off with Pause before the planner on
+  it("shows Back to Spec beside Resume on a card a sign-off paused, and presses back-to-spec", async () => {
     const back = vi.spyOn(api, "backToSpec").mockResolvedValue({} as never);
     bar(pausedDetail({ lane: "plan", paused: { since, stopped: null, leftQueue: false, signoff: true } }));
     expect(screen.getByRole("status")).toHaveTextContent("Nothing runs until you resume.");
@@ -469,11 +502,21 @@ describe("LaneBar, paused", () => {
     expect(back).toHaveBeenCalledWith("c1");
   });
 
-  it("offers Sign off & pause right after Sign off in Spec", () => {
-    const spec = detail("fresh", { lane: "spec" }, "# Spec");
-    render(<LaneBar cardId="c1" actions={laneActionsFor(spec)} onMoved={() => {}} paused={spec} />);
+  it("offers no Sign off & pause in Spec, and draws its control on a line of its own under the buttons, before the reason", () => {
+    const spec = detail("none", { lane: "spec" }, "# Spec");
+    const { container } = render(
+      <LaneBar cardId="c1" actions={laneActionsFor(spec)} onMoved={() => {}} paused={spec} control={<span>the switch</span>} />,
+    );
     const names = screen.getAllByRole("button").map((b) => b.textContent);
-    expect(names.indexOf("Sign off & pause")).toBe(names.indexOf("Sign off") + 1);
+    expect(names).not.toContain("Sign off & pause");
+    const group = container.querySelector('[role="group"]')!;
+    const children = [...group.children];
+    const control = children.findIndex((el) => el.textContent === "the switch");
+    const row = children.findIndex((el) => el.contains(screen.getByRole("button", { name: "Sign off" })));
+    const reason = children.findIndex((el) => el.textContent === "Run the review first");
+    expect(row).toBeGreaterThanOrEqual(0);
+    expect(control).toBe(row + 1);
+    expect(reason).toBeGreaterThan(control);
   });
 
   it("ends an unpaused bar with Pause, and Resume presses the resume call", async () => {

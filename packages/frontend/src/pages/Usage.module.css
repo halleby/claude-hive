@@ -19,6 +19,19 @@
   font-size: var(--text-md);
 }
 
+/* The subtitle and Refresh share a line, and wrap together on a narrow page */
+.subtitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-1);
+}
+
+.subtitleRow .subtitle {
+  margin-top: 0;
+}
+
 .panelTitle {
   margin-bottom: var(--space-5);
   font-size: var(--text-lg);
@@ -416,4 +429,57 @@
   .account {
     align-items: flex-start;
   }
+}
+
+/* Other subscriptions: each its own block, set apart by a hairline, with its windows greyed */
+.subscriptions {
+  display: flex;
+  flex-direction: column;
+}
+
+.subscription {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6) 0;
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.subscription:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.subscription:last-child {
+  padding-bottom: 0;
+}
+
+.subscription .limits {
+  gap: var(--space-5);
+}
+
+.subscriptionHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.subscriptionWho {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.subscriptionLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.subscriptionName {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
 }

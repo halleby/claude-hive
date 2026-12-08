@@ -61,6 +61,11 @@
   gap: var(--space-3);
 }
 
+/* The fields above the buttons: no box of its own above 40rem; on a phone it scrolls and the buttons stay below it. */
+.fields {
+  display: contents;
+}
+
 .note {
   margin: 0;
   color: var(--color-text-muted);
@@ -78,5 +83,25 @@
 @media (max-width: 60rem) {
   .form {
     max-height: var(--chat-draft-max-height-stacked);
+  }
+}
+
+/* A phone: the fields scroll above the buttons, which keep their size at the form's bottom. */
+@media (max-width: 40rem) {
+  .fields {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-height: 0;
+    overflow-y: auto;
+    /* Room for the focus ring, which stands outside each field: the scrolling box would clip it otherwise. The
+       negative side margins keep the fields as wide as the buttons below. */
+    padding: calc(var(--focus-width) + var(--focus-offset));
+    margin-inline: calc(-1 * (var(--focus-width) + var(--focus-offset)));
+  }
+
+  .actions {
+    flex-shrink: 0;
   }
 }

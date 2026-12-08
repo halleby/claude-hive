@@ -87,3 +87,37 @@
   font-size: var(--text-md);
   line-height: var(--leading-body);
 }
+
+/* Compact: beside compact buttons, the row is as high as they are and the label is in their face. The track keeps its
+   size, so the switch reads the same everywhere. */
+.row[data-compact] {
+  min-height: var(--control-height-compact);
+  padding-top: calc((var(--control-height-compact) - var(--switch-height)) / 2);
+}
+
+.row[data-compact] .input {
+  top: calc((var(--control-height-compact) - var(--switch-height)) / 2);
+}
+
+.row[data-compact] .text {
+  padding-top: 0;
+  align-self: center;
+}
+
+.row[data-compact] .label {
+  font-family: var(--font-label);
+  font-size: var(--text-control);
+  font-weight: var(--weight-label);
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .row[data-compact] {
+    min-height: var(--target-touch);
+    padding-top: calc((var(--target-touch) - var(--switch-height)) / 2);
+  }
+
+  .row[data-compact] .input {
+    top: calc((var(--target-touch) - var(--switch-height)) / 2);
+  }
+}

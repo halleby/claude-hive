@@ -208,9 +208,9 @@ describe("what an entry offers", () => {
     expect(ids("your-turn", "refine", { turnRunning: true })).toEqual(["good", "skip-mockup", "pause"]);
     expect(ids("your-turn", "mockup")).toEqual(["keep", "dont-keep", "pause"]);
     expect(ids("stuck", "mockup", { lastChat: failed(["retry"]) })).toEqual(["keep", "dont-keep", "retry", "pause"]);
-    expect(ids("your-turn", "spec", { spec: { review: "none", hasText: true } })).toEqual(["review", "review-signoff", "signoff", "signoff-pause", "pause"]);
-    expect(ids("stuck", "spec", { lastChat: failed(["retry"]) })).toEqual(["review", "review-signoff", "signoff", "signoff-pause", "retry", "pause"]);
-    expect(ids("stuck", "spec", { lastChat: failed(["review-signoff"]) })).toEqual(["review", "review-signoff", "signoff", "signoff-pause", "pause"]);
+    expect(ids("your-turn", "spec", { spec: { review: "none", hasText: true } })).toEqual(["review", "review-signoff", "signoff", "pause"]);
+    expect(ids("stuck", "spec", { lastChat: failed(["retry"]) })).toEqual(["review", "review-signoff", "signoff", "retry", "pause"]);
+    expect(ids("stuck", "spec", { lastChat: failed(["review-signoff"]) })).toEqual(["review", "review-signoff", "signoff", "pause"]);
     expect(ids("stuck", "plan", { lastChat: failed(["retry", "back-to-spec"]) })).toEqual(["retry", "back-to-spec", "pause"]);
     expect(ids("stuck", "check", { lastChat: failed(["back-to-build", "move-on"]) })).toEqual(["back-to-build", "move-on", "pause"]);
     expect(ids("waiting", "check")).toEqual(["pause"]);
@@ -671,7 +671,6 @@ describe("Hive.forYou", () => {
       { id: "review", label: "Review", primary: false, enabled: true, reason: null },
       { id: "review-signoff", label: "Review & sign off", primary: false, enabled: true, reason: null },
       { id: "signoff", label: "Sign off", primary: true, enabled: false, reason: "Run the review first" },
-      { id: "signoff-pause", label: "Sign off & pause", primary: false, enabled: false, reason: "Run the review first" },
       { id: "pause", label: "Pause", primary: false, enabled: true, reason: null },
     ]);
     hive.review(id);
@@ -686,7 +685,6 @@ describe("Hive.forYou", () => {
       { id: "review", label: "Review", primary: false, enabled: false, reason: "Already reviewed" },
       { id: "review-signoff", label: "Review & sign off", primary: false, enabled: false, reason: "Already reviewed" },
       { id: "signoff", label: "Sign off", primary: true, enabled: true, reason: null },
-      { id: "signoff-pause", label: "Sign off & pause", primary: false, enabled: true, reason: null },
       { id: "pause", label: "Pause", primary: false, enabled: true, reason: null },
     ]);
   });

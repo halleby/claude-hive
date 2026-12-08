@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { IdeaDraft } from "@hive/shared";
 import { api } from "../api/client";
+import { useKeepFieldInView } from "./keepFieldInView";
 import { WaitsForPicker } from "./WaitsForPicker";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
@@ -9,6 +10,7 @@ import { TextField } from "./ui/TextField";
 
 /** The draft form, in the chat column under the log: Title, Idea, Add and Cancel. Its text is local; a ready draft fills it, a failed one leaves it empty. */
 export function IdeaDraftForm({ projectId, chatId, draft, onChanged }: { projectId: string; chatId: string; draft: IdeaDraft; onChanged: () => void }) {
+  const formRef = useRef<HTMLDivElement>(null);
   const [title, setTitle] = useState(draft.status === "ready" || draft.status === "start-failed" ? draft.title : "");
   const [text, setText] = useState(draft.status === "ready" || draft.status === "start-failed" ? draft.text : "");
   // The card the idea waits for: Add & start is greyed while one is picked, since an idea that waits can't start.
@@ -91,44 +93,48 @@ export function IdeaDraftForm({ projectId, chatId, draft, onChanged }: { project
   }
   const locked = drafting || startFailed;
 
+  useKeepFieldInView(formRef);
+
   return (
-    <div className={styles.form}>
-      {drafting ? <p className={styles.drafting}>Drafting…</p> : null}
-      {underWay ? <p className={styles.drafting}>Starting…</p> : null}
-      {draft.status === "failed" ? (
-        <p className={styles.error} role="alert">
-          {draft.reason}
-        </p>
-      ) : null}
-      {startFailed && !underWay ? (
-        <p className={styles.error} role="alert">
-          Added to Ideas, but it didn't start: {startError ?? draft.reason}
-        </p>
-      ) : null}
-      <label className={styles.field}>
-        Title
-        <TextField className={styles.control} value={title} disabled={locked} onChange={(e) => setTitle(e.target.value)} />
-      </label>
-      <label className={`${styles.field} ${styles.grow}`}>
-        Idea
-        <TextBox
-          className={styles.control}
-          rows={4}
-          value={text}
-          disabled={locked}
-          onSend={add}
-          canSend={canAdd}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </label>
-      {!startFailed ? (
-        <WaitsForPicker projectId={projectId} value={waitsFor} disabled={busy || drafting} onChange={(link) => setWaitsFor(link?.id ?? null)} />
-      ) : null}
-      {error ? (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      ) : null}
+    <div ref={formRef} className={styles.form}>
+      <div className={styles.fields}>
+        {drafting ? <p className={styles.drafting}>Drafting…</p> : null}
+        {underWay ? <p className={styles.drafting}>Starting…</p> : null}
+        {draft.status === "failed" ? (
+          <p className={styles.error} role="alert">
+            {draft.reason}
+          </p>
+        ) : null}
+        {startFailed && !underWay ? (
+          <p className={styles.error} role="alert">
+            Added to Ideas, but it didn't start: {startError ?? draft.reason}
+          </p>
+        ) : null}
+        <label className={styles.field}>
+          Title
+          <TextField className={styles.control} value={title} disabled={locked} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label className={`${styles.field} ${styles.grow}`}>
+          Idea
+          <TextBox
+            className={styles.control}
+            rows={4}
+            value={text}
+            disabled={locked}
+            onSend={add}
+            canSend={canAdd}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
+        {!startFailed ? (
+          <WaitsForPicker projectId={projectId} value={waitsFor} disabled={busy || drafting} onChange={(link) => setWaitsFor(link?.id ?? null)} />
+        ) : null}
+        {error ? (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
       <div className={styles.actions}>
         {startFailed ? (
           <>

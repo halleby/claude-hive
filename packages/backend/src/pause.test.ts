@@ -73,6 +73,15 @@ describe("Pause a card", { timeout: 30_000 }, () => {
   let limit: LimitHold;
   let logs: string[];
   let projectId: string;
+  /** Runs as the sign-off commits the spec, before its move (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md). */
+  let onSpecCommit: (() => void) | null = null;
+  const gitWithHook = {
+    ...git,
+    commitFile: async (...args: Parameters<typeof git.commitFile>) => {
+      onSpecCommit?.();
+      return git.commitFile(...args);
+    },
+  };
 
   const role = (name: string): Role => ({
     name, model: "opus", kind: name === "spec-reviewer" ? "one-off" : "work", instructions: `Be the ${name}.`,
@@ -81,7 +90,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
     apiTimers = captured();
     limit = new LimitHold({ db, timer: captured().timer });
     return new Hive({
-      db, hub, git, runner, probe: new FakeProbe(), role, log: (line) => logs.push(line), specFormatDir: format.dir,
+      db, hub, git: gitWithHook, runner, probe: new FakeProbe(), role, log: (line) => logs.push(line), specFormatDir: format.dir,
       today: () => "2026-12-04", limit, timer: apiTimers.timer, apps, ports,
     });
   };
@@ -95,6 +104,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
     apps = fakeApps();
     ports = fakePorts();
     logs = [];
+    onSpecCommit = null;
     hive = newHive();
     await hive.addProject(repo.root);
     projectId = hive.board().projects[0]!.id;
@@ -604,8 +614,9 @@ describe("Pause a card", { timeout: 30_000 }, () => {
     });
   });
 
-  // docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Sign off & pause
-  describe("Sign off & pause", () => {
+  // docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Pause before the planner: the switch replaced Sign off &
+  // pause (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md), and every sign-off honours it once.
+  describe("Pause before the planner", () => {
     /** A card in Spec whose spec has a fresh review, nothing running. */
     async function reviewed(title = "Font") {
       const { id, po } = await inRefine(title);
@@ -630,6 +641,15 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       return id;
     }
 
+    /** Sign off with the switch on: the way the tests below pause a card at sign-off. */
+    const specNotes = (id: string) =>
+      db.chatFor(id, "spec").flatMap((c: ChatItem) => (c.kind === "message" && c.from === "hive" ? [c.text] : []));
+
+    async function pausedSignoff(id: string) {
+      hive.setPauseBeforePlanner(id, true);
+      return hive.signoff(id);
+    }
+
     /** An amendment taken over and reported with the review skipped: Sign off is yours. */
     async function amendedForSignoff() {
       const { id, amender } = await amending();
@@ -649,7 +669,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
 
     it("signs off into Plan, paused, with no planner session, off Home, its paused span on the Plan visit, and a note", async () => {
       const id = await reviewed();
-      const summary = await hive.signoff(id, { pause: true });
+      const summary = await pausedSignoff(id);
 
       expect(summary).toMatchObject({ lane: "plan", state: "paused", paused: { stopped: null, leftQueue: false, signoff: true } });
       expect(db.getCard(id)!.paused).toMatchObject({ turn: null, signoff: true });
@@ -660,26 +680,29 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       expect(spans).toHaveLength(1);
       expect(spans[0]!.toAt).toBeNull();
       expect(visitOf(id, spans[0]!.visitId)).toBe("plan");
-      expect(notes(id).at(-1)).toBe("You signed off and paused the card. Resume starts the planner.");
+      expect(notes(id).at(-1)).toBe(
+        "Signed off and paused: Pause before the planner was on. The planner starts when you press Resume.",
+      );
+      expect(db.getCard(id)!.pauseBeforePlanner).toBe(false);
     });
 
     it("signs off into Build with Plan left out, paused, with no developer, its note after the route note", async () => {
       const id = await reviewedWithoutPlan();
-      const summary = await hive.signoff(id, { pause: true });
+      const summary = await pausedSignoff(id);
 
       expect(summary).toMatchObject({ lane: "build", state: "paused", paused: { signoff: true } });
       expect(db.getSessionFor(id, "build", "developer")).toBeUndefined();
       expect(turnsOf("developer", id)).toHaveLength(0);
       expect(notes(id).slice(-2)).toEqual([
         "The card's route leaves out Plan, so the developer builds from the spec.",
-        "You signed off and paused the card. Resume starts the developer.",
+        "Signed off and paused: Pause before the developer was on. The developer starts when you press Resume.",
       ]);
       expect(visitOf(id, db.pausedSpansFor(id)[0]!.visitId)).toBe("build");
     });
 
     it("Resume starts the planner as sign-off would have", async () => {
       const id = await reviewed();
-      await hive.signoff(id, { pause: true });
+      await pausedSignoff(id);
       const summary = await hive.resume(id);
 
       expect(summary).toMatchObject({ lane: "plan", state: "working", paused: null });
@@ -691,7 +714,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
 
     it("Resume starts the developer in Build", async () => {
       const id = await reviewedWithoutPlan();
-      await hive.signoff(id, { pause: true });
+      await pausedSignoff(id);
       await hive.resume(id);
 
       await waitFor(() => turnsOf("developer", id).length === 1);
@@ -703,7 +726,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       const id = await reviewedWithoutPlan();
       // A setup runs as the card signs off into Build, paused; its end starts the developer, which the gate holds.
       db.updateCard(id, { setup: { ...hive.card(id).setup!, status: "running" } });
-      await hive.signoff(id, { pause: true });
+      await pausedSignoff(id);
       endSetup(id);
       await waitFor(() => db.getCard(id)!.paused!.turn !== null);
       expect(turnsOf("developer", id)).toHaveLength(0);
@@ -720,7 +743,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
     it("Resume on an amendment's card starts the planner with the spec's diff since the amendment, read again", async () => {
       const id = await amendedForSignoff();
       const planners = turnsOf("planner", id).length;
-      await hive.signoff(id, { pause: true });
+      await pausedSignoff(id);
       expect(hive.card(id)).toMatchObject({ lane: "plan", state: "paused" });
       expect(turnsOf("planner", id)).toHaveLength(planners);
       expect(db.amendmentsFor(id).at(-1)).toMatchObject({ step: "plan", signedOff: "you" });
@@ -734,7 +757,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
 
     it("Back to Spec reopens the spec with no turn, the review not fresh, and Sign off refused until a new review", async () => {
       const id = await reviewed();
-      await hive.signoff(id, { pause: true });
+      await pausedSignoff(id);
       const writers = turnsOf("spec-writer", id).length;
       const summary = await hive.backToSpec(id);
 
@@ -747,13 +770,12 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       expect(onHome(id)).toBe(true);
       expect(db.pausedSpansFor(id).every((s) => s.toAt !== null)).toBe(true);
       expect((await refusal(() => hive.signoff(id)))[0]).toBe(409);
-      expect((await refusal(() => hive.signoff(id, { pause: true })))[0]).toBe(409);
     });
 
     it("Back to Spec from Build commits the partial work and drops a turn a setup's end held", async () => {
       const id = await reviewedWithoutPlan();
       db.updateCard(id, { setup: { ...hive.card(id).setup!, status: "running" } });
-      await hive.signoff(id, { pause: true });
+      await pausedSignoff(id);
       endSetup(id);
       await waitFor(() => db.getCard(id)!.paused!.turn !== null);
       const developer = db.getSessionFor(id, "build", "developer")!;
@@ -771,7 +793,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
 
     it("Back to Spec keeps an open amendment open, at step spec, with no amendment turn", async () => {
       const id = await amendedForSignoff();
-      await hive.signoff(id, { pause: true });
+      await pausedSignoff(id);
       const writers = turnsOf("spec-writer", id).length;
 
       await hive.backToSpec(id);
@@ -788,7 +810,27 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       expect(await refusal(() => hive.backToSpec(id))).toEqual([409, "The card is paused. Resume it first."]);
     });
 
-    it("never pauses on Review & sign off's own sign-off", async () => {
+    it("pauses on Review & sign off's own sign-off when the review asks nothing, with no planner session and the switch off", async () => {
+      const id = await reviewed();
+      db.updateCard(id, { reviewedSpecHash: null });
+      hive.setPauseBeforePlanner(id, true);
+      hive.review(id, undefined, { signoff: true });
+      await lastOf("spec-reviewer", id).end({ kind: "ok", report: noFindings });
+      await waitFor(() => hive.card(id).lane === "plan");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(db.getCard(id)).toMatchObject({ lane: "plan", paused: { turn: null, signoff: true }, pauseBeforePlanner: false });
+      expect(hive.card(id).state).toBe("paused");
+      expect(specNotes(id)).toContain("Signed off by itself: the review asked you nothing.");
+      expect(notes(id).at(-1)).toBe(
+        "Signed off and paused: Pause before the planner was on. The planner starts when you press Resume.",
+      );
+      expect(db.getSessionFor(id, "plan", "planner")).toBeUndefined();
+      expect(turnsOf("planner", id)).toHaveLength(0);
+      // Off Home, so no notification goes either: the Notifier reads Home's entries.
+      expect(onHome(id)).toBe(false);
+    });
+
+    it("never pauses Review & sign off's sign-off while the switch is off", async () => {
       const id = await reviewed();
       db.updateCard(id, { reviewedSpecHash: null });
       hive.review(id, undefined, { signoff: true });
@@ -798,9 +840,99 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       expect(turnsOf("planner", id)).toHaveLength(1);
     });
 
+    it("pauses on Send & sign off once the review is applied", async () => {
+      const id = await reviewed();
+      db.updateCard(id, { reviewedSpecHash: null });
+      hive.setPauseBeforePlanner(id, true);
+      await hive.reviewFromPage(id, {});
+      const decision = { kind: "decision", category: "UX", where: "Outcome", stakes: "Unclear.", options: ["A", "B"] };
+      await lastOf("spec-reviewer", id).end({ kind: "ok", report: { ...noFindings, findings: [decision] } });
+      const applying = lastOf("spec-writer", id);
+      const asking = applying.handlers.canUseTool(
+        "AskUserQuestion", { questions: [{ question: "A or B?", header: "UX", options: [{ label: "A" }], multiSelect: false }] },
+        new AbortController().signal,
+      );
+      await waitFor(() => hive.card(id).pending !== null);
+      const q = hive.card(id).pending as Extract<ReturnType<Hive["card"]>["pending"], { kind: "question" }>;
+      expect(q).toMatchObject({ kind: "question", offersSignoff: true });
+      hive.answer(q.id, { answers: { "A or B?": "A" }, signoff: true });
+      await asking;
+      await applying.end();
+      await waitFor(() => hive.card(id).lane === "plan");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(db.getCard(id)).toMatchObject({ paused: { signoff: true }, pauseBeforePlanner: false });
+      expect(specNotes(id)).toContain("Signed off by itself after your answers.");
+      expect(turnsOf("planner", id)).toHaveLength(0);
+    });
+
+    it("pauses on an amendment's own sign-off, and Back to Spec from that pause takes the amendment over", async () => {
+      const { id, amender } = await amending();
+      hive.setPauseBeforePlanner(id, true);
+      const planners = turnsOf("planner", id).length;
+      const detail = hive.card(id);
+      writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\n## Outcome\n\n- It caps at 32.\n");
+      await amender.end({
+        kind: "ok", report: { status: "done", blockedReason: null, summary: "The limit is now 32.", review: false, reason: "One line." },
+      });
+      await waitFor(() => hive.card(id).lane === "plan");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(db.getCard(id)).toMatchObject({ paused: { signoff: true }, pauseBeforePlanner: false });
+      expect(db.amendmentsFor(id).at(-1)).toMatchObject({ step: "plan", signedOff: "auto", takenOver: false });
+      expect(turnsOf("planner", id)).toHaveLength(planners);
+      expect(onHome(id)).toBe(false);
+
+      await hive.backToSpec(id);
+      expect(hive.card(id).lane).toBe("spec");
+      expect(db.amendmentsFor(id).at(-1)).toMatchObject({ step: "spec", signedOff: null, takenOver: true });
+      expect(hive.card(id).amendment).toMatchObject({ takenOver: true });
+    });
+
+    it("counts a flip made while the spec commits, since the switch is read at the move", async () => {
+      const id = await reviewed();
+      onSpecCommit = () => {
+        onSpecCommit = null;
+        hive.setPauseBeforePlanner(id, true);
+      };
+      await hive.signoff(id);
+      expect(db.getCard(id)).toMatchObject({ lane: "plan", paused: { signoff: true }, pauseBeforePlanner: false });
+      expect(turnsOf("planner", id)).toHaveLength(0);
+    });
+
+    it("refuses a flip once the move has happened, and a sign-off with the switch off starts the planner", async () => {
+      const id = await reviewed();
+      await hive.signoff(id);
+      expect(await refusal(() => hive.setPauseBeforePlanner(id, true))).toEqual([409, "Pause before the planner is set in Spec."]);
+      expect(db.getCard(id)).toMatchObject({ lane: "plan", paused: null, pauseBeforePlanner: false });
+      expect(turnsOf("planner", id)).toHaveLength(1);
+    });
+
+    it("refuses anything but a boolean, and any lane but Spec; a refused sign-off leaves it on", async () => {
+      const id = await reviewed();
+      for (const value of ["yes", 1, null, undefined, {}]) {
+        expect(await refusal(() => hive.setPauseBeforePlanner(id, value))).toEqual([400, "on must be true or false."]);
+      }
+      expect(hive.setPauseBeforePlanner(id, true)).toMatchObject({ pauseBeforePlanner: true });
+      const detail = hive.card(id);
+      writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nChanged.\n");
+      expect((await refusal(() => hive.signoff(id)))[0]).toBe(409);
+      expect(db.getCard(id)).toMatchObject({ lane: "spec", paused: null, pauseBeforePlanner: true });
+      const { id: build } = await inBuild("Other");
+      expect(await refusal(() => hive.setPauseBeforePlanner(build, true))).toEqual([409, "Pause before the planner is set in Spec."]);
+    });
+
+    it("refuses a page's Sign off that still carries pause, and signs off on an empty body", async () => {
+      const id = await reviewed();
+      const reload = [400, "Reload the page: pausing is now the Pause before the planner switch."];
+      expect(await refusal(() => hive.signoffFromPage(id, { pause: true }))).toEqual(reload);
+      expect(await refusal(() => hive.signoffFromPage(id, { pause: false }))).toEqual(reload);
+      expect(db.getCard(id)!.lane).toBe("spec");
+      await hive.signoffFromPage(id, {});
+      expect(db.getCard(id)).toMatchObject({ lane: "plan", paused: null });
+    });
+
     it("keeps a signoff pause across a restart, with no turn started", async () => {
       const id = await reviewed();
-      await hive.signoff(id, { pause: true });
+      await pausedSignoff(id);
       const turns = runner.turns.length;
       hive.close();
       apps = fakeApps();

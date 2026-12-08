@@ -56,6 +56,12 @@
   gap: var(--space-2);
 }
 
+/* The fields above the buttons. Above 40rem it has no box of its own, so the form lays out as before; on a phone it
+   scrolls, and the buttons stay below it. */
+.fields {
+  display: contents;
+}
+
 .note {
   margin: 0;
   color: var(--color-text-muted);
@@ -80,9 +86,42 @@
     right: var(--space-3);
     width: auto;
     max-width: none;
-    max-height: calc(100vh - 2 * var(--target-touch));
-    overflow-y: auto;
+    max-height: calc(100dvh - 2 * var(--target-touch));
+    overflow: hidden;
     margin-top: var(--space-2);
+  }
+
+  /* The box scrolls above the buttons, which keep their size at the form's bottom */
+  .fields {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-height: 0;
+    overflow-y: auto;
+    /* Room for the focus ring, which stands outside each field: the scrolling box would clip it otherwise. The
+       negative side margins keep the fields as wide as the buttons below. */
+    padding: calc(var(--focus-width) + var(--focus-offset));
+    margin-inline: calc(-1 * (var(--focus-width) + var(--focus-offset)));
+  }
+
+  .actions {
+    flex-shrink: 0;
+  }
+
+  /* New idea is a + here: a square thumb target, so the header's row fits */
+  .wrap {
+    flex-shrink: 0;
+  }
+
+  .trigger[data-icon-only] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: var(--target-touch);
+    height: var(--target-touch);
+    padding: 0;
   }
 
   .scrim {

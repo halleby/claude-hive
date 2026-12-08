@@ -70,15 +70,53 @@ export function resetText(iso: string | null, nowMs: number): string {
   return `Resets ${when} at ${clockTime(iso)} · in ${timeLeftText(left)}`;
 }
 
+/** The day of a time in words: "today", "tomorrow" or "Sat 6 Dec". Empty for an unreadable time. */
+export function dayWords(iso: string, nowMs: number): string {
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? "" : dayWordsAt(at, nowMs);
+}
+
 /** The short form for a tooltip: "today 11:00", "Sat 6 Dec 03:00". */
 export function resetShort(iso: string | null, nowMs: number): string {
   if (!iso) return "at an unknown time";
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return "at an unknown time";
-  const dayDiff = Math.round((startOfDay(at) - startOfDay(new Date(nowMs))) / 86_400_000);
-  const day =
-    dayDiff === 0 ? "today" : dayDiff === 1 ? "tomorrow" : `${DAYS[at.getDay()]} ${at.getDate()} ${MONTHS[at.getMonth()]}`;
+  const day = dayWords(iso, nowMs);
+  if (!day) return "at an unknown time";
   return `${day} ${clockTime(iso)}`;
+}
+
+/**
+ * The phone's red limit note's reset: the clock alone on the reset's own local day ("15:50"), the weekday and clock on
+ * any other day, tomorrow included ("Sat 03:00"). A weekly limit resets within the week, so the weekday is enough.
+ * Empty for no or an unreadable time.
+ */
+export function limitResetShort(iso: string | null, nowMs: number): string {
+  if (!iso) return "";
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  const clock = clockTime(iso);
+  return startOfDay(at) === startOfDay(new Date(nowMs)) ? clock : `${DAYS[at.getDay()]} ${clock}`;
+}
+
+/** "today at 13:05" or "Fri 5 Dec at 13:05": when a read was made. Empty for an unreadable time. */
+export function readWhen(iso: string, nowMs: number): string {
+  const day = dayWords(iso, nowMs);
+  return day ? `${day} at ${clockTime(iso)}` : "";
+}
+
+/** True when a window's reset passed after the read that holds it: both times readable and readAt < resetsAt <= now. */
+export function resetSinceRead(resetsAt: string | null, readAt: string | null, nowMs: number): boolean {
+  if (!resetsAt || !readAt) return false;
+  const reset = Date.parse(resetsAt);
+  const read = Date.parse(readAt);
+  return Number.isFinite(reset) && Number.isFinite(read) && Number.isFinite(nowMs) && read < reset && reset <= nowMs;
+}
+
+/**
+ * Every reset the Usage page and the header meter count down to: the held windows' and every other subscription's, so
+ * both clocks flip on the same second.
+ */
+export function clockResets(usage: UsageInfo): (string | null)[] {
+  return [...usage.windows, ...(usage.others ?? []).flatMap((o) => o.windows)].map((w) => w.resetsAt);
 }
 
 const SESSION_MS = 5 * 3_600_000;
@@ -117,8 +155,8 @@ export function windowPace(window: Pick<UsageWindow, "kind" | "resetsAt" | "perc
   return { gone, pace, fullAt: hitAt !== null && hitAt < resets ? hitAt : null, showLine: gone >= PACE_FROM };
 }
 
-/** "today", "tomorrow", "Sat 6 Dec": the day words of a reset line. */
-function dayWords(ms: number, nowMs: number): string {
+/** "today", "tomorrow", "Sat 6 Dec": the day words of a time in epoch ms. */
+function dayWordsAt(ms: number, nowMs: number): string {
   const at = new Date(ms);
   const diff = Math.round((startOfDay(at) - startOfDay(new Date(nowMs))) / 86_400_000);
   return diff === 0 ? "today" : diff === 1 ? "tomorrow" : `${DAYS[at.getDay()]} ${at.getDate()} ${MONTHS[at.getMonth()]}`;
@@ -130,7 +168,7 @@ export const paceFigure = (pace: WindowPace) => `${pace.pace.toFixed(2)}×`;
 /** What follows the figure: "pace · 56% by the reset", or "pace · 100% tomorrow at 15:18" when it fills first. */
 export function paceRest(pace: WindowPace, nowMs: number): string {
   if (pace.fullAt === null) return `pace · ${Math.round(pace.pace * 100)}% by the reset`;
-  return `pace · 100% ${dayWords(pace.fullAt, nowMs)} at ${clockTime(new Date(pace.fullAt).toISOString())}`;
+  return `pace · 100% ${dayWordsAt(pace.fullAt, nowMs)} at ${clockTime(new Date(pace.fullAt).toISOString())}`;
 }
 
 /** "0.56× pace · 56% by the reset", "1.30× pace · 100% tomorrow at 15:18". */

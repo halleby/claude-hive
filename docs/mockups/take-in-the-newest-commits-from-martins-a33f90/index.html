@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-skin="andon" data-card-marks="track" data-card-pill="outline" data-density="comfortable">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Martin's commits mockup</title>
+<link rel="stylesheet" href="hive.css">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<main class="mk-overview">
+  <div>
+    <h1>Take in Martin’s 11 newest commits: what you see</h1>
+    <p>Five of the eleven commits change a screen. Each screen here is the running hive’s own page and stylesheet, in
+      Andon, with only the new parts changed. Use the strip at the foot of each page to move between screens, to switch
+      a screen’s state, and to see it in Dark.</p>
+  </div>
+
+  <section>
+    <h2>Screens</h2>
+    <div class="mk-cards">
+      <a class="mk-card" href="usage.html" data-mk-link><b>Usage page</b><span>Refresh, the signed-in subscription, and Other subscriptions with Forget. States: signed in, a failed read, just after a restart.</span></a>
+      <a class="mk-card" href="spec-card.html" data-mk-link><b>Spec · card page</b><span>Pause before the planner under the lane bar’s buttons and under the Send row’s. Sign off &amp; pause is gone. Flip the switch, then try the states.</span></a>
+      <a class="mk-card" href="spec-home.html" data-mk-link><b>Spec · Home entry</b><span>The switch right after Sign off, on Home’s Spec entry.</span></a>
+      <a class="mk-card" href="spec-paused.html" data-mk-link><b>After sign-off</b><span>What Sign off does with the switch on: the card waits in Plan, paused, with Resume and Back to Spec.</span></a>
+      <a class="mk-card" href="phone.html" data-mk-link><b>Phone</b><span>The usage meter in the header, the red limit note, ☰ with Retry all and “Signed in to”, New idea on the keyboard, Spec and Usage.</span></a>
+    </div>
+  </section>
+
+  <section>
+    <h2>The 11 commits</h2>
+    <table class="mk-table">
+      <thead>
+        <tr><th>Commit</th><th>What changes for you</th><th>In the mockup</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>68295e0</code></td><td>ARCHITECTURE.md’s longest sections move to <code>docs/architecture/</code>. Nothing on screen.</td><td>Not shown</td></tr>
+        <tr><td><code>bf2717f</code></td><td>The developer never starts a subagent in its own worktree. Nothing on screen.</td><td>Not shown</td></tr>
+        <tr><td><code>db9cdf7</code></td><td>Setup prepares the project’s own app, so Try it opens the app you know. No new screen.</td><td>Not shown</td></tr>
+        <tr><td><code>bd3016b</code></td><td>Setup builds what the app serves in the worktree and keeps every port on the card’s ports. No new screen.</td><td>Not shown</td></tr>
+        <tr><td><code>d74d66b</code></td><td>An amendment with nothing left to build goes from Plan straight back to Try it, with a Hive note that says why. No new screen.</td><td>Not shown</td></tr>
+        <tr><td><code>691942b</code></td><td>Usage names the signed-in subscription and keeps every other one’s last known usage, with its age and Forget. The header meter’s tooltip starts with “Signed in to”.</td><td>Usage page, ☰ on the phone</td></tr>
+        <tr><td><code>a7a29f7</code></td><td>Refresh on the Usage page reads <code>/usage</code> now.</td><td>Usage page</td></tr>
+        <tr><td><code>aa1618f</code></td><td>Sign off &amp; pause becomes the Pause before the planner switch, which every sign-off honours: Sign off, Review &amp; sign off, Send &amp; sign off and an amendment’s own sign-off. It lasts one sign-off.</td><td>Spec · card, Spec · Home, After sign-off, Phone</td></tr>
+        <tr><td><code>73f7954</code></td><td>The phone’s header shows the usage meter in the name’s place, or a red note while the limit holds. New idea becomes a +.</td><td>Phone</td></tr>
+        <tr><td><code>48e273b</code></td><td>A phone form ends on the keyboard, with its buttons pinned above it. The iPhone status-bar parts stay out.</td><td>Phone: New idea</td></tr>
+        <tr><td><code>7f87616</code></td><td>Nothing to change: the fork’s phone Home already puts Working right under the entries.</td><td>Phone: Home</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Where the mockup differs from Martin’s</h2>
+    <ul>
+      <li><b>Who is signed in</b> stays where the account is today, at the top right of Usage, now “Claude Code is signed in to Hallaxy 💫 · Max plan”. Martin puts it inside Plan limits with a Signed in badge, and shows the email there too.</li>
+      <li><b>A personal subscription is named by your Claude username</b>, not by its organization, which Claude names after your email. A team’s organization, such as Northwind, shows as it’s sent.</li>
+      <li><b>A sign-off the switch paused</b> leaves the card paused in Plan, as Sign off &amp; pause does in the fork today: off Home, with Resume and Back to Spec. Martin lists it on Home as “Plan · paused”, needs you.</li>
+      <li><b>The phone’s + and ☰</b> stay 44px targets, as the fork’s phone rules ask. Martin’s are 32px. Home’s side padding goes from 12px to 8px so the meter fits 390px.</li>
+      <li><b>New idea on the phone</b> keeps the fork’s form that drops from the header. Martin moved his forms into bottom sheets.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Open in this mockup</h2>
+    <ul>
+      <li><b>Where the username comes from.</b> accountInfo() sends the organization, the plan and the email, but no username. Claude Code keeps the username only in its own <code>.claude.json</code>, so the hive keeps a small reader of it for the username alone, used only when its account matches the one accountInfo() names. The brief said that reader goes.</li>
+      <li><b>Narrow phones.</b> The header meter fits 390px with 16px bars. Below about 375px its end clips, as in Martin’s.</li>
+    </ul>
+  </section>
+</main>
+<script>window.MK = { page: "index.html", states: [] };</script>
+<script src="mock.js"></script>
+</body>
+</html>

@@ -14,9 +14,11 @@ import { Hive } from "./hive";
 import { Notifier, Presence } from "./notifications";
 import { Rulebooks } from "./rulebook";
 import {
-  CAN_SYMLINK, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, type TempRepo,
+  CAN_SYMLINK, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, okUsageRead, type TempRepo,
 } from "./testing";
 import { UsageService } from "./usage";
+import { subscriptionId } from "./usage/subscription";
+import { SubscriptionStore } from "./usage/subscriptions";
 
 interface Reply {
   status: number;
@@ -32,6 +34,7 @@ describe("the API's local-only guard", () => {
   let usageSource: FakeUsageSource;
   let usage: UsageService;
   let hub: EventHub;
+  let subscriptions: SubscriptionStore;
   let sender: FakeSender;
   let sounds: FakeSounds;
   let presence: Presence;
@@ -44,7 +47,8 @@ describe("the API's local-only guard", () => {
     usageSource = new FakeUsageSource();
     const role = (name: string) => ({ name, model: "opus", kind: "conversation", instructions: "" });
     const chats = new ProjectChats({ db, hub, runner, role });
-    usage = new UsageService({ source: usageSource, hub });
+    subscriptions = new SubscriptionStore(db);
+    usage = new UsageService({ source: usageSource, hub, subscriptions });
     const hive = new Hive({
       db, hub, git, runner, probe: new FakeProbe(), role, specFormatDir: "/nonexistent", chats,
     });
@@ -90,7 +94,9 @@ describe("the API's local-only guard", () => {
   it("answers the held plan usage at once, and starts no read (docs/specs/2026-11-29-usage-status.md)", async () => {
     const r = await send("GET", "/api/usage", { host: `127.0.0.1:${port}` });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ status: "reading", windows: [], tips: null, readAt: null, error: null, nextReadAt: null, limit: null });
+    expect(r.body).toEqual({
+      status: "reading", account: null, windows: [], tips: null, readAt: null, error: null, nextReadAt: null, limit: null, others: [],
+    });
     expect(usageSource.calls).toBe(0);
     // After a read, it answers what that read left.
     await usage.read();
@@ -113,6 +119,89 @@ describe("the API's local-only guard", () => {
     expect(r.body.limit).toBeNull();
     const foreign = await send("POST", "/api/usage/retry-all", { host: `127.0.0.1:${port}`, origin: "https://example.com" });
     expect(foreign.status).toBe(403);
+  });
+
+  // docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Usage per subscription: Refresh.
+  it("answers Refresh with the usage once the read is applied, after usage.updated, and refuses it from another origin", async () => {
+    const sent: unknown[] = [];
+    hub.subscribe((e) => {
+      if (e.type === "usage.updated") sent.push(e.usage);
+    });
+    const r = await send("POST", "/api/usage/refresh", { host: `127.0.0.1:${port}` });
+    expect(r.status).toBe(200);
+    expect(usageSource.calls).toBe(1);
+    expect(sent).toHaveLength(1);
+    expect(r.body.status).toBe("ok");
+    expect(r.body).toEqual(usage.info());
+    const foreign = await send("POST", "/api/usage/refresh", { host: `127.0.0.1:${port}`, origin: "https://example.com" });
+    expect(foreign.status).toBe(403);
+    expect(usageSource.calls).toBe(1);
+  });
+
+  it("answers Refresh with 200 and a failed read when the source throws", async () => {
+    usageSource.read = async () => {
+      throw new Error("getaddrinfo ENOTFOUND claude.ai");
+    };
+    const r = await send("POST", "/api/usage/refresh", { host: `127.0.0.1:${port}` });
+    expect(r.status).toBe(200);
+    expect(r.body.status).toBe("failed");
+    expect(r.body.error).toContain("ENOTFOUND");
+  });
+
+  // Forget.
+  it("forgets a stored subscription by id, tells every page, and answers the usage without it", async () => {
+    const at = "2026-12-06T13:05:00.000Z";
+    const acme = { id: subscriptionId("Acme"), name: "Acme", plan: "Max plan" };
+    const corvus = { id: subscriptionId("FOSS (Corvus)"), name: "FOSS (Corvus)", plan: "Team plan" };
+    subscriptions.put(acme, [], at);
+    subscriptions.put(corvus, [], at);
+    const sent: unknown[] = [];
+    hub.subscribe((e) => {
+      if (e.type === "usage.updated") sent.push(e.usage);
+    });
+    const r = await send("DELETE", `/api/usage/subscriptions/${acme.id}`, { host: `127.0.0.1:${port}` });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual(usage.info());
+    expect(r.body.others.map((s: { name: string }) => s.name)).toEqual(["FOSS (Corvus)"]);
+    expect(sent).toEqual([r.body]);
+    const again = await send("DELETE", `/api/usage/subscriptions/${acme.id}`, { host: `127.0.0.1:${port}` });
+    expect(again.status).toBe(404);
+    expect(again.body).toEqual({ error: "No such subscription." });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("refuses Forget with 409 while the usage is fixed from a file, and keeps the stored subscription", async () => {
+    const acme = { id: subscriptionId("Acme"), name: "Acme", plan: "Max plan" };
+    subscriptions.put(acme, [], "2026-12-06T13:05:00.000Z");
+    vi.spyOn(usage, "isFixed").mockReturnValue(true);
+    const r = await send("DELETE", `/api/usage/subscriptions/${acme.id}`, { host: `127.0.0.1:${port}` });
+    expect([r.status, r.body]).toEqual([409, { error: "The usage is fixed from a file, so there's nothing to forget." }]);
+    expect(subscriptions.list().map((s) => s.id)).toEqual([acme.id]);
+  });
+
+  it("answers 404 No such subscription. for an id nobody stored, and refuses Forget from another origin", async () => {
+    const id = subscriptionId("Acme");
+    subscriptions.put({ id, name: "Acme", plan: null }, [], "2026-12-06T13:05:00.000Z");
+    const unknown = await send("DELETE", "/api/usage/subscriptions/0123456789abcdef", { host: `127.0.0.1:${port}` });
+    expect(unknown.status).toBe(404);
+    expect(unknown.body).toEqual({ error: "No such subscription." });
+    const foreign = await send("DELETE", `/api/usage/subscriptions/${id}`, { host: `127.0.0.1:${port}`, origin: "https://example.com" });
+    expect(foreign.status).toBe(403);
+    expect(subscriptions.get(id)).toBeDefined();
+  });
+
+  it("holds no @ in GET /api/usage or the stored setting for a personal account", async () => {
+    usageSource.reads.push(okUsageRead(16, 2, "", {
+      organization: "x@y.com's Organization", subscriptionType: "Claude Max", email: "x@y.com",
+    }));
+    const refreshed = await send("POST", "/api/usage/refresh", { host: `127.0.0.1:${port}` });
+    expect(refreshed.body.account).toEqual({ id: subscriptionId("x@y.com's Organization"), name: "Personal", plan: "Max plan" });
+    const r = await send("GET", "/api/usage", { host: `127.0.0.1:${port}` });
+    expect(JSON.stringify(r.body)).not.toContain("@");
+    expect(JSON.stringify(refreshed.body)).not.toContain("@");
+    const stored = db.getSetting("usageSubscriptions");
+    expect(stored).toBeTruthy();
+    expect(JSON.stringify(stored)).not.toContain("@");
   });
 
   it("serves For you", async () => {
@@ -654,16 +743,36 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
     expect((await send("GET", "/api/projects")).status).toBe(200);
   });
 
-  // docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Sign off & pause
-  it("passes { pause: true } from POST /api/cards/:id/signoff to Hive.signoff, and pause false without it", async () => {
+  // docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Pause before the planner: Sign off takes no options, and a
+  // page left open from before the switch, which still sends { pause }, is told to reload.
+  it("refuses POST /api/cards/:id/signoff with { pause } and passes an empty body to Hive.signoff", async () => {
     const card = hive.createCard("p1", "Font", "Make the font adjustable.");
     const signoff = vi.spyOn(hive, "signoff").mockResolvedValue(hive.board().cards.find((c) => c.id === card.id)!);
-    expect((await send("POST", `/api/cards/${card.id}/signoff`, { pause: true })).status).toBe(200);
-    expect(signoff).toHaveBeenLastCalledWith(card.id, { pause: true });
+    for (const pause of [true, false, "yes"]) {
+      const r = await send("POST", `/api/cards/${card.id}/signoff`, { pause });
+      expect([r.status, r.body]).toEqual([400, { error: "Reload the page: pausing is now the Pause before the planner switch." }]);
+    }
+    expect(signoff).not.toHaveBeenCalled();
     expect((await send("POST", `/api/cards/${card.id}/signoff`)).status).toBe(200);
-    expect(signoff).toHaveBeenLastCalledWith(card.id, { pause: false });
-    expect((await send("POST", `/api/cards/${card.id}/signoff`, { pause: "yes" })).status).toBe(200);
-    expect(signoff).toHaveBeenLastCalledWith(card.id, { pause: false });
+    expect(signoff).toHaveBeenLastCalledWith(card.id);
+  });
+
+  it("sets Pause before the planner with PUT /api/cards/:id/pause-before-planner, in Spec only", async () => {
+    const card = hive.createCard("p1", "Font", "Make the font adjustable.");
+    const path = `/api/cards/${card.id}/pause-before-planner`;
+    for (const on of ["yes", 1, null]) {
+      const r = await send("PUT", path, { on });
+      expect([r.status, r.body]).toEqual([400, { error: "on must be true or false." }]);
+    }
+    const outside = await send("PUT", path, { on: true });
+    expect([outside.status, outside.body]).toEqual([409, { error: "Pause before the planner is set in Spec." }]);
+    db.updateCard(card.id, { lane: "spec" });
+    const on = await send("PUT", path, { on: true });
+    expect(on.status).toBe(200);
+    expect(on.body).toMatchObject({ id: card.id, lane: "spec", pauseBeforePlanner: true });
+    expect(db.getCard(card.id)!.pauseBeforePlanner).toBe(true);
+    const off = await send("PUT", path, { on: false });
+    expect(off.body).toMatchObject({ pauseBeforePlanner: false });
   });
 });
 

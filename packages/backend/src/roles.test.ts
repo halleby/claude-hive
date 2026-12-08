@@ -73,6 +73,33 @@ describe("reading roles/", () => {
   });
 });
 
+// What setup and the developer are told about the app, its built files and its subagents. Read through listRoles(),
+// with the CRLF line endings of the files read as LF, so the line breaks in each phrase match.
+describe("the setup and developer texts", () => {
+  const instructions = (name: string) => {
+    const entry = listRoles().find((e) => e.name === name);
+    if (!entry || !("role" in entry)) throw new Error(`no role file ${name}`);
+    return entry.role.instructions.replace(/\r\n/g, "\n");
+  };
+
+  it("tells setup to prepare the project's own app whatever the card is about, never a tool the worktree's name points at", () => {
+    const text = instructions("setup");
+    expect(text).toContain("**The app:** set up the project's own app");
+    expect(text).toContain("Set it up whole, whatever\n  the card is about.");
+    expect(text).toContain("never narrow the setup to what they name");
+    expect(text).toContain("isn't the app, unless the repo has nothing else to run");
+    expect(text).toContain("**Built files come from this worktree:**");
+    expect(text).toContain("the start command builds them from this worktree first");
+    expect(text).toContain("also the ones it opens later, such as a simulator or worker switched on");
+  });
+
+  it("tells the developer that its subagents work in the card's worktree", () => {
+    expect(instructions("developer")).toContain(
+      "**Subagents work in this worktree:** never start one with `isolation: \"worktree\"`.",
+    );
+  });
+});
+
 // docs/specs/2026-11-30-chat-about-this-works-like-claude-code-s.md: the roles that chat with the person say that the
 // AskUserQuestion rule is about asking, so a reply to their words in prose is right.
 describe("the real role files and the ask rule", () => {

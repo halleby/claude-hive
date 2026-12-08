@@ -5,8 +5,8 @@ import { pausedBarNote, pausedChatLines, pausedLine } from "./waitWords";
 
 const since = new Date().toISOString();
 const at = resetWords(since);
-const paused = (over: { stopped?: string | null; leftQueue?: boolean } = {}) =>
-  ({ since, stopped: over.stopped ?? null, leftQueue: over.leftQueue ?? false });
+const paused = (over: { stopped?: string | null; leftQueue?: boolean; signoff?: boolean } = {}) =>
+  ({ since, stopped: over.stopped ?? null, leftQueue: over.leftQueue ?? false, ...(over.signoff ? { signoff: true } : {}) });
 
 describe("a paused card's words", () => {
   it("says since when, in the reset's words", () => {
@@ -25,6 +25,12 @@ describe("a paused card's words", () => {
       `You paused the card at ${at}.`, "It left the Land on main queue, and the cards behind it moved up.",
     ]);
     expect(pausedChatLines({ paused: null, lane: "build", appStopped: false })).toEqual([]);
+  });
+
+  // Check round 2: after a sign-off that paused (Pause before the planner), "You paused the card" isn't true.
+  it("says nothing of its own after a sign-off paused the card: the hive's sign-off note says why", () => {
+    expect(pausedChatLines({ paused: paused({ signoff: true }), lane: "plan", appStopped: false })).toEqual([]);
+    expect(pausedChatLines({ paused: paused({ signoff: true }), lane: "build", appStopped: false })).toEqual([]);
   });
 
   it("doesn't say Resume runs a turn that waited on a question: your answer starts it", () => {

@@ -125,6 +125,12 @@ textarea.control {
   gap: var(--space-3);
 }
 
+/* The header, list and messages above the buttons: no box of its own above 40rem; on a phone it scrolls and the buttons
+   stay below it. */
+.fields {
+  display: contents;
+}
+
 .note {
   margin: 0;
   color: var(--color-text-muted);
@@ -142,5 +148,26 @@ textarea.control {
 @media (max-width: 60rem) {
   .form {
     max-height: var(--chat-draft-max-height-stacked);
+  }
+}
+
+/* A phone: everything above the buttons scrolls in one box, so the list doesn't scroll inside it. */
+@media (max-width: 40rem) {
+  .fields {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .fields > .list {
+    flex: none;
+    overflow: visible;
+  }
+
+  .actions {
+    flex-shrink: 0;
   }
 }

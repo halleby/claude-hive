@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { FolderCompletion } from "@hive/shared";
 import { api } from "../api/client";
 import styles from "./ProjectPathInput.module.css";
+import { useKeepFieldInView } from "./keepFieldInView";
 import { TextField } from "./ui/TextField";
 
 interface Props {
@@ -22,6 +23,9 @@ export function ProjectPathInput({ id, value, onChange, placeholder }: Props) {
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const latest = useRef(0);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // On a phone the field (and with it its folder list) is scrolled into view once the keyboard has settled.
+  useKeepFieldInView(boxRef);
 
   useEffect(() => {
     const ticket = ++latest.current;
@@ -80,7 +84,7 @@ export function ProjectPathInput({ id, value, onChange, placeholder }: Props) {
   }
 
   return (
-    <div className={styles.box} data-takes-escape={open || undefined}>
+    <div ref={boxRef} className={styles.box} data-takes-escape={open || undefined}>
       <TextField
         id={id}
         className={styles.input}

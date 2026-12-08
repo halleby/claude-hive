@@ -7,13 +7,47 @@ import { ago } from "./ago";
 import { useUsage } from "./usage";
 import { Icon } from "./ui/Icon";
 import { UsageBar } from "./UsageBar";
-import { countdownText, errorSentence, resetShort, retryAt, retryText, useCountdownNow } from "./usageTime";
+import {
+  clockResets,
+  countdownText,
+  errorSentence,
+  limitResetShort,
+  resetShort,
+  retryAt,
+  retryText,
+  useCountdownNow,
+} from "./usageTime";
 import styles from "./UsageMeter.module.css";
 
-function Note({ text, title, failed = false }: { text: string; title: string; failed?: boolean }) {
+/** `line` is the desktop's header, `rows` ☰'s sheet on a phone, `stacked` the phone's header. */
+export type UsageMeterLayout = "line" | "rows" | "stacked";
+
+type Limit = NonNullable<UsageInfo["limit"]>;
+
+/** "Signed in to Ana (Max)": the subscription Claude Code is signed in to, the plan left out when it has none. */
+function signedInText(usage: UsageInfo): string | null {
+  const account = usage.account;
+  if (!account) return null;
+  return `Signed in to ${account.name}${account.plan ? ` (${account.plan})` : ""}`;
+}
+
+/** A tooltip with the signed-in line first, when the read names an account. */
+const withAccount = (signedIn: string | null, title: string) => (signedIn ? `${signedIn}\n${title}` : title);
+
+function Note({
+  text,
+  title,
+  layout,
+  failed = false,
+}: {
+  text: string;
+  title: string;
+  layout: UsageMeterLayout;
+  failed?: boolean;
+}) {
   return (
-    <NavLink to="/usage" className={styles.meter} title={title} aria-label={text}>
-      <Icon name="navigation.usage" className={styles.gauge} />
+    <NavLink to="/usage" className={styles.meter} title={title} aria-label={text} data-layout={layout} data-note>
+      {layout === "stacked" ? null : <Icon name="navigation.usage" className={styles.gauge} />}
       <span className={styles.note} data-tone={failed ? "failed" : undefined}>
         {text}
       </span>
@@ -24,21 +58,32 @@ function Note({ text, title, failed = false }: { text: string; title: string; fa
 const RETRY_ALL_TITLE =
   "Start every waiting card's turn now, for example after you switch account. A card that hits the limit again waits again.";
 
-/** While the plan's limit holds: one red line to the Usage page, and Retry all beside it. */
-function LimitLine({ limit }: { limit: NonNullable<UsageInfo["limit"]> }) {
-  const [busy, setBusy] = useState(false);
-  // A ref as well as state: a second click before the re-render must not send a second request.
-  const busyRef = useRef(false);
+/**
+ * The limit's words, shared by the desktop's line and the phone's red note so the two can't drift: its capitalised
+ * name, the line's parts ("Weekly limit hit", "2 cards wait", "resets Sat 12 Dec 03:00"), the full line and the tooltip.
+ */
+function limitWords(limit: Limit, signedIn: string | null) {
   const name = limit.name.charAt(0).toUpperCase() + limit.name.slice(1);
   const cards = limit.waiting === 0 ? null : limit.waiting === 1 ? "1 card waits" : `${limit.waiting} cards wait`;
   const resets = limit.resetsAt ? resetWords(limit.resetsAt) : "";
   const parts = [`${name} hit`, cards, resets ? `resets ${resets}` : null].filter((part): part is string => part !== null);
-  const text = parts.join(" · ");
-  const title = [
-    `${name} hit${resets ? ` · resets ${resets}` : ""}`,
-    `${cards ? `${cards} for it. ` : ""}Cards carry on by themselves then, or as soon as a usage read shows the limit has lifted.`,
-    "Usage is read every minute while cards wait.",
-  ].join("\n");
+  const title = withAccount(
+    signedIn,
+    [
+      `${name} hit${resets ? ` · resets ${resets}` : ""}`,
+      `${cards ? `${cards} for it. ` : ""}Cards carry on by themselves then, or as soon as a usage read shows the limit has lifted.`,
+      "Usage is read every minute while cards wait.",
+    ].join("\n"),
+  );
+  return { name, cards, resets, parts, text: parts.join(" · "), title };
+}
+
+/** While the plan's limit holds, on the desktop and in ☰'s sheet: one red line to the Usage page, and Retry all beside it. */
+function LimitLine({ limit, layout, signedIn }: { limit: Limit; layout: UsageMeterLayout; signedIn: string | null }) {
+  const [busy, setBusy] = useState(false);
+  // A ref as well as state: a second click before the re-render must not send a second request.
+  const busyRef = useRef(false);
+  const { cards, resets, parts, text, title } = limitWords(limit, signedIn);
 
   async function retryAll() {
     if (busyRef.current) return;
@@ -55,7 +100,7 @@ function LimitLine({ limit }: { limit: NonNullable<UsageInfo["limit"]> }) {
   }
 
   return (
-    <div className={styles.limit}>
+    <div className={styles.limit} data-layout={layout}>
       <NavLink to="/usage" className={styles.limitMeter} title={title} aria-label={text}>
         <Icon name="badges.limit-wait" size="md" />
         <span className={styles.limitWhat}>{parts[0]}</span>
@@ -75,27 +120,81 @@ function LimitLine({ limit }: { limit: NonNullable<UsageInfo["limit"]> }) {
 }
 
 /**
- * The plan-usage meter in the header: session and week, each a slim bar and its percentage, then Fable's week as just
- * "Fable 2%", with no bar or countdown. While the plan's limit holds, the limit line instead. Opens the Usage page.
+ * While the plan's limit holds, in the phone's header: a red note of two short lines, the limit's name with "hit" and
+ * "resets" with a short time. It opens ☰'s sheet, which has the full line, the cards waiting and Retry all. Its
+ * spoken name is the desktop's full line.
  */
-export function UsageMeter() {
-  const usage = useUsage();
-  // Every window's reset in every status, exactly as the Usage page's clock gets them, though the meter shows only
-  // two countdowns and the failed, reading and no-limits notes none. Same input, so both clocks switch between 30 s
-  // and second ticks at the same moment and stay in phase: a Fable week under an hour, or a failed read that keeps
-  // the last windows, ticks the meter too. The retry time goes in too, as on the page, so a failed read's countdown
-  // switches both clocks to second ticks and reads a fresh now in both at the same moment. Called before the early
-  // returns, as hooks must be.
-  const now = useCountdownNow(usage.windows.map((w) => w.resetsAt), retryAt(usage));
+function LimitNote({
+  limit, now, signedIn, onOpenMenu, menuOpen,
+}: { limit: Limit; now: number; signedIn: string | null; onOpenMenu?: () => void; menuOpen?: boolean }) {
+  const { name, text, title } = limitWords(limit, signedIn);
+  const resets = limitResetShort(limit.resetsAt, now);
+  return (
+    <button
+      type="button"
+      className={styles.limitNote}
+      data-layout="stacked"
+      aria-expanded={menuOpen ?? false}
+      aria-label={text}
+      title={title}
+      onClick={onOpenMenu}
+    >
+      <span className={styles.limitNoteLine} data-what>
+        {name} hit
+      </span>
+      {resets ? (
+        <span className={styles.limitNoteLine}>
+          resets <time className={styles.limitTime}>{resets}</time>
+        </span>
+      ) : null}
+    </button>
+  );
+}
 
-  if (usage.limit) return <LimitLine limit={usage.limit} />;
-  if (usage.status === "reading") return <Note text="Reading usage…" title="Reading usage from Claude Code" />;
+/**
+ * The plan-usage meter: session and week, each a slim bar and its percentage, then Fable's week as just "Fable 2%",
+ * with no bar or countdown. While the plan's limit holds, the limit line instead. One component in three layouts, so
+ * every place reads the same state, clock and colours:
+ * - `line`, the desktop's header: one line, opening the Usage page.
+ * - `rows`, ☰'s sheet on a phone: wider rows.
+ * - `stacked`, the phone's header: session over week on one grid (label, bar, percentage, countdown); while the limit
+ *   holds, a red note that calls `onOpenMenu`.
+ */
+export function UsageMeter({
+  layout = "line", onOpenMenu, menuOpen,
+}: {
+  layout?: UsageMeterLayout;
+  onOpenMenu?: () => void;
+  /** Whether ☰ is open, for the red note's `aria-expanded`. */
+  menuOpen?: boolean;
+} = {}) {
+  const usage = useUsage();
+  // Every reset `clockResets` lists, in every status, exactly as the Usage page's clock gets them, so both clocks
+  // switch between 30 s and second ticks at the same moment and stay in phase. The retry time goes in too, as on the
+  // page. Called before the early returns, as hooks must be.
+  const now = useCountdownNow(clockResets(usage), retryAt(usage));
+  const signedIn = signedInText(usage);
+
+  if (usage.limit)
+    return layout === "stacked" ? (
+      <LimitNote limit={usage.limit} now={now} signedIn={signedIn} onOpenMenu={onOpenMenu} menuOpen={menuOpen} />
+    ) : (
+      <LimitLine limit={usage.limit} layout={layout} signedIn={signedIn} />
+    );
+  if (usage.status === "reading")
+    return <Note text="Reading usage…" title={withAccount(signedIn, "Reading usage from Claude Code")} layout={layout} />;
   if (usage.status === "no-limits")
-    return <Note text="No plan limits" title="Claude Code reported no plan limits, so there is nothing to show." />;
+    return (
+      <Note
+        text="No plan limits"
+        title={withAccount(signedIn, "Claude Code reported no plan limits, so there is nothing to show.")}
+        layout={layout}
+      />
+    );
   if (usage.status === "failed") {
     const retry = retryText(retryAt(usage), now);
     const sentence = `Usage unavailable: ${errorSentence(usage.error)}`;
-    return <Note text="Usage unavailable" failed title={retry ? `${sentence} ${retry}` : sentence} />;
+    return <Note text="Usage unavailable" failed title={withAccount(signedIn, retry ? `${sentence} ${retry}` : sentence)} layout={layout} />;
   }
 
   const shown: { window: UsageWindow; short: string; long: string; bar: boolean }[] = [];
@@ -104,17 +203,17 @@ export function UsageMeter() {
   const fable = usage.windows.find((w) => w.kind === "weekly_scoped" && w.model === "Fable");
   if (session) shown.push({ window: session, short: "Session", long: "session", bar: true });
   if (week) shown.push({ window: week, short: "Week", long: "week", bar: true });
-  if (fable) shown.push({ window: fable, short: "Fable", long: "Fable", bar: false });
-  if (shown.length === 0) return <Note text="Usage" title="Plan usage" />;
+  // Fable's week stays off the phone's two-line header: it has no bar or countdown to line up.
+  if (fable && layout !== "stacked") shown.push({ window: fable, short: "Fable", long: "Fable", bar: false });
+  if (shown.length === 0) return <Note text="Usage" title={withAccount(signedIn, "Plan usage")} layout={layout} />;
 
   const label = `Usage: ${shown.map((s) => `${s.long} ${s.window.percent}% used`).join(", ")}`;
-  const lines = shown.map(
-    (s) => `${s.short} ${s.window.percent}% used, resets ${resetShort(s.window.resetsAt, now)}`,
-  );
+  const lines = shown.map((s) => `${s.short} ${s.window.percent}% used, resets ${resetShort(s.window.resetsAt, now)}`);
   if (usage.readAt) lines.push(`Updated ${ago(usage.readAt, now)}`);
+  const stacked = layout === "stacked";
   return (
-    <NavLink to="/usage" className={styles.meter} aria-label={label} title={lines.join("\n")}>
-      <Icon name="navigation.usage" className={styles.gauge} />
+    <NavLink to="/usage" className={styles.meter} aria-label={label} title={withAccount(signedIn, lines.join("\n"))} data-layout={layout}>
+      {stacked ? null : <Icon name="navigation.usage" className={styles.gauge} />}
       {shown.map((s) => {
         const countdown = s.bar ? countdownText(s.window.resetsAt, now) : null;
         return (
@@ -122,7 +221,12 @@ export function UsageMeter() {
             <span className={styles.label}>{s.short}</span>
             {s.bar ? <UsageBar percent={s.window.percent} severity={s.window.severity} size="meter" /> : null}
             <span className={styles.percent}>{s.window.percent}%</span>
-            {countdown ? <span className={styles.reset}>· {countdown}</span> : null}
+            {/* Stacked, the cell is always there, so the next line's letter never slides into the fourth column. */}
+            {stacked ? (
+              <span className={styles.reset}>{countdown ?? ""}</span>
+            ) : countdown ? (
+              <span className={styles.reset}>· {countdown}</span>
+            ) : null}
           </span>
         );
       })}
