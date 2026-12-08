@@ -14,8 +14,12 @@ export interface UsageSource {
   read(): Promise<UsageRead>;
 }
 
-export const USAGE_TIMEOUT_MS = 30_000;
-export const USAGE_TIMEOUT_MESSAGE = "Claude Code didn't answer within 30 s";
+/**
+ * How long a read may take. `/usage` starts no model turn, so Claude Code's start-up waits about 11 s for one before it
+ * goes on; on Windows a read took 8–53 s (docs/changelog/2026-12-07-usage-read-time-limit.md).
+ */
+export const USAGE_TIMEOUT_MS = 120_000;
+export const USAGE_TIMEOUT_MESSAGE = "Claude Code didn't answer within 2 min";
 
 /**
  * Keep what a `/usage` query says: the usage_report on its (synthetic) assistant message, that message's text, and the
