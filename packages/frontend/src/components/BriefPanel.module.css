@@ -58,3 +58,7 @@
   padding-top: var(--space-4);
   border-top: var(--border-width) solid var(--color-border);
 }
+
+.stepFlag {
+  color: var(--color-text-secondary);
+}

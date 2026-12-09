@@ -15,7 +15,7 @@ import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import { Rulebooks } from "./rulebook";
 import type { Role, TurnRequest } from "./sessions/types";
-import { FakeProbe, FakeRunner, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -121,7 +121,7 @@ describe("the project rulebook in sessions", { timeout: 60_000 }, () => {
     await hive.good(id, { skipMockup: true });
     const writer = lastOf("spec-writer");
     const detail = hive.card(id);
-    writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nThe limit is 24.\n");
+    writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nThe limit is 24.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     hive.review(id);

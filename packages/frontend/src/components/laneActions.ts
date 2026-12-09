@@ -54,6 +54,7 @@ export function laneActionsFor(detail: CardDetail, extras: LaneActionExtras = {}
     branch: detail.branch,
     seeding: detail.seed?.state === "running",
     pausedAtSignoff: detail.paused?.signoff ?? false,
+    step: detail.owed ? { ...detail.owed, landed: !!detail.onMain } : null,
   });
 }
 
@@ -131,6 +132,8 @@ export const LANE_ACTION_CALLS: Record<LaneActionCall, (cardId: string) => Promi
   "move-on": (id) => api.moveOn(id),
   accept: (id) => api.accept(id),
   land: (id) => api.land(id),
+  "run-step": (id) => api.runStep(id),
+  "mark-done": (id) => api.markDone(id),
   "discard-and-land": (id) => api.land(id, true),
   "back-to-tryit": (id) => api.backToTryIt(id),
   "leave-queue": (id) => api.leaveQueue(id),

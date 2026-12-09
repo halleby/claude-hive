@@ -164,3 +164,28 @@ describe("LandConfirm's icons", () => {
     expect(landButton?.querySelector('svg[data-icon="laneActions.land"]')).not.toBeNull();
   });
 });
+
+describe("LandConfirm with a step still owed", () => {
+  it("names the owed step and sends owed with the landing", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "shipPlan").mockResolvedValue(plan());
+    const land = vi.spyOn(api, "land").mockResolvedValue({ ok: true });
+    const owedItem: ForYouItem = {
+      ...item,
+      card: { ...item.card, owed: { name: "Publish the draft", when: "yes", state: null } },
+    };
+    render(
+      <MemoryRouter>
+        <ForYouProvider>
+          <ForYouEntry open onOpenChange={() => {}} item={owedItem} nowMs={Date.now()} />
+        </ForYouProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Land on main" }));
+    await screen.findByRole("group", { name: "Land Fix fonts on main" });
+    expect(screen.getByText(/Land on main with a step still owed\? “Publish the draft” hasn't run\./)).toBeTruthy();
+    await screen.findByText(/Squash the card onto/);
+    fireEvent.click(screen.getAllByRole("button", { name: "Land on main" })[0]!);
+    await waitFor(() => expect(land).toHaveBeenCalledWith("c1", false, true));
+  });
+});

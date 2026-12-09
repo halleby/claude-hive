@@ -19,6 +19,28 @@ Change no other file.
 - **A minor or small card:** write the short form, about the length of the spec format's worked example, with
   "Single agent" as its Implementation strategy. Leave out a section with nothing to say, and don't pad the ones you
   keep.
+- **The result:** write a `## The result` section right after Outcome, from the brief's result. Use the exact form
+  below. The hive reads it with a parser, and Sign off refuses a spec whose section is missing or doesn't read. Each
+  step has one flag line and one `Read back:` line:
+  - "Waits for your yes." for a step that waits for the person's yes in Try it.
+  - "Runs in Build." for a step the developer runs in Build.
+  - "Runs after the landing." for a step that runs only after the card lands.
+  - `Read back:` says in words what a reader finds where the step went, so a verifier can check it.
+  A card whose result lands with its commit says `- **Steps outside the repo:** none.` Don't take the yes away from a
+  step (change `Waits for your yes.` to another flag, or remove the step) once the person has signed off. A spec
+  change that does comes to the person as a question.
+
+```markdown
+## The result
+
+- **What:** The review page, round three.
+- **Goes to:** Artifact · https://claude.ai/artifact/Qm3x7Rk2vB
+- **Steps outside the repo:**
+  1. Publish the draft to the review page.
+     - Waits for your yes.
+     - Read back: the page's version is new, and its banner says round two is closed.
+```
+
 - Don't ask the person to sign off; the hive only allows that on reviewed text.
 - With `set_status`, `ready` means Review, or Sign off after a review, is next. A `waiting` stops the card signing off
   by itself, so say it only when you really need their reply. During a spec keeper turn, don't call it.

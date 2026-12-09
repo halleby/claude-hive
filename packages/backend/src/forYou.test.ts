@@ -18,7 +18,7 @@ import { Hive } from "./hive";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
-import { FakeProbe, FakeRunner, keeperReport, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, keeperReport, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult } from "./testing";
 
 const question: PendingItem = {
   id: "q1", kind: "question",
@@ -527,7 +527,7 @@ describe("Hive.forYou", () => {
     await hive.good(id, { skipMockup: true });
     const writer = runner.last;
     const specFile = join(worktree, hive.card(id).spec!.path);
-    writeFileSync(specFile, "# Printer font size\n");
+    writeFileSync(specFile, withResult("# Printer font size\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     expect(listed()[0]!.kind).toBe("your-turn");
@@ -537,7 +537,7 @@ describe("Hive.forYou", () => {
     await runner.last.end({ kind: "ok", report: { status: "done", blockedReason: null, summary: "", findings: [] } });
     expect(listed()[0]).toMatchObject({ kind: "sign-off" });
 
-    writeFileSync(specFile, "# Printer font size\n\nChanged by hand.\n");
+    writeFileSync(specFile, withResult("# Printer font size\n\nChanged by hand.\n"));
     expect(listed()[0]).toMatchObject({ kind: "review-again" });
   });
 
@@ -579,15 +579,15 @@ describe("Hive.forYou", () => {
       expect(whatYouGetOf(id)).toEqual({ line: "No spec yet" });
 
       const specFile = join(worktree, hive.card(id).spec!.path);
-      writeFileSync(specFile, "# Printer font size\n\nThe spec.\n");
+      writeFileSync(specFile, withResult("# Printer font size\n\nThe spec.\n"));
       expect(whatYouGetOf(id)).toEqual({ line: "Nothing under What you get yet" });
 
-      writeFileSync(specFile, outcome(["- **A size per printer**, from 8 to 24,", "  set in `printer.fontSize`."]));
+      writeFileSync(specFile, withResult(outcome(["- **A size per printer**, from 8 to 24,", "  set in `printer.fontSize`."])));
       expect(whatYouGetOf(id)).toEqual({
         from: "spec", markdown: "- **A size per printer**, from 8 to 24,\n  set in `printer.fontSize`.",
       });
 
-      writeFileSync(specFile, outcome(["- **A size per printer**, from 8 to 32."]));
+      writeFileSync(specFile, withResult(outcome(["- **A size per printer**, from 8 to 32."])));
       expect(whatYouGetOf(id)).toEqual({ from: "spec", markdown: "- **A size per printer**, from 8 to 32." });
     });
   });
@@ -608,7 +608,7 @@ describe("Hive.forYou", () => {
     const s = await waitingInRefine();
     await hive.good(s.id, { skipMockup: true });
     const writer = runner.last;
-    writeFileSync(join(s.worktree, hive.card(s.id).spec!.path), "# Printer font size\n\nThe spec.\n");
+    writeFileSync(join(s.worktree, hive.card(s.id).spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     return s;

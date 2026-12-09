@@ -9,7 +9,7 @@ import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive } from "./hive";
 import type { Role } from "./sessions/types";
-import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -84,7 +84,7 @@ describe("turns and the session feed's live signals", () => {
     await hive.good(id, { skipMockup: true });
     const writer = runner.last;
     const detail = hive.card(id);
-    writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nThe spec.\n");
+    writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     return { id, writer: sessionOf(id, "spec-writer") };
@@ -178,7 +178,7 @@ describe("turns and the session feed's live signals", () => {
       const { id } = await inSpec();
       hive.review(id);
       await lastOf("spec-reviewer").end({ kind: "ok", report: noFindings });
-      writeFileSync(join(hive.card(id).worktreePath!, hive.card(id).spec!.path), "# Printer font size\n\nChanged.\n");
+      writeFileSync(join(hive.card(id).worktreePath!, hive.card(id).spec!.path), withResult("# Printer font size\n\nChanged.\n"));
       hive.review(id);
       await lastOf("spec-reviewer").end({ kind: "ok", report: noFindings });
       expect(db.sessionsFor(id).filter((s) => s.role === "spec-reviewer").map((s) => s.label)).toEqual(["review 1", "review 2"]);

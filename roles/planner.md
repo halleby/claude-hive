@@ -30,6 +30,9 @@ Your working folder is the card's git worktree. Read the spec and the code, and 
   or it's wrong about code that should already be there. A blocked plan goes back to the spec writer with your reason,
   so make it one they can act on.
 - Name a missing tool, and what you couldn't plan, in the step it bears on.
+- **The plan ends at the yes.** The spec's `## The result` lists steps outside the repo. Plan only the work that
+  prepares each step's output on the branch. Don't plan a run of a step that waits for the person's yes or runs
+  after the landing, and plan no second run of any step: the person's yes starts the run, and the hive does it.
 - **A minor or small card:** one chunk, on the developer itself, whatever the Implementation strategy says, and only
   the steps the How-to-verify bullets need. Docs and the changelog go with the code. If the code shows the card is
   bigger, report the new size in `size`, and plan for that size.

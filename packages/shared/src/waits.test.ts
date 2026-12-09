@@ -90,3 +90,19 @@ describe("planWaitWords", () => {
     );
   });
 });
+
+describe("a card that landed with a step still owed", () => {
+  it("doesn't make an idea wait, though it is in Ship", () => {
+    expect(stillWaits({ id: "a", title: "A", lane: "ship", landed: true })).toBe(false);
+    expect(stillWaits({ id: "a", title: "A", lane: "ship", landed: false })).toBe(true);
+  });
+
+  it("has no chain of waiting ideas", () => {
+    const cards: ChainCard[] = [
+      { id: "root", title: "Root", lane: "ship", waitsFor: null, onMain: true },
+      { id: "b", title: "B", lane: "ideas", waitsFor: "root" },
+    ];
+    expect(waitingChain("root", cards)).toEqual([]);
+    expect(waitingChain("root", cards.map((c) => (c.id === "root" ? { ...c, onMain: false } : c))).map((e) => e.id)).toEqual(["b"]);
+  });
+});

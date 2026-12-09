@@ -12,8 +12,7 @@ import type { Role } from "./sessions/types";
 import { KEEPER_SCHEMA } from "./spec/reports";
 import {
   FakeProbe, FakeRunner, type FakeTurn, type KeeperJudgmentInput, keeperIssueIds, keeperReport, makeRepo, makeSpecFormat,
-  plainWords, waitFor, type TempRepo,
-} from "./testing";
+  plainWords, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -88,7 +87,7 @@ describe("the spec keeper", () => {
     const writer = runner.last;
     const detail = hive.card(card.id);
     const specFile = join(detail.worktreePath!, detail.spec!.path);
-    writeFileSync(specFile, "# Printer font size\n\nThe spec.\n");
+    writeFileSync(specFile, withResult("# Printer font size\n\nThe spec.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     hive.review(card.id);
@@ -162,7 +161,7 @@ describe("the spec keeper", () => {
 
     it("commits a minor spec fix with its Amendments line, and moves the card to Try it", async () => {
       const { id, worktree, specFile, keeper } = await judging();
-      writeFileSync(specFile, "# Printer font size\n\nStored in prefs.json.\n\n## Amendments\n\n- 2026-11-28: Storage is prefs.json.\n");
+      writeFileSync(specFile, withResult("# Printer font size\n\nStored in prefs.json.\n\n## Amendments\n\n- 2026-11-28: Storage is prefs.json.\n"));
       await judge(id, keeper, () => ({ verdict: "spec-wrong", reason: "There is no settings table." }));
       const card = hive.card(id);
       expect(card.lane).toBe("tryit");
@@ -273,7 +272,7 @@ describe("the spec keeper", () => {
       expect(turn.request.message).toContain("keep it as built: change the spec to describe what was built");
       expect(hive.card(id)).toMatchObject({ lane: "check", state: "working" });
       expect(hive.card(id).issues[0]).toMatchObject({ status: "kept", answer: { choice: "keep", words: null } });
-      writeFileSync(specFile, `${readFileSync(specFile, "utf8")}\n## Amendments\n\n- 2026-11-28: Storage is prefs.json.\n`);
+      writeFileSync(specFile, withResult(`${readFileSync(specFile, "utf8")}\n## Amendments\n\n- 2026-11-28: Storage is prefs.json.\n`));
       await turn.end();
       await waitFor(() => hive.card(id).lane === "tryit");
       expect(sh(worktree, "log", "-1", "--format=%s")).toBe("Spec keeper: Printer font size");
@@ -567,7 +566,7 @@ describe("the spec keeper", () => {
 
     it("resumes the developer after a spec fix, or when the spec stands", async () => {
       const { id, worktree, specFile, developer, keeper } = await blocked();
-      writeFileSync(specFile, "# Printer font size\n\nprefs.json.\n");
+      writeFileSync(specFile, withResult("# Printer font size\n\nprefs.json.\n"));
       await keeper.end({ kind: "ok", report: keeperReport(keeper.request.message, () => ({ verdict: "spec-wrong", reason: "Use prefs.json." })) });
       await waitFor(() => turnsOf("developer").length === 2);
       expect(lastOf("developer").request.sessionId).toBe(developer.request.sessionId);
@@ -752,7 +751,7 @@ describe("the spec keeper", () => {
       hive.answer(pending.id, { answers: { [`1. ${plain.headline}`]: "Keep it as built" } });
       const turn = lastOf("spec-writer");
       expect(turn.request.message).toContain("keep it as built: change the spec to describe what was built");
-      writeFileSync(specFile, `${readFileSync(specFile, "utf8")}\n## Amendments\n\n- 2026-11-28: Storage is prefs.json.\n`);
+      writeFileSync(specFile, withResult(`${readFileSync(specFile, "utf8")}\n## Amendments\n\n- 2026-11-28: Storage is prefs.json.\n`));
       await turn.end();
       await waitFor(() => hive.card(id).lane === "tryit");
     });

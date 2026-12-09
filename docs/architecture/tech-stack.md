@@ -1,0 +1,15 @@
+# Architecture — Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, CSS Modules on design tokens (CSS custom properties), in four skins (Andon, the default, Fluent calm, Swiss precision, Hyperlegible) that change token values only; `react-markdown`, `remark-gfm` and `remark-breaks` render specs, chat messages, the Sessions feed and questions; the skins' OFL fonts bundled in `public/fonts/`, Fluent calm's the system's |
+| Backend | Node.js, Express, TypeScript |
+| Claude | `@anthropic-ai/claude-agent-sdk` (tested with 0.3.332), on your Claude subscription login |
+| Live updates | Server-Sent Events |
+| Database | SQLite (`better-sqlite3`) |
+| Git | `git` CLI |
+| The tester's browser | `@playwright/mcp` 0.0.86, pinned, run with the hive's own Node and its `cli.js` (`--headless --isolated --output-dir`), under `strictMcpConfig` so none of your MCP servers reach a tester turn. It opens the installed Google Chrome, and nothing is downloaded at install or at run time. Only the page tools are pre-allowed, and `browser_run_code_unsafe` and `browser_file_upload` are refused for the tester (`docs/specs/2026-12-05-bring-in-martin-s-check-tester-test-data.md`) |
+| Notifications | Web Push to a paired phone, on `node:crypto` with no package: VAPID and RFC 8291 encryption, sent only to the push services FCM, Mozilla's, Apple's and Windows' (`docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md`). `terminal-notifier` 3.x from Homebrew, not bundled: run with `execFile` and an argument array, no shell. macOS's own `afplay` plays a sound from `/System/Library/Sounds` for Settings' ▶, the same way. On Windows, the WinRT toast API through Windows PowerShell 5.1, which ships with Windows, never `pwsh` 7; run with `execFile` and no shell, as the macOS send is. ▶ plays the file Windows maps the sound event to, through `System.Media.SoundPlayer` |
+| Hosting | Your Mac, bound to `127.0.0.1`; while Settings' Remote access switch is on, also to the Meshnet address, for paired phones only. The hive makes outgoing https requests only to the four push services, and a phone still reaches it only over Meshnet |
+
+The page can start sessions that run commands on your machine, so it must never be reachable from the network, with one exception: while the Remote access switch is on, the hive also listens on this desktop's NordVPN Meshnet address, and answers there only a phone you paired (`docs/specs/2026-12-01-mobile-view-over-meshnet.md`). It never binds `0.0.0.0`, so the Wi-Fi and LAN addresses stay unreachable. The phone's page runs on https, with a certificate from the hive's own CA that the phone trusts once, and its cookie is `Secure`: a network that answers for the Meshnet address while the phone is off Meshnet can neither take the cookie nor leave a page in the hive's origin. The CA's name constraints, critical, limit it to 100.64.0.0/10, so a phone that trusts it trusts it for nothing else. Only the Trust page runs on plain http, and code on the phone's way in uses no secure-context API, no `crypto.randomUUID`, and guards every `navigator.clipboard` call.

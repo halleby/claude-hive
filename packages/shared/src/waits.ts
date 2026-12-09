@@ -11,11 +11,18 @@ export interface WaitLink {
   id: string;
   title: string | null;
   lane: Lane | null;
+  /**
+   * The card's commit is on main while a step outside the repo is still owed, so it waits in Ship and counts as on main
+   * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md). Missing reads as false.
+   */
+  landed?: boolean;
 }
 
-/** The idea still waits: the card it names exists and isn't in Done. A null link never waits. */
+/**
+ * The idea still waits: the card it names exists, isn't in Done, and hasn't landed. A null link never waits.
+ */
 export function stillWaits(link: WaitLink | null | undefined): boolean {
-  return !!link && link.title !== null && link.lane !== null && link.lane !== "done";
+  return !!link && link.title !== null && link.lane !== null && link.lane !== "done" && !link.landed;
 }
 
 /** Start's reason while an idea waits: the greyed button and the server's 409 both say it. */
@@ -36,6 +43,11 @@ export interface ChainCard {
   title: string;
   lane: Lane;
   waitsFor: string | { id: string } | null;
+  /**
+   * The card's commit is on main (`CardSummary.onMain`): a card that landed with a step still owed counts as a card in
+   * Done does. Missing reads as false.
+   */
+  onMain?: boolean;
 }
 
 const linkId = (waitsFor: ChainCard["waitsFor"]): string | null =>
@@ -43,12 +55,13 @@ const linkId = (waitsFor: ChainCard["waitsFor"]): string | null =>
 
 /**
  * Every idea that waits for `cardId`, directly or through other ideas, breadth-first and in input order within a
- * level. Only ideas can be in a chain: Start is refused while an idea still waits, and Done is final. A card in Done
- * has no chain, since its ideas no longer wait.
+ * level. Only ideas can be in a chain: Start is refused while an idea still waits, and Done is final. A card in Done,
+ * or one that landed while a step is still owed, has no chain, since its ideas no longer wait.
  */
 export function waitingChain(cardId: string, cards: readonly ChainCard[]): ChainEntry[] {
   const byId = new Map(cards.map((c) => [c.id, c]));
-  if (byId.get(cardId)?.lane === "done") return [];
+  const card = byId.get(cardId);
+  if (card?.lane === "done" || card?.onMain) return [];
   const chain: ChainEntry[] = [];
   const seen = new Set<string>([cardId]);
   let level: string[] = [cardId];

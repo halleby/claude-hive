@@ -9,7 +9,7 @@ import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive, HttpError } from "./hive";
 import type { Role } from "./sessions/types";
-import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -29,8 +29,9 @@ const clampBug = { where: "src/fonts.ts:4", problem: "Sizes above 48 aren't clam
 const limit: SendBackPoint = { what: "The limit should be 32, not 24", kind: "spec", why: "The spec says 24." };
 const landed = { commit: "abc1234def", subject: "Printer font size", base: "main", remote: false, checkout: "updated" };
 
-const SIGNED = "# Printer font size\n\nThe limit is 24.\n";
-const AMENDED = "# Printer font size\n\nThe limit is 32.\n\n## Amendments\n\n- 2026-12-01: The limit is 32.\n";
+const SIGNED_BODY = "# Printer font size\n\nThe limit is 24.\n";
+const SIGNED = withResult(SIGNED_BODY);
+const AMENDED = withResult("# Printer font size\n\nThe limit is 32.\n\n## Amendments\n\n- 2026-12-01: The limit is 32.\n");
 
 describe("a card's lane history", () => {
   let db: HiveDb;
@@ -239,7 +240,7 @@ describe("a card's lane history", () => {
       const s = await specWritten();
       hive.review(s.id);
       await runner.last.end({ kind: "ok", report: noFindings });
-      writeFileSync(s.specFile, `${SIGNED}\nA late change.\n`);
+      writeFileSync(s.specFile, withResult(`${SIGNED_BODY}\nA late change.\n`));
       await expect(hive.signoff(s.id)).rejects.toThrow("The spec changed since the review");
       expect(specCopies(s.id)).toEqual([]);
     });
@@ -252,7 +253,7 @@ describe("a card's lane history", () => {
       await s.reviewer.end({ kind: "ok", report: review([]) });
       await waitFor(() => turnsOf("spec-writer").length === keepers + 1);
       const keeper = lastOf("spec-writer");
-      writeFileSync(s.specFile, `${SIGNED}\nSettings live in prefs.json.\n`);
+      writeFileSync(s.specFile, withResult(`${SIGNED_BODY}\nSettings live in prefs.json.\n`));
       await keeper.end({ kind: "ok", report: keeperReport(keeper.request.message, () => ({ verdict: "spec-wrong" })) });
       await waitFor(() => hive.card(s.id).lane === "tryit");
       expect(specCopies(s.id)).toHaveLength(1);

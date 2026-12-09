@@ -12,7 +12,7 @@ import * as git from "./git";
 import { Hive } from "./hive";
 import type { Role, SizeCardInput } from "./sessions/types";
 import { parsePlanReport } from "./spec/reports";
-import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 
 const MIN = 60_000;
 
@@ -90,7 +90,7 @@ describe("sizing a card", () => {
     const writer = runner.last;
     const detail = hive.card(id);
     const specFile = join(detail.worktreePath!, detail.spec!.path);
-    writeFileSync(specFile, "# Printer font size\n\nThe limit is 24.\n");
+    writeFileSync(specFile, withResult("# Printer font size\n\nThe limit is 24.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     hive.review(id);
@@ -275,7 +275,7 @@ describe("sizing a card", () => {
         kind: "ok", report: { status: "done", blockedReason: null, reason: "It changes the spec.", points: [limit] },
       });
       await waitFor(() => hive.card(id).lane === "spec" && turnsOf("spec-writer").length >= 3);
-      writeFileSync(specFile, "# Printer font size\n\nThe limit is 32.\n");
+      writeFileSync(specFile, withResult("# Printer font size\n\nThe limit is 32.\n"));
       const planners = turnsOf("planner").length;
       await lastOf("spec-writer").end({
         kind: "ok", report: { status: "done", blockedReason: null, summary: "The limit is now 32.", review: false, reason: "A one-line change." },

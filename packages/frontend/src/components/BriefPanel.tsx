@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Brief, CardRoute } from "@hive/shared";
+import { STEP_FLAG, type Brief, type CardRoute } from "@hive/shared";
 import styles from "./BriefPanel.module.css";
 
 function Section({ heading, children }: { heading: string; children: React.ReactNode }) {
@@ -74,6 +74,27 @@ export function BriefPanel({
       <Section heading="What done looks like">
         <List items={brief.whatDoneLooksLike} />
       </Section>
+      {brief.result ? (
+        <Section heading="The result">
+          <p>
+            <strong>What:</strong> {brief.result.what}
+          </p>
+          <p>
+            <strong>Goes to:</strong> {brief.result.goesTo}
+          </p>
+          {brief.result.steps.length > 0 ? (
+            <ul className={styles.list}>
+              {brief.result.steps.map((step) => (
+                <li key={step.name}>
+                  {step.name} <span className={styles.stepFlag}>{STEP_FLAG[step.when].slice(0, -1)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.none}>No steps outside the repo.</p>
+          )}
+        </Section>
+      ) : null}
       <Section heading="Out of scope">
         <List items={brief.outOfScope} />
       </Section>

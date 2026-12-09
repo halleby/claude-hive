@@ -10,8 +10,7 @@ import * as git from "./git";
 import { chatResult, Hive, listMockupFiles, sayWaiting, type GitService } from "./hive";
 import type { Role } from "./sessions/types";
 import {
-  CAN_SYMLINK, FakeProbe, FakeRunner, makeRepo, makeSpecFormat, NO_POSIX_MODES, NO_SYMLINKS, settle, waitFor, type TempRepo,
-} from "./testing";
+  CAN_SYMLINK, FakeProbe, FakeRunner, makeRepo, makeSpecFormat, NO_POSIX_MODES, NO_SYMLINKS, settle, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -124,7 +123,7 @@ describe("the Mockup lane", () => {
   async function signOff(id: string) {
     const writer = turnsOf("spec-writer").at(-1)!;
     const card = hive.card(id);
-    writeFileSync(join(card.worktreePath!, card.spec!.path), "# Printer font size\n\nThe spec.\n");
+    writeFileSync(join(card.worktreePath!, card.spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
     writer.handlers.onSessionCreated();
     if (!writer.interrupted) await writer.end();
     hive.review(id);

@@ -204,7 +204,7 @@ A look-back at a finished lane keeps the even split and has no folds, with no la
 - **A stopped card's way on is lit:** while the lane's newest chat line is an error, the first of its actions on offer
   and enabled (Retry, else Move on or Back to Build) is the bar's main button, and nothing else is. On the card page
   only: Home keeps the shared main action.
-- **Try it:** Accept is the bar's lit main button, on the card page only (Home is unchanged). The bar leaves out Send
+- **Try it:** Run the step is the bar's lit main button while it is enabled, and Accept is lit once no step is owed but one that runs after the landing; otherwise Accept is the bar's lit main button. On the card page only (Home is unchanged). The bar leaves out Send
   back. `TryItFeedback` draws one plain Send back under the box, with Send back's own reason while it's greyed, its
   error, Edit and Your earlier feedback.
 - **Not lane actions,** so they stay with what they act on: Save, Keep it after all, the app's own buttons, Edit.

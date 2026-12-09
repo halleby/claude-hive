@@ -11,8 +11,7 @@ import * as git from "./git";
 import { Hive, HttpError, NO_PLAN, routeAfterSizing } from "./hive";
 import type { Role, SizeCardInput } from "./sessions/types";
 import {
-  FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo,
-} from "./testing";
+  FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -31,7 +30,8 @@ const passing = { status: "done", blockedReason: null, summary: "Looks right.", 
 const noFindings = { status: "done", blockedReason: null, summary: "", findings: [] };
 const limit: SendBackPoint = { what: "The limit should be 32, not 24", kind: "spec", why: "The spec says 24." };
 
-const SIGNED = "# Printer font size\n\nThe limit is 24.\n";
+const SIGNED_BODY = "# Printer font size\n\nThe limit is 24.\n";
+const SIGNED = withResult(SIGNED_BODY);
 
 /** size_card's input, recommending these lanes left out. */
 const sizing = (skip: SkipLane[] = [], over: Partial<SizeCardInput> = {}): SizeCardInput => ({
@@ -248,7 +248,7 @@ describe("a route that leaves out lanes", () => {
       await waitFor(() => hive.card(id).state === "needs-you");
       await hive.backToSpec(id);
       const writer = lastOf("spec-writer");
-      writeFileSync(specFile, `${SIGNED}\nThe table is prefs.json.\n`);
+      writeFileSync(specFile, withResult(`${SIGNED_BODY}\nThe table is prefs.json.\n`));
       await writer.end();
       await signedOff(id);
       await waitFor(() => turnsOf("developer").length === 2);
@@ -269,7 +269,7 @@ describe("a route that leaves out lanes", () => {
         kind: "ok", report: { status: "done", blockedReason: null, reason: "It changes the spec.", points: [limit] },
       });
       await waitFor(() => hive.card(id).lane === "spec" && turnsOf("spec-writer").length >= 3);
-      writeFileSync(specFile, "# Printer font size\n\nThe limit is 32.\n");
+      writeFileSync(specFile, withResult("# Printer font size\n\nThe limit is 32.\n"));
       await lastOf("spec-writer").end({
         kind: "ok", report: { status: "done", blockedReason: null, summary: "The limit is now 32.", review: false, reason: "A one-line change." },
       });
@@ -464,7 +464,7 @@ describe("a route that leaves out lanes", () => {
       expect(lastLine(id)).toMatch(/otherwise on to Ship\.$/);
       const q = hive.card(id).pending as Extract<PendingItem, { kind: "question" }>;
       hive.answer(q.id, { answers: { [q.questions[0]!.question]: "Keep it as built" } });
-      writeFileSync(specFile, `${SIGNED}\n## Amendments\n\n- 2026-12-03: Storage is prefs.json.\n`);
+      writeFileSync(specFile, withResult(`${SIGNED_BODY}\n## Amendments\n\n- 2026-12-03: Storage is prefs.json.\n`));
       await lastOf("spec-writer").end();
       await waitFor(() => hive.card(id).lane === "ship");
       expect(db.chatFor(id, "check").some((c) => c.kind === "message" &&

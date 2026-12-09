@@ -57,6 +57,21 @@ export class FakeTurn implements RunningTurn {
   }
 }
 
+/**
+ * A spec's `## The result` for a card whose result lands with its commit: sign-off refuses a spec without the section
+ * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+ */
+export const RESULT_NONE = "## The result\n\n- **What:** The app.\n- **Goes to:** The app.\n- **Steps outside the repo:** none.\n";
+
+/**
+ * A spec's text with a `## The result` section added at its end: `RESULT_NONE` by default, or the section given. A
+ * spec that already has one is returned as it is.
+ */
+export function withResult(text: string, section: string = RESULT_NONE): string {
+  if (/^##[ \t]+The result[ \t]*$/m.test(text)) return text;
+  return `${text.replace(/\s*$/, "")}\n\n${section}`;
+}
+
 /** A setup report that sets nothing up, for the fake runner's default setup turns. */
 export const EMPTY_SETUP_REPORT = {
   status: "done", blockedReason: null, installed: "Nothing to install.", start: [], test: "", shared: [], notes: "",

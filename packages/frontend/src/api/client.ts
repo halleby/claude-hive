@@ -146,6 +146,12 @@ export function mockupHref(cardId: string, path: string): string {
   return `${base}/cards/${encodeURIComponent(cardId)}/mockup/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/** The URL the hive serves a prepared output at. `path` is relative to the worktree. Built as a mockup file's is. */
+export function resultHref(cardId: string, path: string): string {
+  const base = mockupKey === null ? "/api" : `/api/m/${encodeURIComponent(mockupKey)}`;
+  return `${base}/cards/${encodeURIComponent(cardId)}/result/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
+
 /** The same for a `MockupRef` page, which is relative to the worktree: the folder prefix is cut off first. */
 export function mockupPageHref(cardId: string, mockup: Pick<MockupInfo, "folder">, page: string): string {
   const prefix = `${mockup.folder}/`;
@@ -258,8 +264,16 @@ export const api = {
   seed: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/seed`),
   leaveQueue: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/leave-queue`),
   shipPlan: (id: string) => request<ShipPlan>("GET", `/cards/${encodeURIComponent(id)}/ship`),
-  land: (id: string, discard?: boolean) =>
-    request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/land`, discard ? { discard: true } : undefined),
+  land: (id: string, discard?: boolean, owed?: boolean) =>
+    request<{ ok: true }>(
+      "POST",
+      `/cards/${encodeURIComponent(id)}/land`,
+      discard || owed ? { ...(discard ? { discard: true } : {}), ...(owed ? { owed: true } : {}) } : undefined,
+    ),
+  // A step outside the repo: Run the step resumes the developer, Mark it done skips the read-back
+  // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+  runStep: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/run-step`),
+  markDone: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/mark-done`),
   setup: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/setup`),
   appStart: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/app/start`),
   appStop: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/app/stop`),

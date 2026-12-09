@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, canPark, lanesBefore, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, canPark, landOwedQuestion, lanesBefore, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
@@ -11,7 +11,7 @@ import { BuildView } from "../components/BuildView";
 import { BuildRoundView } from "../components/BuildRoundView";
 import { Rounds, roundNumber } from "../components/Rounds";
 import { BugList, CheckView } from "../components/CheckView";
-import { ChecklistView } from "../components/ChecklistView";
+import { ChecklistView, checklistSteps } from "../components/ChecklistView";
 import { CardSize } from "../components/CardSize";
 import { CardTitle } from "../components/CardTitle";
 import { CardMenu } from "../components/CardMenu";
@@ -486,6 +486,7 @@ function ChatLane({
   shown = actions,
   state,
   workClassName,
+  calls,
   children,
 }: ViewProps & {
   layout: Layout;
@@ -494,6 +495,8 @@ function ChatLane({
   shown?: LaneActionState[];
   state?: ReactNode;
   workClassName?: string;
+  /** The place's own calls for actions whose call needs more than the card's id: Land on main with a step owed. */
+  calls?: LaneActionCalls;
   children: ReactNode;
 }) {
   const { detail } = live;
@@ -516,6 +519,7 @@ function ChatLane({
         <LaneBarSlot
           cardId={detail.id}
           actions={shown}
+          calls={calls}
           onMoved={onMoved}
           state={state}
           quiet={quietFor(detail)}
@@ -712,8 +716,8 @@ function BuildLaneView({ live, onMoved }: ViewProps) {
         </Panel>
       ) : null}
       <Panel title="Checklist">
-        {detail.checklist && detail.checklist.length > 0 ? (
-          <ChecklistView items={detail.checklist} />
+        {(detail.checklist && detail.checklist.length > 0) || checklistSteps(detail.result).length > 0 ? (
+          <ChecklistView items={detail.checklist ?? []} result={detail.result} />
         ) : (
           <p className={styles.muted}>The developer's checklist shows here once it starts one.</p>
         )}
@@ -809,7 +813,13 @@ function TryItView({ live, onMoved }: ViewProps) {
   // (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Accept is Try it's main button).
   const actions = wayOnFirst(
     laneActionsFor(detail, { hasFeedback: text.trim() !== "" }).map((action) =>
-      action.id === "accept" ? { ...action, primary: true } : action.id === "send-back" ? { ...action, primary: false } : action,
+      action.id === "accept"
+        ? { ...action, primary: !detail.owed || detail.owed.when === "after" }
+        : action.id === "run-step"
+          ? { ...action, primary: action.enabled }
+          : action.id === "send-back"
+            ? { ...action, primary: false }
+            : action,
     ),
     detail,
   );
@@ -865,9 +875,19 @@ function TryItView({ live, onMoved }: ViewProps) {
 function ShipView({ live, onMoved }: ViewProps) {
   const { detail } = live;
   const { plan, error } = useShipPlan(detail);
-  const actions = cardActions(detail, { shipPlan: plan });
+  // Land on main with a step still owed that doesn't run after the landing asks first, and sends `owed`.
+  const owedName = detail.owed && detail.owed.when !== "after" ? detail.owed.name : null;
+  const actions = cardActions(detail, { shipPlan: plan }).map((action) =>
+    owedName !== null && (action.id === "land" || action.id === "discard-and-land")
+      ? { ...action, confirm: landOwedQuestion(owedName) }
+      : action,
+  );
+  const calls: LaneActionCalls | undefined =
+    owedName !== null
+      ? { land: () => api.land(detail.id, false, true), "discard-and-land": () => api.land(detail.id, true, true) }
+      : undefined;
   return (
-    <ChatLane live={live} onMoved={onMoved} layout="side" chatTitle="Landing" actions={actions}>
+    <ChatLane live={live} onMoved={onMoved} layout="side" chatTitle="Landing" actions={actions} calls={calls}>
       <ShipPanel plan={plan} error={error} detail={detail} />
       {/* Try it skipped lists the bullets, so Check's fold doesn't list them again. */}
       <EarlierWork
@@ -886,7 +906,7 @@ function DoneView({ detail }: { detail: CardDetail }) {
       layout="side"
       chat={
         <div className={styles.chatArea}>
-          <DonePanel landed={detail.landed} />
+          <DonePanel landed={detail.landed} result={detail.result} />
         </div>
       }
     >

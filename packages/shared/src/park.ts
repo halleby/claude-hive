@@ -33,7 +33,8 @@ export function parkWaitCard(card: { lane: Lane; turnRunning: boolean; lastChat:
 export function parkQuestion(branch: string | null, waitsFor: WaitLink | null = null): string {
   const kept = branch ? branch : "its branch";
   if (waitsFor?.title) {
-    if (waitsFor.lane === "done") {
+    // A card that landed with a step still owed is on main too (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+    if (waitsFor.lane === "done" || waitsFor.landed) {
       return `Park this card? It goes back to Ideas, ready to Start, since “${waitsFor.title}” is on main. Its work is kept on ${kept}. Start begins again from the latest main.`;
     }
     return `Park this card? It goes back to Ideas and waits for “${waitsFor.title}”. Its work is kept on ${kept}. Start begins again from the latest main.`;

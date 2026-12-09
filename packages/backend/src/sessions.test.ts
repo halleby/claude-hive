@@ -17,8 +17,7 @@ import type { Role, TranscriptMessage } from "./sessions/types";
 import {
   FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeTranscripts, FakeUsageSource, type FakeTurn, makeRepo, makeSpecFormat,
   waitFor,
-  type TempRepo,
-} from "./testing";
+  type TempRepo, withResult } from "./testing";
 import { UsageService } from "./usage";
 
 const brief = {
@@ -87,7 +86,7 @@ describe("a card's sessions", () => {
     await hive.good(card.id, { skipMockup: true });
     const writer = runner.last;
     const detail = hive.card(card.id);
-    writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nThe spec.\n");
+    writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     hive.review(card.id);

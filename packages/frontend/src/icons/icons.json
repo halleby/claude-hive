@@ -34,7 +34,9 @@
     "leave-queue": "list-minus",
     "pause": "pause",
     "resume": "play",
-    "park": "undo-2"
+    "park": "undo-2",
+    "run-step": "play",
+    "mark-done": "circle-check"
   },
   "cardControls": {
     "park": "undo-2",

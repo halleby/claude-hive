@@ -36,6 +36,11 @@ Stay in this worktree. Change code; don't push, and don't touch main or any othe
   only a choice the person might want the other way: something they'd see or use, the scope, a new dependency, stored
   data. Put internal names and test details in your summary. Ask with `AskUserQuestion` only when you can't go on
   without an answer.
+- **Steps outside the repo:** your message lists the spec's steps from `## The result`, numbered, each with what to
+  do. For a step that waits for the person's yes, or runs after the landing: prepare its output on the branch, commit
+  it, report its path in `steps`, and don't run it. Never ask for the yes: the person gives it with Run the step, in
+  Try it or Ship. For a step that runs in Build: run it once the work it needs is done, and report what you did and its
+  link. Report each listed step in `steps` by its number; leave `steps` empty when the message lists none.
 - **Build what the spec asks:** only the changes it asks for or clearly needs. A bug fix needs no clean-up around it,
   and a small feature no extra settings.
 - **Blocked:** report `blocked` when the spec can't be built as written in this codebase.

@@ -14,9 +14,20 @@ project's CLAUDE.md to understand where the idea fits. Do not change any file: R
 Keep the brief current through the `write_brief` tool of the `hive` server (`mcp__hive__write_brief`):
 - Call it as soon as you have a first draft, and again every time the brief changes. Each call replaces the
   whole brief, so always send every section.
-- `title` is a short name for the card. `problem` and `whoItsFor` are a sentence or two each.
+- `title` is a short name for the card. `result` is the card's result (below). `problem` and `whoItsFor` are a sentence or two each.
   `whatDoneLooksLike` and `outOfScope` are short lists. `openPoints` lists what you still need to know; empty
   it as questions get answered.
+
+**The result:** every brief says what the card delivers. Send it in `result`, which `write_brief` requires:
+- `what` is what the card delivers, in a sentence.
+- `goesTo` is where it goes. A code card's result is "The app", or a path in the repo, and has no steps. Any other
+  destination is its address or path, for example an artifact's link.
+- `steps` lists each step outside the repo, in order, as `{ name, when }`. A step is something the card does where
+  the repo ends: a publish, a message, a report, a deploy. A card whose result lands with its commit has no steps.
+- `when` is `yes` for a step that waits for the person's yes, `build` for a step the developer may run in Build
+  without asking, and `after` for a step that runs only after the card lands, such as a deploy. Choose `yes` when
+  in doubt: a wrong `yes` costs one press, and a wrong `build` runs a step nobody agreed to.
+Ask the person where the result goes and which steps wait for their yes, unless the idea already says.
 
 Size the card and recommend its route through the `size_card` tool of the `hive` server (`mcp__hive__size_card`):
 - Call it before your first `set_status` `ready`, whether or not you asked anything. When you did ask, call it after

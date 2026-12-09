@@ -13,8 +13,7 @@ import { Hive } from "./hive";
 import { RestartGate } from "./restart/gate";
 import type { Role, TurnOutcome } from "./sessions/types";
 import {
-  EMPTY_SETUP_REPORT, FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo,
-} from "./testing";
+  EMPTY_SETUP_REPORT, FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult } from "./testing";
 import { LimitHold, type Schedule } from "./usage/limitHold";
 
 const brief = {
@@ -124,7 +123,7 @@ describe("the restart's gate", { timeout: 30_000 }, () => {
     await hive.good(id, { skipMockup: true });
     const writer = lastOf("spec-writer", id);
     const detail = hive.card(id);
-    writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nThe spec.\n");
+    writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     return { id, writer };

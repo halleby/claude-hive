@@ -8,7 +8,7 @@ import * as git from "./git";
 import { Hive } from "./hive";
 import type { Role } from "./sessions/types";
 import { CHECK_SCHEMA } from "./spec/reports";
-import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -72,7 +72,7 @@ describe("Check lane", () => {
   const lastOf = (roleName: string) => turnsOf(roleName).at(-1)!;
 
   /** A card whose spec is signed off and whose planner is running. */
-  async function inPlan() {
+  async function inPlan(section?: string) {
     await hive.addProject(repo.root);
     const project = hive.board().projects[0]!;
     const card = hive.createCard(project.id, "Font", "Make the printer font adjustable.");
@@ -85,7 +85,7 @@ describe("Check lane", () => {
     await hive.good(card.id, { skipMockup: true });
     const writer = runner.last;
     const detail = hive.card(card.id);
-    writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nThe spec.\n");
+    writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nThe spec.\n", section));
     writer.handlers.onSessionCreated();
     await writer.end();
     hive.review(card.id);
@@ -107,13 +107,13 @@ describe("Check lane", () => {
   }
 
   /** A card in Check, its first round's reviewer running. */
-  async function inCheck() {
-    const s = await inPlan();
+  async function inCheck(section?: string, report: object = built) {
+    const s = await inPlan(section);
     await s.planner.end({ kind: "ok", report: plan });
     await waitFor(() => turnsOf("developer").length === 1);
     const developer = lastOf("developer");
     developer.handlers.onSessionCreated();
-    const reviewer = await developerReports(s.id, developer);
+    const reviewer = await developerReports(s.id, developer, report);
     return { ...s, developer, reviewer };
   }
 
@@ -375,7 +375,7 @@ describe("Check lane", () => {
     await hive.backToSpec(id);
     const writer = lastOf("spec-writer");
     const path = join(hive.card(id).worktreePath!, hive.card(id).spec!.path);
-    writeFileSync(path, "# Printer font size\n\nRevised.\n");
+    writeFileSync(path, withResult("# Printer font size\n\nRevised.\n"));
     await writer.end();
     hive.review(id);
     await runner.last.end({ kind: "ok", report: { status: "done", blockedReason: null, summary: "", findings: [] } });
@@ -583,6 +583,81 @@ describe("Check lane", () => {
       const { id, developer } = await inCheck();
       expect(hive.card(id).check).toBeNull();
       expect(developer.request.message).not.toContain("small bugs");
+    });
+  });
+
+  // docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Check reads back the steps that ran.
+  describe("a step that runs in Build", () => {
+    const SECTION = [
+      "## The result", "",
+      "- **What:** A report.",
+      "- **Goes to:** Report · https://example.com/report/7",
+      "- **Steps outside the repo:**",
+      "  1. Send the report.",
+      "     - Runs in Build.",
+      "     - Read back: the report is there.", "",
+    ].join("\n");
+    const ran = { ...built, steps: [{ step: 1, prepared: null, ran: "Sent it.", link: "https://example.com/report/7" }] };
+    const runOf = (id: string) => Object.values(db.getCard(id)!.stepRuns)[0];
+
+    it("is done once the reviewer reads it back ok, and the round passes", async () => {
+      const { id, reviewer } = await inCheck(SECTION, ran);
+      expect(runOf(id)).toMatchObject({ state: "ran", ran: "Sent it." });
+      expect(lastOf("reviewer").request.message).toContain("1. Send the report");
+      await reviewerEnds(id, reviewer, {
+        kind: "ok",
+        report: { ...review([]), readBack: [{ step: 1, found: ["The report is there."], link: "https://example.com/report/7", ok: true }] },
+      });
+      await keeperJudges(id);
+      expect(runOf(id)).toMatchObject({ state: "done", readBy: "reviewer", found: ["The report is there."] });
+      expect(hive.card(id).lane).toBe("tryit");
+    });
+
+    // The spec keeper's fix (2026-12-09): a code fix changes the branch's tree, so a Build step with no prepared file
+    // keeps its run unless the developer reports it ran again.
+    it("keeps its run through a later Build visit that changes code and doesn't run it again", async () => {
+      const { id, reviewer } = await inCheck(SECTION, ran);
+      await reviewerEnds(id, reviewer, {
+        kind: "ok",
+        report: { ...review([]), readBack: [{ step: 1, found: ["The report is there."], link: "https://example.com/report/7", ok: true }] },
+      });
+      await keeperJudges(id);
+      expect(hive.card(id).lane).toBe("tryit");
+      const developers = turnsOf("developer").length;
+      await hive.feedback(id, { text: "The label overlaps.", lane: "build" });
+      await waitFor(() => turnsOf("developer").length === developers + 1);
+      const developer = lastOf("developer");
+      expect(developer.request.message).toContain("Done at https://example.com/report/7. Run it again only if");
+      writeFileSync(join(hive.card(id).worktreePath!, "label.txt"), "fixed\n");
+      const next = await developerReports(id, developer, built);
+      expect(runOf(id)).toMatchObject({ state: "done", readBy: "reviewer" });
+      expect(next.request.message).not.toContain("1. Send the report");
+      await reviewerEnds(id, next, { kind: "ok", report: review([]) });
+      expect(hive.card(id).check?.stepBugs ?? []).toEqual([]);
+      await keeperJudges(id);
+      expect(hive.card(id).lane).toBe("tryit");
+    });
+
+    it("is a bug in the round when the read-back is not ok", async () => {
+      const { id, reviewer } = await inCheck(SECTION, ran);
+      const developers = turnsOf("developer").length;
+      await reviewer.end({
+        kind: "ok",
+        report: { ...review([]), readBack: [{ step: 1, found: ["Nothing at that link."], link: null, ok: false }] },
+      });
+      await waitFor(() => turnsOf("developer").length === developers + 1);
+      expect(runOf(id)).toMatchObject({ state: "failed" });
+      expect(lastOf("developer").request.message).toContain("“Send the report” didn't reach its place: Nothing at that link.");
+      expect(hive.card(id).lane).toBe("build");
+    });
+
+    it("is a bug in the round when the developer never ran it", async () => {
+      const { id, reviewer } = await inCheck(SECTION, built);
+      expect(runOf(id)).toBeUndefined();
+      const developers = turnsOf("developer").length;
+      await reviewer.end({ kind: "ok", report: review([]) });
+      await waitFor(() => turnsOf("developer").length === developers + 1);
+      expect(lastOf("developer").request.message).toContain("“Send the report” didn't run in Build.");
     });
   });
 });

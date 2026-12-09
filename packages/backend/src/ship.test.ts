@@ -16,8 +16,7 @@ import type { Role, TurnOutcome, TurnUsage } from "./sessions/types";
 import type { Schedule } from "./usage/limitHold";
 import { COMMIT_SCHEMA } from "./spec/reports";
 import {
-  FakeProbe, FakeRunner, FakeTranscripts, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo,
-} from "./testing";
+  FakeProbe, FakeRunner, FakeTranscripts, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -110,7 +109,7 @@ describe("Ship lane", { timeout: 30_000 }, () => {
     const writer = runner.last;
     const worktree = hive.card(card.id).worktreePath!;
     writeFileSync(join(worktree, hive.card(card.id).spec!.path),
-      "# Printer font size\n\n## Outcome\n\n**What you get:**\n\n- **Sizes:** each printer has its own.\n");
+      withResult("# Printer font size\n\n## Outcome\n\n**What you get:**\n\n- **Sizes:** each printer has its own.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     hive.review(card.id);

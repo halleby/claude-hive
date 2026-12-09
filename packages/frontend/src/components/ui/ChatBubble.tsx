@@ -15,6 +15,7 @@ export const AUTHOR_LABEL: Record<ChatAuthor, string> = {
   seeder: "Seeder",
   hive: "Hive",
   "project-chat": "Claude",
+  verifier: "Verifier",
 };
 
 interface Props {

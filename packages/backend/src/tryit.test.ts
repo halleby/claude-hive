@@ -12,7 +12,7 @@ import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
 import { SEND_BACK_SCHEMA, SETUP_SCHEMA } from "./spec/reports";
-import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -121,7 +121,7 @@ describe("worktree setup and Try it", () => {
     await s.po.end();
     await hive.good(s.id, { skipMockup: true });
     const writer = runner.last;
-    writeFileSync(join(s.worktree, hive.card(s.id).spec!.path), "# Printer font size\n\n## Outcome\n\n- It works.\n");
+    writeFileSync(join(s.worktree, hive.card(s.id).spec!.path), withResult("# Printer font size\n\n## Outcome\n\n- It works.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     hive.review(s.id);

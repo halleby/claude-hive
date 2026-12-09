@@ -1,9 +1,9 @@
 // For you: which cards wait for you, and what each one wants (docs/specs/2026-11-27-for-you.md). Plain code from what
 // the card already stores; the one line is the hive's own sentence, never a reading of a session's prose.
-import { laneActions, stillWaits, turnStatusLine, whatYouGet } from "@hive/shared";
+import { laneActions, runStepQuestion, stillWaits, turnStatusLine, whatYouGet } from "@hive/shared";
 import type {
   AppProcess, Brief, CardState, ChatItem, ForYouApp, ForYouKind, ForYouWhatYouGet, Lane, LaneActionId, LaneActionInput,
-  LaneActionState, OnceProcess, PendingItem, Question, ReviewState, SetupReport, StartCommand, TurnStatus, WaitLink,
+  LaneActionState, OnceProcess, OwedStep, PendingItem, Question, ReviewState, SetupReport, StartCommand, TurnStatus, WaitLink,
 } from "@hive/shared";
 import { portFromUrl } from "../preview/apps";
 
@@ -36,6 +36,12 @@ export interface WaitInput {
   turnStatus?: TurnStatus | null;
   /** What an idea waits for, read in Ideas: a ready idea names the card that landed. Missing reads as none. */
   waitsFor?: WaitLink | null;
+  /**
+   * The step outside the repo Run the step acts on, in Try it and Ship, and the commit a card landed as while it still
+   * owes one (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Home). Missing reads as none.
+   */
+  owed?: OwedStep | null;
+  landedCommit?: string | null;
 }
 
 /** A talk lane's Home line when its session said ready: what's ready, then the next step. */
@@ -85,10 +91,31 @@ export function whatItWants(input: WaitInput): { kind: ForYouKind; text: string 
         return { kind: "review-again", text: "The spec changed since its review. Press Review again, or reply." };
       }
       return talkLine(lane, turnStatus, "Reply to the spec writer, or press Review when the spec is ready.");
-    case "tryit":
+    case "tryit": {
+      const owed = input.owed;
+      if (owed && owed.when !== "after") {
+        return {
+          kind: "your-yes",
+          text: owed.when === "yes" ? `“${owed.name}” waits for your yes.` : `“${owed.name}” is still owed.`,
+        };
+      }
       return { kind: "try-it", text: "Ready to test." };
-    case "ship":
+    }
+    case "ship": {
+      const owed = input.owed;
+      if (owed && input.landedCommit) {
+        return { kind: "still-owed", text: `Landed on main as ${input.landedCommit.slice(0, 7)}. Still owed: “${owed.name}”.` };
+      }
+      if (owed) {
+        return {
+          kind: "land",
+          text: owed.when === "after"
+            ? `Ready to land on main. “${owed.name}” runs after the landing.`
+            : `Ready to land on main. Still owed: “${owed.name}”.`,
+        };
+      }
       return { kind: "land", text: "Ready to land on main." };
+    }
     case "ideas": {
       const title = input.waitsFor?.title ?? null;
       return {
@@ -110,6 +137,8 @@ export function whatItWants(input: WaitInput): { kind: ForYouKind; text: string 
 const ENTRY_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>([
   "start", "good", "skip-mockup", "keep", "dont-keep", "review", "review-signoff", "signoff", "retry", "back-to-spec",
   "back-to-build", "move-on", "accept", "pause",
+  // Steps outside the repo (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Home).
+  "run-step", "mark-done",
   // Park is a lane action only on a plan's wait line, where Home offers it first
   // (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md).
   "park",
@@ -119,7 +148,9 @@ const ENTRY_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>([
  * A Ship entry's actions. Discard them and land comes with Land on main's confirm row, and Retry is left off: it lands
  * again without asking, while Land on main in the same entry confirms first.
  */
-const SHIP_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>(["land", "back-to-tryit", "back-to-build", "pause"]);
+const SHIP_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>([
+  "land", "run-step", "mark-done", "back-to-tryit", "back-to-build", "pause",
+]);
 
 /**
  * The lane actions a For you entry offers (docs/specs/2026-11-28-for-you-actions.md, What For you offers). None for a
@@ -130,9 +161,11 @@ const SHIP_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>(["land", "
  * working, apart from a question asked mid-turn. Pause ends every entry, a question's and a permission's included
  * (docs/specs/2026-12-04-pause-a-card.md).
  */
-export function forYouActions(kind: ForYouKind, input: LaneActionInput): LaneActionState[] {
+export function forYouActions(kind: ForYouKind, input: LaneActionInput, goesTo: string | null = null): LaneActionState[] {
   if (kind === "question" || kind === "permission") return laneActions(input).filter((action) => action.id === "pause");
-  const actions = laneActions(input);
+  // On Home, Run the step asks first, naming the step and where it goes; the card page's list has no such confirm.
+  const actions = laneActions(input).map((action) =>
+    action.id === "run-step" && input.step ? { ...action, confirm: runStepQuestion(input.step.name, goesTo ?? "its place") } : action);
   if (input.lane === "ship") {
     return actions
       .filter((action) => SHIP_ACTIONS.has(action.id))

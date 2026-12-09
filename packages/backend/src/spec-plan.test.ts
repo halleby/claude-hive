@@ -13,8 +13,7 @@ import {
   type Finding, findingsMessage, PLAN_SCHEMA, REVIEW_SCHEMA, SIGNOFF_LINE, withoutSignoffLine,
 } from "./spec/reports";
 import {
-  FakeProbe, FakeRunner, holdOnce, makeRepo, makeSpecFormat, settle, waitedForYou, waitFor, type TempRepo,
-} from "./testing";
+  FakeProbe, FakeRunner, holdOnce, makeRepo, makeSpecFormat, settle, waitedForYou, waitFor, type TempRepo, withResult } from "./testing";
 
 const brokenRoles = new Set<string>();
 const role = (name: string) => {
@@ -103,7 +102,7 @@ describe("Spec and Plan lanes", () => {
     await hive.good(id, { skipMockup: true });
     const writer = runner.last;
     const card = hive.card(id);
-    writeFileSync(join(card.worktreePath!, card.spec!.path), text);
+    writeFileSync(join(card.worktreePath!, card.spec!.path), withResult(text));
     writer.handlers.onSessionCreated();
     await writer.end();
     return { id, writer, path: join(card.worktreePath!, card.spec!.path) };
@@ -189,7 +188,7 @@ describe("Spec and Plan lanes", () => {
       expect(events.slice(started).some((e) => e.type === "turn.ended")).toBe(false);
       expect(hive.card(id).turnRunning).toBe(true);
 
-      writeFileSync(path, "# Printer font size\n\nThe spec, with the fix.\n");
+      writeFileSync(path, withResult("# Printer font size\n\nThe spec, with the fix.\n"));
       await writer.end();
       expect(hive.card(id).spec!.review).toBe("fresh");
       await expect(hive.signoff(id)).resolves.toMatchObject({ lane: "plan" });
@@ -278,7 +277,7 @@ describe("Spec and Plan lanes", () => {
     it("drops findings when the spec changed during the review", async () => {
       const { id, path } = await specWritten();
       hive.review(id);
-      writeFileSync(path, "# Edited by hand\n");
+      writeFileSync(path, withResult("# Edited by hand\n"));
       await reviewer().end(report([fix]));
       const card = hive.card(id);
       expect(card.spec!.review).toBe("none");
@@ -332,7 +331,7 @@ describe("Spec and Plan lanes", () => {
       const { id, path } = await specWritten();
       hive.review(id);
       await reviewer().end(report([]));
-      writeFileSync(path, "# A hand edit\n");
+      writeFileSync(path, withResult("# A hand edit\n"));
       await expect(hive.signoff(id)).rejects.toThrow(/changed since the review/);
       expect(hive.card(id).spec!.review).toBe("stale");
     });
@@ -377,7 +376,7 @@ describe("Spec and Plan lanes", () => {
       expect(writer.request.message).toContain(SIGNOFF_LINE);
       expect(writer.request.message).toContain("signs off and goes to Plan on its own");
       expect(hive.card(id).spec).toMatchObject({ review: "applying", signoffAfterReview: true });
-      writeFileSync(path, "# Printer font size\n\nThe spec, with the fix.\n");
+      writeFileSync(path, withResult("# Printer font size\n\nThe spec, with the fix.\n"));
       await writer.end();
       await waitFor(() => hive.card(id).lane === "plan");
       expect(specNotes(id).slice(-2)).toEqual([
@@ -418,7 +417,7 @@ describe("Spec and Plan lanes", () => {
       const since = db.getCard(id)!.waitingSince;
       await reviewer().end(report([fix]));
       const writer = runner.last;
-      writeFileSync(path, "# Printer font size\n\nThe spec, with the fix.\n");
+      writeFileSync(path, withResult("# Printer font size\n\nThe spec, with the fix.\n"));
       holdSpecCommit();
       await writer.end();
       await commitHold.reached();
@@ -492,7 +491,7 @@ describe("Spec and Plan lanes", () => {
       await hive.reviewFromPage(id, { signoff: true });
       await reviewer().end(report([fix]));
       const writer = runner.last;
-      writeFileSync(path, "# Printer font size\n\nThe spec, with the fix.\n");
+      writeFileSync(path, withResult("# Printer font size\n\nThe spec, with the fix.\n"));
       await writer.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "per printer or all" });
       await writer.end();
       expect(hive.card(id)).toMatchObject({
@@ -515,7 +514,7 @@ describe("Spec and Plan lanes", () => {
       await hive.reviewFromPage(id, { signoff: true });
       await reviewer().end(report([fix]));
       const writer = runner.last;
-      writeFileSync(path, "# Printer font size\n\nThe spec, with the fix.\n");
+      writeFileSync(path, withResult("# Printer font size\n\nThe spec, with the fix.\n"));
       await writer.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "the font" });
       await writer.request.hiveTools!.setStatus!({ status: "ready" }); // the last call in the turn counts
       await writer.end();
@@ -554,7 +553,7 @@ describe("Spec and Plan lanes", () => {
     it("ends the request when the spec changed during the review", async () => {
       const { id, path } = await specWritten();
       await hive.reviewFromPage(id, { signoff: true });
-      writeFileSync(path, "# Edited by hand\n");
+      writeFileSync(path, withResult("# Edited by hand\n"));
       await reviewer().end(report([]));
       expect(hive.card(id)).toMatchObject({ lane: "spec", spec: { review: "none", signoffAfterReview: false } });
       expect(specNotes(id).at(-1)).toMatch(/changed during the review/);
@@ -657,11 +656,11 @@ describe("Spec and Plan lanes", () => {
       hive.review(id);
       await reviewer().end(report([]));
       expect(hive.card(id).spec!.review).toBe("fresh");
-      writeFileSync(path, "# Printer font size\n\nEdited.\n");
+      writeFileSync(path, withResult("# Printer font size\n\nEdited.\n"));
       await hive.reviewFromPage(id, { signoff: true });
       const first = newHive();
       first.recoverAfterRestart();
-      writeFileSync(path, "# Printer font size\n\nReviewed.\n");
+      writeFileSync(path, withResult("# Printer font size\n\nReviewed.\n"));
       const second = newHive();
       second.recoverAfterRestart();
       expect(second.card(id).spec).toMatchObject({ review: "fresh", signoffAfterReview: false });
@@ -762,7 +761,7 @@ describe("Spec and Plan lanes", () => {
       await hive.good(id, { skipMockup: true });
       expect(db.getCard(id)!.signoffAfterReview).toBe(false);
       const writer = runner.last;
-      writeFileSync(join(hive.card(id).worktreePath!, hive.card(id).spec!.path), "# Printer font size\n");
+      writeFileSync(join(hive.card(id).worktreePath!, hive.card(id).spec!.path), withResult("# Printer font size\n"));
       writer.handlers.onSessionCreated();
       await writer.end();
       hive.review(id);
@@ -814,7 +813,7 @@ describe("Spec and Plan lanes", () => {
       await expect(decided).resolves.toMatchObject({ behavior: "allow", updatedInput: { answers } });
       expect(db.getCard(id)).toMatchObject({ signoffAfterReview: true, signoffAfterAnswers: true });
       expect(hive.card(id).spec).toMatchObject({ review: "applying", signoffAfterReview: true, signoffAfterAnswers: true });
-      writeFileSync(path, "# Printer font size\n\nThe spec, with the fix and A.\n");
+      writeFileSync(path, withResult("# Printer font size\n\nThe spec, with the fix and A.\n"));
       await writer.end();
       await waitFor(() => hive.card(id).lane === "plan");
       const card = hive.card(id);
@@ -1012,7 +1011,7 @@ describe("Spec and Plan lanes", () => {
       await writer.end();
       await waitFor(() => hive.card(id).chat.at(-1)?.kind === "error");
       expect(db.getCard(id)).toMatchObject({ lane: "spec", signoffAfterReview: false, signoffAfterAnswers: true });
-      writeFileSync(path, "# Printer font size\n\nEdited after the review.\n");
+      writeFileSync(path, withResult("# Printer font size\n\nEdited after the review.\n"));
       await hive.reviewFromPage(id);
       expect(hive.card(id).spec).toMatchObject({ review: "running", signoffAfterReview: false, signoffAfterAnswers: false });
     });
@@ -1083,7 +1082,7 @@ describe("Spec and Plan lanes", () => {
       expect(hive.card(id).spec!.review).not.toBe("fresh");
       const writer = runner.last;
       expect(writer.request.message).toContain("The spec contradicts the code.");
-      writeFileSync(path, "# Printer font size\n\nRevised.\n");
+      writeFileSync(path, withResult("# Printer font size\n\nRevised.\n"));
       await writer.end();
 
       hive.review(id);

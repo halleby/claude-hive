@@ -61,4 +61,9 @@ describe("Park on a plan's wait", () => {
       "Park this card? It goes back to Ideas, ready to Start, since “Editor: lanes and steps” is on main. Its work is kept on its branch. Start begins again from the latest main.",
     );
   });
+
+  // docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md: a card that landed with a step still owed is on main.
+  it("reads ready when the card landed and still owes a step in Ship", () => {
+    expect(parkQuestion(null, { ...building, lane: "ship", landed: true })).toContain("ready to Start");
+  });
 });

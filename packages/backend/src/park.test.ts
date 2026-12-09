@@ -14,7 +14,7 @@ import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role, TurnOutcome } from "./sessions/types";
 import { LimitHold, type Schedule } from "./usage/limitHold";
-import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -30,7 +30,7 @@ const built = { status: "done", blockedReason: null, summary: "Added a font size
 const clean = { status: "done", blockedReason: null, summary: "Looks right.", bugs: [], issues: [] };
 const noFindings = { status: "done", blockedReason: null, summary: "", findings: [] };
 const message = { status: "done", blockedReason: null, subject: "Printers get their own font size", body: "Each printer keeps a size." };
-const SPEC = "# Printer font size\n\nThe spec as signed off.\n";
+const SPEC = withResult("# Printer font size\n\nThe spec as signed off.\n");
 const LIMIT_TEXT = "You've hit your 5-hour limit · resets 3:50pm (Europe/Copenhagen)";
 const limitHit: TurnOutcome = {
   kind: "error", message: LIMIT_TEXT,

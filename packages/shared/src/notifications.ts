@@ -54,6 +54,8 @@ export const NOTIFY_KIND_OF: Record<ForYouKind, NotifyKind> = {
   "review-again": "ready",
   "try-it": "ready",
   land: "ready",
+  "your-yes": "ready",
+  "still-owed": "ready",
 };
 
 /**

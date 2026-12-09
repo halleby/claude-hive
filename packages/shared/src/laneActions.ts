@@ -3,11 +3,13 @@
 // own guards stay as they are and have the last word.
 import type { ChatItem, Lane, MockupInfo, ReviewState, ShipPlan, TurnStatus } from "./index";
 import { parkQuestion, parkWaitCard } from "./park";
+import type { StepState, StepWhen } from "./result";
 import { startWaitReason, stillWaits, type WaitLink } from "./waits";
 
 export type LaneActionId =
   | "start" | "good" | "skip-mockup" | "keep" | "dont-keep" | "review" | "review-signoff" | "signoff" | "retry" | "back-to-spec" | "back-to-build" | "move-on"
-  | "send-back" | "accept" | "land" | "discard-and-land" | "leave-queue" | "back-to-tryit" | "stop" | "pause" | "resume" | "park";
+  | "send-back" | "accept" | "land" | "discard-and-land" | "leave-queue" | "back-to-tryit" | "stop" | "pause" | "resume" | "park"
+  | "run-step" | "mark-done";
 
 /**
  * Each lane's actions, in display order. Every action an error line can carry is in its lane's list: an action left
@@ -30,10 +32,15 @@ export const LANE_ACTIONS = {
   build: ["retry", "back-to-spec", "stop", "pause", "resume"],
   check: ["retry", "back-to-build", "move-on", "back-to-spec", "stop", "pause", "resume"],
   // A Send back whose pick failed offers both lanes on its error line (docs/specs/2026-11-28-try-it-send-back.md)
-  // Stop ends only the seeder while it prepares the test data (docs/specs/2026-12-03-test-data-for-try-it.md)
-  tryit: ["send-back", "accept", "retry", "back-to-build", "back-to-spec", "stop", "pause", "resume"],
+  // Stop ends the seeder while it prepares the test data (docs/specs/2026-12-03-test-data-for-try-it.md), and a step or
+  // its read-back while it runs. Run the step and Mark it done act on a step outside the repo still owed
+  // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+  tryit: ["run-step", "mark-done", "send-back", "accept", "retry", "back-to-build", "back-to-spec", "stop", "pause", "resume"],
   // Leave the queue shows while the card waits its turn to land (docs/specs/2026-11-29-queue-land-on-main.md)
-  ship: ["land", "discard-and-land", "leave-queue", "back-to-tryit", "retry", "back-to-build", "stop", "pause", "resume"],
+  ship: [
+    "land", "discard-and-land", "leave-queue", "run-step", "mark-done", "back-to-tryit", "retry", "back-to-build", "stop",
+    "pause", "resume",
+  ],
   done: [],
 } as const satisfies Record<Lane, readonly LaneActionId[]>;
 
@@ -61,6 +68,8 @@ export const LANE_ACTION_LABEL: Record<LaneActionId, string> = {
   pause: "Pause",
   resume: "Resume",
   park: "Park",
+  "run-step": "Run the step",
+  "mark-done": "Mark it done",
 };
 
 /** The page's main button for its lane. */
@@ -113,12 +122,37 @@ export const PAUSE_LEAVES_QUEUE = "Pause takes the card out of the Land on main 
 /** Why Pause is greyed while the card lands on main; the server refuses with the same words. */
 export const PAUSE_WHILE_LANDING = "It can't pause while it lands on main.";
 
+/** Why Run the step is greyed before the landing when only steps that run after it are left; the server says it too. */
+export function runsAfterLandingReason(name: string): string {
+  return `“${name}” runs after the landing. Land on main first.`;
+}
+
+/**
+ * What Run the step asks first on Home, in the entry's confirm row (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md,
+ * Home). The card page runs it on one press: the press is your yes.
+ */
+export function runStepQuestion(name: string, goesTo: string): string {
+  return `Run “${name}”? It goes to ${goesTo.replace(/https?:\/\//g, "").trim()}, and nothing undoes it.`;
+}
+
+/** What Land on main asks first while a step that isn't run after the landing is still owed; the server refuses with it. */
+export function landOwedQuestion(name: string): string {
+  return `Land on main with a step still owed? “${name}” hasn't run. The commit lands, and the card stays in Ship, on Home, ` +
+    "until the step is done.";
+}
+
+/** What Mark it done asks first (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Try it). */
+export function markDoneQuestion(name: string): string {
+  return `Mark “${name}” done? No read-back runs, and History says you marked it.`;
+}
+
 /**
  * The confirm line for an action, or null when it moves on without asking. Park always asks, as the card's ☰ does: on a
  * plan's wait that names a card, its question says what the idea will wait for.
  */
 function confirmLine(id: LaneActionId, input: LaneActionInput): string | null {
   if (id === "park") return parkQuestion(input.branch ?? null, parkWaitCard(input));
+  if (id === "mark-done" && input.step) return markDoneQuestion(input.step.name);
   if (id === "pause") return input.queuePlace != null ? PAUSE_LEAVES_QUEUE : null;
   const status = input.turnStatus;
   const session = TALK_SESSION[input.lane];
@@ -203,7 +237,18 @@ export interface LaneActionInput {
    * beside Resume (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md). Missing reads as false.
    */
   pausedAtSignoff?: boolean;
+  /**
+   * The step outside the repo Run the step and Mark it done act on (`nextStep`): the first one still owed, skipping one
+   * that runs after the landing until the card has landed, unless only those are left
+   * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md). `landed`: the card's commit is on main. Missing
+   * or null: nothing is owed.
+   */
+  step?: { name: string; when: StepWhen; state: StepState | null; landed: boolean } | null;
 }
+
+/** A step or its read-back runs now. */
+const stepRunning = (input: LaneActionInput): boolean =>
+  input.step?.state === "running" || input.step?.state === "reading";
 
 /**
  * Why a talk lane's move is greyed while its session is busy: a question or permission waits for you, which you answer
@@ -249,6 +294,8 @@ function reviewReason(input: LaneActionInput): string | null {
 function landReason(input: LaneActionInput, uncommitted: boolean): string | null {
   const plan = input.shipPlan;
   if (input.landing) return "Landing…";
+  // A step or its read-back runs in Ship before the landing: the server refuses Land on main until it ends.
+  if (stepRunning(input)) return `Wait for “${input.step!.name}” to finish.`;
   if (input.queuePlace != null) return "Queued to land on main.";
   if (!plan) return "Reading what landing will do…";
   if (plan.unpushed > 0) return `Your local main has ${plan.unpushed} commits that aren't on origin. Push them first.`;
@@ -263,6 +310,7 @@ function landReason(input: LaneActionInput, uncommitted: boolean): string | null
  */
 function tryItReason(input: LaneActionInput): string | null {
   if (input.seeding) return "The seeder is preparing the test data. Wait for it, or Stop it to try the app as it is.";
+  if (stepRunning(input)) return `Wait for “${input.step!.name}” to finish.`;
   if (input.turnRunning) return "The spec keeper is working. Wait for it to finish.";
   return null;
 }
@@ -317,11 +365,17 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
     case "leave-queue":
       return { offered: input.queuePlace != null, enabled: true, reason: null };
     case "back-to-tryit":
-      return greyed(input.landing ? "The card is landing." : null);
+      return greyed(input.landing ? "The card is landing."
+        : stepRunning(input) ? `Wait for “${input.step!.name}” to finish.` : null);
+    case "run-step":
+    case "mark-done":
+      return stepRule(id, input);
     case "stop":
-      // Try it's Stop ends the seeder only: the feedback reader's pick has none, and a waiting Try it card offers none
-      // (docs/specs/2026-12-03-test-data-for-try-it.md, While it runs).
-      if (input.lane === "tryit") return { offered: !!input.seeding && !input.waiting, enabled: true, reason: null };
+      // Try it's Stop ends the seeder, and a step or its read-back: the feedback reader's pick has none, and a waiting
+      // Try it card offers none unless a step's turn waits (docs/specs/2026-12-03-test-data-for-try-it.md, While it runs).
+      if (input.lane === "tryit") {
+        return { offered: (!!input.seeding && !input.waiting) || stepRunning(input), enabled: true, reason: null };
+      }
       return { offered: input.turnRunning || !!input.waiting, enabled: true, reason: null };
     case "pause":
       return { ...greyed(input.landing ? PAUSE_WHILE_LANDING : null), offered: !input.paused };
@@ -329,6 +383,26 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
       return { offered: !!input.paused, enabled: true, reason: null };
   }
 }
+
+/**
+ * Run the step and Mark it done: offered while a step is owed. Both wait while a turn runs, while the step or its
+ * read-back runs, and while the card lands or is queued. Run the step is greyed before the landing when only steps that
+ * run after it are left.
+ */
+function stepRule(id: "run-step" | "mark-done", input: LaneActionInput): Rule {
+  const step = input.step;
+  if (!step) return { offered: false, enabled: false, reason: null };
+  if (stepRunning(input)) return greyed(`Wait for “${step.name}” to finish.`);
+  if (input.landing) return greyed("Landing…");
+  if (input.queuePlace != null) return greyed("Queued to land on main.");
+  if (input.seeding) return greyed("The seeder is preparing the test data. Wait for it, or Stop it first.");
+  if (input.turnRunning) return greyed("Wait for the running turn to finish");
+  if (id === "run-step" && step.when === "after" && !step.landed) return greyed(runsAfterLandingReason(step.name));
+  return greyed(null);
+}
+
+/** The actions a landed card that still owes a step offers in Ship: an error line's Retry, and Stop while a step runs. */
+const LANDED_SHIP: ReadonlySet<LaneActionId> = new Set<LaneActionId>(["run-step", "mark-done", "retry", "stop", "pause", "resume"]);
 
 /** Refine's Good for each route the product owner can recommend. */
 const ROUTE_ACTION: Record<"mockup" | "spec", LaneActionId> = { mockup: "good", spec: "skip-mockup" };
@@ -347,11 +421,14 @@ export function laneActions(input: LaneActionInput): LaneActionState[] {
   const all: readonly LaneActionId[] = LANE_ACTIONS[input.lane];
   // A paused card offers only Resume, and Back to Spec when a sign-off paused it. A waiting card offers only Stop
   // and Pause: everything else waits for the turn it's waiting to run.
+  const landedShip = input.lane === "ship" && !!input.step?.landed;
   const ids = input.paused
     ? all.filter((id) => id === "resume" || (id === "back-to-spec" && !!input.pausedAtSignoff))
     : input.waiting
       ? all.filter((id) => id === "stop" || id === "pause")
-      : all;
+      : landedShip
+        ? all.filter((id) => LANDED_SHIP.has(id))
+        : all;
   const routed = input.lane === "refine" && input.route ? ROUTE_ACTION[input.route] : null;
   const recommended = routed && ids.includes(routed) ? routed : null;
   const ordered = recommended ? [recommended, ...ids.filter((id) => id !== recommended)] : ids;
@@ -363,7 +440,9 @@ export function laneActions(input: LaneActionInput): LaneActionState[] {
     const primary = recommended && (id === "good" || id === "skip-mockup")
       ? id === recommended
       // Park is the main button on a plan's wait, the one line that carries it.
-      : PRIMARY.has(id) || (id === "park" && last?.kind === "error" && !!last.wait);
+      : PRIMARY.has(id) || (id === "park" && last?.kind === "error" && !!last.wait)
+        // Run the step is the main action in Try it, and in Ship once the card has landed; before that, Land on main is.
+        || (id === "run-step" && (input.lane === "tryit" || !!input.step?.landed));
     return [{ id, label, primary, enabled, reason, ...(confirm ? { confirm } : {}) }];
   });
 }

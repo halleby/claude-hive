@@ -26,7 +26,8 @@ export function WaitsForLine({ link, waited = false }: Props) {
       <p className={styles.line}>
         <Icon name="badges.waits-for" size="sm" className={styles.icon} />
         <span>Waited for {title}</span>
-        {link.lane === "done" ? (
+        {/* A card that landed with a step still owed is on main too. */}
+        {link.lane === "done" || link.landed ? (
           <span className={styles.ready}>
             <Icon name="lanes.done" size="sm" className={styles.done} /> on main
           </span>

@@ -9,7 +9,8 @@ import type {
   Brief, Bug, BuildReport, CardState, ChatItem, ChecklistItem, CheckRound, CheckRun, Decision, IssueAnswer, IssueJudgment,
   IssueStatus, IdeaDraft, Landed, MockupRef, SeedRun, SetupReport, TesterRound, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectIcon,
   ProjectSummary, SendBackPoint,
-  SpecIssue, TickMark, TurnStatus, PhoneApp, PhoneNotifyPatch, PhonePermission, CardSizeInfo, CardRoute,
+  SpecIssue, TickMark, TurnStatus, PhoneApp, PhoneNotifyPatch, PhonePermission, CardSizeInfo, CardRoute, CardResult,
+  StepRun,
 } from "@hive/shared";
 import type { TurnUsage } from "../sessions/types";
 
@@ -270,6 +271,10 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   { table: "cards", column: "parked_at", type: "TEXT" },
   // Pause before the planner: the next sign-off pauses the card (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
   { table: "cards", column: "pause_before_planner", type: "INTEGER NOT NULL DEFAULT 0" },
+  // The spec's `## The result` as stored at sign-off, and each step's run by the step's key, as JSON
+  // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+  { table: "cards", column: "result", type: "TEXT" },
+  { table: "cards", column: "step_runs", type: "TEXT" },
   { table: "issues", column: "status", type: "TEXT NOT NULL DEFAULT 'open'" },
   { table: "issues", column: "recommendation", type: "TEXT" },
   { table: "issues", column: "repeats", type: "TEXT" },
@@ -623,6 +628,13 @@ export interface CardRow {
   size: CardSizeInfo | null;
   /** The product owner's recommended route out of Refine; null until `size_card` gives one. */
   route: CardRoute | null;
+  /**
+   * The spec's `## The result`, parsed at sign-off and at every spec keeper or amendment commit; null for a card signed
+   * off before results (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+   */
+  result: CardResult | null;
+  /** Each step's run, keyed by the step's one-line name, as `ticks` is by a bullet's; empty while none ran. */
+  stepRuns: Record<string, StepRun>;
 }
 
 export interface SessionRow {
@@ -1209,7 +1221,7 @@ export class HiveDb {
       | "waitingSince" | "checklist" | "judging" | "keeperFixes" | "keeperRounds" | "blockJudged" | "mockup" | "sendBack"
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "onceActive" | "ticks"
       | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
-      | "parkedAt" | "pauseBeforePlanner"
+      | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns"
     > & { chatId?: string | null; waitsFor?: string | null },
   ): void {
     const at = now();
@@ -1259,7 +1271,7 @@ export class HiveDb {
       signoffAfterAnswers: "signoff_after_answers", queueTicket: "queue_ticket", onceActive: "once_active",
       ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits_for",
       size: "size", route: "route", paused: "paused", checkRun: "check_run", seed: "seed", smallBugsSent: "small_bugs_sent",
-      parkedAt: "parked_at", pauseBeforePlanner: "pause_before_planner",
+      parkedAt: "parked_at", pauseBeforePlanner: "pause_before_planner", result: "result", stepRuns: "step_runs",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -1268,7 +1280,8 @@ export class HiveDb {
       if (!col) continue;
       sets.push(`${col} = ?`);
       if (["brief", "plan", "build", "check", "setup", "landing", "landed", "checklist", "judging", "keeperFixes", "mockup",
-        "sendBack", "ticks", "waiting", "turnStatus", "size", "route", "paused", "checkRun", "seed", "smallBugsSent"].includes(key)) {
+        "sendBack", "ticks", "waiting", "turnStatus", "size", "route", "paused", "checkRun", "seed", "smallBugsSent", "result",
+        "stepRuns"].includes(key)) {
         values.push(value ? JSON.stringify(value) : null);
       }
       else if (["reviewApplying", "appStopped", "shipAfterCheck", "blockJudged", "signoffAfterReview",
@@ -2127,7 +2140,24 @@ function toCard(r: any): CardRow {
     waiting: r.waiting ? JSON.parse(r.waiting) : null, turnStatus: r.turn_status ? JSON.parse(r.turn_status) : null,
     waitsFor: r.waits_for ?? null, size: r.size ? JSON.parse(r.size) : null, route: r.route ? JSON.parse(r.route) : null,
     paused: r.paused ? JSON.parse(r.paused) : null,
+    result: r.result ? JSON.parse(r.result) : null, stepRuns: readStepRuns(r.step_runs),
   };
+}
+
+/** The stored step runs; anything missing or unreadable is none. A run from before `found` has none. */
+function readStepRuns(raw: string | null | undefined): Record<string, StepRun> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, StepRun>)
+        .filter((e) => !!e[1] && typeof e[1] === "object")
+        .map(([key, run]) => [key, { ...run, found: Array.isArray(run.found) ? run.found : [] }]),
+    );
+  } catch {
+    return {};
+  }
 }
 
 /** The stored ticks; anything missing or unreadable is none. */

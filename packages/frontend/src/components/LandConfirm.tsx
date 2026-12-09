@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ShipPlan } from "@hive/shared";
+import { landOwedQuestion, type OwedStep, type ShipPlan } from "@hive/shared";
 import { api } from "../api/client";
 import { landActions } from "./laneActions";
 import { ShipPlanView } from "./ShipPlanView";
@@ -7,7 +7,8 @@ import { Button } from "./ui/Button";
 import styles from "./LandConfirm.module.css";
 
 interface Props {
-  card: { id: string; title: string };
+  /** `owed`: the step still owed, from the card; one that doesn't run after the landing makes the row ask first. */
+  card: { id: string; title: string; owed?: OwedStep | null };
   onClose: () => void;
   onLanded: () => void;
   /**
@@ -27,6 +28,7 @@ export function LandConfirm({ card, onClose, onLanded, takeFocus = false }: Prop
   }, []);
   const [plan, setPlan] = useState<ShipPlan | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
+  const owedName = card.owed && card.owed.when !== "after" ? card.owed.name : null;
   const [landing, setLanding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +56,8 @@ export function LandConfirm({ card, onClose, onLanded, takeFocus = false }: Prop
     setLanding(true);
     setError(null);
     try {
-      await (discard ? api.land(card.id, true) : api.land(card.id));
+      if (owedName !== null) await api.land(card.id, discard, true);
+      else await (discard ? api.land(card.id, true) : api.land(card.id));
       onLanded();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not land the card.");
@@ -75,12 +78,17 @@ export function LandConfirm({ card, onClose, onLanded, takeFocus = false }: Prop
       <p className={styles.heading}>
         Land <em>{card.title}</em> on main?
       </p>
+      {owedName !== null ? (
+        <p className={styles.owedLine} role="note">
+          {landOwedQuestion(owedName)}
+        </p>
+      ) : null}
       {planError ? (
         <p className={styles.error} role="alert">
           {planError}
         </p>
       ) : plan ? (
-        <ShipPlanView plan={plan} />
+        <ShipPlanView plan={plan} keepsWorktree={!!card.owed} />
       ) : (
         <p className={styles.muted}>Reading what landing will do…</p>
       )}

@@ -10,6 +10,17 @@ export const briefShape = {
   whatDoneLooksLike: z.array(z.string()).describe("What done looks like, as short bullets"),
   outOfScope: z.array(z.string()).describe("What is out of scope, as short bullets"),
   openPoints: z.array(z.string()).describe("What is still open; empty when nothing is"),
+  // docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, The result, in the brief and the spec
+  result: z.object({
+    what: z.string().describe("What the card delivers, in a few words. A code card's is \"The app\", or a path in the repo"),
+    goesTo: z.string().describe("Where it goes: a link, a path in the repo, or words"),
+    steps: z.array(z.object({
+      name: z.string().describe("The step outside the repo, in one line: what happens, and where"),
+      when: z.enum(["yes", "build", "after"]).describe(
+        "yes: it waits for the person's yes, in Try it; build: it runs in Build, with no yes; after: it runs after the " +
+          "landing, such as a deploy"),
+    })).describe("Each step outside the repo, in order; empty when the result lands with the commit"),
+  }).describe("What the card delivers, where it goes, and each step outside the repo with when it runs"),
 };
 
 export const sizeShape = {

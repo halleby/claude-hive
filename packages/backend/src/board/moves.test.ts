@@ -5,7 +5,7 @@ import {
   laneAfter, laneAfterAnswers, laneAfterBuild, laneAfterCheck, laneAfterCheckPasses, laneAfterJudging, type IssueFate,
 } from "./moves";
 import type { BulletResult, CheckRound, SetupReport, TesterRound, VerifyBullet } from "@hive/shared";
-import { roundBugs, seederPlan, testerPlan } from "./moves";
+import { laneAfterLanding, laneAfterOwed, roundBugs, seederPlan, testerPlan } from "./moves";
 
 describe("a route that leaves out lanes", () => {
   it("signs off to Build when Plan is left out, and to Plan otherwise", () => {
@@ -248,5 +248,27 @@ describe("an issue that waits for you", () => {
     expect(laneAfterBuild("done", false, { skip: ["check", "tryit"], waitingIssues: 1 })).toBe("check");
     expect(laneAfterBuild("done", false, { skip: ["check"], waitingIssues: 0 })).toBe("tryit");
     expect(laneAfterBuild("done", true, { skip: ["check"], waitingIssues: 1 })).toBe("build");
+  });
+});
+
+// docs/architecture/card-moves.md, Ship: a landed card whose step is still owed stays in Ship.
+describe("a landing with a step still owed", () => {
+  it("keeps a landed card in Ship while a step is owed, and sends it to Done otherwise", () => {
+    expect(laneAfterLanding("landed", true)).toBe("ship");
+    expect(laneAfterLanding("landed", false)).toBe("done");
+    expect(laneAfterLanding("landed")).toBe("done");
+    expect(laneAfterLanding("conflict", true)).toBe("build");
+    expect(laneAfterLanding("stopped", true)).toBe("ship");
+  });
+
+  it("sends a landed card to Done once its last owed step is done or marked done", () => {
+    expect(laneAfterOwed(0)).toBe("done");
+    expect(laneAfterOwed(1)).toBe("ship");
+    expect(laneAfterOwed(2)).toBe("ship");
+  });
+
+  it("counts a step bug in the round's bugs", () => {
+    const bugs = roundBugs({ round: 1, summary: "", bugs: [], smallBugs: [], stepBugs: [{ where: "Step: X", problem: "“X” didn't run in Build." }] } as unknown as CheckRound);
+    expect(bugs).toEqual([{ where: "Step: X", problem: "“X” didn't run in Build." }]);
   });
 });

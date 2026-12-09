@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LANES } from "@hive/shared";
+import { LANES, resultOf } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -156,12 +156,12 @@ describe("the missing-tool rule", () => {
   const CHAT = ["project-chat"];
   const BLOCKS = [
     "planner", "developer", "spec-amender", "reviewer", "setup", "committer", "spec-reviewer", "spec-keeper",
-    "feedback-reader", "idea-draft", "phases-draft", "tester", "seeder",
+    "feedback-reader", "idea-draft", "phases-draft", "tester", "seeder", "step-runner", "verifier",
   ];
 
-  it("every role file the Role prompts page reads (listRoles, all 17) carries the missing-tool line", () => {
+  it("every role file the Role prompts page reads (listRoles, all 19) carries the missing-tool line", () => {
     const entries = roles();
-    expect(entries).toHaveLength(17);
+    expect(entries).toHaveLength(19);
     expect(entries.map((e) => e.name).sort()).toEqual([...TALK, ...CHAT, ...BLOCKS].sort());
     for (const { name, role } of entries) {
       expect(flat(role.instructions), name).toContain(MARKER);
@@ -295,7 +295,7 @@ describe("the real shared files", () => {
   it("names every role file but the committer in writing.md", () => {
     const files = listRoles().map((entry) => entry.name).filter((name) => name !== "committer").sort();
     expect([...byId("writing").roles].sort()).toEqual(files);
-    expect(byId("writing").roles).toHaveLength(16);
+    expect(byId("writing").roles).toHaveLength(18);
   });
 });
 
@@ -345,7 +345,7 @@ describe("Hive.roles()", () => {
     expect(brief!.description).toContain("Replace the card's brief");
     const input = brief!.input as { properties: Record<string, { type: string; description?: string }> };
     expect(Object.keys(input.properties)).toEqual([
-      "title", "problem", "whoItsFor", "whatDoneLooksLike", "outOfScope", "openPoints",
+      "title", "problem", "whoItsFor", "whatDoneLooksLike", "outOfScope", "openPoints", "result",
     ]);
     expect(input.properties.whatDoneLooksLike).toMatchObject({ type: "array", description: expect.any(String) });
     expect(by("product-owner").report).toBeNull();
@@ -415,7 +415,7 @@ describe("Hive.roles()", () => {
   it("lists the shared files, and each role's own text with the shared files it gets and the session it rides in (docs/specs/2026-12-03-review-the-role-instructions.md)", () => {
     const { roles, shared } = hiveWith(listRoles(), () => listShared()).roles();
     expect(shared!.map((file) => [file.title, file.roles.length])).toEqual([
-      ["Hands-off roles", 13], ["Sizing the work", 6], ["Talk roles", 3], ["Writing for the person", 16],
+      ["Hands-off roles", 15], ["Sizing the work", 6], ["Talk roles", 3], ["Writing for the person", 18],
     ]);
     const by = (name: string) => roles.find((r) => r.name === name)!;
     const own = (name: string) => parseRole(name, readFileSync(join(ROLES_DIR, `${name}.md`), "utf8")).instructions;
@@ -477,5 +477,17 @@ describe("the tester and the seeder", () => {
     }).roles().roles;
     expect(roles.find((r) => r.name === "tester")).toMatchObject({ browser: true, report: TESTER_SCHEMA });
     expect(roles.find((r) => r.name === "reviewer")).not.toHaveProperty("browser");
+  });
+});
+
+describe("the spec writer's form for the result", () => {
+  it("has a markdown block with a `## The result` section that resultOf() reads without an error", () => {
+    const text = readFileSync(join(ROLES_DIR, "spec-writer.md"), "utf8").replace(/\r\n/g, "\n");
+    const blocks = [...text.matchAll(/```markdown\n([\s\S]*?)\n```/g)].map((m) => m[1]!);
+    const block = blocks.find((b) => b.includes("## The result"));
+    expect(block, "roles/spec-writer.md has no ```markdown block with `## The result`").toBeDefined();
+    const parsed = resultOf(`# A spec\n\n## Outcome\n\n- It works.\n\n${block}\n`);
+    expect(parsed).not.toHaveProperty("error");
+    expect(parsed).toMatchObject({ steps: [{ when: "yes" }] });
   });
 });

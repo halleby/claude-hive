@@ -44,3 +44,37 @@
   margin-left: var(--space-6);
   list-style: disc;
 }
+
+/* Still owed: the needs-you tint, never a lamp (the lane's stub already lights). */
+.owed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--color-needs-you-border);
+  border-radius: var(--radius-md);
+  background: var(--color-needs-you-bg);
+  color: var(--color-needs-you-text);
+}
+
+.owedHeading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.owedList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.owedLine {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

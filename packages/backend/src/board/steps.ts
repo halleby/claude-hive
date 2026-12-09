@@ -1,0 +1,107 @@
+// Steps outside the repo (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md): plain code over the
+// card's stored result and its runs. What each Build message lists, what Check counts as a bug, what the page and Home
+// show, and when a spec change takes a yes away.
+import {
+  nextStep, owedSteps, stepOwed, STEP_FLAG,
+  type Bug, type CardResult, type CardResultView, type OwedStep, type ResultOutput, type ResultStep, type StepRun,
+} from "@hive/shared";
+
+/** The steps of `before` that waited for your yes and no longer do in `after`: their flag changed, or they're gone. */
+export function droppedYes(before: CardResult | null, after: CardResult): ResultStep[] {
+  if (!before) return [];
+  return before.steps.filter((step) => {
+    if (step.when !== "yes") return false;
+    const now = after.steps.find((s) => s.key === step.key);
+    return !now || now.when !== "yes";
+  });
+}
+
+/** What one step's line in a Build message tells the developer, by its `when` and its run. */
+export function buildStepLine(step: ResultStep, run: StepRun | undefined): string {
+  if (step.when === "yes") return "Prepare it on the branch, report where, and don't run it.";
+  if (step.when === "after") return "Prepare it on the branch, report where, and don't run it: it runs after the landing.";
+  if (run?.state === "done") {
+    return `Done at ${run.link ?? "no link"}. Run it again only if this visit changes its output, and report it.`;
+  }
+  return "Run it, and report what you did and its link.";
+}
+
+/**
+ * The numbered steps block every developer message that starts a Build visit carries; nothing for a card without
+ * steps. The numbers are the ones the developer's report matches by.
+ */
+export function buildStepsLines(result: CardResult | null, runs: Record<string, StepRun>): string[] {
+  const steps = result?.steps ?? [];
+  if (steps.length === 0) return [];
+  return [
+    "Steps outside the repo, from the spec's `## The result`. Report each in your report's `steps`, by its number:",
+    ...steps.flatMap((step, i) => [
+      `${i + 1}. ${step.name} (${STEP_FLAG[step.when].replace(/\.$/, "")})`,
+      `   ${buildStepLine(step, runs[step.key])}`,
+      `   Read back: ${step.readBack}`,
+    ]),
+    "",
+  ];
+}
+
+/** The `build` steps Check's reviewer reads back: each one that ran in Build and isn't read back yet, numbered from 1. */
+export function readBackSteps(result: CardResult | null, runs: Record<string, StepRun>): ResultStep[] {
+  return (result?.steps ?? []).filter((step) => step.when === "build" && runs[step.key]?.state === "ran");
+}
+
+/**
+ * The round's bugs about steps (Check reads back the steps that ran): each read-back that failed, each `build` step with
+ * no run, and each `yes` or `after` step the last Build report says ran.
+ */
+export function stepBugs(
+  result: CardResult | null, runs: Record<string, StepRun>, failed: { step: ResultStep; found: string[] }[],
+  ranEarly: ResultStep[],
+): Bug[] {
+  const bugs: Bug[] = failed.map(({ step, found }) => ({
+    where: `Step: ${step.name}`,
+    problem: `“${step.name}” didn't reach its place: ${found[0] ?? "the reviewer didn't find it."}`,
+  }));
+  for (const step of result?.steps ?? []) {
+    if (step.when === "build" && !runs[step.key]?.state) {
+      bugs.push({ where: `Step: ${step.name}`, problem: `“${step.name}” didn't run in Build.` });
+    }
+  }
+  for (const step of ranEarly) {
+    bugs.push({
+      where: `Step: ${step.name}`,
+      problem: `“${step.name}” ran in Build. It ${step.when === "yes" ? "waits for the person's yes" : "runs after the landing"}.`,
+    });
+  }
+  return bugs;
+}
+
+/** The step Run the step and Mark it done act on, as `CardSummary.owed` and the lane actions read it. */
+export function owedOf(
+  result: CardResult | null, runs: Record<string, StepRun>, checkLeftOut: boolean, landed: boolean,
+): OwedStep | null {
+  const step = nextStep(result, runs, checkLeftOut, landed);
+  return step ? { name: step.name, when: step.when, state: runs[step.key]?.state ?? null } : null;
+}
+
+/** How many steps are still owed. */
+export function owedCount(result: CardResult | null, runs: Record<string, StepRun>, checkLeftOut: boolean): number {
+  return owedSteps(result, runs, checkLeftOut).length;
+}
+
+/** `CardDetail.result`: the stored result joined with its runs; null for a card without one. */
+export function resultView(
+  result: CardResult | null, runs: Record<string, StepRun>, checkLeftOut: boolean, outputs: ResultOutput[],
+  landed: boolean,
+): CardResultView | null {
+  if (!result) return null;
+  return {
+    what: result.what,
+    goesTo: result.goesTo,
+    steps: result.steps.map((step) => {
+      const run = runs[step.key] ?? null;
+      return { ...step, run, owed: stepOwed(run, checkLeftOut) };
+    }),
+    outputs,
+    landed,
+  };
+}

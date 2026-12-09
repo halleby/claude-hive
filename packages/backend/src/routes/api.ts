@@ -91,6 +91,32 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
     });
   };
 
+  /**
+   * A prepared output of the card's result, sandboxed and never cached, as a mockup page is: only the card's stored
+   * prepared paths and a Goes to file in its worktree, and 404 for any other path
+   * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Try it shows the result).
+   */
+  const serveResult = (req: Request, res: Response, _next?: NextFunction) => {
+    const notFound = () => {
+      if (!res.headersSent) res.status(404).json({ error: "No such file in the card's result." });
+    };
+    const segments = (req.params as Record<string, unknown>).path;
+    const target = hive.resultFile(param(req, "id"), Array.isArray(segments) ? segments.join("/") : String(segments ?? ""));
+    if (!target) return notFound();
+    res.sendFile(target.file, {
+      root: target.root,
+      dotfiles: "deny",
+      cacheControl: false,
+      headers: {
+        "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-modals",
+        "Access-Control-Allow-Origin": "*",
+        "Cache-Control": "no-store",
+      },
+    }, (error) => {
+      if (error) notFound();
+    });
+  };
+
   r.get("/health", route((): HealthResponse => ({ status: "ok", version: APP_VERSION })));
   // A page's stream carries its tab id: the tab counts as present only while a stream of it is open
   // (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md, Presence). Without one, the stream is as it was.
@@ -243,6 +269,18 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.post("/cards/:id/feedback", route((req) => hive.feedback(param(req, "id"), req.body ?? {})));
   r.delete("/cards/:id/send-back", route((req) => hive.editSendBack(param(req, "id"))));
   r.post("/cards/:id/accept", route((req) => hive.accept(param(req, "id"))));
+  // Steps outside the repo: your yes, and Mark it done (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+  r.post("/cards/:id/run-step", route((req) => hive.runStep(param(req, "id"))));
+  r.post("/cards/:id/mark-done", route((req) => hive.markDone(param(req, "id"))));
+  // The result's prepared outputs, and their twin under a paired phone's key, as the mockup's are served.
+  r.get("/cards/:id/result/*path", serveResult);
+  r.get("/m/:key/cards/:id/result/*path", (req, res, next) => {
+    if (!remote?.phoneByMockupKey(param(req, "key"))) {
+      res.status(404).json({ error: "No such file in the card's result." });
+      return;
+    }
+    serveResult(req, res, next);
+  });
   r.post("/cards/:id/back-to-tryit", route((req) => hive.backToTryIt(param(req, "id"))));
   r.post("/cards/:id/leave-queue", route((req) => hive.leaveQueue(param(req, "id"))));
   // Pause and Resume (docs/specs/2026-12-04-pause-a-card.md): each answers the card's summary.

@@ -70,6 +70,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
   them.
 - Pause and Resume: the owner sets any card from Refine to Ship aside, where it stands, and picks it up at the same point; a paused card starts nothing and leaves Home. With Pause before the planner on, any sign-off holds the card, paused, before its planner or developer starts.
 - Check tests a card with a page to open in a browser, on test data a seeder made, so the card reaches Try it already tested. Try it opens on that data, and its test guide lists first what the tester didn't pass. A card whose route leaves Try it out shows what nobody tried in Ship.
+- Every brief and spec names the card's result: what it delivers, where it goes, and each step outside the repo (a publish, a message, a report, a deploy). A step that waits for the owner's yes stops the card, not a session: Build prepares the output, and in Try it the owner's **Run the step** runs it and a read-only verifier reads the result back. A card that lands with a step still owed stays in Ship, on Home, until the step is done or the owner marks it done.
 - Park: the owner sends a card from Refine through Try it back to Ideas, its work kept on its branch. Start begins fresh on a new branch. The planner can also say a card has to wait for code that isn't in its worktree, and offers Park.
 
 ## Brand Commitments

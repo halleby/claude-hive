@@ -33,12 +33,15 @@ export function phoneOf(req: IncomingMessage): PhoneRow | null {
   return phones.get(req) ?? null;
 }
 
-/** A read of a card's mockup file, the only request an opaque origin (`Origin: null`) may make. */
-const MOCKUP_FILE = /^\/api\/cards\/[^/]+\/mockup\/./;
+/**
+ * A read of a card's mockup file, or of its result's prepared output, the only requests an opaque origin
+ * (`Origin: null`) may make (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, The result route's scope).
+ */
+const MOCKUP_FILE = /^\/api\/cards\/[^/]+\/(?:mockup|result)\/./;
 const isMockupRead = (req: Request) => (req.method === "GET" || req.method === "HEAD") && MOCKUP_FILE.test(req.path);
 
-/** A mockup read under a phone's key, as Express routes it (any case, raw path): the key is the first group. */
-const KEYED_MOCKUP_FILE = /^\/api\/m\/([^/]+)\/cards\/[^/]+\/mockup\/./i;
+/** A mockup or result read under a phone's key, as Express routes it (any case, raw path): the key is the first group. */
+const KEYED_MOCKUP_FILE = /^\/api\/m\/([^/]+)\/cards\/[^/]+\/(?:mockup|result)\/./i;
 /** GET and POST /api/pair, as Express routes them: any case, with or without a trailing slash. */
 const PAIR_ROUTE = /^\/api\/pair\/?$/i;
 

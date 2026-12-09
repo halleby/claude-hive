@@ -1,4 +1,4 @@
-import type { ChecklistItem, ChecklistStatus } from "@hive/shared";
+import type { CardResultView, ChecklistItem, ChecklistStatus } from "@hive/shared";
 import { Icon } from "./ui/Icon";
 import styles from "./ChecklistView.module.css";
 
@@ -8,7 +8,17 @@ const LABELS: Record<ChecklistStatus, string> = {
   pending: "Waiting",
 };
 
-export function ChecklistView({ items }: { items: ChecklistItem[] }) {
+/** The steps outside the repo that wait for your yes or run after the landing: what the checklist adds after its items. */
+export function checklistSteps(result: CardResultView | null | undefined) {
+  return (result?.steps ?? []).filter((step) => step.when === "yes" || step.when === "after");
+}
+
+/**
+ * The developer's checklist, then each step outside the repo that doesn't run in Build. The steps come from the card's
+ * result (`CardDetail.result`), never from the session's task list.
+ */
+export function ChecklistView({ items, result }: { items: ChecklistItem[]; result?: CardResultView | null }) {
+  const steps = checklistSteps(result);
   return (
     <ul className={styles.list}>
       {items.map((item, index) => (
@@ -21,6 +31,19 @@ export function ChecklistView({ items }: { items: ChecklistItem[] }) {
           </span>
           <span className={styles.hidden}>{LABELS[item.status]}: </span>
           <span className={styles.text}>{item.text}</span>
+        </li>
+      ))}
+      {steps.map((step) => (
+        <li key={`step:${step.key}`} className={styles.item} data-status="step">
+          <span className={styles.mark} aria-hidden="true">
+            <Icon name="badges.limit-wait" size="md" />
+          </span>
+          <span className={styles.text}>
+            {step.name}{" "}
+            <span className={styles.stepNote}>
+              {step.when === "yes" ? "Waits for your yes, in Try it." : "Runs after the landing, in Ship."}
+            </span>
+          </span>
         </li>
       ))}
     </ul>

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { CardDetail, OnceProcess } from "@hive/shared";
 import { api } from "../api/client";
+import { ResultView } from "./ResultParts";
 import { outcomeSection } from "./outcome";
 import { TestData } from "./TestData";
 import { Badge } from "./ui/Badge";
@@ -84,6 +85,8 @@ function TheApp({
   detail: CardDetail;
   onError: (message: string | null) => void;
 }) {
+  // The result takes the place of "Nothing to run": it says what this card delivers and where it goes.
+  const hasResult = !!detail.result;
   const setup = detail.setup;
   const apps = detail.apps;
   const setupDone = setup?.status === "done";
@@ -127,7 +130,7 @@ function TheApp({
       {setup?.status === "running" ? (
         <p className={styles.muted}>Preparing…</p>
       ) : null}
-      {setupDone && !hasServers && !once ? (
+      {setupDone && !hasServers && !once && !hasResult ? (
         <p>Nothing to run: you try this card yourself.</p>
       ) : null}
       {hasServers && seeding ? <p className={styles.muted}>Starts once the seeder is done.</p> : null}
@@ -298,6 +301,12 @@ export function TryItPanel({ detail, guide }: Props) {
     <Panel title="Try it">
       <div className={styles.panel}>
         <TheApp detail={detail} onError={setError} />
+        {detail.result ? (
+          <div className={styles.section}>
+            <h3 className={styles.heading}>The result</h3>
+            <ResultView cardId={detail.id} result={detail.result} />
+          </div>
+        ) : null}
         {error ? (
           <p className={styles.error} role="alert">
             {error}

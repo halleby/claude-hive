@@ -15,7 +15,7 @@ import { HttpError, Hive } from "./hive";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role, SizeCardInput, TurnOutcome } from "./sessions/types";
-import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 import { LimitHold, type Schedule } from "./usage/limitHold";
 
 const brief = {
@@ -32,10 +32,11 @@ const built = { status: "done", blockedReason: null, summary: "Added a font size
 const review = { status: "done", blockedReason: null, summary: "Looks right.", bugs: [], issues: [] };
 
 const BULLETS = ["**Open:** the printer settings show a size field.", "**Clamp:** 60 becomes 48."];
-const SPEC = [
+const SPEC = withResult([
   "# Printer font size", "", "## Outcome", "", "**What you get:**", "", "- A size per printer.", "",
   "**How to verify:**", "", ...BULLETS.map((b) => `- ${b}`), "", "## Design", "", "The spec.", "",
-].join("\n");
+].join("\n"));
+
 
 type Data = { kind: "worktree" | "outside" | "none"; where: string } | null;
 const IN_WORKTREE: Data = { kind: "worktree", where: ".hive-data/" };

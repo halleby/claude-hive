@@ -16,7 +16,7 @@ import { setAside } from "./preview/localData";
 import { fakePorts } from "./preview/ports";
 import { RestartGate } from "./restart/gate";
 import type { Role, TurnOutcome } from "./sessions/types";
-import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 import { LimitHold, type Schedule } from "./usage/limitHold";
 
 const brief = {
@@ -178,7 +178,7 @@ describe("Check's tester", { timeout: 30_000 }, () => {
     await hive.good(card.id, { skipMockup: true });
     const writer = runner.last;
     const detail = hive.card(card.id);
-    writeFileSync(join(worktree, detail.spec!.path), spec(options.bullets));
+    writeFileSync(join(worktree, detail.spec!.path), withResult(spec(options.bullets)));
     writer.handlers.onSessionCreated();
     await writer.end();
     hive.review(card.id);

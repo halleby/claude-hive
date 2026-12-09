@@ -119,7 +119,7 @@ const objects = (required: string[], descriptions: Record<string, string>) => ({
 export const DEVELOPER_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["status", "blockedReason", "summary", "departures", "issues", "decisions"],
+  required: ["status", "blockedReason", "summary", "departures", "issues", "decisions", "steps"],
   properties: {
     ...blockable,
     summary: { type: "string", description: "What was built, in a few sentences" },
@@ -140,6 +140,57 @@ export const DEVELOPER_SCHEMA = {
         "stored data. Internal names and test details go in summary",
       alternative: "The alternative you didn't take",
     }),
+    // Each step outside the repo the message listed, by its number (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+    steps: {
+      type: "array",
+      description: "One entry per step outside the repo the message listed, by its number; empty when it listed none",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["step", "prepared", "ran", "link"],
+        properties: {
+          step: { type: "integer", description: "The step's number in the message's list" },
+          prepared: {
+            type: ["string", "null"],
+            description: "The prepared output's path relative to the worktree, committed on the branch; null when its output is the branch itself or you ran it",
+          },
+          ran: { type: ["string", "null"], description: "What you did, for a step you ran; null for a step you only prepared" },
+          link: { type: ["string", "null"], description: "Where the result is now, for a step you ran; null otherwise" },
+        },
+      },
+    },
+  },
+} as const;
+
+/**
+ * The step runner's report, a step's turn in the developer's session after your yes
+ * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Try it shows the result).
+ */
+export const STEP_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["status", "blockedReason", "step", "ran", "link"],
+  properties: {
+    ...blockable,
+    step: { type: "string", description: "The step's name, as the message gave it" },
+    ran: { type: "string", description: "What you did, in a few sentences; when it had already happened, say so" },
+    link: { type: ["string", "null"], description: "Where the result is now: its address or path; null when it has none" },
+  },
+} as const;
+
+/** The verifier's report: whether a step's result is where it went (same spec, The verifier). */
+export const VERIFY_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["status", "blockedReason", "found", "lines", "link"],
+  properties: {
+    ...blockable,
+    found: { type: "boolean", description: "The result is there, and it matches the read-back words" },
+    lines: {
+      type: "array", items: { type: "string" },
+      description: "What you found, one line each, in words a person reads: the first line says the most",
+    },
+    link: { type: ["string", "null"], description: "Where you read it back; null when there's nothing to link" },
   },
 } as const;
 
@@ -147,7 +198,7 @@ export const DEVELOPER_SCHEMA = {
 export const CHECK_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["status", "blockedReason", "summary", "bugs", "smallBugs", "issues"],
+  required: ["status", "blockedReason", "summary", "bugs", "smallBugs", "issues", "readBack"],
   properties: {
     ...blockable,
     summary: { type: "string", description: "What you checked and what you found, in a few sentences" },
@@ -169,6 +220,21 @@ export const CHECK_SCHEMA = {
         "Not wording, a gap filled the obvious way, or a failure that isn't about the spec",
       guess: "What the code does",
     }),
+    readBack: {
+      type: "array",
+      description: "One entry per step outside the repo the message listed to read back, by its number; empty when it listed none",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["step", "found", "link", "ok"],
+        properties: {
+          step: { type: "integer", description: "The step's number in the message's list" },
+          found: { type: "array", items: { type: "string" }, description: "What you found where it went, one line each" },
+          link: { type: ["string", "null"], description: "Where you read it back; null when there's nothing to link" },
+          ok: { type: "boolean", description: "The result is there, and it matches the step's read-back words" },
+        },
+      },
+    },
   },
 } as const;
 
@@ -551,7 +617,31 @@ export type ReviewReport =
   | { status: "blocked"; reason: string };
 
 export type CheckReport =
-  | { status: "done"; summary: string; bugs: Bug[]; smallBugs: Bug[]; issues: ReportedIssue[] }
+  | { status: "done"; summary: string; bugs: Bug[]; smallBugs: Bug[]; issues: ReportedIssue[]; readBack: ReadBack[] }
+  | { status: "blocked"; reason: string };
+
+/** The reviewer's read-back of one step that ran in Build, by its number in the message's list. */
+export interface ReadBack {
+  step: number;
+  found: string[];
+  link: string | null;
+  ok: boolean;
+}
+
+/** The developer's word on one step outside the repo, by its number in the message's list. */
+export interface ReportedStep {
+  step: number;
+  prepared: string | null;
+  ran: string | null;
+  link: string | null;
+}
+
+export type StepReport =
+  | { status: "done"; step: string; ran: string; link: string | null }
+  | { status: "blocked"; reason: string };
+
+export type VerifyReport =
+  | { status: "done"; found: boolean; lines: string[]; link: string | null }
   | { status: "blocked"; reason: string };
 
 export type SetupResult =
@@ -597,6 +687,8 @@ export type DeveloperReport =
       departures: Departure[];
       issues: ReportedIssue[];
       decisions: ReportedDecision[];
+      /** Missing in a report from before steps outside the repo: read as none. */
+      steps: ReportedStep[];
     }
   | { status: "blocked"; reason: string };
 
@@ -685,7 +777,48 @@ export function parseDeveloperReport(raw: unknown): DeveloperReport | null {
     departures: raw.departures.map(({ step, what, why }) => ({ step, what, why })),
     issues: raw.issues.map(({ where, problem, guess }) => ({ where, problem, guess })),
     decisions: raw.decisions.map(({ what, alternative }) => ({ what, alternative })),
+    steps: reportedSteps(raw.steps),
   };
+}
+
+const textOrNull = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/** The developer's steps, read leniently: a missing list, or an entry without a whole-number step, is left out. */
+function reportedSteps(raw: unknown): ReportedStep[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((s): s is Record<string, any> => isObject(s) && Number.isInteger(s.step))
+    .map((s) => ({ step: s.step as number, prepared: textOrNull(s.prepared), ran: textOrNull(s.ran), link: textOrNull(s.link) }));
+}
+
+/** The reviewer's read-backs, read leniently as the developer's steps are. */
+function readBacks(raw: unknown): ReadBack[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r): r is Record<string, any> => isObject(r) && Number.isInteger(r.step) && typeof r.ok === "boolean")
+    .map((r) => ({
+      step: r.step as number,
+      found: strings(r.found) ? r.found.map((l) => l.trim()).filter(Boolean) : [],
+      link: textOrNull(r.link),
+      ok: r.ok as boolean,
+    }));
+}
+
+/** The step runner's report, or null when there is none or it doesn't have the expected shape. */
+export function parseStepReport(raw: unknown): StepReport | null {
+  if (!isObject(raw)) return null;
+  if (raw.status === "blocked") return blocked(raw);
+  if (raw.status !== "done" || typeof raw.ran !== "string") return null;
+  return { status: "done", step: typeof raw.step === "string" ? raw.step : "", ran: raw.ran.trim(), link: textOrNull(raw.link) };
+}
+
+/** The verifier's report, or null when there is none or it doesn't have the expected shape. */
+export function parseVerifyReport(raw: unknown): VerifyReport | null {
+  if (!isObject(raw)) return null;
+  if (raw.status === "blocked") return blocked(raw);
+  if (raw.status !== "done" || typeof raw.found !== "boolean") return null;
+  const lines = strings(raw.lines) ? raw.lines.map((l) => l.trim()).filter(Boolean) : [];
+  return { status: "done", found: raw.found, lines, link: textOrNull(raw.link) };
 }
 
 /** Check's reviewer's report, or null when there is none or it doesn't have the expected shape. */
@@ -703,6 +836,8 @@ export function parseCheckReport(raw: unknown): CheckReport | null {
     bugs: raw.bugs.map(({ where, problem }) => ({ where, problem })),
     smallBugs: small.map(({ where, problem }) => ({ where, problem })),
     issues: raw.issues.map(({ where, problem, guess }) => ({ where, problem, guess })),
+    // A report from a reviewer that started before steps outside the repo has none.
+    readBack: readBacks(raw.readBack),
   };
 }
 

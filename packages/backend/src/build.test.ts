@@ -10,7 +10,7 @@ import * as git from "./git";
 import { Hive } from "./hive";
 import type { Role } from "./sessions/types";
 import { DEVELOPER_SCHEMA } from "./spec/reports";
-import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -105,7 +105,7 @@ describe("Build lane", () => {
     await hive.good(card.id, { skipMockup: true });
     const writer = runner.last;
     const detail = hive.card(card.id);
-    writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nThe spec.\n");
+    writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     hive.review(card.id);
@@ -318,7 +318,7 @@ describe("Build lane", () => {
       expect(writer.request.message).toContain("No printers table.");
 
       const path = join(worktree, hive.card(id).spec!.path);
-      writeFileSync(path, "# Printer font size\n\nRevised.\n");
+      writeFileSync(path, withResult("# Printer font size\n\nRevised.\n"));
       await writer.end();
       hive.review(id);
       await runner.last.end({ kind: "ok", report: { status: "done", blockedReason: null, summary: "", findings: [] } });

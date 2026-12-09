@@ -18,6 +18,7 @@ export * from "./words";
 export * from "./skippedLanes";
 export * from "./park";
 export * from "./projectOrder";
+export * from "./result";
 import type { ErrorAction, LaneActionState } from "./laneActions";
 import type { VerifyBullet } from "./specChapters";
 import type { ChainEntry, WaitLink } from "./waits";
@@ -25,6 +26,7 @@ import type { SettingsResponse } from "./notifications";
 import type { PhoneApp, PhoneNotifications } from "./phone";
 import type { RestartingScreen } from "./restart";
 import type { CardRoute, CardSizeInfo, SizeChange } from "./sizes";
+import type { BriefResult, CardResultView, ForYouResult, OwedStep } from "./result";
 
 // ---------- Lanes ----------
 
@@ -82,6 +84,11 @@ export interface Brief {
   whatDoneLooksLike: string[];
   outOfScope: string[];
   openPoints: string[];
+  /**
+   * What the card delivers, where it goes, and each step outside the repo with when it runs
+   * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md). Null or missing in a brief stored before it.
+   */
+  result?: BriefResult | null;
 }
 
 // ---------- The mockup ----------
@@ -325,6 +332,13 @@ export interface CheckRound {
    * (docs/specs/2026-12-02-tester-in-check-for-web-apps.md).
    */
   tester?: TesterRound | null;
+  /**
+   * The round's bugs about steps outside the repo: a read-back that failed, a step that should have run in Build and
+   * didn't, and one that ran in Build without waiting for its yes or the landing
+   * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Check reads back the steps that ran). `roundBugs()`
+   * adds them. Missing reads as none.
+   */
+  stepBugs?: Bug[];
 }
 
 /**
@@ -378,7 +392,7 @@ export interface TesterRound {
 export interface CheckRun {
   round: number;
   /** The reviewer's `done` report; null until it's in. */
-  reviewer: { summary: string; bugs: Bug[]; smallBugs: Bug[]; issues: ReportedIssue[] } | null;
+  reviewer: { summary: string; bugs: Bug[]; smallBugs: Bug[]; issues: ReportedIssue[]; stepBugs?: Bug[] } | null;
   /**
    * The How-to-verify bullets as `howToVerify()` read them when the tester's run started, in the spec's order: bullet
    * `n` is `bullets[n - 1]`. Null until the run starts.
@@ -865,6 +879,17 @@ export interface CardSummary {
    * were recorded. Missing reads as null.
    */
   landedAt?: string | null;
+  /**
+   * The first step outside the repo still owed, in the spec's order, or null
+   * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md). Missing reads as null.
+   */
+  owed?: OwedStep | null;
+  /**
+   * The card's commit is on main: a card in Done, and a card that landed while a step outside the repo is still owed,
+   * which stays in Ship and counts as on main everywhere code asks. `CardDetail.landed` says where it landed. Missing
+   * reads as false.
+   */
+  onMain?: boolean;
 }
 
 /**
@@ -991,7 +1016,12 @@ export type ForYouKind =
   | "question" | "permission" | "stuck" | "your-turn" | "ready" | "sign-off" | "review-again" | "try-it" | "land"
   | "waiting"
   /** A plan that has to wait for code that isn't in the card's worktree (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md). */
-  | "plan-waits";
+  | "plan-waits"
+  /**
+   * Try it with a step outside the repo still owed that doesn't run after the landing, and a landed card in Ship that
+   * still owes one (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Home).
+   */
+  | "your-yes" | "still-owed";
 
 /** One card waiting for you, as the For you page lists it. */
 export interface ForYouItem {
@@ -1041,6 +1071,12 @@ export interface ForYouItem {
    * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Ready, on Home). Null in every other lane.
    */
   idea: string | null;
+  /**
+   * What the card delivers and the first step still owed, for the open entry's panel in Try it and Ship
+   * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Home). Null elsewhere, and for a card without a
+   * result; missing reads as null.
+   */
+  result?: ForYouResult | null;
 }
 
 /** The running app's address, or its state in one line: "App starting…", "App stopped" or "App didn't start". */
@@ -1146,6 +1182,8 @@ export interface RolesResponse {
 export type ChatAuthor =
   | "you" | "product-owner" | "designer" | "spec-writer" | "spec-keeper" | "planner" | "developer" | "reviewer"
   | "tester" | "seeder" | "hive"
+  /** The read-only session that reads a step's result back from where it went. */
+  | "verifier"
   /** A project chat's session (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md). */
   | "project-chat";
 
@@ -1328,6 +1366,12 @@ export interface CardDetail extends CardSummary {
   seed?: (SeedRun & { laterVisit: boolean }) | null;
   /** Every Park of the card, oldest first; empty or missing for a card never parked. The Ideas view and Delete read it. */
   parks?: ParkRecord[];
+  /**
+   * The spec's `## The result` as stored at sign-off, joined with each step's run
+   * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md). Null for a card signed off before results;
+   * missing reads as null.
+   */
+  result?: CardResultView | null;
 }
 
 // ---------- Sessions (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md) ----------
@@ -1339,7 +1383,7 @@ export interface CardDetail extends CardSummary {
 export type TranscriptState = "there" | "never-written" | "gone";
 
 /** A role whose turns ride in another role's session: the spec keeper, amender and feedback reader in the spec writer's. */
-export type RideRole = "spec keeper" | "spec amender" | "feedback reader";
+export type RideRole = "spec keeper" | "spec amender" | "feedback reader" | "step runner";
 
 /** One session a card ran, as the Sessions page lists it (GET /api/cards/:id/sessions, oldest first). */
 export interface SessionSummary {
@@ -1599,6 +1643,11 @@ export interface DeleteResult {
 /** Land on main (POST /api/cards/:id/land). `discard` throws away the worktree's uncommitted work first. */
 export interface LandBody {
   discard?: boolean;
+  /**
+   * You confirmed landing with a step outside the repo still owed that doesn't run after the landing: the card stays in
+   * Ship until it's done (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Ship).
+   */
+  owed?: boolean;
 }
 
 /** Try it feedback (POST /api/cards/:id/feedback). Only `build` is accepted as the lane for now. */
@@ -1904,6 +1953,8 @@ export type HiveEvent =
   | { type: "check.updated"; cardId: string; check: CheckRound | null; checkRun: CheckRun | null; issues: SpecIssue[] }
   /** The seeder's run was written: the same shape as `CardDetail.seed`, so the page replaces it whole. */
   | { type: "seed.updated"; cardId: string; seed: CardDetail["seed"] }
+  /** The card's result or a step's run changed: the same shape as `CardDetail.result`, so the page replaces it whole. */
+  | { type: "result.updated"; cardId: string; result: CardResultView | null }
   /** The spec keeper judged issues, or your answers changed them, while the card stays in its lane. */
   | { type: "issues.updated"; cardId: string; issues: SpecIssue[] }
   | { type: "setup.updated"; cardId: string; setup: SetupReport; port: number | null }

@@ -65,3 +65,11 @@
 .item[data-status="pending"] {
   color: var(--color-text-secondary);
 }
+
+.item[data-status="step"] {
+  color: var(--color-text-secondary);
+}
+
+.stepNote {
+  color: var(--color-text-muted);
+}

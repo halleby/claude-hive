@@ -365,3 +365,65 @@ describe("TryItPanel, test data", () => {
     expect(screen.getByText("A server row · undone")).toBeInTheDocument();
   });
 });
+
+describe("TryItPanel, the result", () => {
+  const result = {
+    what: "The review page, round three.",
+    goesTo: "Artifact · https://claude.ai/artifact/Qm3x7Rk2vB",
+    steps: [
+      {
+        key: "Publish the draft", name: "Publish the draft", when: "yes" as const, readBack: "the banner says round two is closed",
+        run: { state: null, prepared: "drafts/review.html", ran: null, link: null, found: [], readBy: null, reason: null, at: "2026-12-09T10:00:00Z", base: null },
+        owed: true,
+      },
+    ],
+    outputs: [{ path: "drafts/review.html", step: "Publish the draft", size: 2048, markdown: null }],
+    landed: false,
+  };
+
+  it("shows The result for a card with no app: the draft's link and the Waits for your yes pill", () => {
+    render(<TryItPanel detail={detail({ setup: { ...doneSetup, start: [] }, result })} />);
+    expect(screen.getByRole("heading", { name: "The result" })).toBeInTheDocument();
+    expect(screen.queryByText("Nothing to run: you try this card yourself.")).toBeNull();
+    expect(screen.getByText("The review page, round three.")).toBeInTheDocument();
+    const draft = screen.getByRole("link", { name: /Open the draft/ });
+    expect(draft).toHaveAttribute("href", "/api/cards/c1/result/drafts/review.html");
+    expect(draft).toHaveAttribute("target", "_blank");
+    expect(screen.getByText("Waits for your yes")).toHaveAttribute("data-tone", "needs-you");
+  });
+
+  it("renders a .md output inline and says a step that ran isn't read back when Check is left out", () => {
+    render(
+      <TryItPanel
+        detail={detail({
+          setup: { ...doneSetup, start: [] },
+          result: {
+            ...result,
+            outputs: [{ path: "drafts/msg.md", step: null, size: 12, markdown: "Hello **team**" }],
+            steps: [
+              { ...result.steps[0]!, when: "build", run: { ...result.steps[0]!.run!, state: "ran" }, owed: false },
+            ],
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText("team")).toBeInTheDocument();
+    expect(screen.getByText("Ran in Build")).toBeInTheDocument();
+    expect(screen.getByText("Not read back: Check is left out.")).toBeInTheDocument();
+  });
+
+  // The spec keeper's fix (2026-12-09): a step that failed before its read-back never happened.
+  it("says Didn't run for a step that failed before its read-back, and Read-back failed for one the verifier didn't find", () => {
+    const failed = (ran: string | null, reason: string) => detail({
+      setup: { ...doneSetup, start: [] },
+      result: { ...result, steps: [{ ...result.steps[0]!, run: { ...result.steps[0]!.run!, state: "failed" as const, ran, reason } }] },
+    });
+    const { unmount } = render(<TryItPanel detail={failed(null, "it was stopped.")} />);
+    expect(screen.getByText("Didn't run")).toHaveAttribute("data-tone", "stopped");
+    expect(screen.queryByText("Read-back failed")).toBeNull();
+    unmount();
+    render(<TryItPanel detail={failed("Published.", "The page still shows round two.")} />);
+    expect(screen.getByText("Read-back failed")).toHaveAttribute("data-tone", "stopped");
+    expect(screen.queryByText("Didn't run")).toBeNull();
+  });
+});

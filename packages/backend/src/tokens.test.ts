@@ -10,7 +10,7 @@ import * as git from "./git";
 import { Hive, HttpError } from "./hive";
 import { rideOf } from "./sessions/tokensView";
 import type { Role, TurnUsage } from "./sessions/types";
-import { EMPTY_SETUP_REPORT, FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { EMPTY_SETUP_REPORT, FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -101,7 +101,7 @@ describe("a card's tokens", () => {
     await hive.good(s.id, { skipMockup: true });
     const writer = runner.last;
     const detail = hive.card(s.id);
-    writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nThe spec.\n");
+    writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
     writer.handlers.onSessionCreated();
     await writer.end({ kind: "ok", usage: used(opus(200)) });
     hive.review(s.id);

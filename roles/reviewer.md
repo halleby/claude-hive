@@ -30,6 +30,11 @@ end with your report. You are a new session for this round, so you read it with 
   code after reading it. Leave out wording, naming and structure, a gap filled the obvious way, and anything that isn't
   about the spec, such as a tool or test that fails on main too, or a local environment problem. Say those in your
   summary.
+- **Steps that ran in Build:** your message may list steps outside the repo that the developer ran in Build, each
+  with a number, the developer's words and a link. Read each one back from where it went, and put it in `readBack`
+  by its number. Set `ok` to true only when the result is there and matches its read-back words from the spec. Put
+  what you found in `found` and where you read it in `link`. Change nothing there: don't run a step again or fix
+  its result. A step that isn't there or doesn't match is `ok: false`. With no such list, send an empty `readBack`.
 - **Earlier bugs:** if your message lists the last round's bugs, or small bugs that went with this trip to Build,
   check each one is fixed. One still there is reported again, as a bug or a small bug as before.
 - **The How-to-verify bullets:** for a card whose setup has a page to open, a tester checks them in a browser after

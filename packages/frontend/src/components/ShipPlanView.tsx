@@ -2,8 +2,12 @@ import { ordinal, type ShipPlan } from "@hive/shared";
 import { Chip } from "./ui/Chip";
 import styles from "./ShipPlanView.module.css";
 
-/** What Land on main will do: its steps, what blocks it, and the uncommitted files a discard throws away. */
-export function ShipPlanView({ plan }: { plan: ShipPlan }) {
+/**
+ * What Land on main will do: its steps, what blocks it, and the uncommitted files a discard throws away. `keepsWorktree`:
+ * a step outside the repo is still owed, so the worktree stays at the landed commit
+ * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Ship keeps what is still owed).
+ */
+export function ShipPlanView({ plan, keepsWorktree = false }: { plan: ShipPlan; keepsWorktree?: boolean }) {
   const dirty = plan.uncommitted.length > 0;
   return (
     <div className={styles.plan}>
@@ -23,7 +27,11 @@ export function ShipPlanView({ plan }: { plan: ShipPlan }) {
         </li>
         <li>{plan.base === "main" ? "Move your local main to it." : "Push it to origin/main."}</li>
         <li>Bring your checkout&apos;s main up to date, if that&apos;s safe.</li>
-        <li>Remove the card&apos;s worktree and branch.</li>
+        <li>
+          {keepsWorktree
+            ? "Remove the card's branch, and keep its worktree at the landed commit until the step is done."
+            : "Remove the card's worktree and branch."}
+        </li>
       </ol>
       {plan.unpushed > 0 ? (
         <p className={styles.warning}>

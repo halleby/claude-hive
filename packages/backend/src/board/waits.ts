@@ -28,9 +28,11 @@ export function waitPickRefusal(pickId: string, ctx: PickContext): string | null
   const pick = ctx.cards.find((card) => card.id === pickId);
   if (!pick || ctx.deleting.has(pickId)) return GONE;
   if (pick.projectId !== ctx.projectId) return OTHER_PROJECT;
-  if (pick.lane === "done") return ON_MAIN;
+  // A card that landed with a step still owed is on main too (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+  if (pick.lane === "done" || pick.landed !== null) return ON_MAIN;
   if (ctx.ideaId === null) return null;
-  if (pickId === ctx.ideaId || waitingChain(ctx.ideaId, ctx.cards).some((entry) => entry.id === pickId)) return LOOP;
+  const chainCards = ctx.cards.map((c) => ({ id: c.id, title: c.title, lane: c.lane, waitsFor: c.waitsFor, onMain: c.landed !== null }));
+  if (pickId === ctx.ideaId || waitingChain(ctx.ideaId, chainCards).some((entry) => entry.id === pickId)) return LOOP;
   return null;
 }
 

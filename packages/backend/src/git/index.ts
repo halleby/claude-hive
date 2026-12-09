@@ -208,6 +208,16 @@ export async function headCommit(worktree: string): Promise<string> {
 }
 
 /**
+ * The object a revision names, such as `HEAD:<path>` (a file's blob) or `HEAD^{tree}` (the branch's tree): `git rev-parse
+ * --verify -q`. Null when it names nothing, such as a file not in the commit. A step's run keeps it as its `base`, and
+ * loses its run when it changes (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Per-step facts).
+ */
+export async function objectAt(worktree: string, rev: string): Promise<string | null> {
+  const r = await git(worktree, ["rev-parse", "--verify", "-q", rev]);
+  return r.ok ? r.stdout.trim() || null : null;
+}
+
+/**
  * One file's changes since a commit, as it is on disk now: `git diff <commit> -- <path>`. An amendment's spec diff
  * (docs/specs/2026-11-28-try-it-send-back.md); empty when the file hasn't changed.
  */

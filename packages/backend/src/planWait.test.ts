@@ -15,7 +15,7 @@ import { Hive } from "./hive";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
-import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Barley to beer", problem: "Acceptance is manual.", whoItsFor: "Brewers",
@@ -33,7 +33,7 @@ const noFindings = { status: "done", blockedReason: null, summary: "", findings:
 const limit: SendBackPoint = { what: "The limit should be 32", kind: "spec", why: "The spec says 24." };
 const reading = (points: SendBackPoint[]) => ({ status: "done", blockedReason: null, reason: "It changes the spec.", points });
 const amended = { status: "done", blockedReason: null, summary: "The limit is now 32.", review: false, reason: "A small change." };
-const SPEC = "# Barley to beer\n\nThe spec as signed off.\n";
+const SPEC = withResult("# Barley to beer\n\nThe spec as signed off.\n");
 const MISSING = "The lanes editor's step list, which this spec takes as given";
 const LEAD = "The plan has to wait for code that isn't in this card's worktree.";
 
@@ -364,7 +364,7 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
       await hive.feedback(s.id, { text: "The limit should be 32." });
       await lastOf("spec-writer").end({ kind: "ok", report: reading([limit]) });
       await waitFor(() => hive.card(s.id).lane === "spec" && hive.card(s.id).turnRunning);
-      writeFileSync(s.specFile, "# Barley to beer\n\nThe limit is 32.\n\n## Amendments\n\n- 2026-12-05: 32.\n");
+      writeFileSync(s.specFile, withResult("# Barley to beer\n\nThe limit is 32.\n\n## Amendments\n\n- 2026-12-05: 32.\n"));
       const planners = turnsOf("planner").length;
       await lastOf("spec-writer").end({ kind: "ok", report: amended });
       await waitFor(() => turnsOf("planner").length === planners + 1);

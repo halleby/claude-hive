@@ -14,8 +14,7 @@ import { ROLES_DIR } from "./sessions/roles";
 import type { Role } from "./sessions/types";
 import { AMENDMENT_SCHEMA, REVIEW_SCHEMA, SEND_BACK_SCHEMA } from "./spec/reports";
 import {
-  FakeProbe, FakeRunner, type FakeTurn, holdOnce, makeRepo, makeSpecFormat, waitedForYou, waitFor, type TempRepo,
-} from "./testing";
+  FakeProbe, FakeRunner, type FakeTurn, holdOnce, makeRepo, makeSpecFormat, waitedForYou, waitFor, type TempRepo, withResult } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -123,7 +122,7 @@ describe("Send back and amendments", () => {
     const writer = runner.last;
     const detail = hive.card(card.id);
     const specFile = join(detail.worktreePath!, detail.spec!.path);
-    writeFileSync(specFile, "# Printer font size\n\nThe limit is 24.\n");
+    writeFileSync(specFile, withResult("# Printer font size\n\nThe limit is 24.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     hive.review(card.id);
@@ -156,7 +155,7 @@ describe("Send back and amendments", () => {
   async function amending(points: SendBackPoint[] = [limit]) {
     const s = await inTryIt();
     await sendBack(s.id, "The limit should be 32, not 24.", points);
-    writeFileSync(s.specFile, "# Printer font size\n\nThe limit is 32.\n\n## Amendments\n\n- 2026-11-28: The limit is 32.\n");
+    writeFileSync(s.specFile, withResult("# Printer font size\n\nThe limit is 32.\n\n## Amendments\n\n- 2026-11-28: The limit is 32.\n"));
     return { ...s, amender: lastOf("spec-writer") };
   }
 
@@ -525,7 +524,7 @@ describe("Send back and amendments", () => {
       const fix = { kind: "fix", category: "Completeness", where: "Design", stakes: "A gap.", options: ["Add it"] };
       await lastOf("spec-reviewer").end({ kind: "ok", report: { ...noFindings, findings: [fix] } });
       const applying = lastOf("spec-writer");
-      writeFileSync(s.specFile, "# Printer font size\n\nThe limit is 32, for every printer.\n");
+      writeFileSync(s.specFile, withResult("# Printer font size\n\nThe limit is 32, for every printer.\n"));
       await applying.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "the label printer's cap" });
       await applying.end();
       await waitFor(() => hive.card(s.id).state === "needs-you");
@@ -760,7 +759,7 @@ describe("Send back and amendments", () => {
       const fix = { kind: "fix", category: "Completeness", where: "Design", stakes: "A gap.", options: ["Add it"] };
       await lastOf("spec-reviewer").end({ kind: "ok", report: { ...noFindings, findings: [fix] } });
       const applying = lastOf("spec-writer");
-      writeFileSync(s.specFile, "# Printer font size\n\nThe limit is 32, for every printer.\n");
+      writeFileSync(s.specFile, withResult("# Printer font size\n\nThe limit is 32, for every printer.\n"));
       holdSpecCommit();
       await applying.end();
       await commitHold.reached();

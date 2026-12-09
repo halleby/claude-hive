@@ -1,4 +1,6 @@
-import { howToVerify, routeSkip, type CardDetail, type Landed, type ShipPlan } from "@hive/shared";
+import { goesToShape, howToVerify, routeSkip, type CardDetail, type CardResultView, type Landed, type ShipPlan } from "@hive/shared";
+import { ResultDone } from "./ResultParts";
+import { Icon } from "./ui/Icon";
 import { Chip } from "./ui/Chip";
 import { Panel } from "./ui/Panel";
 import { Markdown } from "./ui/Markdown";
@@ -13,7 +15,7 @@ interface Props {
   /** Why it couldn't be read. */
   error: string | null;
   /** The card, for the Try it skipped section; without it the panel is only the plan. */
-  detail?: Pick<CardDetail, "lane" | "route" | "spec" | "check">;
+  detail?: Pick<CardDetail, "lane" | "route" | "spec" | "check"> & Partial<Pick<CardDetail, "result" | "onMain">>;
 }
 
 /** Whether Ship's panel shows Try it skipped: the card is in Ship and its route leaves Try it out. */
@@ -76,16 +78,63 @@ function TryItSkipped({ detail }: { detail: Pick<CardDetail, "route" | "spec" | 
   );
 }
 
+/** The steps outside the repo that are still owed, in the spec's order. */
+export function owedOf(result: CardResultView | null | undefined) {
+  return (result?.steps ?? []).filter((step) => step.owed);
+}
+
+/**
+ * Still owed, first in Ship, in the needs-you tint and never a lamp: each owed step with its prepared path and where the
+ * result goes (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Ship keeps what is still owed).
+ */
+function StillOwed({ result }: { result: CardResultView }) {
+  const owed = owedOf(result);
+  if (owed.length === 0) return null;
+  return (
+    <section className={styles.owed} aria-label="Still owed">
+      <h3 className={styles.owedHeading}>
+        <Icon name="badges.needs-you" size="md" /> Still owed
+      </h3>
+      <ul className={styles.owedList}>
+        {owed.map((step) => {
+          const prepared = step.run?.prepared ?? result.outputs.find((o) => o.step === step.key)?.path ?? null;
+          return (
+            <li key={step.key}>
+              <strong>{step.name}</strong>
+              {step.when === "after" ? <span> · Runs after the landing</span> : null}
+              {prepared ? (
+                <p className={styles.owedLine}>
+                  Prepared: <code>{prepared}</code>
+                </p>
+              ) : null}
+              <p className={styles.owedLine} data-shape={goesToShape(result.goesTo)}>
+                Goes to: {result.goesTo}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * Ship's panel, under the lane bar: what Land on main will do. Its buttons are in the lane bar, whose reason line says
  * when the card is queued or landing (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md, Ship).
  */
 export function ShipPanel({ plan, error, detail }: Props) {
+  const owed = owedOf(detail?.result);
+  // A landed card that still owes a step has no landing to plan: its commit is on main.
+  const landed = detail?.onMain === true;
   return (
     <Panel title="Ship">
       <div className={styles.section}>
+        {detail?.result && owed.length > 0 ? <StillOwed result={detail.result} /> : null}
         {detail && showsTryItSkipped(detail) ? <TryItSkipped detail={detail} /> : null}
-        {plan ? <ShipPlanView plan={plan} /> : error ? null : <p className={styles.muted}>Reading what landing will do…</p>}
+        {landed ? null : plan ? <ShipPlanView plan={plan} keepsWorktree={owed.length > 0} /> : error ? null : <p className={styles.muted}>Reading what landing will do…</p>}
+        {!landed && owed.length > 0 ? (
+          <p>Keep the card in Ship, on Home, until “{owed[0]!.name}” is done.</p>
+        ) : null}
         {error ? (
           <p className={styles.error} role="alert">
             {error}
@@ -96,7 +145,7 @@ export function ShipPanel({ plan, error, detail }: Props) {
   );
 }
 
-export function DonePanel({ landed }: { landed: Landed | null }) {
+export function DonePanel({ landed, result }: { landed: Landed | null; result?: CardResultView | null }) {
   return (
     <Panel title="Done">
       {landed ? (
@@ -110,6 +159,7 @@ export function DonePanel({ landed }: { landed: Landed | null }) {
               ? "Your checkout's main: up to date"
               : `Your checkout's main: ${landed.checkout}`}
           </p>
+          {result ? <ResultDone result={result} /> : null}
         </div>
       ) : (
         <p className={styles.muted}>No landing was recorded for this card.</p>

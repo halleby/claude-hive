@@ -12,8 +12,7 @@ import { Hive, resetWhen } from "./hive";
 import type { Role, TurnOutcome } from "./sessions/types";
 import {
   EMPTY_SETUP_REPORT, FakeProbe, FakeRunner, FakeUsageSource, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, okUsageRead,
-  waitFor, type TempRepo,
-} from "./testing";
+  waitFor, type TempRepo, withResult } from "./testing";
 import { UsageService } from "./usage";
 import { LIMIT_SETTING, LimitHold, type Schedule } from "./usage/limitHold";
 
@@ -138,7 +137,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
     await hive.good(card.id, { skipMockup: true });
     const writer = lastOf("spec-writer", card.id);
     const detail = hive.card(card.id);
-    writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nThe spec.\n");
+    writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     return { id: card.id, writer };
@@ -1115,7 +1114,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       await hive.good(card.id, { skipMockup: true });
       const writer = lastOf("spec-writer", card.id);
       const detail = hive.card(card.id);
-      writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nThe spec.\n");
+      writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
       writer.handlers.onSessionCreated();
       await writer.end();
       hive.review(card.id);

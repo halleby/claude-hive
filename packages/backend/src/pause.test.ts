@@ -14,7 +14,7 @@ import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role, TurnOutcome, TurnUsage } from "./sessions/types";
 import { AMENDMENT_SCHEMA } from "./spec/reports";
-import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 import { LimitHold, type Schedule } from "./usage/limitHold";
 
 const brief = {
@@ -157,7 +157,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
     await hive.good(id, { skipMockup: true });
     const writer = lastOf("spec-writer", id);
     const detail = hive.card(id);
-    writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\n## Outcome\n\n- It works.\n");
+    writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\n## Outcome\n\n- It works.\n"));
     writer.handlers.onSessionCreated();
     await writer.end();
     hive.review(id);
@@ -497,7 +497,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       await lastOf("product-owner", id).end();
       await hive.good(id, { skipMockup: true });
       const writer = lastOf("spec-writer", id);
-      writeFileSync(join(hive.card(id).worktreePath!, hive.card(id).spec!.path), "# Printer font size\n\nThe spec.\n");
+      writeFileSync(join(hive.card(id).worktreePath!, hive.card(id).spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
       writer.handlers.onSessionCreated();
       await writer.end();
       hive.review(id, undefined, { signoff: true });
@@ -625,7 +625,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       await hive.good(id, { skipMockup: true });
       const writer = lastOf("spec-writer", id);
       const detail = hive.card(id);
-      writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\n## Outcome\n\n- It works.\n");
+      writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\n## Outcome\n\n- It works.\n"));
       writer.handlers.onSessionCreated();
       await writer.end();
       hive.review(id);
@@ -655,7 +655,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       const { id, amender } = await amending();
       hive.sendMessage(id, "Also say 48 is the most any printer allows.");
       const detail = hive.card(id);
-      writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\n## Outcome\n\n- It caps at 32.\n");
+      writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\n## Outcome\n\n- It caps at 32.\n"));
       await amender.end({
         kind: "ok", report: { status: "done", blockedReason: null, summary: "The limit is now 32.", review: false, reason: "One line." },
       });
@@ -870,7 +870,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       hive.setPauseBeforePlanner(id, true);
       const planners = turnsOf("planner", id).length;
       const detail = hive.card(id);
-      writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\n## Outcome\n\n- It caps at 32.\n");
+      writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\n## Outcome\n\n- It caps at 32.\n"));
       await amender.end({
         kind: "ok", report: { status: "done", blockedReason: null, summary: "The limit is now 32.", review: false, reason: "One line." },
       });
@@ -913,7 +913,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       }
       expect(hive.setPauseBeforePlanner(id, true)).toMatchObject({ pauseBeforePlanner: true });
       const detail = hive.card(id);
-      writeFileSync(join(detail.worktreePath!, detail.spec!.path), "# Printer font size\n\nChanged.\n");
+      writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nChanged.\n"));
       expect((await refusal(() => hive.signoff(id)))[0]).toBe(409);
       expect(db.getCard(id)).toMatchObject({ lane: "spec", paused: null, pauseBeforePlanner: true });
       const { id: build } = await inBuild("Other");

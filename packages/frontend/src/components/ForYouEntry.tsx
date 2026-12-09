@@ -3,7 +3,8 @@ import { Link, useLocation } from "react-router";
 import {
   LANES, leavesOutLine, routeSkip, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
 } from "@hive/shared";
-import { api } from "../api/client";
+import { api, resultHref } from "../api/client";
+import { ResultWhat } from "./ResultParts";
 import { ago } from "./ago";
 import { Badge } from "./ui/Badge";
 import { Button, ButtonLink } from "./ui/Button";
@@ -35,6 +36,8 @@ const KIND_LABEL: Partial<Record<ForYouKind, string>> = {
   "review-again": "review again",
   land: "land on main",
   "plan-waits": "waits",
+  "your-yes": "your yes",
+  "still-owed": "still owed",
 };
 
 export function tagText(item: ForYouItem): string {
@@ -115,6 +118,29 @@ function WhatYouGet({ value }: { value: ForYouWhatYouGet | null }) {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/**
+ * What the card delivers and the step still owed, in the same grey panel, with Open the draft for a prepared .html file
+ * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Home).
+ */
+function TheResult({ cardId, result }: { cardId: string; result: ForYouItem["result"] }) {
+  if (!result) return null;
+  const draft = result.prepared !== null && /.html?$/i.test(result.prepared) ? result.prepared : null;
+  return (
+    <section className={styles.whatYouGet} aria-label="The result">
+      <h3 className={styles.whatYouGetLabel}>The result</h3>
+      <ResultWhat what={result.what} goesTo={result.goesTo} />
+      {result.owed ? <p className={styles.ideaText}>Still owed: “{result.owed.name}”.</p> : null}
+      {draft ? (
+        <p className={styles.app}>
+          <a href={resultHref(cardId, draft)} target="_blank" rel="noopener">
+            Open the draft ↗
+          </a>
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -379,6 +405,7 @@ export function ForYouEntry({
         {/* Decided on the lane, so a Mockup card with no stored mockup still says there's none yet. */}
         {item.card.lane === "mockup" ? <MockupLine cardId={item.card.id} mockup={item.mockup} /> : null}
         <WhatYouGet value={item.whatYouGet} />
+        <TheResult cardId={item.card.id} result={item.result} />
         <TheIdea text={item.idea ?? null} />
         {error ? (
           <p className={styles.error} role="alert">

@@ -34,3 +34,11 @@
   color: var(--color-stopped-text);
   font-weight: var(--weight-semibold);
 }
+
+.owedLine {
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-needs-you-border);
+  border-radius: var(--radius-md);
+  background: var(--color-needs-you-bg);
+  color: var(--color-needs-you-text);
+}

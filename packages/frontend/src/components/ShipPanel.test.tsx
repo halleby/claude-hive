@@ -192,3 +192,40 @@ describe("ShipPanel, Try it skipped", () => {
     expect(screen.queryByText(/Back to Try it, then Send back/)).toBeNull();
   });
 });
+
+describe("DonePanel, the result", () => {
+  const landed: Landed = { commit: "02e6eec1234", subject: "The card", base: "origin/main", remote: true, checkout: "updated" };
+  const run = (over: Record<string, unknown>) => ({
+    state: "done", prepared: null, ran: "Published", link: "https://claude.ai/artifact/Qm3x7Rk2vB", found: [], readBy: "verifier",
+    reason: null, at: "2026-12-09T10:00:00Z", base: null, ...over,
+  });
+  const step = (name: string, r: Record<string, unknown>) => ({ key: name, name, when: "yes" as const, readBack: "x", run: run(r), owed: false });
+
+  it("shows each step's link, and who read it back or marked it", () => {
+    render(
+      <DonePanel
+        landed={landed}
+        result={{
+          what: "w", goesTo: "g", outputs: [], landed: true,
+          steps: [step("Publish the draft", {}), step("Send the note", { link: null, readBy: "you" })] as never,
+        }}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "The result" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "https://claude.ai/artifact/Qm3x7Rk2vB" })).toBeInTheDocument();
+    expect(screen.getByText(/Read back by the verifier/)).toBeInTheDocument();
+    expect(screen.getByText(/Marked done by you/)).toBeInTheDocument();
+  });
+});
+
+describe("ShipPanel, still owed", () => {
+  it("shows the Still owed box first, and no landing plan for a landed card", () => {
+    const result = {
+      what: "w", goesTo: "Artifact · https://claude.ai/artifact/x", landed: true, outputs: [],
+      steps: [{ key: "Deploy", name: "Deploy", when: "after", readBack: "x", run: null, owed: true }],
+    };
+    render(<ShipPanel plan={clean} error={null} detail={{ ...detail, result, onMain: true } as never} />);
+    expect(screen.getByRole("region", { name: "Still owed" })).toHaveTextContent("Runs after the landing");
+    expect(screen.queryByRole("heading", { name: "Land on main will:" })).toBeNull();
+  });
+});

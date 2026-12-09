@@ -121,10 +121,20 @@ export const CHECK_ROUNDS = 2;
 
 /**
  * Where the landing leaves the card: Done once the commit is on main, Build on a conflict with main, Ship otherwise
- * (a failing test, a refused push, a cut-off landing), waiting for Retry.
+ * (a failing test, a refused push, a cut-off landing), waiting for Retry. A card that lands while a step outside the
+ * repo is still owed stays in Ship until it's done (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
  */
-export function laneAfterLanding(result: "landed" | "conflict" | "stopped"): Lane {
-  return result === "landed" ? "done" : result === "conflict" ? "build" : "ship";
+export function laneAfterLanding(result: "landed" | "conflict" | "stopped", owed = false): Lane {
+  if (result === "landed") return owed ? "ship" : "done";
+  return result === "conflict" ? "build" : "ship";
+}
+
+/**
+ * Where a landed card that stayed in Ship goes once a step is done or marked done: Done when no step is owed any more,
+ * else it stays in Ship (same spec, Ship keeps what is still owed).
+ */
+export function laneAfterOwed(stillOwed: number): "ship" | "done" {
+  return stillOwed === 0 ? "done" : "ship";
 }
 
 /**
@@ -234,7 +244,7 @@ export function roundBugs(check: CheckRound): Bug[] {
       problem: output.length ? `${a.reason}\nIts last output:\n${output.join("\n")}` : a.reason,
     };
   });
-  return [...check.bugs, ...fails, ...app];
+  return [...check.bugs, ...fails, ...app, ...(check.stepBugs ?? [])];
 }
 
 // ---------- the spec keeper (docs/specs/2026-11-28-spec-keeper.md) ----------

@@ -21,9 +21,13 @@ export function chainItems(chain: readonly ChainEntry[]): string[] {
   return chain.map((e) => (e.through ? `${e.title} (waits for ${e.through.title})` : e.title));
 }
 
-/** What a card's Delete question can read: the page has `parks`, the tile only `parkCount`. */
+/**
+ * What a card's Delete question can read: the page has `parks`, the tile only `parkCount`. `onMain`: the card landed,
+ * in Done or still owing a step in Ship (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+ */
 export interface CardWords {
   lane: Lane;
+  onMain?: boolean;
   branch?: string | null;
   parkCount?: number;
   parks?: readonly { branch: string }[];
@@ -50,6 +54,12 @@ function cardQuestion(card: CardWords, place: "page" | "tile"): string {
     return `Delete this idea? ${branches} removed too. Work that isn't on main is lost.`;
   }
   if (card.lane === "done") return "Delete this card's history? Its commit on main stays.";
+  // Landed with a step still owed: its branch is gone, and only the worktree kept for the step goes.
+  if (card.onMain) {
+    return place === "tile"
+      ? "Delete this card? Its commit on main stays."
+      : "Delete this card? Its worktree is removed, and its history is deleted. Its commit on main stays.";
+  }
   if (place === "tile") {
     return parked
       ? "Delete this card and its branches? Work that isn't on main is lost."

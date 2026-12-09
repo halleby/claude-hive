@@ -76,6 +76,9 @@ export function applyCardEvent(state: CardLive, event: HiveEvent): CardLive {
       // The seeder's run, whole: the Test data section follows it.
       if (event.cardId !== id) return state;
       return { ...state, detail: { ...state.detail, seed: event.seed } };
+    case "result.updated":
+      if (event.cardId !== id) return state;
+      return { ...state, detail: { ...state.detail, result: event.result } };
     case "issues.updated":
       // The spec keeper's judgments, or your answers, while the card stays in its lane.
       if (event.cardId !== id) return state;

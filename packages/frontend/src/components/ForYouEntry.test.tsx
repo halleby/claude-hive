@@ -873,3 +873,35 @@ describe("ForYouEntry's pause switch", () => {
     expect(screen.queryByText(/Sign off & pause/)).toBeNull();
   });
 });
+
+describe("ForYouEntry, a step still owed", () => {
+  const yes: ForYouItem = {
+    ...item,
+    kind: "your-yes",
+    text: "“Publish the draft” waits for your yes.",
+    actions: [
+      { id: "run-step", label: "Run the step", primary: true, enabled: true, reason: null, confirm: "Run “Publish the draft”? It goes to claude.ai/artifact/x, and nothing undoes it." },
+      { id: "mark-done", label: "Mark it done", primary: false, enabled: true, reason: null, confirm: "Mark “Publish the draft” done? No read-back runs, and History says you marked it." },
+    ],
+    result: { what: "The page", goesTo: "Artifact · https://claude.ai/artifact/x", prepared: "drafts/p.html", owed: { name: "Publish the draft", when: "yes", state: null } },
+  };
+
+  it("tags the entry and opens the confirm row on Run the step, and Confirm posts run-step", async () => {
+    const runStep = vi.spyOn(api, "runStep").mockResolvedValue({} as never);
+    render(
+      <MemoryRouter>
+        <ForYouEntry open onOpenChange={() => {}} item={yes} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+      </MemoryRouter>,
+    );
+    expect(tagText(yes)).toBe("Try it · your yes");
+    expect(tagText({ ...yes, kind: "still-owed", card: { ...yes.card, lane: "ship" } })).toBe("Ship · still owed");
+    const draft = screen.getByRole("link", { name: /Open the draft/ });
+    expect(draft).toHaveAttribute("href", "/api/cards/c1/result/drafts/p.html");
+    await userEvent.click(screen.getByRole("button", { name: "Run the step" }));
+    expect(runStep).not.toHaveBeenCalled();
+    expect(screen.getByText(/Run “Publish the draft”\? It goes to/)).toBeInTheDocument();
+    const row = screen.getByText(/Run “Publish the draft”\? It goes to/).closest("[data-takes-escape], div")!.parentElement ?? document.body;
+    await userEvent.click(within(row as HTMLElement).getAllByRole("button", { name: "Run the step" }).at(-1)!);
+    expect(runStep).toHaveBeenCalledWith("c1");
+  });
+});

@@ -15,6 +15,9 @@ POST   /api/cards/:id/messages            Chat in the current lane { text }
 POST   /api/cards/:id/comments            Comment { on: spec | mockup, anchor, text }
 POST   /api/cards/:id/good                Leave Refine { skipMockup? } or Mockup { keep }
 GET    /api/cards/:id/mockup/<path>       A file of the card's mockup folder, sandboxed and never cached
+GET    /api/cards/:id/result/<path>       A file of the card's result: a prepared output path the card stores, or a Goes to file, read from the worktree; sandboxed and never cached; dotfiles and every other path are 404
+POST   /api/cards/:id/run-step            Run the step: the first step still owed runs in the developer's session, then the verifier reads it back
+POST   /api/cards/:id/mark-done           Mark the first step still owed done, with no read-back
 POST   /api/cards/:id/keep-mockup         Commit a mockup you didn't keep, while the card is in Spec
 POST   /api/cards/:id/review              Start the blind review of the spec { signoff? }
 POST   /api/cards/:id/signoff             Leave Spec (refused unless the review is fresh); no options: Pause before the planner decides, and a body with `pause` gets 400
@@ -33,7 +36,7 @@ POST   /api/cards/:id/seed                Prepare test data again, in Try it onl
 POST   /api/cards/:id/retry               Send a failed turn's message again
 POST   /api/cards/:id/accept              Accept in Try it
 GET    /api/cards/:id/ship                What Land on main would do now
-POST   /api/cards/:id/land                Land on main { discard? }: answers once the card lands or is queued
+POST   /api/cards/:id/land                Land on main { discard?, owed? }: `owed` is your confirm for a step still owed that doesn't run after the landing, and the route refuses with 409 without it; answers once the card lands or is queued
 POST   /api/cards/:id/leave-queue         Take a queued card out of its project's Land on main queue
 POST   /api/cards/:id/back-to-tryit       Out of Ship, until Ship is built
 POST   /api/cards/:id/setup               Set up the worktree (again)
@@ -92,6 +95,7 @@ POST   /api/phone/test                    One test push to this phone
 GET    /api/pair                          On Meshnet { remote: true, paired, signedOut, mockupKey? }; on loopback { remote: false, … }
 POST   /api/pair                          Pair this phone { code } or { passphrase }, from the Meshnet listener only: sets its cookie
 GET    /api/m/:key/cards/:id/mockup/<path> A file of the card's mockup folder under a paired phone's key, as the mockup route serves it
+GET    /api/m/:key/cards/:id/result/<path> A file of the card's result under a paired phone's key, as the result route serves it
 GET    /hive-ca.crt                       On the Meshnet address only, over http or https: the hive's CA certificate, for a phone to install
 GET    /api/restart                       Restart and update: the update, the restart's state and the held turns; `?check=1` fetches first
 POST   /api/restart                       Start Restart and update, or answer 409 with why it can't
@@ -100,6 +104,6 @@ DELETE /api/restart                       Cancel the restart; while idle, closes
 DELETE /api/restart/last                  Close Home's restart line
 ```
 
-The mockup route is the one exception to the local-only guard: a sandboxed mockup page runs in an opaque origin, so its own module scripts, fonts and `fetch()` calls arrive with `Origin: null`. Only `GET` and `HEAD` of a mockup file are let through with it, and only that route sends `Access-Control-Allow-Origin: *`. Every other route still refuses any Origin that isn't the hive's own. Over Meshnet the same holds for the keyed route, `/api/m/<key>/cards/:id/mockup/…`: the sandboxed page's own files are cross-site requests that never carry the phone's `SameSite=Strict` cookie, so the phone's key in the path lets them through, and `mockupHref` builds that path once the page knows the key.
+The mockup route and the result route are the exceptions to the local-only guard: a sandboxed mockup page, or a sandboxed prepared `.html` output, runs in an opaque origin, so its own module scripts, fonts and `fetch()` calls arrive with `Origin: null`. Only `GET` and `HEAD` of a mockup file or a result file are let through with it, and only those routes send `Access-Control-Allow-Origin: *`. The result route serves only the paths in `Hive.resultPaths` (the card's stored `prepared` paths and a Goes to file), resolved inside the worktree, so another page can't read the card's git-ignored local files through it. Every other route still refuses any Origin that isn't the hive's own. Over Meshnet the same holds for the keyed routes, `/api/m/<key>/cards/:id/mockup/…` and `/api/m/<key>/cards/:id/result/…`: the sandboxed page's own files are cross-site requests that never carry the phone's `SameSite=Strict` cookie, so the phone's key in the path lets them through, and `mockupHref` builds that path once the page knows the key.
 
 `/api/remote*` and `/api/restart*` are the desktop's alone: the guard answers 403 to every request from the Meshnet listener, paired or not, before any cookie is read, and the routes refuse a remote request too.

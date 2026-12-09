@@ -16,7 +16,7 @@ import { fakeApps } from "./preview/apps";
 import { localDataOps, setAside } from "./preview/localData";
 import { fakePorts } from "./preview/ports";
 import type { Role, SizeCardInput } from "./sessions/types";
-import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
 import { LimitHold, type Schedule } from "./usage/limitHold";
 
 const brief = {
@@ -31,11 +31,12 @@ const plan = {
 };
 const built = { status: "done", blockedReason: null, summary: "Added a font size per printer.", departures: [], issues: [], decisions: [] };
 const review = { status: "done", blockedReason: null, summary: "Looks right.", bugs: [], issues: [] };
-const SPEC = [
+const SPEC = withResult([
   "# Printer font size", "", "## Outcome", "", "**What you get:**", "", "- A size per printer.", "",
   "**How to verify:**", "", "- **Open:** the printer settings show a size field.", "- **Save:** a saved size stays.", "",
   "## Design", "", "The spec.", "",
-].join("\n");
+].join("\n"));
+
 const tested = {
   status: "done", blockedReason: null, summary: "Checked in a browser.", mockup: "", issues: [], shared: [],
   bullets: [1, 2].map((n) => ({ n, result: "pass", evidence: "Seen." })),

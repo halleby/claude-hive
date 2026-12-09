@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LANE_ACTIONS, LANE_ACTION_LABEL, NO_BRIEF, laneActions, turnStatusLine,
+  LANE_ACTIONS, LANE_ACTION_LABEL, NO_BRIEF, laneActions, markDoneQuestion, runsAfterLandingReason, turnStatusLine,
   type ChatItem, type ErrorAction, type LaneActionId, type LaneActionInput, type LaneActionState, type MockupInfo,
   type ReviewState, type ShipPlan,
 } from "./index";
@@ -54,8 +54,8 @@ describe("LANE_ACTIONS", () => {
       plan: ["park", "retry", "back-to-spec", "stop", "pause", "resume"],
       build: ["retry", "back-to-spec", "stop", "pause", "resume"],
       check: ["retry", "back-to-build", "move-on", "back-to-spec", "stop", "pause", "resume"],
-      tryit: ["send-back", "accept", "retry", "back-to-build", "back-to-spec", "stop", "pause", "resume"],
-      ship: ["land", "discard-and-land", "leave-queue", "back-to-tryit", "retry", "back-to-build", "stop", "pause", "resume"],
+      tryit: ["run-step", "mark-done", "send-back", "accept", "retry", "back-to-build", "back-to-spec", "stop", "pause", "resume"],
+      ship: ["land", "discard-and-land", "leave-queue", "run-step", "mark-done", "back-to-tryit", "retry", "back-to-build", "stop", "pause", "resume"],
       done: [],
     });
   });
@@ -624,5 +624,61 @@ describe("Pause before the planner, and a card a sign-off paused", () => {
     expect(why("back-to-spec", { lane: "plan", lastChat: error(["back-to-spec"]), turnRunning: true })).toBe(
       "Wait for the running turn to finish",
     );
+  });
+});
+
+// docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md: Run the step and Mark it done.
+describe("steps outside the repo", () => {
+  const owed = (over: Partial<NonNullable<LaneActionInput["step"]>> = {}) =>
+    ({ name: "Publish the draft", when: "yes" as const, state: null, landed: false, ...over });
+
+  it("greys Run the step with the after-the-landing reason when only an after step is left before the landing", () => {
+    const input = { lane: "tryit" as const, hasFeedback: true, step: owed({ when: "after" }) };
+    expect(why("run-step", input)).toBe(runsAfterLandingReason("Publish the draft"));
+    expect(why("mark-done", input)).toBe("enabled");
+    expect(why("run-step", { ...input, step: owed({ when: "after", landed: true }) })).toBe("enabled");
+    expect(why("run-step", { ...input, step: owed() })).toBe("enabled");
+  });
+
+  it("offers neither action when no step is owed", () => {
+    expect(one("run-step", { lane: "tryit", hasFeedback: true })).toBeUndefined();
+    expect(one("mark-done", { lane: "tryit", hasFeedback: true, step: null })).toBeUndefined();
+  });
+
+  it("shows Stop in Try it while a step or its read-back runs, and greys the step actions", () => {
+    const tryit = { lane: "tryit" as const, hasFeedback: true };
+    expect(one("stop", { ...tryit, step: owed() })).toBeUndefined();
+    for (const state of ["running", "reading"] as const) {
+      const input = { ...tryit, turnRunning: true, step: owed({ state }) };
+      expect(why("stop", input)).toBe("enabled");
+      expect(why("run-step", input)).toBe("Wait for “Publish the draft” to finish.");
+    }
+  });
+
+  // Check round 1's small bug: the card mustn't land or leave Ship while its step runs.
+  it("greys Land on main, Discard them and land and Back to Try it in Ship while a step or its read-back runs", () => {
+    const ship = { lane: "ship" as const, shipPlan: { ...plan, uncommitted: [" M a.txt"] } };
+    for (const state of ["running", "reading"] as const) {
+      const input = { ...ship, turnRunning: true, step: owed({ state }) };
+      expect(why("land", input)).toBe("Wait for “Publish the draft” to finish.");
+      expect(why("discard-and-land", input)).toBe("Wait for “Publish the draft” to finish.");
+      expect(why("back-to-tryit", input)).toBe("Wait for “Publish the draft” to finish.");
+    }
+    expect(why("back-to-tryit", { ...ship, step: owed() })).toBe("enabled");
+    expect(why("discard-and-land", { ...ship, step: owed() })).toBe("enabled");
+  });
+
+  it("offers a landed Ship card only Run the step, Mark it done and Pause, and an error line's Retry", () => {
+    const ship = { lane: "ship" as const, step: owed({ landed: true }) };
+    expect(actions(ship).map((a) => a.id)).toEqual(["run-step", "mark-done", "pause"]);
+    expect(actions({ ...ship, lastChat: error(["retry"]) }).map((a) => a.id)).toEqual(["run-step", "mark-done", "retry", "pause"]);
+  });
+
+  it("makes Run the step the main action in Try it and after the landing, and carries Mark it done's question", () => {
+    expect(one("run-step", { lane: "tryit", hasFeedback: true, step: owed() })?.primary).toBe(true);
+    expect(one("run-step", { lane: "ship", step: owed({ landed: true }) })?.primary).toBe(true);
+    expect(one("mark-done", { lane: "tryit", hasFeedback: true, step: owed() })?.confirm).toBe(markDoneQuestion("Publish the draft"));
+    expect(markDoneQuestion("Publish the draft")).toBe("Mark “Publish the draft” done? No read-back runs, and History says you marked it.");
+    expect(one("run-step", { lane: "tryit", hasFeedback: true, step: owed() })?.confirm ?? null).toBeNull();
   });
 });
