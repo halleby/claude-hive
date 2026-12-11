@@ -18,7 +18,8 @@ import { CardMenu } from "../components/CardMenu";
 import { DeleteCard } from "../components/DeleteCard";
 import { cameFromForYou, homeOf, useBackToHome } from "../components/fromForYou";
 import { ParkCard } from "../components/ParkCard";
-import { LaneActionDoneProvider, laneActionsFor, type LaneActionCalls } from "../components/laneActions";
+import { PauseCard } from "../components/PauseCard";
+import { LaneActionDoneProvider, actionOf, laneActionsFor, type LaneActionCalls } from "../components/laneActions";
 import { LaneBar, SpecStateLine, TurnStatusLine, turnStatusText } from "../components/LaneBar";
 import { ChatLine } from "../components/ChatLog";
 import { ChatRow, chatRowLine, messageCount } from "../components/ChatRow";
@@ -36,7 +37,7 @@ import { KeepMockupLine } from "../components/KeepMockupLine";
 import { MockupLookBack, MockupPanel } from "../components/MockupPanel";
 import { skippedLanes } from "../components/skippedLanes";
 import { DonePanel, ShipPanel, showsTryItSkipped } from "../components/ShipPanel";
-import { TestGuide, TryItPanel } from "../components/TryItPanel";
+import { TestGuide, TryItPanel, WorktreeFold } from "../components/TryItPanel";
 import { LiveTestGuide } from "../components/TestGuide";
 import { addFailLine, failedLines, outcomeParts, removeFailLine } from "../components/outcome";
 import { TryItFeedback } from "../components/TryItFeedback";
@@ -48,7 +49,7 @@ import { Icon } from "../components/ui/Icon";
 import { Panel } from "../components/ui/Panel";
 import { ProjectMark } from "../components/ui/ProjectMark";
 import type { CardLive } from "../components/cardState";
-import { useStackedWidth } from "../components/phone";
+import { usePhoneWidth, useStackedWidth } from "../components/phone";
 import { PauseSwitch } from "../components/PauseSwitch";
 import styles from "./Card.module.css";
 
@@ -420,6 +421,26 @@ function Lead({ detail }: { detail: CardDetail }) {
 }
 
 /**
+ * The question in a hands-off lane on a wide window: over the lane's work, where it has room, not in the side column's
+ * chat. The lane bar stays above it, quiet. Keyed by the question, as Lead is, so an answer's error goes with the
+ * question it was about.
+ */
+function WideQuestion({ detail }: { detail: CardDetail }) {
+  const [error, setError] = useState<string | null>(null);
+  if (!detail.pending) return null;
+  return (
+    <div className={styles.lead}>
+      <PendingCard item={detail.pending} onError={setError} paused={detail.paused != null} />
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * The lane's chat in its panel. On a stacked page the panel's title gives way to the chat row, and the chat stays
  * mounted while the row is closed, so a half-written reply is kept.
  */
@@ -429,12 +450,14 @@ function LaneChat({
   actions,
   row,
   footer,
+  questionOutside = false,
 }: {
   live: CardLive;
   title: string;
   actions: LaneActionState[];
   row: ChatRowState;
   footer?: ReactNode;
+  questionOutside?: boolean;
 }) {
   const { detail } = live;
   const chatId = useId();
@@ -466,6 +489,7 @@ function LaneChat({
         activityWait={live.activityWait}
         actions={actions}
         collapsed={row.collapsed}
+        questionOutside={questionOutside}
         footer={footer}
       />
     </Panel>
@@ -501,8 +525,9 @@ function ChatLane({
 }) {
   const { detail } = live;
   const row = useChatRow(detail.lane);
-  // Spec's Pause before the planner, wherever the place's list holds Sign off: a line of its own under the bar's
-  // buttons, the one place lane actions show (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows).
+  const wide = layout === "side" && !row.stacked;
+  // Spec's Pause before the planner, wherever the place's list holds Sign off: on the line under the bar's buttons, the
+  // one place lane actions show (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows).
   const pauseSwitch = shown.some((action) => action.id === "signoff") ? (
     <PauseSwitch
       compact
@@ -514,7 +539,7 @@ function ChatLane({
   return (
     <LaneColumns
       layout={layout}
-      lead={row.collapsed ? <Lead detail={detail} /> : null}
+      lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} /> : null}
       bar={
         <LaneBarSlot
           cardId={detail.id}
@@ -527,9 +552,10 @@ function ChatLane({
           control={pauseSwitch}
         />
       }
-      chat={<LaneChat live={live} title={chatTitle} actions={actions} row={row} />}
+      chat={<LaneChat live={live} title={chatTitle} actions={actions} row={row} questionOutside={wide} />}
       workClassName={workClassName}
     >
+      {wide ? <WideQuestion key={detail.pending?.id} detail={detail} /> : null}
       {children}
     </LaneColumns>
   );
@@ -790,6 +816,7 @@ function TryItView({ live, onMoved }: ViewProps) {
   // The box starts with a line for each failed bullet, unless your stored Send back words wait for Edit to restore them.
   const [text, setText] = useState(() => (detail.sendBack === null ? failedLines(parts.verify, detail.ticks) : ""));
   const boxRef = useRef<HTMLTextAreaElement | null>(null);
+  const phone = usePhoneWidth();
   // A Fail focuses the box with the cursor at its end, once the new line is in it.
   const [focusAsk, setFocusAsk] = useState(0);
   useEffect(() => {
@@ -803,9 +830,10 @@ function TryItView({ live, onMoved }: ViewProps) {
   const addLine = useCallback(
     (line: string) => {
       setText((typed) => addFailLine(typed, line));
-      focusEnd();
+      // On a phone the box is screens below the guide: the line goes in, the bullet says so, and you stay where you are.
+      if (!phone) focusEnd();
     },
-    [focusEnd],
+    [focusEnd, phone],
   );
   const removeLine = useCallback((line: string) => setText((typed) => removeFailLine(typed, line)), []);
   const reading = detail.turnRunning && detail.sendBack !== null;
@@ -850,10 +878,11 @@ function TryItView({ live, onMoved }: ViewProps) {
   return (
     <LaneColumns
       layout="side"
-      lead={row.collapsed ? <Lead detail={detail} /> : null}
+      lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} /> : null}
       bar={<LaneBarSlot cardId={detail.id} actions={barActions} calls={calls} onMoved={onMoved} quiet={quietFor(detail)} paused={detail} />}
-      chat={<LaneChat live={live} title={PAST_CHAT_TITLE.tryit ?? "Your call"} actions={actions} row={row} footer={row.stacked ? undefined : feedback} />}
+      chat={<LaneChat live={live} title={PAST_CHAT_TITLE.tryit ?? "Your call"} actions={actions} row={row} footer={row.stacked ? undefined : feedback} questionOutside={!row.stacked} />}
     >
+      {row.stacked ? null : <WideQuestion key={detail.pending?.id} detail={detail} />}
       <TryItPanel
         detail={detail}
         guide={
@@ -871,7 +900,10 @@ function TryItView({ live, onMoved }: ViewProps) {
       />
       {/* Stacked, the feedback box follows the Try it panel, one place at a time. */}
       {row.stacked ? <Panel>{feedback}</Panel> : null}
-      <EarlierWork detail={detail} lane="tryit" bulletsInGuide />
+      <div className={styles.folds}>
+        <WorktreeFold detail={detail} />
+        <EarlierWork detail={detail} lane="tryit" bulletsInGuide />
+      </div>
     </LaneColumns>
   );
 }
@@ -970,13 +1002,15 @@ export function Card() {
   const { id } = useParams();
   const { live, error, reload, gone } = useCardLive(id);
   const location = useLocation();
-  // The question the card's ☰ opened: Delete card's or Park's. The band asks one at a time, and while either call runs
+  const phone = usePhoneWidth();
+  // The question the card's ☰ opened: Delete card's, Park's, or on a phone Pause's. The band asks one at a time, and while either call runs
   // ☰ greys both, so the running question stays up (docs/specs/2026-12-03-park-moves-into-the-card-s-menu.md).
-  const [asking, setAsking] = useState<"delete" | "park" | null>(null);
+  const [asking, setAsking] = useState<"delete" | "park" | "pause" | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [parking, setParking] = useState(false);
   const busy = deleting || parking;
   const closeDelete = useCallback(() => setAsking((now) => (now === "delete" ? null : now)), []);
+  const closePause = useCallback(() => setAsking((now) => (now === "pause" ? null : now)), []);
   const closePark = useCallback(() => setAsking((now) => (now === "park" ? null : now)), []);
   const fromForYou = cameFromForYou(location.state);
   const back = useBackToHome(live?.detail.id ?? null, fromForYou, homeOf(location.state));
@@ -1004,6 +1038,9 @@ export function Card() {
   // Anything that isn't a lane the card has finished (its own lane, a later one, a skipped one, Done, a typo, or a lane
   // that stopped being past since the link was made) shows the card's current lane.
   const viewing = live ? (lookBackLanes(live.detail.lane, skipped).find((lane) => lane === asked) ?? null) : null;
+
+  // A phone keeps Pause in ☰, so the pinned buttons are the ones that move the card (LaneBar.tsx).
+  const pause = live && phone ? actionOf(laneActionsFor(live.detail), "pause") : undefined;
 
   return (
     <div className={styles.page}>
@@ -1043,6 +1080,8 @@ export function Card() {
                   sessionCount={live.detail.sessionCount}
                   onDelete={() => { if (!busy) setAsking("delete"); }}
                   onPark={canPark(live.detail.lane) ? () => { if (!busy) setAsking("park"); } : undefined}
+                  onPause={phone && pause ? () => { if (!busy) setAsking("pause"); } : undefined}
+                  pauseReason={pause && !pause.enabled ? pause.reason : null}
                   busy={busy}
                 />
                 <LaneSteps
@@ -1062,6 +1101,9 @@ export function Card() {
                   detail={live.detail} open={asking === "park"} onClose={closePark} onBusy={setParking}
                   reload={() => reload()} onParked={back}
                 />
+                <LaneActionDoneProvider value={laneActionDone}>
+                  <PauseCard detail={live.detail} asked={asking === "pause"} onClose={closePause} onMoved={() => void reload()} />
+                </LaneActionDoneProvider>
               </div>
             </div>
             <WaitsLine detail={live.detail} />

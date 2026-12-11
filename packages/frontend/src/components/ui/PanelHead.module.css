@@ -1,0 +1,20 @@
+/* Panel's head, as ui/Panel draws it, with room for more than the title */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--panel-head-min-height);
+  margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) var(--space-5);
+  padding: var(--space-2) var(--space-6);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.title {
+  min-width: 0;
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}

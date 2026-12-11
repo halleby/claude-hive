@@ -112,6 +112,13 @@
   font-weight: var(--weight-semibold);
 }
 
+/* A greyed main button gives up its fill, which dimmed is still the heaviest thing on the page */
+.button[data-variant="primary"]:disabled {
+  border-color: var(--color-border-strong);
+  background: transparent;
+  color: var(--color-text);
+}
+
 /* Disabled only dims: what it would look like enabled stays */
 .button:disabled {
   opacity: 0.45;

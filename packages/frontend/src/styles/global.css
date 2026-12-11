@@ -77,69 +77,118 @@ ul {
   margin: 0;
 }
 
-/* A project's palette key becomes its color: a component sets data-project-color and styles with var(--project-color). */
-[data-project-color="blue"] {
-  --project-color: var(--color-project-blue);
-}
-
-[data-project-color="orange"] {
-  --project-color: var(--color-project-orange);
-}
-
-[data-project-color="green"] {
-  --project-color: var(--color-project-green);
-}
-
-[data-project-color="purple"] {
-  --project-color: var(--color-project-purple);
-}
-
-[data-project-color="pink"] {
-  --project-color: var(--color-project-pink);
-}
-
-[data-project-color="teal"] {
-  --project-color: var(--color-project-teal);
-}
-
-[data-project-color="amber"] {
-  --project-color: var(--color-project-amber);
-}
-
-[data-project-color="slate"] {
-  --project-color: var(--color-project-slate);
-}
-
-[data-project-color="indigo"] {
-  --project-color: var(--color-project-indigo);
-}
-
-[data-project-color="sky"] {
-  --project-color: var(--color-project-sky);
-}
-
-[data-project-color="lime"] {
-  --project-color: var(--color-project-lime);
-}
-
-[data-project-color="rose"] {
-  --project-color: var(--color-project-rose);
+/* A project's palette key becomes its color, and tokens.css makes the mark's two tones from it: a component sets
+   data-project-color and styles with var(--project-mark-color) and var(--project-mark-tint). */
+[data-project-color="crimson"] {
+  --project-color: var(--color-project-crimson);
 }
 
 [data-project-color="red"] {
   --project-color: var(--color-project-red);
 }
 
-[data-project-color="brown"] {
-  --project-color: var(--color-project-brown);
+[data-project-color="coral"] {
+  --project-color: var(--color-project-coral);
+}
+
+[data-project-color="orange"] {
+  --project-color: var(--color-project-orange);
+}
+
+[data-project-color="rust"] {
+  --project-color: var(--color-project-rust);
+}
+
+[data-project-color="amber"] {
+  --project-color: var(--color-project-amber);
+}
+
+[data-project-color="gold"] {
+  --project-color: var(--color-project-gold);
+}
+
+[data-project-color="mustard"] {
+  --project-color: var(--color-project-mustard);
+}
+
+[data-project-color="lime"] {
+  --project-color: var(--color-project-lime);
+}
+
+[data-project-color="green"] {
+  --project-color: var(--color-project-green);
 }
 
 [data-project-color="mint"] {
   --project-color: var(--color-project-mint);
 }
 
-[data-project-color="gold"] {
-  --project-color: var(--color-project-gold);
+[data-project-color="teal"] {
+  --project-color: var(--color-project-teal);
+}
+
+[data-project-color="cyan"] {
+  --project-color: var(--color-project-cyan);
+}
+
+[data-project-color="aqua"] {
+  --project-color: var(--color-project-aqua);
+}
+
+[data-project-color="sky"] {
+  --project-color: var(--color-project-sky);
+}
+
+[data-project-color="blue"] {
+  --project-color: var(--color-project-blue);
+}
+
+[data-project-color="indigo"] {
+  --project-color: var(--color-project-indigo);
+}
+
+[data-project-color="periwinkle"] {
+  --project-color: var(--color-project-periwinkle);
+}
+
+[data-project-color="violet"] {
+  --project-color: var(--color-project-violet);
+}
+
+[data-project-color="lavender"] {
+  --project-color: var(--color-project-lavender);
+}
+
+[data-project-color="purple"] {
+  --project-color: var(--color-project-purple);
+}
+
+[data-project-color="magenta"] {
+  --project-color: var(--color-project-magenta);
+}
+
+[data-project-color="pink"] {
+  --project-color: var(--color-project-pink);
+}
+
+[data-project-color="rose"] {
+  --project-color: var(--color-project-rose);
+}
+
+[data-project-color="brown"] {
+  --project-color: var(--color-project-brown);
+}
+
+[data-project-color="sage"] {
+  --project-color: var(--color-project-sage);
+}
+
+[data-project-color="slate"] {
+  --project-color: var(--color-project-slate);
+}
+
+[data-project-color="stone"] {
+  --project-color: var(--color-project-stone);
 }
 
 /* A card state becomes its colours, in the same pattern: a component sets data-state on its root and draws its rail

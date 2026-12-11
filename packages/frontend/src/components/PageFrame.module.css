@@ -1,0 +1,128 @@
+/* The one page frame: the gutters, the top edge and the gap between panels, the same on every page */
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+/* As tall as the window: the page's parts scroll on their own */
+.page[data-fill] {
+  height: 100dvh;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  min-width: 0;
+  margin: 0 auto;
+  padding: var(--page-gutter);
+}
+
+.main[data-width="full"] {
+  max-width: var(--page-max-width);
+}
+
+.main[data-width="reading"] {
+  max-width: calc(var(--page-reading-width) + 2 * var(--page-gutter));
+}
+
+.page[data-fill] > .main {
+  flex: 1;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* As tall as the buttons it may hold, so the title's line is the same whether it holds any */
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height);
+}
+
+.title {
+  min-width: 0;
+  font-family: var(--font-head);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+/* The card's band */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: fit-content;
+  max-width: 100%;
+  min-height: var(--control-height-sm);
+  color: var(--color-link);
+  font-size: var(--text-md);
+  text-decoration-line: var(--decoration-link);
+}
+
+.back:hover {
+  text-decoration: underline;
+}
+
+.backTitle {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.listAndItem {
+  display: grid;
+  grid-template-columns: var(--chat-list-width) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+@media (max-width: 60rem) {
+  .listAndItem {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  .main {
+    padding: var(--space-5) var(--page-gutter-phone) var(--page-gutter);
+  }
+
+  .page[data-fill] > .main {
+    gap: var(--space-5);
+    padding-bottom: var(--space-5);
+  }
+
+  .titleRow {
+    min-height: var(--target-touch);
+  }
+
+  /* A thumb's target, but no taller on the page than the desktop's line */
+  .back {
+    min-height: var(--target-touch);
+    margin-block: calc((var(--control-height-sm) - var(--target-touch)) / 2);
+  }
+}

@@ -115,9 +115,9 @@ describe("tokens.css, layer 2: hive's role names", () => {
       ["--color-stopped", "var(--st-error)"],
       ["--color-versions", "var(--st-paused)"],
       ["--color-done", "var(--st-ended)"],
-      ["--color-project-blue", "var(--sc-blue)"],
-      ["--color-project-teal", "var(--sc-cyan)"],
-      ["--color-project-amber", "var(--sc-yellow)"],
+      ["--color-project-blue", "#5b8def"],
+      ["--color-project-teal", "#22a99a"],
+      ["--color-project-amber", "#c6891c"],
       ["--color-switch-on", "var(--accent)"],
       ["--color-switch-off", "var(--surface-3)"],
       ["--color-switch-thumb", "var(--knob)"],
@@ -175,7 +175,8 @@ describe("tokens.css, layer 2: hive's role names", () => {
     expect(value(tokens, LIGHT, "--project-mark-size-md")).toBe("20px");
     expect(value(tokens, LIGHT, "--project-mark-size-sm")).toBe("16px");
     expect(value(tokens, LIGHT, "--project-rule-width")).toBe("2px");
-    expect(value(tokens, LIGHT, "--color-project-on")).toBe("var(--on-accent)");
+    // The mark's icon stands alone, on no block: nothing is drawn on a project colour any more.
+    expect(value(tokens, LIGHT, "--color-project-on")).toBeUndefined();
     expect(value(tokens, LIGHT, "--shadow-tile")).toBe("none");
     expect(value(tokens, LIGHT, "--shadow-tile-hover")).toBe("none");
   });
@@ -223,14 +224,18 @@ describe("tokens.css, the dark theme", () => {
       "--color-popover-bg",
       "--color-popover-hover",
       "--color-done-text",
-      "--color-project-slate",
+      "--project-mark-lightness-min",
+      "--project-mark-lightness-max",
+      "--project-mark-tint-share",
     ]);
     expect(darkNames().filter((name) => !allowed.has(name))).toEqual([]);
   });
 
-  it("gives the slate project colour its own value in each theme", () => {
-    expect(value(tokens, LIGHT, "--color-project-slate")).toBe("#5b6b82");
-    expect(value(tokens, DARK, "--color-project-slate")).toBe("#9aa7ba");
+  it("keeps the project colours the same in both themes: only how light their mark may be differs", () => {
+    expect(value(tokens, LIGHT, "--color-project-slate")).toBe("#8796ab");
+    expect(darkNames().filter((name) => name.startsWith("--color-project-"))).toEqual([]);
+    expect(value(tokens, LIGHT, "--project-mark-tint-share")).toBe("50%");
+    expect(value(tokens, DARK, "--project-mark-tint-share")).toBe("34%");
   });
 
   it("raises the popovers a step in dark", () => {

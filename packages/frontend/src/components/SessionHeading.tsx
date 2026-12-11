@@ -2,6 +2,7 @@ import type { SessionFeed } from "@hive/shared";
 import { Badge } from "./ui/Badge";
 import { Chip } from "./ui/Chip";
 import { CopyButton } from "./ui/CopyButton";
+import { PanelHead } from "./ui/PanelHead";
 import { kindText, lowerFirst, modelName, resumeCommand, sessionName, startedText, turnsLine } from "./sessionWords";
 import styles from "./SessionHeading.module.css";
 
@@ -13,10 +14,9 @@ export function SessionHeading({ feed }: { feed: SessionFeed }) {
   const resume = resumeCommand(feed.cwd, session.id);
   return (
     <div className={styles.head}>
-      <div className={styles.heading}>
-        <h2 className={styles.role}>{sessionName(session)}</h2>
+      <PanelHead title={sessionName(session)} className={styles.heading}>
         {session.running ? <Badge tone="working" size="sm">Turn running</Badge> : null}
-      </div>
+      </PanelHead>
       {session.title ? <p className={styles.title}>{session.title}</p> : null}
       <div className={styles.chips}>
         {model ? <Chip>{model}</Chip> : null}

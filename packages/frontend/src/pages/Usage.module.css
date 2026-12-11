@@ -1,54 +1,10 @@
-.main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  max-width: var(--usage-page-width);
-  width: 100%;
-  margin: 0 auto;
-  padding: var(--space-8);
-}
-
-.title {
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-bold);
-}
-
-.subtitle {
-  margin-top: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--text-md);
-}
-
-/* The subtitle and Refresh share a line, and wrap together on a narrow page */
-.subtitleRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  margin-top: var(--space-1);
-}
-
-.subtitleRow .subtitle {
-  margin-top: 0;
-}
-
-.panelTitle {
-  margin-bottom: var(--space-5);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-}
-
-.panelHead {
+/* Under the title: where the figures come from, and the account at the line's end */
+.headLine {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-5);
-  margin-bottom: var(--space-5);
-}
-
-.panelHead .panelTitle {
-  margin-bottom: 0;
+  gap: var(--space-1) var(--space-8);
 }
 
 .panelNote {
@@ -309,26 +265,17 @@
   width: 90%;
 }
 
-/* The page head: the title on the left, the account on the right; stacked on a phone */
-.pageHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4) var(--space-8);
-}
-
 .account {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
   min-width: 0;
+  font-size: var(--text-md);
 }
 
 .accountLabel {
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
 }
 
 .accountLine {
@@ -340,7 +287,6 @@
 
 .accountName {
   overflow: hidden;
-  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -423,12 +369,6 @@
   height: calc(var(--usage-bar-height) + 2 * var(--pace-mark-overhang));
   border-radius: var(--radius-sm);
   background: var(--color-text);
-}
-
-@media (max-width: 40rem) {
-  .account {
-    align-items: flex-start;
-  }
 }
 
 /* Other subscriptions: each its own block, set apart by a hairline, with its windows greyed */

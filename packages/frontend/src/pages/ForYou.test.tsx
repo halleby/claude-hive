@@ -71,7 +71,7 @@ describe("ForYou page", () => {
     show();
     for (const id of ["a", "b", "c"]) await openEntry(id);
     expect(await screen.findByText("Test it by hand")).toBeTruthy();
-    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Home");
     expect(screen.queryByText(/holding up a card/)).toBeNull();
     expect(screen.getByText("Spec · sign off")).toBeTruthy();
     expect(screen.getByText("Build · stuck")).toBeTruthy();
@@ -99,7 +99,7 @@ describe("ForYou page", () => {
     const empty = second.container.querySelector("main > div:last-child")!;
     expect(empty.children).toHaveLength(0);
     expect(empty.textContent).toBe("");
-    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Home");
   });
 
   it("opens the card from an entry's link with the state that says it came from For you", async () => {
@@ -289,7 +289,7 @@ describe("ForYou page", () => {
     const link = screen.getByRole("link", { name: "Open the chat" });
     expect(review.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(link.getAttribute("data-variant")).toBe("secondary");
-    expect(review.getAttribute("data-variant")).toBe("primary");
+    expect(review.getAttribute("data-variant")).toBe("secondary");
     const signoff = screen.getByRole("button", { name: "Sign off" }) as HTMLButtonElement;
     expect(signoff.disabled).toBe(true);
     expect(signoff.title).toBe("Run the review first");

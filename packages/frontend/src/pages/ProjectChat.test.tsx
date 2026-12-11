@@ -88,12 +88,14 @@ describe("ProjectChat page", () => {
     expect(within(asking).getByLabelText("A question waits")).toBeInTheDocument();
     const idle = screen.getByText("How does the market work", { selector: "li *" }).closest("li")!;
     expect(within(idle).queryByLabelText("A question waits")).toBeNull();
-    // New chat sits on the "Chats" title line, after the title.
-    const heading = screen.getByRole("heading", { name: "Chats" });
+    // New chat is the page's own action: it sits on the page title's row, after the title, before the chats.
+    const title = screen.getByRole("heading", { level: 1, name: "flux" });
     const newChat = screen.getByRole("button", { name: "New chat" });
-    expect(newChat.parentElement).toBe(heading.parentElement);
-    expect([...heading.parentElement!.children]).toEqual([heading, newChat]);
-    expect(heading.compareDocumentPosition(newChat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(title.parentElement).toContainElement(newChat);
+    expect(title.compareDocumentPosition(newChat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(newChat).not.toHaveAttribute("data-variant", "primary");
+    const chats = screen.getByRole("heading", { name: "Chats" });
+    expect(newChat.compareDocumentPosition(chats) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(newChat.querySelector('svg[data-icon="controls.add"]')).not.toBeNull();
   });
 

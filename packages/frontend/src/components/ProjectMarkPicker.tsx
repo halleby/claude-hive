@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon, type ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { usePhoneWidth } from "./phone";
-import { Icon } from "./ui/Icon";
 import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./ProjectMarkPicker.module.css";
 
@@ -17,7 +16,7 @@ const hasPopover = typeof HTMLElement !== "undefined" && "showPopover" in HTMLEl
 
 /**
  * Up and Down in the Icon grid move a whole row, as the grid draws it: the browser's own radio keys move one icon either
- * way. The row's length is read from the grid's columns, 12 on a wide window and 7 on a phone. Left, Right and the
+ * way. The row's length is read from the grid's columns, 14 on a wide window and 7 on a phone. Left, Right and the
  * Color rows keep the browser's keys.
  */
 function moveByRow(event: KeyboardEvent<HTMLDivElement>) {
@@ -111,6 +110,7 @@ export function ProjectMarkPicker({ project, onProject, size = "lg", className }
   const wrapRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLButtonElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
   const color = usePick<ProjectColor>(
     project.color,
     (value) => api.updateProject(project.id, { color: value }),
@@ -169,6 +169,10 @@ export function ProjectMarkPicker({ project, onProject, size = "lg", className }
       // Already open.
     }
     picker?.querySelector<HTMLInputElement>("input:checked")?.focus();
+    // The icons scroll inside the picker: it opens with the picked one in view, about the middle.
+    const grid = gridRef.current;
+    const picked = grid?.querySelector("input:checked")?.parentElement;
+    if (grid && picked) grid.scrollTop = picked.offsetTop - (grid.clientHeight - picked.offsetHeight) / 2;
   }, [picking]);
 
   return (
@@ -232,7 +236,7 @@ export function ProjectMarkPicker({ project, onProject, size = "lg", className }
           </fieldset>
           <fieldset className={styles.choices}>
             <legend className={styles.legend}>Icon</legend>
-            <div className={styles.iconGrid} onKeyDown={moveByRow}>
+            <div ref={gridRef} className={styles.iconGrid} onKeyDown={moveByRow}>
               {PROJECT_ICONS.map((choice) => (
                 <label key={choice.id} className={styles.target} title={choice.name}>
                   <input
@@ -243,12 +247,8 @@ export function ProjectMarkPicker({ project, onProject, size = "lg", className }
                     onChange={() => void icon.pick(choice.id)}
                   />
                   <span className={styles.hidden}>{choice.name}</span>
-                  <span
-                    className={styles.iconSwatch}
-                    data-project-color={icon.shown === choice.id ? color.shown : undefined}
-                    aria-hidden="true"
-                  >
-                    <Icon name={`projects.${choice.id}`} />
+                  <span className={styles.iconSwatch}>
+                    <ProjectMark size="md" color={color.shown} icon={choice.id} />
                   </span>
                 </label>
               ))}

@@ -28,9 +28,10 @@ import { BuildRoundView } from "../components/BuildRoundView";
 import { cardBadge } from "../components/cardBadge";
 import { PastChat } from "../components/Chat";
 import { CheckView } from "../components/CheckView";
-import { Header } from "../components/Header";
 import { IdeaView } from "../components/IdeaView";
 import { MockupLookBack } from "../components/MockupPanel";
+import { CardBand, ListAndItem, PageFrame, PageHead, PageNote, useTopOnPick } from "../components/PageFrame";
+import { useStackedWidth } from "../components/phone";
 import { PlanView } from "../components/PlanView";
 import { Rounds } from "../components/Rounds";
 import { roleName } from "../components/sessionWords";
@@ -43,7 +44,7 @@ import { Button, ButtonLink } from "../components/ui/Button";
 import { Icon } from "../components/ui/Icon";
 import { Chip } from "../components/ui/Chip";
 import { Panel } from "../components/ui/Panel";
-import { ProjectMark } from "../components/ui/ProjectMark";
+import { PanelHead } from "../components/ui/PanelHead";
 import { PAST_CHAT_TITLE } from "./Card";
 import styles from "./History.module.css";
 
@@ -122,9 +123,15 @@ const timeWord = (entry: VisitEntry, visits: VisitEntry[]) =>
 
 const GONE = /404|not found|no such card/i;
 
-/** A card's lane history: the visits on the left, the open visit on the right (docs/specs/2026-12-01-a-card-s-lane-history-with-times.md). */
+/**
+ * A card's lane history: the visits on the left, the open visit on the right
+ * (docs/specs/2026-12-01-a-card-s-lane-history-with-times.md). On a stacked page the visits are one screen and a visit
+ * another, so a tap always changes what's on screen.
+ */
 export function History() {
   const { id, visitId } = useParams();
+  const stacked = useStackedWidth();
+  useTopOnPick(visitId, stacked);
   const card = useOneAtATime(id, api.card, "Could not read the card.");
   const visits = useOneAtATime(id, api.visits, "Could not read the history.");
   const tokens = useOneAtATime(id, api.tokens, "Could not read the tokens.");
@@ -152,51 +159,58 @@ export function History() {
   }, [sized]);
 
   const list = visits.data?.visits ?? null;
-  const open = list ? pickVisit(list, visitId) : null;
+  const showsList = !stacked || visitId === undefined;
+  const showsVisit = !stacked || visitId !== undefined;
+  const open = list && showsVisit ? pickVisit(list, visitId) : null;
   if (id && open && open.id !== visitId) {
     return <Navigate replace to={`/cards/${encodeURIComponent(id)}/history/${encodeURIComponent(open.id)}`} />;
   }
   const detail = card.data;
   const error = visits.error;
   return (
-    <div className={styles.page}>
-      <Header />
-      <main className={styles.main}>
-        <Link className={styles.back} to={`/cards/${id}`}>
-          <Icon name="navigation.back" />
-          {detail ? <ProjectMark size="md" color={detail.projectColor} icon={detail.projectIcon} /> : null}
-          <span className={styles.backTitle}>{detail?.title ?? "Back to the card"}</span>
-        </Link>
-        <div>
-          <h1 className={styles.title}>History</h1>
-          <p className={styles.subtitle}>
-            Every lane this card has been in, oldest first: when it came in, when it left, and what sent it back. A visit shows
-            only what was written while the card was there, read-only.
-          </p>
-        </div>
-        {error ? (
-          <p className={styles.error} role="alert">
-            {GONE.test(error) ? "This card is gone." : error}
-          </p>
+    <PageFrame>
+      <PageHead
+        title="History"
+        actions={
+          showsList ? null : (
+            <ButtonLink icon="navigation.back" to={`/cards/${encodeURIComponent(id ?? "")}/history`}>
+              All visits
+            </ButtonLink>
+          )
+        }
+      >
+        <CardBand cardId={id} card={detail} />
+        {showsList ? (
+          <PageNote>
+            Every lane this card has been in, oldest first: when it came in, when it left, and what sent it back. A visit
+            shows only what was written while the card was there, read-only.
+          </PageNote>
         ) : null}
-        {!list && !error ? <p className={styles.muted}>Loading the history…</p> : null}
-        {list && list.length === 0 ? <p className={styles.muted}>This card has no visits yet.</p> : null}
-        {id && list && list.length > 0 && open ? (
-          <>
-            <p className={styles.summary}>{summaryLine(list, detail)}</p>
-            {visits.data?.time && visits.data.time.lanes.length > 0 ? (
-              <TimePanel time={visits.data.time} sizes={visits.data.sizes ?? []} tokens={tokens.data} stats={sizeStats} />
-            ) : null}
-            <div className={styles.layout}>
-              <VisitList visits={list} open={open} cardId={id} detail={detail} />
+      </PageHead>
+      {error ? (
+        <p className={styles.error} role="alert">
+          {GONE.test(error) ? "This card is gone." : error}
+        </p>
+      ) : null}
+      {!list && !error ? <p className={styles.muted}>Loading the history…</p> : null}
+      {list && list.length === 0 ? <p className={styles.muted}>This card has no visits yet.</p> : null}
+      {id && list && list.length > 0 ? (
+        <>
+          {showsList ? <p className={styles.summary}>{summaryLine(list, detail)}</p> : null}
+          {showsList && visits.data?.time && visits.data.time.lanes.length > 0 ? (
+            <TimePanel time={visits.data.time} sizes={visits.data.sizes ?? []} tokens={tokens.data} stats={sizeStats} />
+          ) : null}
+          <ListAndItem>
+            {showsList ? <VisitList visits={list} open={open} cardId={id} detail={detail} /> : null}
+            {open ? (
               <div className={styles.pane}>
                 <VisitPane cardId={id} visits={list} open={open} detail={detail} tokens={tokens.data} />
               </div>
-            </div>
-          </>
-        ) : null}
-      </main>
-    </div>
+            ) : null}
+          </ListAndItem>
+        </>
+      ) : null}
+    </PageFrame>
   );
 }
 
@@ -249,26 +263,26 @@ function TimePanel({ time, sizes, tokens, stats }: { time: CardTime; sizes: Size
               {time.lanes.map((row) => (
                 <tr key={row.lane}>
                   <th scope="row">{laneName(row.lane)}</th>
-                  <td>{timeCell(row.stayed)}</td>
-                  <td>{timeCell(row.worked)}</td>
-                  <td>{timeCell(row.waited)}</td>
-                  <td>{laneTokens(row.lane)}</td>
+                  <td data-label="Time">{timeCell(row.stayed)}</td>
+                  <td data-label="Claude worked">{timeCell(row.worked)}</td>
+                  <td data-label="Waited for you">{timeCell(row.waited)}</td>
+                  <td data-label="Tokens">{laneTokens(row.lane)}</td>
                 </tr>
               ))}
               <tr className={styles.total}>
                 <th scope="row">Total</th>
-                <td>{timeCell(time.stayed)}</td>
-                <td>{timeCell(time.worked)}</td>
-                <td>{timeCell(time.waited)}</td>
-                <td>{tokensCell(tokens ? cardTotals(tokens).tokens : null)}</td>
+                <td data-label="Time">{timeCell(time.stayed)}</td>
+                <td data-label="Claude worked">{timeCell(time.worked)}</td>
+                <td data-label="Waited for you">{timeCell(time.waited)}</td>
+                <td data-label="Tokens">{tokensCell(tokens ? cardTotals(tokens).tokens : null)}</td>
               </tr>
               {expected ? (
                 <tr className={styles.expected}>
                   <th scope="row">{`Expected for a ${lower} card (${expected.cards} landed)`}</th>
-                  <td>{timeCell(expected.stayed)}</td>
-                  <td>{timeCell(expected.worked)}</td>
-                  <td>{timeCell(expected.waited)}</td>
-                  <td>{tokensCell(expected.tokens)}</td>
+                  <td data-label="Time">{timeCell(expected.stayed)}</td>
+                  <td data-label="Claude worked">{timeCell(expected.worked)}</td>
+                  <td data-label="Waited for you">{timeCell(expected.waited)}</td>
+                  <td data-label="Tokens">{tokensCell(expected.tokens)}</td>
                 </tr>
               ) : null}
             </tbody>
@@ -294,15 +308,23 @@ function CardBadge({ detail }: { detail: CardDetail | null }) {
 const visitHref = (cardId: string, visitId: string) =>
   `/cards/${encodeURIComponent(cardId)}/history/${encodeURIComponent(visitId)}`;
 
-function VisitList({ visits, open, cardId, detail }: { visits: VisitEntry[]; open: VisitEntry; cardId: string; detail: CardDetail | null }) {
+function VisitList({ visits, open, cardId, detail }: { visits: VisitEntry[]; open: VisitEntry | null; cardId: string; detail: CardDetail | null }) {
+  const listRef = useRef<HTMLElement>(null);
   const currentRef = useRef<HTMLAnchorElement>(null);
+  const openId = open?.id;
+  // The open visit comes into view inside the list alone: `scrollIntoView` would scroll the window down to it as well.
   useEffect(() => {
-    currentRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [open.id]);
+    const list = listRef.current;
+    const row = currentRef.current?.getBoundingClientRect();
+    if (!list || !row) return;
+    const box = list.getBoundingClientRect();
+    if (row.top < box.top) list.scrollTop -= box.top - row.top;
+    else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
+  }, [openId]);
   const now = Date.now();
   let lastDay: string | null = null;
   return (
-    <nav className={styles.visits} aria-label="Visits">
+    <nav ref={listRef} className={styles.visits} aria-label="Visits">
       {visits.map((entry, i) => {
         const day = dayOf(entry);
         const key = day ? dayLong(day) : "unrecorded";
@@ -315,10 +337,10 @@ function VisitList({ visits, open, cardId, detail }: { visits: VisitEntry[]; ope
           <div key={entry.id} className={styles.row}>
             {heading}
             <Link
-              ref={entry.id === open.id ? currentRef : undefined}
+              ref={entry.id === openId ? currentRef : undefined}
               className={styles.visit}
               to={visitHref(cardId, entry.id)}
-              aria-current={entry.id === open.id ? "page" : undefined}
+              aria-current={entry.id === openId ? "page" : undefined}
               data-first={i === 0 || undefined}
               data-last={i === visits.length - 1 || undefined}
               data-now={entry.current || undefined}
@@ -374,11 +396,7 @@ function VisitPane({
   return (
     <>
       <Panel aria-label="Visit" className={styles.head}>
-        <div className={styles.heading}>
-          <h2>
-            {name}
-            {again ? ` ${again}` : ""}
-          </h2>
+        <PanelHead title={again ? `${name} ${again}` : name} className={styles.heading}>
           {open.current ? <CardBadge detail={detail} /> : null}
           <span className={styles.steps}>
             {earlier ? (
@@ -400,7 +418,7 @@ function VisitPane({
               </Button>
             )}
           </span>
-        </div>
+        </PanelHead>
         <div className={styles.facts}>
           <Facts entry={open} recordedFrom={recordedFrom?.kind === "since-recording" ? recordedFrom.enteredAt : null} />
         </div>

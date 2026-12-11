@@ -142,12 +142,12 @@ describe("project colors and removing a project", () => {
         .toEqual(expect.arrayContaining(["blue", "orange"]));
     });
 
-    it("gives a 17th project blue when all 16 are used once", async () => {
+    it("gives a 29th project blue when all 28 are used once", async () => {
       insertProjects(PROJECT_COLORS.map((c) => c.id));
       expect((await addProject()).color).toBe("blue");
     });
 
-    it("gives the least-used color, earliest in palette order on a tie", async () => {
+    it("gives the least-used color, earliest in the new projects' order on a tie", async () => {
       insertProjects([...PROJECT_COLORS.map((c) => c.id), "blue"]);
       expect((await addProject()).color).toBe("orange");
     });
@@ -198,7 +198,7 @@ describe("project colors and removing a project", () => {
       old.insertProject({ id: "c", name: "c", path: "/c", trustWarning: false, color: "green", icon: "anchor", notify: true });
       old.close();
       const raw = track(new Database(path));
-      raw.prepare("UPDATE projects SET created_at = ?, color = 'crimson' WHERE id = 'a'").run("2026-11-01T08:00:00.000Z");
+      raw.prepare("UPDATE projects SET created_at = ?, color = 'navy' WHERE id = 'a'").run("2026-11-01T08:00:00.000Z");
       raw.prepare("UPDATE projects SET created_at = ?, color = NULL WHERE id = 'b'").run("2026-11-02T08:00:00.000Z");
       raw.prepare("UPDATE projects SET created_at = ? WHERE id = 'c'").run("2026-11-03T08:00:00.000Z");
       raw.close();
@@ -492,7 +492,7 @@ describe("project colors and removing a project", () => {
 
     it("answers 400 for a missing or unknown key, and 404 for an unknown project or one being removed", async () => {
       const a = await addProject();
-      for (const body of [{ color: "crimson" }, { color: "Blue" }, { color: null }]) {
+      for (const body of [{ color: "navy" }, { color: "Blue" }, { color: null }]) {
         expect(() => hive.updateProject(a.id, body as any))
           .toThrow(expect.objectContaining({ status: 400, message: "Pick one of the palette's colors." }));
       }

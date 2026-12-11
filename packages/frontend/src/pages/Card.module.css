@@ -333,6 +333,21 @@
 
 /* A phone */
 @media (max-width: 40rem) {
+  /* The gutter, and room at the end for the buttons pinned to the bottom (LaneBar.module.css) */
+  .main {
+    padding: var(--space-5) var(--page-gutter-phone) calc(var(--dock-height-phone) + var(--space-6));
+    gap: var(--space-5);
+  }
+
+  .columns {
+    gap: var(--space-5);
+  }
+
+  /* The bar is only its pinned buttons and its line, so it takes no place of its own */
+  .bar {
+    display: contents;
+  }
+
   /* The project's mark alone: a few letters of its name would say nothing. The name stays for screen readers, and as
      the mark's tooltip */
   .projectName {

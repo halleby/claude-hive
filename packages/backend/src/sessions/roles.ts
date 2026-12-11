@@ -1,5 +1,5 @@
 // A role is a Markdown file in roles/: settings at the top (front matter), instructions below
-// (docs/ARCHITECTURE.md, Roles).
+// (docs/architecture/roles.md).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -142,7 +142,7 @@ export function listShared(dir: string = ROLES_DIR): SharedRuleInfo[] {
 }
 
 /**
- * The roles ARCHITECTURE.md's Roles table names that have no file yet, listed greyed out on the Role prompts page.
+ * The roles the table in docs/architecture/roles.md names that have no file yet, listed greyed out on the Role prompts page.
  * Temporary: the slice that writes a role's file removes its entry. A file of the same name always wins.
  */
 export const PLANNED_ROLES: readonly { name: string; lane: Lane | null }[] = [

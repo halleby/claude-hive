@@ -12,6 +12,8 @@ import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
 import { boardSummary } from "../components/cardBadge";
 import { Header } from "../components/Header";
+import { LaneSections } from "../components/LaneSections";
+import { usePhoneWidth } from "../components/phone";
 import { ProjectPanel } from "../components/ProjectPanel";
 import { panelColumns, usePanelsFit } from "../components/panelColumns";
 import { ProjectPathInput } from "../components/ProjectPathInput";
@@ -100,6 +102,8 @@ export function Board() {
   const { density, setDensity } = useDensity();
   const compact = density === "compact";
   const { isShown } = useProjectFilter();
+  // A phone has no room for ten columns: By lane stacks the lanes there instead.
+  const phone = usePhoneWidth();
   // Called whatever the layout, as hooks must be; it observes only while By project's panels are mounted.
   const [panelsRef, fit] = usePanelsFit();
 
@@ -213,26 +217,22 @@ export function Board() {
   const cols = panelColumns(shownProjects.length, fit);
 
   return (
-    <>
+    <div className={styles.page} data-layout={layout}>
       <Header />
       <main className={styles.main}>
         <div className={styles.toolbar}>
-          <div className={styles.heading}>
-            <div>
-              <h1 className={styles.title}>Board</h1>
-              {projects.length > 0 ? <p className={styles.summary}>{summary}</p> : null}
-            </div>
-            <div className={styles.switches}>
-              <Segmented label="Board layout">
-                <Button aria-pressed={layout === "lane"} onClick={() => chooseLayout("lane")}>
-                  By lane
-                </Button>
-                <Button aria-pressed={layout === "project"} onClick={() => chooseLayout("project")}>
-                  By project
-                </Button>
-              </Segmented>
-              {layout === "lane" ? <Switch label="Compact" checked={compact} onChange={toggleCompact} /> : null}
-            </div>
+          <h1 className={styles.title}>Board</h1>
+          {projects.length > 0 ? <p className={styles.summary}>{summary}</p> : null}
+          <div className={styles.switches}>
+            <Segmented label="Board layout">
+              <Button aria-pressed={layout === "lane"} onClick={() => chooseLayout("lane")}>
+                By lane
+              </Button>
+              <Button aria-pressed={layout === "project"} onClick={() => chooseLayout("project")}>
+                By project
+              </Button>
+            </Segmented>
+            {layout === "lane" && !phone ? <Switch label="Compact" checked={compact} onChange={toggleCompact} /> : null}
           </div>
           <form
             className={styles.addProject}
@@ -253,7 +253,7 @@ export function Board() {
                 setMissing(null);
               }}
             />
-            <Button type="submit" variant="primary" disabled={!path.trim()}>
+            <Button type="submit" disabled={!path.trim()}>
               Add project
             </Button>
           </form>
@@ -286,7 +286,16 @@ export function Board() {
           </p>
         ) : null}
 
-        {layout === "lane" ? (
+        {layout === "lane" && phone ? (
+          <LaneSections
+            projects={shownProjects}
+            cards={shownCards}
+            allCards={cards}
+            onOpen={openCard}
+            onStart={startIdea}
+            onDeleted={removeCard}
+          />
+        ) : layout === "lane" ? (
           <div className={styles.scroll}>
             <div className={styles.grid} data-compact={compact || undefined}>
               <div className={styles.bandRow}>
@@ -307,6 +316,10 @@ export function Board() {
                   <div
                     key={lane.id}
                     className={styles.headCell}
+                    data-lane={lane.id}
+                    // No card of a shown project is in it: its column narrows to its name (Board.module.css). Ideas
+                    // keeps its width for the Add an idea field.
+                    data-empty={(lane.id !== "ideas" && !shownCards.some((card) => card.lane === lane.id)) || undefined}
                     data-hands-off={!lane.withYou || undefined}
                     title={compact ? lane.who || undefined : undefined}
                   >
@@ -359,6 +372,6 @@ export function Board() {
           <p className={styles.empty}>No projects yet. Add a git repository by its path to start.</p>
         ) : null}
       </main>
-    </>
+    </div>
   );
 }

@@ -10,8 +10,8 @@ import {
   type UsageWindow,
 } from "@hive/shared";
 import { api } from "../api/client";
-import { Header } from "../components/Header";
 import { ago } from "../components/ago";
+import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { useUsage } from "../components/usage";
 import { UsageBar } from "../components/UsageBar";
 import { UsageHeatmap } from "../components/UsageHeatmap";
@@ -36,6 +36,7 @@ import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { Icon } from "../components/ui/Icon";
 import { Panel } from "../components/ui/Panel";
+import { PanelHead } from "../components/ui/PanelHead";
 import styles from "./Usage.module.css";
 
 const REFRESH_TITLE = "Read Claude Code’s /usage now. The hive also reads it every 5 minutes.";
@@ -70,12 +71,12 @@ function Limits({ usage, now, busy }: { usage: UsageInfo; now: number; busy: boo
       <Panel aria-label="Plan limits">
         {usage.status === "reading" ? (
           <>
-            <h2 className={styles.panelTitle}>Plan limits</h2>
+            <PanelHead title="Plan limits" />
             <Spinner>Reading usage from Claude Code…</Spinner>
           </>
         ) : usage.status === "no-limits" ? (
           <>
-            <h2 className={styles.panelTitle}>Plan limits</h2>
+            <PanelHead title="Plan limits" />
             <div className={styles.message}>
               <p>
                 <strong>No plan limits could be shown.</strong>
@@ -85,14 +86,13 @@ function Limits({ usage, now, busy }: { usage: UsageInfo; now: number; busy: boo
           </>
         ) : usage.windows.length > 0 ? (
           <>
-            <div className={styles.panelHead}>
-              <h2 className={styles.panelTitle}>Plan limits</h2>
+            <PanelHead title="Plan limits">
               {stale && usage.readAt ? (
                 <span className={styles.panelNote}>
                   Last read at {clockTime(usage.readAt)}, {ago(usage.readAt, now)}. These may be out of date.
                 </span>
               ) : null}
-            </div>
+            </PanelHead>
             <div className={styles.limits} data-stale={stale || undefined}>
               {usage.windows.map((w) => {
                 // After a failed read the windows are an earlier read's, maybe another subscription's from days ago: a
@@ -149,7 +149,7 @@ function Limits({ usage, now, busy }: { usage: UsageInfo; now: number; busy: boo
           </>
         ) : (
           <>
-            <h2 className={styles.panelTitle}>Plan limits</h2>
+            <PanelHead title="Plan limits" />
             <p className={styles.message}>
               {usage.account
                 ? "No usage has been read for this subscription yet."
@@ -234,10 +234,9 @@ function Others({ others, now, fixed }: { others: SubscriptionUsage[] | undefine
   if (!others || others.length === 0) return null;
   return (
     <Panel aria-label="Other subscriptions">
-      <div className={styles.panelHead}>
-        <h2 className={styles.panelTitle}>Other subscriptions</h2>
+      <PanelHead title="Other subscriptions">
         <span className={styles.panelNote}>Last known usage, read while you were signed in to each.</span>
-      </div>
+      </PanelHead>
       <div className={styles.subscriptions}>
         {others.map((sub) => (
           <Subscription key={sub.id} sub={sub} now={now} fixed={fixed} />
@@ -303,10 +302,9 @@ function Tips({ usage }: { usage: UsageInfo }) {
   const note = usage.tips?.kind === "parsed" ? usage.tips.note : null;
   return (
     <Panel aria-label="What's contributing to your usage?">
-      <div className={styles.panelHead}>
-        <h2 className={styles.panelTitle}>What’s contributing to your usage?</h2>
+      <PanelHead title="What’s contributing to your usage?">
         {note ? <span className={styles.panelNote}>{note}</span> : null}
-      </div>
+      </PanelHead>
       {usage.tips === null && usage.status !== "reading" ? (
         <p className={styles.message}>No tips have been read since the hive started.</p>
       ) : usage.tips === null ? (
@@ -350,10 +348,9 @@ function Busiest({ history, failed, nowMs }: { history: UsageHistory | null; fai
   const waiting = history === null && failed ? "Shown once the history is read." : "Shown once the transcripts are read.";
   return (
     <Panel aria-label="Busiest hours">
-      <div className={styles.panelHead}>
-        <h2 className={styles.panelTitle}>Busiest hours</h2>
+      <PanelHead title="Busiest hours">
         <span className={styles.panelNote}>Last 30 days, in local time, shaded by estimated cost</span>
-      </div>
+      </PanelHead>
       {history?.status === "ready" ? (
         <UsageHeatmap history={history} nowMs={nowMs} />
       ) : history?.status === "missing" ? (
@@ -394,35 +391,31 @@ export function Usage() {
   }
 
   return (
-    <>
-      <Header />
-      <main className={styles.main}>
-        <div className={styles.pageHead}>
-          <div>
-            <h1 className={styles.title}>Usage</h1>
-            {usage.fixedFrom ? (
-              <p className={styles.subtitle}>
-                Fixed usage from {usage.fixedFrom}: a test file, not /usage.
-              </p>
-            ) : (
-              <div className={styles.subtitleRow}>
-                <p className={styles.subtitle}>
-                  Read from Claude Code’s /usage and this PC’s transcripts{usage.readAt ? `, updated ${ago(usage.readAt, now)}` : ""}.
-                </p>
-                <Button compact disabled={greyed} title={greyed ? READING_TITLE : REFRESH_TITLE} onClick={() => void refresh()}>
-                  {busy ? "Reading…" : "Refresh"}
-                </Button>
-              </div>
-            )}
-          </div>
+    <PageFrame width="reading">
+      <PageHead
+        title="Usage"
+        actions={
+          usage.fixedFrom ? null : (
+            <Button disabled={greyed} title={greyed ? READING_TITLE : REFRESH_TITLE} onClick={() => void refresh()}>
+              {busy ? "Reading…" : "Refresh"}
+            </Button>
+          )
+        }
+      >
+        <div className={styles.headLine}>
+          <PageNote>
+            {usage.fixedFrom
+              ? `Fixed usage from ${usage.fixedFrom}: a test file, not /usage.`
+              : `Read from Claude Code’s /usage and this PC’s transcripts${usage.readAt ? `, updated ${ago(usage.readAt, now)}` : ""}.`}
+          </PageNote>
           <Account account={usage.account} />
         </div>
-        <Limits usage={usage} now={now} busy={busy} />
-        <Others others={usage.others} now={now} fixed={!!usage.fixedFrom} />
-        <UsageHistoryPanel history={history} failed={failed} nowMs={now} />
-        <Busiest history={history} failed={failed} nowMs={now} />
-        <Tips usage={usage} />
-      </main>
-    </>
+      </PageHead>
+      <Limits usage={usage} now={now} busy={busy} />
+      <Others others={usage.others} now={now} fixed={!!usage.fixedFrom} />
+      <UsageHistoryPanel history={history} failed={failed} nowMs={now} />
+      <Busiest history={history} failed={failed} nowMs={now} />
+      <Tips usage={usage} />
+    </PageFrame>
   );
 }

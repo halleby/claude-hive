@@ -3,8 +3,8 @@ import { Link } from "react-router";
 import { type BoardResponse, type ProjectRemoval, type ProjectSummary, type Rulebook as RulebookData } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
-import { Header } from "../components/Header";
 import { useOpenProjects } from "../components/openProjects";
+import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { ProjectMarkPicker } from "../components/ProjectMarkPicker";
 import { Rulebook } from "../components/Rulebook";
 import { TrustWarning } from "../components/TrustWarning";
@@ -235,55 +235,51 @@ export function Projects() {
   }
 
   return (
-    <>
-      <Header />
-      <main className={styles.main}>
-        <div>
-          <h1 className={styles.title}>Projects</h1>
-          <p className={styles.subtitle}>Every repo on the board. Add one from the Board.</p>
-        </div>
-        {notes.map((note) => (
-          <div key={note.name} className={styles.note} role="status">
-            <p>{note.name} was removed. Left behind:</p>
-            <ul className={styles.left}>
-              {note.left.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        ))}
-        {error ? (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        ) : null}
-        {projects.length > 0 ? (
-          <div className={styles.list}>
-            {projects.map((project) => (
-              <ProjectRow
-                key={project.id}
-                project={project}
-                open={rows.isOpen(project.id)}
-                onToggle={() =>
-                  rows.setOpen(
-                    project.id,
-                    !rows.isOpen(project.id),
-                    projects.map((p) => p.id),
-                  )
-                }
-                onProject={(next) => setProjects((prev) => applyProjectEvent(prev, { type: "project.updated", project: next }))}
-                onBoard={onBoard}
-                onRemoved={removed}
-              />
+    <PageFrame width="reading">
+      <PageHead title="Projects">
+        <PageNote>Every repo on the board. Add one from the Board.</PageNote>
+      </PageHead>
+      {notes.map((note) => (
+        <div key={note.name} className={styles.note} role="status">
+          <p>{note.name} was removed. Left behind:</p>
+          <ul className={styles.left}>
+            {note.left.map((line) => (
+              <li key={line}>{line}</li>
             ))}
-          </div>
-        ) : null}
-        {loaded && projects.length === 0 && !error ? (
-          <p className={styles.empty}>
-            No projects yet. Add one on the <Link to="/board">Board</Link>.
-          </p>
-        ) : null}
-      </main>
-    </>
+          </ul>
+        </div>
+      ))}
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+      {projects.length > 0 ? (
+        <div className={styles.list}>
+          {projects.map((project) => (
+            <ProjectRow
+              key={project.id}
+              project={project}
+              open={rows.isOpen(project.id)}
+              onToggle={() =>
+                rows.setOpen(
+                  project.id,
+                  !rows.isOpen(project.id),
+                  projects.map((p) => p.id),
+                )
+              }
+              onProject={(next) => setProjects((prev) => applyProjectEvent(prev, { type: "project.updated", project: next }))}
+              onBoard={onBoard}
+              onRemoved={removed}
+            />
+          ))}
+        </div>
+      ) : null}
+      {loaded && projects.length === 0 && !error ? (
+        <p className={styles.empty}>
+          No projects yet. Add one on the <Link to="/board">Board</Link>.
+        </p>
+      ) : null}
+    </PageFrame>
   );
 }

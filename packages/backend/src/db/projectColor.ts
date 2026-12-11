@@ -1,5 +1,18 @@
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon } from "@hive/shared";
 
+/**
+ * The order new projects take their colors in. The palette runs by hue, for the picker, so its neighbours look alike:
+ * a new project takes these first, which don't, then the rest in palette order.
+ */
+const FIRST_COLORS: readonly ProjectColor[] = [
+  "blue", "orange", "green", "purple", "pink", "teal", "amber", "slate",
+  "indigo", "sky", "lime", "rose", "red", "brown", "mint", "gold",
+];
+export const COLOR_ORDER: readonly ProjectColor[] = [
+  ...FIRST_COLORS,
+  ...PROJECT_COLORS.map((c) => c.id).filter((id) => !FIRST_COLORS.includes(id)),
+];
+
 /** A palette key, as the projects table stores it. */
 export function isProjectColor(value: unknown): value is ProjectColor {
   return typeof value === "string" && PROJECT_COLORS.some((c) => c.id === value);
@@ -24,10 +37,10 @@ function leastUsed<T extends string>(order: readonly T[], taken: readonly T[]): 
 
 /**
  * The color a new project gets (docs/specs/2026-11-28-project-colors-on-a-new-projects-page.md, Picked automatically):
- * the first palette color nobody uses, and once all 16 are taken, the least-used one, earliest in palette order on a tie.
+ * the first color in `COLOR_ORDER` nobody uses, and once all are taken, the least-used one, earliest in order on a tie.
  */
 export function nextProjectColor(taken: readonly ProjectColor[]): ProjectColor {
-  return leastUsed(PROJECT_COLORS.map((c) => c.id), taken);
+  return leastUsed(COLOR_ORDER, taken);
 }
 
 /** The icon a new project gets, by the same rule as its color, over `PROJECT_ICONS` (docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md). */

@@ -1,16 +1,23 @@
 // @vitest-environment node
 // How wide the pages grow (docs/specs/2026-11-30-wider-pages-on-desktop-screens.md). jsdom has no layout, so this pins
-// the CSS the widths come from: one cap in tokens.css, read by exactly the eight capped pages, each centred; the
-// board, For you and Usage on widths of their own; and the card page's even split, which stacks below 60rem. Files
-// are read through Vite's glob, as styles/rules.test.ts reads them, since this package's TypeScript has no Node types.
+// the CSS the widths come from: one cap in tokens.css, read by the card page, Home and the one frame every other page but
+// the board stands in, each centred; the frame's reading width; and the card page's even split, which stacks below 60rem.
+// Files are read through Vite's glob, as styles/rules.test.ts reads them, since this package's TypeScript has no Node
+// types.
 import { describe, expect, it } from "vitest";
 
 const stylesheets = import.meta.glob<string>("../**/*.css", { query: "?raw", import: "default", eager: true });
 const tokens = stylesheets["./tokens.css"]!;
 const page = (name: string) => stylesheets[`../pages/${name}.module.css`]!;
+const frame = stylesheets["../components/PageFrame.module.css"]!;
+/** The pages' code, for the frame each one stands in. */
+const code = import.meta.glob<string>("../pages/*.tsx", { query: "?raw", import: "default", eager: true });
 
-/** The pages capped at `--page-max-width`. */
-const CAPPED = ["Card", "ProjectChat", "Sessions", "Tokens", "History", "Projects", "RolePrompts", "Settings"];
+/** What's capped at `--page-max-width`. */
+const CAPPED = ["components/PageFrame", "pages/Card", "pages/ForYou"];
+/** The pages in the shared frame, from gutter to gutter, and those in its reading column. */
+const FULL = ["History", "ProjectChat", "RolePrompts", "Sessions", "Tokens"];
+const READING = ["Ideas", "Projects", "Settings", "Usage"];
 
 /** The first rule for a selector: its body, from the selector to its closing brace. */
 const rule = (source: string, selector: string) => {
@@ -27,39 +34,64 @@ const media = (source: string, query: string) => {
 describe("page widths", () => {
   it("reads the stylesheets as text", () => {
     expect(tokens).toContain("--page-max-width");
-    for (const name of [...CAPPED, "Board", "ForYou", "Usage"]) expect(page(name)).toContain(".main {");
+    for (const name of ["Card", "Board", "ForYou"]) expect(page(name)).toContain(".main {");
+    expect(frame).toContain(".main {");
   });
 
-  it("caps the eight pages at 1920px", () => {
+  it("caps the pages at 1920px", () => {
     expect(tokens).toMatch(/--page-max-width:\s*1920px;/);
   });
 
-  it("caps each of the eight pages' .main with the token, centred", () => {
-    for (const name of CAPPED) {
+  it("caps the card page, Home and the frame with the token, centred", () => {
+    for (const name of ["Card", "ForYou"]) {
       const main = rule(page(name), ".main");
       expect(main, name).toContain("max-width: var(--page-max-width)");
       expect(main, name).toContain("margin: 0 auto");
     }
+    expect(rule(frame, '.main[data-width="full"]')).toContain("max-width: var(--page-max-width)");
+    expect(rule(frame, ".main")).toContain("margin: 0 auto");
   });
 
-  it("keeps the cap in one place: only the eight pages read it, and only tokens.css sets it", () => {
+  it("gives every other page but the board the one frame, with the same gutters and gap, and no width of its own", () => {
+    expect(rule(frame, ".main")).toContain("padding: var(--page-gutter)");
+    expect(rule(frame, ".main")).toContain("gap: var(--space-6)");
+    expect(rule(media(frame, "(max-width: 40rem)"), ".main")).toContain("var(--page-gutter-phone)");
+    for (const name of [...FULL, ...READING]) {
+      expect(page(name), name).not.toMatch(/(^|\n)\.main\b/);
+      expect(code[`../pages/${name}.tsx`], name).toMatch(
+        READING.includes(name) ? /<PageFrame width="reading">/ : /<PageFrame( fill)?>/,
+      );
+    }
+  });
+
+  it("gives the reading pages one centred column of 60rem", () => {
+    expect(rule(frame, '.main[data-width="reading"]')).toContain(
+      "max-width: calc(var(--page-reading-width) + 2 * var(--page-gutter))",
+    );
+    expect(tokens).toMatch(/--page-reading-width:\s*60rem;/);
+  });
+
+  it("keeps the cap in one place: only those read it, and only tokens.css sets it", () => {
     const readers = Object.entries(stylesheets)
       .filter(([, source]) => source.includes("var(--page-max-width)"))
       .map(([file]) => file)
       .sort();
-    expect(readers).toEqual(CAPPED.map((name) => `../pages/${name}.module.css`).sort());
+    expect(readers).toEqual(CAPPED.map((name) => `../${name}.module.css`).sort());
     const setters = Object.entries(stylesheets)
       .filter(([, source]) => /--page-max-width\s*:/.test(source))
       .map(([file]) => file);
     expect(setters).toEqual(["./tokens.css"]);
   });
 
-  it("leaves the board at the full width, For you's list at 760px and Usage at 960px", () => {
+  it("runs Home from gutter to gutter: the column, then the list in the rest", () => {
+    const home = rule(page("ForYou"), ".main");
+    expect(home).toContain("grid-template-columns: var(--progress-col-width) minmax(0, 1fr)");
+    expect(home).toContain("max-width: var(--page-max-width)");
+    expect(home).toContain("padding: var(--page-gutter)");
+  });
+
+  it("leaves the board at the full width", () => {
     expect(rule(page("Board"), ".main")).not.toContain("max-width");
-    expect(rule(page("ForYou"), ".main")).toContain("var(--for-you-width)");
-    expect(rule(page("Usage"), ".main")).toContain("max-width: var(--usage-page-width)");
-    expect(tokens).toMatch(/--for-you-width:\s*760px;/);
-    expect(tokens).toMatch(/--usage-page-width:\s*960px;/);
   });
 
   // docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md: an even split by default, and one column below 60rem,

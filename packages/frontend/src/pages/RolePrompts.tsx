@@ -2,11 +2,14 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { LANES, type RoleInfo, type SharedRuleInfo } from "@hive/shared";
 import { api } from "../api/client";
-import { Header } from "../components/Header";
+import { ListAndItem, PageFrame, PageHead, PageNote, useTopOnPick } from "../components/PageFrame";
+import { useStackedWidth } from "../components/phone";
 import { SchemaFields } from "../components/SchemaFields";
+import { ButtonLink } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { Markdown } from "../components/ui/Markdown";
 import { Panel } from "../components/ui/Panel";
+import { PanelHead } from "../components/ui/PanelHead";
 import styles from "./RolePrompts.module.css";
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -28,11 +31,10 @@ export function group(roles: RoleInfo[]): { label: string; roles: RoleInfo[] }[]
 function SharedPanel({ file }: { file: SharedRuleInfo }) {
   return (
     <Panel className={styles.panel} aria-label={file.title}>
-      <div className={styles.head}>
-        <h2 className={styles.roleName}>{file.title}</h2>
+      <PanelHead title={file.title} className={styles.head}>
         <Chip>Shared</Chip>
         <span className={styles.path}>{file.path}</span>
-      </div>
+      </PanelHead>
       <div className={styles.given}>
         <span className={styles.givenLabel}>Given to</span>
         {file.roles.map((name) => (
@@ -58,13 +60,12 @@ function RolePanel({ role, shared }: { role: RoleInfo; shared: SharedRuleInfo[] 
   const title = displayName(role.name);
   const written = !role.error && !role.planned;
   const heading = (
-    <div className={styles.head}>
-      <h2 className={styles.roleName}>{title}</h2>
+    <PanelHead title={title} className={styles.head}>
       {role.lane && <Chip>{laneName(role.lane)} lane</Chip>}
       {written && role.model && <Chip>{capitalise(role.model)}</Chip>}
       {written && role.kind && <Chip>{capitalise(role.kind)} session</Chip>}
       {written && <span className={styles.path}>roles/{role.name}.md</span>}
-    </div>
+    </PanelHead>
   );
   if (role.error) {
     return (
@@ -154,8 +155,15 @@ function RolePanel({ role, shared }: { role: RoleInfo; shared: SharedRuleInfo[] 
   );
 }
 
+/**
+ * What each lane's sessions are told: the list on the left, the open role on the right. On a stacked page /roles is the
+ * list and a role's own address the role, so a tap always changes what's on screen.
+ */
 export function RolePrompts() {
   const { name, shared: sharedId } = useParams();
+  const stacked = useStackedWidth();
+  const picked = name !== undefined || sharedId !== undefined;
+  useTopOnPick(sharedId === undefined ? name : `shared/${sharedId}`, stacked);
   const [roles, setRoles] = useState<RoleInfo[] | null>(null);
   const [shared, setShared] = useState<SharedRuleInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -179,33 +187,52 @@ export function RolePrompts() {
 
   const selectedShared = sharedId === undefined ? undefined : shared.find((f) => f.id === sharedId);
   const selected =
-    roles && sharedId === undefined ? (name === undefined ? roles[0] : roles.find((r) => r.name === name)) : undefined;
+    roles && sharedId === undefined
+      ? name === undefined
+        ? stacked
+          ? undefined
+          : roles[0]
+        : roles.find((r) => r.name === name)
+      : undefined;
+  const showsList = !stacked || !picked;
+  const showsItem = !stacked || picked;
 
   return (
-    <>
-      <Header />
-      <main className={styles.main}>
-        <div>
-          <h1 className={styles.title}>Role prompts</h1>
-          <p className={styles.subtitle}>
-            What each lane's sessions are told when they start, read from <code className={styles.code}>roles/</code>{" "}
-            as it is now. Rules several roles share are written once, in{" "}
-            <code className={styles.code}>roles/shared/</code>, and added after each role's own text. A session already
-            running keeps the text it started with. Each project's rulebook, edited on Projects, is added after these
-            instructions.
-          </p>
-          <p className={styles.subtitle}>
-            Added to the end of Claude Code's own system prompt. Your CLAUDE.md and settings still apply. What the card
-            needs comes in the session's first message.
-          </p>
-        </div>
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-        {roles && (
-          <div className={styles.layout}>
+    <PageFrame>
+      <PageHead
+        title="Role prompts"
+        actions={
+          showsList ? null : (
+            <ButtonLink icon="navigation.back" to="/roles">
+              All roles
+            </ButtonLink>
+          )
+        }
+      >
+        {showsList ? (
+          <>
+            <PageNote>
+              What each lane's sessions are told when they start, read from <code className={styles.code}>roles/</code>{" "}
+              as it is now. Rules several roles share are written once, in{" "}
+              <code className={styles.code}>roles/shared/</code>, and added after each role's own text. A session already
+              running keeps the text it started with. Each project's rulebook, edited on Projects, is added after these
+              instructions.
+            </PageNote>
+            <PageNote>
+              Added to the end of Claude Code's own system prompt. Your CLAUDE.md and settings still apply. What the card
+              needs comes in the session's first message.
+            </PageNote>
+          </>
+        ) : null}
+      </PageHead>
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+      {roles && (
+        <ListAndItem>
+          {showsList ? (
             <nav aria-label="Roles" className={styles.list}>
               {shared.length > 0 && (
                 <div className={`${styles.group} ${styles.sharedGroup}`}>
@@ -243,24 +270,24 @@ export function RolePrompts() {
                 </div>
               ))}
             </nav>
-            {selectedShared ? (
-              <SharedPanel file={selectedShared} />
-            ) : selected ? (
-              <RolePanel role={selected} shared={shared} />
-            ) : (
-              <Panel className={styles.panel}>
-                <p className={styles.note}>
-                  {sharedId !== undefined
-                    ? `There's no shared file called ${sharedId}.`
-                    : name === undefined
-                      ? "There are no roles yet."
-                      : `There's no role called ${name}.`}
-                </p>
-              </Panel>
-            )}
-          </div>
-        )}
-      </main>
-    </>
+          ) : null}
+          {!showsItem ? null : selectedShared ? (
+            <SharedPanel file={selectedShared} />
+          ) : selected ? (
+            <RolePanel role={selected} shared={shared} />
+          ) : (
+            <Panel className={styles.panel}>
+              <p className={styles.note}>
+                {sharedId !== undefined
+                  ? `There's no shared file called ${sharedId}.`
+                  : name === undefined
+                    ? "There are no roles yet."
+                    : `There's no role called ${name}.`}
+              </p>
+            </Panel>
+          )}
+        </ListAndItem>
+      )}
+    </PageFrame>
   );
 }

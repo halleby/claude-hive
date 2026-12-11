@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ForYouItem, ShipPlan } from "@hive/shared";
@@ -82,11 +82,11 @@ describe("LandConfirm in a For you entry", () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
     vi.spyOn(api, "shipPlan").mockResolvedValue(plan({ wouldQueue: 2 }));
     show();
-    await open();
+    const row = await open();
     expect(
       await screen.findByText("Another card of this project is landing: this card will join the queue, 2nd in line."),
     ).toBeTruthy();
-    expect((screen.getAllByRole("button", { name: "Land on main" })[0] as HTMLButtonElement).disabled).toBe(false);
+    expect((within(row).getByRole("button", { name: "Land on main" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("closes on Cancel and on Escape without landing", async () => {
@@ -108,10 +108,12 @@ describe("LandConfirm in a For you entry", () => {
     vi.spyOn(api, "shipPlan").mockResolvedValue(plan());
     const land = vi.spyOn(api, "land").mockResolvedValue({ ok: true });
     show();
-    await open();
+    const row = await open();
     await screen.findByText(/Squash the card onto/);
     const before = forYou.mock.calls.length;
-    fireEvent.click(screen.getAllByRole("button", { name: "Land on main" })[0]!);
+    // The entry's own button waits while its question is open.
+    expect(screen.getAllByRole("button", { name: "Land on main" })[0]).toBeDisabled();
+    fireEvent.click(within(row).getByRole("button", { name: "Land on main" }));
     await waitFor(() => expect(land).toHaveBeenCalledWith("c1"));
     await waitFor(() => expect(forYou.mock.calls.length).toBe(before + 1));
     expect(screen.queryByRole("group")).toBeNull();
@@ -142,9 +144,9 @@ describe("LandConfirm in a For you entry", () => {
 
     shipPlan.mockResolvedValue(plan());
     vi.spyOn(api, "land").mockRejectedValue(new Error("Another card is landing."));
-    await open();
+    const row = await open();
     await screen.findByText(/Squash the card onto/);
-    fireEvent.click(screen.getAllByRole("button", { name: "Land on main" })[0]!);
+    fireEvent.click(within(row).getByRole("button", { name: "Land on main" }));
     expect(await screen.findByText("Another card is landing.")).toBeTruthy();
     expect(screen.getByRole("group")).toBeTruthy();
   });
@@ -182,10 +184,10 @@ describe("LandConfirm with a step still owed", () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Land on main" }));
-    await screen.findByRole("group", { name: "Land Fix fonts on main" });
+    const row = await screen.findByRole("group", { name: "Land Fix fonts on main" });
     expect(screen.getByText(/Land on main with a step still owed\? “Publish the draft” hasn't run\./)).toBeTruthy();
     await screen.findByText(/Squash the card onto/);
-    fireEvent.click(screen.getAllByRole("button", { name: "Land on main" })[0]!);
+    fireEvent.click(within(row).getByRole("button", { name: "Land on main" }));
     await waitFor(() => expect(land).toHaveBeenCalledWith("c1", false, true));
   });
 });

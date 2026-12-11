@@ -71,7 +71,7 @@
   outline: none;
 }
 
-/* The title as a heading: the large mark, then the name in the skin's heading face, well over the tile titles under it,
+/* The title as a heading: the large mark, then the name in the skin's heading face, over the tile titles under it,
    the loudest thing in the column. The font sits on the title, so the mark's 1lh is the name's line. */
 .title {
   display: flex;
@@ -81,7 +81,7 @@
   gap: var(--space-3);
   color: var(--color-text);
   font-family: var(--font-head);
-  font-size: var(--text-2xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-head);
   line-height: var(--leading-tight);
 }

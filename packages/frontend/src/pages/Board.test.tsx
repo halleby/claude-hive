@@ -241,13 +241,53 @@ describe("Board", () => {
     });
   });
 
-  it("keeps Compact off's column template, and shares one template across the rows", () => {
+  it("shares the window's width between the lanes, with one set of columns across the rows", () => {
     const board = css("Board.module.css");
-    expect(rule(board, ".grid")).toContain("--board-columns: var(--project-col-width) repeat(10, var(--lane-width));");
-    for (const selector of [".bandRow", ".headRow"]) {
-      expect(rule(board, selector)).toContain("grid-template-columns: var(--board-columns);");
+    const grid = rule(board, ".grid");
+    for (const lane of LANES) {
+      expect(grid).toContain(`--lane-${lane.id}: minmax(var(--lane-min-width), 1fr);`);
+      expect(grid.slice(grid.indexOf("grid-template-columns"))).toContain(`var(--lane-${lane.id})`);
     }
-    expect(rule(css("ProjectRow.module.css"), ".row")).toContain("grid-template-columns: var(--board-columns);");
+    for (const selector of [".bandRow", ".headRow"]) {
+      expect(rule(board, selector)).toContain("grid-template-columns: subgrid;");
+    }
+    expect(rule(css("ProjectRow.module.css"), ".row")).toContain("grid-template-columns: subgrid;");
+  });
+
+  it("narrows a lane with no card in a shown project to its name, but never Ideas, where ideas are added", async () => {
+    vi.spyOn(api, "board").mockResolvedValue({ ...board, cards: board.cards.filter((c) => c.lane !== "ideas") });
+    await renderBoard();
+    const laneCells = Array.from(screen.getByText("Projects").parentElement!.children).slice(1) as HTMLElement[];
+    const empty = laneCells.filter((cell) => cell.dataset.empty).map((cell) => cell.dataset.lane);
+    expect(empty).toEqual(["mockup", "spec", "plan", "check", "tryit", "ship", "done"]);
+    const source = css("Board.module.css");
+    for (const lane of LANES.filter((l) => l.id !== "ideas")) {
+      expect(rule(source, `.grid:has(.headCell[data-lane="${lane.id}"][data-empty])`)).toContain(`--lane-${lane.id}: max-content;`);
+    }
+  });
+
+  it("keeps the lane names at the top of the box and the project names at its left edge", () => {
+    expect(rule(css("Board.module.css"), ".headRow")).toMatch(/position: sticky;\s*top: 0;/);
+    expect(rule(css("ProjectRow.module.css"), ".project")).toMatch(/position: sticky;\s*left: 0;/);
+    expect(rule(css("Board.module.css"), ".scroll")).toContain("overflow: auto;");
+  });
+
+  it("stacks the lanes on a phone, each card under its lane's name with its project's, and Ideas folded", async () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({ matches: media === "(max-width: 40rem)", addEventListener() {}, removeEventListener() {} }));
+    try {
+      await renderBoard();
+      expect(screen.queryByText("Projects")).toBeNull();
+      const refine = screen.getByRole("heading", { level: 2, name: "Refine 1" }).parentElement!;
+      expect(within(refine).getByRole("button", { name: "Card r1" })).toBeInTheDocument();
+      expect(within(refine).getByText("flux")).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { level: 2, name: /^Mockup/ })).toBeNull();
+      expect(screen.queryByText("Card i1")).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: /^Ideas/, expanded: false }));
+      expect(screen.getByRole("button", { name: "Card i1" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows each By lane header as the lane's name and who works in it, and nothing else", async () => {

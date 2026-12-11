@@ -13,6 +13,8 @@ import styles from "./PendingCard.module.css";
 import { TextField } from "./ui/TextField";
 
 type QuestionItem = Extract<PendingItem, { kind: "question" }>;
+/** What the spec keeper's question carries about the issue behind it; null on every other question. */
+type Explained = NonNullable<QuestionItem["explained"]>[number] | null;
 type PermissionItem = Extract<PendingItem, { kind: "permission" }>;
 
 /** Where an answer goes. A card's questions go to For you's endpoint; a project chat sends its own. */
@@ -55,7 +57,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = f
   const [sending, setSending] = useState(false);
   const [chatting, setChatting] = useState(false);
   const [message, setMessage] = useState("");
-  // On a phone each option is a full-width row with its description in it, and the separate list is left out.
+  // On a phone each option is a full-width button with its description in it.
   const phone = usePhoneWidth();
   const answers = buildAnswers(item.questions, input);
   const complete = isComplete(item.questions, answers);
@@ -86,11 +88,51 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = f
     }
   }
 
+  /** One option's button. On a phone its description is in it; on a wide window it stands beside it. */
+  function optionButton(q: QuestionItem["questions"][number], option: QuestionItem["questions"][number]["options"][number], e: Explained) {
+    // The keeper's recommended choice, read from the item, never from the description's wording. Only the button's text
+    // says so, as Claude Code writes it: the pick, and so the answer, stays the bare label.
+    const recommended = e !== null && option.label === e.recommended;
+    const picked = (input.picks[q.question] ?? []).includes(option.label);
+    const label = recommended ? `${option.label} (Recommended)` : option.label;
+    // Picked is a tint and a check, never only a border: the focus ring is the skin's own, apart from it.
+    const check = picked ? <Icon name="laneActions.accept" size="md" className={styles.check} /> : null;
+    return (
+      <Button
+        key={option.label}
+        compact
+        className={styles.option}
+        aria-pressed={picked}
+        disabled={paused}
+        title={(plain ? option.description : markdownToPlain(option.description)) || undefined}
+        onClick={() => setInput((prev) => pickOption(prev, q, option.label))}
+      >
+        {phone ? (
+          <>
+            <span className={styles.optionLabel}>{label}</span>
+            {option.description ? (
+              <span className={styles.optionDesc}>
+                {plain ? option.description : markdownToPlain(option.description)}
+              </span>
+            ) : null}
+            {check}
+          </>
+        ) : (
+          <>
+            {label}
+            {check}
+          </>
+        )}
+      </Button>
+    );
+  }
+
   return (
     <div className={styles.card} data-placement={placement} data-paused={paused || undefined}>
       {item.questions.map((q, n) => {
         const e = item.explained?.[n] ?? null;
-        const picks = input.picks[q.question] ?? [];
+        // An option with a description is a row, its button and then its words, so each is read once.
+        const rows = q.options.some((option) => option.description);
         const legend = (
           <>
             {n === 0 && !paused ? <Lamp placement={placement} /> : null}
@@ -122,58 +164,24 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = f
               </>
             ) : null}
             {q.multiSelect ? <p className={styles.hint}>Pick any that apply.</p> : null}
-            <div className={`${styles.options} ${styles.optionList}`}>
-              {q.options.map((option) => {
-                // The keeper's recommended choice, read from the item, never from the description's wording. Only the
-                // button's text says so, as Claude Code writes it: the pick, and so the answer, stays the bare label.
-                const recommended = e !== null && option.label === e.recommended;
-                const picked = picks.includes(option.label);
-                // Picked is a tint and a check, never only a border: the focus ring is the skin's own, apart from it.
-                const check = picked ? <Icon name="laneActions.accept" size="md" className={styles.check} /> : null;
-                return (
-                  <Button
-                    key={option.label}
-                    compact
-                    className={styles.option}
-                    aria-pressed={picked}
-                    disabled={paused}
-                    title={(plain ? option.description : markdownToPlain(option.description)) || undefined}
-                    onClick={() => setInput((prev) => pickOption(prev, q, option.label))}
-                  >
-                    {phone ? (
-                      <>
-                        <span className={styles.optionLabel}>
-                          {recommended ? `${option.label} (Recommended)` : option.label}
-                        </span>
-                        {option.description ? (
-                          <span className={styles.optionDesc}>
-                            {plain ? option.description : markdownToPlain(option.description)}
-                          </span>
-                        ) : null}
-                        {check}
-                      </>
-                    ) : (
-                      <>
-                        {recommended ? `${option.label} (Recommended)` : option.label}
-                        {check}
-                      </>
-                    )}
-                  </Button>
-                );
-              })}
-            </div>
-            {!phone && q.options.some((o) => o.description) ? (
-              <ul className={styles.descriptions}>
-                {q.options
-                  .filter((o) => o.description)
-                  .map((o) => (
-                    <li key={o.label}>
-                      <strong>{o.label}:</strong>{" "}
-                      {plain ? o.description : <Markdown variant="inline">{o.description}</Markdown>}
-                    </li>
-                  ))}
+            {rows && !phone ? (
+              <ul className={styles.optionRows}>
+                {q.options.map((option) => (
+                  <li key={option.label}>
+                    {optionButton(q, option, e)}
+                    {option.description ? (
+                      <span className={styles.optionWords}>
+                        {plain ? option.description : <Markdown variant="inline">{option.description}</Markdown>}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
               </ul>
-            ) : null}
+            ) : (
+              <div className={`${styles.options} ${styles.optionList}`}>
+                {q.options.map((option) => optionButton(q, option, e))}
+              </div>
+            )}
             <TextField
               className={styles.free}
               aria-label={`Your own words for: ${q.question}`}

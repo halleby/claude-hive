@@ -269,7 +269,7 @@
   --st-ended: #6e7378;
   --st-paused: #6a4fc0;
 
-  /* Session colours, the project marks' blocks: shared by every skin. Each holds 3:1 under every skin's on-accent */
+  /* Session colours: no role reads them since the project palette took herdr's. Kept defined for upstream CSS */
   --sc-red: #cf3b34;
   --sc-blue: #2a6fd0;
   --sc-green: #14875a;
@@ -278,15 +278,6 @@
   --sc-orange: #c2620f;
   --sc-pink: #c53a92;
   --sc-cyan: #0f7f8c;
-  /* Hive's own, not the cockpit's: the project colours the cockpit has no session colour for
-     (docs/changelog/2026-12-06-sixteen-project-colours.md) */
-  --sc-indigo: #2f3f94;
-  --sc-sky: #0a8fcc;
-  --sc-lime: #6b9410;
-  --sc-rose: #b02655;
-  --sc-brown: #6f4a2c;
-  --sc-mint: #179a8e;
-  --sc-gold: #c07b12;
 
   /* The type scale and three weights */
   --fs-1: 12px;
@@ -592,13 +583,17 @@
 
   /* Layout */
   --project-col-width: 220px;
+  /* By lane's project column, at the board's left edge, and in Compact */
+  --board-project-col-width: 168px;
   --lane-width: 210px;
   --project-col-width-compact: 150px;
-  --lane-min-width-compact: 120px;
+  /* The least a lane with cards takes: ten of them and the project column fit a 1440px window */
+  --lane-min-width: 120px;
   --done-col-width-compact: 84px;
-  --tile-title-lines-compact: 2;
   /* A tile's title, and a Home entry's, wraps to this many lines at most, its whole text in the tooltip */
   --tile-title-lines: 2;
+  /* In a By lane column, where a title gets fewer words to the line */
+  --tile-title-lines-lane: 3;
   --board-panel-min-width: 400px;
   /* Today's tile in the narrowest panel: half its inside */
   --tile-min-width: calc((var(--board-panel-min-width) - 2 * var(--space-6) - 2 * var(--border-width) - var(--space-3)) / 2);
@@ -637,66 +632,90 @@
   --chat-log-max-height: 70vh;
   /* The cap of the card page, Sessions, Tokens, Projects, Role prompts, Settings and project chats (docs/specs/2026-11-30-wider-pages-on-desktop-screens.md) */
   --page-max-width: 1920px;
+  /* The page frame every page stands in: full width between the gutters, or one reading column */
+  --page-gutter: var(--space-8);
+  --page-gutter-phone: var(--space-5);
+  --page-reading-width: 60rem;
   --chat-list-width: 300px;
   --chat-draft-max-height: 50%;
   --chat-draft-max-height-stacked: 50vh;
   --chat-draft-field-min-height: 80px;
   /* How tall a chat's reply field grows with what you write before it scrolls */
   --chat-reply-max-height: 40vh;
-  --for-you-width: 760px;
-  /* For you's In progress column, left of the list (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md). 456px,
-     so a heading as long as "remarkable-sketcher" keeps its name, Chat, Ideas with a count and the fold chevron on one
-     line in every skin, while the column scrolls and its scrollbar takes its share
-     (docs/changelog/2026-12-06-wider-in-progress-column.md) */
-  --progress-col-width: 456px;
+  /* Home's In progress column, left of the list (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md): enough for
+     a heading as long as "remarkable-sketcher" with Chat, Ideas with a count and the fold chevron on one line in every
+     skin, while the column scrolls (docs/changelog/2026-12-06-wider-in-progress-column.md), and no more */
+  --progress-col-width: 26rem;
   /* The most lines a mini tile's title takes in For you's In progress column */
   --mini-tile-title-lines: 2;
 
-  /* The project palette, named by hue, on the cockpit's session colours (docs/specs/2026-11-28-project-colors-on-a-new-projects-page.md) */
-  --color-project-blue: var(--sc-blue);
-  --color-project-orange: var(--sc-orange);
-  --color-project-green: var(--sc-green);
-  --color-project-purple: var(--sc-purple);
-  --color-project-pink: var(--sc-pink);
-  --color-project-teal: var(--sc-cyan);
-  --color-project-amber: var(--sc-yellow);
-  /* The cockpit has no slate: its own value, and its own in dark */
-  --color-project-slate: #5b6b82;
-  /* The eight added in docs/changelog/2026-12-06-sixteen-project-colours.md. Red and gold sit near stopped and needs you,
-     but they're project colours only: they show only in the project mark, never as a state */
-  --color-project-indigo: var(--sc-indigo);
-  --color-project-sky: var(--sc-sky);
-  --color-project-lime: var(--sc-lime);
-  --color-project-rose: var(--sc-rose);
-  --color-project-red: var(--sc-red);
-  --color-project-brown: var(--sc-brown);
-  --color-project-mint: var(--sc-mint);
-  --color-project-gold: var(--sc-gold);
+  /* The project palette, named by hue: herdr's 28 colours, one set for every skin and theme. Some sit near stopped and
+     needs you, but they're project colours only: they show only in the project mark, never as a state */
+  --color-project-crimson: #c9364a;
+  --color-project-red: #f06b65;
+  --color-project-coral: #ff9a86;
+  --color-project-orange: #e3814f;
+  --color-project-rust: #b5562f;
+  --color-project-amber: #c6891c;
+  --color-project-gold: #e8bf4a;
+  --color-project-mustard: #a79529;
+  --color-project-lime: #76a141;
+  --color-project-green: #3fae6a;
+  --color-project-mint: #72d8ae;
+  --color-project-teal: #22a99a;
+  --color-project-cyan: #20a2bc;
+  --color-project-aqua: #6fd0e8;
+  --color-project-sky: #439cd6;
+  --color-project-blue: #5b8def;
+  --color-project-indigo: #6863e0;
+  --color-project-periwinkle: #9db0ff;
+  --color-project-violet: #8b7cf6;
+  --color-project-lavender: #cbb5fa;
+  --color-project-purple: #b97ae6;
+  --color-project-magenta: #d470cd;
+  --color-project-pink: #d9649a;
+  --color-project-rose: #f7a0bd;
+  --color-project-brown: #b98b6d;
+  --color-project-sage: #7e9c83;
+  --color-project-slate: #8796ab;
+  --color-project-stone: #9a948d;
+  /* The project mark's two tones, made by the rule after this block: the colour with its OKLCH lightness held between
+     these two, so it reads on the page (3:1) and off its own tint (2:1), and how much colour is left in the tint */
+  --project-mark-lightness-min: 0;
+  --project-mark-lightness-max: 0.6;
+  --project-mark-tint-share: 50%;
   /* Retired: the project colour is the project mark, never a stripe or a dot. Kept defined for upstream CSS */
   --project-stripe-width: 4px;
   --project-dot-size: 7px;
   --project-swatch-size: 28px;
-  /* The project mark: the project's icon on a square block of its colour, in three sizes
-     (docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md) */
+  /* The project mark: the project's icon, in three sizes */
   --project-mark-size: 24px;
   --project-mark-size-md: 20px;
   --project-mark-size-sm: 16px;
   /* Moves a mark onto the first line of a name that wraps, as --icon-first-line-md does for an icon */
   --project-mark-first-line: calc((1lh - var(--project-mark-size)) / 2);
-  /* The Projects page's picker: its icons in rows of 12 and its 16 colors in two rows of 8 on the icons' column tracks;
-     on a phone, 44px targets, the icons 7 across and the colors 4 across. Seven 44px targets fit a 375px screen, not
-     360px (docs/changelog/2026-12-06-sixteen-project-colours.md) */
-  --project-icon-columns: 12;
-  --project-color-columns: 8;
+  /* The mark's picker: its 28 colors in two rows of 14, its icons on the same column tracks, scrolling at this height;
+     on a phone, 44px targets, both 7 across. Seven 44px targets fit a 375px screen, not 360px
+     (docs/changelog/2026-12-06-sixteen-project-colours.md) */
+  --project-icon-columns: 14;
+  --project-color-columns: 14;
   --project-icon-columns-touch: 7;
-  --project-color-columns-touch: 4;
-  /* The mark's icon ink: the skin's on-accent, held to 3:1 on every project colour by skins.test.ts */
-  --color-project-on: var(--on-accent);
+  --project-color-columns-touch: 7;
+  --project-icon-grid-height: 232px;
+  --project-icon-grid-height-touch: 45vh;
   /* Retired: the ink rule that opened each project's group on Home. Space alone sets the groups apart now
      (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md); kept defined for upstream CSS */
   --project-rule-width: 2px;
   --project-swatch-ring-gap: 3px;
   --card-project-label-max-width: 160px;
+}
+
+/* A project's two tones, from the color global.css gives its key. Here, not in a component: they're worked out colours */
+[data-project-color] {
+  --project-mark-color: oklch(
+    from var(--project-color) clamp(var(--project-mark-lightness-min), l, var(--project-mark-lightness-max)) c h
+  );
+  --project-mark-tint: color-mix(in srgb, var(--project-color) var(--project-mark-tint-share), white);
 }
 
 /* Usage status: the plan-usage meter and the Usage page */
@@ -724,7 +743,6 @@
   --usage-phone-bar-max: 40px;
   /* …and its session and week lines sit this close, so the meter keeps to the header row's height. */
   --usage-phone-row-gap: 1px;
-  --usage-page-width: 960px;
   --usage-share-col: 44px;
   --usage-period-min-width: 360px;
   --usage-top-label-width: 8.5em;
@@ -781,13 +799,14 @@
   --tokens-col-model: 11%;
   --tokens-col-number: 9%;
   --tokens-indent: 20px;
+  /* The narrowest figure of a row that stands in lines instead of columns, below 60rem: three fit a 360px phone */
+  --tokens-cell-min-width: 92px;
   --tokens-figure-size: var(--fs-5);
   --card-menu-width: 300px;
 }
 
 /* The History page: the visits' list, and the timeline beside it (sizes, so the same in both themes) */
 :root {
-  --history-list-width: 340px;
   --history-rail-width: 14px;
   --history-rail-line: 2px;
   --history-dot-size: 10px;
@@ -850,6 +869,12 @@
   --target-touch: 44px;
   /* The phone's pinned header: its row of touch targets, its padding and its hairline (Header.module.css) */
   --header-height-phone: calc(var(--target-touch) + 2 * var(--space-2) + var(--border-width));
+  /* The card page's buttons pinned to a phone's bottom edge (LaneBar.module.css, which counts the rows they may take) */
+  --dock-rows: 1;
+  --dock-height-phone: calc(
+    var(--dock-rows) * var(--target-touch) + (var(--dock-rows) - 1) * var(--space-3) + 2 * var(--space-3) +
+      var(--border-width)
+  );
   /* Behind a sheet that drops from the phone header: New idea, ☰. One value dims a light page and a dark one alike, so
      the dark theme, which overrides only the role tokens on tokens.test's list, needs none of its own */
   --color-scrim: rgba(0, 0, 0, 0.4);
@@ -871,20 +896,21 @@
   --mini-track-height-wide: 20px;
   --mini-track-gap: 2px;
   --mini-track-radius: var(--r-1);
-  /* A Home entry's track stops short of the reading column, so it reads as a ruler and not a progress bar */
-  --mini-track-max-width-wide: 320px;
-  /* A collapsed Home entry's track in Compact and on a phone: narrower, so the tag and the line share its row */
-  --entry-track-width-collapsed: 176px;
+  /* A Home entry's track: one width on every entry, so the tag and the line share its row */
+  --entry-track-width: 176px;
+  /* The most room a Home entry's main action takes before its words wrap */
+  --entry-action-max-width: 20rem;
   /* The least room a tile's track takes before it drops under Start */
   --mini-track-min-width: 80px;
   /* A card's status rail: drawn only when the Card state setting ticks Rail */
   --card-rail-width: 0px;
   --card-rail-width-wide: 0px;
   /* Comfortable, the default: Home's entries, the tiles and the lists at their reading sizes */
-  --entry-padding-block: var(--space-6);
+  --entry-padding-block: var(--space-4);
   --entry-padding-inline: var(--space-6);
   --entry-gap: var(--space-4);
-  --home-list-gap: var(--space-5);
+  --entry-head-gap: var(--space-2);
+  --home-list-gap: var(--space-3);
   --tile-padding-block: var(--space-3);
   --tile-padding-inline: var(--space-4);
   --tile-gap: var(--space-2);
@@ -906,6 +932,7 @@
   --entry-padding-block: var(--space-3);
   --entry-padding-inline: var(--space-4);
   --entry-gap: var(--space-2);
+  --entry-head-gap: var(--space-1);
   --home-list-gap: 0;
   --tile-padding-block: var(--space-2);
   --tile-padding-inline: var(--space-3);
@@ -967,13 +994,6 @@
   --sc-orange: #f59245;
   --sc-pink: #f06ec2;
   --sc-cyan: #3fc7d4;
-  --sc-indigo: #5c64e8;
-  --sc-sky: #8ccdf7;
-  --sc-lime: #a9d94e;
-  --sc-rose: #f89cae;
-  --sc-brown: #a7775a;
-  --sc-mint: #a3ecd5;
-  --sc-gold: #c4934a;
 }
 
 /* Layer 2 in dark: only the role tokens that really differ by theme */
@@ -984,7 +1004,10 @@
   --color-popover-hover: var(--surface-3);
   /* Done's text at 60%: at 70% it measures 4.18:1 on its tint over surface-2, at 60% 4.99:1 */
   --color-done-text: color-mix(in srgb, var(--color-done) 60%, var(--ink));
-  --color-project-slate: #9aa7ba;
+  /* A project's mark on a dark ground: never darker than this, and its tint paler */
+  --project-mark-lightness-min: 0.6;
+  --project-mark-lightness-max: 0.71;
+  --project-mark-tint-share: 34%;
 }
 
 /* Andon's dark version: stopped text at 60% stopped, 40% ink, since the 70% mix is 4.42:1 at 12px on surface-3 */
@@ -1017,6 +1040,9 @@
   --color-selected-text: var(--on-shell);
   --color-picked-bg: var(--shell-3);
   --color-picked-border: var(--on-shell);
+  --project-mark-lightness-min: 0.65;
+  --project-mark-lightness-max: 0.71;
+  --project-mark-tint-share: 34%;
   --color-border: var(--shell-line);
   --color-border-strong: var(--shell-line-strong);
   --color-text: var(--on-shell);
@@ -1094,13 +1120,13 @@
   --on-accent: #ffffff;
   /* Working: halfway between the skin's green (#0e700e) and its secondary ink (#424242), as the browser mixes them */
   --st-running: #285928;
-  --st-waiting: #bc4b09;
+  --st-waiting: #8a6500;
   --st-idle: #707070;
   --st-error: #c50f1f;
   --st-ended: #707070;
   --st-paused: #5c2e91;
-  --lamp-waiting: #bc4b09;
-  --on-lamp-waiting: #ffffff;
+  --lamp-waiting: #f2b705;
+  --on-lamp-waiting: #242424;
   --lamp-error: #c50f1f;
   --on-lamp-error: #ffffff;
   --shell: #ffffff;
@@ -1137,12 +1163,12 @@
   --on-accent: #0a0a0a;
   /* Working: halfway between the skin's green (#54b054) and its secondary ink (#d6d6d6), as the browser mixes them */
   --st-running: #95c395;
-  --st-waiting: #faa06b;
+  --st-waiting: #f2b705;
   --st-idle: #8a8a8a;
   --st-error: #dc626d;
   --st-ended: #8a8a8a;
   --st-paused: #b696e2;
-  --lamp-waiting: #faa06b;
+  --lamp-waiting: #f2b705;
   --on-lamp-waiting: #1f1f1f;
   --lamp-error: #dc626d;
   --on-lamp-error: #1f1f1f;
@@ -1201,13 +1227,13 @@
   --on-accent: #ffffff;
   /* Working: halfway between the skin's green (#15803d) and its secondary ink (#334155), as the browser mixes them */
   --st-running: #246049;
-  --st-waiting: #b45309;
+  --st-waiting: #8a6500;
   --st-idle: #64748b;
   --st-error: #b91c1c;
   --st-ended: #64748b;
   --st-paused: #6d28d9;
-  --lamp-waiting: #b45309;
-  --on-lamp-waiting: #ffffff;
+  --lamp-waiting: #f2b705;
+  --on-lamp-waiting: #0f172a;
   --lamp-error: #b91c1c;
   --on-lamp-error: #ffffff;
   --shell: #ffffff;
@@ -1244,12 +1270,12 @@
   --on-accent: #0f172a;
   /* Working: halfway between the skin's green (#22c55e) and its secondary ink (#cbd5e1), as the browser mixes them */
   --st-running: #77cd9f;
-  --st-waiting: #f59e0b;
+  --st-waiting: #f2b705;
   --st-idle: #94a3b8;
   --st-error: #ef4444;
   --st-ended: #64748b;
   --st-paused: #a78bfa;
-  --lamp-waiting: #f59e0b;
+  --lamp-waiting: #f2b705;
   --on-lamp-waiting: #0f172a;
   --lamp-error: #ef4444;
   --on-lamp-error: #0f172a;
@@ -1308,13 +1334,13 @@
   --on-accent: #ffffff;
   /* Working: halfway between the skin's green (#11713a) and its secondary ink (#2f3540), as the browser mixes them */
   --st-running: #20533d;
-  --st-waiting: #9a4d00;
+  --st-waiting: #7a5900;
   --st-idle: #5b6270;
   --st-error: #b42318;
   --st-ended: #5b6270;
   --st-paused: #6236b5;
-  --lamp-waiting: #9a4d00;
-  --on-lamp-waiting: #ffffff;
+  --lamp-waiting: #f2b705;
+  --on-lamp-waiting: #121417;
   --lamp-error: #b42318;
   --on-lamp-error: #ffffff;
   --shell: #ffffff;
@@ -1351,12 +1377,12 @@
   --on-accent: #0b1020;
   /* Working: halfway between the skin's green (#5dd58b) and its secondary ink (#d3d8de), as the browser mixes them */
   --st-running: #98d7b4;
-  --st-waiting: #ffb547;
+  --st-waiting: #f2b705;
   --st-idle: #9aa1ab;
   --st-error: #ff8a80;
   --st-ended: #7b8390;
   --st-paused: #c3a6ff;
-  --lamp-waiting: #ffb547;
+  --lamp-waiting: #f2b705;
   --on-lamp-waiting: #121417;
   --lamp-error: #ff8a80;
   --on-lamp-error: #121417;

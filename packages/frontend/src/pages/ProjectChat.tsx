@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { ProjectChatSummary } from "@hive/shared";
-import { Header } from "../components/Header";
 import { rememberChat } from "../components/lastChat";
+import { PageFrame, PageHead } from "../components/PageFrame";
 import { ProjectChatList } from "../components/ProjectChatList";
 import { ProjectChatPane } from "../components/ProjectChatPane";
 import { useProjectChatList } from "../components/useProjectChatList";
 import { useProjectChatLive } from "../components/useProjectChatLive";
+import { Button } from "../components/ui/Button";
 import styles from "./ProjectChat.module.css";
 
 /**
@@ -53,45 +54,48 @@ export function ProjectChat() {
   const loading = chatId !== undefined && !shown && !error;
 
   return (
-    <div className={styles.page}>
-      <Header />
-      <main className={styles.main}>
-        <h1 className={styles.title}>{projectName ?? "Project"}</h1>
-        {list.error ? (
-          <p className={styles.error} role="alert">
-            {list.error}
+    <PageFrame fill>
+      <PageHead
+        title={projectName ?? "Project"}
+        actions={
+          <Button icon="controls.add" onClick={() => navigate(newChatPath)}>
+            New chat
+          </Button>
+        }
+      />
+      {list.error ? (
+        <p className={styles.error} role="alert">
+          {list.error}
+        </p>
+      ) : null}
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className={styles.columns}>
+        <ProjectChatList
+          projectId={projectId}
+          chats={list.chats}
+          currentId={chatId}
+          onDeleted={deleted}
+        />
+        {loading ? (
+          <p className={styles.loading}>Loading the chat…</p>
+        ) : error ? (
+          <p className={styles.loading}>
+            <Link to={newChatPath}>Start a new chat</Link>
           </p>
-        ) : null}
-        {error ? (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        ) : null}
-        <div className={styles.columns}>
-          <ProjectChatList
+        ) : (
+          <ProjectChatPane
             projectId={projectId}
-            chats={list.chats}
-            currentId={chatId}
-            onNew={() => navigate(newChatPath)}
-            onDeleted={deleted}
+            chatId={chatId}
+            live={shown}
+            onCreated={created}
+            onChanged={() => void reload()}
           />
-          {loading ? (
-            <p className={styles.loading}>Loading the chat…</p>
-          ) : error ? (
-            <p className={styles.loading}>
-              <Link to={newChatPath}>Start a new chat</Link>
-            </p>
-          ) : (
-            <ProjectChatPane
-              projectId={projectId}
-              chatId={chatId}
-              live={shown}
-              onCreated={created}
-              onChanged={() => void reload()}
-            />
-          )}
-        </div>
-      </main>
-    </div>
+        )}
+      </div>
+    </PageFrame>
   );
 }

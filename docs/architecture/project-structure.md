@@ -38,7 +38,7 @@ claude-hive/
 │       └── src/
 │           ├── styles/        # tokens.css in three layers: the primitives with Andon's values, hive's role names that point at them, then the other skins; global.css
 │           ├── pages/         # Home, Board, Card, Ideas, History, Sessions, Tokens, Lane, Projects, Role prompts, Usage, Settings
-│           ├── icons/         # The line icon set: svg/ (105 files), icons.json (hive's ids), LICENSE-ICONS, icons.ts (IconName, iconMarkup), README.md; the set's master copy
+│           ├── icons/         # The icon sets' master copy: svg/ (53 line icons), icons.json (hive's ids for them), projects/ (124 two-tone project icons, one per id of shared PROJECT_ICONS), LICENSE-ICONS, icons.ts (IconName, iconMarkup, projectIconMarkup), README.md
 │           ├── components/
 │           │   ├── ui/        # Button, icon button, icon, segmented control, badge (the status pill), panel, chip, switch, chat bubble, text box, text field (TextField, the one-line twin of TextBox; both carry noPasswordManagers.ts's ignore attributes)
 │           │   └── ...        # Card tile, spec view with comments, mockup frame, version compare

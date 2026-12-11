@@ -52,7 +52,10 @@ describe("TestData", () => {
     expect(screen.getByText("3 printers")).toBeInTheDocument();
     expect(screen.getByText(".hive-data").tagName).toBe("CODE");
     expect(screen.getByText(/in the worktree, which git ignores/)).toBeInTheDocument();
-    expect(screen.getByText("Stops the app, runs the seeder on the data as it is now, and starts the app after.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Prepare test data again" })).toHaveAttribute(
+      "title",
+      "Stops the app, runs the seeder on the data as it is now, and starts the app after.",
+    );
     expect(screen.queryByText(/anything you changed while trying it/)).toBeNull();
     rerender(<TestData detail={card(run({ laterVisit: true }))} />);
     expect(screen.getByText("The app opens on the data as it is now, with anything you changed while trying it.")).toBeInTheDocument();

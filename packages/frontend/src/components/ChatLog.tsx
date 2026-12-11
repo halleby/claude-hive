@@ -100,6 +100,8 @@ interface Props {
    * the last error or wait line. With a question waiting, the error line stays at the log's end.
    */
   leadOutside?: boolean;
+  /** The question card alone is drawn outside the log: over the lane's work, in a lane whose chat is a side column. */
+  questionOutside?: boolean;
   /** Framed: the log scrolls on its own inside the panel, and its box keeps a floor. */
   framed?: boolean;
   /** What the log says while it has nothing in it. */
@@ -128,7 +130,7 @@ function useSecondClock(active: boolean): number {
  * you're there, and flags what arrived while you were scrolled up.
  */
 export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
-  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, leadOutside = false, framed, emptyText },
+  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, leadOutside = false, questionOutside = false, framed, emptyText },
   ref,
 ) {
   const now = useSecondClock(waiting?.kind === "api");
@@ -141,9 +143,10 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
   const line = isPaused ? null : waitLine ?? activity ?? (turnRunning && !streaming && !pending ? WORKING : null);
   const last = items[items.length - 1];
   const shown = leadOutside && !pending && last?.kind === "error" ? items.slice(0, -1) : items;
-  const drawnPending = leadOutside ? null : pending;
+  const drawnPending = leadOutside || questionOutside ? null : pending;
   const [unseen, setUnseen] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
+  const questionRef = useRef<HTMLDivElement>(null);
   // Whether the log was at its bottom before the latest content arrived; kept by the scroll listener.
   const followRef = useRef(true);
   const seenRef = useRef<{ chat: number; streaming: string; pending: string | undefined } | null>(null);
@@ -153,6 +156,19 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
     if (log) log.scrollTop = log.scrollHeight;
   }
 
+  /**
+   * The newest thing in the log, from its start: the bottom, or a waiting question that is taller than the log at its
+   * top, so you read what it asks before its options. From there the log stops following: you scroll the question on.
+   */
+  function toNewest() {
+    const log = logRef.current;
+    const question = questionRef.current;
+    const over = log && question ? question.offsetHeight - log.clientHeight : 0;
+    if (!log || over <= 0) return toBottom();
+    log.scrollTop = log.scrollHeight - log.clientHeight - over;
+    followRef.current = false;
+  }
+
   // After a render that changed what the log shows: follow it from the bottom, or flag what arrived while scrolled up.
   useLayoutEffect(() => {
     const pendingId = drawnPending?.id;
@@ -160,7 +176,9 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
     seenRef.current = { chat: shown.length, streaming, pending: pendingId };
     if (before === null || followRef.current) {
       followRef.current = true;
-      toBottom();
+      // Only a question that just came starts at its top: one you've scrolled through keeps you at its options.
+      if (pendingId !== undefined && pendingId !== before?.pending) toNewest();
+      else toBottom();
       return;
     }
     const added =
@@ -200,7 +218,7 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
   function jumpToBottom() {
     followRef.current = true;
     setUnseen(false);
-    toBottom();
+    toNewest();
   }
 
   useImperativeHandle(ref, () => ({ jumpToBottom }));
@@ -233,7 +251,11 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
             {text}
           </ChatBubble>
         ))}
-        {drawnPending ? <PendingCard item={drawnPending} onError={onError} answer={answer} paused={isPaused} /> : null}
+        {drawnPending ? (
+          <div ref={questionRef}>
+            <PendingCard item={drawnPending} onError={onError} answer={answer} paused={isPaused} />
+          </div>
+        ) : null}
         {empty && emptyText ? <p className={styles.empty}>{emptyText}</p> : null}
       </div>
       {unseen ? (

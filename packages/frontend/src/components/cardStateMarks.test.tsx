@@ -12,7 +12,7 @@ import { ForYouEntry } from "./ForYouEntry";
 import { LaneSteps } from "./LaneSteps";
 import { MiniTile } from "./MiniTile";
 
-const sheets = import.meta.glob<string>(["../styles/*.css", "./*.module.css", "./ui/*.module.css"], {
+const sheets = import.meta.glob<string>(["../styles/*.css", "./*.module.css", "./ui/*.module.css", "../pages/ForYou.module.css"], {
   query: "?raw",
   import: "default",
   eager: true,
@@ -296,6 +296,10 @@ describe("the Card state rules", () => {
     const steps = sheet("LaneSteps.module.css");
     expect(steps).not.toMatch(/min-width: var\(--mini-track-lit/);
     expect(rule(steps, ".segment")).toContain("flex: 1 1 0;");
+    // Too narrow for that, a tile's own stub is as wide as its icon, so the state never shows by colour alone.
+    const narrow = strip(steps).slice(strip(steps).indexOf("@container (max-width: 10rem)"));
+    expect(rule(narrow, ".segment:has(.segmentMark)")).toContain("flex: none;");
+    expect(rule(steps, ".segmentMark")).not.toContain("display: none;");
     expect(rule(steps, '.segment[data-status="skipped"]')).toContain("border-style: dashed;");
     expect(rule(sheet("MiniTile.module.css"), ".meta")).toContain("display: grid;");
   });
@@ -388,12 +392,19 @@ describe("the Density rules", () => {
     expect([...compact.matchAll(/(--[\w-]+):/g)].map((m) => m[1]).filter((name) => !/(padding|gap)/.test(name!))).toEqual([]);
   });
 
-  it("makes a Home entry a row in Compact, with the actions beside the title and track, and a card again on a phone", () => {
+  it("lays a Home entry out in the same columns in both densities, and stacks it on a phone", () => {
     const entry = sheet("ForYouEntry.module.css");
-    expect(rule(entry, ':global(:root[data-density="compact"]) .head')).toContain('grid-template-areas: "title title age" "where line main";');
-    expect(rule(entry, ':global(:root[data-density="compact"]) .entry[data-open="true"] > .head')).toContain('grid-template-areas: "title age" "where main";');
+    // The list's columns, so every row's age and main action line up.
+    expect(rule(sheet("ForYou.module.css"), ".list")).toContain(
+      "grid-template-columns: auto minmax(0, 1fr) auto fit-content(var(--entry-action-max-width));",
+    );
+    expect(rule(entry, ".entry")).toContain("grid-template-columns: subgrid;");
+    expect(rule(entry, ".head")).toContain('grid-template-areas: "title age main" "where age main";');
+    expect(rule(entry, ':global(:root[data-density="compact"]) .head')).toBe("");
     expect(rule(entry, ".main")).toContain("grid-area: main;");
+    // One track width, whatever the tag beside it.
+    expect(rule(entry, ".where > ol")).toContain("width: var(--entry-track-width);");
     const phone = strip(entry).slice(strip(entry).indexOf("@media (max-width: 40rem)"));
-    expect(rule(phone, '.head, :global(:root[data-density="compact"]) .head')).toContain('grid-template-areas: "project age" "title title" "where where" "line line";');
+    expect(rule(phone, ".head")).toContain('grid-template-areas: "project age ." "title title title" "where where where";');
   });
 });

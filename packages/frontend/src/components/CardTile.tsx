@@ -1,5 +1,5 @@
 import { useEffect, useState, type DragEvent, type MouseEvent } from "react";
-import { LANES, startWaitReason, stillWaits, type CardSummary, type ChainEntry } from "@hive/shared";
+import { LANES, startWaitReason, stillWaits, type CardSummary, type ChainEntry, type ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { cardBadge, inProgress, queueLabel, STATE_ICON, stubStateOf } from "./cardBadge";
 import { deleteQuestion } from "./deleteText";
@@ -11,6 +11,7 @@ import { PausedSince } from "./PausedSince";
 import { ChainList, WaitsForLine } from "./WaitsForLine";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
+import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./CardTile.module.css";
 
 interface Props {
@@ -23,6 +24,8 @@ interface Props {
   onDeleted?: (card: CardSummary) => void;
   /** Show the lane's name before the track, where no column names the lane (By project). */
   showLane?: boolean;
+  /** The card's project, small above the title, where no row or panel names it: the phone's By lane. */
+  project?: Pick<ProjectSummary, "name" | "color" | "icon">;
   /** Start an idea: the same move to Refine as the drag. Shown on ideas only. */
   onStart?: (card: CardSummary) => Promise<void>;
   /** The smaller tile of Board's Compact By lane: the pill as its mark alone, the full title as the title's tooltip. */
@@ -31,7 +34,7 @@ interface Props {
   chain?: ChainEntry[];
 }
 
-export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, showLane = false, onStart, compact = false, chain = [] }: Props) {
+export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, showLane = false, project, onStart, compact = false, chain = [] }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -108,6 +111,15 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
       onDragStart={draggable ? (event) => onDragStart?.(card, event) : undefined}
       onDragEnd={draggable ? () => onDragEnd?.() : undefined}
     >
+      {project ? (
+        <span className={styles.project}>
+          {/* The project's mark on a card: when Card state ticks Project mark. Its name always shows. */}
+          <span className={styles.projectMark} data-card-mark="project">
+            <ProjectMark size="sm" color={project.color} icon={project.icon} />
+          </span>
+          {project.name}
+        </span>
+      ) : null}
       {/* Every card opens, an idea too: its page is where its title and text are edited
           (docs/specs/2026-11-27-card-lane-artifacts.md). The title wraps to two lines at most, its whole text in the
           tooltip. */}
@@ -158,7 +170,6 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
             <Button
               size="sm"
               icon="laneActions.start"
-              variant="primary"
               className={styles.start}
               disabled={starting || waits}
               title={waitReason}

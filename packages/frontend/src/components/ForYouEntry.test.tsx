@@ -339,7 +339,8 @@ describe("ForYouEntry", () => {
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noopener");
       expect(follows(text, link)).toBe(true);
-      expect(follows(link, entry.getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded"))[0]!)).toBe(true);
+      // Good stays at the row's end, so the body's first button is the one that doesn't keep.
+      expect(follows(link, entry.getByRole("button", { name: "Good · don't keep" }))).toBe(true);
 
       const panel = render(<MockupPanel cardId="c1" mockup={pages} />);
       const panelHref = within(panel.container).getByRole("link", { name: "Open the mockup ↗" }).getAttribute("href");
@@ -439,7 +440,9 @@ describe("ForYouEntry", () => {
       expect(panel).toHaveClass(styles.whatYouGet!);
       expect(within(panel).getByRole("heading", { level: 3, name: "What you get" })).toBeInTheDocument();
       expect(follows(entry.getByText("Reviewed. Sign off, or reply to the spec writer."), panel)).toBe(true);
-      expect(follows(panel, entry.getByRole("button", { name: "Sign off" }))).toBe(true);
+      // Sign off stays at the row's end; the body's own buttons come after the panel.
+      expect(follows(entry.getByRole("button", { name: "Sign off" }), panel)).toBe(true);
+      expect(follows(panel, entry.getByRole("link", { name: "Open the chat" }))).toBe(true);
 
       const items = within(panel).getAllByRole("listitem");
       expect(items).toHaveLength(2);
@@ -479,7 +482,7 @@ describe("ForYouEntry", () => {
       expect(items.map((li) => li.textContent)).toEqual(["Each printer has its own size", "Sizes like **24** stay as typed"]);
       expect(panel.querySelector("strong")).toBeNull();
       expect(within(panel).getByRole("list")).toHaveClass(styles.whatYouGetList!);
-      expect(follows(panel, screen.getByRole("button", { name: "Good · on to Mockup" }))).toBe(true);
+      expect(follows(panel, screen.getByRole("link", { name: "Open the chat" }))).toBe(true);
     });
 
     it("says No spec yet or No brief yet, muted, with no panel", () => {
@@ -876,11 +879,11 @@ describe("ForYouEntry's pause switch", () => {
     expect(screen.getByRole("switch", { name: "Pause before the developer" })).toBeInTheDocument();
   });
 
-  it("is a row of its own under the buttons on a phone", () => {
+  it("is a row of its own under Sign off on a phone", () => {
     phone(true);
     show(specItem);
     const wrap = screen.getByRole("switch", { name: "Pause before the planner" }).closest("label")!.parentElement!;
-    expect(screen.getByRole("button", { name: "Sign off" }).nextElementSibling).not.toBe(wrap);
+    expect(screen.getByRole("button", { name: "Sign off" }).nextElementSibling).toBe(wrap);
     expect(wrap).toHaveClass(styles.pauseRow!);
     expect(css).toMatch(/\.pauseRow\s*\{\s*flex-basis:\s*100%;/);
   });

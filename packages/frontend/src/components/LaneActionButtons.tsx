@@ -16,7 +16,7 @@ interface Props {
   quiet?: boolean;
 }
 
-/** A place's lane-action buttons, in the list's order: greyed with their reason as a tooltip, the primary one styled so. */
+/** A place's lane-action buttons, in the list's order, Pause at the row's end: greyed with their reason as a tooltip, the primary one styled so. */
 export function LaneActionButtons({ actions, press, busy, compact, quiet = false }: Props) {
   if (actions.length === 0) return null;
   return (
@@ -25,6 +25,7 @@ export function LaneActionButtons({ actions, press, busy, compact, quiet = false
         <Button
           key={action.id}
           compact={compact}
+          className={action.id === "pause" ? styles.last : undefined}
           icon={`laneActions.${action.id}`}
           variant={action.primary && !quiet ? "primary" : undefined}
           disabled={busy || !action.enabled}

@@ -127,12 +127,12 @@ describe("LaneBar, Spec's review state", () => {
     expect(await bar().findByRole("alert")).toHaveTextContent("The spec changed since the review");
   });
 
-  it.each(cases)("%s: Review & sign off sits between Review and Sign off and follows Review", (state) => {
+  it.each(cases)("%s: Sign off leads, then Review and Review & sign off, which follows Review, with Pause last", (state) => {
     render(<SpecBar d={detail(state)} />);
     const buttons = bar().getAllByRole("button") as HTMLButtonElement[];
-    expect(buttons.map((b) => b.textContent)).toEqual(["Review", "Review & sign off", "Sign off", "Pause"]);
-    expect(buttons[1]!).toHaveProperty("disabled", buttons[0]!.disabled);
-    expect(buttons[1]!.getAttribute("title")).toBe(buttons[0]!.getAttribute("title"));
+    expect(buttons.map((b) => b.textContent)).toEqual(["Sign off", "Review", "Review & sign off", "Pause"]);
+    expect(buttons[2]!).toHaveProperty("disabled", buttons[1]!.disabled);
+    expect(buttons[2]!.getAttribute("title")).toBe(buttons[1]!.getAttribute("title"));
   });
 
   it("calls review with a sign-off request and reports the lane action", async () => {
@@ -497,12 +497,12 @@ describe("LaneBar, paused", () => {
     const back = vi.spyOn(api, "backToSpec").mockResolvedValue({} as never);
     bar(pausedDetail({ lane: "plan", paused: { since, stopped: null, leftQueue: false, signoff: true } }));
     expect(screen.getByRole("status")).toHaveTextContent("Nothing runs until you resume.");
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Back to Spec", "Resume"]);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Resume", "Back to Spec"]);
     await userEvent.click(screen.getByRole("button", { name: "Back to Spec" }));
     expect(back).toHaveBeenCalledWith("c1");
   });
 
-  it("offers no Sign off & pause in Spec, and draws its control on a line of its own under the buttons, before the reason", () => {
+  it("offers no Sign off & pause in Spec, and draws its control under the buttons, on the reason's line", () => {
     const spec = detail("none", { lane: "spec" }, "# Spec");
     const { container } = render(
       <LaneBar cardId="c1" actions={laneActionsFor(spec)} onMoved={() => {}} paused={spec} control={<span>the switch</span>} />,
@@ -511,12 +511,12 @@ describe("LaneBar, paused", () => {
     expect(names).not.toContain("Sign off & pause");
     const group = container.querySelector('[role="group"]')!;
     const children = [...group.children];
-    const control = children.findIndex((el) => el.textContent === "the switch");
+    const control = children.findIndex((el) => el.contains(screen.getByText("the switch")));
     const row = children.findIndex((el) => el.contains(screen.getByRole("button", { name: "Sign off" })));
-    const reason = children.findIndex((el) => el.textContent === "Run the review first");
+    const reason = children.findIndex((el) => el.contains(screen.getByText("Run the review first")));
     expect(row).toBeGreaterThanOrEqual(0);
     expect(control).toBe(row + 1);
-    expect(reason).toBeGreaterThan(control);
+    expect(reason).toBe(control);
   });
 
   it("ends an unpaused bar with Pause, and Resume presses the resume call", async () => {
@@ -533,13 +533,72 @@ describe("LaneBar, paused", () => {
   });
 });
 
+describe("LaneBar on a phone", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const phone = () =>
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const names = () => screen.getAllByRole("button").map((b) => b.textContent);
+
+  it("pins the main button with the rest behind More, and leaves Pause to the card's ☰", async () => {
+    phone();
+    render(<SpecBar d={detail("fresh")} />);
+    expect(names()).toEqual(["Sign off", "More"]);
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(names()).toEqual(["Sign off", "Review", "Review & sign off", "Less"]);
+    expect(screen.getByRole("button", { name: "Less" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("pins Stop while a turn runs, since the others wait for it", () => {
+    phone();
+    render(<SpecBar d={detail("fresh", { turnRunning: true })} />);
+    expect(names()).toEqual(["Stop", "More"]);
+  });
+
+  it("shows two buttons with no More", () => {
+    phone();
+    const d = detail("none", { lane: "tryit", spec: null });
+    const accepts = laneActionsFor(d).filter((action) => action.id !== "send-back");
+    render(<LaneBar cardId="c1" actions={accepts} onMoved={() => {}} />);
+    expect(names()).toEqual(["Accept & land on main", "Accept"]);
+  });
+
+  it("pins only what can be pressed while a question waits", () => {
+    phone();
+    const d = detail("none", {
+      lane: "refine",
+      turnRunning: true,
+      pending: { id: "q", kind: "permission", toolName: "Bash", detail: "ls" },
+    });
+    expect(laneActionsFor(d).some((action) => !action.enabled)).toBe(true);
+    render(<LaneBar cardId="c1" actions={laneActionsFor(d)} onMoved={() => {}} quiet />);
+    expect(names()).toEqual(["Stop"]);
+  });
+
+  it("ignores a press for a moment after Stop gives way to Accept & land on main", async () => {
+    phone();
+    const accept = vi.spyOn(api, "accept").mockResolvedValue({} as never);
+    const now = vi.spyOn(Date, "now").mockReturnValue(10_000);
+    const accepts = laneActionsFor(detail("none", { lane: "tryit", spec: null })).filter((action) => action.id !== "send-back");
+    const stop = laneActionsFor(detail("fresh", { turnRunning: true })).filter((action) => action.id === "stop");
+    const { rerender } = render(<LaneBar cardId="c1" actions={stop} onMoved={() => {}} />);
+    expect(names()).toEqual(["Stop"]);
+    rerender(<LaneBar cardId="c1" actions={accepts} onMoved={() => {}} />);
+    now.mockReturnValue(10_300);
+    await userEvent.click(screen.getByRole("button", { name: "Accept & land on main" }));
+    expect(accept).not.toHaveBeenCalled();
+    now.mockReturnValue(11_000);
+    await userEvent.click(screen.getByRole("button", { name: "Accept & land on main" }));
+    expect(accept).toHaveBeenCalledExactlyOnceWith("c1", { land: true });
+  });
+});
+
 describe("SpecStateLine", () => {
   const ready = { status: "ready" as const, waitingFor: null };
   it("joins the turn status and the review in one status region", () => {
     const d = detail("fresh", { turnStatus: ready });
     render(<SpecStateLine detail={d} />);
     expect(screen.getAllByRole("status")).toHaveLength(1);
-    expect(screen.getByRole("status")).toHaveTextContent(`Spec ready · ${REVIEW_TEXT.fresh}`);
+    expect(screen.getByRole("status")).toHaveTextContent(`Spec ready·${REVIEW_TEXT.fresh}`);
   });
   it("says only the review without a turn status", () => {
     render(<SpecStateLine detail={detail("stale")} />);

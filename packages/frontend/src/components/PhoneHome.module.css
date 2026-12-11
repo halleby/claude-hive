@@ -5,7 +5,17 @@
     flex-direction: column;
     gap: var(--space-6);
     width: 100%;
-    padding: var(--space-5) var(--space-3) var(--space-8);
+    padding: var(--space-5) var(--page-gutter-phone) var(--space-8);
+  }
+
+  /* The page's title, for screen readers: the header's Home says it to the eye. */
+  .hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   /* By status / By project, then the Projects filter at its own width. The row is what the filter's sheet spans. */

@@ -1,15 +1,16 @@
 /* A Home entry: a card's tile at its wide size, collapsed until you open it
-   (docs/specs/2026-12-04-collapsed-entries-on-home.md). The toggle, then the head: the project and title, the age, the
-   coupon track with its own stub lit, one line of what the entry wants and its main action. Open, the body follows
-   the head: what the session said, then the actions. Under the Card state setting's default the lit stub is its one
-   state mark; other ticked marks join it. */
+   (docs/specs/2026-12-04-collapsed-entries-on-home.md). The toggle, then the head: the project and title over the
+   coupon track, the tag and one line of what the entry wants, with the age and its main action at the right. Open, the
+   head stays as it is and the body follows it: what the session said, then the other actions. Under the Card state
+   setting's default the lit stub is its one state mark; other ticked marks join it. */
 .entry {
   position: relative;
+  grid-column: 1 / -1;
   display: grid;
-  /* The toggle's column, then the head and the body: every line of the head starts under the title */
-  grid-template-columns: var(--control-height-sm) minmax(0, 1fr);
+  /* The list's columns (ForYou.module.css), so every row's age and main action line up */
+  grid-template-columns: subgrid;
   align-items: start;
-  gap: var(--entry-gap) var(--space-3);
+  row-gap: var(--entry-gap);
   padding: var(--entry-padding-block) var(--entry-padding-inline) var(--entry-padding-block)
     calc(var(--entry-padding-inline) + var(--card-rail-width-wide));
   border: var(--border-width) solid var(--color-border);
@@ -76,33 +77,26 @@
   background: var(--color-surface-muted);
 }
 
-/* The head: the title with the age at the right edge, so ages line up down the list; the track and tag with the main
-   action under the age; then the one line across the row */
+/* The head: the title over the track, the tag and the one line; then the age and the main action in columns of their
+   own, centred on the row */
 .head {
-  grid-column: 2;
+  grid-column: 2 / -1;
   grid-row: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) fit-content(50%);
+  grid-template-columns: subgrid;
   grid-template-areas:
-    "title age"
-    "where main"
-    "line line";
+    "title age main"
+    "where age main";
   align-items: center;
-  gap: var(--entry-gap) var(--space-6);
+  row-gap: var(--entry-head-gap);
   min-width: 0;
   cursor: pointer;
-}
-
-.entry[data-open="true"] > .head {
-  grid-template-areas:
-    "title age"
-    "where where";
 }
 
 /* The body: everything the open entry shows under its head. Kept mounted while closed, so a picked answer or words
    typed into a question survive a close */
 .body {
-  grid-column: 2;
+  grid-column: 2 / -1;
   display: flex;
   flex-direction: column;
   gap: var(--entry-gap);
@@ -144,20 +138,21 @@
   vertical-align: middle;
 }
 
-/* The track and, beside it, the lane and what it wants there, then a Refine card's leaves-out line, which wraps under
-   them on a narrow row */
+/* The track, the lane and what the card wants there, and the one line in the rest of the row: as tall with the line as
+   without it, so opening an entry moves nothing in its head */
 .where {
   grid-area: where;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
   min-width: 0;
+  min-height: var(--pill-height);
 }
 
+/* One width on every entry, whatever its tag, so the tracks line up down the list */
 .where > ol {
-  flex: 1 1 auto;
-  max-width: var(--mini-track-max-width-wide);
+  flex: none;
+  width: var(--entry-track-width);
 }
 
 /* The tag ("Try it · your turn"): the entry's pill when Card state ticks Pill, outlined or filled as it says */
@@ -178,7 +173,7 @@
   display: none;
 }
 
-/* "Leaves out Plan and Try it.": a Refine card's route, beside the Good it qualifies */
+/* "Leaves out Plan and Try it.": a Refine card's route, under the Good it qualifies */
 .leavesOut {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
@@ -197,6 +192,7 @@
 .ago {
   grid-area: age;
   justify-self: end;
+  padding-left: var(--space-3);
   color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -206,7 +202,7 @@
 
 /* What the entry wants, cut to one line: its tooltip holds the whole of it */
 .line {
-  grid-area: line;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   color: var(--color-text-secondary);
@@ -215,13 +211,13 @@
   text-overflow: ellipsis;
 }
 
-/* The collapsed row's main action, under the age; Compact's open row keeps its actions here */
+/* The entry's main action, at the row's right end open or closed, and under it what it goes ahead with */
 .main {
   grid-area: main;
-  justify-self: end;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+  padding-left: var(--space-3);
   min-width: 0;
 }
 
@@ -327,43 +323,11 @@
   line-height: var(--leading-tight);
 }
 
-/* Compact (Settings' Density): an entry is two lines. The title and the age; then a narrower track, the tag, the one
-   line in the rest of the row and the main action on the right. Entries join into one list, a hairline between them. */
+/* Compact (Settings' Density): the same two lines and columns, tighter (tokens.css), with a smaller title. Entries join
+   into one list, a hairline between them. */
 :global(:root[data-density="compact"]) .entry {
   border-radius: 0;
   --entry-first-line: calc(var(--text-md) * var(--leading-tight));
-}
-
-:global(:root[data-density="compact"]) .head {
-  grid-template-columns: auto minmax(0, 1fr) fit-content(50%);
-  grid-template-areas:
-    "title title age"
-    "where line main";
-  column-gap: var(--space-4);
-}
-
-:global(:root[data-density="compact"]) .where > ol {
-  flex: none;
-  width: var(--entry-track-width-collapsed);
-}
-
-/* Open, the track goes back to its wide width, and the actions sit in the head's right column, beside the title and
-   the track, as Compact's row always put them */
-:global(:root[data-density="compact"]) .entry[data-open="true"] > .head {
-  grid-template-columns: minmax(0, 1fr) fit-content(50%);
-  grid-template-areas:
-    "title age"
-    "where main";
-  column-gap: var(--space-6);
-}
-
-:global(:root[data-density="compact"]) .entry[data-open="true"] .where > ol {
-  flex: 1 1 auto;
-  width: auto;
-}
-
-:global(:root[data-density="compact"]) .main > .actions {
-  justify-content: flex-end;
 }
 
 :global(:root[data-density="compact"]) .entry + .entry {
@@ -384,88 +348,86 @@
   font-size: var(--text-md);
 }
 
-/* A phone, in both densities: one column. The project and the age, the title, the track and the tag, the one line,
-   then the main action on its own row. The toggle centres on the project line. */
+/* A phone, in both densities: one column, every line at one left edge. The project, the age and the toggle, the title,
+   the track and the tag, what the entry wants, then the main action on its own row. In By project the heading says the
+   project, so the title takes the first line. */
 @media (max-width: 40rem) {
   .entry,
   :global(:root[data-density="compact"]) .entry {
+    grid-template-columns: minmax(0, 1fr);
     padding: var(--space-5) var(--space-5) var(--space-5) calc(var(--space-5) + var(--card-rail-width-wide));
     border-radius: var(--radius-lg);
     --entry-first-line: calc(var(--text-sm) * var(--leading-tight));
-  }
-
-  :global(:root[data-density="compact"]) .entry {
-    padding: var(--space-4) var(--space-4) var(--space-4) calc(var(--space-4) + var(--card-rail-width-wide));
   }
 
   :global(:root[data-density="compact"]) .entry + .entry {
     margin-top: 0;
   }
 
-  .head,
-  :global(:root[data-density="compact"]) .head {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "project age"
-      "title title"
-      "where where"
-      "line line";
-    gap: var(--space-2) var(--space-4);
+  /* At the head's right end, over the column the head leaves for it, so it takes nothing from the lines' left edge */
+  .toggle {
+    z-index: 1;
+    justify-self: end;
   }
 
-  .head:has(> .main),
-  :global(:root[data-density="compact"]) .head:has(> .main) {
+  .head {
+    grid-column: 1;
+    grid-template-columns: minmax(0, 1fr) auto var(--control-height-sm);
     grid-template-areas:
-      "project age"
-      "title title"
-      "where where"
-      "line line"
-      "main main";
+      "project age ."
+      "title title title"
+      "where where where";
+    gap: var(--space-2);
   }
 
-  .entry[data-open="true"] > .head,
-  :global(:root[data-density="compact"]) .entry[data-open="true"] > .head {
-    grid-template-columns: minmax(0, 1fr) auto;
+  .head:not(:has(> .project)) {
     grid-template-areas:
-      "project age"
-      "title title"
-      "where where";
+      "title age ."
+      "where where where";
+  }
+
+  .body {
+    grid-column: 1;
   }
 
   .title,
   :global(:root[data-density="compact"]) .title {
     font-size: var(--text-lg);
-    line-height: var(--leading-tight);
   }
 
-  /* Collapsed, the narrow track and the tag share a row */
-  .where > ol,
-  :global(:root[data-density="compact"]) .where > ol {
-    flex: none;
-    width: var(--entry-track-width-collapsed);
+  .where {
+    flex-wrap: wrap;
   }
 
-  /* Open, the track is the entry's whole width and the tag takes its own line under it, whatever the tag says */
-  .entry[data-open="true"] .where,
-  :global(:root[data-density="compact"]) .entry[data-open="true"] .where {
-    flex-direction: column;
-    align-items: flex-start;
+  /* Two lines of what the entry wants: there's no tooltip to read the rest in. Open, all of it. */
+  .line {
+    display: -webkit-box;
+    flex-basis: 100%;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--tile-title-lines);
+    line-clamp: var(--tile-title-lines);
+    white-space: normal;
   }
 
-  .entry[data-open="true"] .where > ol,
-  :global(:root[data-density="compact"]) .entry[data-open="true"] .where > ol {
-    flex: none;
-    align-self: stretch;
-    width: auto;
-    max-width: none;
+  .entry[data-open="true"] .line {
+    display: block;
+    overflow: visible;
   }
 
   /* The main action at the phone's button height, across the row */
   .main {
-    justify-self: stretch;
+    display: flex;
+    flex-wrap: wrap;
+    grid-area: auto;
+    grid-column: 1 / -1;
+    gap: var(--space-2);
+    padding-left: 0;
   }
 
-  .main > *,
+  .main > * {
+    flex: 1 1 100%;
+  }
+
   .actions > * {
     flex: 1 1 auto;
   }
@@ -476,7 +438,7 @@
   align-self: center;
 }
 
-/* On the phone the pause switch is a row of its own under the buttons, at their start. */
+/* On the phone the pause switch is a row of its own under Sign off, at its start. */
 .pauseRow {
   flex-basis: 100%;
 }

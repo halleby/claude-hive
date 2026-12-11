@@ -63,11 +63,11 @@ colors:
   fluent-light-accent: "#0f6cbd"
   fluent-light-on-accent: "#ffffff"
   fluent-light-running: "#285928"
-  fluent-light-waiting: "#bc4b09"
+  fluent-light-waiting: "#8a6500"
   fluent-light-error: "#c50f1f"
   fluent-light-paused: "#5c2e91"
-  fluent-light-lamp-waiting: "#bc4b09"
-  fluent-light-on-lamp-waiting: "#ffffff"
+  fluent-light-lamp-waiting: "#f2b705"
+  fluent-light-on-lamp-waiting: "#242424"
   fluent-light-lamp-error: "#c50f1f"
   fluent-light-on-lamp-error: "#ffffff"
   fluent-light-link: "#115ea3"
@@ -86,10 +86,10 @@ colors:
   fluent-dark-accent: "#479ef5"
   fluent-dark-on-accent: "#0a0a0a"
   fluent-dark-running: "#95c395"
-  fluent-dark-waiting: "#faa06b"
+  fluent-dark-waiting: "#f2b705"
   fluent-dark-error: "#dc626d"
   fluent-dark-paused: "#b696e2"
-  fluent-dark-lamp-waiting: "#faa06b"
+  fluent-dark-lamp-waiting: "#f2b705"
   fluent-dark-on-lamp-waiting: "#1f1f1f"
   fluent-dark-lamp-error: "#dc626d"
   fluent-dark-on-lamp-error: "#1f1f1f"
@@ -109,11 +109,11 @@ colors:
   swiss-light-accent: "#0f172a"
   swiss-light-on-accent: "#ffffff"
   swiss-light-running: "#246049"
-  swiss-light-waiting: "#b45309"
+  swiss-light-waiting: "#8a6500"
   swiss-light-error: "#b91c1c"
   swiss-light-paused: "#6d28d9"
-  swiss-light-lamp-waiting: "#b45309"
-  swiss-light-on-lamp-waiting: "#ffffff"
+  swiss-light-lamp-waiting: "#f2b705"
+  swiss-light-on-lamp-waiting: "#0f172a"
   swiss-light-lamp-error: "#b91c1c"
   swiss-light-on-lamp-error: "#ffffff"
   swiss-light-link: "#1d4ed8"
@@ -132,10 +132,10 @@ colors:
   swiss-dark-accent: "#f8fafc"
   swiss-dark-on-accent: "#0f172a"
   swiss-dark-running: "#77cd9f"
-  swiss-dark-waiting: "#f59e0b"
+  swiss-dark-waiting: "#f2b705"
   swiss-dark-error: "#ef4444"
   swiss-dark-paused: "#a78bfa"
-  swiss-dark-lamp-waiting: "#f59e0b"
+  swiss-dark-lamp-waiting: "#f2b705"
   swiss-dark-on-lamp-waiting: "#0f172a"
   swiss-dark-lamp-error: "#ef4444"
   swiss-dark-on-lamp-error: "#0f172a"
@@ -155,11 +155,11 @@ colors:
   legible-light-accent: "#1747b5"
   legible-light-on-accent: "#ffffff"
   legible-light-running: "#20533d"
-  legible-light-waiting: "#9a4d00"
+  legible-light-waiting: "#7a5900"
   legible-light-error: "#b42318"
   legible-light-paused: "#6236b5"
-  legible-light-lamp-waiting: "#9a4d00"
-  legible-light-on-lamp-waiting: "#ffffff"
+  legible-light-lamp-waiting: "#f2b705"
+  legible-light-on-lamp-waiting: "#121417"
   legible-light-lamp-error: "#b42318"
   legible-light-on-lamp-error: "#ffffff"
   legible-light-link: "#1747b5"
@@ -178,10 +178,10 @@ colors:
   legible-dark-accent: "#8ab4ff"
   legible-dark-on-accent: "#0b1020"
   legible-dark-running: "#98d7b4"
-  legible-dark-waiting: "#ffb547"
+  legible-dark-waiting: "#f2b705"
   legible-dark-error: "#ff8a80"
   legible-dark-paused: "#c3a6ff"
-  legible-dark-lamp-waiting: "#ffb547"
+  legible-dark-lamp-waiting: "#f2b705"
   legible-dark-on-lamp-waiting: "#121417"
   legible-dark-lamp-error: "#ff8a80"
   legible-dark-on-lamp-error: "#121417"
@@ -437,7 +437,7 @@ Rules:
 - The One Lit Thing Rule. On the card page exactly one element is lit at a time.
 - The Colour Means Status Rule. Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. Paused is grey.
 - The Paused Is Grey Rule. Paused is a quiet grey from the neutral tokens (`--color-paused*`): Andon's is `#6e7378` in light and `#8a8f94` in dark, the skin's own neutral in the other skins. It never takes a lamp, and never the violet of versions. Tiles mark it with the pause icon and the word "Paused"; its coupon stub is the plain current outline.
-- The Project Mark Rule. A project is marked by its mark: its icon in `--color-project-on` on a square block of its colour, `lg` 24px, `md` 20px or `sm` 16px, always by its name, never a stripe, a rail, a tile border or a coupon stub; a card carries the `sm` mark only when Settings' Card state ticks Project mark.
+- The Project Mark Rule. A project is marked by its mark: its icon in two tones of its colour, with no block behind it, `lg` 24px, `md` 20px or `sm` 16px, always by its name, never a stripe, a rail, a tile border or a coupon stub; a card carries the `sm` mark only when Settings' Card state ticks Project mark.
 - The Quiet Board Rule. Amber is the lamp: no amber phase bands, no needs-you tile tint, no side rail on the error line.
 - The Signature Track Rule. The coupon track is full size on the card page and in miniature on tiles, mini tiles and Home entries; only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.
 - The Sentence Case Rule. Sentence case everywhere: no `text-transform`, no letter-spacing, in any skin.
@@ -447,7 +447,7 @@ Rules:
 - The Chat Closes To A Row Rule. On the stacked card page (below 60rem) the chat closes to one row, a `ChatRow`: chevron, the chat's title, then "12 messages ·" and up to two lines of what the session does or said last. In the side layout a session's message has no box, set through `--bubble-session-*` on the chat panel.
 Don't:
 - Don't use colour for anything but status.
-- Don't mark a project with a stripe, rail, border or a bare colour spot; it is the project mark, its icon on a square of its colour.
+- Don't mark a project with a stripe, rail, border or a bare colour spot; it is the project mark, its icon in two tones of its colour.
 - Don't use uppercase or letter-spacing.
 - Don't add a shadow outside popovers, or load a font from the network.
 - Don't mark a state with a glyph in text, or show a card state mark Settings' Card state doesn't tick.

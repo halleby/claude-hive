@@ -20,8 +20,9 @@
   gap: var(--space-5);
 }
 
+/* With nothing in it, it still marks the chat's end, without the gap */
 .footer:empty {
-  display: none;
+  margin-top: calc(-1 * var(--space-5));
 }
 
 /* Below 60rem the page scrolls, so a framed chat no longer fills the panel. */
@@ -120,6 +121,12 @@
 
   .reply .send {
     align-self: stretch;
+  }
+
+  /* Opening the chat row scrolls to the chat's end: it stops above the lane's buttons, which are pinned over the bottom
+     of the window (LaneBar.module.css), not under them */
+  .footer {
+    scroll-margin-bottom: calc(var(--dock-height-phone) + var(--space-3));
   }
 
   .reply > .input {

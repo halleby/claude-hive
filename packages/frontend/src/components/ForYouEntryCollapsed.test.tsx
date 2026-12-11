@@ -245,10 +245,27 @@ describe("the row's main action", () => {
     expect(within(body()).getByRole("alert")).toHaveTextContent("The spec changed since the review.");
   });
 
-  it("isn't on the head of an open entry: the actions row has it", async () => {
-    show({ ...item, actions: [accept] }, true);
-    expect(within(head()).queryByRole("button", { name: "Accept" })).toBeNull();
-    expect(within(body()).getByRole("button", { name: "Accept" })).toBeInTheDocument();
+  it("stays where it was when the entry opens, and the actions row leaves it out", async () => {
+    show({ ...item, actions: [accept, act_("pause", { label: "Pause" })] });
+    const button = within(head()).getByRole("button", { name: "Accept" });
+    await userEvent.click(toggle());
+    expect(within(head()).getByRole("button", { name: "Accept" })).toBe(button);
+    expect(within(body()).queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(within(body()).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+  });
+
+  it("is outlined, so the lit stub is the row's one filled thing", () => {
+    show({ ...item, card: { ...item.card, lane: "ship" }, kind: "land", actions: [land] });
+    expect(within(head()).getByRole("button", { name: "Land on main" })).toHaveAttribute("data-variant", "secondary");
+  });
+
+  it("waits while its own question is open under it", async () => {
+    const asking = { ...good, confirm: "The product owner is waiting for your reply." };
+    show({ ...item, card: { ...item.card, lane: "refine" }, kind: "your-turn", actions: [asking] });
+    await userEvent.click(within(head()).getByRole("button", { name: "Good · on to Mockup" }));
+    expect(within(head()).getByRole("button", { name: "Good · on to Mockup" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(within(head()).getByRole("button", { name: "Good · on to Mockup" })).toBeEnabled();
   });
 });
 
@@ -265,13 +282,10 @@ describe("the leaves-out line", () => {
     actions: [act_("skip-mockup", { label: "Good · skip to Spec (Recommended)", primary: true }), act_("good", { label: "Good · on to Mockup" })],
   };
 
-  it("sits after the tag on the collapsed row, next to Good", () => {
+  it("sits right under Good on the collapsed row", () => {
     show(refine);
     const line = within(head()).getByText("Leaves out Plan.");
-    const tag = within(head()).getByText("Refine · ready");
-    expect(line.parentElement).toBe(tag.parentElement);
-    expect(tag.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(head()).getByRole("button", { name: "Good · skip to Spec (Recommended)" })).toBeInTheDocument();
+    expect(line.previousElementSibling).toBe(within(head()).getByRole("button", { name: "Good · skip to Spec (Recommended)" }));
   });
 
   it("shows once on the open entry", async () => {
@@ -281,19 +295,14 @@ describe("the leaves-out line", () => {
 });
 
 describe("Compact", () => {
-  it("keeps the open entry's actions row in the head, beside the title and the track", async () => {
-    localStorage.setItem(DENSITY_KEY, "compact");
+  it.each(["compact", "comfortable"])("keeps the main action on the row and the rest at the body's end, in %s alike", (density) => {
+    localStorage.setItem(DENSITY_KEY, density);
     show({ ...item, actions: [accept] }, true);
     const main = head().querySelector(`.${styles.main}`) as HTMLElement;
     expect(within(main).getByRole("button", { name: "Accept" })).toBeInTheDocument();
-    expect(within(main).getByRole("link", { name: "Open the card" })).toBeInTheDocument();
+    expect(within(main).queryByRole("link", { name: "Open the card" })).toBeNull();
+    expect(within(body()).getByRole("link", { name: "Open the card" })).toBeInTheDocument();
     expect(within(body()).queryByRole("button", { name: "Accept" })).toBeNull();
-  });
-
-  it("keeps Comfortable's actions row at the body's end", async () => {
-    show({ ...item, actions: [accept] }, true);
-    expect(head().querySelector(`.${styles.main}`)).toBeNull();
-    expect(within(body()).getByRole("button", { name: "Accept" })).toBeInTheDocument();
   });
 });
 

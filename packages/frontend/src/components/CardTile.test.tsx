@@ -126,6 +126,8 @@ describe("CardTile", () => {
       const { rerender } = render(<CardTile card={base} />);
       expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
       rerender(<CardTile card={base} onStart={onStart} />);
+      // Outlined: what's filled on the board is a card that needs you.
+      expect(screen.getByRole("button", { name: "Start" })).toHaveAttribute("data-variant", "secondary");
       expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
       rerender(<CardTile card={{ ...base, lane: "refine" }} onStart={onStart} />);
       expect(screen.queryByRole("button", { name: "Start" })).toBeNull();

@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppProcess, CardDetail, OnceProcess, SetupReport } from "@hive/shared";
 import { api } from "../api/client";
-import { TryItPanel } from "./TryItPanel";
+import { resetOpenFoldsForTests } from "./openFolds";
+import { RemoteContext } from "./remote";
+import { TryItPanel, WorktreeFold } from "./TryItPanel";
 
 const doneSetup: SetupReport = {
   status: "done",
@@ -66,13 +68,17 @@ function detail(over: Partial<CardDetail> = {}): CardDetail {
   };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+  resetOpenFoldsForTests();
+});
 
 describe("TryItPanel setup", () => {
   it("offers Prepare it when there is no setup, and calls the API", async () => {
     const setup = vi.spyOn(api, "setup").mockResolvedValue({ ok: true });
     render(<TryItPanel detail={detail()} />);
-    expect(screen.getByText("/r/.claude/worktrees/c1")).toBeInTheDocument();
+    expect(screen.queryByText("/r/.claude/worktrees/c1")).toBeNull();
     expect(screen.getByText("This worktree has no local files from your checkout yet, and no command to start it on the card's ports.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Prepare it" }));
     expect(setup).toHaveBeenCalledWith("c1");
@@ -95,9 +101,20 @@ describe("TryItPanel setup", () => {
     expect(screen.queryByRole("button", { name: /^Prepare it/ })).toBeNull();
   });
 
-  it("shows the commands, address, tests and shared warning when done, with Prepare it again", async () => {
+  it("folds the folder, commands, address, tests and what's shared into Worktree when done, with Prepare it again", async () => {
     const setup = vi.spyOn(api, "setup").mockResolvedValue({ ok: true });
-    render(<TryItPanel detail={detail({ setup: doneSetup })} />);
+    const d = detail({ setup: doneSetup });
+    const { unmount } = render(<TryItPanel detail={d} />);
+    expect(screen.queryByText("npm test")).toBeNull();
+    expect(screen.queryByText("the dev database")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Prepare it/ })).toBeNull();
+    unmount();
+    render(<WorktreeFold detail={d} />);
+    const head = screen.getByRole("button", { name: /^Worktree/ });
+    expect(head).toHaveAttribute("aria-expanded", "false");
+    expect(head).toHaveTextContent("1 thing shared with your checkout");
+    await userEvent.click(head);
+    expect(screen.getByText("/r/.claude/worktrees/c1")).toBeInTheDocument();
     expect(screen.getByText("PORT=5300 npm run dev")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "http://localhost:5300" })).toHaveAttribute("href", "http://localhost:5300");
     expect(screen.getByText("npm test")).toBeInTheDocument();
@@ -137,6 +154,16 @@ describe("TryItPanel the app", () => {
     expect(screen.getByRole("button", { name: "Restart" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
     expect(screen.queryByText("PORT=5300 npm run dev")).toBeNull();
+  });
+
+  it("names the desktop's address on a paired phone, which can't open it, with no link", () => {
+    render(
+      <RemoteContext.Provider value={{ remote: true, mockupKey: null }}>
+        <TryItPanel detail={detail({ setup: doneSetup, apps: [proc()] })} />
+      </RemoteContext.Provider>,
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("On your desktop, at localhost:5300")).toBeInTheDocument();
   });
 
   it("shows Stopped with the reason, the output, Start and Restart but no link", () => {
@@ -359,9 +386,11 @@ describe("TryItPanel, test data", () => {
     expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
   });
 
-  it("lists what the tester changed in a shared place beside the setup's own", () => {
+  it("lists what the tester changed in a shared place beside the setup's own", async () => {
     const check = { round: 1, summary: "s", bugs: [], tester: { outcome: "checked", reason: "", summary: "", bullets: [], mockup: null, app: [], issues: [], shared: [{ what: "A server row", undone: true }] } };
-    render(<TryItPanel detail={detail({ setup: doneSetup, check: check as never })} />);
+    render(<WorktreeFold detail={detail({ setup: doneSetup, check: check as never })} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Worktree/ }));
+    expect(screen.getByText("the dev database")).toBeInTheDocument();
     expect(screen.getByText("A server row · undone")).toBeInTheDocument();
   });
 });

@@ -185,8 +185,9 @@
     gap: var(--lane-strip-gap);
   }
 
+  /* Narrower than 24px only where ten stubs can't have it: the whole row is thumb-high, and it never runs off the page */
   .step {
-    min-width: var(--control-height-sm);
+    min-width: 0;
     min-height: var(--target-touch);
     padding: 0;
   }
@@ -251,11 +252,11 @@
   color: inherit;
 }
 
-/* A track too narrow for the icon to sit inside a stub (Compact's lanes) keeps the stub's lamp or outline only: the
-   stubs stay one width, and the pill still says the state in words */
+/* A track too narrow for the icon to sit inside a tenth of it (a Board tile's): the card's own stub is as wide as its
+   icon, and the other nine share the rest, so the colour is never the state's only sign */
 @container (max-width: 10rem) {
-  .segmentMark {
-    display: none;
+  .segment:has(.segmentMark) {
+    flex: none;
   }
 }
 
@@ -270,6 +271,7 @@
 /* Without Lit track ticked in Card state (Settings), the track only marks where the card is: the ticked marks say the
    state, so the stub stays plain and drops the state's icon. A missing attribute reads as the default, Lit track */
 :global(:root[data-card-marks]:not([data-card-marks~="track"])) .segment[data-status="current"] {
+  flex: 1 1 0;
   min-width: 0;
   border-color: var(--color-stub-current-border);
   background: var(--color-surface);

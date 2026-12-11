@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { routeSkip, turnStatusLine, type CardDetail, type LaneActionState, type ReviewState } from "@hive/shared";
 import { ConfirmRow } from "./ConfirmRow";
 import { Button } from "./ui/Button";
@@ -92,7 +92,7 @@ export function SpecStateLine({ detail }: { detail: CardDetail }) {
           <TurnStatusParts detail={detail} line={turn} />
         </span>
       ) : null}
-      {turn && review ? " · " : null}
+      {turn && review ? <span>·</span> : null}
       {review ? <span data-review={detail.spec?.review}>{review}</span> : null}
     </p>
   );
@@ -128,15 +128,30 @@ export function barOrder(actions: readonly LaneActionState[]): LaneActionState[]
   return [...actions].sort((a, b) => rank(a) - rank(b));
 }
 
+/** How long the phone's pinned buttons ignore a press after they change, in milliseconds. */
+const PINNED_SETTLE_MS = 700;
+
+/**
+ * Whether the phone's pinned buttons changed a moment ago: Stop gives way to Accept & land on main in the same spot
+ * when a turn ends, so a tap meant for the one before it must not press the one that took its place.
+ */
+function useJustChanged(ids: string): () => boolean {
+  const seen = useRef({ ids, at: -Infinity });
+  useLayoutEffect(() => {
+    if (seen.current.ids !== ids) seen.current = { ids, at: Date.now() };
+  }, [ids]);
+  return () => Date.now() - seen.current.at < PINNED_SETTLE_MS;
+}
+
 /**
  * The lane bar, at the top of the right column (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md):
  * one row of buttons, then one line under it for what stands behind them: the state, the paused line, the reason a
  * button is greyed, and Spec's pause switch at its end. It never holds a prompt, and with nothing to show it isn't
  * drawn.
  *
- * On a phone the buttons are pinned to the bottom of the window: the main one, and the rest behind More once there are
- * three. Pause is in the card's ☰ there. While a question waits, only a button you can press is pinned, so the
- * question is all there is to answer.
+ * On a phone the buttons are pinned to the bottom of the window: the main one, or Stop while a turn runs, and the rest
+ * behind More once there are three. Pause is in the card's ☰ there. While a question waits, only a button you can
+ * press is pinned, so the question is all there is to answer. Buttons that just changed ignore a press for a moment.
  */
 export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false, paused = null, control }: Props) {
   const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(cardId, { calls, onMoved });
@@ -144,17 +159,25 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
   const phone = usePhoneWidth();
   const [more, setMore] = useState(false);
   const pausedNote = paused ? pausedBarNote(paused) : null;
-  if (actions.length === 0 && !state && !pausedNote) return null;
-  const reason = greyedReason(actions);
   const all = barOrder(actions).filter((action) => !phone || (action.id !== "pause" && (!quiet || action.enabled)));
+  const justChanged = useJustChanged(all.map((action) => action.id).join(" "));
+  if (actions.length === 0 && !state && !pausedNote) return null;
+  // On a phone a waiting question hides the greyed buttons, so there is nothing to give a reason for.
+  const reason = phone && quiet ? null : greyedReason(actions);
   const folds = phone && all.length > 2;
-  const shown = folds && !more ? all.slice(0, 1) : all;
+  const shown = folds && !more ? [all.find((action) => action.id === "stop") ?? all[0]!] : all;
   return (
     <div className={styles.bar} role="group" aria-label="Lane actions" data-quiet={quiet || undefined}>
       {shown.length > 0 || asking || error ? (
         <div className={styles.dock}>
           <div className={styles.row}>
-            <LaneActionButtons actions={shown} press={press} busy={busy} compact quiet={quiet} />
+            <LaneActionButtons
+              actions={shown}
+              press={(action) => (phone && justChanged() ? undefined : press(action))}
+              busy={busy}
+              compact
+              quiet={quiet}
+            />
             {folds ? (
               <Button compact className={styles.more} aria-expanded={more} onClick={() => setMore(!more)}>
                 {more ? "Less" : "More"}

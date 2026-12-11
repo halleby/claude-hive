@@ -361,8 +361,9 @@ describe("PendingCard", () => {
       expect(screen.getByText("What the spec says")).toBeInTheDocument();
       expect(screen.getByText("What was built")).toBeInTheDocument();
       expect(screen.getByText("The spec keeper recommends")).toBeInTheDocument();
-      expect(screen.getByText(/The spec follows the code\./, { selector: "li" })).toBeInTheDocument();
-      expect(screen.getByText(/The code follows the spec\./, { selector: "li" })).toBeInTheDocument();
+      const rows = screen.getAllByRole("listitem");
+      expect(rows[0]).toHaveTextContent("The spec follows the code.");
+      expect(rows[1]).toHaveTextContent("The code follows the spec.");
       const keep = screen.getByRole("button", { name: "Keep it as built (Recommended)" });
       const change = screen.getByRole("button", { name: "Change the code" });
       expect(screen.queryByText("Recommended")).toBeNull();
@@ -409,14 +410,14 @@ describe("PendingCard", () => {
       expect(answer).toHaveBeenCalledWith("k1", { answers: { "1. Order of the list": "Keep it as built" } });
     });
 
-    it("starts each description line with the bare label", () => {
+    it("says each choice once: its button, with its description beside it", () => {
       render(<PendingCard item={explained} onError={() => {}} answer={vi.fn()} />);
       const lines = screen.getAllByRole("listitem").map((li) => li.textContent);
       expect(lines).toEqual([
-        "Keep it as built: The spec follows the code.",
-        "Change the code: The code follows the spec.",
+        "Keep it as built (Recommended)The spec follows the code.",
+        "Change the codeThe code follows the spec.",
       ]);
-      for (const line of lines) expect(line).not.toContain("(Recommended)");
+      for (const li of screen.getAllByRole("listitem")) expect(within(li).getAllByRole("button")).toHaveLength(1);
     });
 
     it("a blocked build's question marks Change the spec the same way", async () => {
@@ -459,7 +460,7 @@ describe("PendingCard", () => {
       } as PendingItem;
       const { container } = render(<PendingCard item={raw} onError={() => {}} answer={vi.fn()} />);
       expect(screen.getByText("1. Order of the **list**")).toBeInTheDocument();
-      expect(screen.getByText(/The spec follows \*\*the code\*\*\./, { selector: "li" })).toBeInTheDocument();
+      expect(screen.getByText(/The spec follows \*\*the code\*\*\./, { selector: "li > span" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Keep it as built (Recommended)" })).toHaveAttribute(
         "title",
         "The spec follows **the code**.",
@@ -530,7 +531,7 @@ describe("PendingCard", () => {
       const items = container.querySelectorAll("li");
       expect(items[0]!.querySelector("[data-variant=inline] strong")).toHaveTextContent("stand out");
       expect(items[0]!.querySelector("code")).toHaveTextContent("<strong>");
-      expect(items[1]).toHaveTextContent("Link: See the docs.");
+      expect(items[1]).toHaveTextContent("LinkSee the docs.");
       expect(screen.getByRole("link", { name: "the docs" })).toHaveAttribute("target", "_blank");
     });
 
@@ -628,9 +629,9 @@ describe("PendingCard on a phone", () => {
     expect(screen.getByRole("button", { name: "Chat about this" })).toBeInTheDocument();
   });
 
-  it("keeps the desktop's separate list and plain option names, the recommended one with (Recommended)", () => {
+  it("on a wide window draws each option's button beside its description, the recommended one with (Recommended)", () => {
     const { container } = render(<PendingCard item={described} onError={() => {}} answer={vi.fn()} />);
-    expect(container.querySelector("ul")).not.toBeNull();
+    expect(container.querySelectorAll("ul > li > button")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Keep it as built (Recommended)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change the code" })).toBeInTheDocument();
   });

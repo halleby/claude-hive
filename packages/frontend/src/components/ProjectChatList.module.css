@@ -1,28 +1,76 @@
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
+/* Stacked: the list is one row, as a fold's head (ui/FoldPanel), and opens in place */
+.fold.fold {
+  padding: 0;
 }
 
-/* The title's line: "Chats" on the left, New chat on the right. */
-.head {
+.foldTitle {
+  font: inherit;
+}
+
+.foldHead {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  /* Room for New chat's overhang, so the first chat isn't pressed against it. */
-  margin-bottom: var(--space-2);
-}
-
-/* As Panel's own title, whose line this replaces. */
-.heading {
+  width: 100%;
+  min-height: var(--panel-head-min-height);
+  padding: var(--space-2) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-head);
   font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+  text-align: left;
+  cursor: pointer;
 }
 
-/* It overhangs the title's line a little, so "Chats" lines up with the chat panel's title beside it. */
-.new {
-  margin-left: auto;
-  margin-block: calc(-1 * var(--space-2));
+.foldHead:hover {
+  background: var(--color-row-hover);
+}
+
+/* Right while closed, down while open */
+.chevron {
+  flex: none;
+  color: var(--color-text-muted);
+  transform: rotate(-90deg);
+}
+
+.foldHead[aria-expanded="true"] .chevron {
+  transform: none;
+}
+
+.foldSummary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.foldCount {
+  flex: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Part of the window at most, so the reply box stays near */
+.foldBody {
+  max-height: var(--chat-reply-max-height);
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-5) var(--space-5);
+}
+
+.foldBody[hidden] {
+  display: none;
 }
 
 .list {
@@ -38,7 +86,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -51,24 +99,23 @@
 }
 
 .line {
+  position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
 }
 
 .link {
   display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
-  align-items: baseline;
-  gap: var(--space-3);
+  gap: var(--space-1);
   color: var(--color-text);
   text-decoration: none;
 }
 
 .title {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -78,7 +125,6 @@
 }
 
 .ago {
-  flex: none;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -92,14 +138,42 @@
   color: var(--color-needs-you-text);
 }
 
-.delete {
-  flex: none;
+/* Delete is quiet: at the end of the time's line, so the title keeps the whole row, and shown only to the pointer over
+   the row or the focus in it. Plain, since it asks first. */
+.item .line .delete {
+  position: absolute;
+  right: calc(-1 * var(--space-2));
+  bottom: calc(-1 * var(--space-2));
+  color: var(--color-text-muted);
+  opacity: 0;
 }
 
-/* A slimmer Delete than a compact button's, so the title keeps most of the line (beats .button[data-compact]). */
-.item .line .delete {
-  padding: var(--space-1) var(--space-2);
-  font-size: var(--text-xs);
+.item:hover .line .delete,
+.item:focus-within .line .delete {
+  opacity: 1;
+}
+
+.item .line .delete:hover {
+  color: var(--color-stopped-text);
+}
+
+/* Nothing to hover with: always there */
+@media (hover: none) {
+  .item .line .delete {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 40rem) {
+  .line {
+    align-items: center;
+  }
+
+  .item .line .delete {
+    position: static;
+    margin-block: calc(-1 * var(--space-3));
+    opacity: 1;
+  }
 }
 
 .confirm {

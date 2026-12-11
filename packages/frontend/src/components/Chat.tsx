@@ -47,6 +47,8 @@ interface Props {
    * above the lane bar instead of in the log, and the reply box doesn't take the cursor on arrival.
    */
   collapsed?: boolean;
+  /** The question card is drawn over the lane's work, not in this chat. */
+  questionOutside?: boolean;
   /** The chat's root, for the chat row's `aria-controls`. */
   id?: string;
   className?: string;
@@ -70,7 +72,7 @@ export function PastChat({ items }: { items: ChatItem[] }) {
 
 export { isAtBottom };
 
-export function Chat({ detail, streaming, activity, activityWait, framed, footer, actions: given, collapsed = false, id, className }: Props) {
+export function Chat({ detail, streaming, activity, activityWait, framed, footer, actions: given, collapsed = false, questionOutside = false, id, className }: Props) {
   const actions = given ?? laneActionsFor(detail);
   const stop = actionOf(actions, "stop");
   const laneActionDone = useLaneActionDone();
@@ -81,16 +83,20 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<ChatLogHandle>(null);
   const replyRef = useRef<HTMLTextAreaElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
   const canSend = !closed && text.trim() !== "";
   // The lane's chat mounts afresh for each lane (it's keyed by lane), so this key is the arrival. Lanes without a reply
   // box leave the ref null, and the hook does nothing there. A closed chat row uses the key up, so opening it later
   // doesn't take the cursor.
   useFocusOnArrival(replyRef, `${detail.id}/${detail.lane}`, !closed && detail.pending === null && !collapsed);
 
-  // Opening the chat row shows the chat at its newest message.
+  // Opening the chat row shows the chat at its newest message. On a stacked page the window scrolls, not the log.
   const wasCollapsed = useRef(collapsed);
   useEffect(() => {
-    if (wasCollapsed.current && !collapsed) logRef.current?.jumpToBottom();
+    if (wasCollapsed.current && !collapsed) {
+      logRef.current?.jumpToBottom();
+      endRef.current?.scrollIntoView?.({ block: "end" });
+    }
     wasCollapsed.current = collapsed;
   }, [collapsed]);
 
@@ -155,8 +161,9 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
         onError={setError}
         waiting={detail.waiting}
         leadOutside={collapsed}
+        questionOutside={questionOutside}
       />
-      <div className={styles.footer}>
+      <div ref={endRef} className={styles.footer}>
         {error ? (
           <p className={styles.error} role="alert">
             {error}

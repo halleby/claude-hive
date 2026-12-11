@@ -1115,7 +1115,7 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
     it("joins the writer's ready and the review's state in one status line", () => {
       show({ ...specCard, turnStatus: { status: "ready", waitingFor: null }, spec: { ...spec, review: "fresh" } });
       expect(screen.getAllByRole("status")).toHaveLength(1);
-      expect(laneBar().getByRole("status")).toHaveTextContent("Spec ready · Reviewed: you can sign off");
+      expect(laneBar().getByRole("status")).toHaveTextContent("Spec ready·Reviewed: you can sign off");
     });
 
     it("draws neither the review state nor the three buttons before the spec is written, and no bar without Stop or Retry", () => {

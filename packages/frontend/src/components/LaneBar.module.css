@@ -58,6 +58,10 @@
 
 /* Spec's one state line: turn status and review state joined by a dot, in one region. */
 .specState {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
   min-width: 0;
   font-family: var(--font-label);
   font-size: var(--text-md);
@@ -146,10 +150,23 @@
   .dock {
     position: fixed;
     inset: auto 0 0;
-    z-index: var(--z-dock);
+    z-index: 5;
     padding: var(--space-3) var(--page-gutter-phone);
     border-top: var(--border-width) solid var(--color-border);
     background: var(--color-surface);
+  }
+
+  .row {
+    align-items: flex-end;
+  }
+
+  /* Two long buttons take a row each, so what keeps clear of the pinned buttons counts a row for each, up to three */
+  :global(:root):has(.row button:nth-child(2)) {
+    --dock-rows: 2;
+  }
+
+  :global(:root):has(.row button:nth-child(3)) {
+    --dock-rows: 3;
   }
 
   /* What a press asks takes the buttons' place, so one filled button shows at a time */

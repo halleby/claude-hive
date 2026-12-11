@@ -1,0 +1,41 @@
+/* Drawn at phone width only (Board.tsx) */
+@media (max-width: 40rem) {
+  .lanes,
+  .lane,
+  .tiles {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .lanes {
+    gap: var(--space-6);
+  }
+
+  .lane,
+  .tiles {
+    gap: var(--space-3);
+  }
+
+  .name {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    font-family: var(--font-head);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-head);
+    line-height: var(--leading-tight);
+  }
+
+  .icon {
+    color: var(--color-text-secondary);
+  }
+
+  .count {
+    color: var(--color-text-secondary);
+    font-family: var(--font-mono);
+    font-size: var(--text-md);
+    font-weight: var(--weight-regular);
+    font-variant-numeric: tabular-nums;
+  }
+}

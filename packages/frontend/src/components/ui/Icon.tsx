@@ -12,7 +12,7 @@ interface Props {
 
 /**
  * Gives each `id` in an icon's markup, and each `url(#…)` that points at one, the suffix, so two copies of the same
- * icon on a page (coins.svg's mask) never share an id.
+ * icon on a page (coins.svg's mask, a project icon's) never share an id.
  */
 export function withUniqueIds(markup: string, suffix: string): string {
   if (!markup.includes("id=")) return markup;

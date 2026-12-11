@@ -66,6 +66,7 @@ export function ForYou() {
       <Header />
       <RestartLine />
       <main className={styles.main}>
+        <h1 className={styles.hidden}>Home</h1>
         <InProgressColumn board={board} />
         <div className={styles.list}>
           {error ? (

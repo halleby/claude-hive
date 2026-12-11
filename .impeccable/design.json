@@ -251,7 +251,7 @@
       },
       {
         "name": "The Project Mark Rule",
-        "body": "A project is marked by its project mark: the project's icon in `--color-project-on` (the skin's on-accent, held to 3:1 on every project colour) on a square block of its colour, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only when Settings' Card state ticks Project mark; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by its square shape, its icon, its fixed small size and its place.",
+        "body": "A project is marked by its project mark: the project's icon in two tones of its colour, with no block behind it, its shape held to 3:1 on every ground, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only when Settings' Card state ticks Project mark; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by having no fill behind it, its fixed small size and its place.",
         "section": "colors"
       },
       {
@@ -311,7 +311,7 @@
     ],
     "donts": [
       "Don't use colour for anything but status.",
-      "Don't mark a project with a stripe, rail, border or a bare colour spot; it is the project mark, its icon on a square of its colour.",
+      "Don't mark a project with a stripe, rail, border or a bare colour spot; it is the project mark, its icon in two tones of its colour.",
       "Don't use uppercase or letter-spacing.",
       "Don't add a shadow outside popovers, or load a font from the network.",
       "Don't mark a state with a glyph in text.",

@@ -15,7 +15,7 @@ const chat = (id: string, state: ProjectChatSummary["state"]): ProjectChatSummar
 function show(chats: ProjectChatSummary[]) {
   return render(
     <MemoryRouter>
-      <ProjectChatList projectId="p1" chats={chats} currentId={undefined} onNew={() => {}} onDeleted={() => {}} />
+      <ProjectChatList projectId="p1" chats={chats} currentId={undefined} onDeleted={() => {}} />
     </MemoryRouter>,
   );
 }

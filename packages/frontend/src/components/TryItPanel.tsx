@@ -4,8 +4,10 @@ import { api } from "../api/client";
 import { ResultView } from "./ResultParts";
 import { outcomeSection } from "./outcome";
 import { TestData } from "./TestData";
+import { useRemote } from "./remote";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
+import { FoldPanel, type SummaryPart } from "./ui/FoldPanel";
 import { Markdown } from "./ui/Markdown";
 import { Panel } from "./ui/Panel";
 import styles from "./TryItPanel.module.css";
@@ -78,6 +80,28 @@ function onceLine(once: OnceProcess): string {
   }
 }
 
+/** A process's output, behind one click. */
+function Output({ lines }: { lines: string[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <details>
+      <summary>Output</summary>
+      <pre className={styles.output}>{lines.join("\n")}</pre>
+    </details>
+  );
+}
+
+/** Where a running app is: a link, or on a paired phone, which can't reach it, the desktop's own address. */
+function AppAddress({ url, running, remote }: { url: string; running: boolean; remote: boolean }) {
+  if (!running) return <span className={styles.muted}>{url}</span>;
+  if (remote) return <span className={styles.muted}>On your desktop, at {url.replace(/^https?:\/\/|\/$/g, "")}</span>;
+  return (
+    <a href={url} target="_blank" rel="noreferrer">
+      {url}
+    </a>
+  );
+}
+
 function TheApp({
   detail,
   onError,
@@ -104,7 +128,7 @@ function TheApp({
         output: [],
       })
     : null;
-  const testerShared = detail.check?.tester?.shared ?? [];
+  const { remote } = useRemote();
   const canStart =
     apps.some((a) => a.state === "stopped") || (apps.length === 0 && hasServers);
   const paused = detail.paused != null;
@@ -127,6 +151,44 @@ function TheApp({
   return (
     <div className={styles.section}>
       <h3 className={styles.heading}>The app</h3>
+      {apps.length > 0 || hasServers ? (
+        <div className={styles.apps}>
+          <div className={styles.appList}>
+            {apps.map((app, i) => (
+              <div key={`${i}:${app.what}`} className={styles.command}>
+                <div className={styles.appHead}>
+                  <span className={styles.what}>{app.what}</span>
+                  <Badge tone={stateTone[app.state]} size="sm">{stateLabel[app.state]}</Badge>
+                  {app.url ? <AppAddress url={app.url} running={app.state === "running"} remote={remote} /> : null}
+                </div>
+                {app.state === "stopped" && app.reason ? (
+                  <p className={styles.reason}>{app.reason}</p>
+                ) : null}
+                {/* Why it stopped is on top; a running app's output is in the Worktree fold. */}
+                {app.state === "stopped" ? <Output lines={app.output} /> : null}
+              </div>
+            ))}
+          </div>
+          {hasServers && !seeding ? (
+            <div className={styles.actions}>
+              {canStart ? (
+                <Button compact disabled={paused} title={pausedReason} onClick={() => call(api.appStart)}>
+                  Start
+                </Button>
+              ) : null}
+              {canStop ? (
+                <Button compact onClick={() => call(api.appStop)}>
+                  Stop
+                </Button>
+              ) : null}
+              <Button compact disabled={paused} title={pausedReason} onClick={() => call(api.appRestart)}>
+                Restart
+              </Button>
+              {paused ? <span className={styles.muted}>{pausedReason}</span> : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {setup?.status === "running" ? (
         <p className={styles.muted}>Preparing…</p>
       ) : null}
@@ -134,66 +196,6 @@ function TheApp({
         <p>Nothing to run: you try this card yourself.</p>
       ) : null}
       {hasServers && seeding ? <p className={styles.muted}>Starts once the seeder is done.</p> : null}
-      {hasServers && !seeding ? (
-        <div className={styles.actions}>
-          {canStart ? (
-            <Button compact disabled={paused} title={pausedReason} onClick={() => call(api.appStart)}>
-              Start
-            </Button>
-          ) : null}
-          {canStop ? (
-            <Button compact onClick={() => call(api.appStop)}>
-              Stop
-            </Button>
-          ) : null}
-          <Button compact disabled={paused} title={pausedReason} onClick={() => call(api.appRestart)}>
-            Restart
-          </Button>
-          {paused ? <span className={styles.muted}>{pausedReason}</span> : null}
-        </div>
-      ) : null}
-      {apps.map((app, i) => (
-        <div key={`${i}:${app.what}`} className={styles.command}>
-          <div className={styles.appHead}>
-            <span className={styles.what}>{app.what}</span>
-            <Badge tone={stateTone[app.state]} size="sm">{stateLabel[app.state]}</Badge>
-          </div>
-          {app.url ? (
-            app.state === "running" ? (
-              <a href={app.url} target="_blank" rel="noreferrer">
-                {app.url}
-              </a>
-            ) : (
-              <span className={styles.muted}>{app.url}</span>
-            )
-          ) : null}
-          {app.state === "stopped" && app.reason ? (
-            <p className={styles.reason}>{app.reason}</p>
-          ) : null}
-          {app.output.length > 0 ? (
-            <details>
-              <summary>Output</summary>
-              <pre className={styles.output}>{app.output.join("\n")}</pre>
-            </details>
-          ) : null}
-        </div>
-      ))}
-      {setupDone && apps.length === 0
-        ? setup.start.map((item) => (
-            <div
-              key={`${item.what}:${item.command}`}
-              className={styles.command}
-            >
-              <span className={styles.what}>{item.what}</span>
-              <code className={styles.mono}>{item.command}</code>
-              {item.url ? (
-                <a href={item.url} target="_blank" rel="noreferrer">
-                  {item.url}
-                </a>
-              ) : null}
-            </div>
-          ))
-        : null}
       {once ? (
         <div className={styles.once}>
           <div className={styles.appHead}>
@@ -232,28 +234,6 @@ function TheApp({
           )}
         </div>
       ) : null}
-      {detail.worktreePath ? (
-        <p className={styles.mono}>{detail.worktreePath}</p>
-      ) : null}
-      {setupDone && setup.test ? (
-        <div className={styles.command}>
-          <span className={styles.what}>Tests</span>
-          <code className={styles.mono}>{setup.test}</code>
-        </div>
-      ) : null}
-      {(setupDone && setup.shared.length > 0) || testerShared.length > 0 ? (
-        <div className={styles.warning} role="note">
-          Shared with your checkout
-          <ul>
-            {setupDone ? setup.shared.map((item) => <li key={item}>{item}</li>) : null}
-            {testerShared.map((item, index) => (
-              <li key={`tester:${index}`}>
-                {item.what} · {item.undone ? "undone" : "still changed"}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
       {!setup || setup.status === "failed" ? (
         <>
           <p className={styles.muted}>
@@ -265,10 +245,10 @@ function TheApp({
           ) : null}
         </>
       ) : null}
-      {setup?.status !== "running" ? (
+      {!setup || setup.status === "failed" ? (
         <div className={styles.actions}>
           <Button compact onClick={() => call(api.setup)}>
-            {setupDone ? "Prepare it again" : "Prepare it"}
+            Prepare it
           </Button>
         </div>
       ) : null}
@@ -291,8 +271,94 @@ export function TestGuide({ specText, unreadable }: { specText: string | null; u
   );
 }
 
+/** What the worktree shares with your checkout: what setup found, and what the tester changed. */
+function sharedLines(detail: CardDetail): string[] {
+  const setup = detail.setup?.status === "done" ? detail.setup.shared : [];
+  const tester = detail.check?.tester?.shared ?? [];
+  return [...setup, ...tester.map((item) => `${item.what} · ${item.undone ? "undone" : "still changed"}`)];
+}
+
 /**
- * Try it's panel, under the lane bar: the app and the test guide. Your feedback and the lane's buttons are in the
+ * The worktree behind the app, folded to a row after Try it's panel: where it is, the commands, a running app's output,
+ * what it shares with your checkout, and Prepare it again. The row says how much is shared, the one part worth knowing
+ * before you test.
+ */
+export function WorktreeFold({ detail }: { detail: CardDetail }) {
+  const [error, setError] = useState<string | null>(null);
+  const { remote } = useRemote();
+  const setup = detail.setup?.status === "done" ? detail.setup : null;
+  const shared = sharedLines(detail);
+  if (!detail.worktreePath && !setup) return null;
+  const summary: SummaryPart[] = [];
+  if (shared.length > 0) summary.push([shared.length, shared.length === 1 ? " thing shared with your checkout" : " things shared with your checkout"]);
+  if (setup?.test) summary.push(["its tests"]);
+  if (detail.worktreePath) summary.push(["its folder"]);
+
+  async function prepare() {
+    setError(null);
+    try {
+      await api.setup(detail.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    }
+  }
+
+  return (
+    <FoldPanel id="tryit:worktree" title="Worktree" summary={summary}>
+      <div className={styles.panel}>
+        {shared.length > 0 ? (
+          <div className={styles.section} role="note">
+            <h3 className={styles.heading}>Shared with your checkout</h3>
+            <ul className={styles.shared}>
+              {shared.map((item, i) => (
+                <li key={`${i}:${item}`}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {detail.worktreePath ? (
+          <div className={styles.section}>
+            <h3 className={styles.heading}>Folder</h3>
+            <p className={styles.mono}>{detail.worktreePath}</p>
+          </div>
+        ) : null}
+        {setup?.start.map((item) => {
+          const app = detail.apps.find((one) => one.what === item.what);
+          return (
+            <div key={`${item.what}:${item.command}`} className={styles.section}>
+              <h3 className={styles.heading}>{item.what}</h3>
+              <code className={styles.mono}>{item.command}</code>
+              {/* No link to an app that is starting or stopped, as in Try it's panel. */}
+              {item.url ? <AppAddress url={item.url} running={!app || app.state === "running"} remote={remote} /> : null}
+              <Output lines={app && app.state !== "stopped" ? app.output : []} />
+            </div>
+          );
+        })}
+        {setup?.test ? (
+          <div className={styles.section}>
+            <h3 className={styles.heading}>Tests</h3>
+            <code className={styles.mono}>{setup.test}</code>
+          </div>
+        ) : null}
+        {setup ? (
+          <div className={styles.actions}>
+            <Button compact onClick={() => void prepare()}>
+              Prepare it again
+            </Button>
+          </div>
+        ) : null}
+        {error ? (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </FoldPanel>
+  );
+}
+
+/**
+ * Try it's panel, under the lane bar: the app, then the test guide. What's behind the app is in WorktreeFold. Your feedback and the lane's buttons are in the
  * left column's form and the lane bar (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md, Try it).
  */
 export function TryItPanel({ detail, guide }: Props) {

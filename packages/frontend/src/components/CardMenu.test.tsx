@@ -57,6 +57,37 @@ const tokensOf = () => ({
   ],
 });
 
+describe("CardMenu, Pause on a phone", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const menu = (reason: string | null, onPause = vi.fn()) => {
+    render(
+      <MemoryRouter>
+        <CardMenu cardId="c1" sessionCount={1} onDelete={() => {}} onPause={onPause} pauseReason={reason} />
+      </MemoryRouter>,
+    );
+    return onPause;
+  };
+  const phone = () =>
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+
+  it("offers Pause, which asks the page to pause", async () => {
+    phone();
+    const onPause = menu(null);
+    await userEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pause/ }));
+    expect(onPause).toHaveBeenCalledTimes(1);
+  });
+
+  it("greys it with its reason", async () => {
+    phone();
+    menu("It can't pause while it lands on main.");
+    await userEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    const item = screen.getByRole("button", { name: /^Pause/ });
+    expect(item).toBeDisabled();
+    expect(item).toHaveTextContent("It can't pause while it lands on main.");
+  });
+});
+
 describe("CardMenu", () => {
   beforeEach(() => {
     handler = null;

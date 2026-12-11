@@ -4,8 +4,8 @@ import { waitingChain, type CardSummary, ProjectIdea, ProjectSummary } from "@hi
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
 import { AddIdea } from "../components/AddIdea";
-import { Header } from "../components/Header";
 import { IdeaItem, type IdeaMode } from "../components/IdeaItem";
+import { PageFrame, PageHead } from "../components/PageFrame";
 import { ProjectMark } from "../components/ui/ProjectMark";
 import styles from "./Ideas.module.css";
 
@@ -86,52 +86,45 @@ export function Ideas() {
   };
 
   return (
-    <>
-      <Header />
-      <main className={styles.main}>
-        <div className={styles.head}>
-          {project ? (
-            <p className={styles.project} data-project-color={project.color}>
-              <ProjectMark size="md" color={project.color} icon={project.icon} />
-              {project.name}
-            </p>
-          ) : null}
-          <div className={styles.titleLine}>
-            <h1 className={styles.title}>Ideas</h1>
-            {ideas.length > 0 ? <span className={styles.count}>{ideas.length}</span> : null}
-          </div>
-        </div>
-        {project ? <AddIdea project={project} /> : null}
-        {started ? (
-          <p className={styles.started} role="status">
-            “{started.title}” is in Refine now. <Link to={`/cards/${started.id}`}>Open the card</Link>
+    <PageFrame width="reading">
+      <PageHead title="Ideas" meta={ideas.length > 0 ? <span className={styles.count}>{ideas.length}</span> : null}>
+        {project ? (
+          <p className={styles.project} data-project-color={project.color}>
+            <ProjectMark size="md" color={project.color} icon={project.icon} />
+            {project.name}
           </p>
         ) : null}
-        {error ? (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        ) : loaded && project ? (
-          ideas.length === 0 ? (
-            <p className={styles.empty}>No ideas yet.</p>
-          ) : (
-            <ul className={styles.list}>
-              {ideas.map((idea) => (
-                <IdeaItem
-                  key={idea.card.id}
-                  idea={idea}
-                  project={project}
-                  mode={open?.cardId === idea.card.id ? open.mode : "view"}
-                  onMode={(mode) => setMode(idea.card.id, mode)}
-                  onStarted={afterStart}
-                  onDeleted={afterDelete}
-                  chain={waitingChain(idea.card.id, ideas.map((i) => i.card))}
-                />
-              ))}
-            </ul>
-          )
-        ) : null}
-      </main>
-    </>
+      </PageHead>
+      {project ? <AddIdea project={project} /> : null}
+      {started ? (
+        <p className={styles.started} role="status">
+          “{started.title}” is in Refine now. <Link to={`/cards/${started.id}`}>Open the card</Link>
+        </p>
+      ) : null}
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : loaded && project ? (
+        ideas.length === 0 ? (
+          <p className={styles.empty}>No ideas yet.</p>
+        ) : (
+          <ul className={styles.list}>
+            {ideas.map((idea) => (
+              <IdeaItem
+                key={idea.card.id}
+                idea={idea}
+                project={project}
+                mode={open?.cardId === idea.card.id ? open.mode : "view"}
+                onMode={(mode) => setMode(idea.card.id, mode)}
+                onStarted={afterStart}
+                onDeleted={afterDelete}
+                chain={waitingChain(idea.card.id, ideas.map((i) => i.card))}
+              />
+            ))}
+          </ul>
+        )
+      ) : null}
+    </PageFrame>
   );
 }

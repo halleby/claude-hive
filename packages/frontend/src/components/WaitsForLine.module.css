@@ -1,12 +1,13 @@
 .line {
   margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
+}
+
+/* One run of text: the icon leads the first line and the lane's chip ends the last, however narrow the tile */
+.line > span + * {
+  margin-left: var(--space-1);
 }
 
 .line a {
@@ -17,13 +18,15 @@
 
 /* The link icon in muted ink; once the card is on main, the done circle in the done ink. */
 .icon {
-  flex: none;
+  margin-right: var(--space-1);
   color: var(--color-text-muted);
+  vertical-align: text-bottom;
 }
 
 .done {
-  flex: none;
+  margin-right: var(--space-1);
   color: var(--color-done-text);
+  vertical-align: text-bottom;
 }
 
 .ready {

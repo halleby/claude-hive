@@ -2,9 +2,9 @@ import { useId, useRef, useState } from "react";
 import { NOTIFY_KINDS, type NotificationSettingsPatch, type NotifyTexts } from "@hive/shared";
 import { api } from "../api/client";
 import { ago } from "../components/ago";
-import { Header } from "../components/Header";
 import { notifyProblems } from "../components/notifyProblems";
 import { useNotifySettings } from "../components/notifySettings";
+import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { useRemote } from "../components/remote";
 import { PhoneAppPanel } from "../components/settings/PhoneAppPanel";
 import { PhoneNotifications } from "../components/settings/PhoneNotifications";
@@ -280,65 +280,61 @@ export function Settings() {
   const { remote } = useRemote();
   const { choice, systemDark, system, setChoice, skin, setSkin, density, setDensity } = useTheme();
   return (
-    <>
-      <Header />
-      <main className={styles.main}>
-        <div>
-          <h1 className={styles.title}>Settings</h1>
-          <p className={styles.subtitle}>
-            {remote ? "How the hive looks, and this phone's notifications." : "How the hive looks, and notifications when a card needs you."}
-          </p>
+    <PageFrame width="reading">
+      <PageHead title="Settings">
+        <PageNote>
+          {remote ? "How the hive looks, and this phone's notifications." : "How the hive looks, and notifications when a card needs you."}
+        </PageNote>
+      </PageHead>
+      {/* Needs nothing from the server, so it shows while the notification settings load or fail. The skin and the
+          theme side by side: the theme picks the skin's light or dark version. Then the density and how a card shows
+          its state, which the Board and Home follow. */}
+      <Panel title="Look" className={styles.panel}>
+        <div className={styles.lookRow}>
+          <div className={styles.lookField}>
+            <span className={styles.lookLabel}>Skin</span>
+            <Segmented label="Skin" className={`${styles.themeChoice} ${styles.stackOnPhone}`}>
+              {SKINS.map((entry) => (
+                <Button key={entry.skin} aria-pressed={skin === entry.skin} onClick={() => setSkin(entry.skin)}>
+                  {entry.label}
+                </Button>
+              ))}
+            </Segmented>
+          </div>
+          <div className={styles.lookField}>
+            <span className={styles.lookLabel}>Theme</span>
+            <Segmented label="Theme" className={styles.themeChoice}>
+              {THEMES.map((theme) => (
+                <Button key={theme.choice} aria-pressed={choice === theme.choice} onClick={() => setChoice(theme.choice)}>
+                  {theme.label}
+                </Button>
+              ))}
+            </Segmented>
+          </div>
         </div>
-        {/* Needs nothing from the server, so it shows while the notification settings load or fail. The skin and the
-            theme side by side: the theme picks the skin's light or dark version. Then the density and how a card shows
-            its state, which the Board and Home follow. */}
-        <Panel title="Look" className={styles.panel}>
-          <div className={styles.lookRow}>
-            <div className={styles.lookField}>
-              <span className={styles.lookLabel}>Skin</span>
-              <Segmented label="Skin" className={`${styles.themeChoice} ${styles.stackOnPhone}`}>
-                {SKINS.map((entry) => (
-                  <Button key={entry.skin} aria-pressed={skin === entry.skin} onClick={() => setSkin(entry.skin)}>
-                    {entry.label}
-                  </Button>
-                ))}
-              </Segmented>
-            </div>
-            <div className={styles.lookField}>
-              <span className={styles.lookLabel}>Theme</span>
-              <Segmented label="Theme" className={styles.themeChoice}>
-                {THEMES.map((theme) => (
-                  <Button key={theme.choice} aria-pressed={choice === theme.choice} onClick={() => setChoice(theme.choice)}>
-                    {theme.label}
-                  </Button>
-                ))}
-              </Segmented>
-            </div>
+        <p className={styles.note}>
+          {choice === "system"
+            ? `Follows ${system}, and switches when ${system} does. ${system === "your system" ? "Your system" : system} is ${systemDark ? "dark" : "light"} now.`
+            : "Kept in this browser, like the board's layout."}
+        </p>
+        <div className={styles.lookRow}>
+          <div className={styles.lookField}>
+            <span className={styles.lookLabel}>Density</span>
+            <Segmented label="Density" className={styles.themeChoice}>
+              {DENSITIES.map((entry) => (
+                <Button key={entry.density} aria-pressed={density === entry.density} onClick={() => setDensity(entry.density)}>
+                  {entry.label}
+                </Button>
+              ))}
+            </Segmented>
+            <p className={styles.lookHint}>Compact makes Home&apos;s entries rows and fits the Board to the window. What you read keeps its size.</p>
           </div>
-          <p className={styles.note}>
-            {choice === "system"
-              ? `Follows ${system}, and switches when ${system} does. ${system === "your system" ? "Your system" : system} is ${systemDark ? "dark" : "light"} now.`
-              : "Kept in this browser, like the board's layout."}
-          </p>
-          <div className={styles.lookRow}>
-            <div className={styles.lookField}>
-              <span className={styles.lookLabel}>Density</span>
-              <Segmented label="Density" className={styles.themeChoice}>
-                {DENSITIES.map((entry) => (
-                  <Button key={entry.density} aria-pressed={density === entry.density} onClick={() => setDensity(entry.density)}>
-                    {entry.label}
-                  </Button>
-                ))}
-              </Segmented>
-              <p className={styles.lookHint}>Compact makes Home&apos;s entries rows and fits the Board to the window. What you read keeps its size.</p>
-            </div>
-            <CardStateField />
-          </div>
-        </Panel>
-        <RemoteAccessPanel className={styles.panel} />
-        {remote ? <PhoneAppPanel className={styles.panel} /> : null}
-        {remote ? <PhoneNotifications className={styles.panel} /> : <DesktopNotifications />}
-      </main>
-    </>
+          <CardStateField />
+        </div>
+      </Panel>
+      <RemoteAccessPanel className={styles.panel} />
+      {remote ? <PhoneAppPanel className={styles.panel} /> : null}
+      {remote ? <PhoneNotifications className={styles.panel} /> : <DesktopNotifications />}
+    </PageFrame>
   );
 }

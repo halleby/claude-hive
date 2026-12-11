@@ -1,7 +1,7 @@
-// Builds packages/frontend/src/icons/preview.html: every hive feature with its icon, on a light and a dark panel, the
+// Builds packages/frontend/src/icons/preview.html: every hive feature with its line icon and every project icon, on a light and a dark panel, the
 // SVGs inlined so they take the panel's text colour (currentColor). The page is git-ignored; rebuild it after changing
-// icons.json or svg/. Run from the repo root: node scripts/build-icon-preview.mjs
-import { readFileSync, writeFileSync } from 'node:fs';
+// icons.json, svg/ or projects/. Run from the repo root: node scripts/build-icon-preview.mjs
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,21 +9,26 @@ const icons = join(dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'f
 const map = JSON.parse(readFileSync(join(icons, 'icons.json'), 'utf8'));
 const groups = [
   ['Lanes', map.lanes], ['Lane actions', map.laneActions], ['Card controls', map.cardControls],
-  ['Navigation and menus', map.navigation], ['Card badges', map.badges], ['List controls', map.controls], ['Projects', map.projects]
+  ['Navigation and menus', map.navigation], ['Card badges', map.badges], ['Usage', map.usage], ['List controls', map.controls]
 ];
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // Each file's ids (the coins mask) are made unique per use, so a page can hold the same icon twice.
 let use = 0;
-const svg = (name) => {
+const svg = (name, folder = 'svg') => {
   use += 1;
-  return readFileSync(join(icons, 'svg', `${name}.svg`), 'utf8').replace(/id="([^"]+)"/g, `id="$1-${use}"`)
-    .replace(/url\(#([^)]+)\)/g, `url(#$1-${use})`).replace(/ width="24" height="24"/, '');
+  return readFileSync(join(icons, folder, `${name}.svg`), 'utf8').replace(/id="([^"]+)"/g, `id="$1-${use}"`)
+    .replace(/url\(#([^)]+)\)/g, `url(#$1-${use})`).replace(/ width="\d+" height="\d+"/, '');
 };
+const projects = readdirSync(join(icons, 'projects')).map((file) => file.replace(/\.svg$/, '')).sort();
 const panel = () => groups.map(([title, entries]) => `
     <h2>${esc(title)}</h2>
     <div class="grid">${Object.entries(entries).map(([id, icon]) => `
       <figure><div class="icon">${svg(icon)}</div><figcaption>${esc(id)}<small>${esc(icon)}</small></figcaption></figure>`).join('')}
-    </div>`).join('');
+    </div>`).join('') + `
+    <h2>Projects</h2>
+    <div class="grid">${projects.map((id) => `
+      <figure><div class="icon project">${svg(id, 'projects')}</div><figcaption>${esc(id)}</figcaption></figure>`).join('')}
+    </div>`;
 
 writeFileSync(join(icons, 'preview.html'), `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -39,6 +44,7 @@ writeFileSync(join(icons, 'preview.html'), `<!doctype html>
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
   figure { margin: 0; display: flex; align-items: center; gap: 10px; }
   .icon svg { width: 24px; height: 24px; display: block; }
+  .project { --icon-detail: color-mix(in srgb, currentColor 45%, transparent); }
   figcaption { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
   small { opacity: .6; font-family: "Cascadia Mono", ui-monospace, monospace; font-size: 11px; }
   @media (max-width: 900px) { .panes { grid-template-columns: 1fr; } }

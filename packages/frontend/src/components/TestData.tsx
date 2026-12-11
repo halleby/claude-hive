@@ -71,7 +71,24 @@ export function TestData({ detail }: { detail: CardDetail }) {
 
   return (
     <div className={styles.section}>
-      <h3 className={styles.heading}>Test data</h3>
+      <div className={styles.top}>
+        <h3 className={styles.heading}>Test data</h3>
+        {seed.state !== "running" ? (
+          <Button
+            compact
+            disabled={busy}
+            title="Stops the app, runs the seeder on the data as it is now, and starts the app after."
+            onClick={again}
+          >
+            Prepare test data again
+          </Button>
+        ) : null}
+      </div>
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
       {seed.state === "running" ? (
         <>
           <div className={styles.head}>
@@ -128,21 +145,6 @@ export function TestData({ detail }: { detail: CardDetail }) {
             <p key={`${i}:${rule}`}>{rule}</p>
           ))}
         </blockquote>
-      ) : null}
-      {seed.state !== "running" ? (
-        <>
-          <div className={styles.actions}>
-            <Button compact disabled={busy} onClick={again}>
-              Prepare test data again
-            </Button>
-            <span className={styles.muted}>Stops the app, runs the seeder on the data as it is now, and starts the app after.</span>
-          </div>
-          {error ? (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
-          ) : null}
-        </>
       ) : null}
     </div>
   );

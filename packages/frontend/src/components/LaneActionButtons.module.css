@@ -5,6 +5,18 @@
   gap: var(--space-3);
 }
 
+/* Pause is for the odd time, so it stands apart from what moves the card on */
+.last:not(:first-child) {
+  margin-left: auto;
+}
+
+/* A phone's pinned row: each button grows, so the main one spans what the others leave */
+@media (max-width: 40rem) {
+  .buttons > * {
+    flex: 1 1 auto;
+  }
+}
+
 .reason {
   color: var(--color-text-muted);
   font-size: var(--text-md);

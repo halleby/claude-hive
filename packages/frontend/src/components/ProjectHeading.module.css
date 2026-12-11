@@ -4,12 +4,11 @@
   gap: var(--space-1);
 }
 
-/* The name and Chat on one line while they fit; in Compact's narrow column Chat drops under the name rather than
-   breaking it mid-word */
+/* The name and Chat on one line; in By lane's narrow column (ProjectRow.module.css) Chat goes under the name */
 .top {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-flow: var(--project-heading-flow, row wrap);
+  align-items: var(--project-heading-align, center);
   justify-content: space-between;
   gap: var(--space-2);
 }

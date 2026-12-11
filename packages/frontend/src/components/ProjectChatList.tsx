@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Link } from "react-router";
 import type { ProjectChatSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { ago } from "./ago";
+import { useStackedWidth } from "./phone";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { Panel } from "./ui/Panel";
@@ -13,12 +14,20 @@ interface Props {
   chats: ProjectChatSummary[];
   /** The open chat; undefined on the new-chat page. */
   currentId: string | undefined;
-  onNew: () => void;
   /** A chat was deleted from here. */
   onDeleted: (id: string) => void;
 }
 
-/** One chat in the list, on one line: its title, how long ago it was active, a needs-you dot when it asks, and Delete, which confirms under the line. */
+/** The needs-you hand by a chat that asks. */
+function AskingMark() {
+  return (
+    <span className={styles.dot} role="img" aria-label="A question waits" title="A question waits">
+      <Icon name="badges.needs-you" size="md" />
+    </span>
+  );
+}
+
+/** One chat in the list: its title, with how long ago it was active under it, a needs-you hand when it asks, and Delete, which confirms under them. */
 function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; chat: ProjectChatSummary; current: boolean; onDeleted: (id: string) => void }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -61,13 +70,9 @@ function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; c
           </span>
           <span className={styles.ago}>{ago(chat.updatedAt, Date.now())}</span>
         </Link>
-        {chat.state === "asking" ? (
-          <span className={styles.dot} role="img" aria-label="A question waits" title="A question waits">
-            <Icon name="badges.needs-you" size="md" />
-          </span>
-        ) : null}
+        {chat.state === "asking" ? <AskingMark /> : null}
         {confirming ? null : (
-          <Button compact variant="danger" className={styles.delete} aria-label={`Delete ${chat.title}`} onClick={() => setConfirming(true)}>
+          <Button size="sm" variant="ghost" className={styles.delete} aria-label={`Delete ${chat.title}`} onClick={() => setConfirming(true)}>
             Delete
           </Button>
         )}
@@ -95,28 +100,48 @@ function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; c
 }
 
 /**
- * The page's left column: its title with a small New chat on the right of the same line, then the project's chats,
- * newest first. The title is drawn here rather than by Panel, so the button can share its line without sitting in the
- * heading.
+ * The page's left column: the project's chats, newest first. On a stacked page it's one row above the chat, closed until
+ * you open it, and closed again once you've picked a chat: the chat is what the page is for.
  */
-export function ProjectChatList({ projectId, chats, currentId, onNew, onDeleted }: Props) {
+export function ProjectChatList({ projectId, chats, currentId, onDeleted }: Props) {
+  const stacked = useStackedWidth();
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  useEffect(() => setOpen(false), [currentId]);
+
+  const list =
+    chats.length > 0 ? (
+      <ul className={styles.list}>
+        {chats.map((chat) => (
+          <ChatRow key={chat.id} projectId={projectId} chat={chat} current={chat.id === currentId} onDeleted={onDeleted} />
+        ))}
+      </ul>
+    ) : (
+      <p className={styles.empty}>No chats yet.</p>
+    );
+  if (!stacked) {
+    return <Panel title="Chats">{list}</Panel>;
+  }
   return (
-    <Panel className={styles.panel}>
-      <div className={styles.head}>
-        <h2 className={styles.heading}>Chats</h2>
-        <Button compact variant="primary" icon="controls.add" onClick={onNew} className={styles.new}>
-          New chat
-        </Button>
+    <Panel className={styles.fold}>
+      <h2 className={styles.foldTitle}>
+        <button
+          type="button"
+          className={styles.foldHead}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => setOpen((was) => !was)}
+        >
+          <Icon name="controls.fold" className={styles.chevron} />
+          Chats
+          <span className={styles.foldSummary}>{chats.find((chat) => chat.id === currentId)?.title ?? "New chat"}</span>
+          {chats.some((chat) => chat.state === "asking") ? <AskingMark /> : null}
+          <span className={styles.foldCount}>{chats.length}</span>
+        </button>
+      </h2>
+      <div id={bodyId} className={styles.foldBody} hidden={!open}>
+        {open ? list : null}
       </div>
-      {chats.length > 0 ? (
-        <ul className={styles.list}>
-          {chats.map((chat) => (
-            <ChatRow key={chat.id} projectId={projectId} chat={chat} current={chat.id === currentId} onDeleted={onDeleted} />
-          ))}
-        </ul>
-      ) : (
-        <p className={styles.empty}>No chats yet.</p>
-      )}
     </Panel>
   );
 }

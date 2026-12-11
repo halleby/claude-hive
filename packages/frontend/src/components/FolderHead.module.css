@@ -15,7 +15,7 @@
 
 /* The mark sits on the name's first line, as a project heading's does. */
 .mark {
-  margin-block: calc((var(--leading-tight) * var(--text-2xl) - var(--project-mark-size)) / 2);
+  margin-block: calc((var(--leading-tight) * var(--text-lg) - var(--project-mark-size)) / 2);
 }
 
 .text {
@@ -30,7 +30,7 @@
   margin: 0;
   color: var(--color-text);
   font-family: var(--font-head);
-  font-size: var(--text-2xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-head);
   line-height: var(--leading-tight);
   overflow-wrap: break-word;

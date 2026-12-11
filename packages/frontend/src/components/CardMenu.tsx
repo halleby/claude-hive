@@ -19,6 +19,10 @@ interface Props {
    * card in Refine through Try it (docs/specs/2026-12-03-park-moves-into-the-card-s-menu.md).
    */
   onPark?: () => void;
+  /** Pause was chosen; the menu has already closed. Listed only when given: on a phone, where the lane bar has no Pause. */
+  onPause?: () => void;
+  /** Why Pause is greyed, or null while it can be pressed. */
+  pauseReason?: string | null;
   /** Park's or Delete's call is running: both items are greyed, so the running question stays up. */
   busy?: boolean;
 }
@@ -32,7 +36,7 @@ interface Props {
  * an update, since background setup starts no turn on the card. History shows on every card; a card with no session
  * lists only History and Delete card (docs/specs/2026-12-01-a-card-s-lane-history-with-times.md).
  */
-export function CardMenu({ cardId, sessionCount, onDelete, onPark, busy = false }: Props) {
+export function CardMenu({ cardId, sessionCount, onDelete, onPark, onPause, pauseReason = null, busy = false }: Props) {
   const listId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -144,6 +148,23 @@ export function CardMenu({ cardId, sessionCount, onDelete, onPark, busy = false 
             </>
           ) : null}
           <li className={styles.rule} role="separator" />
+          {onPause ? (
+            <li>
+              <button
+                type="button"
+                className={styles.item}
+                disabled={busy || pauseReason !== null}
+                onClick={() => {
+                  setOpen(false);
+                  onPause();
+                }}
+              >
+                <Icon name="laneActions.pause" className={styles.itemIcon} />
+                <span className={styles.itemName}>Pause</span>
+                <span className={styles.itemNote}>{pauseReason ?? "Stops it where it stands, until you resume"}</span>
+              </button>
+            </li>
+          ) : null}
           {onPark ? (
             <li>
               <button

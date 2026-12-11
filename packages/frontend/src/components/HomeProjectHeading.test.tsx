@@ -203,11 +203,11 @@ describe("HomeProjectHeading", () => {
   describe("CSS", () => {
     const source = css("/HomeProjectHeading.module.css");
 
-    it("sets the heading's name in the heading face, well over the tile titles, in the text color, taking the free width", () => {
+    it("sets the heading's name in the heading face, over the tile titles, in the text color, taking the free width", () => {
       // The font sits on the title around the mark and the name, so the mark's 1lh is the name's line.
       const name = rule(source, ".title");
       expect(name).toContain("font-family: var(--font-head)");
-      expect(name).toContain("font-size: var(--text-2xl)");
+      expect(name).toContain("font-size: var(--text-lg)");
       expect(name).toContain("font-weight: var(--weight-head)");
       expect(name).toContain("line-height: var(--leading-tight)");
       expect(name).toContain("color: var(--color-text)");

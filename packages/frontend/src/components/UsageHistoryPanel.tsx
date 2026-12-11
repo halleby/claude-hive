@@ -4,6 +4,7 @@ import { UsageChart } from "./UsageChart";
 import { useReducedMotion } from "./animation";
 import { Button } from "./ui/Button";
 import { Panel } from "./ui/Panel";
+import { PanelHead } from "./ui/PanelHead";
 import { Segmented } from "./ui/Segmented";
 import { exactTokens, unpricedLine } from "./tokenWords";
 import {
@@ -138,8 +139,7 @@ export function UsageHistoryPanel({ history, failed, nowMs }: Props) {
   const reduced = useReducedMotion();
   return (
     <Panel aria-label="History" className={styles.panel} data-still={reduced || undefined}>
-      <div className={styles.head}>
-        <h2 className={styles.title}>History</h2>
+      <PanelHead title="History">
         <Segmented label="Period" className={styles.period}>
           {PERIODS.map((p) => (
             <Button key={p.id} compact aria-pressed={period === p.id} onClick={() => setPeriod(p.id)}>
@@ -147,7 +147,7 @@ export function UsageHistoryPanel({ history, failed, nowMs }: Props) {
             </Button>
           ))}
         </Segmented>
-      </div>
+      </PanelHead>
       {history === null ? (
         failed ? (
           <p className={styles.muted}>Couldn’t read the history. It tries again on the next change.</p>

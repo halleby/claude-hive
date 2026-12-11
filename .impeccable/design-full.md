@@ -64,11 +64,11 @@ colors:
   fluent-light-accent: "#0f6cbd"
   fluent-light-on-accent: "#ffffff"
   fluent-light-running: "#285928"
-  fluent-light-waiting: "#bc4b09"
+  fluent-light-waiting: "#8a6500"
   fluent-light-error: "#c50f1f"
   fluent-light-paused: "#5c2e91"
-  fluent-light-lamp-waiting: "#bc4b09"
-  fluent-light-on-lamp-waiting: "#ffffff"
+  fluent-light-lamp-waiting: "#f2b705"
+  fluent-light-on-lamp-waiting: "#242424"
   fluent-light-lamp-error: "#c50f1f"
   fluent-light-on-lamp-error: "#ffffff"
   fluent-light-link: "#115ea3"
@@ -88,10 +88,10 @@ colors:
   fluent-dark-accent: "#479ef5"
   fluent-dark-on-accent: "#0a0a0a"
   fluent-dark-running: "#95c395"
-  fluent-dark-waiting: "#faa06b"
+  fluent-dark-waiting: "#f2b705"
   fluent-dark-error: "#dc626d"
   fluent-dark-paused: "#b696e2"
-  fluent-dark-lamp-waiting: "#faa06b"
+  fluent-dark-lamp-waiting: "#f2b705"
   fluent-dark-on-lamp-waiting: "#1f1f1f"
   fluent-dark-lamp-error: "#dc626d"
   fluent-dark-on-lamp-error: "#1f1f1f"
@@ -112,11 +112,11 @@ colors:
   swiss-light-accent: "#0f172a"
   swiss-light-on-accent: "#ffffff"
   swiss-light-running: "#246049"
-  swiss-light-waiting: "#b45309"
+  swiss-light-waiting: "#8a6500"
   swiss-light-error: "#b91c1c"
   swiss-light-paused: "#6d28d9"
-  swiss-light-lamp-waiting: "#b45309"
-  swiss-light-on-lamp-waiting: "#ffffff"
+  swiss-light-lamp-waiting: "#f2b705"
+  swiss-light-on-lamp-waiting: "#0f172a"
   swiss-light-lamp-error: "#b91c1c"
   swiss-light-on-lamp-error: "#ffffff"
   swiss-light-link: "#1d4ed8"
@@ -136,10 +136,10 @@ colors:
   swiss-dark-accent: "#f8fafc"
   swiss-dark-on-accent: "#0f172a"
   swiss-dark-running: "#77cd9f"
-  swiss-dark-waiting: "#f59e0b"
+  swiss-dark-waiting: "#f2b705"
   swiss-dark-error: "#ef4444"
   swiss-dark-paused: "#a78bfa"
-  swiss-dark-lamp-waiting: "#f59e0b"
+  swiss-dark-lamp-waiting: "#f2b705"
   swiss-dark-on-lamp-waiting: "#0f172a"
   swiss-dark-lamp-error: "#ef4444"
   swiss-dark-on-lamp-error: "#0f172a"
@@ -160,11 +160,11 @@ colors:
   legible-light-accent: "#1747b5"
   legible-light-on-accent: "#ffffff"
   legible-light-running: "#20533d"
-  legible-light-waiting: "#9a4d00"
+  legible-light-waiting: "#7a5900"
   legible-light-error: "#b42318"
   legible-light-paused: "#6236b5"
-  legible-light-lamp-waiting: "#9a4d00"
-  legible-light-on-lamp-waiting: "#ffffff"
+  legible-light-lamp-waiting: "#f2b705"
+  legible-light-on-lamp-waiting: "#121417"
   legible-light-lamp-error: "#b42318"
   legible-light-on-lamp-error: "#ffffff"
   legible-light-link: "#1747b5"
@@ -184,49 +184,45 @@ colors:
   legible-dark-accent: "#8ab4ff"
   legible-dark-on-accent: "#0b1020"
   legible-dark-running: "#98d7b4"
-  legible-dark-waiting: "#ffb547"
+  legible-dark-waiting: "#f2b705"
   legible-dark-error: "#ff8a80"
   legible-dark-paused: "#c3a6ff"
-  legible-dark-lamp-waiting: "#ffb547"
+  legible-dark-lamp-waiting: "#f2b705"
   legible-dark-on-lamp-waiting: "#121417"
   legible-dark-lamp-error: "#ff8a80"
   legible-dark-on-lamp-error: "#121417"
   legible-dark-link: "#9ec1ff"
   legible-dark-shell: "#1b1e23"
   legible-dark-on-shell: "#f1f3f5"
-  # project marks' block colours, shared by every skin
-  project-light-red: "#cf3b34"
-  project-dark-red: "#ef5f57"
-  project-light-blue: "#2a6fd0"
-  project-dark-blue: "#4f9bf0"
-  project-light-green: "#14875a"
-  project-dark-green: "#3fc98a"
-  project-light-yellow: "#9a7400"
-  project-dark-yellow: "#f2c744"
-  project-light-purple: "#6a4fd0"
-  project-dark-purple: "#a98bff"
-  project-light-orange: "#c2620f"
-  project-dark-orange: "#f59245"
-  project-light-pink: "#c53a92"
-  project-dark-pink: "#f06ec2"
-  project-light-cyan: "#0f7f8c"
-  project-dark-cyan: "#3fc7d4"
-  project-light-slate: "#5b6b82"
-  project-dark-slate: "#9aa7ba"
-  project-light-indigo: "#2f3f94"
-  project-dark-indigo: "#5c64e8"
-  project-light-sky: "#0a8fcc"
-  project-dark-sky: "#8ccdf7"
-  project-light-lime: "#6b9410"
-  project-dark-lime: "#a9d94e"
-  project-light-rose: "#b02655"
-  project-dark-rose: "#f89cae"
-  project-light-brown: "#6f4a2c"
-  project-dark-brown: "#a7775a"
-  project-light-mint: "#179a8e"
-  project-dark-mint: "#a3ecd5"
-  project-light-gold: "#c07b12"
-  project-dark-gold: "#c4934a"
+  # project marks' colours, one set shared by every skin and theme
+  project-crimson: "#c9364a"
+  project-red: "#f06b65"
+  project-coral: "#ff9a86"
+  project-orange: "#e3814f"
+  project-rust: "#b5562f"
+  project-amber: "#c6891c"
+  project-gold: "#e8bf4a"
+  project-mustard: "#a79529"
+  project-lime: "#76a141"
+  project-green: "#3fae6a"
+  project-mint: "#72d8ae"
+  project-teal: "#22a99a"
+  project-cyan: "#20a2bc"
+  project-aqua: "#6fd0e8"
+  project-sky: "#439cd6"
+  project-blue: "#5b8def"
+  project-indigo: "#6863e0"
+  project-periwinkle: "#9db0ff"
+  project-violet: "#8b7cf6"
+  project-lavender: "#cbb5fa"
+  project-purple: "#b97ae6"
+  project-magenta: "#d470cd"
+  project-pink: "#d9649a"
+  project-rose: "#f7a0bd"
+  project-brown: "#b98b6d"
+  project-sage: "#7e9c83"
+  project-slate: "#8796ab"
+  project-stone: "#9a948d"
 typography:
   andon-head:
     fontFamily: '"Barlow Semi Condensed", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'
@@ -446,7 +442,7 @@ The palette is graphite and floor-grey with two lamp colours held in reserve. Ea
 - **Graphite ink** (`andon-light-ink`, #2b2f33), `ink-2`, `ink-muted` (held to AA on every surface) and `ink-faint` (marks only, never text).
 - **Shell** (`andon-light-shell`, #2b2f33): Andon's header stays graphite even in the light theme, an island of dark values.
 - **Link** (`andon-light-link`, #1f5faf): a colour of its own, apart from the accent, held to contrast; the focus ring uses the skin's `--focus`.
-- **Project marks** (`project-light-*` / `project-dark-*`): the block colours of the project mark, 16 in all, shared by every skin: the cockpit's eight session colours (red, blue, green, yellow as amber, purple, orange, pink, cyan as teal), a slate, and hive's own indigo, sky, lime, rose, brown, mint and gold; the mark's icon takes `--color-project-on` on them.
+- **Project marks** (`project-*`): the project mark's colours, herdr's 28, one set for every skin and theme. The mark draws the project's icon in two tones of its colour: the colour with its lightness held to a range per theme, and a pale tint for the details.
 
 ### Named Rules
 **The Lit Means You Rule.** What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet. Working and versions never fill.
@@ -455,7 +451,7 @@ The palette is graphite and floor-grey with two lamp colours held in reserve. Ea
 
 **The Colour Means Status Rule.** Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. The accent never marks a state.
 
-**The Project Mark Rule.** A project is marked by its project mark: the project's icon in `--color-project-on` (the skin's on-accent, held to 3:1 on every project colour) on a square block of its colour, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only when Settings' Card state ticks Project mark; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by its square shape, its icon, its fixed small size and its place.
+**The Project Mark Rule.** A project is marked by its project mark: the project's icon in two tones of its colour, with no block behind it, its shape held to 3:1 on every ground, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only when Settings' Card state ticks Project mark; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by having no fill behind it, its fixed small size and its place.
 
 **The Quiet Board Rule.** Amber is the lamp and nothing else: no amber phase bands ("you" and "with you" are ruled in ink, "hands off" in a hairline), no needs-you tint or border on a tile, and no side rail on an error line (a hairline in the stopped colour).
 
@@ -542,7 +538,7 @@ The card's journey as ten equal stubs in one row, 36px tall with a 3px gap, so t
 
 ### Don't:
 - **Don't** use colour for anything but status.
-- **Don't** mark a project with a stripe, rail, border or a bare colour spot; it is the project mark, its icon on a square of its colour.
+- **Don't** mark a project with a stripe, rail, border or a bare colour spot; it is the project mark, its icon in two tones of its colour.
 - **Don't** use uppercase or letter-spacing.
 - **Don't** add a shadow outside popovers, or load a font from the network.
 - **Don't** mark a state with a glyph in text.

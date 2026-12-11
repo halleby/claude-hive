@@ -21,12 +21,12 @@ import {
 } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents } from "../api/events";
-import { Header } from "../components/Header";
+import { CardBand, PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { useOneAtATime } from "../components/useOneAtATime";
 import { Badge } from "../components/ui/Badge";
 import { Chip } from "../components/ui/Chip";
 import { Panel } from "../components/ui/Panel";
-import { ProjectMark } from "../components/ui/ProjectMark";
+import { PanelHead } from "../components/ui/PanelHead";
 import { roleName, turnsText } from "../components/sessionWords";
 import {
   approxDollars,
@@ -90,39 +90,31 @@ export function Tokens() {
   }, [loaded, hash]);
 
   return (
-    <div className={styles.page}>
-      <Header />
-      <main className={styles.main}>
-        <Link className={styles.back} to={`/cards/${id}`}>
-          <span aria-hidden="true">←</span>
-          {card ? <ProjectMark size="md" color={card.projectColor} icon={card.projectIcon} /> : null}
-          <span className={styles.backTitle}>{card?.title ?? "Back to the card"}</span>
-        </Link>
-        <div>
-          <h1 className={styles.title}>Tokens</h1>
-          <p className={styles.subtitle}>
-            What every session and subagent of this card used, by lane and round, counted as each turn ends. Dollars are an
-            estimate at API list prices.
-          </p>
-        </div>
-        {error ? (
-          <p className={styles.error} role="alert">
-            {GONE.test(error) ? "This card is gone." : error}
-          </p>
-        ) : null}
-        {!tokens && !error ? <p className={styles.muted}>Loading the tokens…</p> : null}
-        {id && tokens ? (
-          <>
-            <CardTotal card={tokens} />
-            {tokens.lanes.length === 0 ? <p className={styles.muted}>This card has run no session yet.</p> : null}
-            {tokens.lanes.map((lane) => (
-              <LanePanel key={lane.lane} cardId={id} lane={lane} />
-            ))}
-          </>
-        ) : null}
-        <PricesFold />
-      </main>
-    </div>
+    <PageFrame>
+      <PageHead title="Tokens">
+        <CardBand cardId={id} card={card} />
+        <PageNote>
+          What every session and subagent of this card used, by lane and round, counted as each turn ends. Dollars are an
+          estimate at API list prices.
+        </PageNote>
+      </PageHead>
+      {error ? (
+        <p className={styles.error} role="alert">
+          {GONE.test(error) ? "This card is gone." : error}
+        </p>
+      ) : null}
+      {!tokens && !error ? <p className={styles.muted}>Loading the tokens…</p> : null}
+      {id && tokens ? (
+        <>
+          <CardTotal card={tokens} />
+          {tokens.lanes.length === 0 ? <p className={styles.muted}>This card has run no session yet.</p> : null}
+          {tokens.lanes.map((lane) => (
+            <LanePanel key={lane.lane} cardId={id} lane={lane} />
+          ))}
+        </>
+      ) : null}
+      <PricesFold />
+    </PageFrame>
   );
 }
 
@@ -202,60 +194,56 @@ function LanePanel({ cardId, lane }: { cardId: string; lane: TokensLane }) {
   const name = LANES.find((l) => l.id === lane.lane)?.name ?? lane.lane;
   return (
     <Panel aria-label={name}>
-        <div className={styles.laneHead}>
-          <h2 className={styles.laneTitle}>{name}</h2>
-          {laneHeading(lane, laneTotals(lane))}
-        </div>
-        <div className={styles.tableScroll}>
-          <table className={styles.usage}>
-            <colgroup>
-              <col className={styles.colWho} />
-              <col className={styles.colModel} />
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <col key={i} className={styles.colNum} />
-              ))}
-            </colgroup>
-            <thead>
-              <tr>
-                <th>Round, session or subagent</th>
-                <th>Model</th>
-                <th>Input</th>
-                <th>Cache write</th>
-                <th>Cache read</th>
-                <th>Output</th>
-                <th>Total</th>
-                <th title="Estimated at API list prices">≈ Dollars</th>
-              </tr>
-            </thead>
-            {lane.rounds.map((round, i) => (
-              <RoundBody key={i} cardId={cardId} lane={lane.lane} round={round} />
+      <PanelHead title={name}>{laneHeading(lane, laneTotals(lane))}</PanelHead>
+      <table className={styles.usage}>
+        <colgroup>
+          <col className={styles.colWho} />
+          <col className={styles.colModel} />
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <col key={i} className={styles.colNum} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Round, session or subagent</th>
+            <th>Model</th>
+            {KINDS.map((label) => (
+              <th key={label}>{label}</th>
             ))}
-          </table>
-        </div>
+            <th title="Estimated at API list prices">≈ Dollars</th>
+          </tr>
+        </thead>
+        {lane.rounds.map((round, i) => (
+          <RoundBody key={i} cardId={cardId} lane={lane.lane} round={round} />
+        ))}
+      </table>
     </Panel>
   );
 }
+
+/** The columns of token counts, in their order. A narrow page has no columns, so each figure carries its name. */
+const KINDS = ["Input", "Cache write", "Cache read", "Output", "Total"];
 
 /** The six number cells of a row: input, cache write, cache read, output, total and dollars. */
 function Numbers({ t, dash }: { t: TokensTotals; dash?: boolean }) {
   if (dash) {
     return (
       <>
-        {[0, 1, 2, 3, 4].map((i) => (
-          <td key={i}>{NO_FIGURE}</td>
+        {KINDS.map((label) => (
+          <td key={label} data-label={label} data-none="">{NO_FIGURE}</td>
         ))}
         <td className={styles.dollars}>{NO_FIGURE}</td>
       </>
     );
   }
-  const cell = (n: number) => <td title={exactTokens(n)}>{tokenCount(n)}</td>;
+  const counts = [t.counts.input, t.counts.cacheWrite, t.counts.cacheRead, t.counts.output, t.tokens];
   return (
     <>
-      {cell(t.counts.input)}
-      {cell(t.counts.cacheWrite)}
-      {cell(t.counts.cacheRead)}
-      {cell(t.counts.output)}
-      {cell(t.tokens)}
+      {KINDS.map((label, i) => (
+        <td key={label} data-label={label} title={exactTokens(counts[i]!)}>
+          {tokenCount(counts[i]!)}
+        </td>
+      ))}
       <td className={styles.dollars}>{dollarsCell(t)}</td>
     </>
   );
@@ -300,7 +288,7 @@ const feedHref = (cardId: string, sessionId: string) =>
 function ModelCell({ models }: { models: TokensSubagent["models"] }) {
   const cell = modelCell(models);
   return (
-    <td title={cell.title ?? undefined}>
+    <td data-label="Model" title={cell.title ?? undefined}>
       {cell.main}
       {cell.more.length > 0 ? <span className={styles.modelMore}>+ {cell.more.join(", ")}</span> : null}
     </td>
@@ -382,7 +370,6 @@ function PricesFold() {
           Your subscription isn&apos;t billed per token: this is what the same work would cost on the API. The table lives in
           the hive&apos;s code and was last updated on {dayText(PRICES_UPDATED)}.
         </p>
-        <div className={styles.tableScroll}>
         <table className={styles.priceTable}>
           <thead>
             <tr>
@@ -400,16 +387,15 @@ function PricesFold() {
                 <td>
                   {p.name} <span className={styles.muted}>{p.id}</span>
                 </td>
-                <td>{priceText(p.input)}</td>
-                <td>{priceText(p.cacheWrite5m)}</td>
-                <td>{priceText(p.cacheWrite1h)}</td>
-                <td>{priceText(p.cacheRead)}</td>
-                <td>{priceText(p.output)}</td>
+                <td data-label="Input">{priceText(p.input)}</td>
+                <td data-label="Cache write 5 min">{priceText(p.cacheWrite5m)}</td>
+                <td data-label="Cache write 1 h">{priceText(p.cacheWrite1h)}</td>
+                <td data-label="Cache read">{priceText(p.cacheRead)}</td>
+                <td data-label="Output">{priceText(p.output)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        </div>
         <p>
           Claude Code&apos;s calls outside the conversation, such as compaction summaries, session titles and auto mode&apos;s
           checks, aren&apos;t counted, so the figures can come out slightly low. A subagent&apos;s output tokens come out low

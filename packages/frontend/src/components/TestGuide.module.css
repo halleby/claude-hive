@@ -7,7 +7,7 @@
 .heading {
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
-  color: var(--color-text-secondary);
+  color: var(--color-text);
 }
 
 .muted {
@@ -176,6 +176,26 @@
   background: var(--color-stopped-bg);
   color: var(--color-stopped-text);
   font-weight: var(--weight-semibold);
+}
+
+/* A phone: the bullet's words across the whole row, then Pass and Fail under them, each half the row and a thumb high */
+@media (max-width: 40rem) {
+  .item {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .ticks {
+    display: flex;
+  }
+
+  .tick {
+    flex: 1;
+    justify-content: center;
+    min-height: var(--target-touch);
+    font-size: var(--text-base);
+  }
 }
 
 .error {

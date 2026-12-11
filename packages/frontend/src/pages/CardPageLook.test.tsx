@@ -255,10 +255,11 @@ describe("Stop, once in the lane bar", () => {
     expect(live.contains(screen.getByText("Thinking…"))).toBe(true);
   });
 
-  it("keeps a Build question in the log, with Stop only in the bar, while the question waits", () => {
+  it("puts a Build question in the wide column over the lane's work, and Stop only in the bar", () => {
     page({ lane: "build", state: "needs-you", turnRunning: true, pending: question });
     const live = screen.getByRole("log");
-    expect(live.querySelector("legend")).not.toBeNull();
+    expect(live.querySelector("legend")).toBeNull();
+    expect(document.querySelectorAll("legend")).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(1);
     expect(live.contains(laneBar().getByRole("button", { name: "Stop" }))).toBe(false);
   });
@@ -267,8 +268,8 @@ describe("Stop, once in the lane bar", () => {
     phoneWidth();
     page({ lane: "build", state: "working", turnRunning: true });
     expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(1);
-    // The bar keeps Stop on a phone too, then Pause (docs/specs/2026-12-04-pause-a-card.md).
-    expect(laneBar().getAllByRole("button").map((b) => b.textContent)).toEqual(["Stop", "Pause"]);
+    // The bar keeps Stop on a phone; Pause is in the card's ☰ there.
+    expect(laneBar().getAllByRole("button").map((b) => b.textContent)).toEqual(["Stop"]);
     expect(screen.getByRole("button", { name: /^Developer/ })).toHaveAttribute("aria-expanded", "false");
   });
 

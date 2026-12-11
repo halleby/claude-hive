@@ -593,12 +593,8 @@ describe("InProgressColumn", () => {
 
     it("makes Home a grid of the column and the list, and the list alone below the same 60rem", () => {
       const source = css("/ForYou.module.css");
-      expect(rule(source, ".main")).toContain(
-        "grid-template-columns: var(--progress-col-width) minmax(0, var(--for-you-width))",
-      );
-      expect(rule(media(source, "(max-width: 60rem)"), ".main")).toContain(
-        "grid-template-columns: minmax(0, var(--for-you-width))",
-      );
+      expect(rule(source, ".main")).toContain("grid-template-columns: var(--progress-col-width) minmax(0, 1fr)");
+      expect(rule(media(source, "(max-width: 60rem)"), ".main")).toContain("grid-template-columns: minmax(0, 1fr)");
     });
   });
 });

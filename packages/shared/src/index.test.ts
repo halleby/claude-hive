@@ -22,15 +22,19 @@ describe("lanes", () => {
 });
 
 describe("project colors", () => {
-  it("lists 16 unique colors: the first eight in their order, then the eight added after them", () => {
-    // docs/changelog/2026-12-06-sixteen-project-colours.md: old rows keep their key, and assignment order keeps the
-    // first eight first.
+  it("lists herdr's 28 unique colors in its order, every one of the 16 before them among them", () => {
     expect(PROJECT_COLORS.map((c) => c.id)).toEqual([
+      "crimson", "red", "coral", "orange", "rust", "amber", "gold", "mustard", "lime", "green",
+      "mint", "teal", "cyan", "aqua", "sky", "blue", "indigo", "periwinkle", "violet", "lavender",
+      "purple", "magenta", "pink", "rose", "brown", "sage", "slate", "stone",
+    ]);
+    expect(new Set(PROJECT_COLORS.map((c) => c.id)).size).toBe(28);
+    expect(new Set(PROJECT_COLORS.map((c) => c.name)).size).toBe(28);
+    // Old rows keep their key (docs/changelog/2026-12-06-sixteen-project-colours.md).
+    for (const id of [
       "blue", "orange", "green", "purple", "pink", "teal", "amber", "slate",
       "indigo", "sky", "lime", "rose", "red", "brown", "mint", "gold",
-    ]);
-    expect(new Set(PROJECT_COLORS.map((c) => c.id)).size).toBe(16);
-    expect(new Set(PROJECT_COLORS.map((c) => c.name)).size).toBe(16);
+    ]) expect(PROJECT_COLORS.map((c) => c.id), id).toContain(id);
     for (const color of PROJECT_COLORS) expect(color.name).toBe(color.id[0]!.toUpperCase() + color.id.slice(1));
   });
 });
@@ -38,17 +42,37 @@ describe("project colors", () => {
 describe("project icons", () => {
   const ids = PROJECT_ICONS.map((i) => i.id);
 
-  it("lists the 58 icons, unique, in id order", () => {
+  it("lists the 124 icons, unique, in id order", () => {
     expect(ids).toEqual([
+      "anchor", "atom", "bee", "beehive", "beer", "bird", "blocks", "book-open", "bot", "bottle", "briefcase", "bug",
+      "building", "calendar", "camera", "car", "cat", "chart-bar", "chart-line", "chart-line-up", "circuit-board",
+      "cloud", "code", "coffee", "compass", "cooking-pot", "cpu", "credit-card", "crown", "cube", "database", "dice",
+      "dog", "drawing-tablet", "dumbbell", "file-text", "fish", "flame", "flask", "flower", "folder", "game-console",
+      "gamepad", "gem", "ghost", "gift", "git-branch", "globe", "graduation-cap", "guitar", "hammer",
+      "handheld-console", "headphones", "heart", "heart-pulse", "hexagon", "home", "hourglass", "inbox", "joystick",
+      "kanban", "key", "laptop", "layers", "leaf", "library", "lightbulb", "list-checks", "lock", "mail", "map",
+      "megaphone", "message-circle", "mic", "monitor", "mountain", "music", "package", "paintbrush", "palette",
+      "party-popper", "pen-tool", "pencil", "person-standing", "pizza", "plane", "planet", "plant", "podium",
+      "presentation", "printer", "puzzle", "rocket", "sailboat", "search", "server", "settings", "shapes", "shield",
+      "smartphone", "smile", "sparkles", "sprout", "star", "sticky-note", "sticky-notes", "store", "stylus",
+      "sunrise", "target", "tent", "terminal", "thermometer", "timer", "toolbox", "trophy", "users", "vinyl", "wand",
+      "wand-sparkles", "whiteboard", "workflow", "wrench", "zap",
+    ]);
+    expect(new Set(ids).size).toBe(124);
+    expect([...ids].sort()).toEqual(ids);
+  });
+
+  it("keeps every icon a project may hold from before herdr's set", () => {
+    const before = [
       "anchor", "atom", "bee", "beer", "bird", "blocks", "book-open", "briefcase", "camera", "cat", "chart-line-up",
       "code", "coffee", "compass", "credit-card", "dumbbell", "fish", "flame", "flask", "gamepad", "gem", "globe",
       "graduation-cap", "heart", "heart-pulse", "hexagon", "inbox", "layers", "leaf", "lightbulb", "list-checks",
       "message-circle", "mountain", "music", "package", "palette", "pen-tool", "pencil", "person-standing", "plane",
       "presentation", "printer", "puzzle", "rocket", "shapes", "smartphone", "smile", "sprout", "star", "sticky-note",
       "store", "target", "terminal", "timer", "trophy", "users", "wand-sparkles", "zap",
-    ]);
-    expect(new Set(ids).size).toBe(58);
-    expect([...ids].sort()).toEqual(ids);
+    ];
+    expect(before).toHaveLength(58);
+    for (const id of before) expect(ids, id).toContain(id);
   });
 
   it("names each icon in sentence case, from its id", () => {

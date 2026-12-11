@@ -91,7 +91,7 @@
   flex: 1;
   flex-direction: column;
   gap: var(--space-3);
-  min-width: var(--card-title-min-width);
+  min-width: min(var(--card-title-min-width), 100%);
 }
 
 .pairingText p {

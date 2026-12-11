@@ -1,32 +1,9 @@
-/* Like the card page: the header and the title keep their height, the columns scroll on their own. */
-.page {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-}
-
-.main {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  padding: var(--space-6) var(--space-8) var(--space-8);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  max-width: var(--page-max-width);
-  margin: 0 auto;
-}
-
-.title {
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-semibold);
-}
-
+/* The page is as tall as the window (PageFrame's fill): the columns scroll on their own, so the reply box stays in view. */
 .columns {
   display: grid;
   grid-template-columns: var(--chat-list-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--space-6);
-  grid-template-rows: 1fr;
   align-items: stretch;
   flex: 1;
   min-height: var(--chat-min-height);
@@ -45,24 +22,22 @@
   overflow: visible;
 }
 
+/* Stacked: the chats are one row above the chat, which takes the rest of the window. */
 @media (max-width: 60rem) {
-  .page {
-    height: auto;
-  }
-
-  .main {
-    flex: none;
-  }
-
   .columns {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-    flex: none;
-    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
-  .columns > * {
+  .columns > :first-child {
     overflow: visible;
+  }
+}
+
+@media (max-width: 40rem) {
+  .columns {
+    gap: var(--space-5);
+    min-height: 0;
   }
 }
 

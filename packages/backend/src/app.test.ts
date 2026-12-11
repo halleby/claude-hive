@@ -673,7 +673,7 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
     const ok = await send("PATCH", "/api/projects/p1", { color: "orange" });
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ id: "p1", color: "orange" });
-    const bad = await send("PATCH", "/api/projects/p1", { color: "crimson" });
+    const bad = await send("PATCH", "/api/projects/p1", { color: "navy" });
     expect(bad).toMatchObject({ status: 400, body: { error: "Pick one of the palette's colors." } });
     const missing = await send("PATCH", "/api/projects/nope", { color: "green" });
     expect(missing).toMatchObject({ status: 404, body: { error: "No such project." } });

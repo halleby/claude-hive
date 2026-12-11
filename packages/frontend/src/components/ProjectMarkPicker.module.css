@@ -95,19 +95,28 @@
   font-weight: var(--weight-regular);
 }
 
-/* The 16 colors in two rows of 8, on the same 32px tracks and gap as the icons below, so each color sits over an icon
-   column and the icon grid alone sets the picker's width. 4 across on a phone. */
+/* The 28 colors in two rows of 14, on the same 32px tracks and gap as the icons below, so each color sits over an icon
+   column. 7 across on a phone. */
 .swatches {
   display: grid;
   grid-template-columns: repeat(var(--project-color-columns), var(--target-min));
   gap: var(--space-1);
 }
 
-/* The 58 icons as a grid of rows, not a ragged strip: 12 across, and 7 across on a phone. */
+/* The icons as a grid of rows: 14 across, and 7 across on a phone. The grid scrolls inside the picker, at a height that
+   leaves half a row showing. Its scrollbar sits in the picker's own padding, so the icons stay under the colors. */
 .iconGrid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(var(--project-icon-columns), var(--target-min));
   gap: var(--space-1);
+  max-height: var(--project-icon-grid-height);
+  margin-right: calc(-1 * var(--space-5));
+  padding-right: var(--space-5);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 /* The target around the 28px swatch: 32px, and 44px on a phone. The native radio covers it, invisible, so a click and
@@ -157,38 +166,34 @@
     0 0 0 calc(var(--project-swatch-ring-gap) + var(--focus-width)) var(--color-picked-border);
 }
 
-/* An icon that isn't picked: the icon in secondary ink on the popover, lit with a hairline on hover. The picked one
-   carries data-project-color and fills with it. */
+/* An icon to pick: in the project's two tones on the popover, lit with a hairline on hover. Its picked edge and its
+   focus ring stay inside its target, so the scrolling grid never cuts them. */
 .iconSwatch {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--project-swatch-size);
-  height: var(--project-swatch-size);
+  width: 100%;
+  height: 100%;
   border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
 }
 
-.target:hover .iconSwatch:not([data-project-color]) {
+.target:hover .iconSwatch {
   box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong);
-  color: var(--color-text);
-}
-
-.iconSwatch[data-project-color] {
-  background: var(--project-color);
-  color: var(--color-project-on);
 }
 
 .radio:checked + .hidden + .iconSwatch {
-  box-shadow:
-    0 0 0 var(--project-swatch-ring-gap) var(--color-popover-bg),
-    0 0 0 calc(var(--project-swatch-ring-gap) + var(--focus-width)) var(--color-picked-border);
+  background: var(--color-picked-bg);
+  box-shadow: inset 0 0 0 var(--focus-width) var(--color-picked-border);
 }
 
-.radio:focus-visible + .hidden + .swatch,
-.radio:focus-visible + .hidden + .iconSwatch {
+.radio:focus-visible + .hidden + .swatch {
   outline: var(--focus-width) solid var(--color-focus);
   outline-offset: calc(var(--project-swatch-ring-gap) + var(--focus-width) * 2);
+}
+
+.radio:focus-visible + .hidden + .iconSwatch {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--focus-width));
 }
 
 /* An error sits under its own row of choices, no wider than the picker, in the stopped colors. */
@@ -212,6 +217,7 @@
 
   .iconGrid {
     grid-template-columns: repeat(var(--project-icon-columns-touch), var(--target-touch));
+    max-height: var(--project-icon-grid-height-touch);
   }
 
   .swatches {
@@ -235,6 +241,7 @@
     overflow-y: auto;
     position-try-fallbacks: none;
   }
+
 
   .picker:not([popover]) {
     position: fixed;

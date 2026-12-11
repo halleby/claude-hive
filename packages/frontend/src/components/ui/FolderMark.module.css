@@ -1,5 +1,5 @@
-/* The folder mark: an outline square the size of the large project mark, the folder icon in secondary ink. It has no
-   fill, so it never reads as a project's colour block. */
+/* The folder mark: an outline square the size of the large project mark, the folder icon in secondary ink. The square
+   and the plain line icon keep it from reading as a project's mark, two tones of a colour with no square. */
 .mark {
   display: inline-flex;
   flex: none;

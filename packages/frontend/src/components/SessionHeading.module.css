@@ -4,16 +4,8 @@
   gap: var(--space-3);
 }
 
-.heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.role {
-  font-size: var(--text-xl);
-  font-weight: var(--weight-bold);
+.head > .heading {
+  margin-bottom: var(--space-2);
 }
 
 .title {

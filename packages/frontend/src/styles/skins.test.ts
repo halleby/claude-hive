@@ -113,6 +113,44 @@ const luminance = ([r, g, b]: RGBA) => {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 };
 
+/** CSS's `oklch(from colour clamp(lo, l, hi) c h)`: the colour with its OKLCH lightness held between two, clipped to sRGB. */
+function withLightness([r, g, b]: RGBA, lo: number, hi: number): RGBA {
+  const lin = [r, g, b].map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
+  const cone = (x: number, y: number, z: number) => Math.cbrt(x * lin[0]! + y * lin[1]! + z * lin[2]!);
+  const l = cone(0.4122214708, 0.5363325363, 0.0514459008);
+  const m = cone(0.2119034982, 0.6806995451, 0.1073969566);
+  const s = cone(0.0883024619, 0.2817188376, 0.6299787005);
+  const L = Math.min(hi, Math.max(lo, 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s));
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  const [l3, m3, s3] = [
+    (L + 0.3963377774 * A + 0.2158037573 * B) ** 3,
+    (L - 0.1055613458 * A - 0.0638541728 * B) ** 3,
+    (L - 0.0894841775 * A - 1.291485548 * B) ** 3,
+  ];
+  const out = [
+    4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
+    -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
+    -0.0041960863 * l3 - 0.7034186147 * m3 + 1.707614701 * s3,
+  ].map((c) => {
+    const clipped = Math.min(1, Math.max(0, c));
+    return 255 * (clipped <= 0.0031308 ? 12.92 * clipped : 1.055 * clipped ** (1 / 2.4) - 0.055);
+  });
+  return [out[0]!, out[1]!, out[2]!, 1];
+}
+
+/** A project colour's two tones, as tokens.css's [data-project-color] rule makes them: the mark's own and its tint. */
+function markTones(values: Map<string, string>, id: string): { mark: RGBA; tint: RGBA } {
+  const number = (name: string) => Number(values.get(name));
+  const color = colorOf(values, `var(--color-project-${id})`);
+  const share = parseFloat(values.get("--project-mark-tint-share")!) / 100;
+  const pale = (c: number) => c * share + 255 * (1 - share);
+  return {
+    mark: withLightness(color, number("--project-mark-lightness-min"), number("--project-mark-lightness-max")),
+    tint: [pale(color[0]), pale(color[1]), pale(color[2]), 1],
+  };
+}
+
 const contrast = (a: RGBA, b: RGBA) => {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi! + 0.05) / (lo! + 0.05);
@@ -305,26 +343,18 @@ describe.each(CASES)("contrast in %s, %s", (skin, theme) => {
     }
   });
 
-  it("holds 3:1 for the project mark's icon on each of the first eight project colours", () => {
-    // docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md: the mark's ink is the skin's on-accent.
-    expect(values.get("--color-project-on")).toBe("var(--on-accent)");
-    for (const color of ["blue", "orange", "green", "purple", "pink", "teal", "amber", "slate"]) {
-      const block = c(`--color-project-${color}`);
-      expect(contrast(c("--color-project-on"), block), `the mark's ink on ${color}`).toBeGreaterThanOrEqual(3);
-    }
-  });
-
-  it("gives every one of the 16 project colours a value of its own, and holds the mark's icon to 3:1 on each", () => {
-    // docs/changelog/2026-12-06-sixteen-project-colours.md: every palette key resolves in every skin and theme.
-    expect(PROJECT_COLORS).toHaveLength(16);
-    const fills = PROJECT_COLORS.map(({ id }) => {
-      expect(values.has(`--color-project-${id}`), id).toBe(true);
-      const block = c(`--color-project-${id}`);
-      expect(block[3], `${id} is opaque`).toBe(1);
-      expect(contrast(c("--color-project-on"), block), `the mark's ink on ${id}`).toBeGreaterThanOrEqual(3);
-      return block.slice(0, 3).map(Math.round).join(",");
+  it("holds 3:1 for every project colour's mark on the grounds it stands on, and 2:1 between its two tones", () => {
+    // The mark is its icon alone: its shape, the stronger tone, has to read on the page itself. A popover's ground is
+    // surface-1, or surface-2 in dark.
+    const marks = PROJECT_COLORS.map(({ id }) => {
+      const { mark, tint } = markTones(values, id);
+      for (const ground of ["--plane", "--surface-1", "--surface-2"]) {
+        expect(contrast(mark, c(ground)), `${id}'s mark on ${ground}`).toBeGreaterThanOrEqual(3);
+      }
+      expect(contrast(mark, tint), `${id}'s mark on its tint`).toBeGreaterThanOrEqual(2);
+      return mark.slice(0, 3).map(Math.round).join(",");
     });
-    expect(new Set(fills).size, "no two project colours share a value").toBe(16);
+    expect(new Set(marks).size, "no two project colours share a mark").toBe(PROJECT_COLORS.length);
   });
 
   it("holds 4.5:1 in the header, the skin's shell", () => {
@@ -337,7 +367,7 @@ describe.each(CASES)("contrast in %s, %s", (skin, theme) => {
   });
 });
 
-describe("the 16 project colours", () => {
+describe("the 28 project colours", () => {
   it("each have a role token in layer 2 and a data-project-color mapping in global.css", () => {
     const roles = block(":root");
     for (const { id } of PROJECT_COLORS) {
@@ -348,21 +378,24 @@ describe("the 16 project colours", () => {
     }
   });
 
-  it("point the eight added colours at shared primitives with their own light and dark values, red at the session red", () => {
+  it("are one set for every skin and theme, each a value of its own", () => {
     const roles = block(":root");
-    const lightPrimitives = markerBlock();
-    const darkValues = darkPrimitives();
-    for (const id of ["indigo", "sky", "lime", "rose", "brown", "mint", "gold"]) {
-      expect(roles.get(`--color-project-${id}`), id).toBe(`var(--sc-${id})`);
-      expect(lightPrimitives.get(`--sc-${id}`), id).toMatch(/^#[0-9a-f]{6}$/);
-      expect(darkValues.get(`--sc-${id}`), id).toMatch(/^#[0-9a-f]{6}$/);
-      expect(darkValues.get(`--sc-${id}`), id).not.toBe(lightPrimitives.get(`--sc-${id}`));
+    const colors = PROJECT_COLORS.map(({ id }) => roles.get(`--color-project-${id}`)!);
+    expect(colors).toHaveLength(28);
+    for (const color of colors) expect(color).toMatch(/^#[0-9a-f]{6}$/);
+    expect(new Set(colors).size).toBe(28);
+    for (const { selector, decls } of all) {
+      if (selector === ":root") continue;
+      for (const name of decls.keys()) expect(name, selector).not.toMatch(/^--color-project-/);
     }
-    expect(roles.get("--color-project-red")).toBe("var(--sc-red)");
-    // The skins share the palette: no skin block redefines a session colour.
-    for (const skin of OTHERS) {
-      for (const name of [...light(skin).keys(), ...dark(skin).keys()]) expect(name, skin).not.toMatch(/^--sc-/);
-    }
+  });
+
+  it("become the mark's two tones in one rule: the colour held between two lightnesses, and its tint", () => {
+    const rule = block("[data-project-color]");
+    expect(rule.get("--project-mark-color")!.replace(/\s+/g, " ")).toBe(
+      "oklch( from var(--project-color) clamp(var(--project-mark-lightness-min), l, var(--project-mark-lightness-max)) c h )",
+    );
+    expect(rule.get("--project-mark-tint")).toBe("color-mix(in srgb, var(--project-color) var(--project-mark-tint-share), white)");
   });
 });
 
@@ -375,6 +408,17 @@ describe("Andon's graphite island, in its light version", () => {
     expect(island.get("--color-text")).toBe("var(--on-shell)");
     expect(island.get("--color-scheme")).toBe("dark");
     expect(island.get("--color-popover-bg")).toBe("var(--shell-2)");
+  });
+
+  it("holds 3:1 for a project's mark, in its popovers too", () => {
+    const inside = new Map([...values, ...island]);
+    for (const { id } of PROJECT_COLORS) {
+      const { mark, tint } = markTones(inside, id);
+      expect(contrast(mark, tint), `${id}'s mark on its tint`).toBeGreaterThanOrEqual(2);
+      for (const ground of ["var(--shell)", "var(--shell-2)"]) {
+        expect(contrast(mark, c(ground)), `${id} on ${ground}`).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
 
   it("holds 4.5:1 for its words and 3:1 for its focus ring", () => {

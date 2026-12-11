@@ -4,18 +4,20 @@
 import { LANES, LANE_ACTION_LABEL, PROJECT_ICONS, type LaneActionId } from "@hive/shared";
 import { describe, expect, it } from "vitest";
 import icons from "./icons.json";
-import { iconMarkup, innerMarkup, laneActionIcons, laneIcons, type IconName, type LaneActionIcons, type LaneIcons, type ProjectIcons } from "./icons";
+import { iconMarkup, innerMarkup, laneActionIcons, laneIcons, projectIconMarkup, type IconName, type LaneActionIcons, type LaneIcons } from "./icons";
 
 const files = import.meta.glob<string>("./svg/*.svg", { query: "?raw", import: "default", eager: true });
+const projectFiles = import.meta.glob<string>("./projects/*.svg", { query: "?raw", import: "default", eager: true });
 const fileNames = Object.keys(files).map((path) => path.replace(/^\.\/svg\//, "").replace(/\.svg$/, ""));
 
 const sources = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx"], { query: "?raw", import: "default", eager: true });
 
-const GROUPS = ["lanes", "laneActions", "cardControls", "navigation", "badges", "usage", "controls", "projects"] as const;
+const GROUPS = ["lanes", "laneActions", "cardControls", "navigation", "badges", "usage", "controls"] as const;
 const names = GROUPS.flatMap((group) => Object.keys(icons[group]).map((key) => `${group}.${key}` as IconName));
 
-/** The elements an icon file may hold. */
+/** The elements a line icon's file may hold, and a project icon's, which clips its details to its shape too. */
 const ALLOWED = new Set(["path", "g", "defs", "mask", "rect"]);
+const ALLOWED_PROJECT = new Set([...ALLOWED, "clipPath"]);
 
 function parse(source: string): Document {
   return new DOMParser().parseFromString(source, "image/svg+xml");
@@ -24,7 +26,7 @@ function parse(source: string): Document {
 describe("icons.json and svg/", () => {
   it("name each other: every value is a file in svg/, and every file is named by an id", () => {
     const values = GROUPS.flatMap((group) => Object.values(icons[group] as Record<string, string>));
-    expect(fileNames).toHaveLength(106);
+    expect(fileNames).toHaveLength(53);
     for (const value of values) expect(fileNames, `icons.json names ${value}`).toContain(value);
     for (const file of fileNames) expect(values, `svg/${file}.svg is named`).toContain(file);
   });
@@ -41,21 +43,13 @@ describe("icons.json and svg/", () => {
     }
   });
 
-  it("has a project icon for every id in PROJECT_ICONS, in order", () => {
-    expect(Object.keys(icons.projects)).toEqual(PROJECT_ICONS.map((i) => i.id));
-  });
-
   it("refuses, in typecheck, a map that misses a lane or a lane action", () => {
     const { done: _done, ...lanesWithoutDone } = icons.lanes;
     const { stop: _stop, ...actionsWithoutStop } = icons.laneActions;
-    const { zap: _zap, ...projectsWithoutZap } = icons.projects;
     // @ts-expect-error A map without Done's icon isn't every lane's: icons.ts would refuse icons.json like this
     const lanes: LaneIcons = lanesWithoutDone;
     // @ts-expect-error A map without Stop's icon isn't every lane action's
     const actions: LaneActionIcons = actionsWithoutStop;
-    // @ts-expect-error A map without Zap's icon isn't every project icon's
-    const projects: ProjectIcons = projectsWithoutZap;
-    expect(Object.keys(projects)).not.toContain("zap");
     expect(Object.keys(lanes)).not.toContain("done");
     expect(Object.keys(actions)).not.toContain("stop");
   });
@@ -94,6 +88,48 @@ describe("each icon file", () => {
         if (value !== null) expect(value, `<${element.localName} ${paint}>`).toMatch(/^(currentColor|none)$/);
       }
     }
+  });
+});
+
+describe("the project icons", () => {
+  const DETAIL = "var(--icon-detail, currentColor)";
+
+  it("are one file in projects/ for every id in PROJECT_ICONS, and no other", () => {
+    expect(Object.keys(projectFiles).sort()).toEqual(PROJECT_ICONS.map((i) => `./projects/${i.id}.svg`).sort());
+  });
+
+  it.each(Object.entries(projectFiles))("%s is one 16 × 16 svg of plain shapes, with no script, style, on… or href", (_path, source) => {
+    const doc = parse(source);
+    expect(doc.getElementsByTagName("parsererror")).toHaveLength(0);
+    const root = doc.documentElement;
+    expect(root.localName).toBe("svg");
+    expect(root.getAttribute("viewBox")).toBe("0 0 16 16");
+    for (const element of [root, ...root.querySelectorAll("*")]) {
+      if (element !== root) expect(ALLOWED_PROJECT, `<${element.localName}>`).toContain(element.localName);
+      for (const attribute of element.getAttributeNames()) {
+        expect(attribute, `<${element.localName} ${attribute}>`).not.toMatch(/^(on|style$|href$|xlink:)/i);
+      }
+    }
+  });
+
+  it.each(Object.entries(projectFiles))("%s is two-tone: its shape in currentColor and its details in --icon-detail, outside a mask", (_path, source) => {
+    const root = parse(source).documentElement;
+    const paints = new Set<string>();
+    for (const element of root.querySelectorAll("*")) {
+      if (element.closest("mask")) continue;
+      for (const paint of ["fill", "stroke"]) {
+        const value = element.getAttribute(paint);
+        if (value === null || value === "none") continue;
+        expect([DETAIL, "currentColor"], `<${element.localName} ${paint}>`).toContain(value);
+        paints.add(value);
+      }
+    }
+    expect([...paints].sort()).toEqual(["currentColor", DETAIL].sort());
+  });
+
+  it("give an id no file has a folder", () => {
+    expect(projectIconMarkup("bee")).toBe(innerMarkup(projectFiles["./projects/bee.svg"]!));
+    expect(projectIconMarkup("unicorn")).toBe(projectIconMarkup("folder"));
   });
 });
 

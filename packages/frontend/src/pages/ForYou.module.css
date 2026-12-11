@@ -1,20 +1,39 @@
-/* The In progress column, then the list at its own width, centred together. */
+/* The In progress column, then the list: the full frame, from gutter to gutter. */
 .main {
   display: grid;
-  grid-template-columns: var(--progress-col-width) minmax(0, var(--for-you-width));
-  justify-content: center;
+  grid-template-columns: var(--progress-col-width) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-8);
   width: 100%;
-  padding: var(--space-8);
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+  padding: var(--page-gutter);
 }
 
-/* The entries, oldest first: cards apart in Comfortable, one joined list of rows in Compact (Settings' Density) */
+/* The page's title, for screen readers: the header's Home says it to the eye. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The entries, oldest first: rows apart in Comfortable, one joined list in Compact (Settings' Density). Each entry
+   takes its columns from here (subgrid): the toggle, the title over the track, the age, and the main action, as wide
+   as the widest one. */
 .list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--home-list-gap);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto fit-content(var(--entry-action-max-width));
+  align-content: start;
+  gap: var(--home-list-gap) var(--space-3);
   min-width: 0;
+}
+
+.list > .error,
+.list > .folderNote {
+  grid-column: 1 / -1;
 }
 
 /* Home for one folder (docs/specs/2026-12-06-project-folders-on-home.md): what the list shows, and the way back, which
@@ -46,10 +65,10 @@
 }
 
 /* A narrow window: InProgressColumn.module.css hides the column at the same 60rem, so the list takes the only track.
-   Without this, it would fall into the column's 456px one. Written out, since custom properties don't work in media
+   Without this, it would fall into the column's narrow one. Written out, since custom properties don't work in media
    queries. */
 @media (max-width: 60rem) {
   .main {
-    grid-template-columns: minmax(0, var(--for-you-width));
+    grid-template-columns: minmax(0, 1fr);
   }
 }

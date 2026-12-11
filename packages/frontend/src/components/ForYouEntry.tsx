@@ -18,7 +18,6 @@ import { LANE_ACTION_CALLS, useStillAsking, type LaneActionCall } from "./laneAc
 import { ConfirmRow } from "./ConfirmRow";
 import { LandConfirm } from "./LandConfirm";
 import { usePhoneWidth } from "./phone";
-import { useDensity } from "./theme";
 import { useRemote } from "./remote";
 import { OPEN_MOCKUP, openMockupHref } from "./mockupLink";
 import { PauseSwitch } from "./PauseSwitch";
@@ -160,7 +159,7 @@ function TheIdea({ text }: { text: string | null }) {
 const NO_MAIN_ACTION: ReadonlySet<ForYouKind> = new Set<ForYouKind>(["question", "permission", "stuck", "waiting"]);
 
 /**
- * The button a collapsed entry shows on its row (docs/specs/2026-12-04-collapsed-entries-on-home.md, The main action):
+ * The button an entry shows on its row, collapsed and open alike (docs/specs/2026-12-04-collapsed-entries-on-home.md, The main action):
  * none for a question, a permission, a stuck card or one with nothing running; otherwise the first enabled primary
  * action, or else Try it's enabled Accept, as when a step is owed but can't run now. A greyed action never shows on
  * the row: its reason is in the open entry.
@@ -195,7 +194,6 @@ export function ForYouEntry({
   const location = useLocation();
   // The card page reads this, and takes you back to this Home address, folder and all, after a lane action.
   const fromHere = fromHome(location.pathname + location.search);
-  const { density } = useDensity();
   const bodyId = useId();
   // The entry is keyed by card, so it outlives one question: an error counts only for the item it was about.
   const about = item.pending?.id ?? item.kind;
@@ -266,9 +264,13 @@ export function ForYouEntry({
   const state = "needs-you";
   const main = mainAction(item);
   const leavesOut = item.card.lane === "refine" ? leavesOutLine(routeSkip(item.card.route)) : null;
-  // Compact's open row keeps its actions in the head's right column, beside the title and the track, as Compact's row
-  // did before entries collapsed; on a phone and in Comfortable they stay at the body's end.
-  const actionsInHead = density === "compact" && !phone;
+  // The row keeps its main action when the entry opens, so the button never moves; the body's row has the others.
+  const others = actions.filter((action) => action !== main);
+  // Its own question is open in the body: the button waits for that answer.
+  const asks = main !== null && (confirming !== null ? confirming === main.id : asked?.id === main.id);
+  // On a phone the main action comes after what the entry wants, so an open entry keeps that line, in full, and the
+  // button stays under it.
+  const lineInHead = !open || (phone && main !== null);
   // The project's mark by its name on an entry: when Card state ticks Project mark (global.css, data-card-mark).
   // Home's project headings always carry it.
   const projectMark = (
@@ -277,7 +279,7 @@ export function ForYouEntry({
     </span>
   );
   // Spec's Pause before the planner, wherever Sign off is offered: right after it, or on a phone a row of its own under
-  // the buttons (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows).
+  // it (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows).
   const hasSignoff = actions.some((action) => action.id === "signoff");
   const pauseSwitch = hasSignoff ? (
     <PauseSwitch
@@ -290,12 +292,11 @@ export function ForYouEntry({
   ) : null;
   const actionsRow = (
     <div className={styles.actions}>
-      {actions.map((action) => (
+      {others.map((action) => (
         <Fragment key={action.id}>
           <Button
             compact
             icon={`laneActions.${action.id}`}
-            variant={action.primary ? "primary" : "secondary"}
             disabled={busy || !action.enabled}
             title={action.reason ?? undefined}
             onClick={() => void press(action)}
@@ -305,15 +306,10 @@ export function ForYouEntry({
           {action.id === "signoff" && !phone ? pauseSwitch : null}
         </Fragment>
       ))}
-      <ButtonLink
-        to={cardPath}
-        state={fromHere}
-        compact
-        variant={answered || actions.length > 0 ? "secondary" : "primary"}
-      >
+      <ButtonLink to={cardPath} state={fromHere} compact>
         {linkLabel(item)}
       </ButtonLink>
-      {phone ? pauseSwitch : null}
+      {phone && main?.id !== "signoff" ? pauseSwitch : null}
     </div>
   );
   return (
@@ -355,10 +351,10 @@ export function ForYouEntry({
           </Link>
         </span>
         <span className={styles.ago}>{ago(item.since, nowMs)}</span>
-        {/* Where the card is, and what it wants there: the coupon track, its own stub lit, beside the lane and the kind.
-            An idea that's ready has no track: it hasn't started, and the tag says "Ideas · ready". With Pill ticked
-            in Card state, the tag is drawn as the entry's pill. A Refine card's route says what it leaves out
-            here, so Good on the row is never pressed blind. */}
+        {/* Where the card is, what it wants there, and one line of it: the coupon track, its own stub lit, then the lane
+            and the kind, then the line, cut: the open entry's body says it in full. An idea that's ready has no track:
+            it hasn't started, and the tag says "Ideas · ready". With Pill ticked in Card state, the tag is drawn as the
+            entry's pill. */}
         <div className={styles.where}>
           {item.card.lane !== "ideas" ? (
             <LaneSteps current={item.card.lane} compact state={state} skipped={item.card.skipped ?? []} />
@@ -366,37 +362,37 @@ export function ForYouEntry({
           <Badge tone={state} className={styles.tag} data-card-mark="tag">
             {tagText(item)}
           </Badge>
-          {leavesOut ? <span className={styles.leavesOut}>{leavesOut}</span> : null}
+          {lineInHead ? (
+            <p className={styles.line} title={item.text}>
+              {item.text}
+            </p>
+          ) : null}
         </div>
-        {/* What the entry wants, cut to one line: the open entry's body says it in full. */}
-        {open ? null : (
-          <p className={styles.line} title={item.text}>
-            {item.text}
-          </p>
-        )}
-        {!open && main ? (
+        {/* The main action, then what it goes ahead with: Sign off reads the pause switch, so it shows under it, never a
+            pause you didn't see; and a Refine card's route says what it leaves out, so Good is never pressed blind. */}
+        {main || leavesOut ? (
           <div className={styles.main}>
-            <Button
-              compact
-              icon={`laneActions.${main.id}`}
-              variant={main.primary ? "primary" : "secondary"}
-              disabled={busy}
-              onClick={() => void press(main, false, true)}
-            >
-              {main.label}
-            </Button>
-            {/* Sign off on a collapsed row reads the switch too, so it shows beside it: never a pause you didn't see. */}
-            {main.id === "signoff" ? pauseSwitch : null}
+            {main ? (
+              <Button
+                compact
+                icon={`laneActions.${main.id}`}
+                disabled={busy || asks}
+                onClick={() => void press(main, false, true)}
+              >
+                {main.label}
+              </Button>
+            ) : null}
+            {main?.id === "signoff" ? pauseSwitch : null}
+            {leavesOut ? <span className={styles.leavesOut}>{leavesOut}</span> : null}
           </div>
         ) : null}
-        {open && actionsInHead && !confirming ? <div className={styles.main}>{actionsRow}</div> : null}
       </div>
       <div id={bodyId} className={styles.body} hidden={!open}>
         {/* The form asks the question itself, so the line would only repeat it. */}
         {answered && item.pending ? (
           <PendingCard item={item.pending} onError={setError} placement="entry" />
         ) : (
-          <p className={styles.text}>{item.text}</p>
+          lineInHead && open ? null : <p className={styles.text}>{item.text}</p>
         )}
         <AppLine app={item.app} />
         {item.once ? (
@@ -427,7 +423,7 @@ export function ForYouEntry({
           />
         ) : (
           <>
-            {actionsInHead ? null : actionsRow}
+            {actionsRow}
             {asked ? (
               <ConfirmRow
                 action={asked}

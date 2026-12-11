@@ -11,6 +11,8 @@ import type { ProjectChatLive } from "./projectChatState";
 import { Button } from "./ui/Button";
 import { Panel } from "./ui/Panel";
 import { TextBox } from "./ui/TextBox";
+// The reply row is the card chat's own, so the two can't drift apart.
+import chatStyles from "./Chat.module.css";
 import styles from "./ProjectChatPane.module.css";
 
 const TALK_IT_OVER = "Talk it over: the question closes unanswered";
@@ -27,7 +29,7 @@ interface Props {
   onChanged: () => void;
 }
 
-/** The chat column: the log, the draft form while one is open, the reply box, Stop while a turn runs, and Make it an idea at the end of the Send row. */
+/** The chat column: the log, the draft form while one is open, the reply row, and under it Stop while a turn runs, Make it an idea and Make it phases. */
 export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged }: Props) {
   const detail = live?.detail ?? null;
   const drafting = detail?.draft?.status === "drafting";
@@ -130,19 +132,19 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
           </p>
         ) : null}
         <form
-          className={styles.reply}
+          className={chatStyles.reply}
           onSubmit={(event) => {
             event.preventDefault();
             if (canSend) void send();
           }}
         >
-          <label className={styles.label} htmlFor="chat-reply">
+          <label className={chatStyles.label} htmlFor="chat-reply">
             Your message
           </label>
           <TextBox
             ref={replyRef}
             id="chat-reply"
-            className={styles.input}
+            className={chatStyles.input}
             rows={3}
             value={text}
             placeholder={canChatAbout(detail?.pending) ? TALK_IT_OVER : undefined}
@@ -151,32 +153,38 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
             canSend={canSend}
             onChange={(event) => setText(event.target.value)}
           />
-          {drafting ? <p className={styles.hint}>{detail?.draft?.kind === "phases" ? PHASES_DRAFTING : IDEA_DRAFTING}</p> : null}
-          <div className={styles.actions}>
-            <Button type="submit" variant="primary" disabled={!canSend}>
-              Send
-            </Button>
-            {detail?.turnRunning && chatId ? <Button onClick={() => void run(() => api.stopChat(chatId))}>Stop</Button> : null}
-            <div className={styles.end}>
-              <Button
-                icon="navigation.ideas"
-                disabled={block !== null || !chatId}
-                title={block ?? undefined}
-                onClick={() => chatId && void run(() => api.draftIdea(chatId))}
-              >
-                Make it an idea
-              </Button>
-              <Button
-                icon="navigation.make-phases"
-                disabled={block !== null || !chatId}
-                title={block ?? undefined}
-                onClick={() => chatId && void run(() => api.draftIdea(chatId, "phases"))}
-              >
-                Make it phases
-              </Button>
-            </div>
-          </div>
+          {drafting ? <p className={chatStyles.hint}>{detail?.draft?.kind === "phases" ? PHASES_DRAFTING : IDEA_DRAFTING}</p> : null}
+          <Button type="submit" variant="primary" className={chatStyles.send} disabled={!canSend}>
+            Send
+          </Button>
         </form>
+        <div className={styles.actions}>
+          {detail?.turnRunning && chatId ? (
+            <Button compact onClick={() => void run(() => api.stopChat(chatId))}>
+              Stop
+            </Button>
+          ) : null}
+          <div className={styles.make}>
+            <Button
+              compact
+              icon="navigation.ideas"
+              disabled={block !== null || !chatId}
+              title={block ?? undefined}
+              onClick={() => chatId && void run(() => api.draftIdea(chatId))}
+            >
+              Make it an idea
+            </Button>
+            <Button
+              compact
+              icon="navigation.make-phases"
+              disabled={block !== null || !chatId}
+              title={block ?? undefined}
+              onClick={() => chatId && void run(() => api.draftIdea(chatId, "phases"))}
+            >
+              Make it phases
+            </Button>
+          </div>
+        </div>
       </div>
     </Panel>
   );

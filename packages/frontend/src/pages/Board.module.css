@@ -1,34 +1,67 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
 .main {
-  padding: var(--space-8);
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+  min-width: 0;
+  padding: var(--page-gutter);
 }
 
+/* By lane: the page is as tall as the window, so the board scrolls in its own box and its scrollbars, the lane names
+   and the project names are always in view. A phone stacks the lanes instead, and scrolls as a page does. */
+@media (min-width: 40.01rem) {
+  .page[data-layout="lane"] {
+    height: 100dvh;
+  }
+
+  .page[data-layout="lane"] > .main {
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+/* One row: the page's title as on every page (PageFrame.module.css), what the board holds, the layout, and the
+   project path at the right end. */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-6);
-}
-
-.heading {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-7);
+  gap: var(--space-3) var(--space-6);
 }
 
 .title {
+  min-height: var(--control-height);
+  align-content: center;
+  font-family: var(--font-head);
   font-size: var(--text-2xl);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
 }
 
 .summary {
-  margin-top: var(--space-1);
+  min-width: 0;
   color: var(--color-text-muted);
   font-size: var(--text-md);
+  line-height: var(--leading-tight);
+}
+
+/* Wide enough for the whole row: a long summary takes a second line instead of sending the project path down */
+@media (min-width: 80rem) {
+  .toolbar,
+  .addProject {
+    flex-wrap: nowrap;
+  }
+
+  .title,
+  .switches,
+  .addProject {
+    flex: none;
+  }
 }
 
 .switches {
@@ -95,8 +128,9 @@
 
 /* By lane's phase bands, in the same columns as the lane headers. */
 .bandRow {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: var(--board-columns);
+  grid-template-columns: subgrid;
 }
 
 .bandCell {
@@ -138,6 +172,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  margin-left: auto;
 }
 
 .label {
@@ -173,32 +208,96 @@
 }
 
 .scroll {
-  overflow-x: auto;
+  min-height: 0;
+  overflow: auto;
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-lg);
 }
 
+/* The lanes share the window's width, each at least wide enough for a tile; a lane with no card is as wide as its name.
+   The rows take their columns from here (subgrid), so they line up. */
 .grid {
-  width: max-content;
-  --board-columns: var(--project-col-width) repeat(10, var(--lane-width));
+  --board-project: var(--board-project-col-width);
+  --lane-ideas: minmax(var(--lane-min-width), 1fr);
+  --lane-refine: minmax(var(--lane-min-width), 1fr);
+  --lane-mockup: minmax(var(--lane-min-width), 1fr);
+  --lane-spec: minmax(var(--lane-min-width), 1fr);
+  --lane-plan: minmax(var(--lane-min-width), 1fr);
+  --lane-build: minmax(var(--lane-min-width), 1fr);
+  --lane-check: minmax(var(--lane-min-width), 1fr);
+  --lane-tryit: minmax(var(--lane-min-width), 1fr);
+  --lane-ship: minmax(var(--lane-min-width), 1fr);
+  --lane-done: minmax(var(--lane-min-width), 1fr);
+  display: grid;
+  grid-template-columns:
+    var(--board-project) var(--lane-ideas) var(--lane-refine) var(--lane-mockup) var(--lane-spec) var(--lane-plan)
+    var(--lane-build) var(--lane-check) var(--lane-tryit) var(--lane-ship) var(--lane-done);
 }
 
-/* Compact (docs/specs/2026-11-28-compact-by-lane-for-a-13-screen.md): the lanes share the window's width. A definite
-   width keeps the separately gridded rows lined up. */
+/* Compact (docs/specs/2026-11-28-compact-by-lane-for-a-13-screen.md): the project column narrows, and Done is a count. */
 .grid[data-compact] {
-  width: 100%;
-  min-width: calc(var(--project-col-width-compact) + 9 * var(--lane-min-width-compact) + var(--done-col-width-compact));
-  --board-columns: var(--project-col-width-compact) repeat(9, minmax(var(--lane-min-width-compact), 1fr))
-    var(--done-col-width-compact);
+  --board-project: var(--project-col-width-compact);
+  --lane-done: var(--done-col-width-compact);
+}
+
+.grid:has(.headCell[data-lane="refine"][data-empty]) {
+  --lane-refine: max-content;
+}
+
+.grid:has(.headCell[data-lane="mockup"][data-empty]) {
+  --lane-mockup: max-content;
+}
+
+.grid:has(.headCell[data-lane="spec"][data-empty]) {
+  --lane-spec: max-content;
+}
+
+.grid:has(.headCell[data-lane="plan"][data-empty]) {
+  --lane-plan: max-content;
+}
+
+.grid:has(.headCell[data-lane="build"][data-empty]) {
+  --lane-build: max-content;
+}
+
+.grid:has(.headCell[data-lane="check"][data-empty]) {
+  --lane-check: max-content;
+}
+
+.grid:has(.headCell[data-lane="tryit"][data-empty]) {
+  --lane-tryit: max-content;
+}
+
+.grid:has(.headCell[data-lane="ship"][data-empty]) {
+  --lane-ship: max-content;
+}
+
+.grid:has(.headCell[data-lane="done"][data-empty]) {
+  --lane-done: max-content;
 }
 
 .grid[data-compact] .headCell {
   padding: var(--space-2);
 }
 
+/* The lane names stay at the top of the box while you scroll down, over the tiles */
 .headRow {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: var(--board-columns);
+  grid-template-columns: subgrid;
+  background: var(--color-page);
+}
+
+/* "Projects" stays at the box's left edge, as the project names under it do */
+.headCell:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  border-right: var(--border-width) solid var(--color-border);
+  background: var(--color-page);
 }
 
 .headCell {
@@ -210,7 +309,7 @@
   color: var(--color-text-secondary);
 }
 
-.headCell + .headCell {
+.headCell + .headCell + .headCell {
   border-left: var(--border-width) solid var(--color-border);
 }
 
@@ -240,6 +339,36 @@
   font-weight: var(--weight-regular);
 }
 
+/* An empty lane is as wide as its name: who works there wraps inside it, and never widens it */
+.headCell[data-empty] .who {
+  width: 0;
+  min-width: 100%;
+}
+
 .empty {
   color: var(--color-text-muted);
+}
+
+@media (max-width: 40rem) {
+  .main {
+    padding: var(--space-5) var(--page-gutter-phone) var(--page-gutter);
+  }
+
+  .title {
+    min-height: var(--target-touch);
+  }
+
+  .addProject {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .addProject > label {
+    flex-basis: 100%;
+  }
+
+  .addProject > div {
+    flex: 1;
+    min-width: 0;
+  }
 }

@@ -1,51 +1,3 @@
-.page {
-  display: flex;
-  flex-direction: column;
-  min-height: 100dvh;
-}
-
-.main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  max-width: var(--page-max-width);
-  width: 100%;
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-8) var(--space-8);
-}
-
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: fit-content;
-  max-width: 100%;
-  color: var(--color-link);
-  font-size: var(--text-md);
-  text-decoration-line: var(--decoration-link);
-}
-
-.back:hover {
-  text-decoration: underline;
-}
-
-.backTitle {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.title {
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-bold);
-}
-
-.subtitle {
-  margin-top: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--text-md);
-}
-
 .muted {
   color: var(--color-text-muted);
 }
@@ -60,19 +12,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.layout {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6);
-  align-items: flex-start;
-}
-
 /* The visits, oldest first, as a timeline. Stays in view while the open visit scrolls by. */
 .visits {
   position: sticky;
   top: var(--space-6);
-  flex: 1 1 var(--history-list-width);
-  max-width: var(--history-list-width);
   min-width: 0;
   max-height: calc(100dvh - 2 * var(--space-6));
   overflow-y: auto;
@@ -224,7 +167,6 @@
 
 /* The open visit, right of the list */
 .pane {
-  flex: 999 1 calc(var(--lane-width) * 3);
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -237,16 +179,10 @@
   gap: var(--space-4);
 }
 
-.heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-4);
-}
-
-.heading h2 {
-  font-size: var(--text-xl);
-  font-weight: var(--weight-bold);
+/* The badge stands by the title; the panel's own gap is the space under the head */
+.head > .heading {
+  justify-content: flex-start;
+  margin-bottom: 0;
 }
 
 .steps {
@@ -374,9 +310,7 @@
 @media (max-width: 60rem) {
   .visits {
     position: static;
-    max-width: none;
     max-height: none;
-    flex-basis: 100%;
   }
 }
 
@@ -524,4 +458,59 @@
 
 .timeScroll {
   overflow-x: auto;
+}
+
+/* A phone: each lane is its name with its time at the right end, and its other figures under it, each with its name.
+   Nothing scrolls sideways. */
+@media (max-width: 40rem) {
+  .timeScroll {
+    overflow-x: visible;
+  }
+
+  .timeTable,
+  .timeTable tbody {
+    display: block;
+  }
+
+  .timeTable thead {
+    display: none;
+  }
+
+  .timeTable tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-4) 0;
+    border-bottom: var(--border-width) solid var(--color-border);
+  }
+
+  .timeTable tbody th,
+  .timeTable td {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .timeTable tbody th {
+    grid-column: 1 / -2;
+    font-weight: var(--weight-semibold);
+  }
+
+  .timeTable th + td {
+    grid-column: -2 / -1;
+    font-weight: var(--weight-semibold);
+    text-align: end;
+  }
+
+  .timeTable td + td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--color-text-muted);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
+  }
+
+  .figure {
+    white-space: normal;
+  }
 }

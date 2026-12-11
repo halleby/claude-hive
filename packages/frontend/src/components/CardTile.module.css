@@ -37,6 +37,21 @@
   cursor: grab;
 }
 
+/* The card's project, on the phone's By lane, where no row names it */
+.project {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.projectMark {
+  display: inline-flex;
+}
+
 /* The title: the whole of it is the button, the state's icon (when Card state ticks it) before its words */
 .title {
   display: flex;
