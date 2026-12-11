@@ -5,6 +5,11 @@
 // scripts, fonts and fetch() send `Origin: null`, and only GET or HEAD of those files is let through with it. That
 // route alone also sends a CORS header (docs/specs/2026-11-28-mockup-lane-and-designer-role.md).
 //
+// A foreign Origin isn't the only sign of another site: a page you visit can load an image from the API, or send you to
+// it, and the browser then sends no Origin at all. So an API request whose Sec-Fetch-Site says it came from another site
+// is refused too, but for the mockup and result files. A typed address ("none") and a request without the header, which
+// isn't a browser's, go on to the other checks.
+//
 // The guard checks per listener (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The listener and the guard). A
 // request from the 127.0.0.1 listener gets the checks above, unchanged; a Host naming the Meshnet address is refused
 // there, since only loopback names are allowed. A request from the Meshnet listener must name the Meshnet address and
@@ -164,6 +169,11 @@ export function localOnly(ports: number[], remote?: RemoteAccess) {
     }
     const origin = req.headers.origin;
     if (origin !== undefined && !origins.has(origin) && !(origin === "null" && isMockupRead(req))) {
+      res.status(403).json({ error: "Requests from other sites are refused." });
+      return;
+    }
+    const site = req.headers["sec-fetch-site"];
+    if ((site === "cross-site" || site === "same-site") && isApiPath(pathForms(req.path)) && !isMockupRead(req)) {
       res.status(403).json({ error: "Requests from other sites are refused." });
       return;
     }

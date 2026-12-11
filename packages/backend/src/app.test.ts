@@ -244,6 +244,22 @@ describe("the API's local-only guard", () => {
     expect(dev.status).toBe(400); // past the guard, refused by the hive itself
   });
 
+  // docs/changelog/2026-12-11-network-paths-and-cross-site-requests-refused.md
+  it("refuses another site's API request that carries no Origin, as an image or a redirect sends it", async () => {
+    const host = `127.0.0.1:${port}`;
+    for (const site of ["cross-site", "same-site"]) {
+      for (const path of ["/api/folders?path=/", "/API/board", "//api/board", "/%61pi/board"]) {
+        const r = await send("GET", path, { host, "sec-fetch-site": site });
+        expect([site, path, r.status]).toEqual([site, path, 403]);
+      }
+    }
+    // The page's own requests, a typed address and a request that isn't a browser's go on.
+    for (const site of ["same-origin", "none"]) {
+      expect((await send("GET", "/api/board", { host, "sec-fetch-site": site })).status).toBe(200);
+    }
+    expect((await send("GET", "/api/board", { host })).status).toBe(200);
+  });
+
   // docs/specs/2026-11-29-notifications-when-a-card-needs-you.md
   describe("settings and presence", () => {
     const own = () => ({ host: `127.0.0.1:${port}`, "content-type": "application/json", origin: `http://127.0.0.1:${port}` });
@@ -555,6 +571,10 @@ describe("a card's mockup, served (docs/specs/2026-11-28-mockup-lane-and-designe
     expect(script.status).toBe(200);
     expect(script.headers["content-type"]).toMatch(/javascript/);
     expect((await get(url("js/app.js"), { origin: "https://example.com" })).status).toBe(403);
+    // Its requests are another site's by the browser's count, and only its own files answer them.
+    expect((await get(url("js/app.js"), { origin: "null", "sec-fetch-site": "cross-site" })).status).toBe(200);
+    expect((await get(url("index.html"), { "sec-fetch-site": "cross-site" })).status).toBe(200);
+    expect((await get("/api/board", { "sec-fetch-site": "cross-site" })).status).toBe(403);
     // Origin: null reaches nothing but the mockup's files.
     expect((await get("/api/board", { origin: "null" })).status).toBe(403);
     expect((await get(`/api/cards/${cardId}`, { origin: "null" })).status).toBe(403);

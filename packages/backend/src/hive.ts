@@ -143,6 +143,7 @@ export class HttpError extends Error {
 }
 
 const RELATIVE_PATH = "Give a full path, starting with / or ~.";
+const NETWORK_PATH = "A project can't be on a network share. Give a folder on this computer.";
 
 /**
  * How long Ship lets the setup's tests run on a squash. The hive's own `npm test` takes 8 to 10 minutes on a Windows
@@ -1667,6 +1668,8 @@ export class Hive {
     switch (where.kind) {
       case "relative":
         throw new HttpError(400, RELATIVE_PATH);
+      case "network":
+        throw new HttpError(400, NETWORK_PATH);
       case "file":
       case "worktree":
       case "inside-repo":

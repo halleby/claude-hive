@@ -91,6 +91,14 @@ describe("completeFolders", () => {
     expect(await completeFolders("", h)).toEqual(none);
     expect(await completeFolders(`${h}/notes.txt/`, h)).toEqual(none);
   });
+
+  // docs/changelog/2026-12-11-network-paths-and-cross-site-requests-refused.md
+  it("answers an empty list for a network path, without opening it", async () => {
+    // On Windows this PC's own C$ share would answer with its folders if it were opened.
+    for (const path of ["//127.0.0.1/c$/", "\\\\127.0.0.1\\c$/", "/\\127.0.0.1\\c$/", "//?/C:/", "\\\\.\\C:/"]) {
+      expect([path, await completeFolders(path, "/nowhere")]).toEqual([path, { folders: [], more: 0 }]);
+    }
+  });
 });
 
 describe("classifyFolder", () => {
@@ -100,6 +108,12 @@ describe("classifyFolder", () => {
     expect(await classify("some/folder")).toEqual({ kind: "relative" });
     expect(await classify("")).toEqual({ kind: "relative" });
     expect(await classify("~root/x")).toEqual({ kind: "relative" });
+  });
+
+  it("calls a network path network, spaces around it or not", async () => {
+    for (const path of ["//127.0.0.1/c$/x", "  //127.0.0.1/c$ ", "\\\\127.0.0.1\\c$", "/\\127.0.0.1\\c$"]) {
+      expect([path, await classify(path)]).toEqual([path, { kind: "network" }]);
+    }
   });
 
   it("calls a file a file", async () => {

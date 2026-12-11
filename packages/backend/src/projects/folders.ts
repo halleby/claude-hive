@@ -12,13 +12,20 @@ export const COMPLETION_LIMIT = 50;
 const NONE: FolderCompletions = { folders: [], more: 0 };
 
 /**
- * `~` alone is `<home>/` and `~/x` is `<home>/x`. Null for anything that still isn't an absolute path: `~user`, an
- * empty string, or a relative path.
+ * A path that starts with two slashes of either kind: on Windows a network share or a device (`\\server\share`,
+ * `//server/share`, `\\?\…`). Merely looking at one connects to that server and signs in to it, so no such path is
+ * ever opened (docs/changelog/2026-12-11-network-paths-and-cross-site-requests-refused.md).
+ */
+export const isNetworkPath = (path: string): boolean => /^[\\/]{2}/.test(path);
+
+/**
+ * `~` alone is `<home>/` and `~/x` is `<home>/x`. Null for anything that still isn't an absolute path on this computer:
+ * `~user`, an empty string, a relative path, or a network path.
  */
 export function expandHome(typed: string, home: string): string | null {
   if (typed === "~") return `${home}/`;
   if (typed.startsWith("~/")) return home + typed.slice(1);
-  if (!typed || typed.startsWith("~") || !isAbsolute(typed)) return null;
+  if (!typed || typed.startsWith("~") || isNetworkPath(typed) || !isAbsolute(typed)) return null;
   return typed;
 }
 
@@ -60,6 +67,8 @@ async function isFolder(path: string): Promise<boolean> {
 /** What a typed path is. Every path in it is real, except `missing`'s tail, which is as typed. */
 export type FolderClass =
   | { kind: "relative" }
+  /** On a network share: never opened, so nothing else is known of it. */
+  | { kind: "network" }
   | { kind: "file"; path: string }
   /**
    * A linked worktree's top folder or a folder inside one; `repo` is the main checkout, or, when `addable` is false,
@@ -84,6 +93,7 @@ export async function classifyFolder(
   home: string,
   git: { repoAt(dir: string): Promise<RepoAt | null> },
 ): Promise<FolderClass> {
+  if (isNetworkPath(path.trim())) return { kind: "network" };
   const expanded = expandHome(path.trim(), home);
   if (!expanded) return { kind: "relative" };
   const target = resolve(expanded);
