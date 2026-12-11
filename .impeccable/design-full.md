@@ -420,7 +420,7 @@ Four skins share one structure and differ only in token values: **Andon** (the d
 **Key Characteristics:**
 - Quiet by default; lit only for needs-you and stopped.
 - Hairlines and surface steps carry structure; panels carry no shadow.
-- One signature move, the coupon track, in every skin: full size on the card page, in miniature on Board tiles, Home's mini tiles and entries, and the phone's Home.
+- One signature move, the coupon track, in every skin: full size on the card page, in miniature on Board tiles and Home's mini tiles and entries, and as a slim bar without icons on a phone's Home.
 - A card's state shows in every mark Settings' Card state ticks, in any mix; the default is the coupon track's lit stub alone.
 - A skin is a set of token values; components never know which skin is on.
 

@@ -287,3 +287,33 @@
 :global(:root[data-card-marks]:not([data-card-marks~="track"])) .segmentMark {
   display: none;
 }
+
+/* Home on a phone: the miniature as a slim bar (docs/changelog/2026-12-11-slim-bar-on-the-phones-home.md). Lanes behind
+   the card are in muted ink, lanes to come faint, a skipped lane is a gap. The card's own is the lamp when it needs you,
+   and plain ink when it doesn't or without Lit track. */
+.strip[data-slim] {
+  height: var(--slim-track-height);
+  gap: var(--slim-track-gap);
+}
+
+.strip[data-slim] > .segment {
+  border: 0;
+  background: var(--color-stub-future-border);
+}
+
+.strip[data-slim] > .segment[data-status="past"] {
+  background: var(--color-text-muted);
+}
+
+.strip[data-slim] > .segment[data-status="skipped"] {
+  background: none;
+}
+
+.strip[data-slim] > .segment[data-status="current"],
+:global(:root[data-card-marks]:not([data-card-marks~="track"])) .strip[data-slim] > .segment[data-status="current"] {
+  background: var(--color-text);
+}
+
+.strip[data-slim] > .segment[data-status="current"][data-state="needs-you"] {
+  background: var(--state-lamp);
+}

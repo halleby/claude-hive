@@ -107,9 +107,10 @@ button.title {
 }
 
 /* Start, the lane's name (By project), the track and, when Card state ticks Pill, the pill, in one row. Delete sits over its
-   end while you point at the tile. */
+   end while you point at the tile. It stands at the tile's foot, so the buttons of tiles side by side line up. */
 .meta {
   position: relative;
+  margin-top: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

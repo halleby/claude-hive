@@ -685,8 +685,8 @@ describe("ForYouEntry over Meshnet and on a phone", () => {
     expect(screen.getByText("flux")).toBeInTheDocument();
   });
 
-  // docs/changelog/2026-12-11-the-rest-of-the-design-check.md: the button stands beside the track, so its words alone fit.
-  it("on a phone draws the row's button without its icon, beside a track of the phone's width", () => {
+  // docs/changelog/2026-12-11-slim-bar-on-the-phones-home.md: the button stands beside the entry's words, over the track.
+  it("on a phone draws the row's button without its icon, beside the line, over a slim track across the entry", () => {
     phone(true);
     render(
       <MemoryRouter>
@@ -694,9 +694,13 @@ describe("ForYouEntry over Meshnet and on a phone", () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("button", { name: "Accept" }).querySelector("svg")).toBeNull();
+    const foot = screen.getByRole("button", { name: "Accept" }).closest(`.${styles.foot}`)!;
+    expect(foot.querySelector(`.${styles.line}`)).toHaveTextContent(item.text);
+    const track = document.querySelector("ol")!;
+    expect(track).toHaveAttribute("data-slim", "true");
+    expect(track.querySelector("svg")).toBeNull();
     const query = css.slice(css.indexOf("@media (max-width: 40rem)"));
-    expect(query).toMatch(/--entry-track-width:\s*var\(--entry-track-width-phone\)/);
-    expect(query).toMatch(/\.head:has\(ol\) > \.main\s*\{\s*max-width:\s*calc\(100% - var\(--entry-track-width\)/);
+    expect(query).toMatch(/\.where > ol\s*\{\s*grid-area: track;\s*width: 100%;/);
   });
 
   it("on a phone hides the project mark when asked, as By project does", () => {

@@ -242,6 +242,29 @@ describe("the miniature track", () => {
   });
 });
 
+describe("the slim bar, a phone's miniature track", () => {
+  it("draws the ten lanes with no icon, and marks itself for its own look", () => {
+    const { container } = render(<LaneSteps current="check" compact slim state="needs-you" skipped={["mockup"]} />);
+    expect(container.querySelector("ol")).toHaveAttribute("data-slim", "true");
+    expect(container.querySelectorAll("li")).toHaveLength(10);
+    expect(container.querySelector("svg")).toBeNull();
+    expect(container.querySelector('li[data-state="needs-you"]')).toHaveAttribute("data-status", "current");
+  });
+
+  it("lights the card's own lane only when it needs you, and only while Lit track is ticked", () => {
+    const steps = sheet("LaneSteps.module.css");
+    expect(rule(steps, '.strip[data-slim] > .segment[data-status="current"][data-state="needs-you"]')).toContain(
+      "background: var(--state-lamp);",
+    );
+    expect(
+      rule(
+        steps,
+        '.strip[data-slim] > .segment[data-status="current"], :global(:root[data-card-marks]:not([data-card-marks~="track"])) .strip[data-slim] > .segment[data-status="current"]',
+      ),
+    ).toContain("background: var(--color-text);");
+  });
+});
+
 describe("the Card state rules", () => {
   const global = sheet("global.css");
   const tokens = sheet("tokens.css");
@@ -290,6 +313,10 @@ describe("the Card state rules", () => {
     expect(quiet).toContain("background: var(--color-surface);");
     expect(quiet).toContain("border-color: var(--color-stub-current-border);");
     expect(rule(steps, ':global(:root[data-card-marks]:not([data-card-marks~="track"])) .segmentMark')).toContain("display: none;");
+  });
+
+  it("stands a tile's button or track at its foot, so those of tiles side by side line up", () => {
+    expect(rule(sheet("CardTile.module.css"), ".meta")).toContain("margin-top: auto;");
   });
 
   it("keeps the ten stubs one width, and the lane's name above a mini tile's track, so tracks line up", () => {
@@ -406,7 +433,7 @@ describe("the Density rules", () => {
     expect(rule(entry, ".where > ol")).toContain("width: var(--entry-track-width);");
     const phone = strip(entry).slice(strip(entry).indexOf("@media (max-width: 40rem)"));
     expect(rule(phone, ".head")).toContain(
-      'grid-template-areas: "project tag age ." "title title title title" "line line line line" "act act act act";',
+      'grid-template-areas: "project tag age ." "title title title title" "foot foot foot foot" "track track track track";',
     );
   });
 });

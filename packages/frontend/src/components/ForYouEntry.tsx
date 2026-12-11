@@ -301,6 +301,48 @@ export function ForYouEntry({
       : null;
   const openText = open ? null : openLabel(item);
   const reason = greyedReason(actions);
+  const line = lineInHead ? (
+    <p className={styles.line} title={item.text}>
+      {item.text}
+    </p>
+  ) : null;
+  // What the main action goes ahead with: an open entry shows Sign off's pause switch and a closed one says that it's
+  // on; and a Refine card's route says what it leaves out, so neither is pressed blind.
+  const notes = (
+    <>
+      {leavesOut ? <span className={styles.leavesOut}>{leavesOut}</span> : null}
+      {pauses ? <span className={styles.leavesOut}>{pauses}</span> : null}
+    </>
+  );
+  // A question or a stopped card has no main action: its button opens the entry.
+  const rowButton = openText ? (
+    <Button
+      compact
+      aria-expanded={false}
+      aria-controls={bodyId}
+      aria-label={`${openText} “${item.card.title}”`}
+      onClick={() => {
+        onOpenChange(true);
+        // The button goes as the entry opens: the keyboard carries on from the entry's own toggle.
+        toggle.current?.focus();
+      }}
+    >
+      {openText}
+    </Button>
+  ) : main ? (
+    <>
+      <Button
+        compact
+        // A phone's button stands beside the entry's words: its own words alone, so the longest fits.
+        icon={phone ? undefined : `laneActions.${main.id}`}
+        disabled={busy || asks}
+        onClick={() => void press(main, false, true)}
+      >
+        {main.label}
+      </Button>
+      {main.id === "signoff" ? pauseSwitch : null}
+    </>
+  ) : null;
   const actionsRow = others.length > 0 ? (
     <div className={styles.actions}>
       {others.map((action) => (
@@ -366,51 +408,29 @@ export function ForYouEntry({
             entry's pill. */}
         <div className={styles.where}>
           {item.card.lane !== "ideas" ? (
-            <LaneSteps current={item.card.lane} compact state={state} skipped={item.card.skipped ?? []} />
+            <LaneSteps current={item.card.lane} compact slim={phone} state={state} skipped={item.card.skipped ?? []} />
           ) : null}
           <Badge tone={state} className={styles.tag} data-card-mark="tag">
             {tagText(item)}
           </Badge>
-          {lineInHead ? (
-            <p className={styles.line} title={item.text}>
-              {item.text}
-            </p>
-          ) : null}
+          {phone ? null : line}
         </div>
-        {/* The main action, then what it goes ahead with: an open entry shows Sign off's pause switch and a closed one
-            says that it's on; and a Refine card's route says what it leaves out, so neither is pressed blind. A question
-            or a stopped card has no main action: its button opens the entry. */}
-        {main || leavesOut || pauses || openText ? (
+        {/* The desktop's last column: the main action, and its notes under it. On a phone, the foot: what the entry says
+            and the notes, then the button at the right end, in the same place on every entry. */}
+        {phone ? (
+          line || leavesOut || pauses || rowButton ? (
+            <div className={styles.foot}>
+              <div className={styles.says}>
+                {line}
+                {notes}
+              </div>
+              {rowButton ? <div className={styles.main}>{rowButton}</div> : null}
+            </div>
+          ) : null
+        ) : rowButton || leavesOut || pauses ? (
           <div className={styles.main}>
-            {openText ? (
-              <Button
-                compact
-                aria-expanded={false}
-                aria-controls={bodyId}
-                aria-label={`${openText} “${item.card.title}”`}
-                onClick={() => {
-                  onOpenChange(true);
-                  // The button goes as the entry opens: the keyboard carries on from the entry's own toggle.
-                  toggle.current?.focus();
-                }}
-              >
-                {openText}
-              </Button>
-            ) : null}
-            {main ? (
-              <Button
-                compact
-                // A phone's button stands beside the track: its words alone, so the longest fits.
-                icon={phone ? undefined : `laneActions.${main.id}`}
-                disabled={busy || asks}
-                onClick={() => void press(main, false, true)}
-              >
-                {main.label}
-              </Button>
-            ) : null}
-            {main?.id === "signoff" ? pauseSwitch : null}
-            {leavesOut ? <span className={styles.leavesOut}>{leavesOut}</span> : null}
-            {pauses ? <span className={styles.leavesOut}>{pauses}</span> : null}
+            {rowButton}
+            {notes}
           </div>
         ) : null}
       </div>

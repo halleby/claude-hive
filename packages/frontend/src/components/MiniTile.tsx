@@ -77,7 +77,7 @@ export function MiniTile({ card, mark, projectName, showProject = true }: Props)
       </span>
       <span className={styles.meta}>
         <span className={styles.lane}>{laneName}</span>
-        <LaneSteps current={card.lane} compact state={stubStateOf(card)} hint={queued} skipped={card.skipped ?? []} />
+        <LaneSteps current={card.lane} compact slim={phone} state={stubStateOf(card)} hint={queued} skipped={card.skipped ?? []} />
       </span>
       {/* On its own line, so it never shortens the track: shown when Card state ticks Pill, and taking no room
           otherwise (global.css, data-card-mark). */}

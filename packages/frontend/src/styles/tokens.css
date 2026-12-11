@@ -919,8 +919,11 @@
   --mini-track-radius: var(--r-1);
   /* A Home entry's track: one width on every entry, so the tag and the line share its row */
   --entry-track-width: 176px;
-  /* A phone's, short enough for the row's button to stand beside it */
-  --entry-track-width-phone: 100px;
+  /* A phone's: a slim bar across the entry's foot */
+  --slim-track-height: 5px;
+  --slim-track-gap: 3px;
+  /* The least room a phone's entry leaves its words before the button takes a row of its own */
+  --entry-says-min-width: 152px;
   /* The most room a Home entry's main action takes before its words wrap */
   --entry-action-max-width: 20rem;
   /* The least room a tile's track takes before it drops under Start */

@@ -134,6 +134,9 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
   `PhoneHome` there). The desktop rules aren't touched, and between 40rem and 60rem Home is as it is on the desktop.
 - **Targets are 44px:** a compact `Button` is `--target-touch` (44px) tall in `--text-base` on a phone, as are the
   sheets' rows and the Pair page's field and links. The desktop's `--target-min` stays 32px.
+- **Home's track is a slim bar** (`LaneSteps`' `slim`), on entries and mini tiles, with no icons: muted ink behind, the
+  lamp for now (plain ink while it works), faint to come, a gap for a left-out lane. On an entry it's the foot, and the
+  main action is at the right end above it, with the line beside it; a button too long for that takes its own row.
 - **One exception:** a Home entry's toggle stays 24px, because the whole head of the entry is the tap target.
 - **Text fields are 16px** (`--text-input-touch`), so iOS doesn't zoom into one that gets focus.
 - **The card's buttons are pinned to the bottom of the window** (`LaneBar`'s `.dock`): the main one, or Stop while a

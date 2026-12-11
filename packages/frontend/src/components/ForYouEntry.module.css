@@ -352,8 +352,9 @@
 }
 
 /* A phone, in both densities: one column, every line at one left edge. The project, the lane and what the card wants
-   there, the age and the toggle; the title; what the entry says, on one line; then the track with the main action
-   beside it. In By project the heading says the project, so the lane starts the first line. */
+   there, the age and the toggle; the title; what the entry says, on two lines at most, with the main action at the right
+   end; then the track as a slim bar across the foot. In By project the heading says the project, so the lane starts the
+   first line. */
 @media (max-width: 40rem) {
   .entry,
   :global(:root[data-density="compact"]) .entry {
@@ -361,8 +362,6 @@
     padding: var(--space-3) var(--space-5) var(--space-3) calc(var(--space-5) + var(--card-rail-width-wide));
     border-radius: var(--radius-lg);
     --entry-first-line: var(--control-height-sm);
-    --entry-track-width: var(--entry-track-width-phone);
-    --mini-track-gap: var(--border-width);
   }
 
   :global(:root[data-density="compact"]) .entry + .entry {
@@ -381,17 +380,9 @@
     grid-template-areas:
       "project tag age ."
       "title title title title"
-      "line line line line"
-      "act act act act";
+      "foot foot foot foot"
+      "track track track track";
     gap: var(--space-1);
-  }
-
-  /* An idea has no track: its line stands beside the button instead */
-  .head:has(> .main):not(:has(ol)) {
-    grid-template-areas:
-      "project tag age ."
-      "title title title title"
-      "line line act act";
   }
 
   .head:not(:has(> .project)) .tag {
@@ -449,39 +440,55 @@
     content: "· ";
   }
 
-  /* One line of what the entry wants; open, all of it */
+  /* What the entry says, then its button at the right end, in the same place on every entry. A button too long to share
+     the row takes one of its own. */
+  .foot {
+    grid-area: foot;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+  }
+
+  .says {
+    flex: 1 1 var(--entry-says-min-width);
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  /* Two lines of what the entry wants; open, all of it */
   .line {
-    grid-area: line;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--tile-title-lines);
+    line-clamp: var(--tile-title-lines);
+    line-height: var(--leading-tight);
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .entry[data-open="true"] .line {
+    display: block;
     overflow: visible;
-    white-space: normal;
-  }
-
-  /* The track and the main action on one row, the track centred on the button. The button gives way, not the track. */
-  .where > ol {
-    grid-area: act;
-    align-self: start;
-    justify-self: start;
-  }
-
-  .head:has(> .main) > .where > ol {
-    margin-top: calc((var(--target-touch) - var(--mini-track-height)) / 2);
   }
 
   .main {
-    grid-area: act;
-    justify-self: end;
+    max-width: 100%;
     padding-left: 0;
   }
 
-  .head > .main > button {
+  .main > button {
     padding-inline: var(--space-4);
   }
 
-  .head:has(ol) > .main {
-    max-width: calc(100% - var(--entry-track-width) - var(--space-4));
+  /* The track, a slim bar across the entry's foot */
+  .where > ol {
+    grid-area: track;
+    width: 100%;
+    margin-top: var(--space-2);
   }
 
   .actions > * {

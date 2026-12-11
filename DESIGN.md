@@ -439,7 +439,7 @@ Rules:
 - The Paused Is Grey Rule. Paused is a quiet grey from the neutral tokens (`--color-paused*`): Andon's is `#6e7378` in light and `#8a8f94` in dark, the skin's own neutral in the other skins. It never takes a lamp, and never the violet of versions. Tiles mark it with the pause icon and the word "Paused"; its coupon stub is the plain current outline.
 - The Project Mark Rule. A project is marked by its mark: its icon in two tones of its colour, with no block behind it, `lg` 24px, `md` 20px or `sm` 16px, always by its name, never a stripe, a rail, a tile border or a coupon stub; a card carries the `sm` mark only when Settings' Card state ticks Project mark.
 - The Quiet Board Rule. Amber is the lamp: no amber phase bands, no needs-you tile tint, no side rail on the error line.
-- The Signature Track Rule. The coupon track is full size on the card page and in miniature on tiles, mini tiles and Home entries; only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.
+- The Signature Track Rule. The coupon track is full size on the card page and in miniature on tiles, mini tiles and Home entries, which a phone draws as a slim bar without icons; only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.
 - The Sentence Case Rule. Sentence case everywhere: no `text-transform`, no letter-spacing, in any skin.
 - The Bundled Fonts Rule. Fonts are bundled OFL files in `public/fonts/`, declared with `@font-face` in `tokens.css` and served by the hive; nothing loads from the network.
 - The Flat Rule. No shadow outside popovers.
