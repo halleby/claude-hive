@@ -64,7 +64,7 @@ describe("Tokens", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("shows the card total, a panel per lane, shaded rounds, session rows that link to their feed and indented subagents", async () => {
+  it("shows the card total, one table with a shaded row per lane, rounds, session rows that link to their feed and indented subagents", async () => {
     vi.spyOn(api, "tokens").mockResolvedValue(settled);
     mount();
     expect(await screen.findByRole("heading", { name: "Tokens" })).toBeInTheDocument();
@@ -74,13 +74,16 @@ describe("Tokens", () => {
     expect(within(total).getByText(approxDollars(t.dollars))).toBeInTheDocument();
     expect(within(total).getByText(/2 sessions? ·|3 sessions ·/)).toHaveTextContent("3 sessions · 1 subagent");
     // The card's figure is the sum of the lanes' figures, as shown.
-    const laneDollars = ["Build", "Ship"].map((name) => {
-      const head = within(screen.getByRole("region", { name })).getByText(/tokens ·/);
-      return head.querySelector("strong")!.textContent;
-    });
+    // One table with one column head; a tbody per lane, whose first row is the lane's own, with its name as a row header.
+    expect(screen.getAllByRole("table")).toHaveLength(2); // the lanes' and the price table in its fold
+    expect(screen.getAllByRole("columnheader", { name: "Input" })).toHaveLength(2);
+    expect(screen.getAllByRole("rowgroup", { name: /^(Build|Ship)$/ })).toHaveLength(2);
+    const laneRow = (name: string) => within(screen.getByRole("rowgroup", { name })).getAllByRole("row")[0]!;
+    expect(within(laneRow("Build")).getByRole("rowheader")).toHaveTextContent("Build3 rounds");
+    const laneDollars = ["Build", "Ship"].map((name) => within(laneRow(name)).getAllByRole("cell").at(-1)!.textContent);
     const sum = laneDollars.reduce((n, d) => n + Number(d!.replace(/[^0-9.]/g, "")), 0);
     expect(Math.abs(sum - t.dollars)).toBeLessThan(0.011); // each figure is rounded to the cent
-    const build = screen.getByRole("region", { name: "Build" });
+    const build = screen.getByRole("rowgroup", { name: "Build" });
     expect(within(build).getByText("Round 1")).toBeInTheDocument();
     expect(within(build).getByText("Amendment 1")).toBeInTheDocument();
     expect(within(build).getByText("No session ran in this round.")).toBeInTheDocument();
@@ -94,6 +97,15 @@ describe("Tokens", () => {
     expect(sub.closest("tr")).toHaveTextContent("Subagent · general-purpose");
     expect(sub.closest("tr")).toHaveTextContent("Haiku");
     expect(within(build).getByText("Round 1").closest("tr")).toHaveTextContent("26 Nov 09:12 · 48 min");
+    // A lane with several rounds sums them in every column, and a round's sessions sit a step in under its row.
+    expect(within(laneRow("Build")).getAllByRole("cell").slice(1, 7).every((cell) => cell.textContent !== "–")).toBe(true);
+    expect(keeper.closest("tr")).toHaveAttribute("data-level", "2");
+    expect(sub.closest("tr")).toHaveAttribute("data-level", "3");
+    // A lane with one round carries that round's time beside its name, and its sessions follow at once.
+    const ship = screen.getByRole("rowgroup", { name: "Ship" });
+    expect(within(ship).getAllByRole("row")[0]).toHaveTextContent(/Ship26 Nov 09:12 · 48 min/);
+    expect(within(ship).queryByText("Round 1")).toBeNull();
+    expect(within(ship).getByRole("link", { name: "Committer" }).closest("tr")).toHaveAttribute("data-level", "1");
     const back = screen.getByRole("link", { name: /Adjustable font/ });
     expect(back).toHaveAttribute("href", "/cards/c1");
     expect(back.querySelector('[data-size="md"][data-project-color="orange"] svg[data-icon="projects.bee"]')).not.toBeNull();
@@ -110,17 +122,17 @@ describe("Tokens", () => {
     expect(within(total).getByText("Counted when the turns end")).toBeInTheDocument();
     expect(total.textContent).not.toMatch(/≈ \$0\.00|\b0 tokens/);
     expect(within(total).getAllByText("–")).toHaveLength(4);
-    const refine = screen.getByRole("region", { name: "Refine" });
+    const refine = screen.getByRole("rowgroup", { name: "Refine" });
     expect(within(refine).getByText("Not recorded", { selector: "span" })).toBeInTheDocument();
     expect(within(refine).getByText("Not recorded: ran before the hive counted tokens")).toBeInTheDocument();
     expect(within(refine).getByText("Before rounds were recorded")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Plan" })).getByText("Not recorded: cut off by a restart")).toBeInTheDocument();
-    const check = screen.getByRole("region", { name: "Check" });
+    expect(within(screen.getByRole("rowgroup", { name: "Plan" })).getByText("Not recorded: cut off by a restart")).toBeInTheDocument();
+    const check = screen.getByRole("rowgroup", { name: "Check" });
     expect(within(check).getByText("Counted when the turn ends")).toBeInTheDocument();
     expect(within(check).getByText("Running")).toBeInTheDocument();
     expect(within(check).getByText("Round 2").closest("tr")).toHaveTextContent(/since/);
     for (const name of ["Refine", "Plan", "Check"]) {
-      for (const td of screen.getByRole("region", { name }).querySelectorAll("tbody td")) {
+      for (const td of screen.getByRole("rowgroup", { name }).querySelectorAll("tbody td")) {
         expect(td.textContent).not.toMatch(/^0$|≈ \$0\.00/);
       }
     }

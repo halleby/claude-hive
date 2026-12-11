@@ -16,7 +16,7 @@ export interface NeedsYou {
   chats: string[];
 }
 
-/** "Needs you: Fix the font, Add login and claufocus's chat", for the lamp's and All projects' titles. */
+/** "Needs you: Fix the font, Add login and claufocus's chat", for the lamp's and Back to Home's titles. */
 export function needsYouTitle(needs: NeedsYou): string {
   const parts = [...needs.cards, ...needs.chats.map((project) => `${project}'s chat`)];
   const words = parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;

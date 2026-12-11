@@ -70,6 +70,11 @@
   margin-bottom: var(--space-2);
 }
 
+/* The topic chip has its line, with the lamp, above the question's words: wrapping never decides where it sits. */
+.questionText {
+  flex-basis: 100%;
+}
+
 /* The question itself, at reading size: the loudest words on the card */
 .text {
   font-family: var(--font-chat);
@@ -190,6 +195,14 @@
 /* A phone: each option a full-width row with its description in it (rendered only at phone width), and Send, Send &
    sign off and Chat about this wrapping in one row. The recommended option says so in its own words. */
 @media (max-width: 40rem) {
+  /* Inside a Home entry the entry is the question's frame: no box and no ground of its own. */
+  .card[data-placement="entry"] {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
   .free,
   .message {
     font-size: var(--text-input-touch);

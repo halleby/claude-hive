@@ -31,7 +31,7 @@ colors:
   andon-dark-surface-2: "#2a2e33"
   andon-dark-surface-3: "#343a40"
   andon-dark-border: "#363b40"
-  andon-dark-border-strong: "#6e7378"
+  andon-dark-border-strong: "#73787d"
   andon-dark-ink: "#e6e7e3"
   andon-dark-ink-2: "#c3c6c8"
   andon-dark-ink-muted: "#a7abae"
@@ -78,7 +78,7 @@ colors:
   fluent-dark-surface-2: "#2f2f2f"
   fluent-dark-surface-3: "#3d3d3d"
   fluent-dark-border: "#3d3d3d"
-  fluent-dark-border-strong: "#757575"
+  fluent-dark-border-strong: "#787878"
   fluent-dark-ink: "#ffffff"
   fluent-dark-ink-2: "#d6d6d6"
   fluent-dark-ink-muted: "#adadad"
@@ -124,12 +124,12 @@ colors:
   swiss-dark-surface-2: "#222b3f"
   swiss-dark-surface-3: "#2c364b"
   swiss-dark-border: "#334155"
-  swiss-dark-border-strong: "#64748b"
+  swiss-dark-border-strong: "#67778e"
   swiss-dark-ink: "#f8fafc"
   swiss-dark-ink-2: "#cbd5e1"
   swiss-dark-ink-muted: "#94a3b8"
   swiss-dark-ink-faint: "#475569"
-  swiss-dark-accent: "#f8fafc"
+  swiss-dark-accent: "#cbd5e1"
   swiss-dark-on-accent: "#0f172a"
   swiss-dark-running: "#77cd9f"
   swiss-dark-waiting: "#f2b705"
@@ -444,7 +444,7 @@ Rules:
 - The Bundled Fonts Rule. Fonts are bundled OFL files in `public/fonts/`, declared with `@font-face` in `tokens.css` and served by the hive; nothing loads from the network.
 - The Flat Rule. No shadow outside popovers.
 - The Earlier Work Folds Rule. Earlier work folds to one row with a summary: a `FoldPanel` is Panel's frame with a head that is one button (chevron, title, a one-line summary cut with an ellipsis, two lines below 40rem), its counts in mono with tabular numerals; open, the body shows under it, and which folds are open is kept in this browser (`hive.openFolds`). Fold rows sit in `.folds`, closer together than panels.
-- The Chat Closes To A Row Rule. On the stacked card page (below 60rem) the chat closes to one row, a `ChatRow`: chevron, the chat's title, then "12 messages ·" and up to two lines of what the session does or said last. In the side layout a session's message has no box, set through `--bubble-session-*` on the chat panel.
+- The Chat Closes To A Row Rule. On the stacked card page (below 60rem) the chat closes to one row, a `ChatRow`: chevron, the chat's title, then "12 messages ·" and up to two lines (one on a phone) of what the session does or said last. In the side layout, and in every chat on a phone, a session's message has no box, set through `--bubble-session-*` on the chat panel.
 Don't:
 - Don't use colour for anything but status.
 - Don't mark a project with a stripe, rail, border or a bare colour spot; it is the project mark, its icon in two tones of its colour.

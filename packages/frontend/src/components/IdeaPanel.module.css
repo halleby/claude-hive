@@ -16,10 +16,10 @@
 .control {
   box-sizing: border-box;
   width: 100%;
-  padding: var(--space-3) var(--space-4);
+  padding: calc((var(--control-height) - var(--text-md) * var(--leading-body)) / 2 - var(--border-width)) var(--space-4);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  min-height: var(--target-min);
+  min-height: var(--control-height);
   background: var(--color-page);
   color: var(--color-text);
   font-family: var(--font-chat);
@@ -37,4 +37,11 @@
   color: var(--color-stopped-text);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 40rem) {
+  .control {
+    min-height: var(--target-touch);
+    font-size: var(--text-input-touch);
+  }
 }

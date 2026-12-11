@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type DragEvent } from "react";
 import { LANES, waitingChain, type BoardResponse, type CardSummary, type Lane, type ProjectChatSummary, type ProjectSummary } from "@hive/shared";
 import { AddIdea } from "./AddIdea";
 import { CardTile } from "./CardTile";
+import { isQuiet, splitIdeas } from "./boardPlacement";
 import { Button } from "./ui/Button";
 import { ProjectHeading } from "./ProjectHeading";
 import styles from "./ProjectRow.module.css";
@@ -42,7 +43,11 @@ export function newestLanded(cards: CardSummary[]): CardSummary[] {
 /**
  * One project's row on the Board By lane: its heading, then a cell per lane. Done shows only the newest landed card, with
  * "+N" after it for the rest, which opens them in the cell under it; Compact's Done is "N landed", which opens them all
- * under the row.
+ * under the row. Ideas shows two, with "+N" for the rest (see splitIdeas).
+ *
+ * A quiet project (nothing in progress, no idea that needs you) is one line: its mark, name and Chat, a toggle "2 ideas"
+ * in Ideas, and its landed count as Compact draws it. The toggle opens the full row, and closes it again. What is open
+ * is kept for the visit only.
  */
 export function ProjectRow({
   project,
@@ -60,25 +65,59 @@ export function ProjectRow({
   compact = false,
 }: Props) {
   const [landedOpen, setLandedOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
   const stripId = useId();
+  const ideasId = useId();
   const landed = cards.filter((card) => card.lane === "done");
+  const ideas = cards.filter((card) => card.lane === "ideas");
+  const quiet = isQuiet(cards);
+  // With no idea left there is no toggle to close the row with, so it is one line again.
+  const oneLine = quiet && !(opened && ideas.length > 0);
+  const [ideasOpen, setIdeasOpen] = useState(false);
+  const { shown: shownIdeas, hidden: hiddenIdeas } = splitIdeas(ideas);
   const [newest, ...older] = newestLanded(cards);
+  // A one-line row counts its landed cards as Compact does, whatever the density.
+  const countDone = compact || oneLine;
   // Compact's landed cards open in a strip under the row: its lanes always fit the window. The full layout's open in the
   // Done cell, under "+N", since its board scrolls sideways and a strip from the row's start would open out of view.
-  const showStrip = compact && landedOpen && landed.length > 0;
+  const showStrip = countDone && landedOpen && landed.length > 0;
   // A list never opens by itself: a switch of layout closes it, and so does having nothing left to list, so the next
   // landing doesn't bring it back open.
-  const listed = compact ? landed.length : older.length;
-  useEffect(() => setLandedOpen(false), [compact]);
+  const listed = countDone ? landed.length : older.length;
+  useEffect(() => setLandedOpen(false), [countDone]);
+  useEffect(() => {
+    if (ideas.length === 0) setOpened(false);
+  }, [ideas.length]);
+  useEffect(() => {
+    if (hiddenIdeas === 0) setIdeasOpen(false);
+  }, [hiddenIdeas]);
   useEffect(() => {
     if (listed === 0) setLandedOpen(false);
   }, [listed]);
+  const tile = (card: CardSummary) => (
+    <CardTile
+      key={card.id}
+      card={card}
+      compact={compact}
+      onOpen={onOpen}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDeleted={onDeleted}
+      onStart={onStart}
+      chain={waitingChain(card.id, cards)}
+    />
+  );
   const canDropOn = (lane: Lane) => lane === "refine" && dragging !== null && dragging.projectId === project.id;
 
   return (
-    <div className={styles.row} data-compact={compact || undefined} data-landed-open={showStrip || undefined}>
+    <div
+      className={styles.row}
+      data-compact={compact || undefined}
+      data-quiet={oneLine || undefined}
+      data-landed-open={showStrip || undefined}
+    >
       <div className={styles.project}>
-        <ProjectHeading project={project} onBoard={onBoard} compact={compact} chats={chats} onChat={onChat} />
+        <ProjectHeading project={project} onBoard={onBoard} compact={compact} quiet={oneLine} chats={chats} onChat={onChat} />
       </div>
       {LANES.map((lane) => {
         const laneCards = cards.filter((card) => card.lane === lane.id);
@@ -99,7 +138,7 @@ export function ProjectRow({
               onDrop(dragging, lane.id);
             }}
           >
-            {compact && lane.id === "done" ? (
+            {countDone && lane.id === "done" ? (
               landed.length > 0 ? (
                 <Button
                   size="sm"
@@ -138,22 +177,43 @@ export function ProjectRow({
                   ) : null}
                 </>
               ) : null
+            ) : lane.id === "ideas" ? (
+              <>
+                {/* A quiet project's ideas are one toggle. Opened, the toggle stays first, to close the row again. */}
+                {quiet && ideas.length > 0 ? (
+                  <Button
+                    size="sm"
+                    className={styles.ideasToggle}
+                    aria-expanded={opened}
+                    aria-controls={opened ? ideasId : undefined}
+                    onClick={() => setOpened((open) => !open)}
+                  >
+                    {ideas.length} {ideas.length === 1 ? "idea" : "ideas"}
+                  </Button>
+                ) : null}
+                {oneLine || ideas.length === 0 ? null : (
+                  <div id={ideasId} className={styles.ideas}>
+                    {(ideasOpen ? ideas : shownIdeas).map((card) => tile(card))}
+                  </div>
+                )}
+                {!oneLine && hiddenIdeas > 0 ? (
+                  <Button
+                    size="sm"
+                    className={styles.landedToggle}
+                    aria-label={`${hiddenIdeas} more ${hiddenIdeas === 1 ? "idea" : "ideas"}`}
+                    title={ideasOpen ? "Hide the other ideas" : "Show the other ideas"}
+                    aria-expanded={ideasOpen}
+                    aria-controls={ideasId}
+                    onClick={() => setIdeasOpen((open) => !open)}
+                  >
+                    <span className={styles.landedCount}>+{hiddenIdeas}</span>
+                  </Button>
+                ) : null}
+                {oneLine && ideas.length > 0 ? null : <AddIdea project={project} />}
+              </>
             ) : (
-              laneCards.map((card) => (
-                <CardTile
-                  key={card.id}
-                  card={card}
-                  compact={compact}
-                  onOpen={onOpen}
-                  onDragStart={onDragStart}
-                  onDragEnd={onDragEnd}
-                  onDeleted={onDeleted}
-                  onStart={onStart}
-                  chain={waitingChain(card.id, cards)}
-                />
-              ))
+              laneCards.map((card) => tile(card))
             )}
-            {lane.id === "ideas" ? <AddIdea project={project} /> : null}
           </div>
         );
       })}

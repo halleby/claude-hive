@@ -30,7 +30,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--tick-size);
+  /* One width whether the mark is a drawn ring or an icon, so the words start at the same place */
+  width: var(--checklist-mark-width);
   height: calc(1em * var(--leading-body));
 }
 

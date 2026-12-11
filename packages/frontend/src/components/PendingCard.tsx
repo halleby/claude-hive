@@ -137,7 +137,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = f
           <>
             {n === 0 && !paused ? <Lamp placement={placement} /> : null}
             <Chip>{q.header}</Chip>
-            <span className={styles.text}>
+            <span className={`${styles.text} ${styles.questionText}`}>
               {plain ? q.question : <Markdown variant="inline">{q.question}</Markdown>}
             </span>
           </>

@@ -89,7 +89,7 @@ describe("what scrolls into view on a phone", () => {
     expect(tokens).toContain("--header-height-phone: calc(var(--target-touch) + 2 * var(--space-2) + var(--border-width))");
     const header = blocks(phone("components/Header.module.css"), ".header")[0];
     expect(header).toContain("position: sticky");
-    expect(header).toContain("padding: var(--space-2) var(--space-3)");
+    expect(header).toContain("padding: var(--space-2) 0 var(--space-2) var(--page-gutter-phone)");
   });
 });
 
@@ -134,8 +134,9 @@ describe("targets and fields on a phone", () => {
     }
     expect(phone("components/Header.module.css")).toContain("position: sticky");
     expect(outsidePhone(file("components/Header.module.css"))).not.toContain("position: sticky");
-    // ☰ holds the version, the usage and the Projects filter on a phone, so the header hides its own.
-    expect(phone("components/Header.module.css")).toMatch(/\.version\s*\{\s*display:\s*none/);
+    // ☰ holds the version at every width, and Home the Projects filter on a phone: the header has no rule for either.
+    expect(file("components/Header.module.css")).not.toMatch(/\.version\b/);
+    expect(phone("components/Header.module.css")).toMatch(/\.board,\s*\.wide\s*\{\s*display:\s*none/);
   });
 });
 

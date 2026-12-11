@@ -60,7 +60,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("ForYou page", () => {
-  it("renders tag, project and title, text and link label per kind", async () => {
+  it("renders tag, project and title, and text per kind, with the title as the card's one link", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({
       items: [
         base("a", "try-it", "tryit", "Test it by hand"),
@@ -77,12 +77,12 @@ describe("ForYou page", () => {
     expect(screen.getByText("Build · stuck")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Title a" }).parentElement?.textContent).toBe("flux · Title a");
     expect(screen.getAllByText("2 h ago").length).toBe(3);
-    // A Try it entry's card link reads Open the card, as a stuck one's does: its app has a link of its own.
+    // The title is the way to the card: no second link says it again, not even on a Try it entry, whose app has its own.
     expect(screen.queryByRole("link", { name: "Try it" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Open the chat" }).getAttribute("href")).toBe("/cards/b");
-    expect(screen.getAllByRole("link", { name: "Open the card" }).map((l) => l.getAttribute("href"))).toEqual([
-      "/cards/a", "/cards/c",
-    ]);
+    for (const id of ["a", "b", "c"]) {
+      const links = screen.getAllByRole("link").filter((l) => l.getAttribute("href") === `/cards/${id}`);
+      expect(links.map((l) => l.textContent)).toEqual([`Title ${id}`]);
+    }
   });
 
   it("starts the list with the first entry, and with nothing waiting holds only the empty line", async () => {
@@ -118,11 +118,7 @@ describe("ForYou page", () => {
         </p>
       );
     }
-    for (const [name, id] of [
-      ["Open the card", "a"],
-      ["Open the chat", "b"],
-      ["Open the card", "c"],
-    ] as const) {
+    for (const id of ["a", "b", "c"]) {
       const { unmount } = render(
         <ThemeProvider>
           <MemoryRouter initialEntries={["/"]}>
@@ -135,10 +131,8 @@ describe("ForYou page", () => {
           </MemoryRouter>
         </ThemeProvider>,
       );
-      // Two entries' card links read Open the card: the href tells them apart.
       await openEntry(id);
-      const links = await screen.findAllByRole("link", { name });
-      fireEvent.click(links.find((l) => l.getAttribute("href") === `/cards/${id}`)!);
+      fireEvent.click(await screen.findByRole("link", { name: `Title ${id}` }));
       expect(await screen.findByText(`at /cards/${id} from for you: true`)).toBeTruthy();
       unmount();
     }
@@ -240,7 +234,7 @@ describe("ForYou page", () => {
     expect(await screen.findByText("Up or down?")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
     expect(screen.getByText("Build · question")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open the card" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Title q" }).getAttribute("href")).toBe("/cards/q");
   });
 
   it("drops a failed answer's error once the card asks something else", async () => {
@@ -269,7 +263,7 @@ describe("ForYou page", () => {
     expect(screen.queryByText("That has already been answered.")).toBeNull();
   });
 
-  it("renders actions before a secondary link, greys a disabled one with its reason, and none on question or Try it", async () => {
+  it("renders no action primary, greys a disabled one with its reason, and none on question or Try it", async () => {
     const spec = base("s", "sign-off", "spec", "Sign the spec off");
     spec.actions = [
       { id: "review", label: "Review", primary: true, enabled: true, reason: null },
@@ -286,14 +280,12 @@ describe("ForYou page", () => {
     for (const id of ["s", "q", "t"]) await openEntry(id);
     expect(await screen.findByText("Sign the spec off")).toBeTruthy();
     const review = screen.getByRole("button", { name: "Review" });
-    const link = screen.getByRole("link", { name: "Open the chat" });
-    expect(review.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(link.getAttribute("data-variant")).toBe("secondary");
     expect(review.getAttribute("data-variant")).toBe("secondary");
     const signoff = screen.getByRole("button", { name: "Sign off" }) as HTMLButtonElement;
     expect(signoff.disabled).toBe(true);
     expect(signoff.title).toBe("Run the review first");
-    expect(screen.getByText("Sign off: Run the review first")).toBeTruthy();
+    // Its reason is its tooltip: the line under the buttons is the main action's alone, and Review is enabled.
+    expect(screen.queryByText(/Run the review first/)).toBeNull();
     // The question entry has only its form's buttons, and the Try it entry none.
     expect(Array.from(document.querySelectorAll("article button:not([aria-expanded])")).map((b) => b.textContent)).toEqual(["Review", "Sign off", "Up", "Send", "Chat about this"]);
   });
@@ -314,7 +306,7 @@ describe("ForYou page", () => {
     const buttons = await screen.findAllByRole("button", { name: "Review & sign off" });
     expect((buttons[1] as HTMLButtonElement).disabled).toBe(true);
     expect((buttons[1] as HTMLButtonElement).title).toBe("Already reviewed");
-    expect(screen.getByText("Review & sign off: Already reviewed")).toBeTruthy();
+    expect(screen.getByText("Already reviewed")).toBeTruthy();
     fireEvent.click(buttons[0]!);
     expect(review).toHaveBeenCalledWith("s", { signoff: true });
   });
@@ -580,8 +572,8 @@ describe("ForYou inside a folder", () => {
     showAt(["/?folder=clau-apps"]);
     await waitFor(() => expect(list().textContent).toContain("Only clau-apps."));
     await waitFor(() => expect(entryTitles()).toEqual(["Title in"]));
-    expect(list().textContent).toContain("Only clau-apps. 1 more waits for you in other projects. All projects");
-    expect(within(list()).getByRole("link", { name: "All projects" }).getAttribute("href")).toBe("/");
+    expect(list().textContent).toContain("Only clau-apps. 1 more waits for you in other projects. Back to Home");
+    expect(within(list()).getByRole("link", { name: "Back to Home" }).getAttribute("href")).toBe("/");
     expect(list().textContent).not.toContain("Nothing in clau-apps");
     // A fresh load at the folder's address stays inside.
     expect(where()).toBe("/?folder=clau-apps");
@@ -597,11 +589,11 @@ describe("ForYou inside a folder", () => {
     expect(entryTitles()).toEqual([]);
   });
 
-  it("reads Only clau-apps. All projects with nothing waiting elsewhere", async () => {
+  it("reads Only clau-apps. Back to Home with nothing waiting elsewhere", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [inProject("in", "p-doe")] });
     showAt(["/?folder=clau-apps"]);
     await waitFor(() => expect(entryTitles()).toEqual(["Title in"]));
-    expect(list().querySelector("p")?.textContent).toBe("Only clau-apps. All projects");
+    expect(list().querySelector("p")?.textContent).toBe("Only clau-apps. Back to Home");
   });
 
   it("replaces an address for an unknown folder with /, so Back doesn't return to it", async () => {
@@ -632,7 +624,7 @@ describe("ForYou inside a folder", () => {
     expect(where()).toBe("/?folder=clau-apps");
     await waitFor(() => expect(entryTitles()).toEqual(["Title in"]));
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(within(list()).getByRole("link", { name: "All projects" }));
+    fireEvent.click(within(list()).getByRole("link", { name: "Back to Home" }));
     expect(where()).toBe("/");
     await waitFor(() => expect(entryTitles()).toEqual(["Title in", "Title out"]));
     expect(toggle().getAttribute("aria-expanded")).toBe("true");

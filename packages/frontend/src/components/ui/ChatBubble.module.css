@@ -74,7 +74,9 @@
 
 /* Theirs: surface-2 with a hairline */
 .bubble {
-  max-width: 85%;
+  /* A layout may widen it: the side column and the phone's session text, and the lead line, take the whole width */
+  max-width: var(--bubble-max-width, 85%);
+  width: var(--bubble-width, auto);
   padding: var(--space-3) var(--space-5);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-lg);

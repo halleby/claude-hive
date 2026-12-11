@@ -6,7 +6,7 @@
 /* A popover: the popover ground, a strong hairline and the page's one shadow */
 .list {
   position: absolute;
-  top: calc(100% + var(--space-1));
+  top: calc(100% + var(--popover-gap));
   right: 0;
   z-index: 10;
   box-sizing: border-box;
@@ -22,10 +22,12 @@
   box-shadow: var(--shadow-popover);
 }
 
-/* An icon column, then the name with its note under it. The icon is centred on the name's row. */
-.item {
+/* An icon column, then the name with its notes under it, on the same two edges in every item. The icon is centred on
+   the name's row. */
+.item,
+.version {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: var(--space-6) minmax(0, 1fr);
   align-items: center;
   align-content: center;
   gap: calc(var(--space-1) / 2) var(--space-2);
@@ -44,34 +46,6 @@
 }
 
 .item[data-current] {
-  background: var(--color-popover-hover);
-}
-
-/* Install as an app is a button that looks like an item */
-.install {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.install:hover {
-  background: var(--color-popover-hover);
-}
-
-/* Install as an app is a button that looks like an item */
-.install {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.install:hover {
   background: var(--color-popover-hover);
 }
 
@@ -96,6 +70,20 @@
   font-size: var(--text-xs);
 }
 
+/* A window's figure on the Usage item's line, in its severity's colour when the window is nearly full */
+.figure {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.window[data-severity="warning"] .figure {
+  color: var(--color-usage-warning-text);
+}
+
+.window[data-severity="critical"] .figure {
+  color: var(--color-usage-critical-text);
+}
+
 /* The warning mark beside the Settings item's name: notifications can't reach you */
 .item[data-warning] .itemName::after {
   content: "";
@@ -106,7 +94,7 @@
   background: var(--color-notify-warning);
 }
 
-/* Restart and update is a button, not a link: the item's look on a reset button */
+/* Restart and update, and Install as an app, are buttons, not links: the item's look on a reset button */
 .itemButton {
   width: 100%;
   border: 0;
@@ -140,9 +128,15 @@
   white-space: nowrap;
 }
 
-/* The version, when the header is short of room: a muted line at the foot of the list */
+/* The version: a muted line at the foot of the list, in the names' column */
 .version {
-  padding: var(--space-2);
+  margin-top: var(--space-1);
+  border-top: var(--border-width) solid var(--color-border);
+  border-radius: 0;
+}
+
+.versionText {
+  grid-column: 2;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -156,7 +150,7 @@
     position: static;
   }
 
-  /* ☰ itself: a thumb's target, as New idea beside it */
+  /* ☰ itself: a thumb's target, as New idea beside it, in the header's right gutter, so its glyph ends the row */
   .wrap > button {
     width: var(--target-touch);
     height: var(--target-touch);
@@ -178,67 +172,34 @@
     background: var(--color-scrim);
   }
 
-  .install {
-    min-height: var(--target-touch);
-    padding: var(--space-3) var(--space-5);
-  }
-
   .item {
     min-height: var(--target-touch);
+    padding: var(--space-3) var(--space-4);
   }
 
-  .usage {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    min-height: var(--target-touch);
-    padding: var(--space-3) var(--space-5);
-    border-radius: var(--radius-md);
-    color: var(--color-text);
-    text-decoration: none;
+  .version {
+    margin-top: 0;
+    padding: var(--space-3) var(--space-4);
   }
 
-  /* The limit's line and Retry all, above the windows */
+  /* The limit's line and Retry all, above Usage */
   .usageLimit {
     padding: var(--space-3) 0 0;
   }
 
-  /* Under the windows: the subscription Claude Code is signed in to, said in words since a phone shows no tooltip */
+  /* Under Usage's figures, in the names' column: the subscription Claude Code is signed in to, said in words since a
+     phone shows no tooltip */
   .account {
     margin: 0;
-    padding: 0 var(--space-5) var(--space-3);
+    padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + var(--space-6) + var(--space-2));
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
   }
 
   /* The subscription's name stands out from the words around it, as in the mockup (phone-menu.html) */
   .accountName {
     color: var(--color-text-secondary);
     font-weight: var(--weight-medium);
-  }
-
-  .window {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    font-size: var(--text-sm);
-  }
-
-  .windowLabel {
-    color: var(--color-text-muted);
-    font-weight: var(--weight-medium);
-  }
-
-  .windowText {
-    color: var(--color-text-secondary);
-  }
-
-  .version {
-    padding: var(--space-3) var(--space-5);
-    border-bottom: var(--border-width) solid var(--color-border);
-    color: var(--color-text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
   }
 
   .list > li + li {

@@ -33,6 +33,7 @@ vi.mock("../api/events", async () => {
 import { api } from "../api/client";
 import { RemoteContext } from "../components/remote";
 import { NotifySettingsProvider } from "../components/notifySettings";
+import { resetOpenFoldsForTests } from "../components/openFolds";
 import { stopPhoneApp } from "../components/phoneApp";
 import { THEME_KEY, ThemeProvider } from "../components/theme";
 import { Settings } from "./Settings";
@@ -96,11 +97,22 @@ function renderPage() {
   );
 }
 
-async function show(response = make()) {
+/** Opens a fold of the Notifications panel that starts closed. Only "What to notify about" is open at first. */
+async function openFold(name: string) {
+  const head = screen.getByRole("button", { name: new RegExp(`^${name}`) });
+  if (head.getAttribute("aria-expanded") === "false") await userEvent.click(head);
+}
+
+/** Shows the page loaded, with "Sound and quiet" and "What a notification says" opened unless `folds` is false. */
+async function show(response = make(), folds = true) {
   vi.spyOn(api, "settings").mockResolvedValue(response);
   vi.spyOn(api, "listProjects").mockResolvedValue({ projects: [flux] });
   renderPage();
   await screen.findByText("Send notifications");
+  if (folds) {
+    await openFold("Sound and quiet");
+    await openFold("What a notification says");
+  }
   // The text fields take the saved texts in an effect after the load: wait for them, not for a fixed time.
   await waitFor(() => {
     const title = screen.queryByRole("textbox", { name: "Title" });
@@ -143,6 +155,7 @@ function fakeSystem(dark: boolean) {
 beforeEach(() => {
   listeners.clear();
   localStorage.clear();
+  resetOpenFoldsForTests();
   delete document.documentElement.dataset.theme;
 });
 /** The browser's own platform string, as the Theme note reads it. */
@@ -196,7 +209,7 @@ describe("Theme panel", () => {
   it("comes before the notification panels once they show", async () => {
     await show();
     const group = screen.getByRole("group", { name: "Theme" });
-    const panel = screen.getByText("Can notifications reach you?");
+    const panel = screen.getByRole("heading", { name: "Notifications" });
     expect(group.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -782,5 +795,83 @@ describe("Settings on a paired phone and on the desktop", () => {
     expect(
       screen.getByText("Paired phones use these texts too: the title is Android's title, and the subtitle and the message are its text."),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Notifications panel folds", () => {
+  const head = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+
+  it("is one panel: the switch first, then whether it reaches you, then three folds, only the kinds open", async () => {
+    await show(make(), false);
+    const panel = screen.getByRole("heading", { name: "Notifications" }).closest("section")!;
+    expect(screen.queryByRole("heading", { name: "Can notifications reach you?" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "How" })).toBeNull();
+    const send = within(panel).getByRole("switch", { name: "Send notifications" });
+    const reach = within(panel).getByText(/^Notifications reach you\./);
+    expect(send.compareDocumentPosition(reach) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "Send a test notification" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Check again" })).toBeInTheDocument();
+    expect(within(panel).getAllByRole("button", { expanded: true }).length + within(panel).getAllByRole("button", { expanded: false }).length).toBe(3);
+    expect(head("What to notify about")).toHaveAttribute("aria-expanded", "true");
+    expect(head("Sound and quiet")).toHaveAttribute("aria-expanded", "false");
+    expect(head("What a notification says")).toHaveAttribute("aria-expanded", "false");
+    // aria-controls names the body.
+    const body = document.getElementById(head("Sound and quiet").getAttribute("aria-controls")!)!;
+    expect(body).toHaveAttribute("hidden");
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("sums up each fold on its head", async () => {
+    await show(make({ kinds: { questions: true, stuck: false, "usage-limit": true, "your-turn": false, ready: true, "chat-questions": true }, sound: "none" }), false);
+    expect(head("What to notify about")).toHaveTextContent("4 of 6 on");
+    expect(head("Sound and quiet")).toHaveTextContent("No sound · quiet while the hive is in front of you");
+    expect(head("What a notification says")).toHaveTextContent(
+      [DEFAULT_NOTIFY_TEXTS.title, DEFAULT_NOTIFY_TEXTS.subtitle, DEFAULT_NOTIFY_TEXTS.message].filter(Boolean).join(" · "),
+    );
+    cleanup();
+    await show(make({ kinds: { questions: false, stuck: false, "usage-limit": false, "your-turn": false, ready: false, "chat-questions": false }, quietInFront: false, sound: "default" }), false);
+    expect(head("What to notify about")).toHaveTextContent("All off");
+    expect(head("Sound and quiet")).toHaveTextContent("macOS default");
+    expect(head("Sound and quiet")).not.toHaveTextContent("quiet while");
+  });
+
+  it("says All 6 on when every kind is on", async () => {
+    await show(make(), false);
+    expect(head("What to notify about")).toHaveTextContent("All 6 on");
+  });
+
+  it("closes and opens a fold on its head, and remembers it in this browser", async () => {
+    await show(make(), false);
+    await userEvent.click(head("What to notify about"));
+    expect(head("What to notify about")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("switch", { name: /^Questions/ })).toBeNull();
+    await userEvent.click(head("Sound and quiet"));
+    expect(screen.getByRole("switch", { name: /Stay quiet/ })).toBeInTheDocument();
+    cleanup();
+    resetOpenFoldsForTests();
+    await show(make(), false);
+    expect(head("What to notify about")).toHaveAttribute("aria-expanded", "false");
+    expect(head("Sound and quiet")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps text typed in a fold that is closed after, and shows it in the summary", async () => {
+    await show(make(), false);
+    await userEvent.click(head("What a notification says"));
+    const title = screen.getByRole("textbox", { name: "Title" });
+    await userEvent.clear(title);
+    await userEvent.type(title, "Typed title");
+    await userEvent.click(head("What a notification says"));
+    expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull();
+    expect(head("What a notification says")).toHaveTextContent("Typed title");
+    await userEvent.click(head("What a notification says"));
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Typed title");
+    expect(screen.getByText("Not saved yet. The examples show what you typed.")).toBeInTheDocument();
+  });
+
+  it("keeps the reach line, with its problem and fix, while every fold is closed", async () => {
+    await show(make({}, { ...good, helper: null, canSend: false }), false);
+    for (const name of ["What to notify about"]) await userEvent.click(head(name));
+    expect(screen.getByRole("button", { name: "Send a test notification" })).toBeInTheDocument();
+    expect(screen.getAllByText(/terminal-notifier/i).length).toBeGreaterThan(0);
   });
 });

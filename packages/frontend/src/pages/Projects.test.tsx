@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PROJECT_COLORS, PROJECT_ICONS, type HiveEvent, type ProjectRemoval, type ProjectSummary } from "@hive/shared";
+import { PROJECT_COLORS, PROJECT_ICONS, type BoardResponse, type HiveEvent, type ProjectRemoval, type ProjectSummary } from "@hive/shared";
 
 vi.mock("../components/Header", () => ({ Header: () => null }));
 
@@ -96,7 +96,7 @@ describe("Projects page", () => {
   it("shows each project's mark, name, path in mono, and trust warning", async () => {
     await show();
     expect(screen.getByRole("heading", { name: "Projects" })).toBeInTheDocument();
-    expect(screen.getByText("Every repo on the board. Add one from the Board.")).toBeInTheDocument();
+    expect(screen.getByText("Every repo on the board.")).toBeInTheDocument();
     const p = within(panel("flux"));
     expect(p.getByRole("heading", { name: "flux" })).toBeInTheDocument();
     const mark = markButton("flux").querySelector("[data-project-color]")!;
@@ -345,10 +345,94 @@ describe("Projects page", () => {
     expect(api.listProjects).toHaveBeenCalledTimes(1);
   });
 
-  it("says so, with a link to the Board, when there are no projects", async () => {
+  it("says so when there are no projects, and points at its own Add project field", async () => {
     await show([]);
-    expect(await screen.findByText(/No projects yet\. Add one on the/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Board" })).toHaveAttribute("href", "/board");
+    expect(await screen.findByText(/No projects yet\. Add one with its path, above\./)).toBeInTheDocument();
+    expect(screen.getByLabelText("Project path")).toBeInTheDocument();
+  });
+
+  describe("Add project", () => {
+    const added: BoardResponse = {
+      projects: [flux, hive, { id: "p3", name: "newdir", path: "/tmp/newdir", trustWarning: false, notify: true, color: "orange", icon: "anchor" }],
+      cards: [],
+      chats: [],
+    };
+
+    async function typeMissing(post = vi.spyOn(api, "addProject")) {
+      post.mockResolvedValue({ missing: "/tmp/newdir" });
+      await show();
+      await userEvent.type(screen.getByLabelText("Project path"), "/tmp/newdir");
+      await userEvent.click(screen.getByRole("button", { name: "Add project" }));
+      await screen.findByRole("group", { name: "Create this folder" });
+      return post;
+    }
+
+    it("has the field and its button on the page, greyed until a path is typed", async () => {
+      await show();
+      expect(screen.getByRole("button", { name: "Add project" })).toBeDisabled();
+      await userEvent.type(screen.getByLabelText("Project path"), "/r");
+      expect(screen.getByRole("button", { name: "Add project" })).toBeEnabled();
+    });
+
+    it("adds the project to the list, and clears the field", async () => {
+      const post = vi.spyOn(api, "addProject").mockResolvedValue(added);
+      await show();
+      await userEvent.type(screen.getByLabelText("Project path"), "/tmp/newdir");
+      await userEvent.click(screen.getByRole("button", { name: "Add project" }));
+      expect(post).toHaveBeenCalledWith({ path: "/tmp/newdir", create: false });
+      expect(await screen.findByRole("region", { name: "newdir" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Project path")).toHaveValue("");
+    });
+
+    it("asks before creating a missing folder, and Cancel, Escape and editing each drop the row", async () => {
+      const post = await typeMissing();
+      expect(screen.getByText("/tmp/newdir doesn't exist. Create it and make it a git repo?")).toBeInTheDocument();
+      expect(screen.getByLabelText("Project path")).toHaveValue("/tmp/newdir");
+
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
+
+      await userEvent.click(screen.getByRole("button", { name: "Add project" }));
+      await screen.findByRole("group", { name: "Create this folder" });
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
+
+      await userEvent.click(screen.getByRole("button", { name: "Add project" }));
+      await screen.findByRole("group", { name: "Create this folder" });
+      await userEvent.type(screen.getByLabelText("Project path"), "x");
+      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
+      expect(post).toHaveBeenCalledTimes(3);
+    });
+
+    it("Create folder posts the same path with create: true, then shows the new project", async () => {
+      const post = await typeMissing();
+      post.mockResolvedValue(added);
+      await userEvent.click(screen.getByRole("button", { name: "Create folder" }));
+      expect(post).toHaveBeenLastCalledWith({ path: "/tmp/newdir", create: true });
+      expect(await screen.findByRole("region", { name: "newdir" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Project path")).toHaveValue("");
+      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
+    });
+
+    it("shows a refusal in the error line in place of the row", async () => {
+      const post = await typeMissing();
+      post.mockRejectedValue(new Error("Permission denied"));
+      await userEvent.click(screen.getByRole("button", { name: "Create folder" }));
+      expect((await screen.findByText("Permission denied")).closest("[role=alert]")).not.toBeNull();
+      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
+    });
+
+    it("an Escape that closes the folder list leaves the row in place", async () => {
+      vi.spyOn(api, "folders").mockResolvedValue({ folders: [{ name: "newdir/", value: "/tmp/newdir/" }], more: 0 });
+      await typeMissing();
+      await userEvent.click(screen.getByLabelText("Project path"));
+      await screen.findByRole("listbox");
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("listbox")).toBeNull();
+      expect(screen.getByRole("group", { name: "Create this folder" })).toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
+    });
   });
 
   describe("Remove project", () => {

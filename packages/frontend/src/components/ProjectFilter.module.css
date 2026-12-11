@@ -1,6 +1,10 @@
+/* As tall as the header's other controls, so every popover in it opens at one height */
 .wrap {
   position: relative;
+  display: inline-flex;
+  align-items: center;
   align-self: center;
+  min-height: var(--control-height);
 }
 
 .button {
@@ -30,7 +34,7 @@
 /* A popover: the popover ground, a strong hairline and the page's one shadow */
 .panel {
   position: absolute;
-  top: calc(100% + var(--space-1));
+  top: calc(100% + var(--popover-gap));
   left: 0;
   z-index: 10;
   box-sizing: border-box;

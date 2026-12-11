@@ -13,6 +13,9 @@ const TIP_H = 62;
 const TIP_PAD = 12;
 const TIP_GAP = 16;
 const FALLBACK = { w: 640, h: 220 };
+/** A day's label ("Fri 4") needs this much room; in a narrower slot it is the weekday's letter, and the whole label is its title. */
+const DAY_LABEL_ROOM = 56;
+const DAY_LABEL = /^[A-Z][a-z]{2} \d+$/;
 
 /** A bar with a rounded top, as a path. */
 function barPath(x: number, yb: number, w: number, h: number): string {
@@ -106,7 +109,14 @@ export function UsageChart({ rows, period, firstDay }: Props) {
               {bars && r.dollars > 0 ? <path className={styles.colBar} d={barPath(cx - bw / 2, TOP + plotH, bw, h)} /> : null}
               {r.label ? (
                 <text x={cx} y={H - 4} textAnchor="middle" className={r.now ? styles.nowText : styles.axisText}>
-                  {r.label}
+                  {slot < DAY_LABEL_ROOM && DAY_LABEL.test(r.label) ? (
+                    <>
+                      <title>{r.label}</title>
+                      {r.label[0]}
+                    </>
+                  ) : (
+                    r.label
+                  )}
                 </text>
               ) : null}
               {bars ? (

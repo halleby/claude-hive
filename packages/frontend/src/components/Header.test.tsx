@@ -117,10 +117,27 @@ describe("the header's usage meter and the plan's limit", () => {
   });
 });
 
+describe("the version", () => {
+  it("is at the foot of ☰, on the desktop too, and nowhere else in the header", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    render(
+      <MemoryRouter>
+        <ForYouProvider>
+          <Header />
+        </ForYouProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(APP_VERSION)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    const menu = screen.getByText(APP_VERSION).closest("ul")!;
+    expect(menu.lastElementChild).toHaveTextContent(APP_VERSION);
+  });
+});
+
 describe("the header on a phone", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("keeps the mark, Home with its count, New idea and the menu, and holds the rest in wrappers CSS hides", async () => {
+  it("keeps the mark, Home with its count, New idea and the menu, and leaves the version to ☰", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
     vi.spyOn(api, "forYou").mockResolvedValue({
       items: [{ card: { id: "c1" } } as unknown as import("@hive/shared").ForYouItem],
@@ -136,8 +153,7 @@ describe("the header on a phone", () => {
     expect(screen.getByRole("link", { name: "Claude Hive" }).querySelector("svg")).not.toBeNull();
     expect(screen.getByRole("button", { name: "New idea" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "More" })).toBeTruthy();
-    // The version is in the header's DOM; the phone's stylesheet hides it (styles/phoneWidth.test.ts checks the rule).
-    expect(screen.getByText(APP_VERSION).className).toMatch(/version/);
+    expect(screen.queryByText(APP_VERSION)).toBeNull();
   });
 });
 

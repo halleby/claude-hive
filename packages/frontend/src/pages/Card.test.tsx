@@ -11,7 +11,7 @@ import { ForYouProvider, useForYou } from "../components/forYou";
 import { tagText } from "../components/ForYouEntry";
 import { FROM_FOR_YOU } from "../components/fromForYou";
 import { ThemeProvider } from "../components/theme";
-import { Card, LaneView, lookBackLanes } from "./Card";
+import { Card, LaneView, lookBackLanes, showsWorkingLayout } from "./Card";
 import { ForYou } from "./ForYou";
 import { skippedLanes } from "../components/skippedLanes";
 import { OPEN_FOLDS_KEY, resetOpenFoldsForTests } from "../components/openFolds";
@@ -608,7 +608,8 @@ describe("the card page's top band", () => {
     });
     page({ ...kept, lane: "ship", state: "working", queuePlace: 2 }, "/cards/c1");
     expect(screen.getByText("Working")).toBeInTheDocument();
-    expect(screen.getAllByText("Queued · 2nd").length).toBeGreaterThan(0);
+    // In Ship the place is said once, in the bar's line, not by the band
+    expect(screen.getAllByText("Queued · 2nd. It lands when its turn comes.")).toHaveLength(1);
   });
 
   it("leaves the title plain on an idea and on a landed card", () => {
@@ -1317,9 +1318,10 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
       vi.spyOn(api, "shipPlan").mockResolvedValue(clean);
       show({ ...ship, state: "working", queuePlace: 2 });
       await screen.findByRole("heading", { name: "Land on main will:" });
-      expect(laneBar().getByText("Queued to land on main.")).toBeInTheDocument();
+      expect(laneBar().getByText("Queued · 2nd. It lands when its turn comes.")).toBeInTheDocument();
       expect(laneBar().getByRole("button", { name: "Land on main" })).toBeDisabled();
       expect(laneBar().getByRole("button", { name: "Leave the queue" })).toBeEnabled();
+      expect(laneBar().getByRole("button", { name: "Leave the queue" })).toHaveAttribute("data-variant", "primary");
     });
 
     it("greys Land on main with uncommitted work and offers Discard them and land in the bar", async () => {
@@ -1453,20 +1455,17 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
         });
         const onPage = (over: Partial<CardDetail>) => page({ ...specCard, pastChats: {}, ...over }, "/cards/c1");
 
-        it("in Ideas: Waits for with the link icon and the lane, or the done circle and is on main once it landed, or the card it waited for", () => {
+        it("in Ideas: says nothing under the title, since the form's Waits for picker says it once", () => {
+          const band = () => document.querySelector("main > p");
           onPage({ lane: "ideas", waitsFor: link("build") });
-          const waits = screen.getByText((_, el) => el?.tagName === "P" && /^Waits for Phase 1\s*Build$/.test(el.textContent ?? ""));
-          expect(waits.querySelector('svg[data-icon="badges.waits-for"]')).not.toBeNull();
-          expect(screen.getAllByRole("link", { name: "Phase 1" })[0]).toHaveAttribute("href", "/cards/w1");
+          expect(screen.getByLabelText("Waits for")).toBeInTheDocument();
+          expect(band()).toBeNull();
           cleanup();
           onPage({ lane: "ideas", waitsFor: link("done") });
-          // The line under the title, not the Idea panel picker's note, which says it too.
-          const ready = screen.getAllByText(/is on main$/).find((el) => el.tagName === "SPAN");
-          expect(ready).toHaveTextContent("Phase 1 is on main");
-          expect(ready!.closest("p")!.querySelector('svg[data-icon="lanes.done"]')).not.toBeNull();
+          expect(band()).toBeNull();
           cleanup();
           onPage({ lane: "ideas", waitsFor: link(null, null) });
-          expect(screen.getAllByText("The card it waited for is on main").find((el) => el.tagName === "SPAN")).toBeDefined();
+          expect(band()).toBeNull();
         });
 
         it("after Start: Waited for, with the done circle and on main or the lane; nothing when the card is gone", () => {
@@ -2203,5 +2202,41 @@ describe("a stopped card's way on, lit in the bar", () => {
   it("keeps the lane's own main button when the newest line isn't an error", () => {
     show({ lane: "refine", chat: [error("retry"), chat("product-owner", "Back again.", "p2")] });
     expect(primaries()).toEqual(["Good · on to Mockup"]);
+  });
+});
+
+// The mock-ups picked on 2026-12-11: an idea in one column, and a working Plan or Check with the chat wide.
+describe("the layouts that follow what a lane has to show", () => {
+  const layout = () => document.querySelector("[data-layout]")!.getAttribute("data-layout");
+
+  it("puts an idea with no chat copy in one column, and one with a chat copy in two", () => {
+    show({ lane: "ideas", state: "needs-you", chat: [] });
+    expect(layout()).toBe("single");
+    cleanup();
+    show({
+      lane: "ideas", state: "needs-you",
+      chat: [{ kind: "message", id: "m1", from: "you", text: "Talk", at: "2026-12-11T10:00:00Z" } as CardDetail["chat"][number]],
+    });
+    expect(layout()).toBe("even");
+  });
+
+  it("gives Plan the wide chat while the planner works on a plan that isn't there yet", () => {
+    show({ lane: "plan", state: "working", turnRunning: true, plan: null, pending: null });
+    expect(layout()).toBe("working");
+    cleanup();
+    show({ lane: "plan", state: "working", turnRunning: true, plan: { steps: [], chunks: [], tests: [] } as never });
+    expect(layout()).toBe("side");
+  });
+
+  it("keeps Plan's and Check's side column while a question waits, or no turn runs, or Check has a round", () => {
+    const base = { ...detail, lane: "plan" as const, turnRunning: true, plan: null, pending: null };
+    expect(showsWorkingLayout(base)).toBe(true);
+    expect(showsWorkingLayout({ ...base, turnRunning: false })).toBe(false);
+    expect(showsWorkingLayout({ ...base, pending: { id: "q" } as never })).toBe(false);
+    const check = { ...base, lane: "check" as const, check: null, checkRun: null, history: { ...detail.history, checks: [] } };
+    expect(showsWorkingLayout(check)).toBe(true);
+    expect(showsWorkingLayout({ ...check, history: { ...detail.history, checks: [{} as never] } })).toBe(false);
+    expect(showsWorkingLayout({ ...check, check: {} as never })).toBe(false);
+    expect(showsWorkingLayout({ ...check, lane: "build" })).toBe(false);
   });
 });

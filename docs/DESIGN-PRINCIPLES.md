@@ -51,7 +51,7 @@ The CSS is built so that the whole app can be restyled without touching any comp
 - **A state's tint, text and border are mixes of its one colour,** in `tokens.css`: the tint is 14% over transparent, the text 70% mixed with ink, the border 55%. A component never writes `color-mix()`.
 - **Labels are sentence case.** No `text-transform: uppercase`, and no letter-spacing.
 - **A card's state shows in the marks you tick in Settings' Card state, in any mix** (`docs/changelog/2026-12-05-card-state-marks-you-mix.md`). The icon comes from the state (a hand for needs you, a loader for working, an octagon for stopped, two branches for versions, a circle with a check for done, a pause sign for paused), and its sentence-case word ("Needs you", "Working") is its name wherever the word isn't shown. **Lit track**, the default and the only mark at first: the card's journey as ten lane stubs under the title, the current stub carrying the state as on the card page (lit for needs you and stopped, quiet while working); a card with no track, an idea that needs you, shows the state's icon before its title instead. Without Lit track the track stays, its current stub only marking where the card is, never its state. **Icon by title:** the icon in the state's colour before the title. **Rail:** a rail on the leading edge in the state's colour (3px on tiles and mini tiles, 4px on Home entries). **Pill:** icon and word, Outlined (a thin outline of the state's colour) or Filled (`ui/Badge`), picked beside the tick; without it a Home entry's tag is plain words. **Project mark:** the project's mark (`ui/ProjectMark`) by its name. One of the four state marks (Lit track, Icon by title, Rail, Pill) always stays ticked; Project mark says the project and never counts. Several ticked marks say the same state together, by your choice; the default says it once. Compact shows a pill's icon alone. A glyph never marks a state in text. The choice is `<html data-card-marks>`, the ticked marks as a token list in Settings' order (`track icon rail pill project`), and `<html data-card-pill>` (`outline` or `filled`): a tile, a mini tile and a Home entry draw every mark, each tagged `data-card-mark`, and each stylesheet rule asks for its own mark with `[data-card-marks~="…"]`; a missing attribute reads as Lit track. The pill stays for screen readers under every mix, visually hidden unless Pill is ticked, so the state's word is said once. Only a card in progress carries a track, its ten stubs one width so tracks line up, a skipped lane struck through as on the card page; an idea and a landed card carry none. A paused card's stub is the plain current outline on the page's ground, with the pause icon in secondary ink, and its title steps back to secondary ink, with "Paused since 14:02" (time in mono) under the track.
-- **Icons are one line set,** in `packages/frontend/src/icons/`, the set's master copy, with its MIT notice (`LICENSE-ICONS`). The project icons are the one other set: two-tone, in `icons/projects/`, drawn only by `ui/ProjectMark`. A component asks `Icon` (`components/ui/Icon.tsx`) for an icon by hive's id, such as `lanes.build`, and never imports an SVG. An icon stands in front of words. It stands alone in twelve places only, and its words stay its name: ☰ (`aria-label`), the phone header's + ("New idea"), Compact's pill, a card's state icon when Card state shows no word, the coupon track's stubs where they're too narrow for names, the project chat list's asking mark, a sound's play button, the grip that moves a project on Home ("Move <project>"), the chevron that folds a project on Home ("Fold <project>", "Unfold <project>"), the card band's project mark once its name gives way (in a tight band and on a phone), the project mark that opens a project's picker on Projects and on Home's headings ("Color and icon of <project>"), and the picker's Icon radios, where the icon's name stays its name for screen readers. The chevron at the end of a Projects row isn't alone: the row's name beside it is the toggle's name. Icons take `currentColor`, and their sizes are tokens (`--icon-size`, `--icon-size-md`, `--icon-size-sm`) that only `Icon.module.css` reads. A new icon is exported straight into that folder with the icon skill's tools, run from a copy outside the repo, as the folder's `README.md` says. The tools themselves are never copied in: their licence doesn't allow publishing them.
+- **Icons are one line set,** in `packages/frontend/src/icons/`, the set's master copy, with its MIT notice (`LICENSE-ICONS`). The project icons are the one other set: two-tone, in `icons/projects/`, drawn only by `ui/ProjectMark`. A component asks `Icon` (`components/ui/Icon.tsx`) for an icon by hive's id, such as `lanes.build`, and never imports an SVG. An icon stands in front of words. It stands alone in fourteen places only, and its words stay its name: ☰ (`aria-label`), the card's ⋯ ("Card menu"), the phone header's + ("New idea"), the ✕ on the phone's New idea ("Cancel"), Compact's pill, a card's state icon when Card state shows no word, the coupon track's stubs where they're too narrow for names, the project chat list's asking mark, a sound's play button, the grip that moves a project on Home ("Move <project>"), the chevron that folds a project on Home ("Fold <project>", "Unfold <project>"), the card band's project mark once its name gives way in a tight band, the project mark that opens a project's picker on Projects and on Home's headings ("Color and icon of <project>"), and the picker's Icon radios, where the icon's name stays its name for screen readers. The chevron at the end of a Projects row isn't alone: the row's name beside it is the toggle's name. Icons take `currentColor`, and their sizes are tokens (`--icon-size`, `--icon-size-md`, `--icon-size-sm`) that only `Icon.module.css` reads. A new icon is exported straight into that folder with the icon skill's tools, run from a copy outside the repo, as the folder's `README.md` says. The tools themselves are never copied in: their licence doesn't allow publishing them.
 - **Colour means status:** green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. The project mark is its one exception: an icon in two tones of the project's colour, told apart from the lamps by having no fill behind it, its fixed small size and its place by a project's name. Paused is grey, from the neutral tokens (`--color-paused*`), never a lamp and never the violet of versions: grey is not one of those four, and it lights nothing.
 - **The project mark** (`ui/ProjectMark`, `docs/changelog/2026-12-10-project-marks-in-herdrs-look.md`) is the project's icon in two tones of the project's colour, alone, with no block behind it: the shape in the colour and its details in the pale tint. It comes in three sizes, which the icon fills: `lg` 24px, `md` 20px and `sm` 16px. It always sits by a project's name, or holds the name as its label. It is never a stripe, a rail, a tile's border or a coupon stub. It shows on Home's headings and the phone's By project groups (`lg`) and the phone's By status Projects list (`sm`), each the button that opens its picker, the Board (`lg`), a Projects row, as the button that opens its picker (`lg`), the card page's band and the band on Ideas, History, Sessions and Tokens (`md`), the Projects filter's rows (`sm`), and a Home entry or a phone By status tile (`sm`). A card carries it only when Settings' Card state ticks Project mark. The shape holds 3:1 on every ground it stands on, in every skin and theme, and 2:1 against its details.
 - **The folder mark** (`ui/FolderMark`) stands beside a project folder's name on Home: the `folder` icon in secondary
@@ -64,7 +64,7 @@ The CSS is built so that the whole app can be restyled without touching any comp
 - **A field and the buttons beside it share one height.** A chat's reply field starts one line high at `--control-height-reply`, with Send beside it at the same height, and grows with what you write. The reply row holds the box and Send only; the lane's actions are the lane bar's.
 - **Reading is its own size:** a chat's messages, a question, the brief and the spec are set at `--text-read` (15px in Andon, Fluent calm and Swiss precision, 17px in Hyperlegible) at `--leading-read` (1.5), in a column of about 72 characters (`--measure`). The side column's chat is the one exception: a session's messages there are set at `--text-base` and `--leading-body`, with no box (see Card page). A document's headings are real steps over it (`--text-doc-1`…`4`: 1.6×, 1.4×, 1.25× and 1.15×), in the skin's heading face; a section head is never the same size as the text under it.
 - **Links have a colour of their own in every skin** (`--color-link`, the skin's `--link`), apart from the text and held to 4.5:1, with no underline until you hover them. Ghost buttons use `--color-accent-text`, the accent 70% mixed with ink, never the raw accent. A recommended option is an ordinary button whose words end "(Recommended)", drawn plain until you pick it: no outline, no tag, and never picked for you. That holds for a question's options; a lane action the hive recommends, such as a sized card's "Good · skip to Spec (Recommended)", is the lane's main action and is drawn primary.
-- **Selected inside a group, picked when alone.** In a segmented control (`ui/Segmented`: By lane / By project, Settings' skin and theme) the pressed item is selected: `--color-selected-bg` (surface-3) with ink at 600. A pressed thing that stands alone (a question's picked answer, a feed's picked answer, the picked sound) is picked: `--color-picked-bg` with a `--color-picked-border`, and a question's picked answer carries a check after its words.
+- **Selected inside a group, picked when alone.** In a segmented control (`ui/Segmented`: By lane / By project, Settings' skin and theme) the pressed item is selected: `--color-selected-bg` (surface-3) with ink at 600. A pressed thing that stands alone (a question's picked answer, a feed's picked answer) is picked: `--color-picked-bg` with a `--color-picked-border`, and a question's picked answer carries a check after its words.
 - **One filled button at a time.** A lane bar and a form fill one button, the main one, and a greyed main button keeps
   only its outline. Home's entries, the Board's tiles and the Ideas page's ideas fill none: the lamp is what stands out.
 - **Focus is its own ring, never picked's look:** one rule in `global.css`, a 2px ring in the skin's `--color-focus`, standing `--focus-offset` off what it rings (the coupon track's stubs ring inside). Selected text and the caret take the focus colour too, and scrollbars the strong hairline.
@@ -100,7 +100,8 @@ How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
 - **Home's entries share their columns** (subgrid): the toggle, the title over the track and one line, the age, and the
   main action. The main action stays in its place when the entry opens; the body holds the others.
 - **The Board By lane fits the window.** Its lanes share the width, each `--lane-min-width` or more, and a lane with no
-  card is as wide as its name. It scrolls in its own box, with the lane names and the project names always in view.
+  card is as wide as its name. It scrolls in its own box, with the lane names and the project names always in view. A
+  project with nothing in progress is one line, until you open it.
   Below 40rem the lanes stack (`components/LaneSections.tsx`): Ideas and Done folded, and no heading for an empty lane.
 
 ## Keys
@@ -136,14 +137,14 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
 - **One exception:** a Home entry's toggle stays 24px, because the whole head of the entry is the tap target.
 - **Text fields are 16px** (`--text-input-touch`), so iOS doesn't zoom into one that gets focus.
 - **The card's buttons are pinned to the bottom of the window** (`LaneBar`'s `.dock`): the main one, or Stop while a
-  turn runs, with the rest behind **More** once there are three. Pause is in the card's ☰ there. The row steps aside
+  turn runs, with the rest behind **More** once there are three. Pause is in the card's ⋯ there. The row steps aside
   while you type, and what a press asks takes its place. The bar's words stay in the page, above the lane's work.
 - **Try it on a phone** gives a bullet's words the whole row, with Pass and Fail under them at 44px. A Fail doesn't move
   you to the feedback box. The app's address has no link on a paired phone, which can't open it.
 - **The phone header** keeps the hive mark, the usage meter, Home with its count, New idea as a + and ☰, in one row
   that never wraps, and sticks to the top. Only the meter shrinks: session over week (`UsageMeter layout="stacked"`),
   its bars between `--usage-phone-bar-min` and `--usage-phone-bar-max` first, then it clips its end. While the limit
-  holds it's a red note that opens ☰. Board and the version move into ☰. The Projects filter sits on Home instead, beside By status / By project, and
+  holds it's a red note that opens ☰. Board and the version move into ☰. The Projects filter sits on Home instead, beside Status / Project, and
   applies on the phone as on the desktop. ☰, New idea and the Projects filter open across the width, over
   `--color-scrim`; the colour and icon picker, on Projects and Home, opens across the width at the foot of the screen, over the
   same scrim. A tap on the scrim or Escape closes each of them.
@@ -164,30 +165,34 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
 
 ## Card page
 
-- **The top band:** the project's mark and name and the title, which wraps to at most two lines, with the card's ☰ at
+- **The top band:** the project's mark and name and the title, which wraps to at most two lines, with the card's ⋯ at
   the row's end, which holds Park above Delete card (Park asks first, in the band); under it, the coupon track across
-  the whole width (see Look). The title carries no state at all: the track's stub shows it and says its word. On a
-  phone the project's mark stands alone, its name kept for screen readers. In a tight band the name gives way first,
-  down to the mark alone.
+  the whole width (see Look). The title carries no state at all: the track's stub shows it and says its word. In
+  a tight band the project's name gives way first, down to the mark alone. On a phone the title has the band's width
+  and three lines (`--card-title-lines-phone`), and one small line under it holds the size and the project's name.
 - **One focus per lane** (`docs/changelog/2026-12-07-one-focus-per-lane-on-the-card-page.md`). Each lane has one thing
   you read or press, and the rest goes quiet or folds. Each live lane view draws, in DOM order, the lead, the lane bar,
-  the chat, then the work, so Tab follows reading. Two layouts, set on `.columns` as `data-layout`:
+  the chat, then the work, so Tab follows reading. Four layouts, set on `.columns` as `data-layout`:
   - **`even`** (Ideas, Refine, Mockup, Spec): two columns of `1fr`. Left is where you talk, right is what the lane is about.
   - **`side`** (Plan, Build, Check, Try it, Ship, Done): `minmax(0, var(--card-side-column)) minmax(0, 1fr)`, with
     `--card-side-column` 24rem. The chat is a narrow column on the left over both rows. The lane bar is the right
     column's first row, and the work scrolls on its own under it. A question or permission that waits sits between them,
     across the wide column, and not in the chat.
-  - Below 60rem both stack (see Stacked order).
+  - **`working`** (Plan and Check while the session works and there is nothing to show yet): `side` with the columns
+    swapped, so the chat is the wide one.
+  - **`single`** (an idea with no chat): one column of `--page-reading-width`, from the left gutter.
+  - Below 60rem they all stack (see Stacked order). On a phone the focus panel (`data-focus`) keeps its head for screen
+    readers only.
 
 | Lane | Layout | The focus | What goes quieter or folds |
 | --- | --- | --- | --- |
-| Ideas | even | The idea, with Save | Keeps its look |
+| Ideas | even, or single with no chat | The idea, with Save | Keeps its look |
 | Refine | even | The brief; a question while one waits | The route line and lane switches sit after the brief's last section, under a hairline, with no band |
 | Mockup | even | The mockup | The brief folds to one row under it |
 | Spec | even | The spec; a question while one waits | One state line (the writer's status and the review state, joined by " · "); Put back, Keep it after all and the amendment are plain lines in secondary ink |
-| Plan | side | The plan | |
+| Plan | side, or working | The plan | |
 | Build | side | The checklist, under what sent the card back | |
-| Check | side | The Check round | Build folds |
+| Check | side, or working | The Check round | Build folds |
 | Try it | side | The app and the test guide | The worktree (folder, commands, output, what it shares), Check, Build and Plan fold |
 | Ship | side | What Land on main will do | Check, Build and Plan fold |
 | Done | side | The spec, with the landed commit in the side column | Check, Build and Plan fold |
@@ -197,8 +202,9 @@ A look-back at a finished lane keeps the even split and has no folds, with no la
 - **The side column's chat has no boxes for the session.** A session's message is its name, then its words, at
   `--text-base` and `--leading-body`. `ChatBubble` reads the container properties `--bubble-session-bg`,
   `--bubble-session-border-color`, `--bubble-session-padding`, `--bubble-session-size` and `--bubble-session-leading`;
-  `.columns[data-layout="side"] > .chatPanel` sets them. Your own messages keep the bubble, and error and wait lines
-  their tint. This is the one place chat text isn't `--text-read`.
+  `.columns[data-layout="side"] > .chatPanel` sets them, and `working`'s. Your own messages keep the bubble, and error
+  and wait lines their tint. This is the one place chat text isn't `--text-read`. On a phone every chat, a project's
+  too, drops the box the same way, at `--text-read`.
 - **A speaker's name shows once for a run of messages,** in every chat (cards, look-backs, project chats). A continued
   message hides its name visually and keeps it for screen readers. A Hive note or an error line ends a run. A Hive
   note is clamped to two lines, with **Show all** only when the clamp cuts it, and **Show less** once open.
@@ -209,7 +215,8 @@ A look-back at a finished lane keeps the even split and has no folds, with no la
   passed 5 of 6 · 2 small bugs" for Check. A fold shows only where its panel showed before.
 - **Stacked order, below 60rem:** one column in this order: the lead, the lane bar, the chat row, the work (Try it's
   feedback box after the Try it panel, then the folds). Done stacks the landed commit, the spec, then the folds. The
-  chat is one closed row: a button with the chevron, the chat's title, "12 messages ·" and up to two lines (the
+  chat is one closed row: a button with the chevron, the chat's title, "12 messages ·" and up to two lines, one on a
+  phone (the
   activity text while a turn runs, "Paused" while paused, else the first line of the session's last message, or of
   the chat's newest message when no session spoke, and "No messages yet" only with no message at all). It starts closed on every visit and lane change. While it's closed, the lead is the open question card, or, with no question, the
   last chat line while it's an error or wait line, drawn above the bar. So a waiting question is always first, and an
@@ -225,7 +232,7 @@ A look-back at a finished lane keeps the even split and has no folds, with no la
   line under them holds the state, the paused line and the reason, so a line that comes and goes never moves a button.
   It isn't drawn when it has nothing to show. In Spec it shows only Stop, Retry, Pause and Resume until the spec is
   written. Wherever Sign off is offered, the Pause before the planner switch (`components/PauseSwitch.tsx`) ends that
-  line, and comes after Sign off on Home.
+  line. On Home it comes after Sign off in an opened entry, and a closed one says in words that it's on.
 - **The reply row holds the box and Send only.** No lane action and no Stop sits beside Send or beside the activity
   line. Each lane view calls `laneActionsFor` once and gives that list to the bar.
 - **An error line keeps its words only,** and a plan's wait line its words and link. Their actions are the bar's: Park

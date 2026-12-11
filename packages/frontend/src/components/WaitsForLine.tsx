@@ -9,6 +9,8 @@ interface Props {
   link: WaitLink;
   /** The card page after Start: "Waited for <title>", with its lane, or "on main" once it landed. */
   waited?: boolean;
+  /** A Board tile's line: two lines at most, cut with an ellipsis, the whole in its title, and no lane chip. */
+  tile?: boolean;
 }
 
 const laneName = (lane: string) => LANES.find((l) => l.id === lane)?.name ?? lane;
@@ -18,7 +20,7 @@ const laneName = (lane: string) => LANES.find((l) => l.id === lane)?.name ?? lan
  * waiting idea shows it): shared by the tile, the Ideas page and the card page. The title links to the card. A deleted
  * card means one that landed, so a ready idea says so without a title; an idea that has started says nothing then.
  */
-export function WaitsForLine({ link, waited = false }: Props) {
+export function WaitsForLine({ link, waited = false, tile = false }: Props) {
   const title = link.title === null ? null : <Link to={`/cards/${link.id}`}>{link.title}</Link>;
   if (waited) {
     if (title === null) return null;
@@ -39,10 +41,10 @@ export function WaitsForLine({ link, waited = false }: Props) {
   }
   if (stillWaits(link)) {
     return (
-      <p className={styles.line}>
+      <p className={styles.line} data-tile={tile || undefined} title={tile ? `Waits for ${link.title}` : undefined}>
         <Icon name="badges.waits-for" size="sm" className={styles.icon} />
         <span>Waits for {title}</span>
-        {link.lane ? <Chip>{laneName(link.lane)}</Chip> : null}
+        {link.lane && !tile ? <Chip>{laneName(link.lane)}</Chip> : null}
       </p>
     );
   }

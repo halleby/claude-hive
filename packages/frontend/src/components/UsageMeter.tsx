@@ -157,8 +157,8 @@ function LimitNote({
  * every place reads the same state, clock and colours:
  * - `line`, the desktop's header: one line, opening the Usage page.
  * - `rows`, ☰'s sheet on a phone: wider rows.
- * - `stacked`, the phone's header: session over week on one grid (label, bar, percentage, countdown); while the limit
- *   holds, a red note that calls `onOpenMenu`.
+ * - `stacked`, the phone's header: session over week on one grid (label, bar, percentage), with the resets on the Usage
+ *   page; while the limit holds, a red note that calls `onOpenMenu`.
  */
 export function UsageMeter({
   layout = "line", onOpenMenu, menuOpen,
@@ -203,7 +203,7 @@ export function UsageMeter({
   const fable = usage.windows.find((w) => w.kind === "weekly_scoped" && w.model === "Fable");
   if (session) shown.push({ window: session, short: "Session", long: "session", bar: true });
   if (week) shown.push({ window: week, short: "Week", long: "week", bar: true });
-  // Fable's week stays off the phone's two-line header: it has no bar or countdown to line up.
+  // Fable's week stays off the phone's two-line header: it has no bar to line up.
   if (fable && layout !== "stacked") shown.push({ window: fable, short: "Fable", long: "Fable", bar: false });
   if (shown.length === 0) return <Note text="Usage" title={withAccount(signedIn, "Plan usage")} layout={layout} />;
 
@@ -215,18 +215,13 @@ export function UsageMeter({
     <NavLink to="/usage" className={styles.meter} aria-label={label} title={withAccount(signedIn, lines.join("\n"))} data-layout={layout}>
       {stacked ? null : <Icon name="navigation.usage" className={styles.gauge} />}
       {shown.map((s) => {
-        const countdown = s.bar ? countdownText(s.window.resetsAt, now) : null;
+        const countdown = s.bar && !stacked ? countdownText(s.window.resetsAt, now) : null;
         return (
-          <span key={s.short} className={styles.window} data-severity={s.window.severity}>
+          <span key={s.short} className={styles.window} data-name={s.short} data-severity={s.window.severity}>
             <span className={styles.label}>{s.short}</span>
             {s.bar ? <UsageBar percent={s.window.percent} severity={s.window.severity} size="meter" /> : null}
             <span className={styles.percent}>{s.window.percent}%</span>
-            {/* Stacked, the cell is always there, so the next line's letter never slides into the fourth column. */}
-            {stacked ? (
-              <span className={styles.reset}>{countdown ?? ""}</span>
-            ) : countdown ? (
-              <span className={styles.reset}>· {countdown}</span>
-            ) : null}
+            {countdown ? <span className={styles.reset}>· {countdown}</span> : null}
           </span>
         );
       })}

@@ -405,6 +405,8 @@ describe("the Density rules", () => {
     // One track width, whatever the tag beside it.
     expect(rule(entry, ".where > ol")).toContain("width: var(--entry-track-width);");
     const phone = strip(entry).slice(strip(entry).indexOf("@media (max-width: 40rem)"));
-    expect(rule(phone, ".head")).toContain('grid-template-areas: "project age ." "title title title" "where where where";');
+    expect(rule(phone, ".head")).toContain(
+      'grid-template-areas: "project tag age ." "title title title title" "line line line line" "act act act act";',
+    );
   });
 });

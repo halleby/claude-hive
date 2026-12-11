@@ -48,3 +48,10 @@
   color: var(--color-text-muted);
   font-style: italic;
 }
+
+/* A phone: the panel's head is gone, so the spec's first heading starts at the panel's top edge */
+@media (max-width: 40rem) {
+  .spec > :first-child > :first-child {
+    margin-top: 0;
+  }
+}

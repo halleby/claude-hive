@@ -2,11 +2,11 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, canPark, landOwedQuestion, lanesBefore, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, QUEUED_TO_LAND, canPark, landOwedQuestion, lanesBefore, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
-import { PutBackLine, RouteSwitches } from "../components/RouteSwitches";
+import { PutBackLine, RouteLine, RouteSwitches } from "../components/RouteSwitches";
 import { BuildView } from "../components/BuildView";
 import { BuildRoundView } from "../components/BuildRoundView";
 import { Rounds, roundNumber } from "../components/Rounds";
@@ -282,8 +282,25 @@ interface ViewProps {
  * Which layout a lane's view takes (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Two layouts): an even
  * split where you talk with the session (Ideas to Spec), and a 24rem chat column beside the lane's result where it works
  * on its own (Plan to Done).
+ *
+ * `even`: two equal columns. `side`: a narrow chat beside the work. `working`: the same grid with the sides swapped, for
+ * a hands-off lane whose session works and has nothing to show yet, so the chat is the wide column. `single`: one
+ * column at the reading width, for an idea with no chat copy.
  */
-type Layout = "even" | "side";
+type Layout = "even" | "side" | "working" | "single";
+
+/**
+ * Whether Plan or Check has nothing to show yet while its session works: no question or permission waits, a turn runs,
+ * and the lane has produced nothing. Then the chat is the wide column and the bar with the folds is the narrow one.
+ */
+export function showsWorkingLayout(detail: CardDetail): boolean {
+  if (!detail.turnRunning || detail.pending !== null) return false;
+  if (detail.lane === "plan") return detail.plan === null;
+  if (detail.lane === "check") {
+    return !detail.checkRun?.reviewer && !detail.check && detail.history.checks.length === 0;
+  }
+  return false;
+}
 
 /**
  * A lane's view in four areas, in the DOM in reading order: what waits for you (only while the stacked page's chat row
@@ -329,6 +346,7 @@ function LaneBarSlot({
   quiet = false,
   paused = null,
   control,
+  controlNote,
 }: {
   cardId: string;
   actions: LaneActionState[];
@@ -340,6 +358,8 @@ function LaneBarSlot({
   paused?: CardDetail | null;
   /** Under the bar's buttons: Spec's pause switch. */
   control?: ReactNode;
+  /** What the switch in `control` does while it's on, said on a phone where the switch is behind More. */
+  controlNote?: string;
 }) {
   if (actions.length === 0 && !state && !paused?.paused) return null;
   return (
@@ -353,6 +373,7 @@ function LaneBarSlot({
         quiet={quiet}
         paused={paused?.paused ? paused : null}
         control={control}
+        controlNote={controlNote}
       />
     </div>
   );
@@ -525,17 +546,15 @@ function ChatLane({
 }) {
   const { detail } = live;
   const row = useChatRow(detail.lane);
-  const wide = layout === "side" && !row.stacked;
+  const wide = (layout === "side" || layout === "working") && !row.stacked;
   // Spec's Pause before the planner, wherever the place's list holds Sign off: on the line under the bar's buttons, the
   // one place lane actions show (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows).
+  const developer = routeSkip(detail.route).includes("plan");
   const pauseSwitch = shown.some((action) => action.id === "signoff") ? (
-    <PauseSwitch
-      compact
-      cardId={detail.id}
-      on={detail.pauseBeforePlanner === true}
-      developer={routeSkip(detail.route).includes("plan")}
-    />
+    <PauseSwitch compact cardId={detail.id} on={detail.pauseBeforePlanner === true} developer={developer} />
   ) : undefined;
+  // On a phone the switch is behind More, so while it's on the bar's state line says what it does.
+  const pauseNote = pauseSwitch && detail.pauseBeforePlanner === true ? `Pauses before the ${developer ? "developer" : "planner"}` : undefined;
   return (
     <LaneColumns
       layout={layout}
@@ -550,6 +569,7 @@ function ChatLane({
           quiet={quietFor(detail)}
           paused={detail}
           control={pauseSwitch}
+          controlNote={pauseNote}
         />
       }
       chat={<LaneChat live={live} title={chatTitle} actions={actions} row={row} questionOutside={wide} />}
@@ -587,7 +607,7 @@ function IdeasView({ live, onMoved }: ViewProps) {
   };
   return (
     <LaneColumns
-      layout="even"
+      layout={detail.chat.length > 0 ? "even" : "single"}
       bar={<LaneBarSlot cardId={detail.id} actions={actions} calls={calls} onMoved={onMoved} />}
       chat={
         detail.chat.length > 0 ? (
@@ -619,7 +639,8 @@ function IdeasView({ live, onMoved }: ViewProps) {
  */
 function WaitsLine({ detail }: { detail: CardDetail }) {
   const { waitsFor, waitedBy } = detail;
-  if (detail.lane === "ideas" && waitsFor) return <WaitsForLine link={waitsFor} />;
+  // In Ideas the form's own Waits for picker says it, with its note under the form: once, not twice.
+  if (detail.lane === "ideas" && waitsFor) return null;
   const direct = waitedBy.filter((entry) => entry.through === null);
   if (detail.lane !== "done" && waitedBy.length > 0) {
     const more = waitedBy.length - direct.length;
@@ -645,9 +666,12 @@ function WaitsLine({ detail }: { detail: CardDetail }) {
 
 function RefineView({ live, onMoved }: ViewProps) {
   const actions = cardActions(live.detail);
+  const phone = usePhoneWidth();
+  const routeLine = phone && live.detail.route && !live.detail.pending ? <RouteLine route={live.detail.route} /> : null;
+  const turnLine = turnStatusText(live.detail) ? <TurnStatusLine detail={live.detail} /> : null;
   return (
-    <ChatLane live={live} onMoved={onMoved} layout="even" chatTitle="Product owner" actions={actions} state={turnStatusText(live.detail) ? <TurnStatusLine detail={live.detail} /> : undefined}>
-      <Panel title="Brief">
+    <ChatLane live={live} onMoved={onMoved} layout="even" chatTitle="Product owner" actions={actions} state={turnLine || routeLine ? <>{turnLine}{routeLine}</> : undefined}>
+      <Panel title="Brief" data-focus="">
         <BriefPanel brief={live.detail.brief} route={live.detail.route ?? null}>
           <RouteSwitches cardId={live.detail.id} route={live.detail.route} onChanged={onMoved} />
         </BriefPanel>
@@ -662,7 +686,7 @@ function MockupView({ live, onMoved }: ViewProps) {
   const actions = cardActions(detail);
   return (
     <ChatLane live={live} onMoved={onMoved} layout="even" chatTitle="Designer" actions={actions} state={turnStatusText(detail) ? <TurnStatusLine detail={detail} /> : undefined}>
-      <Panel title="Mockup">
+      <Panel title="Mockup" data-focus="">
         <MockupPanel cardId={detail.id} mockup={detail.mockup} />
       </Panel>
       <FoldPanel id="mockup:brief" title="Brief" summary={detail.brief ? briefSummary(detail.brief) : []}>
@@ -697,7 +721,7 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
       state={turnStatusText(detail) || written ? <SpecStateLine detail={detail} /> : undefined}
       workClassName={styles.specWork}
     >
-      <Panel title="Spec" className={styles.specPanel}>
+      <Panel title="Spec" className={styles.specPanel} data-focus="">
         <div className={styles.specHead}>
           <PutBackLine cardId={detail.id} route={detail.route} signedOffBefore={detail.signedOffBefore} onChanged={onMoved} />
           <KeepMockupLine detail={detail} />
@@ -713,8 +737,11 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
 
 function PlanLaneView({ live, onMoved }: ViewProps) {
   return (
-    <ChatLane live={live} onMoved={onMoved} layout="side" chatTitle="Planner" actions={cardActions(live.detail)}>
-      <Panel title="Plan">
+    <ChatLane
+      live={live} onMoved={onMoved} layout={showsWorkingLayout(live.detail) ? "working" : "side"} chatTitle="Planner"
+      actions={cardActions(live.detail)}
+    >
+      <Panel title="Plan" data-focus="">
         <PlanBody detail={live.detail} />
       </Panel>
     </ChatLane>
@@ -741,7 +768,7 @@ function BuildLaneView({ live, onMoved }: ViewProps) {
           <BugList bugs={detail.smallBugsSent ?? []} />
         </Panel>
       ) : null}
-      <Panel title="Checklist">
+      <Panel title="Checklist" data-focus={detail.feedback || detail.check || (detail.smallBugsSent ?? []).length > 0 ? undefined : ""}>
         {(detail.checklist && detail.checklist.length > 0) || checklistSteps(detail.result).length > 0 ? (
           <ChecklistView items={detail.checklist ?? []} result={detail.result} />
         ) : (
@@ -755,9 +782,12 @@ function BuildLaneView({ live, onMoved }: ViewProps) {
 function CheckLaneView({ live, onMoved }: ViewProps) {
   const { detail } = live;
   return (
-    <ChatLane live={live} onMoved={onMoved} layout="side" chatTitle="Reviewer and tester" actions={cardActions(detail)}>
+    <ChatLane
+      live={live} onMoved={onMoved} layout={showsWorkingLayout(detail) ? "working" : "side"} chatTitle="Reviewer and tester"
+      actions={cardActions(detail)}
+    >
       {detail.checkRun?.reviewer ? (
-        <Panel title="Check">
+        <Panel title="Check" data-focus="">
           <CheckView
             check={null}
             run={detail.checkRun}
@@ -765,7 +795,7 @@ function CheckLaneView({ live, onMoved }: ViewProps) {
           />
         </Panel>
       ) : detail.check ? (
-        <Panel title="Check">
+        <Panel title="Check" data-focus="">
           <CheckView check={detail.check} />
         </Panel>
       ) : null}
@@ -914,17 +944,31 @@ function ShipView({ live, onMoved }: ViewProps) {
   const { plan, error } = useShipPlan(detail);
   // Land on main with a step still owed that doesn't run after the landing asks first, and sends `owed`.
   const owedName = detail.owed && detail.owed.when !== "after" ? detail.owed.name : null;
-  const actions = cardActions(detail, { shipPlan: plan }).map((action) =>
-    owedName !== null && (action.id === "land" || action.id === "discard-and-land")
+  // A card waiting its turn to land: Leave the queue is the live button and the bar's main one, and the place is said once,
+  // in the line under the bar, not again by the title or by a greyed button's reason.
+  const queued = queueLabel(detail);
+  const actions = cardActions(detail, { shipPlan: plan }).map((action) => {
+    if (queued !== null) {
+      return {
+        ...action,
+        primary: action.id === "leave-queue",
+        // The state line says it, so the greyed buttons don't repeat it
+        reason: action.reason === QUEUED_TO_LAND ? null : action.reason,
+      };
+    }
+    return owedName !== null && (action.id === "land" || action.id === "discard-and-land")
       ? { ...action, confirm: landOwedQuestion(owedName) }
-      : action,
-  );
+      : action;
+  });
   const calls: LaneActionCalls | undefined =
     owedName !== null
       ? { land: () => api.land(detail.id, false, true), "discard-and-land": () => api.land(detail.id, true, true) }
       : undefined;
   return (
-    <ChatLane live={live} onMoved={onMoved} layout="side" chatTitle="Landing" actions={actions} calls={calls}>
+    <ChatLane
+      live={live} onMoved={onMoved} layout="side" chatTitle="Landing" actions={actions} calls={calls}
+      state={queued !== null ? <p className={styles.queuedLine} role="status">{queued}. It lands when its turn comes.</p> : undefined}
+    >
       <ShipPanel plan={plan} error={error} detail={detail} />
       {/* Try it skipped lists the bullets, so Check's fold doesn't list them again. */}
       <EarlierWork
@@ -948,7 +992,7 @@ function DoneView({ detail }: { detail: CardDetail }) {
       }
     >
       {detail.spec ? (
-        <Panel title="Spec">
+        <Panel title="Spec" data-focus="">
           <SpecView spec={detail.spec} />
         </Panel>
       ) : null}
@@ -1003,8 +1047,8 @@ export function Card() {
   const { live, error, reload, gone } = useCardLive(id);
   const location = useLocation();
   const phone = usePhoneWidth();
-  // The question the card's ☰ opened: Delete card's, Park's, or on a phone Pause's. The band asks one at a time, and while either call runs
-  // ☰ greys both, so the running question stays up (docs/specs/2026-12-03-park-moves-into-the-card-s-menu.md).
+  // The question the card's ⋯ opened: Delete card's, Park's, or on a phone Pause's. The band asks one at a time, and while either call runs
+  // ⋯ greys both, so the running question stays up (docs/specs/2026-12-03-park-moves-into-the-card-s-menu.md).
   const [asking, setAsking] = useState<"delete" | "park" | "pause" | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [parking, setParking] = useState(false);
@@ -1039,7 +1083,7 @@ export function Card() {
   // that stopped being past since the link was made) shows the card's current lane.
   const viewing = live ? (lookBackLanes(live.detail.lane, skipped).find((lane) => lane === asked) ?? null) : null;
 
-  // A phone keeps Pause in ☰, so the pinned buttons are the ones that move the card (LaneBar.tsx).
+  // A phone keeps Pause in ⋯, so the pinned buttons are the ones that move the card (LaneBar.tsx).
   const pause = live && phone ? actionOf(laneActionsFor(live.detail), "pause") : undefined;
 
   return (
@@ -1057,24 +1101,25 @@ export function Card() {
             <div className={styles.top}>
               <div className={styles.titleGroup}>
                 <span className={styles.project} title={live.detail.projectName}>
-                  <ProjectMark size="md" color={live.detail.projectColor} icon={live.detail.projectIcon} />
+                  <ProjectMark size="md" color={live.detail.projectColor} icon={live.detail.projectIcon} className={styles.mark} />
                   <span className={styles.projectName}>{live.detail.projectName}</span>
                 </span>
                 <CardTitle
+                  className={styles.cardTitle}
                   title={live.detail.title}
                   projectName={live.detail.projectName}
                   branch={live.detail.branch}
                   worktreePath={live.detail.worktreePath}
                 />
-                <CardSize detail={live.detail} stats={sizeStats} />
-                {/* The coupon track's stub shows the card's state and says its word, so the title carries none. A working
-                    card waiting its turn to land says its place here. */}
-                {live.detail.lane !== "ideas" && live.detail.lane !== "done" && live.detail.state === "working" && queueLabel(live.detail) ? (
+                <CardSize className={styles.size} detail={live.detail} stats={sizeStats} />
+                {/* The coupon track's stub shows the card's state and says its word, so the title carries none. The bar
+                    says a queued card's place; looking back at a lane, where Ship's bar isn't drawn, the title does. */}
+                {viewing && live.detail.state === "working" && queueLabel(live.detail) ? (
                   <span className={styles.queued}>{queueLabel(live.detail)}</span>
                 ) : null}
               </div>
               <div className={styles.endGroup}>
-                {/* ☰ first: it sits on the title's row, above the track, so Tab reaches it in the order you see it. */}
+                {/* ⋯ first: it sits on the title's row, above the track, so Tab reaches it in the order you see it. */}
                 <CardMenu
                   cardId={live.detail.id}
                   sessionCount={live.detail.sessionCount}

@@ -54,7 +54,7 @@ describe("page widths", () => {
 
   it("gives every other page but the board the one frame, with the same gutters and gap, and no width of its own", () => {
     expect(rule(frame, ".main")).toContain("padding: var(--page-gutter)");
-    expect(rule(frame, ".main")).toContain("gap: var(--space-6)");
+    expect(rule(frame, ".main")).toContain("gap: var(--panel-gap)");
     expect(rule(media(frame, "(max-width: 40rem)"), ".main")).toContain("var(--page-gutter-phone)");
     for (const name of [...FULL, ...READING]) {
       expect(page(name), name).not.toMatch(/(^|\n)\.main\b/);

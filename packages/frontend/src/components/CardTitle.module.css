@@ -102,8 +102,19 @@
   color: var(--color-text-muted);
 }
 
-/* A phone: the hover card fits the screen, so a hidden one never widens the page */
+/* A phone: the hover card fits the screen, so a hidden one never widens the page. The title has the width of the whole
+   band and three lines, broken as plain text: balancing would narrow it to make the lines even. */
 @media (max-width: 40rem) {
+  .wrap {
+    width: auto;
+  }
+
+  .line {
+    -webkit-line-clamp: var(--card-title-lines-phone);
+    line-clamp: var(--card-title-lines-phone);
+    text-wrap: wrap;
+  }
+
   .box {
     max-width: calc(100vw - 4 * var(--space-8));
   }

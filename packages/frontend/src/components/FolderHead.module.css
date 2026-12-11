@@ -1,9 +1,25 @@
-/* The top of Home for one folder: All projects, then the folder's mark, name and counts. */
+/* The top of Home for one folder: Back to Home, then the folder's mark, name and counts. */
 .head {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-3);
+}
+
+/* A plain link: the link colour, no fill, no lamp, however much waits outside the folder. */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  color: var(--color-link);
+  font-size: var(--text-md);
+  text-decoration-line: var(--decoration-link);
+}
+
+.back:hover {
+  color: var(--color-link-hover);
+  text-decoration-line: underline;
 }
 
 .title {
@@ -15,7 +31,7 @@
 
 /* The mark sits on the name's first line, as a project heading's does. */
 .mark {
-  margin-block: calc((var(--leading-tight) * var(--text-lg) - var(--project-mark-size)) / 2);
+  margin-block: calc((var(--leading-tight) * var(--text-2xl) - var(--project-mark-size)) / 2);
 }
 
 .text {
@@ -30,7 +46,7 @@
   margin: 0;
   color: var(--color-text);
   font-family: var(--font-head);
-  font-size: var(--text-lg);
+  font-size: var(--text-2xl);
   font-weight: var(--weight-head);
   line-height: var(--leading-tight);
   overflow-wrap: break-word;

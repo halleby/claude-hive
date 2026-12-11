@@ -3,7 +3,7 @@
   flex-direction: column;
   gap: var(--space-3);
   /* The panel's own inset under it, so the buttons start where the panel's words do */
-  padding: var(--space-4) var(--space-6);
+  padding: calc(var(--panel-padding) - var(--space-2)) var(--panel-padding);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);

@@ -26,7 +26,6 @@ import { useOneAtATime } from "../components/useOneAtATime";
 import { Badge } from "../components/ui/Badge";
 import { Chip } from "../components/ui/Chip";
 import { Panel } from "../components/ui/Panel";
-import { PanelHead } from "../components/ui/PanelHead";
 import { roleName, turnsText } from "../components/sessionWords";
 import {
   approxDollars,
@@ -107,10 +106,7 @@ export function Tokens() {
       {id && tokens ? (
         <>
           <CardTotal card={tokens} />
-          {tokens.lanes.length === 0 ? <p className={styles.muted}>This card has run no session yet.</p> : null}
-          {tokens.lanes.map((lane) => (
-            <LanePanel key={lane.lane} cardId={id} lane={lane} />
-          ))}
+          {tokens.lanes.length === 0 ? <p className={styles.muted}>This card has run no session yet.</p> : <LanesTable cardId={id} lanes={tokens.lanes} />}
         </>
       ) : null}
       <PricesFold />
@@ -176,25 +172,36 @@ function CardTotal({ card }: { card: CardTokens }) {
   );
 }
 
-function laneHeading(lane: TokensLane, t: TokensTotals) {
+/** What a lane's row says under its name besides its rounds: turns still running, and turns nobody recorded. */
+function laneNotes(lane: TokensLane, t: TokensTotals): string[] {
   const gaps = t.turns.notRecorded + t.turns.cutOff > 0;
-  if (t.turns.recorded === 0 && t.turns.running === 0) return <span className={styles.laneTotal} data-none>Not recorded</span>;
-  const running = t.turns.running > 0 ? ` · ${turnWord(t.turns.running)} running` : "";
-  if (t.turns.recorded === 0) return <span className={styles.laneTotal}>{turnWord(t.turns.running)} running</span>;
+  if (t.turns.recorded === 0 && t.turns.running === 0) return ["Not recorded"];
+  return [
+    lane.rounds.length > 1 ? roundWord(lane.rounds.length) : null,
+    t.turns.running > 0 ? `${turnWord(t.turns.running)} running` : null,
+    t.turns.recorded > 0 && gaps ? "some not recorded" : null,
+  ].filter((note): note is string => note !== null);
+}
+
+/** What a round is called beside its time: "Round 2", an amendment's chip, and "Before rounds were recorded". */
+function RoundLabel({ round, named }: { round: TokensRound; named: boolean }) {
   return (
-    <span className={styles.laneTotal}>
-      <strong>{approxDollars(t.dollars)}</strong> · {tokenCount(t.tokens)} tokens · {roundWord(lane.rounds.length)}
-      {running}
-      {gaps ? " · some not recorded" : ""}
-    </span>
+    <>
+      {round.n === null ? <span className={styles.roundNote}>Before rounds were recorded</span> : named ? <span>{`Round ${round.n}`}</span> : null}
+      {round.amendment ? <Chip>Amendment {round.amendment}</Chip> : null}
+      <span className={styles.roundWhen}>{roundWhen(round, Date.now())}</span>
+    </>
   );
 }
 
-function LanePanel({ cardId, lane }: { cardId: string; lane: TokensLane }) {
-  const name = LANES.find((l) => l.id === lane.lane)?.name ?? lane.lane;
+/**
+ * One panel, one table, one column head. A lane is a shaded row with its name in the heading face and its figures. A
+ * lane with one round carries that round's time beside its name and its sessions follow. A lane with several has its
+ * sums in every column, then each round as a plain row with its sessions indented under it.
+ */
+function LanesTable({ cardId, lanes }: { cardId: string; lanes: TokensLane[] }) {
   return (
-    <Panel aria-label={name}>
-      <PanelHead title={name}>{laneHeading(lane, laneTotals(lane))}</PanelHead>
+    <Panel aria-label="By lane and round">
       <table className={styles.usage}>
         <colgroup>
           <col className={styles.colWho} />
@@ -205,16 +212,20 @@ function LanePanel({ cardId, lane }: { cardId: string; lane: TokensLane }) {
         </colgroup>
         <thead>
           <tr>
-            <th>Round, session or subagent</th>
-            <th>Model</th>
+            <th scope="col">Round, session or subagent</th>
+            <th scope="col">Model</th>
             {KINDS.map((label) => (
-              <th key={label}>{label}</th>
+              <th key={label} scope="col">
+                {label}
+              </th>
             ))}
-            <th title="Estimated at API list prices">≈ Dollars</th>
+            <th scope="col" title="Estimated at API list prices">
+              ≈ Dollars
+            </th>
           </tr>
         </thead>
-        {lane.rounds.map((round, i) => (
-          <RoundBody key={i} cardId={cardId} lane={lane.lane} round={round} />
+        {lanes.map((lane) => (
+          <LaneBody key={lane.lane} cardId={cardId} lane={lane} />
         ))}
       </table>
     </Panel>
@@ -249,36 +260,76 @@ function Numbers({ t, dash }: { t: TokensTotals; dash?: boolean }) {
   );
 }
 
+function LaneBody({ cardId, lane }: { cardId: string; lane: TokensLane }) {
+  const name = LANES.find((l) => l.id === lane.lane)?.name ?? lane.lane;
+  const totals = laneTotals(lane);
+  const dash = totals.turns.recorded === 0;
+  const single = lane.rounds.length === 1 ? lane.rounds[0]! : null;
+  const notes = laneNotes(lane, totals);
+  return (
+    <tbody aria-label={name}>
+      {/* A lane with one round answers the round's link too: History's "Ship, round 2" lands on this row. */}
+      <tr className={styles.laneRow} id={single ? visitRoundAnchor({ lane: lane.lane, n: single.n }) : undefined}>
+        <th scope="row">
+          <span className={styles.laneName}>
+            {name}
+            {single ? <RoundLabel round={single} named={single.n !== 1} /> : null}
+            {notes.map((note) => (
+              <span key={note} className={styles.laneNote} data-none={note === "Not recorded" || undefined}>
+                {note}
+              </span>
+            ))}
+          </span>
+        </th>
+        <td />
+        <Numbers t={totals} dash={dash} />
+      </tr>
+      {single ? <RoundRows cardId={cardId} round={single} level={1} /> : null}
+      {single
+        ? null
+        : lane.rounds.map((round, i) => <RoundBody key={i} cardId={cardId} lane={lane.lane} round={round} />)}
+    </tbody>
+  );
+}
+
+/** A round of a lane that has several: its own row, with its time and its sums, then its sessions. */
 function RoundBody({ cardId, lane, round }: { cardId: string; lane: TokensLane["lane"]; round: TokensRound }) {
   const t = roundTotals(round);
   const dash = round.rows.length === 0 || t.turns.recorded === 0;
   return (
-    <tbody id={visitRoundAnchor({ lane, n: round.n })}>
-      <tr className={styles.roundRow}>
-        <td>
+    <>
+      <tr className={styles.roundRow} id={visitRoundAnchor({ lane, n: round.n })}>
+        <th scope="row">
           <span className={styles.roundName}>
-            {round.n === null ? "Before rounds were recorded" : `Round ${round.n}`}
-            {round.amendment ? <Chip>Amendment {round.amendment}</Chip> : null}
-            <span className={styles.roundWhen}>{roundWhen(round, Date.now())}</span>
+            <RoundLabel round={round} named />
           </span>
-        </td>
+        </th>
         <td />
         <Numbers t={t} dash={dash} />
       </tr>
+      <RoundRows cardId={cardId} round={round} level={2} />
+    </>
+  );
+}
+
+/** A round's sessions, each with its subagents under it, `level` steps in. */
+function RoundRows({ cardId, round, level }: { cardId: string; round: TokensRound; level: 1 | 2 }) {
+  return (
+    <>
       {round.rows.length === 0 ? (
-        <tr className={styles.roundEmpty}>
+        <tr className={styles.roundEmpty} data-level={level}>
           <td colSpan={8}>No session ran in this round.</td>
         </tr>
       ) : null}
       {round.rows.map((row, i) => (
         <Fragment key={i}>
-          <SessionRow cardId={cardId} row={row} />
+          <SessionRow cardId={cardId} row={row} level={level} />
           {row.subagents.map((sub) => (
-            <SubagentRow key={sub.id} cardId={cardId} row={row} sub={sub} />
+            <SubagentRow key={sub.id} cardId={cardId} row={row} sub={sub} level={level + 1} />
           ))}
         </Fragment>
       ))}
-    </tbody>
+    </>
   );
 }
 
@@ -295,7 +346,7 @@ function ModelCell({ models }: { models: TokensSubagent["models"] }) {
   );
 }
 
-function SessionRow({ cardId, row }: { cardId: string; row: TokensRow }) {
+function SessionRow({ cardId, row, level }: { cardId: string; row: TokensRow; level: number }) {
   const tally = rowTally(row);
   const gaps = [
     tally.recorded > 0 && tally.notRecorded > 0 ? `${tally.notRecorded} not recorded` : null,
@@ -322,8 +373,8 @@ function SessionRow({ cardId, row }: { cardId: string; row: TokensRow }) {
     cells = <Numbers t={modelTotals(row.models)} />;
   }
   return (
-    <tr className={styles.sessionRow} data-running={tally.running > 0 || undefined}>
-      <td>
+    <tr className={styles.sessionRow} data-level={level} data-running={tally.running > 0 || undefined}>
+      <th scope="row">
         <div className={styles.who}>
           <span className={styles.whoTop}>
             <Link className={styles.whoName} to={feedHref(cardId, row.sessionId)}>
@@ -333,17 +384,17 @@ function SessionRow({ cardId, row }: { cardId: string; row: TokensRow }) {
           </span>
           {meta ? <span className={styles.whoMeta}>{meta}</span> : null}
         </div>
-      </td>
+      </th>
       <ModelCell models={row.models} />
       {cells}
     </tr>
   );
 }
 
-function SubagentRow({ cardId, row, sub }: { cardId: string; row: TokensRow; sub: TokensSubagent }) {
+function SubagentRow({ cardId, row, sub, level }: { cardId: string; row: TokensRow; sub: TokensSubagent; level: number }) {
   return (
-    <tr className={styles.sessionRow} data-sub>
-      <td>
+    <tr className={styles.sessionRow} data-sub data-level={level}>
+      <th scope="row">
         <div className={styles.who}>
           <span className={styles.whoTop}>
             <span className={styles.subMark} aria-hidden="true">↳</span>
@@ -353,7 +404,7 @@ function SubagentRow({ cardId, row, sub }: { cardId: string; row: TokensRow; sub
           </span>
           <span className={styles.whoMeta}>Subagent{sub.type ? ` · ${sub.type}` : ""}</span>
         </div>
-      </td>
+      </th>
       <ModelCell models={sub.models} />
       <Numbers t={modelTotals(sub.models)} />
     </tr>

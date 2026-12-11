@@ -26,8 +26,51 @@ export function isAtBottom(box: { scrollHeight: number; scrollTop: number; clien
 export function ChatLine({ item }: { item: Extract<ChatItem, { kind: "error" }> }) {
   return (
     <ChatBubble from={item.wait ? "wait" : "error"}>
-      {item.wait ? <WaitText message={item.message} wait={item.wait} /> : <p>{item.message}</p>}
+      {item.wait ? <WaitText message={item.message} wait={item.wait} /> : <ErrorText message={item.message} />}
     </ChatBubble>
+  );
+}
+
+/** An error with this many lines after its first is a run's output, not a sentence. */
+const OUTPUT_LINES_MIN = 3;
+
+/**
+ * An error line. A short one is a paragraph. One that carries a run's output (Ship's failing tests) keeps its first line
+ * in the body face and sets the rest in mono, without the blank lines between them, cut to about twelve lines with
+ * "Show all", as the hive's notes are. Nothing is dropped: the full text is in the element, and Show all opens it.
+ */
+function ErrorText({ message }: { message: string }) {
+  const [first = "", ...rest] = message.split("\n");
+  const output = rest.filter((line) => line.trim() !== "");
+  const outputRef = useRef<HTMLPreElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  const shown = output.length >= OUTPUT_LINES_MIN;
+  const text = output.join("\n");
+  // Measured while clamped: the clamp cuts the output when its content is taller than its box.
+  useLayoutEffect(() => {
+    const el = outputRef.current;
+    if (!el || open) return;
+    const measure = () => setLong(el.scrollHeight > el.clientHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [open, text]);
+  if (!shown) return <p>{message}</p>;
+  return (
+    <>
+      <p>{first}</p>
+      <pre className={styles.output} ref={outputRef} data-open={open || undefined}>
+        {text}
+      </pre>
+      {long ? (
+        <button type="button" className={styles.outputMore} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {open ? "Show less" : "Show all"}
+        </button>
+      ) : null}
+    </>
   );
 }
 

@@ -60,7 +60,7 @@ export function IdeaPanel({ detail, title, text, onTitle, onText, waitsFor, onWa
   const saveNow = () => void save();
 
   return (
-    <Panel title="Idea">
+    <Panel title="Idea" data-focus="">
       <div className={styles.form}>
         <label className={styles.field}>
           Title

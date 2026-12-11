@@ -116,7 +116,7 @@ describe("ForYouEntry", () => {
 
     show({ ...item, app: null });
     expect(screen.queryByText(/^App /)).toBeNull();
-    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/cards/c1", "/cards/c1"]);
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/cards/c1"]);
   });
 
   it("presses Accept through api.accept with no confirm step", async () => {
@@ -149,9 +149,10 @@ describe("ForYouEntry", () => {
     vi.restoreAllMocks();
   });
 
-  it("labels a Try it entry's card link Open the card", () => {
+  it("links a Try it entry's title to the card, and nothing else does", () => {
     show({ ...item, actions: [accept], app: { url: "http://localhost:5231/" } });
-    expect(screen.getByRole("link", { name: "Open the card" })).toHaveAttribute("href", "/cards/c1");
+    expect(screen.getByRole("link", { name: "Seed it" })).toHaveAttribute("href", "/cards/c1");
+    expect(screen.queryByRole("link", { name: "Open the card" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Try it" })).toBeNull();
   });
 
@@ -173,7 +174,7 @@ describe("ForYouEntry", () => {
     // The entry's toggle opens and closes it: the list is the entry's own buttons (approved with the collapsed entries).
     expect(entry.getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded")).map((b) => b.textContent)).toEqual(["Accept", "Retry", "Back to Build", "Back to Spec"]);
     expect(entry.getByRole("button", { name: "Accept" })).toBeDisabled();
-    expect(entry.getByText("Accept: Send your feedback, or edit it away first.")).toBeInTheDocument();
+    expect(entry.getByText("Send your feedback, or edit it away first.")).toBeInTheDocument();
     await userEvent.click(entry.getByRole("button", { name: "Back to Build" }));
     expect(backToBuild).toHaveBeenCalledWith("c1");
     backToBuild.mockRestore();
@@ -442,7 +443,6 @@ describe("ForYouEntry", () => {
       expect(follows(entry.getByText("Reviewed. Sign off, or reply to the spec writer."), panel)).toBe(true);
       // Sign off stays at the row's end; the body's own buttons come after the panel.
       expect(follows(entry.getByRole("button", { name: "Sign off" }), panel)).toBe(true);
-      expect(follows(panel, entry.getByRole("link", { name: "Open the chat" }))).toBe(true);
 
       const items = within(panel).getAllByRole("listitem");
       expect(items).toHaveLength(2);
@@ -482,7 +482,6 @@ describe("ForYouEntry", () => {
       expect(items.map((li) => li.textContent)).toEqual(["Each printer has its own size", "Sizes like **24** stay as typed"]);
       expect(panel.querySelector("strong")).toBeNull();
       expect(within(panel).getByRole("list")).toHaveClass(styles.whatYouGetList!);
-      expect(follows(panel, screen.getByRole("link", { name: "Open the chat" }))).toBe(true);
     });
 
     it("says No spec yet or No brief yet, muted, with no panel", () => {
@@ -581,10 +580,10 @@ describe("ForYouEntry", () => {
       expect(screen.getByText("Refine · your turn")).toBeInTheDocument();
     });
 
-    it("labels a ready entry, and links it to the chat", () => {
+    it("labels a ready entry, and links its title to the card", () => {
       show({ ...entry, kind: "ready", actions: [{ ...good, confirm: undefined }] });
       expect(screen.getByText("Refine · ready")).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Open the chat" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Seed it" })).toHaveAttribute("href", "/cards/c1");
     });
   });
 
@@ -598,15 +597,15 @@ describe("ForYouEntry", () => {
       idea: "Add the second screen.\nKeep it small.",
     };
 
-    it("says Ideas · ready, shows the idea in its panel, and links Open the card", () => {
+    it("says Ideas · ready, shows the idea in its panel, and links its title to the card", () => {
       show(ready);
       expect(screen.getByText("Ideas · ready")).toBeInTheDocument();
       expect(screen.getByText("“Phase 1” is on main. Start it when you're ready.")).toBeInTheDocument();
       const panel = screen.getByRole("region", { name: "The idea" });
       expect(within(panel).getByRole("heading", { name: "The idea" })).toBeInTheDocument();
       expect(panel.textContent).toContain("Add the second screen.\nKeep it small.");
-      expect(screen.getByRole("link", { name: "Open the card" })).toHaveAttribute("href", "/cards/c1");
-      expect(screen.queryByRole("link", { name: "Open the chat" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Phase 2" })).toHaveAttribute("href", "/cards/c1");
+      expect(screen.queryByRole("link", { name: /^Open the/ })).toBeNull();
     });
 
     it("has no panel for an entry with no idea", () => {
@@ -684,6 +683,20 @@ describe("ForYouEntry over Meshnet and on a phone", () => {
     const link = screen.getByRole("link", { name: "Seed it" });
     expect(link.parentElement).toHaveTextContent(/^Seed it$/);
     expect(screen.getByText("flux")).toBeInTheDocument();
+  });
+
+  // docs/changelog/2026-12-11-the-rest-of-the-design-check.md: the button stands beside the track, so its words alone fit.
+  it("on a phone draws the row's button without its icon, beside a track of the phone's width", () => {
+    phone(true);
+    render(
+      <MemoryRouter>
+        <ForYouEntry open={false} onOpenChange={() => {}} item={{ ...item, actions: [{ ...accept, primary: true }] }} nowMs={nowMs} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("button", { name: "Accept" }).querySelector("svg")).toBeNull();
+    const query = css.slice(css.indexOf("@media (max-width: 40rem)"));
+    expect(query).toMatch(/--entry-track-width:\s*var\(--entry-track-width-phone\)/);
+    expect(query).toMatch(/\.head:has\(ol\) > \.main\s*\{\s*max-width:\s*calc\(100% - var\(--entry-track-width\)/);
   });
 
   it("on a phone hides the project mark when asked, as By project does", () => {
@@ -834,19 +847,28 @@ describe("ForYouEntry's pause switch", () => {
     vi.stubGlobal("matchMedia", () => ({ matches, addEventListener() {}, removeEventListener() {} }));
   afterEach(() => vi.unstubAllGlobals());
 
-  // Check round 2: a collapsed Spec row's main action is Sign off, which reads the switch, so the switch shows beside it.
-  it("sits right after Sign off on a collapsed row too, showing the card's value, and a click on it doesn't open the entry", async () => {
+  // A collapsed Spec row's main action is Sign off, which reads the switch: the row says in words that it's on, and the
+  // opened entry holds the switch, where a click on it doesn't close the entry.
+  it("is words after Sign off on a collapsed row, and the switch once the entry opens, with the card's value", async () => {
     const onOpenChange = vi.fn();
     vi.spyOn(api, "setPauseBeforePlanner").mockResolvedValue({} as never);
-    render(
+    const entryAt = (open: boolean, entry = specItem) => (
       <MemoryRouter>
-        <ForYouEntry open={false} onOpenChange={onOpenChange} item={specItem} nowMs={nowMs} />
-      </MemoryRouter>,
+        <ForYouEntry open={open} onOpenChange={onOpenChange} item={entry} nowMs={nowMs} />
+      </MemoryRouter>
     );
-    const signOffButton = screen.getByRole("button", { name: "Sign off" });
+    const view = render(entryAt(false));
+    expect(screen.queryByRole("switch")).toBeNull();
+    const signOffButton = () => screen.getByRole("button", { name: "Sign off" });
+    expect(signOffButton().nextElementSibling).toHaveTextContent("Pauses before the planner.");
+    view.rerender(entryAt(false, { ...specItem, card: { ...specItem.card, pauseBeforePlanner: false } }));
+    expect(screen.queryByText(/Pauses before/)).toBeNull();
+
+    view.rerender(entryAt(true));
     const sw = screen.getByRole("switch", { name: "Pause before the planner" });
     expect(sw).toBeChecked();
-    expect(signOffButton.nextElementSibling).toBe(sw.closest("label")!.parentElement);
+    expect(screen.queryByText(/Pauses before/)).toBeNull();
+    expect(signOffButton().nextElementSibling).toBe(sw.closest("label")!.parentElement);
     await userEvent.click(sw);
     expect(onOpenChange).not.toHaveBeenCalled();
   });

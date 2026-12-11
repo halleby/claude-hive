@@ -127,7 +127,7 @@ export function ShipPanel({ plan, error, detail }: Props) {
   // A landed card that still owes a step has no landing to plan: its commit is on main.
   const landed = detail?.onMain === true;
   return (
-    <Panel title="Ship">
+    <Panel title="Ship" data-focus="">
       <div className={styles.section}>
         {detail?.result && owed.length > 0 ? <StillOwed result={detail.result} /> : null}
         {detail && showsTryItSkipped(detail) ? <TryItSkipped detail={detail} /> : null}
@@ -151,8 +151,9 @@ export function DonePanel({ landed, result }: { landed: Landed | null; result?: 
       {landed ? (
         <div className={styles.section}>
           <p>
-            Landed on main as <Chip mono>{landed.commit.slice(0, 7)}</Chip> {landed.subject}
+            Landed on main as <Chip mono>{landed.commit.slice(0, 7)}</Chip>
           </p>
+          <p>{landed.subject}</p>
           <p>{landed.remote ? "Pushed to origin/main" : "Moved your local main"}</p>
           <p>
             {landed.checkout === "updated"

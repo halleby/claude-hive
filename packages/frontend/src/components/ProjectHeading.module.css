@@ -32,19 +32,24 @@
 
 .nameText {
   min-width: 0;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* Compact's narrow column, where a long name in a wide face must still fit, and a quiet project's one line: the name a
+   step smaller. On the one line, Chat comes after it. */
+.heading[data-quiet] .top {
+  justify-content: flex-start;
+}
+
+.heading:is([data-compact], [data-quiet]) .name {
+  font-size: var(--text-base);
 }
 
 .path {
   color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-}
-
-.heading[data-compact] .path {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  overflow-wrap: normal;
 }

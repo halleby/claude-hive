@@ -2,12 +2,15 @@ import { useId } from "react";
 import {
   CARD_SIZE_NAME, SIZE_BY_NAME, minutesText, tokenCount, type CardDetail, type SizeStats,
 } from "@hive/shared";
+import { Chip } from "./ui/Chip";
 import styles from "./CardSize.module.css";
 
 interface Props {
   detail: Pick<CardDetail, "size" | "sizes">;
   /** What landed cards of each size took, once read; null until then. */
   stats: SizeStats | null;
+  /** Where the band puts the chip: a phone's band is a grid. */
+  className?: string;
 }
 
 /**
@@ -15,7 +18,7 @@ interface Props {
  * It takes keyboard focus, and its hover card, which opens on hover and on focus as the title's does, says who gave the
  * size and why, and what past cards of that size took.
  */
-export function CardSize({ detail, stats }: Props) {
+export function CardSize({ detail, stats, className }: Props) {
   const id = useId();
   const size = detail.size;
   if (!size) return null;
@@ -25,10 +28,10 @@ export function CardSize({ detail, stats }: Props) {
   const differs = size.by === "planner" && owner !== undefined && owner.size !== size.size;
   const stat = stats ? stats.sizes.find((s) => s.size === size.size) ?? null : undefined;
   return (
-    <div className={styles.wrap}>
-      <span className={styles.chip} tabIndex={0} aria-describedby={id}>
+    <div className={[styles.wrap, className].filter(Boolean).join(" ")}>
+      <Chip className={styles.chip} tabIndex={0} aria-describedby={id}>
         {name}
-      </span>
+      </Chip>
       <div className={styles.box} role="tooltip" id={id}>
         <div className={styles.card}>
           <p className={styles.head}>

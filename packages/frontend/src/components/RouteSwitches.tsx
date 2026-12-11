@@ -31,6 +31,33 @@ function useRouteChange(cardId: string, onChanged?: () => void) {
   return { busy, error, change };
 }
 
+/** The switches' own id: the phone's bar line scrolls to it. */
+const SWITCHES_ID = "route-switches";
+
+/**
+ * On a phone, Refine's bar says what Good locks in, as Home's entry does, and takes you to the switches, which sit at
+ * the end of the brief. Null when the card has no route, so there are no switches to point at.
+ */
+export function RouteLine({ route }: { route: CardRoute | null | undefined }) {
+  if (!route) return null;
+  const line = leavesOutLine(routeSkip(route)) ?? "Takes every lane.";
+  return (
+    <p className={styles.routeLine}>
+      <a
+        href={`#${SWITCHES_ID}`}
+        onClick={(event) => {
+          event.preventDefault();
+          const target = document.getElementById(SWITCHES_ID);
+          target?.scrollIntoView({ block: "center" });
+          target?.focus({ preventScroll: true });
+        }}
+      >
+        {line}
+      </a>
+    </p>
+  );
+}
+
 /**
  * In Refine: a switch each for Plan, Check and Try it, on while the card takes the lane. The product owner's
  * recommendation to leave one out shows under its switch with its reason
@@ -50,7 +77,7 @@ export function RouteSwitches({
   const skip = routeSkip(route);
   const recommended = route.recommended ?? [];
   return (
-    <section className={styles.switches} aria-label="Lanes the card takes">
+    <section id={SWITCHES_ID} tabIndex={-1} className={styles.switches} aria-label="Lanes the card takes">
       <h3 className={styles.heading}>Lanes the card takes</h3>
       {SKIP_LANES.map((lane) => {
         const advice = recommended.find((r) => r.lane === lane);

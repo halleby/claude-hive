@@ -150,6 +150,9 @@ export function landOwedQuestion(name: string): string {
 export const UNCOMMITTED_IN_TRY_IT =
   "The card's worktree has uncommitted work that wouldn't land. Press Accept, then Discard them and land in Ship, or send the card back.";
 
+/** Why an action is greyed while the card waits its turn to land. Ship's bar says the place, so it leaves this out. */
+export const QUEUED_TO_LAND = "Queued to land on main.";
+
 /** What Mark it done asks first (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Try it). */
 export function markDoneQuestion(name: string): string {
   return `Mark “${name}” done? No read-back runs, and History says you marked it.`;
@@ -307,7 +310,7 @@ function landReason(input: LaneActionInput, uncommitted: boolean): string | null
   if (input.landing) return "Landing…";
   // A step or its read-back runs in Ship before the landing: the server refuses Land on main until it ends.
   if (stepRunning(input)) return `Wait for “${input.step!.name}” to finish.`;
-  if (input.queuePlace != null) return "Queued to land on main.";
+  if (input.queuePlace != null) return QUEUED_TO_LAND;
   if (!plan) return "Reading what landing will do…";
   if (plan.unpushed > 0) return `Your local main has ${plan.unpushed} commits that aren't on origin. Push them first.`;
   if (plan.checkoutBlocks) return "Your checkout has main checked out with uncommitted changes. Commit or stash them first.";
@@ -411,7 +414,7 @@ function stepRule(id: "run-step" | "mark-done", input: LaneActionInput): Rule {
   if (!step) return { offered: false, enabled: false, reason: null };
   if (stepRunning(input)) return greyed(`Wait for “${step.name}” to finish.`);
   if (input.landing) return greyed("Landing…");
-  if (input.queuePlace != null) return greyed("Queued to land on main.");
+  if (input.queuePlace != null) return greyed(QUEUED_TO_LAND);
   if (input.seeding) return greyed("The seeder is preparing the test data. Wait for it, or Stop it first.");
   if (input.turnRunning) return greyed("Wait for the running turn to finish");
   if (id === "run-step" && step.when === "after" && !step.landed) return greyed(runsAfterLandingReason(step.name));

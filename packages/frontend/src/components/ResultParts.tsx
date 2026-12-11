@@ -23,8 +23,8 @@ export function ResultWhat({ what, goesTo }: { what: string; goesTo: string }) {
       <dd>{what}</dd>
       <dt>Goes to</dt>
       <dd className={styles.goesTo} data-shape={shape}>
-        <Icon name={SHAPE_ICON[shape]} size="md" />
         <span>{goesTo}</span>
+        <Icon name={SHAPE_ICON[shape]} size="md" />
       </dd>
     </dl>
   );

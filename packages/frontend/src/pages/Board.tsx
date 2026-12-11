@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type DragEvent } from "react";
-import { useNavigate } from "react-router";
+import { useCallback, useEffect, useMemo, useState, type DragEvent } from "react";
+import { Link, useNavigate } from "react-router";
 import {
   LANES,
   type BoardResponse,
@@ -10,13 +10,13 @@ import {
 } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
-import { boardSummary } from "../components/cardBadge";
+import { boardSummary, inProgress } from "../components/cardBadge";
+import { estimatePanelHeight, placePanels } from "../components/boardPlacement";
 import { Header } from "../components/Header";
 import { LaneSections } from "../components/LaneSections";
 import { usePhoneWidth } from "../components/phone";
 import { ProjectPanel } from "../components/ProjectPanel";
 import { panelColumns, usePanelsFit } from "../components/panelColumns";
-import { ProjectPathInput } from "../components/ProjectPathInput";
 import { ProjectRow } from "../components/ProjectRow";
 import { useProjectFilter } from "../components/projectFilterContext";
 import { LEGACY_COMPACT_KEY, useDensity } from "../components/theme";
@@ -72,15 +72,16 @@ type BandTone = "you" | "you-plain" | "hands-off";
 
 /**
  * The bands over By lane's headers, saying which lanes are yours and which run hands off. They're the board's wording,
- * not lane data: `withYou` can't tell Ideas' "you" from Refine to Spec's "with you". Together they cover every lane,
- * in order (checked in Board.test.tsx).
+ * not lane data: `withYou` can't tell Ideas' "you" from Refine to Spec's "with you". A band over one lane is its rule
+ * alone, since the lane's header says who works there. Together they cover every lane, in order (checked in
+ * Board.test.tsx).
  */
 export const PHASE_BANDS: { label: string; lanes: Lane[]; tone?: BandTone }[] = [
-  { label: "you", lanes: ["ideas"], tone: "you-plain" },
-  { label: "with you", lanes: ["refine", "mockup", "spec"], tone: "you" },
-  { label: "hands off", lanes: ["plan", "build", "check"], tone: "hands-off" },
-  { label: "you", lanes: ["tryit"], tone: "you" },
-  { label: "hands off", lanes: ["ship"], tone: "hands-off" },
+  { label: "", lanes: ["ideas"], tone: "you-plain" },
+  { label: "With you", lanes: ["refine", "mockup", "spec"], tone: "you" },
+  { label: "Hands off", lanes: ["plan", "build", "check"], tone: "hands-off" },
+  { label: "", lanes: ["tryit"], tone: "you" },
+  { label: "", lanes: ["ship"], tone: "hands-off" },
   { label: "", lanes: ["done"] },
 ];
 
@@ -93,10 +94,6 @@ export function Board() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dragging, setDragging] = useState<CardSummary | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
-  const [path, setPath] = useState("");
-  const [projectError, setProjectError] = useState<string | null>(null);
-  const [missing, setMissing] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
   const [layout, setLayout] = useState<Layout>(readLayout);
   // Compact is Settings' Density: the Board's switch is a second way to set it.
   const { density, setDensity } = useDensity();
@@ -152,39 +149,6 @@ export function Board() {
     setDensity(compact ? "comfortable" : "compact");
   }
 
-  async function addProject(create = false) {
-    const value = path.trim();
-    if (!value) return;
-    setProjectError(null);
-    if (create) setCreating(true);
-    try {
-      const answer = await api.addProject({ path: value, create });
-      if ("missing" in answer) {
-        setMissing(answer.missing);
-      } else {
-        applyBoard(answer);
-        setPath("");
-        setMissing(null);
-      }
-    } catch (err) {
-      setProjectError(err instanceof Error ? err.message : "Could not add the project.");
-      setMissing(null);
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  // Escape cancels the confirm row, unless the folder list took it first (it calls preventDefault).
-  useEffect(() => {
-    if (missing === null) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      if (event.key === "Escape") setMissing(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [missing]);
-
   // A drop on Refine and Start make the same move, so a failure shows the same way: in the error line above the
   // board, and on the tile when the backend stored a move error.
   async function moveCard(card: CardSummary, lane: Lane) {
@@ -215,6 +179,26 @@ export function Board() {
   const summary = boardSummary(projects.length, shownProjects.length, shownCards, hiddenCards);
   // By project's columns follow the panels shown (docs/specs/2026-11-29-by-project-columns-follow-the-number-of.md).
   const cols = panelColumns(shownProjects.length, fit);
+  // Each panel goes to the column that is shortest so far, in project order, by an estimate of its height: so the first
+  // row is the first projects, and no column leaves a hole under a short panel (components/boardPlacement.ts). It's
+  // placed once for these projects and this many columns: a card that comes or goes never moves a panel you're reading,
+  // and a panel that changed column would mount again and lose what you're typing in it.
+  const placedFor = `${cols} ${shownProjects.map((project) => project.id).join(" ")}`;
+  const columns = useMemo(
+    () =>
+      placePanels(
+        shownProjects.map((project) => {
+          const own = cards.filter((card) => card.projectId === project.id);
+          return estimatePanelHeight({
+            going: own.filter(inProgress).length,
+            ideas: own.filter((card) => card.lane === "ideas").length,
+            landed: own.filter((card) => card.lane === "done").length,
+          });
+        }),
+        cols,
+      ),
+    [placedFor],
+  );
 
   return (
     <div className={styles.page} data-layout={layout}>
@@ -234,47 +218,7 @@ export function Board() {
             </Segmented>
             {layout === "lane" && !phone ? <Switch label="Compact" checked={compact} onChange={toggleCompact} /> : null}
           </div>
-          <form
-            className={styles.addProject}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void addProject();
-            }}
-          >
-            <label className={styles.label} htmlFor="project-path">
-              Project path
-            </label>
-            <ProjectPathInput
-              id="project-path"
-              value={path}
-              placeholder="~/path/to/a/repo or an empty folder"
-              onChange={(value) => {
-                setPath(value);
-                setMissing(null);
-              }}
-            />
-            <Button type="submit" disabled={!path.trim()}>
-              Add project
-            </Button>
-          </form>
         </div>
-        {missing !== null ? (
-          <div className={styles.confirm} role="group" aria-label="Create this folder" data-takes-escape>
-            <p>{missing} doesn't exist. Create it and make it a git repo?</p>
-            <div className={styles.confirmActions}>
-              <Button compact variant="primary" disabled={creating} onClick={() => void addProject(true)}>
-                Create folder
-              </Button>
-              <Button compact onClick={() => setMissing(null)}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-        ) : projectError ? (
-          <p className={styles.error} role="alert">
-            {projectError}
-          </p>
-        ) : null}
         {moveError ? (
           <p className={styles.error} role="alert">
             {moveError}
@@ -302,7 +246,7 @@ export function Board() {
                 <div />
                 {PHASE_BANDS.map((band) => (
                   <div key={band.lanes[0]} className={styles.bandCell} data-span={band.lanes.length}>
-                    {band.label ? (
+                    {band.tone ? (
                       <span className={styles.band} data-tone={band.tone}>
                         {band.label}
                       </span>
@@ -353,23 +297,32 @@ export function Board() {
           </div>
         ) : (
           <div ref={panelsRef} className={styles.panels} data-cols={cols}>
-            {shownProjects.map((project) => (
-              <ProjectPanel
-                key={project.id}
-                project={project}
-                cards={cards.filter((card) => card.projectId === project.id)}
-                onOpen={openCard}
-                onStart={startIdea}
-                onBoard={applyBoard}
-                onDeleted={removeCard}
-                chats={chats.filter((chat) => chat.projectId === project.id)}
-                onChat={navigate}
-              />
+            {columns.map((column, c) => (
+              <div key={c} className={styles.column}>
+                {column.map((index) => {
+                  const project = shownProjects[index]!;
+                  return (
+                    <ProjectPanel
+                      key={project.id}
+                      project={project}
+                      cards={cards.filter((card) => card.projectId === project.id)}
+                      onOpen={openCard}
+                      onStart={startIdea}
+                      onBoard={applyBoard}
+                      onDeleted={removeCard}
+                      chats={chats.filter((chat) => chat.projectId === project.id)}
+                      onChat={navigate}
+                    />
+                  );
+                })}
+              </div>
             ))}
           </div>
         )}
         {loaded && projects.length === 0 && !loadError ? (
-          <p className={styles.empty}>No projects yet. Add a git repository by its path to start.</p>
+          <p className={styles.empty}>
+            No projects yet. Add a git repository by its path on the <Link to="/projects">Projects</Link> page.
+          </p>
         ) : null}
       </main>
     </div>

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useState } from "react";
-import { Link } from "react-router";
 import { type BoardResponse, type ProjectRemoval, type ProjectSummary, type Rulebook as RulebookData } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
 import { useOpenProjects } from "../components/openProjects";
 import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
+import { usePhoneWidth } from "../components/phone";
+import { ProjectPathInput } from "../components/ProjectPathInput";
 import { ProjectMarkPicker } from "../components/ProjectMarkPicker";
 import { Rulebook } from "../components/Rulebook";
 import { TrustWarning } from "../components/TrustWarning";
@@ -144,7 +145,7 @@ function ProjectRow({ project, open, onToggle, onProject, onBoard, onRemoved }: 
               {project.name}
             </span>
             <span id={pathId} className={styles.path} title={project.path}>
-              {project.path}
+              <bdi dir="ltr" title={project.path}>{project.path}</bdi>
             </span>
             {/* The trust warning, in a closed row too: the open row's warning panel shows why, with Check again. */}
             {project.trustWarning ? (
@@ -182,9 +183,11 @@ function ProjectRow({ project, open, onToggle, onProject, onBoard, onRemoved }: 
             ) : null}
           </div>
         ) : (
-          <Button compact variant="danger" className={styles.remove} onClick={() => setConfirming(true)}>
-            Remove project
-          </Button>
+          <div className={styles.removeBar}>
+            <Button compact onClick={() => setConfirming(true)}>
+              Remove project
+            </Button>
+          </div>
         )}
       </div>
     </section>
@@ -202,6 +205,12 @@ export function Projects() {
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<{ name: string; left: string[] }[]>([]);
   const rows = useOpenProjects();
+  const phone = usePhoneWidth();
+  // Add project: the path typed, the question about a folder that doesn't exist yet, and a refusal.
+  const [path, setPath] = useState("");
+  const [addError, setAddError] = useState<string | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -229,6 +238,67 @@ export function Projects() {
   const onBoard = (board: BoardResponse) =>
     setProjects((prev) => prev.map((p) => board.projects.find((b) => b.id === p.id) ?? p));
 
+  async function addProject(create = false) {
+    const value = path.trim();
+    if (!value) return;
+    setAddError(null);
+    if (create) setCreating(true);
+    try {
+      const answer = await api.addProject({ path: value, create });
+      if ("missing" in answer) {
+        setMissing(answer.missing);
+      } else {
+        setProjects(answer.projects);
+        setPath("");
+        setMissing(null);
+      }
+    } catch (err) {
+      setAddError(err instanceof Error ? err.message : "Could not add the project.");
+      setMissing(null);
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  // Escape cancels the confirm row, unless the folder list took it first (it calls preventDefault).
+  useEffect(() => {
+    if (missing === null) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") setMissing(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [missing]);
+
+  const addForm = (
+    <form
+      className={styles.addProject}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void addProject();
+      }}
+    >
+      <label className={styles.addLabel} htmlFor="project-path">
+        Project path
+      </label>
+      <div className={styles.addField}>
+        <ProjectPathInput
+          id="project-path"
+          value={path}
+          placeholder="~/path/to/a/repo or an empty folder"
+          onChange={(value) => {
+            setPath(value);
+            setMissing(null);
+          }}
+        />
+      </div>
+      <Button type="submit" disabled={!path.trim()}>
+        Add project
+      </Button>
+    </form>
+  );
+
   function removed(project: ProjectSummary, left: string[]) {
     setProjects((prev) => prev.filter((p) => p.id !== project.id));
     if (left.length > 0) setNotes((prev) => [...prev, { name: project.name, left }]);
@@ -236,9 +306,28 @@ export function Projects() {
 
   return (
     <PageFrame width="reading">
-      <PageHead title="Projects">
-        <PageNote>Every repo on the board. Add one from the Board.</PageNote>
+      {/* At the right end of the title's row; on a phone, under the title and across the width. */}
+      <PageHead title="Projects" actions={phone ? undefined : addForm}>
+        <PageNote>Every repo on the board.</PageNote>
+        {phone ? addForm : null}
       </PageHead>
+      {missing !== null ? (
+        <div className={styles.addConfirm} role="group" aria-label="Create this folder" data-takes-escape>
+          <p>{missing} doesn't exist. Create it and make it a git repo?</p>
+          <div className={styles.actions}>
+            <Button compact variant="primary" disabled={creating} onClick={() => void addProject(true)}>
+              Create folder
+            </Button>
+            <Button compact onClick={() => setMissing(null)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : addError ? (
+        <p className={styles.error} role="alert">
+          {addError}
+        </p>
+      ) : null}
       {notes.map((note) => (
         <div key={note.name} className={styles.note} role="status">
           <p>{note.name} was removed. Left behind:</p>
@@ -277,7 +366,7 @@ export function Projects() {
       ) : null}
       {loaded && projects.length === 0 && !error ? (
         <p className={styles.empty}>
-          No projects yet. Add one on the <Link to="/board">Board</Link>.
+          No projects yet. Add one with its path, above.
         </p>
       ) : null}
     </PageFrame>

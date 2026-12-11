@@ -24,7 +24,8 @@ interface Props {
 
 /**
  * One project on the Board By project (docs/specs/2026-11-27-board-by-project.md): the cards in progress in lane order,
- * never by state, so a card moves only when it changes lane; then the ideas; then the landed cards, folded.
+ * never by state, so a card moves only when it changes lane; then the ideas, with Add an idea after them; then the landed
+ * cards, folded. Tiles stand two across, and an odd last one takes the whole row.
  */
 export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoard, chats, onChat }: Props) {
   const [landedOpen, setLandedOpen] = useState(false);
@@ -47,7 +48,6 @@ export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoa
 
       <div className={styles.section}>
         <h3 className={styles.sectionName}>Ideas</h3>
-        <AddIdea project={project} />
         {ideas.length > 0 ? (
           <div className={styles.cards}>
             {ideas.map((card) => (
@@ -55,6 +55,7 @@ export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoa
             ))}
           </div>
         ) : null}
+        <AddIdea project={project} />
       </div>
 
       {landed.length > 0 ? (

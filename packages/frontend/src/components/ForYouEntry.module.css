@@ -189,9 +189,12 @@
   text-decoration-line: underline;
 }
 
+/* On the title's first line, not centred on a two-line title: its line is the title's, so the figures sit in it */
 .ago {
   grid-area: age;
+  align-self: start;
   justify-self: end;
+  line-height: var(--entry-first-line);
   padding-left: var(--space-3);
   color: var(--color-text-muted);
   font-family: var(--font-mono);
@@ -348,16 +351,18 @@
   font-size: var(--text-md);
 }
 
-/* A phone, in both densities: one column, every line at one left edge. The project, the age and the toggle, the title,
-   the track and the tag, what the entry wants, then the main action on its own row. In By project the heading says the
-   project, so the title takes the first line. */
+/* A phone, in both densities: one column, every line at one left edge. The project, the lane and what the card wants
+   there, the age and the toggle; the title; what the entry says, on one line; then the track with the main action
+   beside it. In By project the heading says the project, so the lane starts the first line. */
 @media (max-width: 40rem) {
   .entry,
   :global(:root[data-density="compact"]) .entry {
     grid-template-columns: minmax(0, 1fr);
-    padding: var(--space-5) var(--space-5) var(--space-5) calc(var(--space-5) + var(--card-rail-width-wide));
+    padding: var(--space-3) var(--space-5) var(--space-3) calc(var(--space-5) + var(--card-rail-width-wide));
     border-radius: var(--radius-lg);
-    --entry-first-line: calc(var(--text-sm) * var(--leading-tight));
+    --entry-first-line: var(--control-height-sm);
+    --entry-track-width: var(--entry-track-width-phone);
+    --mini-track-gap: var(--border-width);
   }
 
   :global(:root[data-density="compact"]) .entry + .entry {
@@ -372,18 +377,42 @@
 
   .head {
     grid-column: 1;
-    grid-template-columns: minmax(0, 1fr) auto var(--control-height-sm);
+    grid-template-columns: auto minmax(0, 1fr) auto var(--control-height-sm);
     grid-template-areas:
-      "project age ."
-      "title title title"
-      "where where where";
-    gap: var(--space-2);
+      "project tag age ."
+      "title title title title"
+      "line line line line"
+      "act act act act";
+    gap: var(--space-1);
   }
 
-  .head:not(:has(> .project)) {
+  /* An idea has no track: its line stands beside the button instead */
+  .head:has(> .main):not(:has(ol)) {
     grid-template-areas:
-      "title age ."
-      "where where where";
+      "project tag age ."
+      "title title title title"
+      "line line act act";
+  }
+
+  .head:not(:has(> .project)) .tag {
+    grid-column: 1 / 3;
+  }
+
+  .project {
+    display: block;
+    overflow: hidden;
+    line-height: var(--entry-first-line);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* A pill is never cut: the project's name gives way to it */
+  :global(:root[data-card-marks~="pill"]) .head {
+    grid-template-columns: minmax(0, 1fr) auto auto var(--control-height-sm);
+  }
+
+  .ago {
+    padding-inline: var(--space-2) var(--space-1);
   }
 
   .body {
@@ -395,37 +424,64 @@
     font-size: var(--text-lg);
   }
 
+  /* Its parts take places of their own in the head's grid */
   .where {
-    flex-wrap: wrap;
+    display: contents;
   }
 
-  /* Two lines of what the entry wants: there's no tooltip to read the rest in. Open, all of it. */
+  .tag {
+    grid-area: tag;
+    justify-self: start;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  :global(:root:not([data-card-marks~="pill"])) .tag {
+    display: block;
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    line-height: var(--entry-first-line);
+  }
+
+  :global(:root:not([data-card-marks~="pill"])) .project ~ .where > .tag::before {
+    content: "· ";
+  }
+
+  /* One line of what the entry wants; open, all of it */
   .line {
-    display: -webkit-box;
-    flex-basis: 100%;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: var(--tile-title-lines);
-    line-clamp: var(--tile-title-lines);
-    white-space: normal;
+    grid-area: line;
   }
 
   .entry[data-open="true"] .line {
-    display: block;
     overflow: visible;
+    white-space: normal;
   }
 
-  /* The main action at the phone's button height, across the row */
+  /* The track and the main action on one row, the track centred on the button. The button gives way, not the track. */
+  .where > ol {
+    grid-area: act;
+    align-self: start;
+    justify-self: start;
+  }
+
+  .head:has(> .main) > .where > ol {
+    margin-top: calc((var(--target-touch) - var(--mini-track-height)) / 2);
+  }
+
   .main {
-    display: flex;
-    flex-wrap: wrap;
-    grid-area: auto;
-    grid-column: 1 / -1;
-    gap: var(--space-2);
+    grid-area: act;
+    justify-self: end;
     padding-left: 0;
   }
 
-  .main > * {
-    flex: 1 1 100%;
+  .head > .main > button {
+    padding-inline: var(--space-4);
+  }
+
+  .head:has(ol) > .main {
+    max-width: calc(100% - var(--entry-track-width) - var(--space-4));
   }
 
   .actions > * {
@@ -438,7 +494,7 @@
   align-self: center;
 }
 
-/* On the phone the pause switch is a row of its own under Sign off, at its start. */
+/* On the phone the pause switch is a row of its own under Sign off. */
 .pauseRow {
   flex-basis: 100%;
 }

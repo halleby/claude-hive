@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
+import { FolderNote } from "../components/FolderNote";
 import { Header } from "../components/Header";
 import { ForYouEntry } from "../components/ForYouEntry";
 import { InProgressColumn } from "../components/InProgressColumn";
@@ -75,19 +76,12 @@ export function ForYou() {
             </p>
           ) : null}
           {home.folder ? (
-            <div className={styles.folderNote}>
-              <p>
-                Only {home.folder.folder.name}.{" "}
-                {home.outsideEntries > 0 ? (
-                  <>
-                    <span className={styles.more}>{home.outsideEntries} more</span>{" "}
-                    {home.outsideEntries === 1 ? "waits" : "wait"} for you in other projects.{" "}
-                  </>
-                ) : null}
-                <Link to="/">All projects</Link>
-              </p>
-              {listed.length === 0 ? <p>Nothing in {home.folder.folder.name} waits for you.</p> : null}
-            </div>
+            <FolderNote
+              className={styles.folderNote}
+              name={home.folder.folder.name}
+              outsideEntries={home.outsideEntries}
+              empty={listed.length === 0}
+            />
           ) : null}
           {listed.map((item) => (
             <ForYouEntry

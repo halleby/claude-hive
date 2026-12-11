@@ -34,6 +34,8 @@
   border-radius: var(--radius-md);
   background: var(--color-surface-muted);
   overflow-wrap: anywhere;
+  /* A rendered draft's headings never pass the panel's own title */
+  --md-heading-max: var(--text-lg);
 }
 
 .path {
@@ -94,6 +96,6 @@
 }
 
 .found {
-  padding-left: var(--space-6);
+  padding-left: var(--list-indent);
   list-style: disc;
 }

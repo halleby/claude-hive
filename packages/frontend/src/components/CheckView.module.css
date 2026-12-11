@@ -35,7 +35,7 @@
   font-weight: var(--weight-semibold);
 }
 
-/* A bug is a row with a stopped rail on its leading edge. */
+/* A bug is a row with a neutral rail on its leading edge: red means a stopped card and nothing else. */
 .bug {
   position: relative;
   align-self: stretch;
@@ -51,7 +51,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: var(--rail-width);
-  background: var(--state-color);
+  background: var(--color-border-strong);
 }
 
 .bug p {
@@ -74,7 +74,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  margin-left: var(--space-6);
+  margin: 0;
+  padding-left: var(--list-indent);
   list-style: decimal;
 }
 

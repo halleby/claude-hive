@@ -116,7 +116,7 @@ describe("CardMenu", () => {
   it("draws ☰ as the menu icon, and each item's icon before its name", async () => {
     mount(3);
     const button = screen.getByRole("button", { name: "Card menu" });
-    expect([...button.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon"))).toEqual(["navigation.menu"]);
+    expect([...button.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon"))).toEqual(["navigation.card-menu"]);
     expect(button).toHaveTextContent("");
     await open();
     await screen.findByRole("link", { name: /^Tokens\s*≈ \$4\.00/ });

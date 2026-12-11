@@ -107,6 +107,12 @@
   color: var(--color-text);
 }
 
+/* Looking back, the picked stub is the one with the ink edge. The card's own stub keeps its state's mark and drops its
+   outline to a hairline; a lit one (needs you, stopped) stays lit, as that is its state. */
+.steps[data-looking-back] .step[data-status="current"]:not([data-viewing], [data-state="needs-you"], [data-state="stopped"]) {
+  border-color: var(--color-stub-future-border);
+}
+
 /* A finished lane, or the current one when you're looking back: the whole stub is the link, its icon and name. Only
    the name is underlined on hover. */
 .link {

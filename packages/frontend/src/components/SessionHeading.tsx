@@ -29,7 +29,7 @@ export function SessionHeading({ feed }: { feed: SessionFeed }) {
         <code className={styles.idValue}>{session.id}</code>
         <CopyButton text={session.id} label="session id" />
         <span className={styles.idLabel}>Resume a copy</span>
-        <code className={styles.idValue} data-unavailable={!feed.resumable || undefined}>
+        <code className={styles.idValue} title={resume} data-unavailable={!feed.resumable || undefined}>
           {resume}
         </code>
         <CopyButton text={resume} disabled={!feed.resumable} label="resume command" />

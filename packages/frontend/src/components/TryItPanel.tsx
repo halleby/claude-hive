@@ -364,7 +364,7 @@ export function WorktreeFold({ detail }: { detail: CardDetail }) {
 export function TryItPanel({ detail, guide }: Props) {
   const [error, setError] = useState<string | null>(null);
   return (
-    <Panel title="Try it">
+    <Panel title="Try it" data-focus="">
       <div className={styles.panel}>
         <TheApp detail={detail} onError={setError} />
         {detail.result ? (

@@ -7,11 +7,18 @@
 /* The whole row opens the folder: the mark, the name over its counts, the lamp, and the chevron where a project's fold
    sits. */
 .link {
-  display: flex;
+  display: grid;
   flex: 1 1 auto;
-  align-items: flex-start;
+  /* The mark, the name, the lamp and the chevron on the first line; the counts under all of it, from the mark's edge:
+     the same left edge as a project's "Nothing in progress." and its tiles. */
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "mark name lamp open"
+    "counts counts counts counts";
+  align-items: start;
   min-width: 0;
-  gap: var(--space-3);
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
   border-radius: var(--radius-sm);
   color: var(--color-text);
   text-decoration: none;
@@ -23,19 +30,19 @@
 
 /* The mark sits on the name's first line, as a project heading's does. */
 .mark {
+  grid-area: mark;
   margin-block: calc((var(--leading-tight) * var(--text-lg) - var(--project-mark-size)) / 2);
 }
 
+/* The wrapper adds no box: its name and counts are placed on the link's grid. */
 .text {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-width: 0;
-  gap: var(--space-1);
+  display: contents;
 }
 
 /* As loud as a project's name: the skin's heading face at the heading's size. */
 .name {
+  grid-area: name;
+  min-width: 0;
   font-family: var(--font-head);
   font-size: var(--text-lg);
   font-weight: var(--weight-head);
@@ -44,6 +51,7 @@
 }
 
 .counts {
+  grid-area: counts;
   color: var(--color-text-muted);
   font-family: var(--font-ui);
   font-size: var(--text-sm);
@@ -52,6 +60,7 @@
 
 /* The lamp: the hand on the needs-you lamp, in its own ink, while something in the folder needs you. */
 .lamp {
+  grid-area: lamp;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -66,6 +75,7 @@
 
 /* The chevron, where a project's fold toggle sits: square, the small button's size, in secondary ink. */
 .open {
+  grid-area: open;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -120,6 +130,10 @@
   .link {
     align-items: center;
     min-height: var(--target-touch);
+  }
+
+  .counts {
+    align-self: start;
   }
 
   .mark,

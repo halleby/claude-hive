@@ -1,5 +1,6 @@
 .off,
 .note {
+  max-width: var(--measure);
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-md);
@@ -38,6 +39,7 @@
 }
 
 .statusNote {
+  max-width: var(--measure);
   color: var(--color-text-secondary);
 }
 

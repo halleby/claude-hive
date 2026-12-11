@@ -6,6 +6,8 @@ interface Props {
   projectName: string;
   branch: string | null;
   worktreePath: string | null;
+  /** Where the band puts the title: a phone's band is a grid. */
+  className?: string;
 }
 
 const COPY = "Click to copy the path";
@@ -16,9 +18,9 @@ const RESET_MS = 2000;
  * and with a worktree the title itself copies the path (docs/specs/2026-11-28-more-room-for-the-card-page-s-columns.md).
  * The title wraps to at most two lines, the second cut with "…" when it runs longer, and the hover card's first line is
  * the whole title (docs/changelog/2026-12-03-skins-and-the-coupon-track-on-the-card-page.md; it was one line in
- * docs/specs/2026-11-29-one-line-title-on-the-card-page.md).
+ * docs/specs/2026-11-29-one-line-title-on-the-card-page.md). On a phone it has three lines and breaks like plain text.
  */
-export function CardTitle({ title, projectName, branch, worktreePath }: Props) {
+export function CardTitle({ title, projectName, branch, worktreePath, className }: Props) {
   const id = useId();
   const [result, setResult] = useState<"copied" | "failed" | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -43,7 +45,7 @@ export function CardTitle({ title, projectName, branch, worktreePath }: Props) {
   const status = result === "copied" ? "Copied" : result === "failed" ? "Couldn't copy the path" : COPY;
 
   return (
-    <div className={styles.wrap}>
+    <div className={[styles.wrap, className].filter(Boolean).join(" ")}>
       {worktreePath !== null ? (
         <h1 className={styles.title}>
           <button type="button" className={styles.button} aria-describedby={id} onClick={() => void copy()}>

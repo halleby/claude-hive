@@ -86,16 +86,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--tile-padding-block) var(--space-4);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
-/* The open chat is drawn as picked: the accent tint with its border, as a lone pressed button is. */
+/* The open chat is selected, as the picked row of Sessions, History and Role prompts is: one look for a row of a list. */
 .item[data-current] {
-  border-color: var(--color-picked-border);
-  background: var(--color-picked-bg);
+  background: var(--color-selected-bg);
+  color: var(--color-selected-text);
 }
 
 .line {
@@ -148,13 +148,10 @@
   opacity: 0;
 }
 
+
 .item:hover .line .delete,
 .item:focus-within .line .delete {
   opacity: 1;
-}
-
-.item .line .delete:hover {
-  color: var(--color-stopped-text);
 }
 
 /* Nothing to hover with: always there */

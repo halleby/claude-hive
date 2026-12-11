@@ -548,6 +548,19 @@ describe("LaneBar on a phone", () => {
     expect(screen.getByRole("button", { name: "Less" })).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("puts the pause switch behind More, and says what it does while it's on", async () => {
+    phone();
+    const d = detail("fresh");
+    const sw = <label>Pause before the planner<input type="checkbox" /></label>;
+    const actions = laneActionsFor(d).filter((action) => action.id === "signoff");
+    render(<LaneBar cardId="c1" actions={actions} onMoved={() => {}} control={sw} controlNote="Pauses before the planner" />);
+    expect(names()).toEqual(["Sign off", "More"]);
+    expect(screen.queryByLabelText("Pause before the planner")).toBeNull();
+    expect(screen.getByText("Pauses before the planner")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByLabelText("Pause before the planner")).toBeInTheDocument();
+  });
+
   it("pins Stop while a turn runs, since the others wait for it", () => {
     phone();
     render(<SpecBar d={detail("fresh", { turnRunning: true })} />);

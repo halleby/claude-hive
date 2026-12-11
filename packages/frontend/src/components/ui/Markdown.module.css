@@ -1,5 +1,6 @@
 /*
  * Colors come from where the Markdown sits: a container may set --md-fill, --md-border, --md-quote-text and --md-link.
+ * It may also set --md-heading-max, so a preview of someone else's document never has a heading bigger than the panel's own.
  * Left unset, they fall back to the usual tokens: inline code on --color-code-bg, blocks on --color-code-block-bg.
  * Your own bubble is an accent tint with ink text now, so it sets none of them.
  */
@@ -20,35 +21,36 @@
   margin-top: 0;
 }
 
-.markdown h1,
-.markdown h2,
-.markdown h3,
-.markdown h4 {
+.markdown :is(h1, h2, h3, h4, h5, h6) {
   font-family: var(--font-head);
   font-weight: var(--weight-head);
   line-height: var(--leading-tight);
   text-wrap: balance;
 }
 
-.markdown h1 {
-  font-size: var(--text-doc-1);
+.markdown h1:not([data-level]),
+.markdown [data-level="1"] {
+  font-size: min(var(--text-doc-1), var(--md-heading-max, var(--text-doc-1)));
 }
 
-.markdown h2 {
+.markdown h2:not([data-level]),
+.markdown [data-level="2"] {
   margin-top: var(--space-6);
   padding-bottom: var(--space-1);
   border-bottom: var(--border-width) solid var(--color-border);
-  font-size: var(--text-doc-2);
+  font-size: min(var(--text-doc-2), var(--md-heading-max, var(--text-doc-2)));
 }
 
-.markdown h3 {
+.markdown h3:not([data-level]),
+.markdown [data-level="3"] {
   margin-top: var(--space-4);
-  font-size: var(--text-doc-3);
+  font-size: min(var(--text-doc-3), var(--md-heading-max, var(--text-doc-3)));
 }
 
-.markdown h4 {
+.markdown h4:not([data-level]),
+.markdown [data-level="4"] {
   margin-top: var(--space-4);
-  font-size: var(--text-doc-4);
+  font-size: min(var(--text-doc-4), var(--md-heading-max, var(--text-doc-4)));
 }
 
 .markdown p,
@@ -58,7 +60,7 @@
 
 .markdown ul,
 .markdown ol {
-  padding-left: var(--space-8);
+  padding-left: var(--list-indent);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -200,7 +202,7 @@
 .md h1,
 .md h2 {
   margin-top: var(--space-2);
-  font-size: var(--text-doc-3);
+  font-size: min(var(--text-doc-3), var(--md-heading-max, var(--text-doc-3)));
 }
 
 .md h3,
@@ -208,7 +210,7 @@
 .md h5,
 .md h6 {
   margin-top: var(--space-1);
-  font-size: var(--text-doc-4);
+  font-size: min(var(--text-doc-4), var(--md-heading-max, var(--text-doc-4)));
 }
 
 .md h1:first-child,
@@ -222,7 +224,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding-left: var(--space-7);
+  padding-left: var(--list-indent);
 }
 
 .md ul {
@@ -285,10 +287,12 @@
 }
 
 /*
- * A chat's code block: the frame and fill move to a wrapper, whose top row holds Copy at the right, so the button never
- * covers a line of code, however short the block or however far it scrolls.
+ * A chat's code block: the frame and fill move to a wrapper that holds Copy over its top right corner, in no row of its
+ * own, so a one-line block stays one line high. With a pointer it shows on hover and focus, so it never sits on a line
+ * you read; on touch it always shows, and the code keeps clear of it.
  */
 .code {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -300,17 +304,45 @@
 /* Nested, so `.md > *` no longer takes the browser's margin off it. */
 .code pre {
   margin: 0;
-  padding-top: var(--space-2);
   border: 0;
   border-radius: 0;
   background: none;
 }
 
 /* Left out of a selection, so copying a whole message by hand doesn't pick up the button's "Copy". */
-.copy {
-  align-self: flex-end;
-  margin: var(--space-2) var(--space-2) 0;
+.code .copy {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  min-height: var(--control-height-sm);
+  padding-inline: var(--space-3);
+  font-size: var(--text-xs);
   user-select: none;
+  opacity: 0;
+}
+
+.code:hover .copy,
+.code:focus-within .copy,
+.code .copy:focus-visible {
+  opacity: 1;
+}
+
+/* No hover on touch: Copy always shows, and the code wraps and stops short of it */
+@media (hover: none) {
+  .code .copy {
+    opacity: 1;
+  }
+
+  .code pre {
+    padding-right: var(--code-copy-room);
+  }
+}
+
+@media (max-width: 40rem) {
+  .md pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
 
 .md table {

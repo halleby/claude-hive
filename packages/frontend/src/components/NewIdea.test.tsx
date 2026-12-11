@@ -202,7 +202,7 @@ describe("NewIdea", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     spy.mockResolvedValue({ projects: [], cards: [], chats: [] } as BoardResponse);
     await openForm();
-    expect(await screen.findByText(/Add one on the Board first/)).toBeInTheDocument();
+    expect(await screen.findByText(/Add one on the Projects page first/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
   });
 

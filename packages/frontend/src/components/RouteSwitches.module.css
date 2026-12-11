@@ -4,6 +4,19 @@
   gap: var(--space-1);
 }
 
+/* The bar's line on a phone: what Good locks in, as a link to the switches */
+.routeLine {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--color-text-secondary);
+}
+
+.routeLine a {
+  color: var(--color-link);
+  font-weight: var(--weight-medium);
+  text-decoration-line: var(--decoration-link);
+}
+
 .heading {
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);

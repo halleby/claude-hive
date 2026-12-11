@@ -77,6 +77,16 @@
   }
 }
 
+/* Below 64rem the bars, the gauge and Fable go too, so the header keeps to one row: the two figures stay, in their
+   severity's colour. */
+@media (min-width: 40.01rem) and (max-width: 64rem) {
+  .meter[data-layout="line"] > svg,
+  .meter[data-layout="line"] .window > svg,
+  .meter[data-layout="line"] .window[data-name="Fable"] {
+    display: none;
+  }
+}
+
 /* While the plan's limit holds: one tinted line, still the link to the Usage page, with Retry all beside it. */
 .limit {
   display: inline-flex;
@@ -164,11 +174,11 @@
   vertical-align: text-bottom;
 }
 
-/* The phone's header: session over week on one four-column grid, label, bar, percentage and countdown, so the columns
-   line up across the two lines. The bars are what give way when the row is crowded. */
+/* The phone's header: session over week on one three-column grid, label, bar and percentage, so the columns line up
+   across the two lines. The bars are what give way when the row is crowded. */
 .meter[data-layout="stacked"]:not([data-note]) {
   display: grid;
-  grid-template-columns: auto minmax(var(--usage-phone-bar-min), var(--usage-phone-bar-max)) auto auto;
+  grid-template-columns: auto minmax(var(--usage-phone-bar-min), var(--usage-phone-bar-max)) auto;
   column-gap: var(--space-1);
   row-gap: var(--usage-phone-row-gap);
   align-content: center;
@@ -190,10 +200,6 @@
 
 .meter[data-layout="stacked"] .percent {
   font-size: var(--text-xs);
-}
-
-.meter[data-layout="stacked"] .reset {
-  display: block;
 }
 
 /* Every stacked root, the grid, a note or the red note, is the one item on the phone's row that may shrink: it clips its

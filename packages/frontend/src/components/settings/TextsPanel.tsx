@@ -12,7 +12,6 @@ import {
 } from "@hive/shared";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
-import { Panel } from "../ui/Panel";
 import styles from "./TextsPanel.module.css";
 import { TextField } from "../ui/TextField";
 
@@ -32,14 +31,13 @@ interface Props {
   disabled: boolean;
   saving: boolean;
   onSave: () => void;
-  className?: string;
 }
 
 const same = (a: NotifyTexts, b: NotifyTexts) =>
   a.title === b.title && a.subtitle === b.subtitle && a.message === b.message;
 
-/** What a notification says: the three templates, the placeholders to put in them, and two example banners. */
-export function TextsPanel({ platform, saved, draft, setDraft, disabled, saving, onSave, className }: Props) {
+/** What a notification says: the three templates, the placeholders to put in them, and the examples. It is the body of a fold in Settings' Notifications panel. */
+export function TextsPanel({ platform, saved, draft, setDraft, disabled, saving, onSave }: Props) {
   const id = useId();
   const inputs = useRef<Record<Field, HTMLInputElement | null>>({ title: null, subtitle: null, message: null });
   // The field you were last in; null before you've been in any, when an insert goes at the end of Message.
@@ -69,7 +67,7 @@ export function TextsPanel({ platform, saved, draft, setDraft, disabled, saving,
   const dirty = !same(draft, saved);
   const isDefault = same(draft, DEFAULT_NOTIFY_TEXTS);
   return (
-    <Panel title="What a notification says" className={[className, styles.panel].filter(Boolean).join(" ")}>
+    <>
       <fieldset className={styles.fieldset} disabled={disabled} data-off={disabled || undefined}>
         <p className={styles.note}>
           One set of texts for every notification. The placeholders are filled in when it's sent.
@@ -179,6 +177,6 @@ export function TextsPanel({ platform, saved, draft, setDraft, disabled, saving,
           </div>
         </div>
       </fieldset>
-    </Panel>
+    </>
   );
 }

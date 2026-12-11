@@ -104,7 +104,7 @@ function Limits({ usage, now, busy }: { usage: UsageInfo; now: number; busy: boo
                   <div key={`${w.kind}-${w.label}`} className={styles.limit} data-severity={reset ? undefined : w.severity}>
                     <div className={styles.limitTop}>
                       <span className={styles.limitName}>{w.label}</span>
-                      {reset ? null : <span className={styles.limitPercent}>{w.percent}% used</span>}
+                      {reset ? null : <span className={styles.limitPercent}><span className={styles.limitFigure}>{w.percent}%</span> used</span>}
                     </div>
                     <div className={styles.barWrap}>
                       <UsageBar
@@ -140,11 +140,13 @@ function Limits({ usage, now, busy }: { usage: UsageInfo; now: number; busy: boo
               })}
             </div>
             {usage.windows.some((w) => windowPace(w, now) !== null) ? (
-              <p className={styles.paceKey}>
-                <span className={styles.paceKeyMark} aria-hidden="true" />
-                The mark on each bar is how much of the window has gone. Pace is the share used ÷ the share gone: over 1× fills
-                the window before it resets.
-              </p>
+              <div className={styles.paceKeyRow}>
+                <p className={styles.paceKey}>
+                  <span className={styles.paceKeyMark} aria-hidden="true" />
+                  The mark on each bar is how much of the window has gone. Pace is the share used ÷ the share gone: over 1× fills
+                  the window before it resets.
+                </p>
+              </div>
             ) : null}
           </>
         ) : (
@@ -174,7 +176,7 @@ function SavedWindows({ windows, now, readAt }: { windows: UsageWindow[]; now: n
           <div key={`${w.kind}-${w.label}`} className={styles.limit} data-severity={reset ? undefined : w.severity}>
             <div className={styles.limitTop}>
               <span className={styles.limitName}>{w.label}</span>
-              {reset ? null : <span className={styles.limitPercent}>{w.percent}% used</span>}
+              {reset ? null : <span className={styles.limitPercent}><span className={styles.limitFigure}>{w.percent}%</span> used</span>}
             </div>
             <UsageBar percent={reset ? 0 : w.percent} severity={reset ? "" : w.severity} stale label={w.label} />
             <p className={styles.limitReset}>

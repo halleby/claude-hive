@@ -8,6 +8,7 @@
 }
 
 .panelNote {
+  max-width: var(--measure);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
@@ -50,9 +51,13 @@
 
 .limitPercent {
   color: var(--color-usage-normal-text);
-  font-family: var(--font-mono);
   font-size: var(--text-base);
   font-weight: var(--weight-semibold);
+}
+
+/* Only the figure is mono, not the word after it */
+.limitFigure {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -350,14 +355,20 @@
   color: var(--color-text-muted);
 }
 
-/* The key under the limits: what the mark on each bar is */
+/* The key under the limits: what the mark on each bar is. The hairline runs the panel's width, the words stay at the
+   measure. */
+.paceKeyRow {
+  margin-top: var(--space-7);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
 .paceKey {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  margin-top: var(--space-7);
-  padding-top: var(--space-4);
-  border-top: var(--border-width) solid var(--color-border);
+  max-width: var(--measure);
+  margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-md);
 }
@@ -422,4 +433,18 @@
 .subscriptionName {
   font-size: var(--text-base);
   font-weight: var(--weight-semibold);
+}
+
+/* A phone: the label of a top list stands above its chips, which then have the whole width and keep their percent on
+   their own line */
+@media (max-width: 40rem) {
+  .top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .topChips > * {
+    max-width: 100%;
+    white-space: nowrap;
+  }
 }

@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { APP_VERSION } from "@hive/shared";
-import { useHeaderCrowded } from "./headerCrowded";
+import { APP_VERSION, type UsageWindow } from "@hive/shared";
 import { cantReach } from "./notifyProblems";
 import { usePhoneWidth, useStandalone } from "./phone";
 import { useInstallOffer } from "./phoneApp";
@@ -9,23 +8,22 @@ import { useRemote } from "./remote";
 import { useRestart } from "./restart";
 import { menuNote } from "./restartWords";
 import { useUsage } from "./usage";
-import { UsageBar } from "./UsageBar";
 import { UsageMeter } from "./UsageMeter";
-import { clockResets, resetShort, retryAt, useCountdownNow } from "./usageTime";
 import { useNotifySettings } from "./notifySettings";
 import { Icon } from "./ui/Icon";
 import { IconButton } from "./ui/IconButton";
 import styles from "./HeaderMenu.module.css";
 
-/**
- * The ☰ disclosure at the end of the header (docs/specs/2026-11-27-role-prompts-page.md): links to Projects, Role
- * prompts and Settings, each with its icon. On a phone it opens with Board, Usage and the version first.
- * It's a disclosure with a link in it, not an ARIA menu. The button looks current while a page behind it is open.
- */
-/** The phone-only section of ☰: the windows and resets the header's meter shows on a desktop, with a link to Usage. */
+/** A window in a word, as the header's meter names it. */
+function windowName(w: UsageWindow): string {
+  if (w.kind === "session") return "Session";
+  if (w.kind === "weekly_all") return "Week";
+  return w.model ?? w.label;
+}
+
+/** The phone-only section of ☰: the link to Usage with each window's figure on one line, as the header's meter is cut short. */
 function PhoneUsage({ onChoose }: { onChoose: () => void }) {
   const usage = useUsage();
-  const now = useCountdownNow(clockResets(usage), retryAt(usage));
   const account = usage.account;
   return (
     <>
@@ -36,22 +34,22 @@ function PhoneUsage({ onChoose }: { onChoose: () => void }) {
           <UsageMeter layout="rows" />
         </div>
       ) : null}
-      <Link to="/usage" className={styles.usage} onClick={onChoose}>
+      <Link to="/usage" className={styles.item} onClick={onChoose}>
+        <Icon name="navigation.usage" className={styles.itemIcon} />
         <span className={styles.itemName}>Usage</span>
         {usage.status === "reading" ? <span className={styles.itemNote}>Reading usage…</span> : null}
         {usage.status === "no-limits" ? <span className={styles.itemNote}>No plan limits</span> : null}
         {usage.status === "failed" ? <span className={styles.itemNote}>Usage unavailable</span> : null}
-        {usage.windows.length > 0 && usage.status !== "reading" && usage.status !== "no-limits"
-          ? usage.windows.map((w) => (
+        {usage.windows.length > 0 && usage.status !== "reading" && usage.status !== "no-limits" ? (
+          <span className={styles.itemNote}>
+            {usage.windows.map((w, i) => (
               <span key={`${w.kind}-${w.label}`} className={styles.window} data-severity={w.severity}>
-                <span className={styles.windowLabel}>{w.label}</span>
-                <UsageBar percent={w.percent} severity={w.severity} size="meter" />
-                <span className={styles.windowText}>
-                  {w.percent}% used, resets {resetShort(w.resetsAt, now)}
-                </span>
+                {i > 0 ? " · " : ""}
+                {windowName(w)} <span className={styles.figure}>{w.percent}%</span>
               </span>
-            ))
-          : null}
+            ))}
+          </span>
+        ) : null}
       </Link>
       {account ? (
         <p className={styles.account}>
@@ -69,6 +67,11 @@ interface MenuState {
   onOpenChange?: (open: boolean) => void;
 }
 
+/**
+ * The ☰ disclosure at the end of the header (docs/specs/2026-11-27-role-prompts-page.md): links to Projects, Role
+ * prompts and Settings, each with its icon, and the version at its foot. On a phone it opens with Board and Usage.
+ * It's a disclosure with a link in it, not an ARIA menu. The button looks current while a page behind it is open.
+ */
 export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {}) {
   const phone = usePhoneWidth();
   const listId = useId();
@@ -91,7 +94,6 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
   // phone's own problem shows in its Notifications on this phone panel
   // (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, The phone's screens).
   const warning = !remote && cantReach(settings);
-  const crowded = useHeaderCrowded();
   const standalone = useStandalone();
   const { canInstall, install } = useInstallOffer();
   const { info: restart, openPanel } = useRestart();
@@ -121,6 +123,10 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
       className={styles.wrap}
       // Open, it takes Esc before the chat does (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md).
       data-takes-escape={open || undefined}
+      // Tab out of it closes it too: a menu left open covers what you tab to.
+      onBlur={(event) => {
+        if (open && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !open) return;
         event.stopPropagation();
@@ -145,23 +151,24 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
             <>
               <li>
                 <Link to="/board" className={styles.item} onClick={() => setOpen(false)}>
+                  <Icon name="navigation.board" className={styles.itemIcon} />
                   <span className={styles.itemName}>Board</span>
                 </Link>
               </li>
               <li>
                 <PhoneUsage onChoose={() => setOpen(false)} />
               </li>
-              <li className={styles.version}>{APP_VERSION}</li>
               {canInstall && !standalone ? (
                 <li>
                   <button
                     type="button"
-                    className={`${styles.item} ${styles.install}`}
+                    className={`${styles.item} ${styles.itemButton}`}
                     onClick={() => {
                       setOpen(false);
                       void install();
                     }}
                   >
+                    <Icon name="navigation.update" className={styles.itemIcon} />
                     <span className={styles.itemName}>Install as an app</span>
                     <span className={styles.itemNote}>Its own icon, full screen, and notifications</span>
                   </button>
@@ -195,7 +202,6 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
               </span>
             </Link>
           </li>
-          {crowded && !phone ? <li className={styles.version}>{APP_VERSION}</li> : null}
           {restart && !phone ? (
             <>
               <li className={styles.separator} role="separator" />
@@ -217,6 +223,9 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
               </li>
             </>
           ) : null}
+          <li className={styles.version}>
+            <span className={styles.versionText}>{APP_VERSION}</span>
+          </li>
         </ul>
       )}
     </div>

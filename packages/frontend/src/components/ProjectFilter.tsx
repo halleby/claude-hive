@@ -36,6 +36,10 @@ export function ProjectFilter() {
       className={styles.wrap}
       // Open, it takes Esc before the chat does (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md).
       data-takes-escape={open || undefined}
+      // Tab out of it closes it too: a menu left open covers what you tab to.
+      onBlur={(event) => {
+        if (open && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !open) return;
         // Handled here only: an open Delete question listens for Escape on the window, and must stay open.

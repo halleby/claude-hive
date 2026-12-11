@@ -12,20 +12,20 @@
   padding: var(--space-6) var(--space-8) var(--space-8);
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--panel-gap);
   max-width: var(--page-max-width);
   margin: 0 auto;
 }
 
 /*
- * One band: the project, the title and its badge with the card's ☰ menu at the row's end, then the coupon track across
- * the whole width, then Delete card's confirmation. The end group (the track, ☰ and the confirmation) adds no box of
+ * One band: the project, the title and its badge with the card's ⋯ menu at the row's end, then the coupon track across
+ * the whole width, then Delete card's confirmation. The end group (the track, ⋯ and the confirmation) adds no box of
  * its own, so its three parts take their places in the band by order.
  */
 .top {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-4);
 }
 
@@ -67,7 +67,7 @@
   display: contents;
 }
 
-/* The card's ☰ menu beside the title, then the coupon track on a row of its own, then Delete card's confirmation under
+/* The card's ⋯ menu beside the title, then the coupon track on a row of its own, then Delete card's confirmation under
    it: in the page's order, so Tab goes the way you read */
 .endGroup > ol {
   flex: 1 1 100%;
@@ -86,7 +86,7 @@
   grid-template-areas:
     "chat bar"
     "chat work";
-  column-gap: var(--space-6);
+  column-gap: var(--panel-gap);
   align-items: stretch;
   flex: 1;
   min-height: var(--chat-min-height);
@@ -97,9 +97,32 @@
   grid-template-columns: minmax(0, var(--card-side-column)) minmax(0, 1fr);
 }
 
+/* Plan and Check while the session works and nothing is there to show yet: the chat is the wide column, and the bar with
+   the folds is the narrow one. Only the columns swap; the areas, and so the DOM order, stay. */
+.columns[data-layout="working"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--card-side-column));
+}
+
+/* An idea with no chat copy: one column at the reading width from the left gutter, the bar and then the idea */
+.columns[data-layout="single"] {
+  grid-template-columns: minmax(0, var(--page-reading-width));
+  grid-template-areas:
+    "bar"
+    "work";
+}
+
 .bar {
   grid-area: bar;
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--panel-gap);
+}
+
+/* The work scrolls under the bar, so the gap is its own top padding: a panel is never cut flat 24px under the bar */
+.bar:has(~ .work) {
+  margin-bottom: 0;
+}
+
+.bar:not(:empty) ~ .work {
+  padding-top: var(--panel-gap);
 }
 
 /* The bar had nothing to show */
@@ -118,6 +141,11 @@
   min-height: auto;
 }
 
+/* The log scrolls, so the gap under the title is its own top padding (ChatLog.module.css), not the title's margin */
+.columns > .chatPanel > h2 {
+  margin-bottom: 0;
+}
+
 /* A chat area that isn't a live chat (Ideas' copy of a project chat, Done's landed commit): it scrolls on its own */
 .chatArea {
   grid-area: chat;
@@ -130,7 +158,7 @@
   grid-area: work;
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--panel-gap);
   min-height: 0;
   overflow-y: auto;
 }
@@ -150,12 +178,18 @@
  * The side column's chat reads as text under each speaker's name: a session's message has no box, at the body's size.
  * Your own messages keep the bubble, and error and wait lines their tint.
  */
-.columns[data-layout="side"] > .chatPanel {
+.columns:is([data-layout="side"], [data-layout="working"]) > .chatPanel {
   --bubble-session-bg: transparent;
   --bubble-session-border-color: transparent;
   --bubble-session-padding: 0;
   --bubble-session-size: var(--text-base);
   --bubble-session-leading: var(--leading-body);
+  --bubble-max-width: 100%;
+}
+
+/* In the wide column a line stays at a reading length, so it doesn't run across the window */
+.columns[data-layout="working"] > .chatPanel {
+  --bubble-max-width: var(--measure);
 }
 
 /* Spec's work area doesn't scroll: the Spec panel's title and head stay put over the spec, which scrolls. */
@@ -196,6 +230,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  /* A chat line in the lead is as wide as the panels under it */
+  --bubble-max-width: 100%;
+  --bubble-width: 100%;
 }
 
 /* The stacked chat row's chat, open under the row. The chat row is the panel's head, so the panel has no padding. */
@@ -212,7 +249,7 @@
 .pastColumns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-6);
+  gap: var(--panel-gap);
   grid-template-rows: 1fr;
   align-items: stretch;
   flex: 1;
@@ -245,13 +282,17 @@
   .columns {
     display: flex;
     flex-direction: column;
-    gap: var(--space-6);
+    gap: var(--panel-gap);
     flex: none;
     min-height: 0;
   }
 
   .bar {
     margin-bottom: 0;
+  }
+
+  .bar:not(:empty) ~ .work {
+    padding-top: 0;
   }
 
   .work,
@@ -296,7 +337,7 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--panel-gap);
 }
 
 /* Above the columns while a finished lane is looked back at. */
@@ -331,8 +372,28 @@
   white-space: nowrap;
 }
 
+/* The bar's line for a card waiting its turn to land: the place, once */
+.queuedLine {
+  margin: 0;
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+  color: var(--color-text-secondary);
+}
+
 /* A phone */
 @media (max-width: 40rem) {
+  /* Every chat's session messages read as text under the speaker's name, as the side column's do, at the reading size.
+     Your own messages keep the bubble. */
+  .chatPanel {
+    --bubble-session-bg: transparent;
+    --bubble-session-border-color: transparent;
+    --bubble-session-padding: 0;
+    --bubble-session-size: var(--text-read);
+    --bubble-session-leading: var(--leading-read);
+    --bubble-max-width: 100%;
+  }
+
   /* The gutter, and room at the end for the buttons pinned to the bottom (LaneBar.module.css) */
   .main {
     padding: var(--space-5) var(--page-gutter-phone) calc(var(--dock-height-phone) + var(--space-6));
@@ -340,17 +401,70 @@
   }
 
   .columns {
-    gap: var(--space-5);
+    gap: var(--panel-gap);
   }
 
-  /* The bar is only its pinned buttons and its line, so it takes no place of its own */
-  .bar {
+  /*
+   * The band is a grid: the mark, the title across the width and ⋯ on the first row; under the title, one small line
+   * with the size, the project's name and a queued card's place; then the coupon track. The groups that hold them on a
+   * wide window add no box, so every part takes its own cell. The meta cells sit in their own columns with no gap, so a
+   * missing size leaves no hole. The card's menu button is 44px wide with its glyph on the track's edge, so its box passes
+   * the window by 2px: clip that, so the page doesn't scroll sideways. The popover opens leftwards and is not cut.
+   */
+  .top {
+    display: grid;
+    grid-template-columns: auto auto auto auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-3) 0;
+    overflow-x: clip;
+  }
+
+  .titleGroup,
+  .project {
     display: contents;
   }
 
-  /* The project's mark alone: a few letters of its name would say nothing. The name stays for screen readers, and as
-     the mark's tooltip */
+  .mark {
+    grid-area: 1 / 1;
+    margin: calc((var(--card-title-line-height) - var(--project-mark-size-md)) / 2) var(--space-4) 0 0;
+  }
+
+  .cardTitle {
+    grid-area: 1 / 2 / 2 / 6;
+  }
+
+  .endGroup > :first-child {
+    grid-area: 1 / 6;
+  }
+
+  .top .size {
+    grid-area: 2 / 2;
+    align-self: center;
+    min-height: 0;
+    margin-right: var(--space-3);
+  }
+
   .projectName {
+    grid-area: 2 / 3;
+    align-self: center;
+    margin-right: var(--space-3);
+  }
+
+  .queued {
+    grid-area: 2 / 4;
+    align-self: center;
+    min-height: 0;
+  }
+
+  .endGroup > ol,
+  .endGroup > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+
+  /* The lane's focus panel needs no head here: the lane strip and the bar already say where you are. The head stays
+     for screen readers. */
+  .work [data-focus] > h2:first-child,
+  .specWork [data-focus] > h2:first-child {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -358,6 +472,12 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+
+  /* The bar is only its pinned buttons and its line, so it takes no place of its own */
+  .bar {
+    display: contents;
+  }
+
 }
 
 /* The quiet line under the title: what the card waits for or waited for, or the ideas that wait for it. */

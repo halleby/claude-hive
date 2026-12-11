@@ -25,6 +25,8 @@
   position: absolute;
   inset: 0;
   overflow-y: auto;
+  /* The gap under the panel's head lives in the scroller, so a bubble scrolls under the head and is never cut flat */
+  padding-block: var(--space-5);
 }
 
 .newMessages {
@@ -45,6 +47,7 @@
   .logBox[data-framed] .log {
     position: static;
     max-height: var(--chat-log-max-height);
+    padding-block: 0;
   }
 }
 
@@ -63,4 +66,38 @@
 .empty {
   color: var(--color-text-muted);
   font-style: italic;
+}
+
+/* A run's output inside an error line: mono, small, wrapped, and cut to about twelve lines until Show all */
+.output {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--error-output-lines);
+  line-clamp: var(--error-output-lines);
+  overflow: hidden;
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.output[data-open] {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+  overflow: visible;
+}
+
+.outputMore {
+  margin-top: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  cursor: pointer;
 }

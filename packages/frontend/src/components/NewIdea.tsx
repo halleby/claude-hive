@@ -7,6 +7,8 @@ import { usePhoneWidth } from "./phone";
 import { useNewIdea, type NewIdeaPreset } from "./newIdeaContext";
 import { useProjectFilter } from "./projectFilterContext";
 import { Button } from "./ui/Button";
+import { Icon } from "./ui/Icon";
+import { IconButton } from "./ui/IconButton";
 import { TextBox } from "./ui/TextBox";
 import { registerUnsent, takeUnsent } from "./unsentText";
 import { WaitsForPicker } from "./WaitsForPicker";
@@ -368,7 +370,8 @@ export function NewIdea() {
       }}
     >
       <Button
-        variant="primary"
+        // On a phone it is as quiet as ☰ beside it: the page's own main button is the one that's filled.
+        variant={phone ? "ghost" : "primary"}
         compact
         icon="navigation.new-idea"
         className={styles.trigger}
@@ -389,12 +392,25 @@ export function NewIdea() {
           id={formId}
           className={styles.form}
           aria-label="New idea"
+          // The phone's sheet covers most of the page, so it takes the page's colours, not the header's (tokens.css).
+          data-page-colors={phone || undefined}
           onSubmit={(event) => {
             event.preventDefault();
             if (held) return;
             if (canAdd) void add();
           }}
         >
+          {/* A phone's sheet: its name, and Cancel as a ✕, so Add and Add & start have the bottom row to themselves. */}
+          {phone ? (
+            <div className={styles.sheetHead}>
+              <h2 className={styles.sheetTitle}>New idea</h2>
+              {held ? null : (
+                <IconButton className={styles.sheetClose} aria-label="Cancel" disabled={adding} onClick={close}>
+                  <Icon name="navigation.close" />
+                </IconButton>
+              )}
+            </div>
+          ) : null}
           {/* The fields' box: on the phone it scrolls above the buttons, which stay at the form's bottom; above 40rem it
               lays out as if it weren't there (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md). */}
           <div className={styles.fields}>
@@ -405,7 +421,7 @@ export function NewIdea() {
             )}
             {!loadError && projects === null && <p className={styles.note}>Loading projects…</p>}
             {projects !== null && count === 0 && (
-              <p className={styles.note}>There are no projects yet. Add one on the Board first.</p>
+              <p className={styles.note}>There are no projects yet. Add one on the Projects page first.</p>
             )}
             {projects !== null && count > 0 && (
               <>
@@ -507,9 +523,11 @@ export function NewIdea() {
                     </Button>
                   </>
                 )}
-                <Button compact disabled={adding} onClick={close}>
-                  Cancel
-                </Button>
+                {phone ? null : (
+                  <Button compact disabled={adding} onClick={close}>
+                    Cancel
+                  </Button>
+                )}
               </>
             )}
           </div>

@@ -2,7 +2,7 @@
 
 This folder is the master copy of hive's two icon sets, both made with the `kubai-icons` skill:
 
-- **The line icons:** 53 files that cover hive's lanes, lane actions, card controls, navigation, card badges, usage and
+- **The line icons:** 56 files that cover hive's lanes, lane actions, card controls, navigation, card badges, usage and
   list controls. Outline variant, stroke 2 (the style's regular weight, matched to text at 400), drawn in
   `currentColor` so they take the surrounding text colour in either theme.
 - **The project icons:** 124 two-tone files, herdr's 108 and hive's own from before them. The shape is in

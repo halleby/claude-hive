@@ -2,6 +2,23 @@
 .wrap {
   position: relative;
   margin-left: auto;
+  /* Centred on the title's first line; its right edge is the page's gutter */
+  display: flex;
+  align-items: center;
+  min-height: var(--card-title-line-height);
+}
+
+/* 44px on a phone, centred on the title's first line, with its glyph on the track's right edge */
+@media (max-width: 40rem) {
+  .wrap {
+    margin-block: calc((var(--card-title-line-height) - var(--target-touch)) / 2);
+    margin-right: calc(-1 * var(--card-menu-glyph-inset));
+  }
+
+  .wrap .button {
+    width: var(--target-touch);
+    height: var(--target-touch);
+  }
 }
 
 .list {
@@ -79,15 +96,6 @@
   height: var(--border-width);
   margin: var(--space-1) 0;
   background: var(--color-border);
-}
-
-.item[data-danger] .itemIcon,
-.item[data-danger] .itemName {
-  color: var(--color-stopped-text);
-}
-
-.item[data-danger]:hover {
-  background: var(--color-stopped-bg);
 }
 
 /* Park and Delete card while one of their calls runs */

@@ -389,23 +389,24 @@ describe("UsageMeter's layouts", () => {
   });
 
   // The approved mockup (phone-home.html) writes the words, not Martin's letters.
-  it("stacked: the link to /usage holds session over week as its word, a bar, a percentage and a countdown, with no gauge", () => {
+  it("stacked: the link to /usage holds session over week as its word, a bar and a percentage, with no countdown and no gauge", () => {
     const { container } = showLayout({ windows: [session, week, { ...scoped, model: "Fable" }] }, "stacked");
     const link = screen.getByRole("link");
     expect(link.getAttribute("href")).toBe("/usage");
     const windows = [...link.querySelectorAll('[class*="window"]')];
     expect(windows).toHaveLength(2);
-    expect(windows[0]!.textContent).toBe("Session16%30m 00s");
-    expect(windows[1]!.textContent).toBe("Week2%6d 15h");
+    expect(windows[0]!.textContent).toBe("Session16%");
+    expect(windows[1]!.textContent).toBe("Week2%");
     expect(container.querySelector('svg[data-icon="navigation.usage"]')).toBeNull();
     expect(link.querySelectorAll("svg")).toHaveLength(2);
   });
 
-  it("stacked: a window with no countdown still has its fourth cell, so the next line stays in its columns", () => {
+  it("stacked: every window has its three cells, with a reset or without, so the next line stays in its columns", () => {
     showLayout({ windows: [{ ...session, resetsAt: null }, week] }, "stacked");
-    const first = screen.getByRole("link").querySelector('[class*="window"]')!;
-    expect(first.children).toHaveLength(4);
-    expect(first.lastElementChild!.textContent).toBe("");
+    for (const window of screen.getByRole("link").querySelectorAll('[class*="window"]')) {
+      expect(window.children).toHaveLength(3);
+      expect(window.lastElementChild!.textContent).toMatch(/^\d+%$/);
+    }
   });
 
   it("stacked: reading, unavailable and no-limits are one short note each, still a link to Usage", () => {
@@ -475,10 +476,10 @@ describe("UsageMeter's layouts", () => {
     expect(screen.getByRole("link").getAttribute("title")).not.toContain("Signed in to");
   });
 
-  it("styles stacked as one four-column grid between the two bar tokens, windows as display: contents", () => {
+  it("styles stacked as one three-column grid between the two bar tokens, windows as display: contents", () => {
     const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split("}")[0] ?? "";
     expect(rule('.meter[data-layout="stacked"]:not([data-note])')).toMatch(
-      /grid-template-columns:\s*auto minmax\(var\(--usage-phone-bar-min\), var\(--usage-phone-bar-max\)\) auto auto/,
+      /grid-template-columns:\s*auto minmax\(var\(--usage-phone-bar-min\), var\(--usage-phone-bar-max\)\) auto;/,
     );
     expect(rule('.meter[data-layout="stacked"] .window')).toMatch(/display:\s*contents/);
     // The last block of that selector is the red note's own; the first is the group it shares with the grid.

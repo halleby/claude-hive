@@ -26,7 +26,7 @@ function renderHeading(chats: ProjectChatSummary[]) {
 }
 
 describe("ProjectHeading", () => {
-  it("shows the project's large mark before its name, and the path", () => {
+  it("shows the project's large mark before its name, and no path line while the folder is named as the project, the path being the name's title", () => {
     render(<ProjectHeading project={project} onBoard={vi.fn()} />);
     const heading = screen.getByRole("heading", { name: "flux" });
     const mark = heading.querySelector("[data-project-color]")!;
@@ -35,7 +35,8 @@ describe("ProjectHeading", () => {
     expect(mark).toHaveAttribute("data-size", "lg");
     expect(mark.querySelector("svg")).toHaveAttribute("data-icon", `projects.${project.icon}`);
     expect(mark.nextElementSibling).toHaveTextContent("flux");
-    expect(screen.getByText("~/work/flux")).toBeInTheDocument();
+    expect(screen.queryByText("~/work/flux")).toBeNull();
+    expect(heading).toHaveAttribute("title", "~/work/flux");
   });
 
   it("sets the name in the heading face, at the larger size", () => {

@@ -44,20 +44,9 @@
     gap: var(--space-4);
   }
 
+  /* Space alone sets the sections apart, in By status and By project, with no rule, as on Home's In progress column
+     (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md). It doubles the page's gap. */
   .section + .section {
-    padding-top: var(--space-6);
-    border-top: var(--border-width) solid var(--color-border-strong);
-  }
-
-  /* By project: space alone sets the projects' groups apart, with no rule, as on Home's In progress column
-     (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md). In By project only the groups
-     are sections; this outranks the hairline above, and doubles the page's gap between groups. */
-  .home[data-by="project"] .section {
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .home[data-by="project"] .section + .section {
     padding-top: var(--space-6);
   }
 

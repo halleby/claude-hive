@@ -67,7 +67,7 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", gr
   const lastId = useLastChat(project.id);
 
   return (
-    <div className={styles.heading}>
+    <div className={styles.heading} data-size={size}>
       {grip ? (
         <button
           type="button"
@@ -93,6 +93,7 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", gr
       <span className={styles.actions}>
         <ButtonLink
           size="sm"
+          className={styles.link}
           asking={asking}
           to={chatPath(project.id, chats, lastId)}
           aria-label={asking ? ASKING_LABEL : undefined}
@@ -100,12 +101,20 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", gr
         >
           Chat
         </ButtonLink>
-        <ButtonLink size="sm" to={`/projects/${project.id}/ideas`} aria-label={ideas > 0 ? `Ideas, ${ideas}` : undefined}>
-          Ideas{ideas > 0 ? <span className={styles.count}>{ideas}</span> : null}
+        <ButtonLink
+          size="sm"
+          className={styles.link}
+          to={`/projects/${project.id}/ideas`}
+          aria-label={ideas > 0 ? `Ideas, ${ideas}` : undefined}
+        >
+          Ideas
+          {/* In the phone's list the figure has a slot of its own, so Chat doesn't move with the count */}
+          {ideas > 0 || size === "row" ? <span className={styles.count}>{ideas > 0 ? ideas : null}</span> : null}
         </ButtonLink>
         {fold ? (
           <Button
             size="sm"
+            variant="ghost"
             icon="controls.fold"
             className={styles.fold}
             aria-expanded={!fold.folded}

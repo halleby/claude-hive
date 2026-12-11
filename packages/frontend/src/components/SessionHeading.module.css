@@ -58,3 +58,29 @@
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
+
+/* A phone: the column is too narrow for a label, a command and Copy side by side, so each stacks (label, command,
+   Copy) and the long command is held to two lines; its whole text is the tooltip and what Copy copies */
+@media (max-width: 40rem) {
+  .ids {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .idValue {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .ids > :nth-child(3n) {
+    justify-self: start;
+    margin-bottom: var(--space-3);
+  }
+
+  .note {
+    grid-column: 1;
+  }
+}

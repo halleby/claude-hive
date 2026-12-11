@@ -32,7 +32,7 @@ colors:
   andon-dark-surface-2: "#2a2e33"
   andon-dark-surface-3: "#343a40"
   andon-dark-border: "#363b40"
-  andon-dark-border-strong: "#6e7378"
+  andon-dark-border-strong: "#73787d"
   andon-dark-ink: "#e6e7e3"
   andon-dark-ink-2: "#c3c6c8"
   andon-dark-ink-muted: "#a7abae"
@@ -80,7 +80,7 @@ colors:
   fluent-dark-surface-2: "#2f2f2f"
   fluent-dark-surface-3: "#3d3d3d"
   fluent-dark-border: "#3d3d3d"
-  fluent-dark-border-strong: "#757575"
+  fluent-dark-border-strong: "#787878"
   fluent-dark-ink: "#ffffff"
   fluent-dark-ink-2: "#d6d6d6"
   fluent-dark-ink-muted: "#adadad"
@@ -128,12 +128,12 @@ colors:
   swiss-dark-surface-2: "#222b3f"
   swiss-dark-surface-3: "#2c364b"
   swiss-dark-border: "#334155"
-  swiss-dark-border-strong: "#64748b"
+  swiss-dark-border-strong: "#67778e"
   swiss-dark-ink: "#f8fafc"
   swiss-dark-ink-2: "#cbd5e1"
   swiss-dark-ink-muted: "#94a3b8"
   swiss-dark-ink-faint: "#475569"
-  swiss-dark-accent: "#f8fafc"
+  swiss-dark-accent: "#cbd5e1"
   swiss-dark-on-accent: "#0f172a"
   swiss-dark-running: "#77cd9f"
   swiss-dark-waiting: "#f2b705"
@@ -480,7 +480,7 @@ The scale is four steps (12/14/17/22px in Andon, 13/15/18/23px in Hyperlegible) 
 
 A 4px grid (4, 8, 12, 16, 24, 32) shared by every skin. The card page splits in half: the chat on the left, what the lane produces on the right under its lane bar, stacking below 60rem and taking a phone layout below 40rem. Controls are 32, 28 and 24px tall (44px on a phone); the reply field and Send share one 40px height. A reading column is capped at 72ch; the page at 1920px. The coupon track sits across the top of the card page.
 
-Home and the Board read the same grid. Home is a list of entries (24px padding, 16px gap in Comfortable) with the in-progress column on the left, hidden on a narrow window; on a phone (below 40rem) it is one list sorted By status or By project. The Board comes By lane (lanes by projects) or By project (balanced panels, each card showing its lane). A tile is 12px by 16px padding with an 8px gap. Titles clamp at two lines (`--tile-title-lines`) with the whole title as a tooltip. A card's track starts at the tile's edge and its lane name sits above it, so tracks line up down a panel or the column; a Home entry's track stops at 320px so it reads as a ruler, not a progress bar.
+Home and the Board read the same grid. Home is a list of entries (24px padding, 16px gap in Comfortable) with the in-progress column on the left, hidden on a narrow window; on a phone (below 40rem) it is one list sorted By status or By project. The Board comes By lane (lanes by projects) or By project (panels in columns, each card showing its lane). A tile is 12px by 16px padding with an 8px gap. Titles clamp at two lines (`--tile-title-lines`) with the whole title as a tooltip. A card's track starts at the tile's edge and its lane name sits above it, so tracks line up down a panel or the column; a Home entry's track stops at 320px so it reads as a ruler, not a progress bar.
 
 **Density** (Settings, `<html data-density>`, kept in `hive.density`): Compact turns down padding and gap tokens only (`--entry-*`, `--tile-*`, `--board-*`) and never a reading size. Home's entries become one grid row with the actions on the right (a card again at phone width), and the Board fits the window: lanes share the width, pills show their icon alone, Done is a count. Comfortable is the default.
 

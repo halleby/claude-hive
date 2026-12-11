@@ -121,7 +121,11 @@ export function LiveTestGuide({ detail, parts, text, addLine, removeLine, focusE
               </span>
               <div className={styles.text}>
                 <Markdown>{bullet.markdown}</Markdown>
-                {entry.reason ? <span className={styles.reason}>{entry.reason}</span> : null}
+                {entry.reason ? (
+                  <span className={styles.reason}>
+                    <Markdown variant="inline">{entry.reason}</Markdown>
+                  </span>
+                ) : null}
                 {mark === "fail" ? (
                   hasFailLine(text, line) ? (
                     <span className={styles.note}>In your feedback</span>

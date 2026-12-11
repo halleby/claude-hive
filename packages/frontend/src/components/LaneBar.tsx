@@ -115,8 +115,10 @@ interface Props {
    * (docs/specs/2026-12-04-pause-a-card.md). Left out, the bar draws no paused line.
    */
   paused?: CardDetail | null;
-  /** At the end of the line under the buttons: Spec's pause switch. */
+  /** At the end of the line under the buttons: Spec's pause switch. On a phone it is behind More. */
   control?: ReactNode;
+  /** What the switch does while it's on, as a state line on a phone, where the switch itself is behind More. */
+  controlNote?: string;
 }
 
 /**
@@ -150,10 +152,11 @@ function useJustChanged(ids: string): () => boolean {
  * drawn.
  *
  * On a phone the buttons are pinned to the bottom of the window: the main one, or Stop while a turn runs, and the rest
- * behind More once there are three. Pause is in the card's ☰ there. While a question waits, only a button you can
+ * behind More once there are three. Pause is in the card's ⋯ there. While a question waits, only a button you can
  * press is pinned, so the question is all there is to answer. Buttons that just changed ignore a press for a moment.
+ * Spec's pause switch is behind More there too, and while it's on the state line says what it will do.
  */
-export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false, paused = null, control }: Props) {
+export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false, paused = null, control, controlNote }: Props) {
   const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(cardId, { calls, onMoved });
   const asking = useStillAsking(actions, confirming, cancel);
   const phone = usePhoneWidth();
@@ -164,7 +167,8 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
   if (actions.length === 0 && !state && !pausedNote) return null;
   // On a phone a waiting question hides the greyed buttons, so there is nothing to give a reason for.
   const reason = phone && quiet ? null : greyedReason(actions);
-  const folds = phone && all.length > 2;
+  // The pause switch is one more thing behind More on a phone, so it never takes a row of the pinned buttons.
+  const folds = phone && all.length > 0 && (all.length > 2 || control != null);
   const shown = folds && !more ? [all.find((action) => action.id === "stop") ?? all[0]!] : all;
   return (
     <div className={styles.bar} role="group" aria-label="Lane actions" data-quiet={quiet || undefined}>
@@ -184,6 +188,7 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
               </Button>
             ) : null}
           </div>
+          {phone && control && more ? <div className={styles.control}>{control}</div> : null}
           {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}
           {error ? (
             <p className={styles.error} role="alert">
@@ -192,7 +197,7 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
           ) : null}
         </div>
       ) : null}
-      {state || pausedNote || reason || control ? (
+      {state || pausedNote || reason || (control && !phone) || (phone && controlNote) ? (
         <div className={styles.foot}>
           <div className={styles.notes}>
             {state}
@@ -201,9 +206,10 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
                 <PausedSince since={paused.paused.since} /> · {pausedNote}
               </p>
             ) : null}
+            {phone && controlNote ? <p className={styles.state}>{controlNote}</p> : null}
             {reason ? <p className={styles.reason}>{reason}</p> : null}
           </div>
-          {control ? <div className={styles.control}>{control}</div> : null}
+          {control && !phone ? <div className={styles.control}>{control}</div> : null}
         </div>
       ) : null}
     </div>

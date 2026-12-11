@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useState, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation } from "react-router";
 import {
   LANES, leavesOutLine, routeSkip, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
@@ -7,14 +7,14 @@ import { api, resultHref } from "../api/client";
 import { ResultWhat } from "./ResultParts";
 import { ago } from "./ago";
 import { Badge } from "./ui/Badge";
-import { Button, ButtonLink } from "./ui/Button";
+import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { ProjectMark } from "./ui/ProjectMark";
 import { LaneSteps } from "./LaneSteps";
 import { STATE_ICON } from "./cardBadge";
 import { useForYou } from "./forYou";
 import { fromHome } from "./fromForYou";
-import { LANE_ACTION_CALLS, useStillAsking, type LaneActionCall } from "./laneActions";
+import { greyedReason, LANE_ACTION_CALLS, useStillAsking, type LaneActionCall } from "./laneActions";
 import { ConfirmRow } from "./ConfirmRow";
 import { LandConfirm } from "./LandConfirm";
 import { usePhoneWidth } from "./phone";
@@ -43,14 +43,6 @@ export function tagText(item: ForYouItem): string {
   const lane = LANES.find((l) => l.id === item.card.lane)?.name ?? item.card.lane;
   const label = KIND_LABEL[item.kind];
   return label ? `${lane} · ${label}` : lane;
-}
-
-function linkLabel(item: ForYouItem): string {
-  const { kind } = item;
-  // A ready idea has no chat: the link opens its card.
-  if (item.card.lane === "ideas") return "Open the card";
-  if (kind === "your-turn" || kind === "ready" || kind === "sign-off" || kind === "review-again") return "Open the chat";
-  return "Open the card";
 }
 
 /** A Try it entry's link to the running app, or the line that says why there's none; nothing for other entries. */
@@ -155,8 +147,18 @@ function TheIdea({ text }: { text: string | null }) {
   );
 }
 
-/** The kinds whose collapsed row has no button: the answer, or the card page, comes first. */
+/** The kinds whose collapsed row has no lane action: the answer, or the card page, comes first. */
 const NO_MAIN_ACTION: ReadonlySet<ForYouKind> = new Set<ForYouKind>(["question", "permission", "stuck", "waiting"]);
+
+/**
+ * What the row's one button says for those kinds: "Answer" for a question or a permission, "See why" for a card that
+ * stopped. It opens the entry, where the question or the reason is; it isn't a lane action.
+ */
+export function openLabel(item: ForYouItem): "Answer" | "See why" | null {
+  if (item.kind === "question" || item.kind === "permission") return "Answer";
+  if (item.kind === "stuck" || item.kind === "waiting") return "See why";
+  return null;
+}
 
 /**
  * The button an entry shows on its row, collapsed and open alike (docs/specs/2026-12-04-collapsed-entries-on-home.md, The main action):
@@ -258,6 +260,7 @@ export function ForYouEntry({
     onOpenChange(!open);
   }
 
+  const toggle = useRef<HTMLButtonElement>(null);
   const cardPath = `/cards/${item.card.id}`;
   const answered = item.kind === "question" || item.kind === "permission";
   // Every entry waits for you, a stuck card too: until a stopped state exists it is needs-you, as its tile shows it.
@@ -281,7 +284,8 @@ export function ForYouEntry({
   // Spec's Pause before the planner, wherever Sign off is offered: right after it, or on a phone a row of its own under
   // it (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows).
   const hasSignoff = actions.some((action) => action.id === "signoff");
-  const pauseSwitch = hasSignoff ? (
+  // Only in the opened entry: on the closed row it squeezed the one action.
+  const pauseSwitch = hasSignoff && open ? (
     <PauseSwitch
       compact
       cardId={item.card.id}
@@ -290,7 +294,14 @@ export function ForYouEntry({
       className={phone ? styles.pauseRow : styles.pauseInline}
     />
   ) : null;
-  const actionsRow = (
+  // A closed row says in words that its Sign off pauses, so a pause is never a surprise.
+  const pauses =
+    hasSignoff && !open && item.card.pauseBeforePlanner === true
+      ? `Pauses before the ${routeSkip(item.card.route).includes("plan") ? "developer" : "planner"}.`
+      : null;
+  const openText = open ? null : openLabel(item);
+  const reason = greyedReason(actions);
+  const actionsRow = others.length > 0 ? (
     <div className={styles.actions}>
       {others.map((action) => (
         <Fragment key={action.id}>
@@ -306,16 +317,14 @@ export function ForYouEntry({
           {action.id === "signoff" && !phone ? pauseSwitch : null}
         </Fragment>
       ))}
-      <ButtonLink to={cardPath} state={fromHere} compact>
-        {linkLabel(item)}
-      </ButtonLink>
       {phone && main?.id !== "signoff" ? pauseSwitch : null}
     </div>
-  );
+  ) : null;
   return (
     <article className={styles.entry} data-kind={item.kind} data-state={state} data-open={open}>
       {/* The entry's one toggle, for keyboards and screen readers: a click on the head does the same. */}
       <button
+        ref={toggle}
         type="button"
         className={styles.toggle}
         aria-expanded={open}
@@ -368,14 +377,31 @@ export function ForYouEntry({
             </p>
           ) : null}
         </div>
-        {/* The main action, then what it goes ahead with: Sign off reads the pause switch, so it shows under it, never a
-            pause you didn't see; and a Refine card's route says what it leaves out, so Good is never pressed blind. */}
-        {main || leavesOut ? (
+        {/* The main action, then what it goes ahead with: an open entry shows Sign off's pause switch and a closed one
+            says that it's on; and a Refine card's route says what it leaves out, so neither is pressed blind. A question
+            or a stopped card has no main action: its button opens the entry. */}
+        {main || leavesOut || pauses || openText ? (
           <div className={styles.main}>
+            {openText ? (
+              <Button
+                compact
+                aria-expanded={false}
+                aria-controls={bodyId}
+                aria-label={`${openText} “${item.card.title}”`}
+                onClick={() => {
+                  onOpenChange(true);
+                  // The button goes as the entry opens: the keyboard carries on from the entry's own toggle.
+                  toggle.current?.focus();
+                }}
+              >
+                {openText}
+              </Button>
+            ) : null}
             {main ? (
               <Button
                 compact
-                icon={`laneActions.${main.id}`}
+                // A phone's button stands beside the track: its words alone, so the longest fits.
+                icon={phone ? undefined : `laneActions.${main.id}`}
                 disabled={busy || asks}
                 onClick={() => void press(main, false, true)}
               >
@@ -384,6 +410,7 @@ export function ForYouEntry({
             ) : null}
             {main?.id === "signoff" ? pauseSwitch : null}
             {leavesOut ? <span className={styles.leavesOut}>{leavesOut}</span> : null}
+            {pauses ? <span className={styles.leavesOut}>{pauses}</span> : null}
           </div>
         ) : null}
       </div>
@@ -433,13 +460,8 @@ export function ForYouEntry({
                 onCancel={() => setAsking(null)}
               />
             ) : null}
-            {actions
-              .filter((action) => !action.enabled && action.reason)
-              .map((action) => (
-                <p key={action.id} className={styles.reason}>
-                  {action.label}: {action.reason}
-                </p>
-              ))}
+            {/* One reason, the main action's, as the card page shows it */}
+            {reason ? <p className={styles.reason}>{reason}</p> : null}
           </>
         )}
       </div>

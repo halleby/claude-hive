@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from "react";
 import { useForYou } from "./forYou";
 import { useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
 import { FolderHead } from "./FolderHead";
+import { FolderNote } from "./FolderNote";
 import { FolderRow } from "./FolderRow";
 import { useHomeFolder } from "./homeFolder";
 import { useFoldedProjects } from "./foldedProjects";
@@ -151,9 +152,19 @@ function Phone({
   openEntries,
   board,
 }: PhoneHomeProps & { board: CardsInProgress }) {
-  const { items, error } = useForYou();
-  const { groups, loaded: boardLoaded } = board;
+  const { items: allItems, error } = useForYou();
+  const { groups: allGroups, loaded: boardLoaded } = board;
   const home = useHomeFolder(board);
+  // Inside a folder By status lists only that folder's cards and projects, as the desktop's list does.
+  const inFolder = home.shownIds;
+  const items = useMemo(
+    () => (inFolder ? allItems.filter((item) => inFolder.has(item.card.projectId)) : allItems),
+    [allItems, inFolder],
+  );
+  const groups = useMemo(
+    () => (inFolder ? allGroups.filter((group) => inFolder.has(group.project.id)) : allGroups),
+    [allGroups, inFolder],
+  );
   const [by, setBy] = useState<By>(readBy);
   const folds = useFoldedProjects();
   const id = useId();
@@ -260,11 +271,12 @@ function Phone({
       {remote && standalone ? <NotifyOffer /> : null}
       <div className={styles.controls}>
         <div className={styles.by} role="group" aria-label="Sort Home">
-          <Button aria-pressed={by === "status"} onClick={() => choose("status")}>
-            By status
+          {/* Short words so both fit one line at 360px; the names stay whole for screen readers. */}
+          <Button aria-label="By status" aria-pressed={by === "status"} onClick={() => choose("status")}>
+            Status
           </Button>
-          <Button aria-pressed={by === "project"} onClick={() => choose("project")}>
-            By project
+          <Button aria-label="By project" aria-pressed={by === "project"} onClick={() => choose("project")}>
+            Project
           </Button>
         </div>
         <ProjectFilter />
@@ -276,6 +288,13 @@ function Phone({
       ) : null}
       {by === "status" ? (
         <>
+          {home.folder ? (
+            <FolderNote
+              name={home.folder.folder.name}
+              outsideEntries={home.outsideEntries}
+              empty={items.length === 0}
+            />
+          ) : null}
           <section className={styles.section} aria-labelledby="phone-needs-you">
             <h2 className={styles.sectionTitle} id="phone-needs-you">
               Needs you{" "}

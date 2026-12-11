@@ -55,6 +55,18 @@
   padding: var(--board-cell-padding);
 }
 
+/* A quiet project's one line: its heading on one row, with no more padding than Compact's, and each cell as high as a
+   button. */
+.row[data-quiet] .project {
+  padding: var(--space-2) var(--space-4);
+  --project-heading-flow: row wrap;
+  --project-heading-align: center;
+}
+
+.row[data-quiet] .cell {
+  justify-content: center;
+}
+
 .row[data-landed-open] .project {
   grid-row: 1 / span 2;
 }
@@ -68,6 +80,19 @@
 .landedCount {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* The ideas the cell shows, in the cell's own column and gap */
+.ideas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tiles-gap);
+}
+
+/* A quiet project's "2 ideas": a small button like the landed count */
+.ideasToggle {
+  align-self: flex-start;
+  color: var(--color-text-secondary);
 }
 
 /* The landed cards "+N" opens: a list in the Done cell, under the toggle, newest first. */

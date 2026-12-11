@@ -17,9 +17,6 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
 - **Ship's Approve item isn't built** — the docs make the push at Ship an Approve item (`PendingItem` kind `approve`),
   which Home would list. The code's Land on main button on the card page stands in for it, so Home lists a Ship
   card by its lane and opens the card. Surfaced by `2026-11-27-for-you`.
-- **The design check's smaller findings** — the check of 2026-12-10 found 186 things and its first round fixed the ten
-  largest. The rest are in `docs/design-check-2026-12-10.md`, by page, each with a way to fix it. Surfaced by
-  `2026-12-10-the-page-lines-up`.
 - **Spec's reason line names the wrong blocker while a question waits** — `reviewReason` and `signOffReason` in
   `packages/shared/src/laneActions.ts` check `turnRunning` before `pending`, so the bar says "Wait for the spec writer
   to finish" while the spec writer's question waits; `busyReason` says "Answer the spec writer first". Surfaced by the

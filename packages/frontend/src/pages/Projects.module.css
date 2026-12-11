@@ -54,7 +54,8 @@
   column-gap: var(--space-5);
   box-sizing: border-box;
   width: 100%;
-  min-height: calc(var(--target-min) + 2 * var(--space-2));
+  /* 48px in Comfortable; Compact's tile padding turns it down */
+  min-height: calc(var(--target-min) + 2 * var(--tile-padding-block) - var(--space-2));
   padding: var(--space-2) var(--space-5) var(--space-2) var(--space-2);
   border: 0;
   background: none;
@@ -139,8 +140,12 @@
 }
 
 
-.remove {
-  align-self: flex-start;
+/* Remove project: at the right end, after a hairline, apart from the rulebook's Add a rule */
+.removeBar {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
 }
 
 /* Delete card's warning look: a row in the stopped colors. */
@@ -175,6 +180,45 @@
 }
 
 
+/* Add project: the label, the path field and the button in one row, at the right end of the title's row. On a phone the
+   form stands under the title and takes the width, its field and button at a thumb's height. */
+.addProject {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.addLabel {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.addField {
+  width: var(--add-project-field-width);
+  min-width: 0;
+}
+
+/* The path box is inline-block: here it fills the field */
+.addField > div {
+  display: block;
+}
+
+/* The question about a folder that doesn't exist yet: the error's tint, with its two buttons */
+.addConfirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--color-stopped-border);
+  border-radius: var(--radius-md);
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+  overflow-wrap: anywhere;
+}
+
 .note {
   display: flex;
   flex-direction: column;
@@ -200,6 +244,24 @@
 /* A phone (DESIGN-PRINCIPLES, Phone width): 44px targets, and the path on its own line under the name. The picker's own
    phone rules are in ProjectMarkPicker.module.css. */
 @media (max-width: 40rem) {
+  .addProject {
+    flex-wrap: wrap;
+  }
+
+  .addLabel {
+    flex-basis: 100%;
+  }
+
+  .addField {
+    flex: 1;
+    width: auto;
+  }
+
+  .addField input {
+    min-height: var(--target-touch);
+    font-size: var(--text-input-touch);
+  }
+
   .toggle {
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
@@ -207,8 +269,15 @@
       "path trust chevron";
     row-gap: var(--space-1);
     column-gap: var(--space-3);
-    min-height: calc(var(--target-touch) + 2 * var(--space-2));
+    min-height: calc(var(--target-touch) + 2 * var(--tile-padding-block) - var(--space-2));
     padding-right: var(--space-4);
+  }
+
+  /* A long path is cut at its start, so the last folder shows: the box reads right to left, and its text (the bdi in
+     Projects.tsx) is isolated left to right, so the path itself reads as written */
+  .path {
+    direction: rtl;
+    text-align: left;
   }
 
   .body {

@@ -92,8 +92,8 @@ describe("Usage page", () => {
       .map((s) => s.textContent)
       .filter((t) => t?.startsWith("Current"));
     expect(names).toEqual(["Current session", "Current week (all models)", "Current week (Fable)"]);
-    expect(within(limits).getByText("41% used")).toBeTruthy();
-    expect(within(limits).getByText("2% used")).toBeTruthy();
+    expect(within(limits).getByText("41%").parentElement).toHaveTextContent("41% used");
+    expect(within(limits).getByText("2%").parentElement).toHaveTextContent("2% used");
     const bar = within(limits).getByRole("meter", { name: "Current week (Fable)" });
     expect(bar.getAttribute("aria-valuenow")).toBe("2");
     expect(bar.querySelectorAll("rect")[1]!.getAttribute("width")).toBe("2");
@@ -222,8 +222,10 @@ describe("Usage page", () => {
         l({ type: "usage.updated", usage: { ...base, windows: [{ ...windows[0]!, percent: 77 }] } }),
       );
     });
-    expect(screen.getByText("77% used")).toBeTruthy();
-    expect(screen.queryByText("41% used")).toBeNull();
+    // The figure is in a span of its own, then " used"; the header's meter shows "77%" too.
+    const figure = screen.getAllByText("77%").find((el) => el.parentElement?.textContent === "77% used");
+    expect(figure).toBeTruthy();
+    expect(screen.queryByText("41%")).toBeNull();
   });
 });
 
@@ -854,7 +856,7 @@ describe("Usage page: other subscriptions", () => {
     expect(within(section).getByText("Max plan")).toBeTruthy();
     expect(within(section).getByText("Read today at 13:05 · 55 min ago")).toBeTruthy();
     expect(within(section).getByText("Acme session")).toBeTruthy();
-    expect(within(section).getByText("64% used")).toBeTruthy();
+    expect(within(section).getByText("64%").parentElement).toHaveTextContent("64% used");
     expect(within(section).getByRole("button", { name: "Forget" })).toBeTruthy();
   });
 
@@ -862,7 +864,7 @@ describe("Usage page: other subscriptions", () => {
     await showWith(withOthers, historyOf());
     const section = screen.getByRole("region", { name: "Acme" });
     expect(within(section).getByText("Reset at 13:50, after this read")).toBeTruthy();
-    expect(within(section).queryByText("30% used")).toBeNull();
+    expect(within(section).queryByText("30%")).toBeNull();
     const meter = within(section).getByRole("meter", { name: "Acme old" });
     expect(meter.getAttribute("aria-valuenow")).toBe("0");
   });
@@ -876,10 +878,10 @@ describe("Usage page: other subscriptions", () => {
     await showWith(failed, historyOf());
     const limits = screen.getByRole("region", { name: "Plan limits" });
     expect(within(limits).getByText("Reset at 13:50, after this read")).toBeTruthy();
-    expect(within(limits).queryByText("30% used")).toBeNull();
+    expect(within(limits).queryByText("30%")).toBeNull();
     expect(within(limits).getByRole("meter", { name: "Acme old" }).getAttribute("aria-valuenow")).toBe("0");
     // A window whose reset is still to come keeps its figure.
-    expect(within(limits).getByText("64% used")).toBeTruthy();
+    expect(within(limits).getByText("64%").parentElement).toHaveTextContent("64% used");
   });
 
   it("says no usage has been read for this subscription after a failed read names one with nothing stored", async () => {

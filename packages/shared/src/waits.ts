@@ -113,7 +113,8 @@ export function planWaitWords({ missing, title }: { missing: string; title: stri
   return {
     lead: "The plan has to wait for code that isn't in this card's worktree.",
     // A sentence of its own, so the parts read in a row on the page as in the message.
-    missing: /[.!?…]$/.test(said) ? said : `${said}.`,
+    // "Missing: …", so what the planner said never starts a sentence in lower case after the lead.
+    missing: `Missing: ${/[.!?…]$/.test(said) ? said : `${said}.`}`,
     comesWith: title === null ? null : `It comes with “${title}”.`,
     advice:
       title === null

@@ -751,13 +751,13 @@ describe("InProgressColumn folders", () => {
     expect(row().querySelector("[data-lamp]")).toBeNull();
   });
 
-  it("opens Home for the folder alone, and All projects comes back out to the row", async () => {
+  it("opens Home for the folder alone, and Back to Home comes back out to the row", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [entry("h-tryit", "p-hive")] });
     showAt();
     await screen.findByRole("region", { name: "clau-apps" });
     fireEvent.click(row());
     expect(where()).toBe("/?folder=clau-apps");
-    const all = await screen.findByRole("link", { name: "All projects" });
+    const all = await screen.findByRole("link", { name: /^Back to Home/ });
     expect(screen.getByRole("complementary", { name: "clau-apps" })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "clau-apps" })).toBeTruthy();
     const folderColumn = screen.getByRole("complementary", { name: "clau-apps" });
@@ -767,8 +767,9 @@ describe("InProgressColumn folders", () => {
       "clauzap",
     ]);
     expect(document.activeElement).toBe(all);
-    // A loose project's entry waits, so All projects takes its asking form and names it.
-    await waitFor(() => expect(all.hasAttribute("data-asking")).toBe(true));
+    // A loose project's entry waits: the link counts it and names it, and stays plain.
+    await waitFor(() => expect(all).toHaveTextContent("Back to Home · 1 waiting"));
+    expect(all.hasAttribute("data-asking")).toBe(false);
     expect(all.getAttribute("title")).toBe("Needs you: Title h-tryit");
     fireEvent.click(all);
     expect(where()).toBe("/");

@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { clockTime } from "./usageTime";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
+import { Markdown } from "./ui/Markdown";
 import styles from "./TestData.module.css";
 
 /** The day only when it isn't today, then the clock. Empty for no or an unreadable time. */
@@ -20,7 +21,9 @@ function Made({ items }: { items: string[] }) {
   return (
     <ul className={styles.list}>
       {items.map((item, i) => (
-        <li key={`${i}:${item}`}>{item}</li>
+        <li key={`${i}:${item}`}>
+          <Markdown variant="inline">{item}</Markdown>
+        </li>
       ))}
     </ul>
   );
@@ -121,10 +124,9 @@ export function TestData({ detail }: { detail: CardDetail }) {
       {seed.state === "didnt-finish" ? (
         <>
           {seed.reason ? (
-            <p className={styles.reason}>
-              {seed.lane === "check" ? "Before Check's tester: " : ""}
-              {seed.reason}
-            </p>
+            <div className={styles.reason}>
+              <Markdown variant="inline">{`${seed.lane === "check" ? "Before Check's tester: " : ""}${seed.reason}`}</Markdown>
+            </div>
           ) : null}
           {seed.made.length > 0 ? (
             <>

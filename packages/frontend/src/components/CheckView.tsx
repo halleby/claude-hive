@@ -2,6 +2,7 @@ import type { Bug, BulletResult, CardWaiting, CheckRound, CheckRun, ReportedIssu
 import { Badge, type BadgeTone } from "./ui/Badge";
 import { Chip } from "./ui/Chip";
 import { Markdown } from "./ui/Markdown";
+import { PathText } from "./PathText";
 import { limitWaitLine } from "./waitWords";
 import styles from "./CheckView.module.css";
 
@@ -67,7 +68,7 @@ function IssueList({ issues }: { issues: ReportedIssue[] }) {
         {issues.map((issue, index) => (
           <li key={index} className={styles.item}>
             <strong>{issue.where}</strong>
-            <p>{issue.problem}</p>
+            <div><Markdown variant="inline">{issue.problem}</Markdown></div>
             <p className={styles.detail}>Built as: {issue.guess}</p>
           </li>
         ))}
@@ -76,14 +77,14 @@ function IssueList({ issues }: { issues: ReportedIssue[] }) {
   );
 }
 
-/** Bugs as rows with a stopped rail: the round's bugs fail it. */
+/** Bugs as rows with a neutral rail: the round's bugs fail it. Red is for a card that stopped, not for a bug. */
 export function BugList({ bugs }: { bugs: Bug[] }) {
   return (
     <ul className={styles.list}>
       {bugs.map((bug, index) => (
-        <li key={index} className={`${styles.item} ${styles.bug}`} data-state="stopped">
-          <Chip mono>{bug.where}</Chip>
-          <p>{bug.problem}</p>
+        <li key={index} className={`${styles.item} ${styles.bug}`}>
+          <Chip mono><PathText>{bug.where}</PathText></Chip>
+          <div><Markdown variant="inline">{bug.problem}</Markdown></div>
         </li>
       ))}
     </ul>
@@ -96,8 +97,8 @@ export function SmallBugList({ bugs }: { bugs: Bug[] }) {
     <ul className={styles.list}>
       {bugs.map((bug, index) => (
         <li key={index} className={styles.item}>
-          <Chip mono>{bug.where}</Chip>
-          <p>{bug.problem}</p>
+          <Chip mono><PathText>{bug.where}</PathText></Chip>
+          <div><Markdown variant="inline">{bug.problem}</Markdown></div>
         </li>
       ))}
     </ul>
@@ -133,7 +134,7 @@ function AppFailures({ app }: { app: TesterRound["app"] }) {
       {app.map((entry, index) => (
         <div key={index} className={styles.item}>
           <strong>{entry.what}</strong>
-          <p className={styles.detail}>{entry.reason}</p>
+          <div className={styles.detail}><Markdown variant="inline">{entry.reason}</Markdown></div>
           {entry.output.length > 0 ? <pre className={styles.output}>{entry.output.join("\n")}</pre> : null}
         </div>
       ))}
@@ -236,7 +237,7 @@ function TesterPart({ tester, bulletsInGuide, bulletsElsewhere }: {
               <li key={bullet.n} value={bullet.n} className={styles.result}>
                 <Badge tone={RESULT[bullet.result].tone}>{RESULT[bullet.result].label}</Badge>
                 <Markdown>{bullet.text}</Markdown>
-                <p className={styles.detail}>{bullet.evidence}</p>
+                <div className={styles.detail}><Markdown variant="inline">{bullet.evidence}</Markdown></div>
               </li>
             ))}
           </ol>
@@ -254,7 +255,7 @@ function TesterPart({ tester, bulletsInGuide, bulletsElsewhere }: {
     return (
       <>
         <h5 className={styles.subheading}>The app didn&apos;t start</h5>
-        <p>{tester.reason}</p>
+        <div><Markdown variant="inline">{tester.reason}</Markdown></div>
         <AppFailures app={tester.app} />
       </>
     );
@@ -262,7 +263,7 @@ function TesterPart({ tester, bulletsInGuide, bulletsElsewhere }: {
   return (
     <>
       <h5 className={styles.subheading}>{tester.outcome === "didnt-finish" ? "Didn't finish" : "Didn't run"}</h5>
-      <p>{tester.reason}</p>
+      <div><Markdown variant="inline">{tester.reason}</Markdown></div>
     </>
   );
 }

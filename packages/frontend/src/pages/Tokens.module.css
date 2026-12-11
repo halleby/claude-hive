@@ -113,23 +113,6 @@
   background: var(--color-working);
 }
 
-/* A lane's total, at the right end of its head; every round is its own block below */
-.laneTotal {
-  color: var(--color-text-secondary);
-  font-size: var(--text-md);
-  font-variant-numeric: tabular-nums;
-}
-
-.laneTotal strong {
-  color: var(--color-text);
-  font-weight: var(--weight-semibold);
-}
-
-.laneTotal[data-none] {
-  color: var(--color-text-muted);
-  font-style: italic;
-}
-
 .usage {
   width: 100%;
   border-collapse: collapse;
@@ -149,7 +132,7 @@
   width: var(--tokens-col-number);
 }
 
-.usage th {
+.usage thead th {
   padding: 0 var(--space-3) var(--space-3);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
@@ -159,12 +142,13 @@
   border-bottom: var(--border-width) solid var(--color-border);
 }
 
-.usage th:first-child,
-.usage th:nth-child(2) {
+.usage thead th:first-child,
+.usage thead th:nth-child(2) {
   text-align: left;
 }
 
-.usage td {
+.usage td,
+.usage tbody th {
   padding: var(--space-3);
   text-align: right;
   vertical-align: top;
@@ -173,19 +157,69 @@
   white-space: nowrap;
 }
 
-.usage td:first-child,
-.usage td:nth-child(2) {
+.usage tbody th,
+.usage tbody td:nth-child(1),
+.usage tbody td:nth-child(2) {
   font-family: var(--font-ui);
   text-align: left;
   white-space: normal;
 }
 
-/* A round's own row: shaded, with its name and its sums in every column */
-.roundRow td {
+/* A row header is the row's name, not a column head: ink, in the row's own weight */
+.usage tbody th {
+  color: inherit;
+  font-weight: inherit;
+}
+
+/* A lane is a shaded row: its name in the heading face, then its figures. */
+.laneRow th,
+.laneRow td {
   padding-top: var(--space-5);
+  padding-bottom: var(--space-4);
   background: var(--color-surface-muted);
   border-bottom: var(--border-width) solid var(--color-border);
   font-weight: var(--weight-semibold);
+}
+
+.laneName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+/* What stands beside a lane's name besides its time: "4 rounds", turns running, turns nobody recorded */
+.laneNote {
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.laneNote[data-none] {
+  font-style: italic;
+}
+
+/* A round of a lane that has several: a plain row with its time and its sums in every column */
+.roundRow th,
+.roundRow td {
+  padding-top: var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border);
+  font-weight: var(--weight-semibold);
+}
+
+.roundRow th {
+  padding-left: var(--tokens-indent);
+}
+
+.roundNote {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
 }
 
 .roundName {
@@ -201,6 +235,7 @@
   font-weight: var(--weight-regular);
 }
 
+.sessionRow th,
 .sessionRow td {
   color: var(--color-text-secondary);
   border-bottom: var(--border-width) solid var(--color-border);
@@ -234,9 +269,17 @@
   font-size: var(--text-sm);
 }
 
-/* A subagent sits under the session that started it */
-.sessionRow[data-sub] .who {
+/* A session sits one step in from its lane's name, two under a round, and a subagent one more under its session */
+.sessionRow[data-level="1"] .who {
   padding-left: var(--tokens-indent);
+}
+
+.sessionRow[data-level="2"] .who {
+  padding-left: calc(2 * var(--tokens-indent));
+}
+
+.sessionRow[data-level="3"] .who {
+  padding-left: calc(3 * var(--tokens-indent));
 }
 
 .sessionRow[data-sub] .whoName {
@@ -272,6 +315,14 @@
 
 .sessionRow[data-running] td.cellNote {
   color: var(--color-working-text);
+}
+
+.roundEmpty[data-level="1"] td {
+  padding-left: calc(var(--space-3) + var(--tokens-indent));
+}
+
+.roundEmpty[data-level="2"] td {
+  padding-left: calc(var(--space-3) + 2 * var(--tokens-indent));
 }
 
 .roundEmpty td {
@@ -352,14 +403,23 @@
     border-bottom: var(--border-width) solid var(--color-border);
   }
 
-  /* A round's shaded row reaches the panel's edges, so its name still lines up with the rows under it */
-  .usage .roundRow {
-    margin-inline: calc(-1 * var(--space-6));
-    padding-inline: var(--space-6);
+  /* A lane's shaded row reaches the panel's edges, so its name still lines up with the rows under it */
+  .usage .laneRow {
+    margin-inline: calc(-1 * var(--panel-padding));
+    padding-inline: var(--panel-padding);
     background: var(--color-surface-muted);
   }
 
+  .laneRow th,
+  .laneRow td,
+  .roundRow th,
+  .roundRow td {
+    padding: 0;
+    background: none;
+  }
+
   .usage td,
+  .usage tbody th,
   .priceTable td {
     min-width: 0;
     padding: 0;
@@ -369,7 +429,7 @@
     overflow-wrap: anywhere;
   }
 
-  .usage td:first-child {
+  .usage tbody th {
     grid-row: 1;
     grid-column: 1 / -2;
   }
@@ -387,9 +447,14 @@
     text-align: left;
   }
 
-  /* Last, so the figures line up with the round's own, which has no model */
+  /* Last, so the figures line up with a lane's or round's own, which have no model */
   .usage td:nth-child(2) {
     order: 1;
+  }
+
+  /* Each level keeps its step in on the phone, on the row's name */
+  .usage .roundRow th {
+    padding-left: var(--tokens-indent);
   }
 
   .usage tbody:last-child tr:last-child {
@@ -410,5 +475,18 @@
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     font-weight: var(--weight-regular);
+  }
+}
+
+/* A phone: the four figures of "This card" sit two by two */
+@media (max-width: 40rem) {
+  .kinds {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .kind {
+    min-width: 0;
   }
 }

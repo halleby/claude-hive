@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { createElement, memo } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -44,6 +44,21 @@ const COMPONENTS: Components = {
   },
 };
 
+/**
+ * The page look with its headings a level down, so a document's `#` is an h2 and the card's title stays the page's one
+ * h1. `data-level` keeps the look of the level the author wrote (Markdown.module.css).
+ */
+const SHIFTED_COMPONENTS: Components = {
+  ...COMPONENTS,
+  ...Object.fromEntries(
+    [1, 2, 3, 4, 5, 6].map((level) => [
+      `h${level}`,
+      ({ children }: { children?: React.ReactNode }) =>
+        createElement(`h${Math.min(level + 1, 6)}`, { "data-level": level }, children),
+    ]),
+  ),
+};
+
 /** The parts of a hast node `codeText` reads. */
 type HastNode = { type: string; value?: string; children?: HastNode[] };
 
@@ -71,7 +86,16 @@ const CHAT_COMPONENTS: Components = {
  * a report's summary). Colors come from the container through `--md-fill`, `--md-border`, `--md-quote-text` and
  * `--md-link`.
  */
-export const Markdown = memo(function Markdown({ children, variant }: { children: string; variant?: MarkdownVariant }) {
+export const Markdown = memo(function Markdown({
+  children,
+  variant,
+  fromH2 = false,
+}: {
+  children: string;
+  variant?: MarkdownVariant;
+  /** The page look only: render `#` as an h2, for a document on a page whose title is the h1. */
+  fromH2?: boolean;
+}) {
   if (variant === "chat") {
     return (
       <div className={styles.md} data-variant="chat">
@@ -97,7 +121,7 @@ export const Markdown = memo(function Markdown({ children, variant }: { children
   }
   return (
     <div className={styles.markdown}>
-      <ReactMarkdown remarkPlugins={PAGE_PLUGINS} components={COMPONENTS}>
+      <ReactMarkdown remarkPlugins={PAGE_PLUGINS} components={fromH2 ? SHIFTED_COMPONENTS : COMPONENTS}>
         {children}
       </ReactMarkdown>
     </div>

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -242,8 +242,8 @@ describe("HeaderMenu on a phone", () => {
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     const hrefs = screen.getAllByRole("link").map((l) => l.getAttribute("href"));
     expect(hrefs).toEqual(["/board", "/usage", "/projects", "/roles", "/settings"]);
-    expect(await screen.findByText(/Current session/)).toBeInTheDocument();
-    expect(screen.getByText(/42% used/)).toBeInTheDocument();
+    // The windows are the Usage item's one line, each its name and figure.
+    await waitFor(() => expect(screen.getByRole("link", { name: /Usage/ })).toHaveTextContent("Session 42% · Week 17%"));
     expect(screen.getByRole("link", { name: /Usage/ })).toHaveAttribute("href", "/usage");
     expect(screen.getByText(APP_VERSION)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain(
@@ -254,7 +254,7 @@ describe("HeaderMenu on a phone", () => {
   it("has no Projects shown section on a phone", async () => {
     showPhone();
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    await screen.findByText(/Current session/);
+    await screen.findByText("42%");
     expect(screen.queryByText("Projects shown")).toBeNull();
     expect(screen.queryByRole("group", { name: "Projects shown" })).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
@@ -418,7 +418,7 @@ describe("HeaderMenu on a phone: the limit and the account", () => {
     );
     const retry = await screen.findByRole("button", { name: "Retry all" });
     const line = screen.getByRole("link", { name: /5-hour limit hit · 2 cards wait/ });
-    const windows = await screen.findByText(/42% used/);
+    const windows = (await screen.findAllByText("42%")).at(-1)!;
     const account = screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Signed in to Ana · Max");
     // The name in bold, as the mockup's <b> (phone-menu.html).
     expect(account.querySelector("b")).toHaveTextContent(/^Ana$/);
@@ -435,7 +435,7 @@ describe("HeaderMenu on a phone: the limit and the account", () => {
     expect(screen.queryByRole("button", { name: "Retry all" })).toBeNull();
     unmount();
     showWith(usage({}), { open: true });
-    await screen.findByText(/42% used/);
+    await screen.findByText("42%");
     expect(screen.queryByText(/Signed in to/)).toBeNull();
   });
 

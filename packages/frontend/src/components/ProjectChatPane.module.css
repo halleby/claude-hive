@@ -7,6 +7,12 @@
   overflow: visible;
 }
 
+/* The log scrolls and holds the gap under the title itself (ChatLog.module.css), so the panel's gap and the title's
+   margin don't add to it */
+.panel > h2 {
+  margin-bottom: calc(-1 * var(--space-5));
+}
+
 .footer {
   display: flex;
   flex-direction: column;
@@ -46,6 +52,13 @@
   .panel {
     gap: var(--space-4);
     padding: var(--space-4);
+    /* The session's messages without a box, as on the card page; yours keep the bubble */
+    --bubble-session-bg: transparent;
+    --bubble-session-border-color: transparent;
+    --bubble-session-padding: 0;
+    --bubble-session-size: var(--text-read);
+    --bubble-session-leading: var(--leading-read);
+    --bubble-max-width: 100%;
   }
 
   .panel > h2 {

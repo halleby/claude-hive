@@ -26,7 +26,7 @@ const inProgressOf = (groups: ProgressGroup[]) => groups.reduce((sum, group) => 
  * (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md).
  *
  * A folder of projects is one row, whose grip moves all its projects, and a click on it opens Home for that folder
- * alone at `/?folder=<name>`: All projects, then the folder's projects
+ * alone at `/?folder=<name>`: Back to Home, then the folder's projects
  * (docs/specs/2026-12-06-project-folders-on-home.md). Home hands it the board it reads; without one it reads its own.
  */
 export function InProgressColumn({ board }: { board?: CardsInProgress }) {
@@ -75,7 +75,7 @@ function Column({ board }: { board: CardsInProgress }) {
   );
   const move = useProjectReorder(items, onReorder);
 
-  // Going in or out of a folder: the column scrolls to its top. Going in, the focus goes to All projects; coming out,
+  // Going in or out of a folder: the column scrolls to its top. Going in, the focus goes to Back to Home; coming out,
   // to the row of the folder just left, unless it's somewhere outside the column, such as the header.
   const aside = useRef<HTMLElement | null>(null);
   const reorderRef = move.columnProps.ref;

@@ -85,15 +85,16 @@ describe("Board", () => {
     await renderBoard();
     expect(screen.getByRole("button", { name: "By lane" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("group", { name: "flux, Refine" })).toBeInTheDocument();
-    expect(screen.getByText("with you")).toBeInTheDocument();
-    expect(screen.getAllByText("hands off")).toHaveLength(2);
+    expect(screen.getByText("With you")).toBeInTheDocument();
+    // A band over one lane (Ideas, Try it, Ship) is its rule alone, so only Plan to Check says it.
+    expect(screen.getAllByText("Hands off")).toHaveLength(1);
   });
 
   it("switches to By project, and opens there next time", async () => {
     const { unmount } = await renderBoard();
     await userEvent.click(screen.getByRole("button", { name: "By project" }));
     expect(screen.getByRole("region", { name: "flux" })).toBeInTheDocument();
-    expect(screen.queryByText("with you")).toBeNull();
+    expect(screen.queryByText("With you")).toBeNull();
     expect(localStorage.getItem(LAYOUT_KEY)).toBe("project");
     unmount();
 
@@ -204,8 +205,8 @@ describe("Board", () => {
     it("shows each lane header as the lane's name alone, with who works in it as its title", async () => {
       localStorage.setItem(COMPACT_KEY, "on");
       await renderBoard();
-      expect(screen.getByTitle("you ⇄ product owner")).toBeInTheDocument();
-      expect(screen.queryByText("you ⇄ product owner")).toBeNull();
+      expect(screen.getByTitle("You ⇄ product owner")).toBeInTheDocument();
+      expect(screen.queryByText("You ⇄ product owner")).toBeNull();
       const headRow = screen.getByText("Projects").parentElement!;
       const laneCells = Array.from(headRow.children).slice(1);
       expect(
@@ -215,8 +216,8 @@ describe("Board", () => {
 
     it("shows the who as text when off", async () => {
       await renderBoard();
-      expect(screen.getByText("you ⇄ product owner")).toBeInTheDocument();
-      expect(screen.queryByTitle("you ⇄ product owner")).toBeNull();
+      expect(screen.getByText("You ⇄ product owner")).toBeInTheDocument();
+      expect(screen.queryByTitle("You ⇄ product owner")).toBeNull();
     });
 
     it("still moves an idea to Refine by drag and by Start", async () => {
@@ -302,73 +303,6 @@ describe("Board", () => {
   it("has bands that cover every lane once, in order", () => {
     expect(PHASE_BANDS.flatMap((band) => band.lanes)).toEqual(LANES.map((lane) => lane.id));
   });
-
-  describe("adding a project", () => {
-    const NEW_BOARD: BoardResponse = {
-      projects: [...board.projects, { id: "p2", name: "newdir", path: "/tmp/newdir", trustWarning: false, notify: true, color: "orange", icon: "anchor" }],
-      cards: board.cards,
-      chats: board.chats,
-    };
-
-    async function typeMissing(post = vi.spyOn(api, "addProject")) {
-      post.mockResolvedValue({ missing: "/tmp/newdir" });
-      await renderBoard();
-      await userEvent.type(screen.getByLabelText("Project path"), "/tmp/newdir");
-      await userEvent.click(screen.getByRole("button", { name: "Add project" }));
-      await screen.findByRole("group", { name: "Create this folder" });
-      return post;
-    }
-
-    it("asks before creating a missing folder, and Cancel, Escape and editing each drop the row", async () => {
-      const post = await typeMissing();
-      expect(screen.getByText("/tmp/newdir doesn't exist. Create it and make it a git repo?")).toBeInTheDocument();
-      expect(screen.getByLabelText("Project path")).toHaveValue("/tmp/newdir");
-
-      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
-
-      await userEvent.click(screen.getByRole("button", { name: "Add project" }));
-      await screen.findByRole("group", { name: "Create this folder" });
-      await userEvent.keyboard("{Escape}");
-      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
-
-      await userEvent.click(screen.getByRole("button", { name: "Add project" }));
-      await screen.findByRole("group", { name: "Create this folder" });
-      await userEvent.type(screen.getByLabelText("Project path"), "x");
-      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
-      expect(post).toHaveBeenCalledTimes(3);
-    });
-
-    it("Create folder posts the same path with create: true, then shows the new project", async () => {
-      const post = await typeMissing();
-      post.mockResolvedValue(NEW_BOARD);
-      await userEvent.click(screen.getByRole("button", { name: "Create folder" }));
-      expect(post).toHaveBeenLastCalledWith({ path: "/tmp/newdir", create: true });
-      await screen.findByText(/2 projects/);
-      expect(screen.getByLabelText("Project path")).toHaveValue("");
-      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
-    });
-
-    it("shows a refusal in the error line in place of the row", async () => {
-      const post = await typeMissing();
-      post.mockRejectedValue(new Error("Permission denied"));
-      await userEvent.click(screen.getByRole("button", { name: "Create folder" }));
-      expect(await screen.findByRole("alert")).toHaveTextContent("Permission denied");
-      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
-    });
-
-    it("an Escape that closes the folder list leaves the row in place", async () => {
-      vi.spyOn(api, "folders").mockResolvedValue({ folders: [{ name: "newdir/", value: "/tmp/newdir/" }], more: 0 });
-      await typeMissing();
-      await userEvent.click(screen.getByLabelText("Project path"));
-      await screen.findByRole("listbox");
-      await userEvent.keyboard("{Escape}");
-      expect(screen.queryByRole("listbox")).toBeNull();
-      expect(screen.getByRole("group", { name: "Create this folder" })).toBeInTheDocument();
-      await userEvent.keyboard("{Escape}");
-      expect(screen.queryByRole("group", { name: "Create this folder" })).toBeNull();
-    });
-  });
 });
 
 describe("Board under the Projects filter", () => {
@@ -430,10 +364,7 @@ describe("Board under the Projects filter", () => {
 
   it("shows a project added while the filter is on", async () => {
     localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["B", "C"]));
-    vi.spyOn(api, "addProject").mockResolvedValue(four);
     await renderFiltered(/^1 of 3 projects shown/);
-    await userEvent.type(screen.getByLabelText("Project path"), "/r/D");
-    await userEvent.click(screen.getByRole("button", { name: "Add project" }));
     emit({ type: "project.updated", project: project("D") });
     expect(await screen.findByRole("group", { name: "D, Refine" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "A, Refine" })).toBeInTheDocument();
@@ -616,7 +547,9 @@ describe("By project columns", () => {
     for (const [count, cols] of expected) {
       const { container, unmount } = await renderProjects(count);
       expect({ count, cols: colsOf(container) }).toEqual({ count, cols });
-      expect(container.querySelector("[data-cols]")!.children).toHaveLength(count);
+      // The panels stand in as many columns as data-cols says, in project order.
+      expect(container.querySelector("[data-cols]")!.children).toHaveLength(Number(cols));
+      expect(container.querySelectorAll("[data-cols] section")).toHaveLength(count);
       unmount();
     }
   });
@@ -632,6 +565,24 @@ describe("By project columns", () => {
     expect(screen.getByText(summaryOf(5))).toBeInTheDocument();
     expect(colsOf(container)).toBe("3");
     expect(api.board).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps every panel in its column as cards come and go, so nothing you type in one is lost", async () => {
+    stubMeasurements();
+    const { container } = await renderProjects(4);
+    const names = () =>
+      [...container.querySelector("[data-cols]")!.children].map((column) =>
+        [...column.querySelectorAll("section")].map((panel) => panel.getAttribute("aria-label") ?? panel.textContent),
+      );
+    const panelOf = (name: string) => screen.getByRole("region", { name });
+    const before = panelOf("proj3");
+    const columns = names().map((column) => column.length);
+    const field = within(before).getByRole("textbox");
+    await userEvent.type(field, "Half an idea");
+    for (let n = 0; n < 8; n += 1) emit({ type: "card.updated", card: { ...card(`n${n}`, "build", "working"), projectId: "p1" } });
+    expect(panelOf("proj3")).toBe(before);
+    expect(field).toHaveValue("Half an idea");
+    expect(names().map((column) => column.length)).toEqual(columns);
   });
 
   it("re-flows as the width changes", async () => {

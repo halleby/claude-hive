@@ -376,11 +376,12 @@ describe("CardTile, an idea that waits for another card", () => {
     </MemoryRouter>
   );
 
-  it("says what it waits for with the lane in a chip, linking the card", () => {
+  it("says what it waits for, linking the card, in two lines at most with the whole in its title and no lane chip", () => {
     const { container } = render(tile(waiting));
     expect(screen.getByText(/^Waits for/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Phase 1" })).toHaveAttribute("href", "/cards/w1");
-    expect(screen.getByText("Build")).toBeInTheDocument();
+    expect(screen.queryByText("Build")).toBeNull();
+    expect(container.querySelector("p[data-tile]")).toHaveAttribute("title", "Waits for Phase 1");
     expect(container.querySelector('p svg[data-icon="badges.waits-for"]')).not.toBeNull();
     expect(screen.queryByText("Needs you")).toBeNull();
   });

@@ -23,3 +23,6 @@ packages/frontend/src/icons/preview.html
 # The worktree app's scratch database, from the hive's Try it start command (HIVE_DB=../../.hive-data/hive.db)
 .hive-data/
 .hive-card/
+
+# Secrets
+.env

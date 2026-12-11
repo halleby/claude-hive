@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { Link, NavLink } from "react-router";
-import { APP_VERSION } from "@hive/shared";
+import { Link, NavLink, useLocation } from "react-router";
 import { CatchingUpLine } from "./CatchingUpLine";
 import { useForYou } from "./forYou";
 import { HeaderMenu } from "./HeaderMenu";
-import { useHeaderCrowded } from "./headerCrowded";
 import { HiveMark } from "./HiveMark";
 import { NewIdea } from "./NewIdea";
 import { usePhoneWidth } from "./phone";
@@ -19,14 +17,15 @@ import styles from "./Header.module.css";
  * On a phone it holds the mark (the link to Home, still named "Claude Hive"), the usage meter, Home with its count, a +
  * for New idea and ☰. While the plan's limit holds, a red note takes the meter's place and opens ☰'s sheet.
  *
- * The top bar, in the cockpit's order: the brand, Home and Board as tabs, Projects; on the right usage, New idea, ☰ and
- * the version. In the paired phone app, a "Catching up…" line under the row while a reopened stream waits.
+ * The top bar, in the cockpit's order: the brand, Home and Board as tabs, and on those two the Projects filter; on the
+ * right usage, New idea and ☰, which has the version. In the paired phone app, a "Catching up…" line under the row while
+ * a reopened stream waits.
  */
 export function Header() {
   const { items } = useForYou();
   const { remote } = useRemote();
   const waiting = items.length;
-  const crowded = useHeaderCrowded();
+  const { pathname } = useLocation();
   const phone = usePhoneWidth();
   // ☰'s open state lives here, so the phone's red limit note can open it.
   const [menuOpen, setMenuOpen] = useState(false);
@@ -54,10 +53,12 @@ export function Header() {
           Board
         </NavLink>
       </nav>
-      {/* Hidden on a phone: ☰ holds the projects, the usage and the version there. */}
-      <span className={styles.wide}>
-        <ProjectFilter />
-      </span>
+      {/* Only on the pages it narrows. Hidden on a phone, where Home has it. */}
+      {pathname === "/" || pathname === "/board" ? (
+        <span className={styles.wide}>
+          <ProjectFilter />
+        </span>
+      ) : null}
       <div className={styles.right}>
         <span className={styles.wide}>
           <RestartControl />
@@ -65,13 +66,12 @@ export function Header() {
         </span>
         <NewIdea />
         <HeaderMenu open={menuOpen} onOpenChange={setMenuOpen} />
-        <span className={styles.version}>{APP_VERSION}</span>
       </div>
     </>
   );
   // data-shell: the skin's shell. In Andon's light version it is a graphite island (tokens.css, layer 3).
   return (
-    <header className={styles.header} data-shell data-crowded={crowded || undefined}>
+    <header className={styles.header} data-shell>
       {phone ? <div className={styles.phoneRow}>{row}</div> : row}
       <RestartPanel />
       {remote ? <CatchingUpLine /> : null}

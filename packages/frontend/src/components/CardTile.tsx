@@ -141,7 +141,7 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
           {card.title}
         </span>
       </button>
-      {card.lane === "ideas" && card.waitsFor ? <WaitsForLine link={card.waitsFor} /> : null}
+      {card.lane === "ideas" && card.waitsFor ? <WaitsForLine link={card.waitsFor} tile /> : null}
       {/* The lane's name above the track, on a By project tile: every track then starts at the tile's edge, so tracks
           line up down a panel and keep room for the state's icon. */}
       {showLane ? <span className={styles.laneName}>{laneName}</span> : null}

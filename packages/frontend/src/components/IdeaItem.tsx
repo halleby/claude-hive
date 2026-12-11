@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { startWaitReason, stillWaits, type CardSummary, type ChainEntry, type ProjectIdea, type ProjectSummary, type WaitLink } from "@hive/shared";
 import { api } from "../api/client";
-import { cardBadge } from "./cardBadge";
+import { cardBadge, STATE_ICON } from "./cardBadge";
 import { deleteQuestion } from "./deleteText";
 import { ideaChanged, ideaFilled } from "./IdeaPanel";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
+import { Icon } from "./ui/Icon";
 import { TextBox } from "./ui/TextBox";
 import { ChainList, WaitsForLine } from "./WaitsForLine";
 import { WaitsForPicker } from "./WaitsForPicker";
@@ -113,6 +114,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, ch
   const waits = stillWaits(card.waitsFor);
   const waitReason = waits && card.waitsFor?.title ? startWaitReason(card.waitsFor.title) : null;
   const badge = cardBadge(card);
+  const stateIcon = badge ? STATE_ICON[badge.tone] : undefined;
   const saveNow = () => void save();
   const error = startError ?? card.moveError;
 
@@ -167,10 +169,21 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, ch
       ) : (
         <>
           <div className={styles.head}>
+            {/* The state follows Settings' Card state, as a tile with no track does: the lit hand before the title under
+                Lit track or Icon by title, the pill under Pill. The pill's word stays for screen readers (global.css). */}
+            {stateIcon ? (
+              <span className={styles.stateIcon} data-state={badge?.tone} data-card-mark="icon" data-untracked>
+                <Icon name={stateIcon} size="md" />
+              </span>
+            ) : null}
             <Link to={`/cards/${card.id}`} className={styles.title}>
               {card.title}
             </Link>
-            {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : null}
+            {badge ? (
+              <Badge tone={badge.tone} data-card-mark="pill">
+                {badge.label}
+              </Badge>
+            ) : null}
           </div>
           {card.waitsFor ? <WaitsForLine link={card.waitsFor} /> : null}
           <p className={styles.text}>{text}</p>
@@ -205,9 +218,9 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, ch
               <Button compact disabled={starting} onClick={() => open("edit")}>
                 Edit
               </Button>
-              <button type="button" className={styles.delete} onClick={() => open("delete")}>
+              <Button compact className={styles.delete} onClick={() => open("delete")}>
                 Delete
-              </button>
+              </Button>
             </div>
           )}
           {mode !== "delete" && waitReason ? <p className={styles.reason}>{waitReason}</p> : null}

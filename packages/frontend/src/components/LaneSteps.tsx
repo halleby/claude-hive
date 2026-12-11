@@ -113,7 +113,7 @@ export function LaneSteps({
   }
 
   return (
-    <ol className={styles.steps} aria-label="Lanes" data-dim={dim || undefined}>
+    <ol className={styles.steps} aria-label="Lanes" data-dim={dim || undefined} data-looking-back={viewing !== null || undefined}>
       {LANES.map((lane, index) => {
         const status = statusOf(index);
         const isViewing = viewing === lane.id;

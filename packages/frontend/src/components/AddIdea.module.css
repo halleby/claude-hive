@@ -15,6 +15,7 @@
 
 @media (max-width: 40rem) {
   .input {
+    min-height: var(--target-touch);
     font-size: var(--text-input-touch);
   }
 }

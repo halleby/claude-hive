@@ -53,15 +53,15 @@ export interface LaneInfo {
 
 /** The ten lanes, in board order (docs/CONCEPT.md, The Board). */
 export const LANES: readonly LaneInfo[] = [
-  { id: "ideas", name: "Ideas", who: "you", withYou: true },
-  { id: "refine", name: "Refine", who: "you ⇄ product owner", withYou: true },
-  { id: "mockup", name: "Mockup", who: "you ⇄ designer", withYou: true },
-  { id: "spec", name: "Spec", who: "spec writer, then you", withYou: true },
-  { id: "plan", name: "Plan", who: "planner", withYou: false },
-  { id: "build", name: "Build", who: "developer", withYou: false },
-  { id: "check", name: "Check", who: "reviewer, tester", withYou: false },
-  { id: "tryit", name: "Try it", who: "you", withYou: true },
-  { id: "ship", name: "Ship", who: "the hive", withYou: false },
+  { id: "ideas", name: "Ideas", who: "You", withYou: true },
+  { id: "refine", name: "Refine", who: "You ⇄ product owner", withYou: true },
+  { id: "mockup", name: "Mockup", who: "You ⇄ designer", withYou: true },
+  { id: "spec", name: "Spec", who: "Spec writer, then you", withYou: true },
+  { id: "plan", name: "Plan", who: "Planner", withYou: false },
+  { id: "build", name: "Build", who: "Developer", withYou: false },
+  { id: "check", name: "Check", who: "Reviewer, tester", withYou: false },
+  { id: "tryit", name: "Try it", who: "You", withYou: true },
+  { id: "ship", name: "Ship", who: "The hive", withYou: false },
   { id: "done", name: "Done", who: "", withYou: false },
 ];
 

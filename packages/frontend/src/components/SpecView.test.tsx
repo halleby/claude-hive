@@ -15,7 +15,7 @@ describe("SpecView", () => {
     const { container } = render(<SpecView spec={{ path: "docs/specs/x.md", text, review: "fresh", signoffAfterReview: false, signoffAfterAnswers: false }} />);
     const fold = container.querySelector("details");
     expect(fold).not.toHaveAttribute("open");
-    expect(screen.getByRole("heading", { level: 1, name: "Title" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Title" })).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByRole("table")).toBeInTheDocument();
 
@@ -28,7 +28,7 @@ describe("SpecView", () => {
     const { container } = render(<SpecView spec={{ path: "docs/specs/x.md", text, review: "none", signoffAfterReview: false, signoffAfterAnswers: false }} />);
     const fold = container.querySelector("details")!;
     expect(fold).not.toHaveAttribute("open");
-    const open = screen.getAllByRole("heading", { level: 2 }).filter((h) => !fold.contains(h));
+    const open = screen.getAllByRole("heading", { level: 3 }).filter((h) => !fold.contains(h));
     expect(open.map((h) => h.textContent)).toEqual(["Outcome", "Key decisions"]);
     expect(screen.getAllByText("You get it.").filter((t) => !fold.contains(t))).toHaveLength(1);
     // The whole spec is still in the fold, as it is in the file.

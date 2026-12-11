@@ -150,7 +150,7 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
         wait: { missing: MISSING, card: { id: editor, title: "Editor: lanes and steps", lane: "build" } },
       });
       expect((line as Extract<ChatItem, { kind: "error" }>).message).toBe(
-        `${LEAD} ${MISSING}. It comes with “Editor: lanes and steps”. Park the card until “Editor: lanes and steps” lands. ` +
+        `${LEAD} Missing: ${MISSING}. It comes with “Editor: lanes and steps”. Park the card until “Editor: lanes and steps” lands. ` +
           "In Ideas it waits for that card, and turns ready on Home once it's on main.",
       );
       // The page heard the line, resolved.

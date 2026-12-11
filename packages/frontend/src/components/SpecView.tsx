@@ -29,14 +29,14 @@ export function SpecView({ spec }: Props) {
       <summary className={styles.summary}>
         <Chip mono>{spec.path}</Chip>
       </summary>
-      <Markdown>{spec.text}</Markdown>
+      <Markdown fromH2>{spec.text}</Markdown>
     </details>
   );
   const chapters = specChapters(spec.text);
   if (chapters.length === 0) return fold;
   return (
     <div className={styles.spec}>
-      <Markdown>{chapters.join("\n\n")}</Markdown>
+      <Markdown fromH2>{chapters.join("\n\n")}</Markdown>
       {fold}
     </div>
   );

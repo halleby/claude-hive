@@ -365,13 +365,13 @@ describe("PhoneHome's CSS", () => {
   };
 
   it("sets By project's groups apart with no rule", () => {
-    const groups = rule('.home[data-by="project"] .section');
-    expect(groups).toContain("padding-top: 0");
-    expect(groups).toContain("border-top: 0");
+    expect(source).not.toContain("data-by");
+    expect(rule(".section")).not.toContain("border");
   });
 
-  it("keeps By status's hairline between its sections", () => {
-    expect(rule(".section + .section")).toContain("border-top: var(--border-width) solid var(--color-border-strong)");
+  it("sets By status's sections apart with space alone, as By project's", () => {
+    expect(rule(".section + .section")).toContain("padding-top: var(--space-6)");
+    expect(rule(".section + .section")).not.toContain("border");
   });
 });
 
@@ -436,8 +436,8 @@ describe("PhoneHome folds and filters", () => {
       const start = source.indexOf(`${selector} {`);
       return start === -1 ? "" : source.slice(start, source.indexOf("}", start));
     };
-    expect(rule('.home[data-by="project"] .section')).toContain("border-top: 0");
-    expect(rule('.home[data-by="project"] .section + .section')).toContain("padding-top: var(--space-6)");
+    expect(source).not.toContain("border-top");
+    expect(rule(".section + .section")).toContain("padding-top: var(--space-6)");
     expect(source).not.toContain("--project-rule-width");
   });
 });
@@ -479,10 +479,10 @@ describe("PhoneHome with project folders", () => {
     expect(screen.queryByRole("region", { name: "b" })).toBeNull();
   });
 
-  it("By project at /?folder= shows All projects, the folder's name and only its projects", async () => {
+  it("By project at /?folder= shows Back to Home, the folder's name and only its projects", async () => {
     data("project");
     showAt("/?folder=clau-apps");
-    expect(await screen.findByRole("link", { name: /^All projects/ })).toHaveAttribute("href", "/");
+    expect(await screen.findByRole("link", { name: /^Back to Home/ })).toHaveAttribute("href", "/");
     expect(screen.getByRole("heading", { level: 2, name: "clau-apps" })).toBeTruthy();
     const a = await screen.findByRole("region", { name: "a" });
     expect(within(a).getByText("Text e")).toBeTruthy();
@@ -491,11 +491,14 @@ describe("PhoneHome with project folders", () => {
     expect(screen.queryByRole("region", { name: "claude-hive" })).toBeNull();
   });
 
-  it("By status stays flat inside a folder", async () => {
+  it("By status lists only the folder's projects and cards, flat, with the way back", async () => {
     data("status");
     showAt("/?folder=clau-apps");
     const projects = await screen.findByRole("region", { name: "Projects" });
-    await waitFor(() => expect(within(projects).getByText("claude-hive")).toBeTruthy());
-    expect(within(projects).getByText("a")).toBeTruthy();
+    await waitFor(() => expect(within(projects).getByText("a")).toBeTruthy());
+    expect(within(projects).getByText("b")).toBeTruthy();
+    expect(within(projects).queryByText("claude-hive")).toBeNull();
+    expect(screen.getByText("Text e")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /Back to Home/ })[0]).toHaveAttribute("href", "/");
   });
 });

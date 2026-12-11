@@ -9,12 +9,16 @@
   background: var(--color-surface-hands-off);
 }
 
-/* As many card columns as fit, each at least today's tile, and never fewer than two. auto-fill keeps empty tracks, so
-   every .cards grid in a panel has the same columns and a lone card stays tile-sized. */
+/* Two tiles across, in every .cards grid of a panel, so the columns line up; the last tile of an odd count takes the
+   whole row. BoardPlacement's estimate of a panel's height counts two to a row. */
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(var(--tile-min-width), calc((100% - var(--space-3)) / 2)), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--tiles-gap);
+}
+
+.cards > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .section {

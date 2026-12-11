@@ -36,6 +36,7 @@
 }
 
 .description {
+  max-width: var(--measure);
   margin: var(--space-1) 0 0;
   color: var(--color-text-secondary);
   font-size: var(--text-md);

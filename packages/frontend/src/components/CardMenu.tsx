@@ -109,14 +109,19 @@ export function CardMenu({ cardId, sessionCount, onDelete, onPark, onPause, paus
         setOpen(false);
         wrapRef.current?.querySelector("button")?.focus();
       }}
+      // Tab past its last item closes it, as a click outside does.
+      onBlur={(event) => {
+        if (open && event.relatedTarget && !wrapRef.current?.contains(event.relatedTarget as Node)) setOpen(false);
+      }}
     >
       <IconButton
+        className={styles.button}
         aria-label="Card menu"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         onClick={() => setOpen(!open)}
       >
-        <Icon name="navigation.menu" />
+        <Icon name="navigation.card-menu" />
       </IconButton>
       {open && (
         <ul id={listId} className={styles.list}>
@@ -186,7 +191,6 @@ export function CardMenu({ cardId, sessionCount, onDelete, onPark, onPause, paus
             <button
               type="button"
               className={styles.item}
-              data-danger
               disabled={busy}
               onClick={() => {
                 setOpen(false);

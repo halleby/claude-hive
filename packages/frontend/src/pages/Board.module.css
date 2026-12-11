@@ -25,8 +25,8 @@
   }
 }
 
-/* One row: the page's title as on every page (PageFrame.module.css), what the board holds, the layout, and the
-   project path at the right end. */
+/* One row: the page's title as on every page (PageFrame.module.css), what the board holds and the layout. Adding a
+   project is on the Projects page. */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -48,20 +48,6 @@
   color: var(--color-text-muted);
   font-size: var(--text-md);
   line-height: var(--leading-tight);
-}
-
-/* Wide enough for the whole row: a long summary takes a second line instead of sending the project path down */
-@media (min-width: 80rem) {
-  .toolbar,
-  .addProject {
-    flex-wrap: nowrap;
-  }
-
-  .title,
-  .switches,
-  .addProject {
-    flex: none;
-  }
 }
 
 .switches {
@@ -126,6 +112,14 @@
   --panel-cols: 12;
 }
 
+/* A column of panels: the panels placed in it by components/boardPlacement.ts, one under another. */
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
 /* By lane's phase bands, in the same columns as the lane headers. */
 .bandRow {
   grid-column: 1 / -1;
@@ -167,44 +161,12 @@
   color: var(--color-text);
 }
 
-.addProject {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  margin-left: auto;
-}
-
-.label {
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  color: var(--color-text-secondary);
-}
-
 .error {
   padding: var(--space-2) var(--space-4);
   border: var(--border-width) solid var(--color-stopped-border);
   border-radius: var(--radius-md);
   background: var(--color-stopped-bg);
   color: var(--color-stopped-text);
-}
-
-.confirm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-2) var(--space-4);
-  border: var(--border-width) solid var(--color-stopped-border);
-  border-radius: var(--radius-md);
-  background: var(--color-stopped-bg);
-  color: var(--color-stopped-text);
-  overflow-wrap: anywhere;
-}
-
-.confirmActions {
-  display: flex;
-  gap: var(--space-3);
 }
 
 .scroll {
@@ -356,19 +318,5 @@
 
   .title {
     min-height: var(--target-touch);
-  }
-
-  .addProject {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .addProject > label {
-    flex-basis: 100%;
-  }
-
-  .addProject > div {
-    flex: 1;
-    min-width: 0;
   }
 }

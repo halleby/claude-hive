@@ -33,6 +33,15 @@
   color: var(--color-text-secondary);
 }
 
+/* On a Board tile: two lines at most, cut at the end with an ellipsis; the whole is the line's title. */
+.line[data-tile] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
 .chain {
   margin: 0;
   padding-left: var(--space-8);

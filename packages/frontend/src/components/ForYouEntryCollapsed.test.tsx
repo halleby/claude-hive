@@ -137,9 +137,9 @@ describe("a collapsed entry", () => {
     expect(screen.queryByRole("link", { name: "Open the card" })).toBeNull();
   });
 
-  it("shows a question's first line and no button, and opens to its options", async () => {
+  it("shows a question's first line and Answer, no lane action, and opens to its options", async () => {
     show({ ...item, card: { ...item.card, lane: "refine" }, kind: "question", text: "Field or slider?", pending: question, actions: [] });
-    expect(within(head()).queryByRole("button")).toBeNull();
+    expect(within(head()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Answer"]);
     expect(screen.queryByRole("button", { name: "Field" })).toBeNull();
     await userEvent.click(within(head()).getByText("Field or slider?"));
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
@@ -148,9 +148,9 @@ describe("a collapsed entry", () => {
     expect(head().querySelector(`.${styles.line}`)).toBeNull();
   });
 
-  it("shows no button on a stuck card's row, nor a greyed one", () => {
+  it("shows See why alone on a stuck card's row, and never a greyed action", () => {
     const { unmount } = show({ ...item, kind: "stuck", actions: [act_("retry", { label: "Retry" }), accept] });
-    expect(within(head()).queryByRole("button")).toBeNull();
+    expect(within(head()).getAllByRole("button").map((b) => b.textContent)).toEqual(["See why"]);
     unmount();
     show({ ...item, card: { ...item.card, lane: "spec" }, kind: "your-turn", actions: [act_("review", { label: "Review" }), { ...signoff, enabled: false, reason: "Run the review first" }] });
     expect(within(head()).queryByRole("button")).toBeNull();
@@ -297,11 +297,11 @@ describe("the leaves-out line", () => {
 describe("Compact", () => {
   it.each(["compact", "comfortable"])("keeps the main action on the row and the rest at the body's end, in %s alike", (density) => {
     localStorage.setItem(DENSITY_KEY, density);
-    show({ ...item, actions: [accept] }, true);
+    show({ ...item, actions: [accept, act_("retry", { label: "Retry" })] }, true);
     const main = head().querySelector(`.${styles.main}`) as HTMLElement;
     expect(within(main).getByRole("button", { name: "Accept" })).toBeInTheDocument();
-    expect(within(main).queryByRole("link", { name: "Open the card" })).toBeNull();
-    expect(within(body()).getByRole("link", { name: "Open the card" })).toBeInTheDocument();
+    expect(within(main).queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(within(body()).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(within(body()).queryByRole("button", { name: "Accept" })).toBeNull();
   });
 });

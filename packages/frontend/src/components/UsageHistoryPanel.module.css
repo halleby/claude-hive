@@ -10,7 +10,8 @@
 .totals {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  /* Top-aligned: the three labels share a line, whatever the figure under each is tall */
+  align-items: flex-start;
   gap: var(--space-4) var(--space-8);
   margin-bottom: var(--space-6);
 }
@@ -49,7 +50,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A note under the chart: a reading line, held to the measure */
 .note {
+  max-width: var(--measure);
   margin-top: var(--space-5);
   color: var(--color-text-muted);
   font-size: var(--text-md);

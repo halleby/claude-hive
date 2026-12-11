@@ -8,6 +8,7 @@ import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { useRemote } from "../components/remote";
 import { PhoneAppPanel } from "../components/settings/PhoneAppPanel";
 import { PhoneNotifications } from "../components/settings/PhoneNotifications";
+import { NotifyFold } from "../components/settings/NotifyFold";
 import { RemoteAccessPanel } from "../components/settings/RemoteAccessPanel";
 import { SoundPicker } from "../components/settings/SoundPicker";
 import { TextsPanel } from "../components/settings/TextsPanel";
@@ -109,99 +110,115 @@ function DesktopNotifications() {
     const problems = notifyProblems(status);
     const off = !n.enabled;
     const shown = (key: string, stored: boolean) => (pending[key] as boolean | undefined) ?? stored;
+    const kindsOn = NOTIFY_KINDS.filter((kind) => n.kinds[kind.id]).length;
+    const kindsSummary =
+      kindsOn === NOTIFY_KINDS.length ? `All ${kindsOn} on` : kindsOn === 0 ? "All off" : `${kindsOn} of ${NOTIFY_KINDS.length} on`;
+    const defaultSound = status.platform === "windows" ? "Windows default" : status.platform === "macos" ? "macOS default" : "Default";
+    const soundName = n.sound === "none" ? "No sound" : n.sound === "default" ? defaultSound : n.sound;
+    const soundSummary = [soundName, n.quietInFront ? "quiet while the hive is in front of you" : null].filter(Boolean).join(" · ");
+    const textsSummary = [draft.title, draft.subtitle, draft.message].filter((text) => text !== "").join(" · ");
     body = (
       <>
-        <Panel title="Can notifications reach you?" className={styles.panel} tone={problems.length > 0 ? "warning" : "default"}>
-          {problems.length > 0 ? (
-            <ul className={styles.problems}>
-              {problems.map((problem) => (
-                <li key={problem.id} className={styles.problem}>
-                  <p>
-                    {problem.text}
-                    {problem.at ? <span className={styles.when}> {ago(problem.at, Date.now())}</span> : null}
-                  </p>
-                  {problem.fix ? <code className={styles.fix}>{problem.fix}</code> : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>
-              Notifications reach you.
-              {status.lastSentAt ? ` The last one was sent ${ago(status.lastSentAt, Date.now())}.` : ""}
-            </p>
-          )}
-          <div className={styles.actions}>
-            <Button compact disabled={testing} onClick={() => void sendTest()}>
-              Send a test notification
-            </Button>
-            <Button compact variant="ghost" onClick={() => void reload({ check: true })}>
-              Check again
-            </Button>
-          </div>
-          {test ? (
-            <p className={test.ok ? styles.ok : styles.error} role={test.ok ? "status" : "alert"}>
-              {test.text}
-            </p>
-          ) : null}
-          <p className={styles.note}>
-            {status.platform === "windows"
-              ? "If the test doesn't show, look in Notification Center (Windows key + N): Windows keeps toasts there without showing them while Do not disturb or a focus session is on."
-              : "If the test doesn't show, macOS may be blocking it: System Settings › Notifications › terminal-notifier › Allow notifications. A Focus mode holds them back too."}
-          </p>
-        </Panel>
-        <Panel title="Notifications" className={styles.panel}>
-          <Switch
-            label="Send notifications"
-            checked={shown("enabled", n.enabled)}
-            onChange={(v) => void saveSetting("enabled", v, { enabled: v })}
-          />
-        </Panel>
-        <Panel title="What to notify about" className={styles.panel}>
-          {NOTIFY_KINDS.map((kind) => (
+        <Panel title="Notifications" className={styles.notifyPanel}>
+          <div className={styles.notifyTop}>
             <Switch
-              key={kind.id}
-              label={kind.label}
-              description={kind.description}
-              disabled={off}
-              checked={shown(`kind:${kind.id}`, n.kinds[kind.id])}
-              onChange={(v) => void saveSetting(`kind:${kind.id}`, v, { kinds: { [kind.id]: v } })}
+              label="Send notifications"
+              checked={shown("enabled", n.enabled)}
+              onChange={(v) => void saveSetting("enabled", v, { enabled: v })}
             />
-          ))}
+            {/* Always visible: whether a notification reaches you matters whatever the folds below say. */}
+            <div className={styles.reach} data-tone={problems.length > 0 ? "warning" : "default"}>
+              {problems.length > 0 ? (
+                <ul className={styles.problems}>
+                  {problems.map((problem) => (
+                    <li key={problem.id} className={styles.problem}>
+                      <p>
+                        {problem.text}
+                        {problem.at ? <span className={styles.when}> {ago(problem.at, Date.now())}</span> : null}
+                      </p>
+                      {problem.fix ? <code className={styles.fix}>{problem.fix}</code> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>
+                  Notifications reach you.
+                  {status.lastSentAt ? ` The last one was sent ${ago(status.lastSentAt, Date.now())}.` : ""}
+                </p>
+              )}
+              <div className={styles.actions}>
+                <Button compact disabled={testing} onClick={() => void sendTest()}>
+                  Send a test notification
+                </Button>
+                <Button compact variant="ghost" onClick={() => void reload({ check: true })}>
+                  Check again
+                </Button>
+              </div>
+              {test ? (
+                <p className={test.ok ? styles.ok : styles.error} role={test.ok ? "status" : "alert"}>
+                  {test.text}
+                </p>
+              ) : null}
+              <p className={styles.note}>
+                {status.platform === "windows"
+                  ? "If the test doesn't show, look in Notification Center (Windows key + N): Windows keeps toasts there without showing them while Do not disturb or a focus session is on."
+                  : "If the test doesn't show, macOS may be blocking it: System Settings › Notifications › terminal-notifier › Allow notifications. A Focus mode holds them back too."}
+              </p>
+            </div>
+          </div>
+          <div className={styles.folds}>
+            <NotifyFold id="settings:notify-kinds" title="What to notify about" summary={kindsSummary} defaultOpen>
+              {NOTIFY_KINDS.map((kind) => (
+                <Switch
+                  key={kind.id}
+                  label={kind.label}
+                  description={kind.description}
+                  disabled={off}
+                  checked={shown(`kind:${kind.id}`, n.kinds[kind.id])}
+                  onChange={(v) => void saveSetting(`kind:${kind.id}`, v, { kinds: { [kind.id]: v } })}
+                />
+              ))}
+            </NotifyFold>
+            <NotifyFold id="settings:notify-sound" title="Sound and quiet" summary={soundSummary}>
+              <div className={styles.foldBody}>
+                <SoundPicker
+                  platform={status.platform}
+                  sounds={settings.sounds}
+                  picked={String(pending.sound ?? n.sound)}
+                  playing={playing}
+                  disabled={off}
+                  onPick={(sound) => void saveSetting("sound", sound, { sound })}
+                  onPlay={(name) => void playSound(name)}
+                />
+                <Switch
+                  label="Stay quiet while the hive's page is in front of you"
+                  description="Paired phones stay quiet too while it's in front of you here, and get what they held back once it isn't, or after 5 minutes."
+                  // Never greyed: it holds paired phones' waits back whatever the desktop's own switches say
+                  // (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, Delivering to phones).
+                  checked={shown("quietInFront", n.quietInFront)}
+                  onChange={(v) => void saveSetting("quietInFront", v, { quietInFront: v })}
+                />
+              </div>
+            </NotifyFold>
+            <NotifyFold id="settings:notify-texts" title="What a notification says" summary={textsSummary}>
+              <TextsPanel
+                platform={status.platform}
+                saved={n.texts}
+                draft={draft}
+                setDraft={setDraft}
+                // Never greyed: paired phones' notifications use these texts too, whatever the desktop's own switches say
+                // (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, Desktop Settings).
+                // The fold unmounts this while it is closed; the drafts live here, so typed text stays.
+                disabled={false}
+                saving={"texts" in pending}
+                onSave={() => {
+                  const texts: NotifyTexts = { ...draft };
+                  void save("texts", true, async () => set(await api.patchSettings({ texts })));
+                }}
+              />
+            </NotifyFold>
+          </div>
         </Panel>
-        <Panel title="How" className={styles.panel}>
-          <SoundPicker
-            platform={status.platform}
-            sounds={settings.sounds}
-            picked={String(pending.sound ?? n.sound)}
-            playing={playing}
-            disabled={off}
-            onPick={(sound) => void saveSetting("sound", sound, { sound })}
-            onPlay={(name) => void playSound(name)}
-          />
-          <Switch
-            label="Stay quiet while the hive's page is in front of you"
-            description="Paired phones stay quiet too while it's in front of you here, and get what they held back once it isn't, or after 5 minutes."
-            // Never greyed: it holds paired phones' waits back whatever the desktop's own switches say
-            // (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, Delivering to phones).
-            checked={shown("quietInFront", n.quietInFront)}
-            onChange={(v) => void saveSetting("quietInFront", v, { quietInFront: v })}
-          />
-        </Panel>
-        <TextsPanel
-          platform={status.platform}
-          className={styles.panel}
-          saved={n.texts}
-          draft={draft}
-          setDraft={setDraft}
-          // Never greyed: paired phones' notifications use these texts too, whatever the desktop's own switches say
-          // (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, Desktop Settings).
-          disabled={false}
-          saving={"texts" in pending}
-          onSave={() => {
-            const texts: NotifyTexts = { ...draft };
-            void save("texts", true, async () => set(await api.patchSettings({ texts })));
-          }}
-        />
         {error ? (
           <p className={styles.error} role="alert">
             {error}
@@ -310,14 +327,12 @@ export function Settings() {
                 </Button>
               ))}
             </Segmented>
+            <p className={styles.lookHint}>
+              {choice === "system"
+                ? `Follows ${system}, and switches when ${system} does. ${system === "your system" ? "Your system" : system} is ${systemDark ? "dark" : "light"} now.`
+                : "Kept in this browser, like the board's layout."}
+            </p>
           </div>
-        </div>
-        <p className={styles.note}>
-          {choice === "system"
-            ? `Follows ${system}, and switches when ${system} does. ${system === "your system" ? "Your system" : system} is ${systemDark ? "dark" : "light"} now.`
-            : "Kept in this browser, like the board's layout."}
-        </p>
-        <div className={styles.lookRow}>
           <div className={styles.lookField}>
             <span className={styles.lookLabel}>Density</span>
             <Segmented label="Density" className={styles.themeChoice}>

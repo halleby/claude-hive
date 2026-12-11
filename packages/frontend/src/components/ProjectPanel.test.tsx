@@ -55,6 +55,13 @@ describe("ProjectPanel", () => {
     expect(container.querySelectorAll("[draggable='true']")).toHaveLength(0);
   });
 
+  it("puts Add an idea after the ideas", () => {
+    renderPanel([card("i1", "ideas"), card("i2", "ideas")]);
+    const field = screen.getByLabelText("Add an idea to flux");
+    const idea = screen.getByText("Card i2").closest("article")!;
+    expect(idea.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("opens an idea from its title, like any other card", async () => {
     const { props } = renderPanel([card("i1", "ideas")]);
     await userEvent.click(screen.getByRole("button", { name: "Card i1" }));
@@ -110,10 +117,10 @@ describe("ProjectPanel, card columns", () => {
   const rule = (source: string, selector: string) =>
     source.slice(source.indexOf(`${selector} {`), source.indexOf("}", source.indexOf(`${selector} {`)));
 
-  it("fills each cards grid with as many tile-wide columns as fit, never fewer than two", () => {
-    expect(rule(raw["./ProjectPanel.module.css"]!, ".cards")).toContain(
-      "grid-template-columns: repeat(auto-fill, minmax(min(var(--tile-min-width), calc((100% - var(--space-3)) / 2)), 1fr));",
-    );
+  it("puts two tiles across in each cards grid, and the last tile of an odd count takes the whole row", () => {
+    const css = raw["./ProjectPanel.module.css"]!;
+    expect(rule(css, ".cards")).toContain("grid-template-columns: repeat(2, minmax(0, 1fr));");
+    expect(rule(css, ".cards > :last-child:nth-child(odd)")).toContain("grid-column: 1 / -1;");
   });
 
   it("derives --tile-min-width from the narrowest panel, right after --board-panel-min-width", () => {
