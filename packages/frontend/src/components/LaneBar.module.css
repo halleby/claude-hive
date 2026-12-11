@@ -2,23 +2,53 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-5);
+  /* The panel's own inset under it, so the buttons start where the panel's words do */
+  padding: var(--space-4) var(--space-6);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
+/* The buttons, with what a press asks or fails with under them */
+.dock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* One row, the main button first at the text's edge */
 .row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.row > :first-child {
+  flex: 1;
+}
+
+.more {
+  flex: none;
+}
+
+/* Under the buttons, so a line that comes and goes never moves them: the words at the start, Spec's pause switch at the
+   end */
+.foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
 }
 
-/* Spec's review state takes the row's free width, so its buttons sit at the row's end. Its basis is its text, so a row
-   too short for both wraps the buttons below rather than squeezing the line to a word a line. */
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
 .state {
-  flex: auto;
   min-width: 0;
   font-family: var(--font-label);
   font-size: var(--text-md);
@@ -28,7 +58,6 @@
 
 /* Spec's one state line: turn status and review state joined by a dot, in one region. */
 .specState {
-  flex: auto;
   min-width: 0;
   font-family: var(--font-label);
   font-size: var(--text-md);
@@ -88,11 +117,6 @@
   color: var(--color-text-muted);
 }
 
-/* Under buttons at the row's end, the reason lines up with them. */
-.bar[data-state] .reason {
-  text-align: right;
-}
-
 .error {
   padding: var(--space-3) var(--space-5);
   border: var(--border-width) solid var(--color-stopped-border);
@@ -102,8 +126,42 @@
   font-size: var(--text-md);
 }
 
-/* Spec's pause switch: a line of its own under the buttons, lined up with their end. */
+/* Spec's pause switch, at the line's end */
 .control {
   display: flex;
-  justify-content: flex-end;
+  flex: none;
+  margin-left: auto;
+}
+
+/*
+ * A phone: the buttons are pinned to the bottom of the window, under a thumb, and the line that stood under them stays
+ * in the page, before the lane's work. The bar itself adds no box. Its page leaves room at its end
+ * (pages/Card.module.css). While you type, the keyboard takes the bottom, and the pinned row steps aside.
+ */
+@media (max-width: 40rem) {
+  .bar {
+    display: contents;
+  }
+
+  .dock {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: var(--z-dock);
+    padding: var(--space-3) var(--page-gutter-phone);
+    border-top: var(--border-width) solid var(--color-border);
+    background: var(--color-surface);
+  }
+
+  /* What a press asks takes the buttons' place, so one filled button shows at a time */
+  .dock:has([data-takes-escape]) .row {
+    display: none;
+  }
+
+  :global(:root):has(:is(textarea, input[type="text"]):focus) .dock {
+    display: none;
+  }
+
+  .control {
+    margin-left: 0;
+  }
 }

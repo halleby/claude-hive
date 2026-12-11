@@ -119,6 +119,21 @@ describe("laneActionsFor", () => {
     expect(actionOf(laneActionsFor({ ...tryit, issues: [issue("waiting")] }), "accept")?.enabled).toBe(true);
   });
 
+  // docs/changelog/2026-12-10-upstream-through-013e445.md, Accept & land on main
+  it("makes Accept & land on main Try it's main button while the box is empty, and Send back while it has words", () => {
+    const tryit = { ...detail, lane: "tryit" as const };
+    const empty = laneActionsFor(tryit);
+    expect(actionOf(empty, "accept-land")).toMatchObject({ label: "Accept & land on main", primary: true, enabled: true });
+    expect(actionOf(empty, "send-back")?.primary).toBe(false);
+    expect(actionOf(empty, "accept")?.primary).toBe(false);
+    const typed = laneActionsFor(tryit, { hasFeedback: true });
+    expect(actionOf(typed, "send-back")?.primary).toBe(true);
+    expect(actionOf(typed, "accept-land")).toMatchObject({
+      primary: false, enabled: false, reason: "Send your feedback, or clear it first.",
+    });
+    expect(actionOf(typed, "accept")?.primary).toBe(false);
+  });
+
   it("reads landing from the card, or from a working Ship card, and the plan from extras", () => {
     const ship = { ...detail, lane: "ship" as const };
     expect(actionOf(laneActionsFor(ship), "land")?.reason).toBe("Reading what landing will do…");
@@ -196,6 +211,14 @@ describe("LANE_ACTION_CALLS", () => {
     const spy = vi.spyOn(api, name).mockResolvedValue(undefined as never);
     await LANE_ACTION_CALLS[id]("c1");
     expect(spy).toHaveBeenCalledWith("c1");
+  });
+
+  it("calls accept with no body, and accept-land with land: true", async () => {
+    const spy = vi.spyOn(api, "accept").mockResolvedValue(undefined as never);
+    await LANE_ACTION_CALLS.accept("c1");
+    expect(spy.mock.calls.at(-1)).toEqual(["c1"]);
+    await LANE_ACTION_CALLS["accept-land"]("c1");
+    expect(spy).toHaveBeenLastCalledWith("c1", { land: true });
   });
 
   it("calls review with no body, and review-signoff with a sign-off request", async () => {

@@ -126,6 +126,8 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
 - **The keyboard shrinks the page,** not covers it: the viewport meta's `interactive-widget=resizes-content` makes
   every `dvh` height end above it, so New idea's and ☰'s panels use `100dvh`, and a form's fields scroll in a box above
   its actions row, which stays pinned and inside the `<form>`.
+- **What scrolls into view stops below the pinned header:** `scroll-padding-top` on `html`, at
+  `--header-height-phone`, which adds up the header's target, padding and hairline.
 - **"Catching up…"** is a still line under the paired phone's header, in muted ink on the page's ground with
   `role="status"`, while a reopened event stream waits more than 2 s (`components/CatchingUpLine.tsx`). It has no status
   colour, since it isn't a card's state.
@@ -204,7 +206,8 @@ A look-back at a finished lane keeps the even split and has no folds, with no la
 - **A stopped card's way on is lit:** while the lane's newest chat line is an error, the first of its actions on offer
   and enabled (Retry, else Move on or Back to Build) is the bar's main button, and nothing else is. On the card page
   only: Home keeps the shared main action.
-- **Try it:** Run the step is the bar's lit main button while it is enabled, and Accept is lit once no step is owed but one that runs after the landing; otherwise Accept is the bar's lit main button. On the card page only (Home is unchanged). The bar leaves out Send
+- **Try it:** Run the step is the bar's lit main button while it is enabled, and Accept & land on main is, greyed or not, once
+  no step is owed but one that runs after the landing. Plain Accept is never lit. The bar leaves out Send
   back. `TryItFeedback` draws one plain Send back under the box, with Send back's own reason while it's greyed, its
   error, Edit and Your earlier feedback.
 - **Not lane actions,** so they stay with what they act on: Save, Keep it after all, the app's own buttons, Edit.

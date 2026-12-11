@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { landOwedQuestion, type OwedStep, type ShipPlan } from "@hive/shared";
+import { LANE_ACTION_LABEL, landOwedQuestion, UNCOMMITTED_IN_TRY_IT, type OwedStep, type ShipPlan } from "@hive/shared";
 import { api } from "../api/client";
 import { landActions } from "./laneActions";
 import { ShipPlanView } from "./ShipPlanView";
@@ -11,6 +11,8 @@ interface Props {
   card: { id: string; title: string; owed?: OwedStep | null };
   onClose: () => void;
   onLanded: () => void;
+  /** "accept-land" is Try it's Accept & land on main: one button, which accepts the card and lands it. */
+  mode?: "land" | "accept-land";
   /**
    * The panel takes focus when it appears, so the Enter that opened it lands nothing: Home's collapsed row opens it from
    * its own button (docs/specs/2026-12-04-collapsed-entries-on-home.md, The main action).
@@ -18,8 +20,12 @@ interface Props {
   takeFocus?: boolean;
 }
 
-/** For you's confirm row for Land on main: what landing will do, then Land on main, or Discard them and land. */
-export function LandConfirm({ card, onClose, onLanded, takeFocus = false }: Props) {
+/**
+ * For you's confirm row for Land on main: what landing will do, then Land on main, or Discard them and land. In
+ * `accept-land` mode it asks before Try it's Accept & land on main, with that one button.
+ */
+export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus = false }: Props) {
+  const accepting = mode === "accept-land";
   const panel = useRef<HTMLDivElement>(null);
   // Only when the panel appears: a later change of the prop moves nothing.
   const focusNow = useRef(takeFocus);
@@ -56,7 +62,8 @@ export function LandConfirm({ card, onClose, onLanded, takeFocus = false }: Prop
     setLanding(true);
     setError(null);
     try {
-      if (owedName !== null) await api.land(card.id, discard, true);
+      if (accepting) await api.accept(card.id, owedName !== null ? { land: true, owed: true } : { land: true });
+      else if (owedName !== null) await api.land(card.id, discard, true);
       else await (discard ? api.land(card.id, true) : api.land(card.id));
       onLanded();
     } catch (err) {
@@ -65,18 +72,29 @@ export function LandConfirm({ card, onClose, onLanded, takeFocus = false }: Prop
     }
   }
 
-  const actions = plan ? landActions(plan) : [];
+  let actions = plan ? landActions(plan) : [];
+  if (accepting && plan) {
+    // One button, with Land on main's reasons. Uncommitted work can't be discarded in Try it, so its words say the way.
+    actions = actions
+      .filter((action) => action.id === "land")
+      .map((action) => ({
+        ...action,
+        id: "accept-land" as const,
+        label: LANE_ACTION_LABEL["accept-land"],
+        ...(plan.uncommitted.length > 0 ? { enabled: false, reason: UNCOMMITTED_IN_TRY_IT } : {}),
+      }));
+  }
   return (
     <div
       ref={panel}
       className={styles.panel}
       role="group"
-      aria-label={`Land ${card.title} on main`}
+      aria-label={accepting ? `Accept ${card.title} and land it on main` : `Land ${card.title} on main`}
       tabIndex={takeFocus ? -1 : undefined}
       data-takes-escape
     >
       <p className={styles.heading}>
-        Land <em>{card.title}</em> on main?
+        {accepting ? "Accept" : "Land"} <em>{card.title}</em> {accepting ? "and land it on main?" : "on main?"}
       </p>
       {owedName !== null ? (
         <p className={styles.owedLine} role="note">

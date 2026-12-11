@@ -81,6 +81,18 @@ describe("the phone breakpoint", () => {
   });
 });
 
+// docs/changelog/2026-12-10-upstream-through-013e445.md, Scrolling on a phone: jsdom has no layout, so this pins that the
+// offset is the header's own parts, so a change to the header's phone padding or targets shows up here.
+describe("what scrolls into view on a phone", () => {
+  it("stops below the pinned header, at the height its row, padding and hairline add up to", () => {
+    expect(blocks(stylesheets["./global.css"]!, QUERY).join("\n")).toMatch(/html\s*\{\s*scroll-padding-top: var\(--header-height-phone\)/);
+    expect(tokens).toContain("--header-height-phone: calc(var(--target-touch) + 2 * var(--space-2) + var(--border-width))");
+    const header = blocks(phone("components/Header.module.css"), ".header")[0];
+    expect(header).toContain("position: sticky");
+    expect(header).toContain("padding: var(--space-2) var(--space-3)");
+  });
+});
+
 describe("targets and fields on a phone", () => {
   it("makes a compact Button var(--target-touch) (44px) tall, in var(--text-base)", () => {
     const rules = blocks(phone("components/ui/Button.module.css"), ".button[data-compact]");

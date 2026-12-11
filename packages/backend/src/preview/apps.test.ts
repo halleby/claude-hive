@@ -174,7 +174,7 @@ describe("the app runner", () => {
       " ✓ src/badge.test.ts > shows the FAIL badge 3ms",
       "test parses::odd ... FAILED",
       " FAIL  src/a.test.ts > suite > breaks",
-      ...Array.from({ length: 300 }, (_, i) => `line ${i}`),
+      ...Array.from({ length: 2100 }, (_, i) => `line ${i}`),
     ];
     writeFileSync(join(worktree, "print.js"),
       `process.stdout.write(${JSON.stringify(lines.join("\n") + "\n")}); process.exitCode = 2;`);
@@ -194,7 +194,7 @@ describe("the app runner", () => {
       ],
     });
     // The last lines no longer hold any of them.
-    expect(result.output).toHaveLength(200);
+    expect(result.output).toHaveLength(2000);
     expect(result.output[0]).toBe("line 100");
   }, 15000);
 

@@ -204,6 +204,25 @@ describe("steps outside the repo", { timeout: 60_000 }, () => {
     expect(turnsOf("committer")).toHaveLength(0);
   });
 
+  // docs/changelog/2026-12-10-upstream-through-013e445.md, Accept & land on main
+  it("refuses Accept & land on main without owed while a yes step is owed, and the card stays in Try it", async () => {
+    const { id } = await inTryIt();
+    await expect(hive.accept(id, { land: true })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/still owed/) });
+    expect(hive.card(id)).toMatchObject({ lane: "tryit", state: "needs-you" });
+    expect(turnsOf("committer")).toHaveLength(0);
+  });
+
+  it("accepts and lands in one press with owed, and the card stays in Ship, still owed", async () => {
+    const { id } = await inTryIt();
+    await hive.accept(id, { land: true, owed: true });
+    expect(hive.card(id)).toMatchObject({ lane: "ship", state: "working" });
+    await waitFor(() => turnsOf("committer").length === 1);
+    await turnsOf("committer")[0]!.end({ kind: "ok", report: message });
+    await waitFor(() => hive.card(id).landed !== null);
+    expect(hive.card(id)).toMatchObject({ lane: "ship", onMain: true });
+    expect(hive.forYou().items.find((i) => i.card.id === id)?.kind).toBe("still-owed");
+  });
+
   it("lands with owed: the card stays in Ship, the worktree is detached at the commit, the branch is gone, and Home lists it", async () => {
     const { id, worktree } = await inTryIt();
     await landOwed(id);

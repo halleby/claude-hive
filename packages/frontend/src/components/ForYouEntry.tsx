@@ -162,7 +162,8 @@ const NO_MAIN_ACTION: ReadonlySet<ForYouKind> = new Set<ForYouKind>(["question",
 /**
  * The button a collapsed entry shows on its row (docs/specs/2026-12-04-collapsed-entries-on-home.md, The main action):
  * none for a question, a permission, a stuck card or one with nothing running; otherwise the first enabled primary
- * action, or else Try it's enabled Accept. A greyed action never shows on the row: its reason is in the open entry.
+ * action, or else Try it's enabled Accept, as when a step is owed but can't run now. A greyed action never shows on
+ * the row: its reason is in the open entry.
  */
 export function mainAction(item: ForYouItem): LaneActionState | null {
   if (NO_MAIN_ACTION.has(item.kind)) return null;
@@ -203,7 +204,8 @@ export function ForYouEntry({
   const setError = (message: string) => setFailed({ about, message });
   const { reload } = useForYou();
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  // Land on main's confirm row, or Try it's Accept & land on main, which asks in the same one.
+  const [confirming, setConfirming] = useState<"land" | "accept-land" | null>(null);
   // An action whose session says to wait asks first, in the same row the card page draws.
   const [asking, setAsking] = useState<LaneActionState | null>(null);
   // The confirm row or Land on main panel was opened from the row's button: it takes focus, so a second Enter presses
@@ -217,13 +219,13 @@ export function ForYouEntry({
   useEffect(() => {
     if (open) return;
     setAsking(null);
-    setConfirming(false);
+    setConfirming(null);
   }, [open]);
 
   async function press(action: LaneActionState, confirmed = false, row = false) {
-    if (action.id === "land") {
+    if (action.id === "land" || action.id === "accept-land") {
       setFromRow(row);
-      setConfirming(true);
+      setConfirming(action.id);
       onOpenChange(true);
       return;
     }
@@ -415,10 +417,11 @@ export function ForYouEntry({
         {confirming ? (
           <LandConfirm
             card={item.card}
+            mode={confirming}
             takeFocus={fromRow}
-            onClose={() => setConfirming(false)}
+            onClose={() => setConfirming(null)}
             onLanded={() => {
-              setConfirming(false);
+              setConfirming(null);
               reload();
             }}
           />

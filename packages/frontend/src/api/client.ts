@@ -38,6 +38,7 @@ import type {
   UpdateIdeaBody,
   WaitOptions,
   DeleteResult,
+  AcceptBody,
   GoodBody,
   ReviewBody,
   PauseBeforePlannerBody,
@@ -247,7 +248,8 @@ export const api = {
     request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/feedback`, { text } satisfies FeedbackBody),
   // Try it: take your words back after a failed pick, so Accept and the box are yours again.
   editSendBack: (id: string) => request<CardSummary>("DELETE", `/cards/${encodeURIComponent(id)}/send-back`),
-  accept: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/accept`),
+  // `land`: Accept & land on main. `owed`: you confirmed landing with a step still owed.
+  accept: (id: string, body?: AcceptBody) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/accept`, body),
   /** `also`: the ideas that wait for the card, as the question named them; the server refuses a chain that changed. */
   deleteCard: (id: string, also: string[] = []) =>
     request<DeleteResult>(

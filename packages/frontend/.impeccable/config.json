@@ -44,6 +44,15 @@
         ],
         "createdAt": "2026-12-06T12:10:44.093Z",
         "reason": "generated, git-ignored page build: the bars are the compiled Card state rails the owner chose to offer, and the source files carry the findings"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "\\s*var\\(--font-mono\\)/)",
+        "files": [
+          "src/components/UsageMeter.test.tsx"
+        ],
+        "createdAt": "2026-12-10T19:53:03.048Z",
+        "reason": "false positive: a test's regular expression that checks the stylesheet uses var(--font-mono); no font is set here"
       }
     ]
   }

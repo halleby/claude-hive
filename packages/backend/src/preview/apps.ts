@@ -667,6 +667,9 @@ const LINGER_MS = 10_000;
 /** The most lines that name a failure `runToEnd` keeps from one run: the first ones. */
 const FAILURE_LINES = 40;
 
+/** The last lines `runToEnd` keeps: more than a running app's, since a failure can be far from a run's last line. */
+const RUN_OUTPUT_LINES = 2000;
+
 /**
  * A line that names a failure, in words most test runners print, so it stays project-agnostic: vitest's and jest's
  * `FAIL` lines and their `×`, `✕` or `✗` lines, a line that starts with `FAILED` (pytest) or ends with it (cargo,
@@ -736,7 +739,7 @@ export function killRunsToEnd(): void {
 
 /**
  * Runs a command to its end in a folder, as Ship runs the tests on the squash: whether it passed, why not, its last
- * lines of output, and for a failed run the lines that name its failures, wherever they were. Past the time limit its
+ * 2,000 lines of output, and for a failed run the lines that name its failures, wherever they were. Past the time limit its
  * whole process group is killed, and that counts as a failure.
  */
 export function runToEnd(command: string, cwd: string, timeoutMs: number): Promise<RunResult> {
@@ -744,7 +747,8 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
     const output: string[] = [];
     const failures: string[] = [];
     const files: string[] = [];
-    let partial = "";
+    // Each stream's unfinished last line, kept apart so a line from one isn't glued onto the other's.
+    const partials = { stdout: "", stderr: "" };
     let timedOut = false;
     let child: ChildProcess;
     try {
@@ -757,7 +761,7 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
     runs.add(child);
     const keep = (lines: string[]) => {
       output.push(...lines);
-      if (output.length > OUTPUT_LINES) output.splice(0, output.length - OUTPUT_LINES);
+      if (output.length > RUN_OUTPUT_LINES) output.splice(0, output.length - RUN_OUTPUT_LINES);
       for (const line of lines) {
         if (!FAILURE.test(line)) continue;
         // Files come from every failure line, so Ship's judgment sees every file a run named; the cap is the lines'.
@@ -767,13 +771,14 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
         if (failures.length < FAILURE_LINES && !failures.includes(text)) failures.push(text);
       }
     };
-    const take = (chunk: Buffer) => {
-      const lines = (partial + chunk.toString()).replace(ANSI, "").split(/\r?\n/);
-      partial = lines.pop() ?? "";
+    // Decoded as UTF-8 by the stream, so a × or ✓ split between two chunks isn't garbled: FAILURE matches them.
+    const take = (stream: "stdout" | "stderr") => (chunk: string) => {
+      const lines = (partials[stream] + chunk).replace(ANSI, "").split(/\r?\n/);
+      partials[stream] = lines.pop() ?? "";
       keep(lines);
     };
-    child.stdout?.on("data", take);
-    child.stderr?.on("data", take);
+    child.stdout?.setEncoding("utf8").on("data", take("stdout"));
+    child.stderr?.setEncoding("utf8").on("data", take("stderr"));
     const tooLong = (): FailedRun => {
       const minutes = Math.round(timeoutMs / 60_000) || 1;
       const reason = `It ran longer than ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
@@ -801,7 +806,7 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
       runs.delete(child);
       clearTimeout(timer);
       clearTimeout(lingering);
-      if (partial) keep([partial]);
+      for (const rest of [partials.stdout, partials.stderr]) if (rest) keep([rest]);
       if (timedOut) resolve(tooLong());
       else if (code === 0) resolve({ ok: true, reason: null, output });
       else {

@@ -268,7 +268,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.post("/cards/:id/move-on", route((req) => hive.moveOn(param(req, "id"))));
   r.post("/cards/:id/feedback", route((req) => hive.feedback(param(req, "id"), req.body ?? {})));
   r.delete("/cards/:id/send-back", route((req) => hive.editSendBack(param(req, "id"))));
-  r.post("/cards/:id/accept", route((req) => hive.accept(param(req, "id"))));
+  r.post("/cards/:id/accept", route((req) => hive.accept(param(req, "id"), req.body ?? {})));
   // Steps outside the repo: your yes, and Mark it done (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
   r.post("/cards/:id/run-step", route((req) => hive.runStep(param(req, "id"))));
   r.post("/cards/:id/mark-done", route((req) => hive.markDone(param(req, "id"))));

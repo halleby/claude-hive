@@ -836,6 +836,25 @@ describe("back to For you after a lane action", () => {
     expect(screen.getByText("Ship · land on main")).toBeInTheDocument();
   });
 
+  // docs/changelog/2026-12-10-upstream-through-013e445.md, Accept & land on main
+  it("accepts and lands at once from the lane bar, with no confirm, and goes back to Home", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    const accept = vi.spyOn(api, "accept").mockResolvedValue({} as never);
+    open(tryItCard);
+    await act(async () => fireEvent.click(laneBar().getByRole("button", { name: "Accept & land on main" })));
+    expect(accept).toHaveBeenCalledWith("c1", { land: true });
+    await waitFor(() => expect(where()).toBe("/"));
+  });
+
+  it("stays on the card with the refusal when Accept & land on main is refused", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "accept").mockRejectedValue(new Error("Your local main has 1 commit that isn't on origin."));
+    open(tryItCard);
+    await act(async () => fireEvent.click(laneBar().getByRole("button", { name: "Accept & land on main" })));
+    expect(await laneBar().findByRole("alert")).toHaveTextContent("isn't on origin");
+    expect(where()).toBe("/cards/c1");
+  });
+
   it("stays on the card with the refusal when Land on main is refused (How to verify 4)", async () => {
     const forYou = vi.spyOn(api, "forYou").mockResolvedValue({ items: [entry("land", "ship")] });
     vi.spyOn(api, "shipPlan").mockResolvedValue(cleanPlan);
@@ -1167,13 +1186,16 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
       for (const name of ["Check", "Build", "Plan"]) expect(fold(name)).toHaveAttribute("aria-expanded", "false");
     });
 
-    // How to verify 2: Accept is the bar's lit main button, and Send back shows only under the feedback box, plain.
-    it("lights Accept in the bar, and draws Send back once, under the box, not primary", () => {
+    // How to verify 2: one button is the bar's lit main one, and Send back shows only under the feedback box, plain.
+    // Since docs/changelog/2026-12-10-upstream-through-013e445.md that button is Accept & land on main.
+    it("lights Accept & land on main in the bar, and draws Send back once, under the box, not primary", () => {
       show(tryit);
+      expect(laneBar().getByRole("button", { name: "Accept & land on main" })).toBeEnabled();
+      expect(laneBar().getByRole("button", { name: "Accept & land on main" })).toHaveAttribute("data-variant", "primary");
       expect(laneBar().getByRole("button", { name: "Accept" })).toBeEnabled();
-      expect(laneBar().getByRole("button", { name: "Accept" })).toHaveAttribute("data-variant", "primary");
+      expect(laneBar().getByRole("button", { name: "Accept" })).not.toHaveAttribute("data-variant", "primary");
       expect(laneBar().queryByRole("button", { name: "Send back" })).toBeNull();
-      onceOnPage("Accept", "Send back");
+      onceOnPage("Accept & land on main", "Accept", "Send back");
       const box = screen.getByRole("textbox", { name: "What you found" });
       const send = screen.getByRole("button", { name: "Send back" });
       expect(before(box, send)).toBe(true);

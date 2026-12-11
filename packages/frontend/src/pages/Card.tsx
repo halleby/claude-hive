@@ -809,11 +809,12 @@ function TryItView({ live, onMoved }: ViewProps) {
   );
   const removeLine = useCallback((line: string) => setText((typed) => removeFailLine(typed, line)), []);
   const reading = detail.turnRunning && detail.sendBack !== null;
-  // Accept is the main button here, and Send back plain: on the card page only, so shared PRIMARY and Home keep theirs
-  // (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Accept is Try it's main button).
+  // Accept & land on main is the main button here, greyed or not, and Send back plain: on the card page only, so the
+  // shared rules and Home keep theirs (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Accept is Try it's
+  // main button). With words in the box it's greyed, and the bar's reason line says why.
   const actions = wayOnFirst(
     laneActionsFor(detail, { hasFeedback: text.trim() !== "" }).map((action) =>
-      action.id === "accept"
+      action.id === "accept-land"
         ? { ...action, primary: !detail.owed || detail.owed.when === "after" }
         : action.id === "run-step"
           ? { ...action, primary: action.enabled }
@@ -829,6 +830,10 @@ function TryItView({ live, onMoved }: ViewProps) {
       await api.feedback(detail.id, text.trim());
       setText("");
     },
+    // Its question, asked first in the bar's confirm row, was the yes to landing with a step still owed.
+    ...(detail.owed && detail.owed.when !== "after"
+      ? { "accept-land": () => api.accept(detail.id, { land: true, owed: true }) }
+      : {}),
   };
   const row = useChatRow(detail.lane);
   const feedback = (

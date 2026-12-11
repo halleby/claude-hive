@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { routeSkip, turnStatusLine, type CardDetail, type LaneActionState, type ReviewState } from "@hive/shared";
 import { ConfirmRow } from "./ConfirmRow";
+import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { LaneActionButtons } from "./LaneActionButtons";
+import { usePhoneWidth } from "./phone";
 import { pausedBarNote } from "./waitWords";
 import { PausedSince } from "./PausedSince";
 import { greyedReason, useLaneActionPress, useStillAsking, type LaneActionCalls } from "./laneActions";
@@ -104,54 +106,82 @@ interface Props {
   calls?: LaneActionCalls;
   /** Called after an action succeeds, so the page can load the card again. */
   onMoved: () => void;
-  /** A state line before the buttons: only Spec's review state. */
+  /** A state line under the buttons: the turn's status, and Spec's review state. */
   state?: ReactNode;
   /** A question or permission waits: the buttons go quiet (none primary), and keep their confirmations. */
   quiet?: boolean;
   /**
-   * The card, for the paused line: "Paused since 14:02 ·" and why nothing runs, before Resume
+   * The card, for the paused line: "Paused since 14:02 ·" and why nothing runs, under Resume
    * (docs/specs/2026-12-04-pause-a-card.md). Left out, the bar draws no paused line.
    */
   paused?: CardDetail | null;
-  /** A line of its own under the buttons, at their end, before the reason line: Spec's pause switch. */
+  /** At the end of the line under the buttons: Spec's pause switch. */
   control?: ReactNode;
 }
 
 /**
+ * The bar's order in every lane: the main action first, at the text's edge, then the others, and Pause last, at the
+ * row's end. So the button you came for is always in the same place.
+ */
+export function barOrder(actions: readonly LaneActionState[]): LaneActionState[] {
+  const rank = (action: LaneActionState) => (action.id === "pause" ? 2 : action.primary ? 0 : 1);
+  return [...actions].sort((a, b) => rank(a) - rank(b));
+}
+
+/**
  * The lane bar, at the top of the right column (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md):
- * every lane action on offer, the reason line, and its own error line. It holds buttons, Spec's review state, its pause
- * switch and the reason, never a prompt. With nothing to show it isn't drawn.
+ * one row of buttons, then one line under it for what stands behind them: the state, the paused line, the reason a
+ * button is greyed, and Spec's pause switch at its end. It never holds a prompt, and with nothing to show it isn't
+ * drawn.
+ *
+ * On a phone the buttons are pinned to the bottom of the window: the main one, and the rest behind More once there are
+ * three. Pause is in the card's ☰ there. While a question waits, only a button you can press is pinned, so the
+ * question is all there is to answer.
  */
 export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false, paused = null, control }: Props) {
   const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(cardId, { calls, onMoved });
   const asking = useStillAsking(actions, confirming, cancel);
+  const phone = usePhoneWidth();
+  const [more, setMore] = useState(false);
   const pausedNote = paused ? pausedBarNote(paused) : null;
   if (actions.length === 0 && !state && !pausedNote) return null;
   const reason = greyedReason(actions);
+  const all = barOrder(actions).filter((action) => !phone || (action.id !== "pause" && (!quiet || action.enabled)));
+  const folds = phone && all.length > 2;
+  const shown = folds && !more ? all.slice(0, 1) : all;
   return (
-    <div
-      className={styles.bar}
-      role="group"
-      aria-label="Lane actions"
-      data-state={state ? true : undefined}
-      data-quiet={quiet || undefined}
-    >
-      <div className={styles.row}>
-        {state}
-        {pausedNote && paused?.paused ? (
-          <p className={styles.state} data-paused role="status">
-            <PausedSince since={paused.paused.since} /> · {pausedNote}
-          </p>
-        ) : null}
-        <LaneActionButtons actions={actions} press={press} busy={busy} compact quiet={quiet} />
-      </div>
-      {control ? <div className={styles.control}>{control}</div> : null}
-      {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}
-      {reason ? <p className={styles.reason}>{reason}</p> : null}
-      {error ? (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
+    <div className={styles.bar} role="group" aria-label="Lane actions" data-quiet={quiet || undefined}>
+      {shown.length > 0 || asking || error ? (
+        <div className={styles.dock}>
+          <div className={styles.row}>
+            <LaneActionButtons actions={shown} press={press} busy={busy} compact quiet={quiet} />
+            {folds ? (
+              <Button compact className={styles.more} aria-expanded={more} onClick={() => setMore(!more)}>
+                {more ? "Less" : "More"}
+              </Button>
+            ) : null}
+          </div>
+          {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}
+          {error ? (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {state || pausedNote || reason || control ? (
+        <div className={styles.foot}>
+          <div className={styles.notes}>
+            {state}
+            {pausedNote && paused?.paused ? (
+              <p className={styles.state} data-paused role="status">
+                <PausedSince since={paused.paused.since} /> · {pausedNote}
+              </p>
+            ) : null}
+            {reason ? <p className={styles.reason}>{reason}</p> : null}
+          </div>
+          {control ? <div className={styles.control}>{control}</div> : null}
+        </div>
       ) : null}
     </div>
   );

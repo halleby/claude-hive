@@ -267,4 +267,10 @@ ul {
   select {
     font-size: var(--text-input-touch);
   }
+
+  /* What scrolls into view, such as a History visit or a Tokens round, stops below the pinned header instead of under
+     it. A panel with its own scrollbar doesn't move. */
+  html {
+    scroll-padding-top: var(--header-height-phone);
+  }
 }

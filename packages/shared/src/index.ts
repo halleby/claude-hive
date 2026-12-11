@@ -1640,6 +1640,17 @@ export interface DeleteResult {
   left: string[];
 }
 
+/**
+ * Accept (POST /api/cards/:id/accept). `land` true is Accept & land on main: Land on main's checks run before the card
+ * leaves Try it, and it starts or queues its landing as it enters Ship
+ * (docs/changelog/2026-12-10-upstream-through-013e445.md).
+ */
+export interface AcceptBody {
+  land?: boolean;
+  /** As `LandBody.owed`: you confirmed landing with a step still owed that doesn't run after the landing. */
+  owed?: boolean;
+}
+
 /** Land on main (POST /api/cards/:id/land). `discard` throws away the worktree's uncommitted work first. */
 export interface LandBody {
   discard?: boolean;

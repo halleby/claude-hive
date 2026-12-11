@@ -28,6 +28,7 @@
     "back-to-tryit": "undo-2",
     "move-on": "skip-forward",
     "send-back": "message-square-reply",
+    "accept-land": "git-merge",
     "accept": "check",
     "land": "git-merge",
     "discard-and-land": "git-merge",

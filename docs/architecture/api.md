@@ -34,8 +34,8 @@ POST   /api/cards/:id/resume              Resume a paused card: the stored turn 
 POST   /api/cards/:id/park                Park the card: back to Ideas, its work kept on its branch; answers the card's summary; 409 in Ship, Done and Ideas, while Build brings in main, while a Pause or Resume runs, and while the card holds turns for the restart
 POST   /api/cards/:id/seed                Prepare test data again, in Try it only: the app stops and the seeder runs again; 409 while it runs, while the card is paused or waits
 POST   /api/cards/:id/retry               Send a failed turn's message again
-POST   /api/cards/:id/accept              Accept in Try it
-GET    /api/cards/:id/ship                What Land on main would do now
+POST   /api/cards/:id/accept              Accept in Try it { land?, owed? }: `land` is Accept & land on main, and its landing checks run first, so a 409 leaves the card in Try it; `owed` is as in /land; 400 for a `land` that isn't true or false
+GET    /api/cards/:id/ship                What Land on main would do now, for a card in Try it or Ship
 POST   /api/cards/:id/land                Land on main { discard?, owed? }: `owed` is your confirm for a step still owed that doesn't run after the landing, and the route refuses with 409 without it; answers once the card lands or is queued
 POST   /api/cards/:id/leave-queue         Take a queued card out of its project's Land on main queue
 POST   /api/cards/:id/back-to-tryit       Out of Ship, until Ship is built

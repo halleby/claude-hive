@@ -848,6 +848,8 @@
   --text-input-touch: 16px;
   /* A target on a phone: 44px, for a thumb. The desktop's --target-min is 32px */
   --target-touch: 44px;
+  /* The phone's pinned header: its row of touch targets, its padding and its hairline (Header.module.css) */
+  --header-height-phone: calc(var(--target-touch) + 2 * var(--space-2) + var(--border-width));
   /* Behind a sheet that drops from the phone header: New idea, ☰. One value dims a light page and a dark one alike, so
      the dark theme, which overrides only the role tokens on tokens.test's list, needs none of its own */
   --color-scrim: rgba(0, 0, 0, 0.4);

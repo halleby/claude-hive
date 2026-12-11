@@ -8,7 +8,7 @@ import { startWaitReason, stillWaits, type WaitLink } from "./waits";
 
 export type LaneActionId =
   | "start" | "good" | "skip-mockup" | "keep" | "dont-keep" | "review" | "review-signoff" | "signoff" | "retry" | "back-to-spec" | "back-to-build" | "move-on"
-  | "send-back" | "accept" | "land" | "discard-and-land" | "leave-queue" | "back-to-tryit" | "stop" | "pause" | "resume" | "park"
+  | "send-back" | "accept-land" | "accept" | "land" | "discard-and-land" | "leave-queue" | "back-to-tryit" | "stop" | "pause" | "resume" | "park"
   | "run-step" | "mark-done";
 
 /**
@@ -34,8 +34,9 @@ export const LANE_ACTIONS = {
   // A Send back whose pick failed offers both lanes on its error line (docs/specs/2026-11-28-try-it-send-back.md)
   // Stop ends the seeder while it prepares the test data (docs/specs/2026-12-03-test-data-for-try-it.md), and a step or
   // its read-back while it runs. Run the step and Mark it done act on a step outside the repo still owed
-  // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
-  tryit: ["run-step", "mark-done", "send-back", "accept", "retry", "back-to-build", "back-to-spec", "stop", "pause", "resume"],
+  // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md). Accept & land on main accepts the card and
+  // lands it in one press (docs/changelog/2026-12-10-upstream-through-013e445.md).
+  tryit: ["run-step", "mark-done", "send-back", "accept-land", "accept", "retry", "back-to-build", "back-to-spec", "stop", "pause", "resume"],
   // Leave the queue shows while the card waits its turn to land (docs/specs/2026-11-29-queue-land-on-main.md)
   ship: [
     "land", "discard-and-land", "leave-queue", "run-step", "mark-done", "back-to-tryit", "retry", "back-to-build", "stop",
@@ -59,6 +60,7 @@ export const LANE_ACTION_LABEL: Record<LaneActionId, string> = {
   "back-to-build": "Back to Build",
   "move-on": "Move on",
   "send-back": "Send back",
+  "accept-land": "Accept & land on main",
   accept: "Accept",
   land: "Land on main",
   "discard-and-land": "Discard them and land",
@@ -72,8 +74,8 @@ export const LANE_ACTION_LABEL: Record<LaneActionId, string> = {
   "mark-done": "Mark it done",
 };
 
-/** The page's main button for its lane. */
-const PRIMARY: ReadonlySet<LaneActionId> = new Set<LaneActionId>(["start", "good", "keep", "signoff", "send-back", "land", "resume"]);
+/** The page's main button for its lane. Try it's depends on the feedback box and the owed step: `laneActions` decides it. */
+const PRIMARY: ReadonlySet<LaneActionId> = new Set<LaneActionId>(["start", "good", "keep", "signoff", "land", "resume"]);
 
 /** One action on offer, as a button shows it: greyed with its reason when it isn't enabled. */
 export interface LaneActionState {
@@ -141,6 +143,13 @@ export function landOwedQuestion(name: string): string {
     "until the step is done.";
 }
 
+/**
+ * Why Accept & land on main is refused while the card's worktree has uncommitted work: in Try it there is nothing to
+ * discard it with, so the words name the way. Home's confirm row greys its button with them.
+ */
+export const UNCOMMITTED_IN_TRY_IT =
+  "The card's worktree has uncommitted work that wouldn't land. Press Accept, then Discard them and land in Ship, or send the card back.";
+
 /** What Mark it done asks first (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Try it). */
 export function markDoneQuestion(name: string): string {
   return `Mark “${name}” done? No read-back runs, and History says you marked it.`;
@@ -153,6 +162,8 @@ export function markDoneQuestion(name: string): string {
 function confirmLine(id: LaneActionId, input: LaneActionInput): string | null {
   if (id === "park") return parkQuestion(input.branch ?? null, parkWaitCard(input));
   if (id === "mark-done" && input.step) return markDoneQuestion(input.step.name);
+  // Accept & land on main asks what Land on main asks: a step that doesn't run after the landing is still owed.
+  if (id === "accept-land" && input.step && input.step.when !== "after") return landOwedQuestion(input.step.name);
   if (id === "pause") return input.queuePlace != null ? PAUSE_LEAVES_QUEUE : null;
   const status = input.turnStatus;
   const session = TALK_SESSION[input.lane];
@@ -305,8 +316,8 @@ function landReason(input: LaneActionInput, uncommitted: boolean): string | null
 }
 
 /**
- * Try it's first reason, shared by Send back and Accept. The spec keeper's questions are asked in Check, so none waits
- * here (docs/specs/2026-11-28-keeper-questions-in-check.md).
+ * Try it's first reason, shared by Send back, Accept & land on main and Accept. The spec keeper's questions are asked
+ * in Check, so none waits here (docs/specs/2026-11-28-keeper-questions-in-check.md).
  */
 function tryItReason(input: LaneActionInput): string | null {
   if (input.seeding) return "The seeder is preparing the test data. Wait for it, or Stop it to try the app as it is.";
@@ -358,6 +369,12 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
     }
     case "accept":
       return greyed(tryItReason(input) ?? (input.sendBack ? "Send your feedback, or edit it away first." : null));
+    case "accept-land":
+      // Accept's reasons first, then the box's: one press lands on main with no way back, so a mis-click mustn't also
+      // drop the words you meant to send. Home passes no feedback, so the box never greys it there.
+      return greyed(tryItReason(input)
+        ?? (input.sendBack ? "Send your feedback, or edit it away first." : null)
+        ?? (input.hasFeedback ? "Send your feedback, or clear it first." : null));
     case "land":
       return greyed(landReason(input, true));
     case "discard-and-land":
@@ -414,7 +431,9 @@ export const RECOMMENDED_SUFFIX = " (Recommended)";
  * The actions on offer for a card, in LANE_ACTIONS order, each with its label, whether it's enabled, and why not. In
  * Refine with a route, the recommended Good comes first and is the primary button, and the other Good isn't. On a
  * plan's wait, Park comes first and is the main button: the line, the lane bar and Home all read this one order
- * (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The actions).
+ * (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The actions). In Try it the main button is Send back
+ * while the feedback box has text, else Accept & land on main, beside Run the step only while what's owed runs after
+ * the landing; plain Accept never is.
  */
 export function laneActions(input: LaneActionInput): LaneActionState[] {
   const last = input.lastChat;
@@ -442,7 +461,9 @@ export function laneActions(input: LaneActionInput): LaneActionState[] {
       // Park is the main button on a plan's wait, the one line that carries it.
       : PRIMARY.has(id) || (id === "park" && last?.kind === "error" && !!last.wait)
         // Run the step is the main action in Try it, and in Ship once the card has landed; before that, Land on main is.
-        || (id === "run-step" && (input.lane === "tryit" || !!input.step?.landed));
+        || (id === "run-step" && (input.lane === "tryit" || !!input.step?.landed))
+        || (id === "send-back" && input.hasFeedback)
+        || (id === "accept-land" && !input.hasFeedback && (!input.step || input.step.when === "after"));
     return [{ id, label, primary, enabled, reason, ...(confirm ? { confirm } : {}) }];
   });
 }

@@ -14,7 +14,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type {
   SessionFeed, SessionSummary, RideRole, TranscriptState, CardTokens, CardVisits,
   AmendmentInfo, AnswerBody, BoardResponse, Brief, Bug, CardDetail, CardHistory, CardSummary, CardWaiting, ChatAuthor, ChatItem, CheckRound, ErrorAction,
-  ExplainedIssue, FeedbackBody, FileChange, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
+  AcceptBody, ExplainedIssue, FeedbackBody, FileChange, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
   LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, PendingItem, Plan, ProjectColor, ProjectIcon, ProjectIdeas, ProjectRemoval, ProjectsResponse,
   ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
@@ -27,7 +27,7 @@ import {
   startWaitReason, stillWaits, waitingChain, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
   howToVerify, whatYouGet, PROJECT_ICONS, fillSlots, NO_BRIEF, resultOf, goesToPath, nextStep, owedSteps,
-  runsAfterLandingReason, landOwedQuestion, type ChainCard,
+  runsAfterLandingReason, landOwedQuestion, UNCOMMITTED_IN_TRY_IT, type ChainCard,
 } from "@hive/shared";
 import {
   CHECK_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterCheckPasses, laneAfterOwed,
@@ -75,6 +75,7 @@ import {
   fakeApps, openableUrl, portFromUrl, runToEnd, type AppEntry, type AppRunner, type FailedRun, type OnceChange,
   type OnceEntry, type RunResult,
 } from "./preview/apps";
+import { failureExcerpt } from "./preview/failureExcerpt";
 import { cardPorts, fakePorts, type PortService } from "./preview/ports";
 import { putBack, removeHeld, retryHeld, setAside } from "./preview/localData";
 import { BROWSER_REFUSED, BROWSER_TOOLS, browserServer } from "./sessions/sdkRunner";
@@ -867,6 +868,15 @@ const ROLE_WORDS: Record<string, string> = {
   developer: "developer", reviewer: "reviewer", [TESTER]: "tester", [SEEDER]: "seeder", [SPEC_REVIEWER]: "spec reviewer",
   [SETUP]: "setup", [COMMITTER]: "committer",
 };
+
+/**
+ * A message a UserPromptSubmit hook blocked, in a chat line: "A UserPromptSubmit hook blocked the message to the
+ * tester, so the tester never started: Sonar detected secrets in prompt."
+ * (docs/changelog/2026-12-10-upstream-through-013e445.md)
+ */
+function hookBlockedLine(who: string, reason: string): string {
+  return `A UserPromptSubmit hook blocked the message to the ${who}, so the ${who} never started: ${sentence(reason)}`;
+}
 
 /** A passing failure in words: what happened, and how it reads when it happens again. */
 function passingWords(error: string): { cause: string; still: string } {
@@ -4103,7 +4113,11 @@ export class Hive {
   private async onPlannerEnded(cardId: string, outcome: TurnOutcome, stopped: boolean): Promise<void> {
     const fail = (message: string, actions: LaneErrorAction<"plan">[]) => this.addError(cardId, "plan", message, actions);
     if (stopped || (outcome.kind === "ok" && outcome.interrupted)) return fail("The planner was stopped.", ["retry"]);
-    if (outcome.kind === "error") return fail(outcome.line ?? `The planner failed: ${outcome.message}`, ["retry"]);
+    if (outcome.kind === "error") {
+      // A hook that blocked the message blocks it again on Retry: the way out a missing plan offers is offered too.
+      const blocked = outcome.blockedByHook !== undefined;
+      return fail(outcome.line ?? `The planner failed: ${outcome.message}`, blocked ? ["retry", "back-to-spec"] : ["retry"]);
+    }
     const report = parsePlanReport(outcome.report);
     if (!report) return fail("The planner didn't return a plan.", ["retry", "back-to-spec"]);
     if (report.status === "blocked") {
@@ -5433,8 +5447,15 @@ export class Hive {
     this.review(cardId, diff, opts);
   }
 
-  /** You accept the card: it goes on to Ship. */
-  async accept(cardId: string): Promise<CardSummary> {
+  /**
+   * You accept the card: it goes on to Ship. With `land`, Accept & land on main: Land on main's checks run first, inside
+   * the move, so a refusal leaves the card in Try it with its app running, and the card then starts or queues its
+   * landing as it enters Ship. The move's lock keeps Send back, Park, Delete and a second press out while git runs, so
+   * it needs no `pressing` mark (docs/changelog/2026-12-10-upstream-through-013e445.md).
+   */
+  async accept(cardId: string, body: AcceptBody = {}): Promise<CardSummary> {
+    if (body?.land !== undefined && typeof body.land !== "boolean") throw new HttpError(400, "land must be true or false.");
+    const land = body?.land === true;
     const card = this.requireCard(cardId);
     const to = laneAfter(card.lane, "accept");
     if (!to) throw new HttpError(409, "Only a card in Try it can be accepted.");
@@ -5443,12 +5464,30 @@ export class Hive {
     this.refuseWhileWaiting(card);
     if (card.sendBack) throw new HttpError(409, "Send your feedback, or edit it away first.");
     this.refuseWhileKeeperAsks(cardId);
+    const worktree = card.worktreePath;
+    if (land) {
+      if (!worktree || !card.branch) throw new HttpError(409, "Only a card with a worktree can land on main.");
+      this.refuseLandingOwed(card, body.owed);
+    }
     return this.oneMoveAtATime(cardId, async () => {
+      if (land) {
+        const root = this.db.getProject(card.projectId)!.path;
+        const failure = await this.landingCheck(worktree!, root, { allowUncommitted: false });
+        if (failure.kind !== "ok") throw new HttpError(409, pressRefusal(failure, "Accept & land on main"));
+        // Nothing is touched yet: a card a Delete began on before the press stays as it is.
+        if (this.deleting.has(cardId)) throw new HttpError(409, "The card is being deleted.");
+      }
       await this.apps.clear(cardId);
       await this.stopCardServers(cardId, "tryit");
-      this.db.updateCard(cardId, { lane: to, appStopped: false });
+      // A card that lands enters Ship ▶ working, so no event shows it waiting there for a press it won't need.
+      this.db.updateCard(cardId, { lane: to, appStopped: false, ...(land ? { state: "working" as const } : {}) });
       this.db.addEvent(cardId, "accept", {}, randomUUID());
       this.emitCard(cardId);
+      if (land) {
+        // No await since the lane changed, so the decision is one synchronous step, as Land on main's is.
+        this.addNote(cardId, "ship", "Accepted in Try it with Accept & land on main.");
+        this.startOrQueueLanding(cardId, card.projectId);
+      }
       return this.summary(cardId);
     });
   }
@@ -5749,10 +5788,13 @@ export class Hive {
     return this.summary(cardId);
   }
 
-  /** What Land on main would do now, for the Ship page (docs/specs/2026-11-27-ship-lane.md, The page). */
+  /**
+   * What Land on main would do now, for the Ship page (docs/specs/2026-11-27-ship-lane.md, The page), and for Home's
+   * confirm row before Accept & land on main in Try it.
+   */
   async shipPlan(cardId: string): Promise<ShipPlan> {
     const card = this.requireCard(cardId);
-    if (card.lane !== "ship") throw new HttpError(409, "Only a card in Ship has a landing to plan.");
+    if (card.lane !== "ship" && card.lane !== "tryit") throw new HttpError(409, "Only a card in Try it or Ship has a landing to plan.");
     const root = this.db.getProject(card.projectId)!.path;
     const origin = await this.deps.git.hasOrigin(root);
     const test = this.landingTests(card);
@@ -5804,10 +5846,7 @@ export class Hive {
     if (this.landingProjects.get(card.projectId) === cardId) throw new HttpError(409, "The card is landing.");
     if (card.queueTicket !== null) throw new HttpError(409, "The card is already queued to land.");
     this.refuseWhilePressing(cardId);
-    // A step outside the repo still owed that doesn't run after the landing: Land on main asks first, as it guards
-    // `discard` (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Ship keeps what is still owed).
-    const yesOwed = owedSteps(card.result, card.stepRuns, this.checkLeftOut(card)).find((s) => s.when !== "after");
-    if (yesOwed && body?.owed !== true) throw new HttpError(409, landOwedQuestion(yesOwed.name));
+    this.refuseLandingOwed(card, body?.owed);
     // While the restart hands over, nothing may start git the exit would cut off: a landing that waited for the limit
     // and carries on now queues without its checks, which run again when its turn comes after the restart
     // (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md).
@@ -5826,37 +5865,54 @@ export class Hive {
       const root = this.db.getProject(card.projectId)!.path;
       const discard = body?.discard === true;
       const failure = await this.landingCheck(card.worktreePath, root, { allowUncommitted: discard });
-      if (failure.kind !== "ok") throw new HttpError(409, pressRefusal(failure));
+      if (failure.kind !== "ok") throw new HttpError(409, pressRefusal(failure, "Land on main"));
       if (discard) {
         await this.deps.git.discardChanges(card.worktreePath);
         this.addNote(cardId, "ship", "Discarded the uncommitted work in the card's worktree.");
       }
-      // Decided after the last await, in one synchronous step, so racing presses and a landing that ended during the
-      // checks can't break press order.
       const now = this.db.getCard(cardId);
       if (!now || now.lane !== "ship" || this.deleting.has(cardId)) throw new HttpError(409, "The card has left Ship.");
-      const projectId = card.projectId;
-      // While the restart's gate is up nothing starts landing: the card queues as if another card were landing, and
-      // lands after the restart (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, No new turn starts).
-      const gateUp = !!this.deps.gate?.up;
-      if (!gateUp && !this.landingProjects.has(projectId) && this.queuedCards(projectId).length === 0) {
-        this.landingProjects.set(projectId, cardId);
-        this.setState(cardId, "working");
-        void this.runLanding(cardId);
-        return;
-      }
-      this.db.updateCard(cardId, { queueTicket: this.db.nextQueueTicket(), state: "working" });
-      const place = this.summary(cardId).queuePlace ?? 1;
-      this.addNote(cardId, "ship", gateUp
-        ? `The hive is about to restart, so the card lands after it: ${ordinal(place)} in line.`
-        : `Queued to land on main: ${ordinal(place)} in line.`);
-      this.renumber(projectId);
-      // Nothing lands, yet a card waits: the queue stalled, so start it again.
-      if (!this.landingProjects.has(projectId)) this.landNext(projectId);
+      this.startOrQueueLanding(cardId, card.projectId);
     } finally {
       this.pressing.delete(cardId);
       endWork();
     }
+  }
+
+  /**
+   * A step outside the repo still owed that doesn't run after the landing: Land on main and Accept & land on main ask
+   * first, and send `owed` once you said yes
+   * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Ship keeps what is still owed).
+   */
+  private refuseLandingOwed(card: CardRow, owed: boolean | undefined): void {
+    const step = owedSteps(card.result, card.stepRuns, this.checkLeftOut(card)).find((s) => s.when !== "after");
+    if (step && owed !== true) throw new HttpError(409, landOwedQuestion(step.name));
+  }
+
+  /**
+   * A card in Ship that passed the press's checks lands at once, claiming its project's lock, or takes a ticket in the
+   * project's queue. Land on main and Accept & land on main both end here. The caller decides after its last await and
+   * calls this in the same synchronous step, so racing presses and a landing that ended during the checks can't break
+   * press order.
+   */
+  private startOrQueueLanding(cardId: string, projectId: string): void {
+    // While the restart's gate is up nothing starts landing: the card queues as if another card were landing, and
+    // lands after the restart (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, No new turn starts).
+    const gateUp = !!this.deps.gate?.up;
+    if (!gateUp && !this.landingProjects.has(projectId) && this.queuedCards(projectId).length === 0) {
+      this.landingProjects.set(projectId, cardId);
+      this.setState(cardId, "working");
+      void this.runLanding(cardId);
+      return;
+    }
+    this.db.updateCard(cardId, { queueTicket: this.db.nextQueueTicket(), state: "working" });
+    const place = this.summary(cardId).queuePlace ?? 1;
+    this.addNote(cardId, "ship", gateUp
+      ? `The hive is about to restart, so the card lands after it: ${ordinal(place)} in line.`
+      : `Queued to land on main: ${ordinal(place)} in line.`);
+    this.renumber(projectId);
+    // Nothing lands, yet a card waits: the queue stalled, so start it again.
+    if (!this.landingProjects.has(projectId)) this.landNext(projectId);
   }
 
   /** Land on main is still running its checks for the card: nothing may move or delete it until it decides. */
@@ -6652,7 +6708,11 @@ export class Hive {
   private async onDeveloperEnded(cardId: string, session: SessionRow, outcome: TurnOutcome, stopped: boolean): Promise<void> {
     const fail = (message: string, actions: LaneErrorAction<"build">[]) => this.addError(cardId, "build", message, actions);
     if (stopped || (outcome.kind === "ok" && outcome.interrupted)) return fail("The developer was stopped.", ["retry"]);
-    if (outcome.kind === "error") return fail(outcome.line ?? `The developer failed: ${outcome.message}`, ["retry"]);
+    if (outcome.kind === "error") {
+      // A hook that blocked the message blocks it again on Retry: the way out a missing report offers is offered too.
+      const blocked = outcome.blockedByHook !== undefined;
+      return fail(outcome.line ?? `The developer failed: ${outcome.message}`, blocked ? ["retry", "back-to-spec"] : ["retry"]);
+    }
     const report = parseDeveloperReport(outcome.report);
     if (!report) return fail("The developer didn't return a report.", ["retry", "back-to-spec"]);
     if (report.status === "blocked") {
@@ -6960,7 +7020,11 @@ export class Hive {
   private onReviewerEnded(cardId: string, outcome: TurnOutcome, stopped: boolean): void {
     const fail = (message: string, actions: LaneErrorAction<"check">[]) => this.addError(cardId, "check", message, actions);
     if (stopped || (outcome.kind === "ok" && outcome.interrupted)) return fail("The reviewer was stopped.", ["retry"]);
-    if (outcome.kind === "error") return fail(outcome.line ?? `The reviewer failed: ${outcome.message}`, ["retry"]);
+    if (outcome.kind === "error") {
+      // A hook that blocked the message blocks it again on Retry: the way out a missing report offers is offered too.
+      const blocked = outcome.blockedByHook !== undefined;
+      return fail(outcome.line ?? `The reviewer failed: ${outcome.message}`, blocked ? ["retry", "move-on"] : ["retry"]);
+    }
     // A reviewer that can't review, or can't report, may do so every time: Move on keeps the card from being stuck.
     const report = parseCheckReport(outcome.report);
     if (!report) return fail("The reviewer didn't return a report.", ["retry", "move-on"]);
@@ -7399,7 +7463,11 @@ export class Hive {
   private onTesterEnded(cardId: string, outcome: TurnOutcome, stopped: boolean): void {
     const fail = (message: string, actions: LaneErrorAction<"check">[]) => this.addError(cardId, "check", message, actions);
     if (stopped || (outcome.kind === "ok" && outcome.interrupted)) return fail("The tester was stopped.", ["retry"]);
-    if (outcome.kind === "error") return fail(outcome.line ?? `The tester failed: ${outcome.message}`, ["retry"]);
+    if (outcome.kind === "error") {
+      // A hook that blocked the message blocks it again on Retry: the way out a missing report offers is offered too.
+      const blocked = outcome.blockedByHook !== undefined;
+      return fail(outcome.line ?? `The tester failed: ${outcome.message}`, blocked ? ["retry", "move-on"] : ["retry"]);
+    }
     // A tester that can't check, or can't report, may do so every time: Move on lands the round as it stands.
     const report = parseTesterReport(outcome.report);
     if (!report) return fail("The tester didn't return a report.", ["retry", "move-on"]);
@@ -9527,6 +9595,10 @@ export class Hive {
               }
             }
           }
+          // A message a hook blocked never reached the session: the line says so, and names the role.
+          if (!stopped && ended.kind === "error" && ended.blockedByHook !== undefined && !ended.line) {
+            ended = { ...ended, line: hookBlockedLine(this.whoOf(this.requireCard(cardId), session), ended.blockedByHook) };
+          }
           // Before the role's handler, which may sign the card off by itself: a talk turn that failed or stopped leaves no
           // status, and a spec writer's `waiting` ends the hive's own sign-off
           // (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, The hive's own sign-off).
@@ -10942,14 +11014,18 @@ type LandingCheck =
   | { kind: "checkout" };
 
 /** A failed check at the press: a 409 in today's words. */
-function pressRefusal(check: Exclude<LandingCheck, { kind: "ok" }>): string {
-  if (check.kind === "uncommitted") return "The card's worktree has uncommitted work that wouldn't land. Discard it, or send the card back.";
+function pressRefusal(check: Exclude<LandingCheck, { kind: "ok" }>, button: "Land on main" | "Accept & land on main"): string {
+  if (check.kind === "uncommitted") {
+    return button === "Land on main"
+      ? "The card's worktree has uncommitted work that wouldn't land. Discard it, or send the card back."
+      : UNCOMMITTED_IN_TRY_IT;
+  }
   if (check.kind === "unpushed") {
     return `Your local main has ${count(check.unpushed, "commit", "commits")} that ${check.unpushed === 1 ? "isn't" : "aren't"} ` +
-      "on origin. Push them first, then press Land on main.";
+      `on origin. Push them first, then press ${button}.`;
   }
   return "Your checkout has main checked out with uncommitted changes, and without a remote main can only move through " +
-    "it. Commit or stash them, then press Land on main again.";
+    `it. Commit or stash them, then press ${button} again.`;
 }
 
 /** A failed check when the card's turn came: its error line in Ship, with Retry. */
@@ -10993,12 +11069,12 @@ function noFileFailedTwice(first: FailedRun, second: FailedRun): boolean {
 }
 
 /**
- * Ship's error line when the tests failed on the squash: the run's failures, then its last 30 lines of output. After
- * a second run it also names the first run's failures when they differ, and the test files that failed in both runs.
- * With no failure named, it's the reason and the last lines alone.
+ * Ship's error line when the tests failed on the squash: the run's failures, then its output from just before the first
+ * one and its last lines (`failureExcerpt`). After a second run it also names the first run's failures when they differ,
+ * and the test files that failed in both runs. With no failure named, it's the reason and the output alone.
  */
 function testsFailed(run: FailedRun, first: FailedRun | null): string {
-  const tail = run.output.slice(-30).join("\n");
+  const shown = failureExcerpt(run.output).join("\n");
   const firstDiffers = first !== null && !sameFailures(first.failures, run.failures);
   const both = first !== null && run.code !== null ? filesInBoth(first, run) : [];
   return [
@@ -11006,7 +11082,7 @@ function testsFailed(run: FailedRun, first: FailedRun | null): string {
     ...failedLines("Failed:", run.failures),
     ...(firstDiffers ? failedLines("Failed in the first run:", first.failures) : []),
     ...(both.length ? [`Failed in both runs: ${both.join(", ")}`] : []),
-    ...(tail ? [tail] : []),
+    ...(shown ? [shown] : []),
   ].join("\n\n");
 }
 
