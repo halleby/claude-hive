@@ -13,12 +13,6 @@
   font-weight: var(--weight-semibold);
 }
 
-/* The plan's own heading sits under the row's question. */
-.panel h3 {
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-}
-
 .muted {
   color: var(--color-text-muted);
   font-size: var(--text-xs);

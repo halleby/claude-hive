@@ -60,22 +60,52 @@ async function open() {
   return screen.findByRole("group", { name: "Land Fix fonts on main" });
 }
 
+/** The row has read the plan: its own button can be pressed. */
+const ready = (row: HTMLElement, name = "Land on main") =>
+  waitFor(() => expect(within(row).getByRole("button", { name })).toBeEnabled());
+
 afterEach(() => vi.restoreAllMocks());
 
 describe("LandConfirm in a For you entry", () => {
-  it("opens on Land on main without posting, reads the plan and lists its steps and warnings", async () => {
+  it("opens on Land on main without posting, reads the plan and lists its warnings, not the steps it always takes", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
     vi.spyOn(api, "shipPlan").mockResolvedValue(plan({ tests: null, noTestsReason: "No test command.", unpushed: 2 }));
     const land = vi.spyOn(api, "land");
     show();
     await open();
     expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Land Fix fonts on main?")).toBeTruthy();
-    expect(await screen.findByText(/Squash the card onto/)).toBeTruthy();
-    expect(screen.getByText(/No tests will run: No test command\./)).toBeTruthy();
-    expect(screen.getByText(/Push it to origin\/main/)).toBeTruthy();
+    expect(await screen.findByText(/No tests will run: No test command\./)).toBeTruthy();
+    expect(screen.queryByText("Land on main will:")).toBeNull();
+    expect(screen.queryByText(/Squash the card onto/)).toBeNull();
     expect(screen.getAllByText(/2 commits that aren't on origin/).length).toBeGreaterThan(0);
     expect(land).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Back to Try it" })).toBeNull();
+  });
+
+  // docs/changelog/2026-12-11-short-question-before-landing.md
+  it("is only its question and its buttons when nothing is unusual", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "shipPlan").mockResolvedValue(plan());
+    show();
+    const row = await open();
+    await ready(row);
+    expect(row).toHaveTextContent(/^Land Fix fonts on main\?Land on mainCancel$/);
+  });
+
+  it("keeps the button greyed in its place while the plan is read, and lands nothing", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    let read!: (p: ShipPlan) => void;
+    vi.spyOn(api, "shipPlan").mockReturnValue(new Promise((resolve) => (read = resolve)));
+    const land = vi.spyOn(api, "land");
+    show();
+    const row = await open();
+    const button = within(row).getByRole("button", { name: "Land on main" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(land).not.toHaveBeenCalled();
+    read(plan());
+    await ready(row);
+    expect(within(row).getByRole("button", { name: "Land on main" })).toBe(button);
   });
 
   it("says the card would join the queue, with Land on main still enabled", async () => {
@@ -109,7 +139,7 @@ describe("LandConfirm in a For you entry", () => {
     const land = vi.spyOn(api, "land").mockResolvedValue({ ok: true });
     show();
     const row = await open();
-    await screen.findByText(/Squash the card onto/);
+    await ready(row);
     const before = forYou.mock.calls.length;
     // The entry's own button waits while its question is open.
     expect(screen.getAllByRole("button", { name: "Land on main" })[0]).toBeDisabled();
@@ -145,7 +175,7 @@ describe("LandConfirm in a For you entry", () => {
     shipPlan.mockResolvedValue(plan());
     vi.spyOn(api, "land").mockRejectedValue(new Error("Another card is landing."));
     const row = await open();
-    await screen.findByText(/Squash the card onto/);
+    await ready(row);
     fireEvent.click(within(row).getByRole("button", { name: "Land on main" }));
     expect(await screen.findByText("Another card is landing.")).toBeTruthy();
     expect(screen.getByRole("group")).toBeTruthy();
@@ -186,9 +216,25 @@ describe("LandConfirm with a step still owed", () => {
     fireEvent.click(screen.getByRole("button", { name: "Land on main" }));
     const row = await screen.findByRole("group", { name: "Land Fix fonts on main" });
     expect(screen.getByText(/Land on main with a step still owed\? “Publish the draft” hasn't run\./)).toBeTruthy();
-    await screen.findByText(/Squash the card onto/);
+    await ready(row);
     fireEvent.click(within(row).getByRole("button", { name: "Land on main" }));
     await waitFor(() => expect(land).toHaveBeenCalledWith("c1", false, true));
+  });
+
+  it("says where the card stays, and asks nothing, when the step runs after the landing", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "shipPlan").mockResolvedValue(plan());
+    const after: ForYouItem = { ...item, card: { ...item.card, owed: { name: "Deploy", when: "after", state: null } } };
+    render(
+      <MemoryRouter>
+        <ForYouProvider>
+          <ForYouEntry open onOpenChange={() => {}} item={after} nowMs={Date.now()} />
+        </ForYouProvider>
+      </MemoryRouter>,
+    );
+    const row = await open();
+    expect(within(row).getByText("The card stays in Ship, on Home, until “Deploy” is done.")).toBeTruthy();
+    expect(within(row).queryByText(/still owed\?/)).toBeNull();
   });
 });
 
@@ -225,7 +271,7 @@ describe("LandConfirm in Accept & land on main mode", () => {
     const row = await openAccept();
     expect(accept).not.toHaveBeenCalled();
     expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Accept Fix fonts and land it on main?")).toBeTruthy();
-    await screen.findByText(/Squash the card onto/);
+    await ready(row, "Accept & land on main");
     expect(Array.from(row.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["Accept & land on main", "Cancel"]);
     const before = forYou.mock.calls.length;
     fireEvent.click(landButtons(row)[0]!);
@@ -270,14 +316,14 @@ describe("LandConfirm in Accept & land on main mode", () => {
     const shipPlan = vi.spyOn(api, "shipPlan").mockResolvedValue(plan({ unpushed: 2 }));
     showTryIt();
     let row = await openAccept();
-    await screen.findByText(/Squash the card onto/);
+    await screen.findAllByText(/2 commits that aren't on origin/);
     expect(landButtons(row)[0]!.disabled).toBe(true);
     expect(landButtons(row)[0]!.title).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     shipPlan.mockResolvedValue(plan({ checkoutBlocks: true }));
     row = await openAccept();
-    await screen.findByText(/Squash the card onto/);
+    await screen.findAllByText(/main checked out with uncommitted changes/);
     expect(landButtons(row)[0]!.disabled).toBe(true);
     expect(landButtons(row)[0]!.title).toBeTruthy();
   });
@@ -288,7 +334,7 @@ describe("LandConfirm in Accept & land on main mode", () => {
     vi.spyOn(api, "accept").mockRejectedValue(new Error("Tests are failing."));
     showTryIt();
     const row = await openAccept();
-    await screen.findByText(/Squash the card onto/);
+    await ready(row, "Accept & land on main");
     fireEvent.click(landButtons(row)[0]!);
     expect(await screen.findByText("Tests are failing.")).toBeTruthy();
     expect(screen.getByRole("group")).toBeTruthy();
@@ -301,7 +347,7 @@ describe("LandConfirm in Accept & land on main mode", () => {
     showTryIt({ ...tryItItem, card: { ...tryItItem.card, owed: { name: "Publish the draft", when: "yes", state: null } } });
     const row = await openAccept();
     expect(screen.getByText(/Land on main with a step still owed\? “Publish the draft” hasn't run\./)).toBeTruthy();
-    await screen.findByText(/Squash the card onto/);
+    await ready(row, "Accept & land on main");
     fireEvent.click(landButtons(row)[0]!);
     await waitFor(() => expect(accept).toHaveBeenCalledWith("c1", { land: true, owed: true }));
   });

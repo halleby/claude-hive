@@ -8,7 +8,6 @@ import styles from "./ShipPlanView.module.css";
  * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Ship keeps what is still owed).
  */
 export function ShipPlanView({ plan, keepsWorktree = false }: { plan: ShipPlan; keepsWorktree?: boolean }) {
-  const dirty = plan.uncommitted.length > 0;
   return (
     <div className={styles.plan}>
       <h3>Land on main will:</h3>
@@ -33,6 +32,28 @@ export function ShipPlanView({ plan, keepsWorktree = false }: { plan: ShipPlan; 
             : "Remove the card's worktree and branch."}
         </li>
       </ol>
+      <PlanBlocks plan={plan} />
+    </div>
+  );
+}
+
+/**
+ * Only what is unusual about this landing: no tests to run, and what blocks or delays it. Home's question before Land on
+ * main shows this without the steps, which are the same every time
+ * (docs/changelog/2026-12-11-short-question-before-landing.md).
+ */
+export function ShipPlanWarnings({ plan }: { plan: ShipPlan }) {
+  return (
+    <>
+      {plan.tests ? null : <p className={styles.warning}>No tests will run: {plan.noTestsReason}</p>}
+      <PlanBlocks plan={plan} />
+    </>
+  );
+}
+
+function PlanBlocks({ plan }: { plan: ShipPlan }) {
+  return (
+    <>
       {plan.unpushed > 0 ? (
         <p className={styles.warning}>
           Your local main has {plan.unpushed} commits that aren&apos;t on origin. Push them first.
@@ -48,7 +69,7 @@ export function ShipPlanView({ plan, keepsWorktree = false }: { plan: ShipPlan; 
           Another card of this project is landing: this card will join the queue, {ordinal(plan.wouldQueue)} in line.
         </p>
       ) : null}
-      {dirty ? (
+      {plan.uncommitted.length > 0 ? (
         <div className={styles.warning}>
           Uncommitted work in the card&apos;s worktree won&apos;t land:
           <ul className={styles.lines}>
@@ -58,6 +79,6 @@ export function ShipPlanView({ plan, keepsWorktree = false }: { plan: ShipPlan; 
           </ul>
         </div>
       ) : null}
-    </div>
+    </>
   );
 }

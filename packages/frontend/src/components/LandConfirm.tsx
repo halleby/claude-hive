@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { LANE_ACTION_LABEL, landOwedQuestion, UNCOMMITTED_IN_TRY_IT, type OwedStep, type ShipPlan } from "@hive/shared";
+import {
+  LANE_ACTION_LABEL, landOwedQuestion, UNCOMMITTED_IN_TRY_IT, type LaneActionState, type OwedStep, type ShipPlan,
+} from "@hive/shared";
 import { api } from "../api/client";
 import { landActions } from "./laneActions";
-import { ShipPlanView } from "./ShipPlanView";
+import { ShipPlanWarnings } from "./ShipPlanView";
 import { Button } from "./ui/Button";
 import styles from "./LandConfirm.module.css";
 
@@ -21,8 +23,8 @@ interface Props {
 }
 
 /**
- * For you's confirm row for Land on main: what landing will do, then Land on main, or Discard them and land. In
- * `accept-land` mode it asks before Try it's Accept & land on main, with that one button.
+ * For you's confirm row for Land on main: the question, anything unusual about this landing, then Land on main, or
+ * Discard them and land. In `accept-land` mode it asks before Try it's Accept & land on main, with that one button.
  */
 export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus = false }: Props) {
   const accepting = mode === "accept-land";
@@ -72,7 +74,13 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
     }
   }
 
-  let actions = plan ? landActions(plan) : [];
+  // While the plan is read the button stands greyed in its place, so it doesn't appear under a finger on Cancel.
+  const mainId = accepting ? "accept-land" : "land";
+  let actions: LaneActionState[] = plan
+    ? landActions(plan)
+    : planError
+      ? []
+      : [{ id: mainId, label: LANE_ACTION_LABEL[mainId], primary: true, enabled: false, reason: null }];
   if (accepting && plan) {
     // One button, with Land on main's reasons. Uncommitted work can't be discarded in Try it, so its words say the way.
     actions = actions
@@ -106,10 +114,11 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
           {planError}
         </p>
       ) : plan ? (
-        <ShipPlanView plan={plan} keepsWorktree={!!card.owed} />
-      ) : (
-        <p className={styles.muted}>Reading what landing will do…</p>
-      )}
+        <ShipPlanWarnings plan={plan} />
+      ) : null}
+      {card.owed && owedName === null ? (
+        <p className={styles.muted}>The card stays in Ship, on Home, until “{card.owed.name}” is done.</p>
+      ) : null}
       <div className={styles.actions}>
         {actions.map((action) => (
           <Button

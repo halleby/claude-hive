@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -143,7 +143,7 @@ describe("ForYouEntry", () => {
     expect(screen.queryByRole("group")).toBeNull();
     expect(accepted).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Accept & land on main" }));
-    await screen.findByText(/Squash the card onto/);
+    await waitFor(() => expect(within(screen.getByRole("group")).getByRole("button", { name: "Accept & land on main" })).toBeEnabled());
     await userEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Accept & land on main" }));
     expect(accepted).toHaveBeenCalledWith("c1", { land: true });
     vi.restoreAllMocks();
