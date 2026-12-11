@@ -6,7 +6,7 @@ const card = (id: string, lane: CardSummary["lane"], extra: Partial<CardSummary>
   ({ id, title: id, lane, projectId: "p", state: "needs-you", ...extra }) as CardSummary;
 
 // An idea whose card is on main: it needs you, so it is lit.
-const lit = (id: string) => card(id, "ideas", { waitsFor: { id: "x", title: "X", lane: "done", landed: true } as CardSummary["waitsFor"] });
+const lit = (id: string) => card(id, "ideas", { waitsFor: [{ id: "x", title: "X", lane: "done", landed: true, project: null }] as CardSummary["waitsFor"] });
 
 describe("splitIdeas", () => {
   it("shows the oldest two and counts the rest", () => {

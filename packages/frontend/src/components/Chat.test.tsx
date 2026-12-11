@@ -27,7 +27,7 @@ const base: CardDetail = {
   ideaText: "i",
   lane: "refine",
   state: "needs-you",
-  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
   branch: null,
   worktreePath: null,
   brief: null,

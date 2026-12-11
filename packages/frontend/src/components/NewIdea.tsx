@@ -11,6 +11,7 @@ import { Icon } from "./ui/Icon";
 import { IconButton } from "./ui/IconButton";
 import { TextBox } from "./ui/TextBox";
 import { registerUnsent, takeUnsent } from "./unsentText";
+import { waitIds } from "./waitPicks";
 import { WaitsForPicker } from "./WaitsForPicker";
 import styles from "./NewIdea.module.css";
 import { TextField } from "./ui/TextField";
@@ -44,9 +45,9 @@ export function NewIdea() {
   const [projectId, setProjectId] = useState("");
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
-  // The card the idea waits for (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md): the picker is
-  // disabled until a project is chosen, and a change of project clears the pick.
-  const [pick, setPick] = useState<WaitLink | null>(null);
+  // The cards the idea waits for (docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md): the picker is
+  // disabled until a project is chosen, and a change of project keeps the picks, since they may be of any project.
+  const [pick, setPick] = useState<WaitLink[]>([]);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Which button is running: only that one says "Starting…".
@@ -95,7 +96,6 @@ export function NewIdea() {
       setText("");
     }
     if (preset.projectId) {
-      if (preset.projectId !== projectIdRef.current) setPick(null);
       setProjectId(preset.projectId);
     }
     if (preset.title) setTitle(preset.title);
@@ -200,10 +200,11 @@ export function NewIdea() {
     target?.focus();
   }, [open, count, preset]);
 
-  // The button that held focus is gone: focus moves to the held form's first button, so Escape still reaches it.
+  // The button that held focus is gone: focus moves to the held form's first button that isn't greyed, as the picker's
+  // is, so Escape still reaches it.
   const heldKey = startFailed ? `failed:${startFailed.cardId}` : noAnswer ? `no-answer:${noAnswer.cardId}` : null;
   useEffect(() => {
-    if (heldKey) wrapRef.current?.querySelector<HTMLElement>("form button")?.focus();
+    if (heldKey) wrapRef.current?.querySelector<HTMLElement>("form button:not(:disabled)")?.focus();
   }, [heldKey]);
 
   function hide() {
@@ -222,14 +223,14 @@ export function NewIdea() {
       setTitle("");
       setText("");
     }
-    setPick(null);
+    setPick([]);
     hide();
   }
 
   function clearAndHide() {
     setTitle("");
     setText("");
-    setPick(null);
+    setPick([]);
     hide();
   }
 
@@ -270,7 +271,7 @@ export function NewIdea() {
     const cardId = crypto.randomUUID();
     const idea: Idea = { projectId, title: title.trim(), text: text.trim() };
     // Add & start is greyed while a card is picked, so a start never carries a pick.
-    const body: NewCardBody = start ? { ...idea, start: true, id: cardId } : pick ? { ...idea, waitsFor: pick.id } : idea;
+    const body: NewCardBody = start ? { ...idea, start: true, id: cardId } : pick.length > 0 ? { ...idea, waitsFor: waitIds(pick) } : idea;
     let outcome: Outcome = "open";
     try {
       outcome = added(await api.newCard(body), start);
@@ -434,7 +435,6 @@ export function NewIdea() {
                     disabled={locked}
                     onChange={(event) => {
                       setProjectId(event.target.value);
-                      setPick(null);
                     }}
                   >
                     {count > 1 && <option value="">Choose a project</option>}
@@ -470,7 +470,7 @@ export function NewIdea() {
                     onChange={(event) => setText(event.target.value)}
                   />
                 </label>
-                <WaitsForPicker projectId={projectId || null} value={pick?.id ?? null} onChange={setPick} disabled={locked} />
+                <WaitsForPicker projectId={projectId || null} value={pick} onChange={setPick} disabled={locked} short />
                 {startFailed && (
                   <p className={styles.error} role="alert">
                     Added to Ideas, but it didn't start: {startFailed.reason}
@@ -518,7 +518,7 @@ export function NewIdea() {
                     <Button type="submit" variant="primary" compact disabled={!canAdd}>
                       Add
                     </Button>
-                    <Button compact icon="laneActions.start" disabled={!canAdd || pick !== null} onClick={() => void add(true)}>
+                    <Button compact icon="laneActions.start" disabled={!canAdd || pick.length > 0} onClick={() => void add(true)}>
                       {startingBtn === "addStart" ? "Starting…" : "Add & start"}
                     </Button>
                   </>
@@ -531,7 +531,7 @@ export function NewIdea() {
               </>
             )}
           </div>
-          {pick !== null && !held && <p className={styles.note}>Add & start is greyed until then.</p>}
+          {pick.length > 0 && !held && <p className={styles.note}>Add & start is greyed until then.</p>}
         </form>
       )}
     </div>

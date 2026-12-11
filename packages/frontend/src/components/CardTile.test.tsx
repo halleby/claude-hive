@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { CardTile } from "./CardTile";
+import { waitProject } from "./waitFixtures";
 
 const base: CardSummary = {
   id: "c1",
@@ -12,7 +13,7 @@ const base: CardSummary = {
   title: "Seed price history",
   lane: "ideas",
   state: "needs-you",
-  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
 };
 
 describe("CardTile", () => {
@@ -369,19 +370,20 @@ describe("CardTile's icons", () => {
 
 describe("CardTile, an idea that waits for another card", () => {
   afterEach(() => vi.restoreAllMocks());
-  const waiting: CardSummary = { ...base, waitsFor: { id: "w1", title: "Phase 1", lane: "build" } };
+  const waiting: CardSummary = { ...base, waitsFor: [{ id: "w1", title: "Phase 1", lane: "build", project: null }] };
   const tile = (card: CardSummary, extra: Partial<React.ComponentProps<typeof CardTile>> = {}) => (
     <MemoryRouter>
       <CardTile card={card} onStart={async () => {}} onDragStart={() => {}} {...extra} />
     </MemoryRouter>
   );
 
-  it("says what it waits for, linking the card, in two lines at most with the whole in its title and no lane chip", () => {
+  it("lists what it waits for under Waits for, linking the card, with the whole title in its tooltip and its lane at the right edge", () => {
     const { container } = render(tile(waiting));
     expect(screen.getByText(/^Waits for/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Phase 1" })).toHaveAttribute("href", "/cards/w1");
-    expect(screen.queryByText("Build")).toBeNull();
-    expect(container.querySelector("p[data-tile]")).toHaveAttribute("title", "Waits for Phase 1");
+    const link = screen.getByRole("link", { name: "Phase 1" });
+    expect(link).toHaveAttribute("href", "/cards/w1");
+    expect(link.closest("[title]")).toHaveAttribute("title", "Phase 1");
+    expect(link.closest("li")).toHaveTextContent("Build");
     expect(container.querySelector('p svg[data-icon="badges.waits-for"]')).not.toBeNull();
     expect(screen.queryByText("Needs you")).toBeNull();
   });
@@ -395,7 +397,7 @@ describe("CardTile, an idea that waits for another card", () => {
   });
 
   it("is ready once the card is on main: the done circle and its line, the Needs you pill, Start enabled, draggable", () => {
-    const { container } = render(tile({ ...waiting, waitsFor: { id: "w1", title: "Phase 1", lane: "done" } }));
+    const { container } = render(tile({ ...waiting, waitsFor: [{ id: "w1", title: "Phase 1", lane: "done", project: null }] }));
     const line = container.querySelector("p[data-ready]")!;
     expect(line).toHaveTextContent(/^Phase 1 is on main$/);
     expect(line.querySelector('svg[data-icon="lanes.done"]')).not.toBeNull();
@@ -405,9 +407,74 @@ describe("CardTile, an idea that waits for another card", () => {
   });
 
   it("says the card it waited for is on main when that card is gone", () => {
-    const { container } = render(tile({ ...waiting, waitsFor: { id: "w1", title: null, lane: null } }));
+    const { container } = render(tile({ ...waiting, waitsFor: [{ id: "w1", title: null, lane: null, project: null }] }));
     expect(screen.getByText("The card it waited for is on main")).toBeInTheDocument();
     expect(container.querySelector('p[data-ready] svg[data-icon="lanes.done"]')).not.toBeNull();
+  });
+
+  describe("waiting for several cards", () => {
+    const flux = waitProject("p1", "flux");
+    const kit = waitProject("p2", "clau-appkit");
+    const three: CardSummary = {
+      ...base,
+      waitsFor: [
+        { id: "a", title: "Phase 1", lane: "build", project: flux },
+        { id: "b", title: "Screens paint their own ground", lane: "check", project: kit },
+        { id: "c", title: "New kit parts", lane: "done", project: kit },
+      ],
+    };
+
+    it("counts the cards and those on main, and lists each with its lane or on main", () => {
+      render(tile(three));
+      expect(screen.getByText("Waits for 3 cards · 1 on main")).toBeInTheDocument();
+      const items = screen.getAllByRole("listitem");
+      expect(items).toHaveLength(3);
+      expect(items[0]).toHaveTextContent("Phase 1");
+      expect(items[0]).toHaveTextContent("Build");
+      expect(items[2]).toHaveTextContent("on main");
+    });
+
+    it("shows a project only for a card of another project", () => {
+      render(tile(three));
+      const items = screen.getAllByRole("listitem");
+      expect(items[0]).not.toHaveTextContent("flux");
+      expect(items[1]).toHaveTextContent("clau-appkit · Screens paint their own ground");
+    });
+
+    it("says nothing about main when none has landed, and greys Start with every missing card", () => {
+      render(tile({ ...three, waitsFor: three.waitsFor.slice(0, 2) }));
+      expect(screen.getByText("Waits for 2 cards")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Start" })).toHaveAttribute(
+        "title", "Start waits until “Phase 1” and “Screens paint their own ground” are on main.",
+      );
+    });
+
+    it("is ready once all are on main, in the words for several", () => {
+      const done = three.waitsFor.map((link) => ({ ...link, lane: "done" as const }));
+      render(tile({ ...three, waitsFor: done }));
+      expect(screen.getByText("All 3 cards it waited for are on main")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+    });
+
+    it("reads a deleted card inside the list as A deleted card, on main", () => {
+      render(tile({ ...three, waitsFor: [three.waitsFor[0]!, { id: "x", title: null, lane: null, project: null }] }));
+      expect(screen.getAllByRole("listitem")[1]).toHaveTextContent("A deleted card");
+      expect(screen.getAllByRole("listitem")[1]).toHaveTextContent("on main");
+    });
+
+    it("names the ideas that go and the ones that stay in the delete question, and sends only the first", async () => {
+      const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+      const deletedWith = {
+        goes: [{ id: "i2", title: "Phase 2", through: null, project: flux }],
+        stays: [{ id: "o1", title: "Claurity goes live", through: null, project: kit }],
+      };
+      render(tile({ ...base, lane: "build" }, { deletedWith }));
+      await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+      expect(screen.getByText(/This idea waits for it, and is deleted too:/)).toBeInTheDocument();
+      expect(screen.getByText("This idea in another project stays, and no longer waits for it:")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+      expect(deleted).toHaveBeenCalledWith("c1", ["i2"]);
+    });
   });
 
   it("lists a chain of two in the delete question, marks the one that waits through another, and sends their ids", async () => {
@@ -416,7 +483,7 @@ describe("CardTile, an idea that waits for another card", () => {
       { id: "i2", title: "Phase 2", through: null },
       { id: "i3", title: "Phase 3", through: { id: "i2", title: "Phase 2" } },
     ];
-    render(tile({ ...base, lane: "build" }, { chain }));
+    render(tile({ ...base, lane: "build" }, { deletedWith: { goes: chain, stays: [] } }));
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(screen.getByText(/These 2 ideas wait for it, and are deleted too:/)).toBeInTheDocument();
     expect(screen.getByText("Phase 2")).toBeInTheDocument();
@@ -426,7 +493,7 @@ describe("CardTile, an idea that waits for another card", () => {
   });
 
   it("says one idea in the singular", async () => {
-    render(tile({ ...base, lane: "build" }, { chain: [{ id: "i2", title: "Phase 2", through: null }] }));
+    render(tile({ ...base, lane: "build" }, { deletedWith: { goes: [{ id: "i2", title: "Phase 2", through: null }], stays: [] } }));
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(screen.getByText(/This idea waits for it, and is deleted too:/)).toBeInTheDocument();
   });

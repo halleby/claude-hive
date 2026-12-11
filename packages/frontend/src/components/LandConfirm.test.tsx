@@ -15,7 +15,7 @@ import { ForYouEntry } from "./ForYouEntry";
 import { ForYouProvider } from "./forYou";
 
 const item: ForYouItem = {
-  card: { id: "c1", projectId: "p", title: "Fix fonts", lane: "ship", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
+  card: { id: "c1", projectId: "p", title: "Fix fonts", lane: "ship", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [] },
   projectName: "flux",
   projectColor: "blue",
   projectIcon: "anchor",

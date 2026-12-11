@@ -4,7 +4,7 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { APP_VERSION, type HealthResponse, type UpdateIdeaBody, type UpdateProjectBody } from "@hive/shared";
 import type { ProjectChats } from "../chats";
 import type { EventHub } from "../events";
-import { HttpError, type Hive } from "../hive";
+import { HttpError, waitIds, type Hive } from "../hive";
 import type { Notifier, PhoneNotifier, Presence } from "../notifications";
 import { completeFolders } from "../projects/folders";
 import type { Rulebooks } from "../rulebook";
@@ -212,10 +212,10 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.post("/cards", route((req) => {
     const { projectId, title, text, chatId, start, id, waitsFor } = body(req);
     if (start !== undefined && typeof start !== "boolean") throw new HttpError(400, "start must be true or false.");
-    if (waitsFor !== undefined && typeof waitsFor !== "string") throw new HttpError(400, "waitsFor must be a card's id.");
+    const waits = waitIds(waitsFor);
     return start
-      ? hive.createAndStart(projectId, title, text, chatId, id, waitsFor)
-      : hive.createCard(projectId, title, text, chatId, id, waitsFor);
+      ? hive.createAndStart(projectId, title, text, chatId, id, waits)
+      : hive.createCard(projectId, title, text, chatId, id, waits);
   }));
   // Make it phases: every phase of a chat's list as one chain of ideas (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md).
   r.post("/chats/:id/phases", route((req) => {
@@ -225,8 +225,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
       throw new HttpError(400, "Each phase needs a title and an idea.");
     }
     if (start !== undefined && typeof start !== "boolean") throw new HttpError(400, "start must be true or false.");
-    if (waitsFor !== undefined && typeof waitsFor !== "string") throw new HttpError(400, "waitsFor must be a card's id.");
-    return hive.createPhases(param(req, "id"), { phases, waitsFor, start });
+    return hive.createPhases(param(req, "id"), { phases, waitsFor: waitIds(waitsFor), start });
   }));
   r.patch("/cards/:id", route((req) => hive.updateIdea(param(req, "id"), body(req) as UpdateIdeaBody)));
   r.get("/cards/:id", route((req) => hive.cardForPage(param(req, "id"))));

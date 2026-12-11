@@ -1,7 +1,7 @@
 // Deleting a card (docs/specs/2026-11-27-delete-a-card.md), driven through a fake runner on a throwaway repo.
 import { existsSync, rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { HiveEvent } from "@hive/shared";
+import { waitProject, type HiveEvent } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -151,16 +151,17 @@ describe("deleting a card", () => {
       const project = hive.board().projects[0]!;
       const a = hive.createCard(project.id, "Phase 1", "The first phase.").id;
       db.updateCard(a, { lane: "build", state: "working" });
-      const b = hive.createCard(project.id, "Phase 2", "The second phase.", null, undefined, a).id;
-      const c = hive.createCard(project.id, "Phase 3", "The third phase.", null, undefined, b).id;
+      const b = hive.createCard(project.id, "Phase 2", "The second phase.", null, undefined, [a]).id;
+      const c = hive.createCard(project.id, "Phase 3", "The third phase.", null, undefined, [b]).id;
       return { a, b, c };
     }
 
     it("lists them on the card, and deletes them with it when the request names them all", async () => {
       const { a, b, c } = await buildWithChain();
+      const project = waitProject(hive.board().projects[0]!);
       expect(hive.card(a).waitedBy).toEqual([
-        { id: b, title: "Phase 2", through: null },
-        { id: c, title: "Phase 3", through: { id: b, title: "Phase 2" } },
+        { id: b, title: "Phase 2", through: null, project },
+        { id: c, title: "Phase 3", through: { id: b, title: "Phase 2" }, project },
       ]);
       events.length = 0;
       expect(await hive.deleteCard(a, [c, b])).toEqual({ left: [] });
@@ -201,9 +202,83 @@ describe("deleting a card", () => {
       expect(await hive.deleteCard(a)).toEqual({ left: [] });
       expect(count("cards", b)).toBe(1);
       expect(count("cards", c)).toBe(1);
-      expect(hive.board().cards.find((card) => card.id === b)!.waitsFor).toEqual({ id: a, title: null, lane: null });
+      expect(hive.board().cards.find((card) => card.id === b)!.waitsFor).toEqual([{ id: a, title: null, lane: null, project: null }]);
       expect(hive.forYou().items.find((i) => i.card.id === b)?.text)
         .toBe("The card it waited for is on main. Start it when you're ready.");
+    });
+
+    // docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, Delete and Remove project
+    describe("in another project too", () => {
+      let other: TempRepo;
+      beforeEach(() => {
+        other = makeRepo();
+      });
+      afterEach(() => other.cleanup());
+
+      /** A card in Build that an idea of its project waits for, and ideas of another project. */
+      async function across() {
+        await hive.addProject(repo.root);
+        await hive.addProject(other.root);
+        const [mine, theirs] = hive.board().projects as [ReturnType<Hive["board"]>["projects"][0], ReturnType<Hive["board"]>["projects"][0]];
+        const add = (project: typeof mine, title: string, ...waitsFor: string[]) =>
+          hive.createCard(project.id, title, "An idea.", null, undefined, waitsFor).id;
+        const before = add(theirs, "Before");
+        const a = add(mine, "A");
+        db.updateCard(a, { lane: "build", state: "working" });
+        const landed = add(theirs, "Landed");
+        const goes = add(mine, "Goes", a, before, landed);
+        const ready = add(theirs, "Ready after", landed, a);
+        const plain = add(theirs, "Plain after", goes);
+        const behind = add(mine, "Behind", plain);
+        const both = add(theirs, "Both", a, plain);
+        db.updateCard(landed, { lane: "done", state: "needs-you" });
+        return { a, before, landed, goes, ready, plain, behind, both, mine: waitProject(mine), theirs: waitProject(theirs) };
+      }
+
+      it("names the own project's ideas as deleted and the others' as staying, on the card and the Ideas page", async () => {
+        const { a, goes, ready, plain, both, mine, theirs } = await across();
+        const answer = {
+          goes: [{ id: goes, title: "Goes", through: null, project: mine }],
+          stays: [
+            { id: ready, title: "Ready after", through: null, project: theirs },
+            { id: both, title: "Both", through: null, project: theirs },
+            { id: plain, title: "Plain after", through: { id: goes, title: "Goes" }, project: theirs },
+          ],
+        };
+        expect(hive.card(a).deletedWith).toEqual(answer);
+        expect(hive.projectIdeas(mine.id).ideas.find((i) => i.card.id === goes)!.deletedWith)
+          .toEqual({ goes: [], stays: [{ id: plain, title: "Plain after", through: null, project: theirs }] });
+      });
+
+      it("takes the own project's idea, keeps the others, which lose the wait, and tells the page", async () => {
+        const { a, before, landed, goes, ready, plain, behind, both } = await across();
+        const old = "2026-01-01T00:00:00.000Z";
+        db.db.prepare("UPDATE cards SET waiting_since = ?").run(old);
+        events.length = 0;
+        expect(await hive.deleteCard(a, [goes])).toEqual({ left: [] });
+        for (const id of [a, goes]) expect(count("cards", id)).toBe(0);
+        // The other project's lose only what was deleted, and an idea behind one of them keeps its whole list.
+        expect(db.getCard(ready)!.waitsFor).toEqual([landed]);
+        expect(db.getCard(plain)!.waitsFor).toEqual([]);
+        expect(db.getCard(both)!.waitsFor).toEqual([plain]);
+        expect(db.getCard(behind)!.waitsFor).toEqual([plain]);
+        // The one with nothing but a landed card left is ready, as a new wait; the one with nothing left is a plain idea.
+        expect(hive.forYou().items.filter((i) => i.kind === "ready").map((i) => i.card.id)).toEqual([ready]);
+        expect([ready, plain, both].map((id) => db.getCard(id)!.waitingSince > old)).toEqual([true, false, false]);
+        // The page hears of each idea that lost a wait, after the deletes, and of the cards the deleted ones waited for.
+        const last = events.map((e) => e.type).lastIndexOf("card.deleted");
+        const told = events.slice(last + 1).flatMap((e) => (e.type === "card.updated" ? [e.card] : []));
+        expect(told.map((c) => c.id)).toEqual(expect.arrayContaining([ready, plain, both, before, landed]));
+        expect(told.find((c) => c.id === ready)!.waitsFor.map((l) => l.id)).toEqual([landed]);
+      });
+
+      it("refuses a request that names an idea that stays, and one that misses the idea that goes", async () => {
+        const { a, goes, ready } = await across();
+        const words = "The ideas that wait for this card changed. Look again before you delete.";
+        await expect(hive.deleteCard(a, [goes, ready])).rejects.toMatchObject({ status: 409, message: words });
+        await expect(hive.deleteCard(a, [])).rejects.toMatchObject({ status: 409, message: words });
+        for (const id of [a, goes, ready]) expect(count("cards", id)).toBe(1);
+      });
     });
 
     it("still removes a whole project, waiting ideas and all", async () => {

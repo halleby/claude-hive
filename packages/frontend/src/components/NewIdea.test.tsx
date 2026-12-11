@@ -27,6 +27,7 @@ vi.mock("../api/events", async () => {
 
 import { api, HttpError } from "../api/client";
 import { NewIdea } from "./NewIdea";
+import { waitProject } from "./waitFixtures";
 import { NewIdeaProvider, useNewIdea } from "./newIdeaContext";
 import { PROJECT_FILTER_KEY, ProjectFilterProvider, useProjectFilter } from "./projectFilterContext";
 
@@ -34,7 +35,7 @@ beforeEach(() => {
   localStorage.clear();
   listeners.clear();
   vi.spyOn(api, "waitOptions").mockResolvedValue({
-    options: [{ id: "w1", title: "Phase 1", lane: "build", loop: false }],
+    options: [{ id: "w1", title: "Phase 1", lane: "build", loop: false, project: waitProject("p1", "flux") }],
   });
 });
 afterEach(() => vi.restoreAllMocks());
@@ -396,7 +397,7 @@ describe("NewIdea under the Projects filter", () => {
       await openForm();
       const form = await screen.findByRole("form", { name: "New idea" });
       const names = within(form).getAllByRole("button").map((b) => b.textContent);
-      expect(names).toEqual(["Add", "Add & start", "Cancel"]);
+      expect(names).toEqual(["Nothing", "Add", "Add & start", "Cancel"]);
       // Add & start carries the start icon; the primary Add has none
       expect(screen.getByRole("button", { name: "Add & start" }).querySelector('svg[data-icon="laneActions.start"]')).not.toBeNull();
       expect(screen.getByRole("button", { name: "Add" }).querySelector("svg")).toBeNull();
@@ -449,7 +450,7 @@ describe("NewIdea under the Projects filter", () => {
       expect(screen.getByLabelText("Idea")).toHaveValue("Bigger font");
       expect(screen.getByLabelText("Project")).toBeDisabled();
       const form = screen.getByRole("form", { name: "New idea" });
-      expect(within(form).getAllByRole("button").map((b) => b.textContent)).toEqual(["Start", "Close"]);
+      expect(within(form).getAllByRole("button").map((b) => b.textContent)).toEqual(["Nothing", "Start", "Close"]);
       expect(screen.getByRole("button", { name: "Start" }).querySelector('svg[data-icon="laneActions.start"]')).not.toBeNull();
     });
 
@@ -532,7 +533,7 @@ describe("NewIdea under the Projects filter", () => {
         expect(id).toMatch(UUID);
         expect(screen.getByRole("alert")).toHaveTextContent("The hive didn't answer, so the idea may be added already: Failed to fetch");
         expect(screen.getByText("Add & start looks for it first, so it's never added twice.")).toBeInTheDocument();
-        expect(formButtons()).toEqual(["Add & start", "Close"]);
+        expect(formButtons()).toEqual(["Nothing", "Add & start", "Close"]);
         expect(screen.getByLabelText("Title")).toBeDisabled();
         expect(screen.getByLabelText("Title")).toHaveValue("Font");
         expect(screen.getByLabelText("Idea")).toBeDisabled();
@@ -541,7 +542,7 @@ describe("NewIdea under the Projects filter", () => {
 
         await noAnswer(new HttpError("Something broke", 500));
         expect(screen.getByRole("alert")).toHaveTextContent("may be added already: Something broke");
-        expect(formButtons()).toEqual(["Add & start", "Close"]);
+        expect(formButtons()).toEqual(["Nothing", "Add & start", "Close"]);
       });
 
       it("starts the card it finds in Ideas instead of adding it again", async () => {
@@ -572,7 +573,7 @@ describe("NewIdea under the Projects filter", () => {
         vi.spyOn(api, "moveCard").mockRejectedValue(new HttpError("invalid reference: main", 409));
         await userEvent.click(screen.getByRole("button", { name: "Add & start" }));
         expect(await screen.findByRole("alert")).toHaveTextContent("Added to Ideas, but it didn't start: invalid reference: main");
-        expect(formButtons()).toEqual(["Start", "Close"]);
+        expect(formButtons()).toEqual(["Nothing", "Start", "Close"]);
       });
 
       it("adds the idea under the same id when the hive has no such card", async () => {
@@ -590,7 +591,7 @@ describe("NewIdea under the Projects filter", () => {
         vi.spyOn(api, "card").mockRejectedValue(new TypeError("Load failed"));
         await userEvent.click(screen.getByRole("button", { name: "Add & start" }));
         expect(await screen.findByText(/may be added already: Load failed/)).toBeInTheDocument();
-        expect(formButtons()).toEqual(["Add & start", "Close"]);
+        expect(formButtons()).toEqual(["Nothing", "Add & start", "Close"]);
         expect(add).toHaveBeenCalledTimes(1);
       });
 
@@ -600,7 +601,7 @@ describe("NewIdea under the Projects filter", () => {
         expect(screen.getByRole("alert")).toHaveTextContent("may be added already");
         emit({ type: "card.updated", card: { id, lane: "ideas", moveError: "invalid reference: main" } });
         expect(screen.getByRole("alert")).toHaveTextContent("Added to Ideas, but it didn't start: invalid reference: main");
-        expect(formButtons()).toEqual(["Start", "Close"]);
+        expect(formButtons()).toEqual(["Nothing", "Start", "Close"]);
         emit({ type: "card.updated", card: { id, lane: "refine", moveError: null } });
         expect(screen.queryByLabelText("Idea")).not.toBeInTheDocument();
       });
@@ -655,7 +656,7 @@ describe("NewIdea under the Projects filter", () => {
         await answer(card({ lane: "ideas", moveError: "Setup failed" }));
         expect(screen.queryByRole("alert")).toBeNull();
         expect(fields()).toEqual(["p2", "Next", ""]);
-        expect(formButtons()).toEqual(["Add", "Add & start", "Cancel"]);
+        expect(formButtons()).toEqual(["Nothing", "Add", "Add & start", "Cancel"]);
       });
 
       it("ends a no-answer state as Close does, then takes it", async () => {
@@ -663,7 +664,7 @@ describe("NewIdea under the Projects filter", () => {
         await fail(new TypeError("Failed to fetch"));
         expect(screen.queryByRole("alert")).toBeNull();
         expect(fields()).toEqual(["p2", "Next", ""]);
-        expect(formButtons()).toEqual(["Add", "Add & start", "Cancel"]);
+        expect(formButtons()).toEqual(["Nothing", "Add", "Add & start", "Cancel"]);
       });
 
       it("fills an open form as any preset does after a refusal", async () => {
@@ -706,24 +707,54 @@ describe("NewIdea, Waits for", () => {
     board(project("p1", "flux"), project("p2", "hive"));
     renderForm();
     await openForm();
-    const picker = await screen.findByLabelText("Waits for");
+    const picker = await screen.findByRole("button", { name: "Nothing" });
     expect(picker).toBeDisabled();
     expect(screen.getByText("Choose a project first.")).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("Project"), "hive");
-    expect(screen.getByLabelText("Waits for")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Nothing" })).toBeEnabled();
     expect(api.waitOptions).toHaveBeenCalledWith("p2", undefined);
   });
 
-  it("is cleared when the project changes", async () => {
+  it("keeps its picks when the project changes, since they may be of any project", async () => {
     board(project("p1", "flux"), project("p2", "hive"));
     renderForm();
     await openForm();
     await userEvent.selectOptions(await screen.findByLabelText("Project"), "flux");
-    await screen.findByRole("option", { name: "Phase 1" });
-    await userEvent.selectOptions(screen.getByLabelText("Waits for"), "w1");
-    expect(screen.getByLabelText("Waits for")).toHaveValue("w1");
+    await userEvent.click(await screen.findByRole("button", { name: "Nothing" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Phase 1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("listitem")).toHaveTextContent("Phase 1");
     await userEvent.selectOptions(screen.getByLabelText("Project"), "hive");
-    expect(screen.getByLabelText("Waits for")).toHaveValue("");
+    expect(screen.getByRole("listitem")).toHaveTextContent("Phase 1");
+  });
+
+  it("closes only the open list on Escape, then the form on the next", async () => {
+    board(project("p1", "flux"));
+    renderForm();
+    await openForm();
+    await userEvent.click(await screen.findByRole("button", { name: "Nothing" }));
+    expect(await screen.findByLabelText("Find a card")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByLabelText("Find a card")).toBeNull();
+    expect(screen.getByRole("form", { name: "New idea" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Nothing" }));
+    screen.getByLabelText("Title").focus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByLabelText("Find a card")).toBeNull();
+    expect(screen.getByRole("form", { name: "New idea" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("form", { name: "New idea" })).toBeNull();
+  });
+
+  it("adds nothing on Enter in the search field", async () => {
+    board(project("p1", "flux"));
+    const add = vi.spyOn(api, "newCard").mockResolvedValue(undefined);
+    renderForm();
+    await openForm();
+    await fill();
+    await userEvent.click(await screen.findByRole("button", { name: "Nothing" }));
+    await userEvent.type(await screen.findByLabelText("Find a card"), "ph{Enter}");
+    expect(add).not.toHaveBeenCalled();
   });
 
   it("sends waitsFor with Add, and greys Add & start with its note while a card is picked", async () => {
@@ -732,14 +763,14 @@ describe("NewIdea, Waits for", () => {
     renderForm();
     await openForm();
     await fill();
-    await screen.findByRole("option", { name: "Phase 1" });
     expect(screen.getByRole("button", { name: "Add & start" })).toBeEnabled();
     expect(screen.queryByText("Add & start is greyed until then.")).toBeNull();
-    await userEvent.selectOptions(screen.getByLabelText("Waits for"), "w1");
+    await userEvent.click(await screen.findByRole("button", { name: "Nothing" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Phase 1" }));
     expect(screen.getByRole("button", { name: "Add & start" })).toBeDisabled();
     expect(screen.getByText("Add & start is greyed until then.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(add).toHaveBeenCalledWith({ projectId: "p1", title: "Font", text: "Bigger font", waitsFor: "w1" });
+    expect(add).toHaveBeenCalledWith({ projectId: "p1", title: "Font", text: "Bigger font", waitsFor: ["w1"] });
   });
 });
 

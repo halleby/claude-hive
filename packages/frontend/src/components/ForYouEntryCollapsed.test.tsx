@@ -15,7 +15,7 @@ const NOW = Date.parse("2026-11-27T11:00:00Z");
 const item: ForYouItem = {
   card: {
     id: "c1", projectId: "p", title: "Seed it", lane: "tryit", state: "needs-you", moveError: null, queuePlace: null,
-    waiting: null, turnStatus: null, waitsFor: null,
+    waiting: null, turnStatus: null, waitsFor: [],
   },
   projectName: "flux",
   projectColor: "amber",

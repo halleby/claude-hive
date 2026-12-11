@@ -43,7 +43,7 @@ describe("useOpenEntries", () => {
 const entry = (id: string): ForYouItem => ({
   card: {
     id, projectId: "p", title: `Title ${id}`, lane: "build", state: "needs-you", moveError: null, queuePlace: null,
-    waiting: null, turnStatus: null, waitsFor: null,
+    waiting: null, turnStatus: null, waitsFor: [],
   },
   projectName: "flux",
   projectColor: "blue",

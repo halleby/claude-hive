@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CardSummary, HiveEvent, ProjectIdea, ProjectIdeas, ProjectSummary } from "@hive/shared";
+import type { CardSummary, HiveEvent, ProjectIdea, ProjectIdeas, ProjectSummary, WaitLink } from "@hive/shared";
 
 const listeners = new Set<(event: HiveEvent) => void>();
 const openListeners = new Set<() => void>();
@@ -38,6 +38,7 @@ vi.mock("../api/events", async () => {
 
 import { api } from "../api/client";
 import { NewIdeaProvider } from "../components/newIdeaContext";
+import { waitProject } from "../components/waitFixtures";
 import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "../components/projectFilterContext";
 import { Ideas } from "./Ideas";
 
@@ -57,7 +58,7 @@ afterEach(() => vi.restoreAllMocks());
 const project = (id = "p1", name = "flux") =>
   ({ id, name, path: `/r/${id}`, trustWarning: false, color: "blue", notify: true }) as ProjectSummary;
 const card = (id: string, title: string, extra: Partial<CardSummary> = {}) =>
-  ({ id, projectId: "p1", title, lane: "ideas", state: "needs-you", moveError: null, waitsFor: null, ...extra }) as CardSummary;
+  ({ id, projectId: "p1", title, lane: "ideas", state: "needs-you", moveError: null, waitsFor: [], ...extra }) as CardSummary;
 const idea = (id: string, title: string, extra: Partial<ProjectIdea> = {}): ProjectIdea => ({
   card: card(id, title),
   text: `Text of ${title}`,
@@ -172,14 +173,14 @@ describe("Ideas", () => {
   });
 
   describe("ideas that wait for another card", () => {
-    const link = (id: string, title: string, lane: CardSummary["lane"]) => ({ id, title, lane });
+    const link = (id: string, title: string, lane: CardSummary["lane"], project: WaitLink["project"] = null): WaitLink => ({ id, title, lane, project });
 
     it("shows what each waits for, greys Start with the reason, and badges the one that is ready", async () => {
       vi.spyOn(api, "projectIdeas").mockResolvedValue(
         result(
           idea("c1", "One"),
-          { ...idea("c2", "Two"), card: card("c2", "Two", { waitsFor: link("c1", "One", "ideas") }) },
-          { ...idea("c3", "Three"), card: card("c3", "Three", { waitsFor: link("x", "Phase 1", "done") }) },
+          { ...idea("c2", "Two"), card: card("c2", "Two", { waitsFor: [link("c1", "One", "ideas")] }) },
+          { ...idea("c3", "Three"), card: card("c3", "Three", { waitsFor: [link("x", "Phase 1", "done")] }) },
         ),
       );
       renderPage();
@@ -196,12 +197,21 @@ describe("Ideas", () => {
       expect(within(three!).getByRole("button", { name: "Start" })).toBeEnabled();
     });
 
-    it("names the chain from the page's own ideas in Delete's question and sends its ids", async () => {
+    it("names the chain from the idea's deletedWith in Delete's question and sends its ids", async () => {
       vi.spyOn(api, "projectIdeas").mockResolvedValue(
         result(
-          idea("c1", "One"),
-          { ...idea("c2", "Two"), card: card("c2", "Two", { waitsFor: link("c1", "One", "ideas") }) },
-          { ...idea("c3", "Three"), card: card("c3", "Three", { waitsFor: link("c2", "Two", "ideas") }) },
+          {
+            ...idea("c1", "One"),
+            deletedWith: {
+              goes: [
+                { id: "c2", title: "Two", through: null },
+                { id: "c3", title: "Three", through: { id: "c2", title: "Two" } },
+              ],
+              stays: [],
+            },
+          },
+          { ...idea("c2", "Two"), card: card("c2", "Two", { waitsFor: [link("c1", "One", "ideas")] }) },
+          { ...idea("c3", "Three"), card: card("c3", "Three", { waitsFor: [link("c2", "Two", "ideas")] }) },
         ),
       );
       const del = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
@@ -214,16 +224,68 @@ describe("Ideas", () => {
       expect(del).toHaveBeenCalledWith("c1", ["c2", "c3"]);
     });
 
+    it("lists several cards under a count, one line for one card, and a project only on another project's card", async () => {
+      const kit = waitProject("p2", "clau-appkit");
+      vi.spyOn(api, "projectIdeas").mockResolvedValue(
+        result(
+          { ...idea("c1", "One"), card: card("c1", "One", { waitsFor: [link("a", "Phase 1", "build", waitProject("p1", "flux"))] }) },
+          {
+            ...idea("c2", "Two"),
+            card: card("c2", "Two", {
+              waitsFor: [
+                link("a", "Phase 1", "build", waitProject("p1", "flux")),
+                link("b", "Screens paint their own ground", "check", kit),
+                link("c", "New kit parts", "done", kit),
+              ],
+            }),
+          },
+        ),
+      );
+      renderPage();
+      await screen.findByText("Text of One");
+      const [one, two] = screen.getAllByRole("listitem");
+      expect(within(one!).queryByRole("list")).toBeNull();
+      expect(within(one!).getByText(/^Waits for/).closest("p")).toHaveTextContent("Waits for Phase 1");
+      expect(within(two!).getByText("Waits for 3 cards · 1 on main")).toBeInTheDocument();
+      const items = within(within(two!).getByRole("list", { name: "Cards it waits for" })).getAllByRole("listitem");
+      expect(items[0]).not.toHaveTextContent("flux");
+      expect(items[1]).toHaveTextContent("clau-appkit · Screens paint their own ground");
+      expect(within(two!).getByText("Start waits until “Phase 1” and “Screens paint their own ground” are on main.")).toBeInTheDocument();
+    });
+
+    it("names the ideas that go and the ones that stay from the idea's own deletedWith, and sends the ones that go", async () => {
+      const kit = waitProject("p2", "clau-appkit");
+      vi.spyOn(api, "projectIdeas").mockResolvedValue(
+        result({
+          ...idea("c1", "One"),
+          deletedWith: {
+            goes: [{ id: "c2", title: "Two", through: null, project: waitProject("p1", "flux") }],
+            stays: [{ id: "o1", title: "Claurity goes live", through: null, project: kit }],
+          },
+        }),
+      );
+      const del = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+      renderPage();
+      await screen.findByText("Text of One");
+      await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+      expect(screen.getByText(/This idea waits for it, and is deleted too:/)).toBeInTheDocument();
+      expect(screen.getByText("This idea in another project stays, and no longer waits for it:")).toBeInTheDocument();
+      await userEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+      expect(del).toHaveBeenCalledWith("c1", ["c2"]);
+    });
+
     it("Edit saves a picked card", async () => {
-      vi.mocked(api.waitOptions).mockResolvedValue({ options: [{ id: "w9", title: "Phase 1", lane: "build", loop: false }] });
+      vi.mocked(api.waitOptions).mockResolvedValue({
+        options: [{ id: "w9", title: "Phase 1", lane: "build", loop: false, project: waitProject("p1", "flux") }],
+      });
       vi.spyOn(api, "projectIdeas").mockResolvedValue(result(idea("c1", "One")));
       const update = vi.spyOn(api, "updateIdea").mockResolvedValue(card("c1", "One"));
       renderPage();
       await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
-      await screen.findByRole("option", { name: "Phase 1" });
-      await userEvent.selectOptions(screen.getByLabelText("Waits for"), "w9");
+      await userEvent.click(await screen.findByRole("button", { name: "Nothing" }));
+      await userEvent.click(await screen.findByRole("checkbox", { name: "Phase 1" }));
       await userEvent.click(screen.getByRole("button", { name: "Save" }));
-      expect(update).toHaveBeenCalledWith("c1", { title: "One", text: "Text of One", waitsFor: "w9" });
+      expect(update).toHaveBeenCalledWith("c1", { title: "One", text: "Text of One", waitsFor: ["w9"] });
     });
   });
 

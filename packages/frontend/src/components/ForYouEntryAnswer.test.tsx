@@ -8,7 +8,7 @@ import type { ForYouItem } from "@hive/shared";
 import { ForYouEntry, openLabel } from "./ForYouEntry";
 
 const item = {
-  card: { id: "c1", projectId: "p", title: "Seed it", lane: "build", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
+  card: { id: "c1", projectId: "p", title: "Seed it", lane: "build", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [] },
   projectName: "flux", projectColor: "amber", projectIcon: "anchor", since: "2026-11-27T10:00:00Z",
   kind: "stuck", text: "The turn failed.", pending: null, actions: [], app: null, once: null, mockup: null, whatYouGet: null, idea: null,
 } as unknown as ForYouItem;

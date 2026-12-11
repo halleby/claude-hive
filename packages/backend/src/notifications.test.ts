@@ -200,7 +200,7 @@ describe("notifications", () => {
       const p = await project();
       const a = hive.createCard(p.id, "Phase 1", "The first phase.").id;
       db.updateCard(a, { lane: "ship", state: "working" });
-      const b = hive.createCard(p.id, "Phase 2", "The second phase.", null, undefined, a).id;
+      const b = hive.createCard(p.id, "Phase 2", "The second phase.", null, undefined, [a]).id;
       start();
       await quiet();
       expect(sender.sent).toEqual([]);
@@ -213,6 +213,32 @@ describe("notifications", () => {
         subtitle: "Phase 2", message: "“Phase 1” is on main. Start it when you're ready.", group: `hive-${b}`,
       });
       hub.emit({ type: "card.updated", card: hive.board().cards.find((c) => c.id === b)! });
+      await quiet();
+      expect(sender.sent).toHaveLength(1);
+    });
+  });
+
+  // docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, How to verify
+  describe("an idea that waits for two cards", () => {
+    it("sends one notification when the second lands, from another project, and none on later events", async () => {
+      const p = await project();
+      const q = await project();
+      const a = hive.createCard(p.id, "Phase 1", "The first phase.").id;
+      const far = hive.createCard(q.id, "Far", "Another project's.").id;
+      for (const id of [a, far]) db.updateCard(id, { lane: "ship", state: "working" });
+      const b = hive.createCard(p.id, "Phase 2", "The second phase.", null, undefined, [a, far]).id;
+      start();
+      const landing = hive as unknown as { finishLanding(id: string, landed: object): Promise<void> };
+      const landed = { commit: "abc1234def", subject: "It", base: "main", remote: false, checkout: "updated" };
+      await landing.finishLanding(a, landed);
+      await quiet();
+      expect(sender.sent).toEqual([]);
+      await landing.finishLanding(far, landed);
+      await waitFor(() => sender.sent.length === 1);
+      expect(sender.sent[0]).toMatchObject({
+        subtitle: "Phase 2", message: "Both cards it waited for are on main. Start it when you're ready.", group: `hive-${b}`,
+      });
+      for (const id of [a, b, far]) hub.emit({ type: "card.updated", card: hive.board().cards.find((c) => c.id === id)! });
       await quiet();
       expect(sender.sent).toHaveLength(1);
     });

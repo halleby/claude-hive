@@ -1,4 +1,4 @@
-import { LANES, waitingChain, type CardSummary, type ProjectSummary } from "@hive/shared";
+import { LANES, deletedWith, type CardSummary, type ProjectSummary } from "@hive/shared";
 import { CardTile } from "./CardTile";
 import { newestLanded } from "./ProjectRow";
 import { FoldPanel } from "./ui/FoldPanel";
@@ -10,8 +10,9 @@ interface Props {
   projects: ProjectSummary[];
   /** Their cards. */
   cards: CardSummary[];
-  /** Every card, for what a delete takes with it. */
+  /** Every card and every project, hidden ones too, for what a delete takes with it. */
   allCards: CardSummary[];
+  allProjects: ProjectSummary[];
   onOpen: (card: CardSummary) => void;
   onStart: (card: CardSummary) => Promise<void>;
   onDeleted: (card: CardSummary) => void;
@@ -22,7 +23,7 @@ interface Props {
  * its project's name. Ideas and Done hold the most and ask the least, so they start folded; a lane with no card isn't
  * drawn.
  */
-export function LaneSections({ projects, cards, allCards, onOpen, onStart, onDeleted }: Props) {
+export function LaneSections({ projects, cards, allCards, allProjects, onOpen, onStart, onDeleted }: Props) {
   const tiles = (list: CardSummary[]) =>
     list.map((card) => (
       <CardTile
@@ -32,7 +33,7 @@ export function LaneSections({ projects, cards, allCards, onOpen, onStart, onDel
         onOpen={onOpen}
         onStart={onStart}
         onDeleted={onDeleted}
-        chain={waitingChain(card.id, allCards)}
+        deletedWith={deletedWith(card.id, allCards, allProjects)}
       />
     ));
 

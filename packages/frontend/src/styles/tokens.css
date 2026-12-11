@@ -541,6 +541,11 @@
   /* A chat's reply field and the Send and Stop beside it: one height, so the row lines up */
   --control-height-reply: 40px;
   --icon-button-size: 32px;
+  /* Waits for' card list: the height it scrolls at; New idea drops over the page, so its list is the shorter one */
+  --waits-list-height: min(300px, 40dvh);
+  --waits-list-height-new-idea: min(240px, 26dvh);
+  /* A waited card's title on a tile keeps this width: narrower, as in the Board's By lane, its lane goes under it */
+  --waits-title-min: 96px;
   /* The focus ring stands this far off what it rings, so it never reads as a border (or as picked) */
   --focus-offset: 2px;
   /* A line icon (ui/Icon, the only reader): 16px beside 13px words, 14px beside 11px words, in a small button, a
@@ -1125,6 +1130,10 @@
   --color-surface-muted: var(--surface-2);
   --color-popover-bg: var(--surface-1);
   --color-popover-hover: var(--surface-2);
+  --color-row-hover: var(--row-hover);
+  --project-mark-lightness-min: 0;
+  --project-mark-lightness-max: 0.6;
+  --project-mark-tint-share: 50%;
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-text: var(--ink);

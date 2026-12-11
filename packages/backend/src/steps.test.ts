@@ -260,13 +260,13 @@ describe("steps outside the repo", { timeout: 60_000 }, () => {
 
   it("counts a landed card in Ship as on main: its idea is ready, it has no chain, it is no wait option, and Delete keeps the idea", async () => {
     const { id, projectId, worktree } = await inTryIt();
-    const idea = hive.createCard(projectId, "Next phase", "After the page.", null, undefined, id);
-    expect(stillWaits(hive.card(idea.id).waitsFor)).toBe(true);
+    const idea = hive.createCard(projectId, "Next phase", "After the page.", null, undefined, [id]);
+    expect(hive.card(idea.id).waitsFor.map(stillWaits)).toEqual([true]);
     expect(hive.card(id).waitedBy.map((e) => e.id)).toEqual([idea.id]);
     expect(hive.waitOptions(projectId).options.map((o) => o.id)).toContain(id);
     await landOwed(id);
     expect(hive.card(id).lane).toBe("ship");
-    expect(stillWaits(hive.card(idea.id).waitsFor)).toBe(false);
+    expect(hive.card(idea.id).waitsFor.map(stillWaits)).toEqual([false]);
     expect(hive.card(id).waitedBy).toEqual([]);
     expect(hive.waitOptions(projectId).options.map((o) => o.id)).not.toContain(id);
     await hive.deleteCard(id);

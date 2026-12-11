@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   LANE_ACTIONS, LANE_ACTION_LABEL, NO_BRIEF, laneActions, markDoneQuestion, runsAfterLandingReason, turnStatusLine,
   type ChatItem, type ErrorAction, type LaneActionId, type LaneActionInput, type LaneActionState, type MockupInfo,
-  type ReviewState, type ShipPlan,
+  type ReviewState, type ShipPlan, type WaitLink,
 } from "./index";
 
 /** A mockup the designer has named, with its pages in the folder. */
@@ -459,16 +459,25 @@ describe("a talk lane's ready or waiting", () => {
 
 describe("Start on an idea that waits for another card", () => {
   it("is greyed with Start's reason while the card it waits for isn't on main", () => {
-    const waitsFor = { id: "a", title: "Phase 1", lane: "build" as const };
+    const waitsFor = [{ id: "a", title: "Phase 1", lane: "build" as const, project: null }];
     expect(why("start", { lane: "ideas", waitsFor })).toBe("Start waits until “Phase 1” is on main.");
     // The wait wins over empty fields: it's the reason a saved idea has too.
     expect(why("start", { lane: "ideas", waitsFor, ideaFilled: false })).toBe("Start waits until “Phase 1” is on main.");
   });
 
   it("is enabled once the card is in Done, or gone", () => {
-    expect(why("start", { lane: "ideas", waitsFor: { id: "a", title: "Phase 1", lane: "done" } })).toBe("enabled");
-    expect(why("start", { lane: "ideas", waitsFor: { id: "a", title: null, lane: null } })).toBe("enabled");
-    expect(why("start", { lane: "ideas", waitsFor: null })).toBe("enabled");
+    expect(why("start", { lane: "ideas", waitsFor: [{ id: "a", title: "Phase 1", lane: "done", project: null }] })).toBe("enabled");
+    expect(why("start", { lane: "ideas", waitsFor: [{ id: "a", title: null, lane: null, project: null }] })).toBe("enabled");
+    expect(why("start", { lane: "ideas", waitsFor: [] })).toBe("enabled");
+  });
+
+  it("names every card that isn't on main, of several, until they all are", () => {
+    const card = (id: string, title: string, lane: "build" | "done") => ({ id, title, lane, project: null });
+    expect(why("start", { lane: "ideas", waitsFor: [card("a", "A", "build"), card("b", "B", "build"), card("c", "C", "build")] }))
+      .toBe("Start waits until “A”, “B” and “C” are on main.");
+    expect(why("start", { lane: "ideas", waitsFor: [card("b", "B", "build"), card("a", "A", "done")] }))
+      .toBe("Start waits until “B” is on main.");
+    expect(why("start", { lane: "ideas", waitsFor: [card("a", "A", "done"), card("b", "B", "done")] })).toBe("enabled");
   });
 });
 
@@ -586,8 +595,8 @@ describe("Park on the lane's lines", () => {
 // docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The actions. Park is otherwise a card control in the
 // card's ☰ (docs/specs/2026-12-03-park-moves-into-the-card-s-menu.md): only the wait line carries it.
 describe("a plan that has to wait", () => {
-  const building = { id: "c2", title: "Editor: lanes and steps", lane: "build" as const };
-  function waitLine(card: { id: string; title: string | null; lane: LaneActionInput["lane"] | null } | null): ChatItem {
+  const building = { id: "c2", title: "Editor: lanes and steps", lane: "build" as const, project: null };
+  function waitLine(card: WaitLink | null): ChatItem {
     return {
       kind: "error", id: "w1", at: "2026-12-03T10:00:00Z", message: "The plan has to wait.",
       actions: ["park", "retry", "back-to-spec"], wait: { missing: "The lanes editor.", card },
@@ -632,7 +641,7 @@ describe("a plan that has to wait", () => {
   it("asks today's line with no card, or while a turn runs", () => {
     const today = "Park this card? It goes back to Ideas, and its work is kept on hive/beer. Start begins again from the latest main.";
     expect(one("park", { lane: "plan", branch: "hive/beer", lastChat: waitLine(null) })?.confirm).toBe(today);
-    expect(one("park", { lane: "plan", branch: "hive/beer", lastChat: waitLine({ id: "c2", title: null, lane: null }) })?.confirm).toBe(today);
+    expect(one("park", { lane: "plan", branch: "hive/beer", lastChat: waitLine({ id: "c2", title: null, lane: null, project: null }) })?.confirm).toBe(today);
     expect(one("park", { lane: "plan", branch: "hive/beer", lastChat: waitLine(building), turnRunning: true })?.confirm).toBe(today);
   });
 });

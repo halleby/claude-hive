@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardDetail } from "@hive/shared";
 import { api } from "../api/client";
 import { DeleteCard } from "./DeleteCard";
+import { waitProject } from "./waitFixtures";
 
 const detail = {
   id: "c1", lane: "build", branch: "hive/printer-font-c1", title: "T", waitedBy: [],
@@ -53,10 +54,13 @@ describe("DeleteCard", () => {
   it("names the ideas that wait for the card, one through the other, and sends their ids", async () => {
     const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
     show({
-      waitedBy: [
-        { id: "i2", title: "Phase 2", through: null },
-        { id: "i3", title: "Phase 3", through: { id: "i2", title: "Phase 2" } },
-      ],
+      deletedWith: {
+        goes: [
+          { id: "i2", title: "Phase 2", through: null },
+          { id: "i3", title: "Phase 3", through: { id: "i2", title: "Phase 2" } },
+        ],
+        stays: [],
+      },
     });
     await userEvent.click(screen.getByRole("button", { name: "Delete card" }));
     expect(screen.getByText(/These 2 ideas wait for it, and are deleted too:/)).toBeInTheDocument();
@@ -64,6 +68,42 @@ describe("DeleteCard", () => {
     expect(screen.getByText("Phase 3 (waits for Phase 2)")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(deleted).toHaveBeenCalledWith("c1", ["i2", "i3"]);
+  });
+
+  it("names the ideas that go and the ideas of other projects that stay, and sends only the ones that go", async () => {
+    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    show({
+      projectId: "p1",
+      deletedWith: {
+        goes: [{ id: "i2", title: "Phase 2", through: null, project: waitProject("p1", "flux") }],
+        stays: [
+          { id: "o1", title: "Claurity goes live", through: null, project: waitProject("p2", "claurity") },
+          { id: "o2", title: "Clausubs release", through: { id: "o1", title: "Claurity goes live" }, project: waitProject("p3", "clausubs") },
+        ],
+      },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Delete card" }));
+    expect(screen.getByText(/This idea waits for it, and is deleted too:/)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Ideas deleted too" })).getByText("Phase 2")).toBeInTheDocument();
+    expect(screen.getByText("These 2 ideas in other projects stay, and no longer wait for it:")).toBeInTheDocument();
+    const stays = within(screen.getByRole("list", { name: "Ideas that stay" }));
+    expect(stays.getAllByRole("listitem")[0]).toHaveTextContent("claurity · Claurity goes live");
+    expect(stays.getAllByRole("listitem")[1]).toHaveTextContent("clausubs · Clausubs release (waits for Claurity goes live)");
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(deleted).toHaveBeenCalledWith("c1", ["i2"]);
+  });
+
+  it("names only the ideas that stay, with their sentence in the singular, and sends none", async () => {
+    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    show({
+      projectId: "p1",
+      deletedWith: { goes: [], stays: [{ id: "o1", title: "Claurity goes live", through: null, project: waitProject("p2", "claurity") }] },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Delete card" }));
+    expect(screen.queryByText(/is deleted too/)).toBeNull();
+    expect(screen.getByText("This idea in another project stays, and no longer waits for it:")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(deleted).toHaveBeenCalledWith("c1", []);
   });
 
   it("says what was left behind instead of leaving", async () => {

@@ -117,7 +117,7 @@ describe("Make it phases", () => {
       const answer = await hive.createPhases(chatId, { phases: PHASES });
       expect(answer.cards.map((c) => c.title)).toEqual(PHASES.map((p) => p.title));
       const [a, b, c] = ideas();
-      expect([a!.waitsFor, b!.waitsFor, c!.waitsFor]).toEqual([null, a!.id, b!.id]);
+      expect([a!.waitsFor, b!.waitsFor, c!.waitsFor]).toEqual([[], [a!.id], [b!.id]]);
       expect(a).toMatchObject({ lane: "ideas", ideaText: "Add a settings page.", chatId });
       expect(draftOf(chatId)).toBeNull();
       // Each phase carries its own copy of the chat.
@@ -130,8 +130,8 @@ describe("Make it phases", () => {
     it("makes phase 1 wait for waitsFor", async () => {
       const chatId = await readyChat();
       const earlier = hive.createCard(projectId, "Earlier", "Build first.");
-      await hive.createPhases(chatId, { phases: PHASES, waitsFor: earlier.id });
-      expect(ideas().find((c) => c.title === "Printer settings")!.waitsFor).toBe(earlier.id);
+      await hive.createPhases(chatId, { phases: PHASES, waitsFor: [earlier.id] });
+      expect(ideas().find((c) => c.title === "Printer settings")!.waitsFor).toEqual([earlier.id]);
     });
 
     it("inserts nothing for an invalid phase or an empty list, or a bad pick", async () => {
@@ -144,13 +144,13 @@ describe("Make it phases", () => {
       await reject({ phases: [] }, 400);
       await reject({ phases: [PHASES[0]!, { title: "  ", text: "x" }] }, 400, "Give the idea a title first.");
       await reject({ phases: [PHASES[0]!, { title: "Two", text: "" }] }, 400, "Type an idea first.");
-      await reject({ phases: PHASES, waitsFor: "nope" }, 409, "That card is gone.");
+      await reject({ phases: PHASES, waitsFor: ["nope"] }, 409, "That card is gone.");
     });
 
     it("refuses start together with waitsFor before anything is added", async () => {
       const chatId = await readyChat();
       const earlier = hive.createCard(projectId, "Earlier", "Build first.");
-      await expect(hive.createPhases(chatId, { phases: PHASES, waitsFor: earlier.id, start: true })).rejects.toMatchObject({
+      await expect(hive.createPhases(chatId, { phases: PHASES, waitsFor: [earlier.id], start: true })).rejects.toMatchObject({
         status: 409, message: "Start waits until “Earlier” is on main.",
       });
       expect(db.listCards().map((c) => c.title)).toEqual(["Earlier"]);

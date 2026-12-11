@@ -235,6 +235,7 @@ export function Board() {
             projects={shownProjects}
             cards={shownCards}
             allCards={cards}
+            allProjects={projects}
             onOpen={openCard}
             onStart={startIdea}
             onDeleted={removeCard}
@@ -280,6 +281,8 @@ export function Board() {
                   key={project.id}
                   project={project}
                   cards={cards.filter((card) => card.projectId === project.id)}
+                  allCards={cards}
+                  allProjects={projects}
                   compact={compact}
                   dragging={dragging}
                   onDragStart={startDrag}
@@ -306,6 +309,8 @@ export function Board() {
                       key={project.id}
                       project={project}
                       cards={cards.filter((card) => card.projectId === project.id)}
+                      allCards={cards}
+                      allProjects={projects}
                       onOpen={openCard}
                       onStart={startIdea}
                       onBoard={applyBoard}

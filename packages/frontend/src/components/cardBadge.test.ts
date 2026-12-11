@@ -9,7 +9,7 @@ const card = (lane: CardSummary["lane"], state: CardSummary["state"] = "needs-yo
   title: "A card",
   lane,
   state,
-  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
 });
 
 describe("cardBadge", () => {
@@ -122,7 +122,7 @@ describe("boardSummary", () => {
 describe("cardBadge for an idea whose card is on main", () => {
   const idea = (lane: CardSummary["lane"] | null, title: string | null = "Phase 1"): CardSummary => ({
     ...card("ideas"),
-    waitsFor: { id: "w", title, lane },
+    waitsFor: [{ id: "w", title, lane, project: null }],
   });
 
   it("gives Needs you once the card it waits for is on main, or gone, and counts it", () => {

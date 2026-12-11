@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { waitingChain, type BoardResponse, type CardSummary, type ProjectChatSummary, type ProjectSummary } from "@hive/shared";
+import { deletedWith, type BoardResponse, type CardSummary, type ProjectChatSummary, type ProjectSummary } from "@hive/shared";
 import { AddIdea } from "./AddIdea";
 import { CardTile } from "./CardTile";
 import { byLane, inProgress } from "./cardBadge";
@@ -20,6 +20,12 @@ interface Props {
   chats?: ProjectChatSummary[];
   /** Open a path: the Chat button's page. */
   onChat?: (path: string) => void;
+  /**
+   * Every card and every project of the board, hidden ones too, for Delete's question (`deletedWith`). Left out, the
+   * panel's own cards and project stand in.
+   */
+  allCards?: CardSummary[];
+  allProjects?: ProjectSummary[];
 }
 
 /**
@@ -27,7 +33,9 @@ interface Props {
  * never by state, so a card moves only when it changes lane; then the ideas, with Add an idea after them; then the landed
  * cards, folded. Tiles stand two across, and an odd last one takes the whole row.
  */
-export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoard, chats, onChat }: Props) {
+export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoard, chats, onChat, allCards, allProjects }: Props) {
+  const everyCard = allCards ?? cards;
+  const everyProject = allProjects ?? [project];
   const [landedOpen, setLandedOpen] = useState(false);
   // Array.prototype.sort is stable, so cards in one lane keep the board's order: oldest first.
   const going = byLane(cards.filter(inProgress));
@@ -41,7 +49,7 @@ export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoa
       {going.length > 0 ? (
         <div className={styles.cards}>
           {going.map((card) => (
-            <CardTile key={card.id} card={card} showLane onOpen={onOpen} onDeleted={onDeleted} chain={waitingChain(card.id, cards)} />
+            <CardTile key={card.id} card={card} showLane onOpen={onOpen} onDeleted={onDeleted} deletedWith={deletedWith(card.id, everyCard, everyProject)} />
           ))}
         </div>
       ) : null}
@@ -51,7 +59,7 @@ export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoa
         {ideas.length > 0 ? (
           <div className={styles.cards}>
             {ideas.map((card) => (
-              <CardTile key={card.id} card={card} onOpen={onOpen} onStart={onStart} onDeleted={onDeleted} chain={waitingChain(card.id, cards)} />
+              <CardTile key={card.id} card={card} onOpen={onOpen} onStart={onStart} onDeleted={onDeleted} deletedWith={deletedWith(card.id, everyCard, everyProject)} />
             ))}
           </div>
         ) : null}
@@ -71,7 +79,7 @@ export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoa
           {landedOpen ? (
             <div className={styles.cards}>
               {landed.map((card) => (
-                <CardTile key={card.id} card={card} onOpen={onOpen} onDeleted={onDeleted} chain={waitingChain(card.id, cards)} />
+                <CardTile key={card.id} card={card} onOpen={onOpen} onDeleted={onDeleted} deletedWith={deletedWith(card.id, everyCard, everyProject)} />
               ))}
             </div>
           ) : null}

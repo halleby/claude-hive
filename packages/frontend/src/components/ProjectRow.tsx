@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type DragEvent } from "react";
-import { LANES, waitingChain, type BoardResponse, type CardSummary, type Lane, type ProjectChatSummary, type ProjectSummary } from "@hive/shared";
+import { LANES, deletedWith, type BoardResponse, type CardSummary, type Lane, type ProjectChatSummary, type ProjectSummary } from "@hive/shared";
 import { AddIdea } from "./AddIdea";
 import { CardTile } from "./CardTile";
 import { isQuiet, splitIdeas } from "./boardPlacement";
@@ -27,6 +27,12 @@ interface Props {
   onChat?: (path: string) => void;
   /** Board's Compact By lane: smaller tiles, and Done as a count that opens the landed cards under the row. */
   compact?: boolean;
+  /**
+   * Every card and every project of the board, hidden ones too: Delete asks `deletedWith` of them, so an idea of another
+   * project, or of a project the filter hides, is named too. Left out, the row's own cards and project stand in.
+   */
+  allCards?: CardSummary[];
+  allProjects?: ProjectSummary[];
 }
 
 /**
@@ -63,6 +69,8 @@ export function ProjectRow({
   chats,
   onChat,
   compact = false,
+  allCards,
+  allProjects,
 }: Props) {
   const [landedOpen, setLandedOpen] = useState(false);
   const [opened, setOpened] = useState(false);
@@ -94,6 +102,8 @@ export function ProjectRow({
   useEffect(() => {
     if (listed === 0) setLandedOpen(false);
   }, [listed]);
+  const everyCard = allCards ?? cards;
+  const everyProject = allProjects ?? [project];
   const tile = (card: CardSummary) => (
     <CardTile
       key={card.id}
@@ -104,7 +114,7 @@ export function ProjectRow({
       onDragEnd={onDragEnd}
       onDeleted={onDeleted}
       onStart={onStart}
-      chain={waitingChain(card.id, cards)}
+      deletedWith={deletedWith(card.id, everyCard, everyProject)}
     />
   );
   const canDropOn = (lane: Lane) => lane === "refine" && dragging !== null && dragging.projectId === project.id;
@@ -154,7 +164,7 @@ export function ProjectRow({
             ) : lane.id === "done" ? (
               newest ? (
                 <>
-                  <CardTile card={newest} onOpen={onOpen} onDeleted={onDeleted} chain={waitingChain(newest.id, cards)} />
+                  <CardTile card={newest} onOpen={onOpen} onDeleted={onDeleted} deletedWith={deletedWith(newest.id, everyCard, everyProject)} />
                   {older.length > 0 ? (
                     <Button
                       size="sm"
@@ -171,7 +181,7 @@ export function ProjectRow({
                   {landedOpen && older.length > 0 ? (
                     <div id={stripId} role="group" aria-label={`${project.name}, landed`} className={styles.landedList}>
                       {older.map((card) => (
-                        <CardTile key={card.id} card={card} onOpen={onOpen} onDeleted={onDeleted} chain={waitingChain(card.id, cards)} />
+                        <CardTile key={card.id} card={card} onOpen={onOpen} onDeleted={onDeleted} deletedWith={deletedWith(card.id, everyCard, everyProject)} />
                       ))}
                     </div>
                   ) : null}
@@ -220,7 +230,7 @@ export function ProjectRow({
       {showStrip ? (
         <div id={stripId} role="group" aria-label={`${project.name}, landed`} className={styles.landed}>
           {landed.map((card) => (
-            <CardTile key={card.id} card={card} compact onOpen={onOpen} onDeleted={onDeleted} chain={waitingChain(card.id, cards)} />
+            <CardTile key={card.id} card={card} compact onOpen={onOpen} onDeleted={onDeleted} deletedWith={deletedWith(card.id, everyCard, everyProject)} />
           ))}
         </div>
       ) : null}

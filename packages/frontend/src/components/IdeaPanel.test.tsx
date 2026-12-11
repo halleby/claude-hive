@@ -4,22 +4,23 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardDetail, WaitLink } from "@hive/shared";
 import { api } from "../api/client";
+import { waitProject } from "./waitFixtures";
 import { IdeaPanel, ideaChanged, ideaFilled } from "./IdeaPanel";
 
 afterEach(() => vi.restoreAllMocks());
 
 const options = [
-  { id: "a", title: "First phase", lane: "build" as const, loop: false },
-  { id: "b", title: "Third phase", lane: "ideas" as const, loop: true },
+  { id: "a", title: "First phase", lane: "build" as const, loop: false, project: waitProject("p1", "flux") },
+  { id: "b", title: "Third phase", lane: "ideas" as const, loop: true, project: waitProject("p1", "flux") },
 ];
 
-const detail = { id: "c1", projectId: "p1", ideaTitle: "Bigger font", ideaText: "Make it bigger.", waitsFor: null } as unknown as CardDetail;
+const detail = { id: "c1", projectId: "p1", ideaTitle: "Bigger font", ideaText: "Make it bigger.", waitsFor: [] } as unknown as CardDetail;
 
 /** Holds the typed title and text, as the Ideas view does. */
 function Harness({ onChanged }: { onChanged: () => void }) {
   const [title, setTitle] = useState(detail.ideaTitle);
   const [text, setText] = useState(detail.ideaText);
-  const [waitsFor, setWaitsFor] = useState<WaitLink | null>(detail.waitsFor);
+  const [waitsFor, setWaitsFor] = useState<WaitLink[]>(detail.waitsFor);
   return (
     <IdeaPanel
       detail={detail}
@@ -57,7 +58,8 @@ describe("IdeaPanel", () => {
   it("has no Start: it's in the lane bar", () => {
     setup();
     expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
-    expect(screen.getAllByRole("button")).toHaveLength(1);
+    // Save, and the Waits for picker's own.
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Nothing", "Save"]);
   });
 
   it("saves the edit and tells the page", async () => {
@@ -65,19 +67,21 @@ describe("IdeaPanel", () => {
     const onChanged = setup();
     await userEvent.type(screen.getByLabelText("Title"), "!");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(save).toHaveBeenCalledWith("c1", { title: "Bigger font!", text: "Make it bigger.", waitsFor: null });
+    expect(save).toHaveBeenCalledWith("c1", { title: "Bigger font!", text: "Make it bigger.", waitsFor: [] });
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
   it("saves a picked Waits for with the title and text, and Save wakes up on the pick alone", async () => {
     const save = vi.spyOn(api, "updateIdea").mockResolvedValue({} as never);
     setup();
-    expect(await screen.findByRole("option", { name: "First phase" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Nothing" }));
+    expect(await screen.findByRole("checkbox", { name: "First phase" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-    await userEvent.selectOptions(screen.getByLabelText("Waits for"), "a");
+    await userEvent.click(await screen.findByRole("checkbox", { name: "First phase" }));
+    expect(screen.getByRole("checkbox", { name: "Third phase" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(save).toHaveBeenCalledWith("c1", { title: "Bigger font", text: "Make it bigger.", waitsFor: "a" });
+    expect(save).toHaveBeenCalledWith("c1", { title: "Bigger font", text: "Make it bigger.", waitsFor: ["a"] });
   });
 
   it("shows a failed save and doesn't tell the page", async () => {
@@ -96,7 +100,7 @@ describe("IdeaPanel", () => {
     await userEvent.clear(screen.getByLabelText("Idea"));
     await userEvent.type(screen.getByLabelText("Idea"), "one{Shift>}{Enter}{/Shift}two{Enter}");
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith("c1", { title: "Bigger font", text: "one\ntwo", waitsFor: null });
+    expect(save).toHaveBeenCalledWith("c1", { title: "Bigger font", text: "one\ntwo", waitsFor: [] });
     expect(move).not.toHaveBeenCalled();
     expect(onChanged).toHaveBeenCalledTimes(1);
   });

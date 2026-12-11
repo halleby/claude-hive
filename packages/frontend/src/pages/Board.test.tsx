@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LANES, type BoardResponse, type CardSummary, type HiveEvent, type ProjectSummary } from "@hive/shared";
+import { LANES, type BoardResponse, type CardSummary, type HiveEvent, type ProjectSummary, type WaitLink } from "@hive/shared";
 
 // Subscribes in an effect, as the real hook does, so the Board and the Projects filter both hear every event.
 const listeners = new Set<(event: HiveEvent) => void>();
@@ -28,6 +28,7 @@ vi.mock("../api/events", async () => {
 
 import { api } from "../api/client";
 import { MAX_PANEL_COLUMNS } from "../components/panelColumns";
+import { waitProject } from "../components/waitFixtures";
 import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "../components/projectFilterContext";
 import { Board, COMPACT_KEY, LAYOUT_KEY, PHASE_BANDS } from "./Board";
 
@@ -37,7 +38,7 @@ const card = (id: string, lane: CardSummary["lane"], state: CardSummary["state"]
   title: `Card ${id}`,
   lane,
   state,
-  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
 });
 
 const board: BoardResponse = {
@@ -384,6 +385,62 @@ describe("Board under the Projects filter", () => {
     for (const name of ["B", "C", "D"]) expect(screen.getByRole("group", { name: `${name}, Refine` })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Projects: All projects" })).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem(PROJECT_FILTER_KEY)!)).toEqual([]);
+  });
+});
+
+describe("Board, Delete's question across projects", () => {
+  const project = (id: string): ProjectSummary => ({ id, name: id, path: `/r/${id}`, trustWarning: false, notify: true, color: "blue", icon: "anchor" });
+  const wait = (id: string, title: string, lane: CardSummary["lane"], projectId: string): WaitLink => ({
+    id, title, lane, project: waitProject(projectId),
+  });
+  const idea = (id: string, projectId: string, waitsFor: WaitLink[]): CardSummary => ({ ...card(id, "ideas"), projectId, waitsFor });
+  const across: BoardResponse = {
+    projects: [project("A"), project("B")],
+    cards: [
+      { ...card("b1", "build", "working"), projectId: "A", title: "Screens paint their own ground" },
+      idea("own", "A", [wait("b1", "Screens paint their own ground", "build", "A")]),
+      idea("other", "B", [wait("b1", "Screens paint their own ground", "build", "A")]),
+    ],
+    chats: [],
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    listeners.clear();
+    localStorage.setItem(LAYOUT_KEY, "project");
+    vi.spyOn(api, "board").mockResolvedValue(across);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  async function ask() {
+    render(
+      <MemoryRouter>
+        <ProjectFilterProvider>
+          <Board />
+        </ProjectFilterProvider>
+      </MemoryRouter>,
+    );
+    const panel = await screen.findByRole("region", { name: "A" });
+    const tile = within(panel).getByRole("button", { name: "Screens paint their own ground" }).closest("article")!;
+    await userEvent.click(within(tile).getByRole("button", { name: "Delete" }));
+    return tile;
+  }
+
+  it("names the idea of its own project as deleted too, and the idea of another project as staying", async () => {
+    const tile = await ask();
+    expect(within(tile).getByText(/This idea waits for it, and is deleted too:/)).toBeInTheDocument();
+    expect(within(within(tile).getByRole("list", { name: "Ideas deleted too" })).getByText("Card own")).toBeInTheDocument();
+    expect(within(tile).getByText("This idea in another project stays, and no longer waits for it:")).toBeInTheDocument();
+    expect(within(within(tile).getByRole("list", { name: "Ideas that stay" })).getByText(/Card other/)).toBeInTheDocument();
+  });
+
+  it("names an idea of a project the filter hides, and sends only the ones that go", async () => {
+    localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["B"]));
+    const del = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    const tile = await ask();
+    expect(within(tile).getByRole("list", { name: "Ideas that stay" })).toHaveTextContent("B · Card other");
+    await userEvent.click(within(tile).getAllByRole("button", { name: "Delete" })[0]!);
+    expect(del).toHaveBeenCalledWith("b1", ["own"]);
   });
 });
 

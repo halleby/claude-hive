@@ -2,10 +2,10 @@
 
 ```
 GET    /api/board                         Projects × lanes with their cards
-POST   /api/cards                         New idea { projectId, title, text, chatId?, start?, id?, waitsFor? }; start: add, then Start's move, and a failed start answers 200 with the card in Ideas and its moveError; id: the page's own UUID for the card, so a lost answer can be looked up (409 when a card has it); an add from a chat whose form waits on a card is refused with 409; waitsFor: the card it waits for, refused with 409 when gone, in another project, in Done or in the idea's chain, and refused together with start
-PATCH  /api/cards/:id                     Edit an idea { title, text, waitsFor? }, only in Ideas; waitsFor left out keeps the link, null clears it, and the current card is never refused
+POST   /api/cards                         New idea { projectId, title, text, chatId?, start?, id?, waitsFor? }; start: add, then Start's move, and a failed start answers 200 with the card in Ideas and its moveError; id: the page's own UUID for the card, so a lost answer can be looked up (409 when a card has it); an add from a chat whose form waits on a card is refused with 409; waitsFor: the ids of the cards it waits for, of any project, a second naming of one dropped and anything but a list of strings refused with 400; each one is refused with 409 when gone, on main or in the idea's chain, the reason led by its title when the request lists two or more, and a list that isn't empty is refused together with start
+PATCH  /api/cards/:id                     Edit an idea { title, text, waitsFor? }, only in Ideas; waitsFor left out keeps the list, an empty one clears it, and a card already in it is never refused
 POST   /api/cards/:id/move                Drag { lane }; also park and drop
-DELETE /api/cards/:id?also=              Delete the card and the ideas that wait for it: also names them, comma-separated, and must match the chain or it's 409; { left } lists anything git left behind
+DELETE /api/cards/:id?also=              Delete the card and its own project's ideas that wait for it: also names them, comma-separated, and must match CardDetail.deletedWith's goes or it's 409; other projects' ideas (stays) lose the wait, and the server doesn't check them; { left } lists anything git left behind
 GET    /api/cards/:id                     The card with every lane's history
 GET    /api/cards/:id/sessions            Every session the card ran, oldest first, with its transcript's state and title
 GET    /api/cards/:id/sessions/:sessionId One session's feed, built from its Claude Code transcript; another card's session is a 404
@@ -54,7 +54,7 @@ POST   /api/chats/:id/messages            Chat { text }
 POST   /api/chats/:id/answer              Answer the chat's question { itemId, answers }, or chat about it { itemId, chat }
 POST   /api/chats/:id/stop                Stop the chat's turn
 POST   /api/chats/:id/draft               Make it an idea, or Make it phases with { kind: "phases" }: start the draft turn
-POST   /api/chats/:id/phases              Make it phases' Add { phases, waitsFor?, start? }: every phase an idea in one transaction, each waiting for the one before; { cards }
+POST   /api/chats/:id/phases              Make it phases' Add { phases, waitsFor?, start? }: every phase an idea in one transaction, phase 1 waiting for waitsFor's cards and each later one for the one before; { cards }
 DELETE /api/chats/:id/draft               Close the draft
 DELETE /api/chats/:id                     Delete the chat; ideas made from it keep their copy
 GET    /api/lanes/:lane/history           A lane across all cards
@@ -67,7 +67,7 @@ PATCH  /api/projects/:id                  Change its color and icon { color?, ic
 POST   /api/projects/:id/check            Run the trust probe again
 GET    /api/projects/:id/removal          What removing it would delete: { cards, unlanded, chats }, counted without fetching
 GET    /api/projects/:id/ideas            One project's ideas, oldest first, each with its text and the chat it came from: { project, ideas }
-GET    /api/projects/:id/wait-options?for= The cards an idea may wait for: the project's cards not in Done or being deleted, in lane order then oldest first, without the idea, each with loop (picking it would make the ideas wait for each other); the idea's current card stays once in Done
+GET    /api/projects/:id/wait-options?for= The cards an idea may wait for: every project's cards not on main or being deleted, the project's own first and the rest in Home's order, in lane order then oldest first within one, without the idea, each with its project and loop (picking it would make the ideas wait for each other); the idea's saved cards stay once on main
 DELETE /api/projects/:id                  Remove it: each card deleted as Delete card does, then its chats, then the project; { left }
 GET    /api/folders?path=                 The folder names that complete a typed path, as whole field values
 GET    /api/sizes                         What landed cards of each size took: `SizeStats { sizes: { size, cards, stayed, worked, waited, tokens }[] }`, from `Hive.sizeStats()`. Counts Done cards in every project that have a size and all their time recorded, under their final size. The times are those of the one counted card with the median stay (the lower middle on an even count), so they add up; tokens, as `cardTotals(tokensView(…)).tokens`, are their own median. Each Done card's figures are kept in memory (`sizeFigures`) and dropped when the card is deleted. Nothing is stored

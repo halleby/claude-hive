@@ -715,7 +715,7 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
     expect(r.status).toBe(200);
     expect(r.body).toEqual({
       project: { id: "p1", name: "flux", path: "/nowhere/flux", trustWarning: false, color: "blue", icon: "anchor", notify: true },
-      ideas: [{ card, text: "Make it adjustable.", fromChat: null }],
+      ideas: [{ card, text: "Make it adjustable.", fromChat: null, deletedWith: { goes: [], stays: [] } }],
     });
     expect(await send("GET", "/api/projects/nope/ideas")).toMatchObject({ status: 404, body: { error: "No such project." } });
   });

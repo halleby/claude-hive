@@ -9,6 +9,7 @@ import { api } from "../api/client";
 import type { CardLive } from "../components/cardState";
 import { ForYouProvider, useForYou } from "../components/forYou";
 import { tagText } from "../components/ForYouEntry";
+import { waitProject } from "../components/waitFixtures";
 import { FROM_FOR_YOU } from "../components/fromForYou";
 import { ThemeProvider } from "../components/theme";
 import { Card, LaneView, lookBackLanes, showsWorkingLayout } from "./Card";
@@ -35,7 +36,7 @@ const detail: CardDetail = {
   ideaText: "i",
   lane: "mockup",
   state: "needs-you",
-  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
   branch: null,
   worktreePath: null,
   brief: null,
@@ -700,7 +701,7 @@ describe("back to For you after a lane action", () => {
     return { promise, resolve };
   };
   const entry = (kind: ForYouItem["kind"], lane: CardDetail["lane"]): ForYouItem => ({
-    card: { id: "c1", projectId: "p1", title: "T", lane, state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
+    card: { id: "c1", projectId: "p1", title: "T", lane, state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [] },
     projectName: "m",
     projectColor: "blue",
     projectIcon: "anchor",
@@ -1386,18 +1387,38 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
     });
 
     describe("waiting for another card", () => {
-      const options = [{ id: "w1", title: "Phase 1", lane: "build" as const, loop: false }];
-      const link = (lane: CardDetail["lane"] | null, title: string | null = "Phase 1") => ({ id: "w1", title, lane });
+      const options = [{ id: "w1", title: "Phase 1", lane: "build" as const, loop: false, project: waitProject("p1", "flux") }];
+      const link = (lane: CardDetail["lane"] | null, title: string | null = "Phase 1") => [{ id: "w1", title, lane, project: null }];
 
       it("greys Start with its reason as soon as a card is picked, before saving, and lifts it for Nothing", async () => {
         vi.spyOn(api, "waitOptions").mockResolvedValue({ options });
         show(idea);
-        await screen.findByRole("option", { name: "Phase 1" });
+        await userEvent.click(await screen.findByRole("button", { name: "Nothing" }));
         expect(laneBar().getByRole("button", { name: "Start" })).toBeEnabled();
-        await userEvent.selectOptions(screen.getByLabelText("Waits for"), "w1");
+        await userEvent.click(await screen.findByRole("checkbox", { name: "Phase 1" }));
         expect(laneBar().getByRole("button", { name: "Start" })).toBeDisabled();
         expect(laneBar().getByText("Start waits until “Phase 1” is on main.")).toBeInTheDocument();
-        await userEvent.selectOptions(screen.getByLabelText("Waits for"), "");
+        await userEvent.click(screen.getByRole("checkbox", { name: "Phase 1" }));
+        expect(laneBar().getByRole("button", { name: "Start" })).toBeEnabled();
+      });
+
+      it("greys Start with every card still missing, in order, as the picks change before saving", async () => {
+        const kit = waitProject("p2", "clau-appkit");
+        vi.spyOn(api, "waitOptions").mockResolvedValue({
+          options: [
+            ...options,
+            { id: "k1", title: "Screens paint their own ground", lane: "check", loop: false, project: kit },
+            { id: "k2", title: "New kit parts", lane: "done", loop: false, project: kit },
+          ],
+        });
+        show(idea);
+        await userEvent.click(await screen.findByRole("button", { name: "Nothing" }));
+        await userEvent.click(await screen.findByRole("checkbox", { name: "Screens paint their own ground" }));
+        await userEvent.click(screen.getByRole("checkbox", { name: "New kit parts" }));
+        await userEvent.click(screen.getByRole("checkbox", { name: "Phase 1" }));
+        expect(laneBar().getByText("Start waits until “Phase 1” and “Screens paint their own ground” are on main.")).toBeInTheDocument();
+        await userEvent.click(screen.getByRole("checkbox", { name: "Phase 1" }));
+        await userEvent.click(screen.getByRole("checkbox", { name: "Screens paint their own ground" }));
         expect(laneBar().getByRole("button", { name: "Start" })).toBeEnabled();
       });
 
@@ -1409,7 +1430,7 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
           </MemoryRouter>
         );
         const { rerender } = render(view("ship"));
-        await screen.findByRole("option", { name: "Phase 1" });
+        await waitFor(() => expect(waitOptions).toHaveBeenCalledTimes(1));
         expect(laneBar().getByRole("button", { name: "Start" })).toBeDisabled();
         expect(screen.getByText("Start waits until “Phase 1” is on main. It's in Ship now.")).toBeInTheDocument();
 
@@ -1425,17 +1446,17 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
         vi.spyOn(api, "waitOptions").mockResolvedValue({ options });
         const save = vi.spyOn(api, "updateIdea").mockResolvedValue({} as never);
         show(idea);
-        await screen.findByRole("option", { name: "Phase 1" });
-        await userEvent.selectOptions(screen.getByLabelText("Waits for"), "w1");
+        await userEvent.click(await screen.findByRole("button", { name: "Nothing" }));
+        await userEvent.click(await screen.findByRole("checkbox", { name: "Phase 1" }));
         await userEvent.click(screen.getByRole("button", { name: "Save" }));
-        expect(save).toHaveBeenCalledWith("c1", { title: "Bigger font", text: "Make it bigger.", waitsFor: "w1" });
+        expect(save).toHaveBeenCalledWith("c1", { title: "Bigger font", text: "Make it bigger.", waitsFor: ["w1"] });
       });
 
       it("Start saves a changed pick first, then moves the card, once the pick is cleared", async () => {
         vi.spyOn(api, "waitOptions").mockResolvedValue({ options });
         const order: string[] = [];
         vi.spyOn(api, "updateIdea").mockImplementation(async (_id, body) => {
-          order.push(`save ${String(body.waitsFor)}`);
+          order.push(`save ${JSON.stringify(body.waitsFor)}`);
           return {} as never;
         });
         vi.spyOn(api, "moveCard").mockImplementation(async () => {
@@ -1443,10 +1464,9 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
           return undefined;
         });
         show({ ...idea, waitsFor: link("done") });
-        await screen.findByRole("option", { name: "Phase 1" });
-        await userEvent.selectOptions(screen.getByLabelText("Waits for"), "");
+        await userEvent.click(await screen.findByRole("button", { name: "Remove Phase 1" }));
         await userEvent.click(laneBar().getByRole("button", { name: "Start" }));
-        expect(order).toEqual(["save null", "move"]);
+        expect(order).toEqual(["save []", "move"]);
       });
 
       describe("the line under the title", () => {
@@ -1458,7 +1478,7 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
         it("in Ideas: says nothing under the title, since the form's Waits for picker says it once", () => {
           const band = () => document.querySelector("main > p");
           onPage({ lane: "ideas", waitsFor: link("build") });
-          expect(screen.getByLabelText("Waits for")).toBeInTheDocument();
+          expect(screen.getByRole("group", { name: "Waits for" })).toBeInTheDocument();
           expect(band()).toBeNull();
           cleanup();
           onPage({ lane: "ideas", waitsFor: link("done") });
@@ -1470,16 +1490,73 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
 
         it("after Start: Waited for, with the done circle and on main or the lane; nothing when the card is gone", () => {
           onPage({ lane: "refine", waitsFor: link("done") });
-          const onMain = screen.getByText(/^Waited for/).closest("p")!;
+          const onMain = screen.getByText(/^Waited for/).closest("div")!;
           expect(onMain).toHaveTextContent(/^Waited for Phase 1\s*on main$/);
           expect(onMain.querySelector('svg[data-icon="badges.waits-for"]')).not.toBeNull();
           expect(onMain.querySelector('svg[data-icon="lanes.done"]')).not.toBeNull();
           cleanup();
           onPage({ lane: "refine", waitsFor: link("build") });
-          expect(screen.getByText(/^Waited for/).closest("p")).toHaveTextContent(/^Waited for Phase 1\s*Build$/);
+          expect(screen.getByText(/^Waited for/).closest("div")).toHaveTextContent(/^Waited for Phase 1\s*Build$/);
           cleanup();
           onPage({ lane: "refine", waitsFor: link(null, null) });
           expect(screen.queryByText(/Waited for/)).toBeNull();
+        });
+
+        it("in Ideas: counts several cards only, and says Waiting for this card under it", () => {
+          const flux = waitProject("p1", "flux");
+          const kit = waitProject("p2", "clau-appkit");
+          onPage({
+            lane: "ideas",
+            projectId: "p1",
+            waitsFor: [
+              { id: "w1", title: "Phase 1", lane: "build", project: flux },
+              { id: "w2", title: "Screens paint their own ground", lane: "check", project: kit },
+              { id: "w3", title: "New kit parts", lane: "done", project: kit },
+            ],
+            waitedBy: [{ id: "a", title: "Phase 2", through: null, project: flux }],
+          });
+          const own = screen.getByText("Waits for 3 cards · 1 on main");
+          const waiting = screen.getByText("Waiting for this card");
+          expect(own.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+          // The field lists the cards; the line only counts them.
+          expect(screen.getByRole("group", { name: "Waits for" })).toBeInTheDocument();
+          expect(screen.getByRole("link", { name: "Phase 2" })).toHaveAttribute("href", "/cards/a");
+        });
+
+        it("after Start: Waited for lists each card in one run, leaves out deleted ones, and shows another project's", () => {
+          const flux = waitProject("p1", "flux");
+          const kit = waitProject("p2", "clau-appkit");
+          onPage({
+            lane: "refine",
+            projectId: "p1",
+            waitsFor: [
+              { id: "w1", title: "Phase 1", lane: "done", project: flux },
+              { id: "w2", title: "Screens paint their own ground", lane: "build", project: kit },
+              { id: "w3", title: null, lane: null, project: null },
+            ],
+          });
+          const band = screen.getByText(/^Waited for/).closest("div")!;
+          expect(band).toHaveTextContent(/^Waited for Phase 1\s*on main\s*clau-appkit · Screens paint their own ground\s*Build$/);
+          expect(band).not.toHaveTextContent("A deleted card");
+          expect(screen.getByRole("link", { name: "Phase 1" })).toHaveAttribute("href", "/cards/w1");
+        });
+
+        it("while ideas wait for it, lists the direct ones with another project's, and counts the rest", () => {
+          const flux = waitProject("p1", "flux");
+          const kit = waitProject("p2", "clau-appkit");
+          onPage({
+            lane: "build",
+            projectId: "p1",
+            waitedBy: [
+              { id: "o", title: "Claurity goes live", through: null, project: kit },
+              { id: "a", title: "Phase 2", through: null, project: flux },
+              { id: "c", title: "Phase 3", through: { id: "a", title: "Phase 2" }, project: flux },
+              { id: "d", title: "Phase 4", through: { id: "c", title: "Phase 3" }, project: flux },
+            ],
+          });
+          const band = screen.getByText("Waiting for this card").closest("div")!;
+          // Its own project's first, each with its project when that's another one.
+          expect(band).toHaveTextContent(/^Waiting for this card\s*Phase 2\s*clau-appkit · Claurity goes live\s*2 more after them$/);
         });
 
         it("while ideas wait for it: names the direct ones as links and counts the rest", () => {
@@ -1490,14 +1567,13 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
             { id: "d", title: "Phase 4", through: { id: "c", title: "Phase 3" } },
           ];
           onPage({ lane: "build", waitedBy });
-          expect(screen.getByText(/^Waiting for this card/)).toHaveTextContent(
-            "Waiting for this card: Phase 2, Side idea · 2 more after them",
-          );
+          const line = screen.getByText(/^Waiting for this card/).closest("div")!;
+          expect(line).toHaveTextContent(/^Waiting for this card\s*Phase 2\s*Side idea\s*2 more after them$/);
           expect(screen.getByRole("link", { name: "Phase 2" })).toHaveAttribute("href", "/cards/a");
-          expect(screen.getByText(/^Waiting for this card/).closest("p")!.querySelector('svg[data-icon="badges.waits-for"]')).not.toBeNull();
+          expect(line.querySelector('svg[data-icon="badges.waits-for"]')).not.toBeNull();
           cleanup();
           onPage({ lane: "build", waitedBy: waitedBy.slice(0, 1) });
-          expect(screen.getByText(/^Waiting for this card/)).toHaveTextContent("Waiting for this card: Phase 2");
+          expect(screen.getByText(/^Waiting for this card/).closest("div")).toHaveTextContent(/^Waiting for this card\s*Phase 2$/);
           expect(screen.queryByText(/more after them/)).toBeNull();
         });
       });

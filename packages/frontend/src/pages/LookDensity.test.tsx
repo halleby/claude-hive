@@ -33,7 +33,7 @@ const board: BoardResponse = {
   cards: [
     {
       id: "r1", projectId: "p1", title: "Card r1", lane: "refine", state: "needs-you",
-      moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
+      moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
     },
   ],
   chats: [],

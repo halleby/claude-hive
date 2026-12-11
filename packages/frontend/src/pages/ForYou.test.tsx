@@ -19,7 +19,7 @@ import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "../components/project
 import { ForYou } from "./ForYou";
 
 const base = (id: string, kind: ForYouItem["kind"], lane: ForYouItem["card"]["lane"], text: string): ForYouItem => ({
-  card: { id, projectId: "p", title: `Title ${id}`, lane, state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
+  card: { id, projectId: "p", title: `Title ${id}`, lane, state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [] },
   projectName: "flux",
   projectColor: "blue",
   projectIcon: "anchor",
@@ -353,7 +353,7 @@ describe("ForYou page", () => {
       lane,
       state,
       moveError: null,
-      queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
+      queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
     });
     const board: BoardResponse = {
       projects: [

@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IdeaDraft } from "@hive/shared";
 import { api } from "../api/client";
 import { PhaseListForm } from "./PhaseListForm";
+import { waitProject } from "./waitFixtures";
 
 beforeEach(() => {
-  vi.spyOn(api, "waitOptions").mockResolvedValue({ options: [{ id: "k1", title: "Printer list", lane: "build", loop: false }] });
+  vi.spyOn(api, "waitOptions").mockResolvedValue({ options: [{ id: "k1", title: "Printer list", lane: "build", loop: false, project: waitProject("p1", "flux") }] });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -28,8 +29,8 @@ describe("PhaseListForm", () => {
     expect(screen.getByText("Waits for phase 1")).toBeInTheDocument();
     expect(screen.getByText("Waits for phase 2")).toBeInTheDocument();
     // Phase 1 has the picker, with no note.
-    expect(screen.getByLabelText("Waits for")).toBeInTheDocument();
-    expect(screen.queryByText(/Pick a card this idea builds on/)).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Waits for" })).toBeInTheDocument();
+    expect(screen.queryByText(/Pick the cards this idea builds on/)).not.toBeInTheDocument();
   });
 
   it("draws Move up, Move down and Remove with their icons, Add a phase and Add & start with theirs, and the later phases' wait with the link icon", () => {
@@ -89,8 +90,8 @@ describe("PhaseListForm", () => {
     const onChanged = vi.fn();
     renderForm(ready, onChanged);
     await userEvent.click(screen.getByRole("button", { name: "Move phase 1 down" }));
-    await screen.findByRole("option", { name: "Printer list" });
-    await userEvent.selectOptions(screen.getByLabelText("Waits for"), "k1");
+    await userEvent.click(await screen.findByRole("button", { name: "Nothing" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Printer list" }));
     expect(screen.getByRole("button", { name: "Add & start" })).toBeDisabled();
     expect(screen.getByText("Add & start is greyed until then.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -98,7 +99,7 @@ describe("PhaseListForm", () => {
       phases: [
         { title: "Font", text: "Adjustable." }, { title: "Settings", text: "A page." }, { title: "Presets", text: "Saved sizes." },
       ],
-      waitsFor: "k1",
+      waitsFor: ["k1"],
     });
     expect(onChanged).toHaveBeenCalled();
   });

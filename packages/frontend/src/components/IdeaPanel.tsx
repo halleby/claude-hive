@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { Button } from "./ui/Button";
 import { Panel } from "./ui/Panel";
 import { TextBox } from "./ui/TextBox";
+import { sameWaits, waitIds } from "./waitPicks";
 import { WaitsForPicker } from "./WaitsForPicker";
 import styles from "./IdeaPanel.module.css";
 import { TextField } from "./ui/TextField";
@@ -16,8 +17,8 @@ interface Props {
   onTitle: (title: string) => void;
   onText: (text: string) => void;
   /** What the idea waits for as picked: the Ideas view holds it with the title and text, so Start reads it too. */
-  waitsFor: WaitLink | null;
-  onWaitsFor: (link: WaitLink | null) => void;
+  waitsFor: readonly WaitLink[];
+  onWaitsFor: (links: WaitLink[]) => void;
   /** The idea was saved: fetch the card again. */
   onChanged: () => void;
 }
@@ -32,9 +33,9 @@ export function ideaChanged(detail: { ideaTitle: string; ideaText: string }, tit
   return title.trim() !== detail.ideaTitle || text.trim() !== detail.ideaText;
 }
 
-/** Whether the picked Waits for differs from the card's saved link. */
-export function waitsForChanged(detail: { waitsFor: WaitLink | null }, pick: WaitLink | null): boolean {
-  return (pick?.id ?? null) !== (detail.waitsFor?.id ?? null);
+/** Whether the picked Waits for names other cards than the card's saved list, whatever their order. */
+export function waitsForChanged(detail: { waitsFor: readonly WaitLink[] }, pick: readonly WaitLink[]): boolean {
+  return !sameWaits(pick, detail.waitsFor);
 }
 
 /** The editor for a card in Ideas: its title, text and Waits for, and Save. Start is in the lane bar. */
@@ -46,7 +47,7 @@ export function IdeaPanel({ detail, title, text, onTitle, onText, waitsFor, onWa
     setBusy(true);
     setError(null);
     try {
-      await api.updateIdea(detail.id, { title: title.trim(), text: text.trim(), waitsFor: waitsFor?.id ?? null });
+      await api.updateIdea(detail.id, { title: title.trim(), text: text.trim(), waitsFor: waitIds(waitsFor) });
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the idea.");
@@ -84,8 +85,9 @@ export function IdeaPanel({ detail, title, text, onTitle, onText, waitsFor, onWa
         <WaitsForPicker
           projectId={detail.projectId}
           forCard={detail.id}
-          value={waitsFor?.id ?? null}
+          value={waitsFor}
           current={detail.waitsFor}
+          links
           onChange={onWaitsFor}
           disabled={busy}
         />

@@ -21,7 +21,7 @@ export * from "./projectOrder";
 export * from "./result";
 import type { ErrorAction, LaneActionState } from "./laneActions";
 import type { VerifyBullet } from "./specChapters";
-import type { ChainEntry, WaitLink } from "./waits";
+import type { ChainEntry, DeletedWith, WaitLink } from "./waits";
 import type { SettingsResponse } from "./notifications";
 import type { PhoneApp, PhoneNotifications } from "./phone";
 import type { RestartingScreen } from "./restart";
@@ -916,11 +916,12 @@ export interface CardSummary {
    */
   turnStatus: TurnStatus | null;
   /**
-   * The card this one waits for, as it is now (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md): an
-   * idea's Start is refused while `stillWaits` says so. Kept after Start, so a card's page can say what it waited for.
-   * Null when it names none.
+   * The cards this one waits for, as they are now, of any project
+   * (docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md), in `sortWaits`' order: an idea's Start is
+   * refused while `waitsLeft` holds any. Kept after Start, so a card's page can say what it waited for. Empty when it
+   * names none.
    */
-  waitsFor: WaitLink | null;
+  waitsFor: WaitLink[];
   /**
    * The card's size, from the product owner's `size_card` in Refine or the planner's report since
    * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md). Missing or null: the card has no size.
@@ -1006,6 +1007,8 @@ export interface ProjectIdea {
   card: CardSummary;
   text: string;
   fromChat: { id: string; title: string } | null;
+  /** What Delete does to the ideas that wait for this one. Missing reads as none. */
+  deletedWith?: DeletedWith;
 }
 
 /** GET /api/projects/:id/ideas: the project and its cards in Ideas, oldest first, as the Board orders them. */
@@ -1417,9 +1420,11 @@ export interface CardDetail extends CardSummary {
   sessionCount: number;
   /**
    * Every idea that waits for this card, directly or through other ideas, breadth-first; empty for a card in Done
-   * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md). Delete card names them, and takes them too.
+   * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md), in any project.
    */
   waitedBy: ChainEntry[];
+  /** What Delete card does to the ideas that wait for this card. Missing reads as none. */
+  deletedWith?: DeletedWith;
   /** Every size the card has had, oldest first, from its `size` events: the chip names the product owner's. */
   sizes?: SizeChange[];
   /**
@@ -1652,30 +1657,32 @@ export interface NewCardBody {
    */
   id?: string;
   /**
-   * The card the idea waits for: Start is refused until it's on main. Refused with 409 for a gone card, a card of
-   * another project, one in Done, and one that would make ideas wait for each other; refused together with `start`.
+   * The ids of the cards the idea waits for, of any project: Start is refused until they're all on main. Refused with
+   * 409 for a gone card, one on main already, and one that would make ideas wait for each other; a list that isn't empty
+   * is refused together with `start`.
    */
-  waitsFor?: string;
+  waitsFor?: string[];
 }
 
 /**
  * An idea's edit, allowed only while the card is in Ideas and not moving. Both fields trimmed and required. `waitsFor`
- * left out keeps the link, null clears it, and an id sets it, checked as an add checks it; the current one is never
- * refused.
+ * left out keeps the list, and a list replaces it, an empty one clearing it: each id that wasn't in it is checked as an
+ * add checks it, and one that was is never refused.
  */
 export interface UpdateIdeaBody {
   title: string;
   text: string;
-  waitsFor?: string | null;
+  waitsFor?: string[];
 }
 
 /**
  * Make it phases' Add (POST /api/chats/:id/phases): every phase becomes an idea, in order, each waiting for the one
- * before it, and phase 1 for `waitsFor`. `start` makes Start's move on phase 1; refused together with `waitsFor`.
+ * before it, and phase 1 for `waitsFor`. `start` makes Start's move on phase 1; refused together with a `waitsFor` that
+ * isn't empty.
  */
 export interface NewPhasesBody {
   phases: PhaseDraft[];
-  waitsFor?: string;
+  waitsFor?: string[];
   start?: boolean;
 }
 

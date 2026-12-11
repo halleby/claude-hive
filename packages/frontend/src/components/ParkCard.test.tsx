@@ -76,7 +76,7 @@ describe("ParkCard", () => {
   });
 
   it("names the card a plan's wait comes with, and today's question with a turn running", async () => {
-    const named = { id: "w1", title: "Phase 1", lane: "build" as const };
+    const named = { id: "w1", title: "Phase 1", lane: "build" as const, project: null };
     const inPlan = (turnRunning: boolean) =>
       ({ ...detail, lane: "plan", chat: [planWaitLine(named)], turnRunning }) as unknown as CardDetail;
     const first = render(<Harness d={inPlan(false)} />);

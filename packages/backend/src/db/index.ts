@@ -250,9 +250,13 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   { table: "cards", column: "waiting", type: "TEXT" },
   // What the talk lane's session said as its turn ended, as JSON (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md).
   { table: "cards", column: "turn_status", type: "TEXT" },
-  // The card an idea waits for (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md). No foreign key, like
-  // chat_id: a card deleted from Done leaves its waiting ideas naming it, and a missing card means one that landed.
+  // The one card an idea waited for, before `waits`. Read only to fill `waits`, and written no more: it stays so that a
+  // version the hive goes back to, after an update that failed, still finds its links.
   { table: "cards", column: "waits_for", type: "TEXT" },
+  // The cards an idea waits for, as a JSON list of ids (docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md).
+  // No foreign key, like chat_id: a card deleted from Done stays in its ideas' lists, and a missing card means one that
+  // landed. NULL is a row `waits_for` still has to fill.
+  { table: "cards", column: "waits", type: "TEXT" },
   // The card's size and recommended route, as JSON (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
   { table: "cards", column: "size", type: "TEXT" },
   { table: "cards", column: "route", type: "TEXT" },
@@ -617,10 +621,10 @@ export interface CardRow {
    */
   turnStatus: TurnStatus | null;
   /**
-   * The id of the card this one waits for; kept after Start. An idea still waits while that card exists and isn't in
-   * Done (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md).
+   * The ids of the cards this one waits for, of any project; kept after Start. An idea still waits while one of them
+   * exists and isn't on main (docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md).
    */
-  waitsFor: string | null;
+  waitsFor: string[];
   /**
    * The card's size: the product owner's from `size_card` in Refine, or the planner's since; null until it's sized
    * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
@@ -855,6 +859,9 @@ export class HiveDb {
       { id: string; idea_text: string }[];
     const fill = this.db.prepare("UPDATE cards SET idea_title = ? WHERE id = ?");
     for (const row of untitled) fill.run(titleFromIdea(row.idea_text), row.id);
+    // On every open, not only when the column arrives: the version an update that failed goes back to writes `waits_for`.
+    // Every write here sets `waits`, so a list you emptied is '[]' and never takes its old link back.
+    this.db.exec("UPDATE cards SET waits = json_array(waits_for) WHERE waits IS NULL AND waits_for IS NOT NULL");
     this.backfillProjectColors();
     this.backfillProjectIcons();
     this.backfillProjectPositions();
@@ -1222,7 +1229,7 @@ export class HiveDb {
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "onceActive" | "ticks"
       | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
       | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns"
-    > & { chatId?: string | null; waitsFor?: string | null },
+    > & { chatId?: string | null; waitsFor?: string[] },
   ): void {
     const at = now();
     this.transaction(() => {
@@ -1230,7 +1237,7 @@ export class HiveDb {
         .prepare(
           `INSERT INTO cards (id, project_id, title, idea_title, idea_text, lane, state, branch, worktree_path, brief, move_error,
              spec_path, reviewed_spec_hash, review_applying, plan, build, check_round, setup, port, feedback, app_stopped,
-             landing, landed, ship_after_check, waiting_since, created_at, chat_id, waits_for)
+             landing, landed, ship_after_check, waiting_since, created_at, chat_id, waits)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(c.id, c.projectId, c.title, c.ideaTitle, c.ideaText, c.lane, c.state, c.branch, c.worktreePath,
@@ -1238,7 +1245,7 @@ export class HiveDb {
           c.reviewApplying ? 1 : 0, c.plan ? JSON.stringify(c.plan) : null, c.build ? JSON.stringify(c.build) : null,
           c.check ? JSON.stringify(c.check) : null, c.setup ? JSON.stringify(c.setup) : null, c.port, c.feedback,
           c.appStopped ? 1 : 0, c.landing ? JSON.stringify(c.landing) : null, c.landed ? JSON.stringify(c.landed) : null,
-          c.shipAfterCheck ? 1 : 0, at, at, c.chatId ?? null, c.waitsFor ?? null);
+          c.shipAfterCheck ? 1 : 0, at, at, c.chatId ?? null, JSON.stringify(c.waitsFor ?? []));
       // Its first round: Ideas, always, today.
       this.openVisit(c.id, c.lane, null, at);
       // A new idea starts out needing you, so its wait is recorded from the start.
@@ -1269,7 +1276,7 @@ export class HiveDb {
       judging: "judging", keeperFixes: "keeper_fixes", keeperRounds: "keeper_rounds", blockJudged: "block_judged",
       mockup: "mockup", sendBack: "send_back", amendment: "amendment", signoffAfterReview: "signoff_after_review",
       signoffAfterAnswers: "signoff_after_answers", queueTicket: "queue_ticket", onceActive: "once_active",
-      ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits_for",
+      ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits",
       size: "size", route: "route", paused: "paused", checkRun: "check_run", seed: "seed", smallBugsSent: "small_bugs_sent",
       parkedAt: "parked_at", pauseBeforePlanner: "pause_before_planner", result: "result", stepRuns: "step_runs",
     };
@@ -1288,6 +1295,8 @@ export class HiveDb {
         "signoffAfterAnswers", "onceActive", "pauseBeforePlanner"].includes(key)) {
         values.push(value ? 1 : 0);
       }
+      // Always a list, never NULL, which the next open would fill from `waits_for`.
+      else if (key === "waitsFor") values.push(JSON.stringify(value ?? []));
       else values.push(value);
     }
     if (sets.length === 0) return;
@@ -1386,12 +1395,19 @@ export class HiveDb {
   }
 
   /**
-   * Deletes several cards and every row of each in one transaction, children first: a card and the ideas that wait for
-   * it go together, so none is left naming a card that never landed
-   * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Delete).
+   * Deletes several cards and every row of each in one transaction, children first. A deleted card that isn't on main
+   * goes out of every other card's list of waits in the same transaction, so a missing card in a list always means one
+   * that landed, and no idea reads ready by mistake
+   * (docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, Key decisions). Returns the ids of the cards
+   * whose list changed, oldest first.
    */
-  deleteCards(ids: readonly string[]): void {
+  deleteCards(ids: readonly string[]): string[] {
+    const changed: string[] = [];
     this.transaction(() => {
+      const gone = new Set(ids.filter((id) => {
+        const card = this.getCard(id);
+        return !!card && card.lane !== "done" && card.landed === null;
+      }));
       for (const id of ids) {
         // A session's turns reference it, so they go first.
         this.db.prepare("DELETE FROM turns WHERE session_id IN (SELECT id FROM sessions WHERE card_id = ?)").run(id);
@@ -1403,17 +1419,29 @@ export class HiveDb {
         }
         this.db.prepare("DELETE FROM cards WHERE id = ?").run(id);
       }
+      if (gone.size === 0) return;
+      for (const card of this.listCards()) {
+        const kept = card.waitsFor.filter((id) => !gone.has(id));
+        if (kept.length === card.waitsFor.length) continue;
+        this.updateCard(card.id, { waitsFor: kept });
+        changed.push(card.id);
+      }
     });
+    return changed;
   }
 
-  /** The cards whose link names `id`, oldest first: the ideas that wait, or waited, for it. */
+  /** The cards whose list of waits names `id`, oldest first: the ideas that wait, or waited, for it. */
   cardsWaitingFor(id: string): CardRow[] {
-    return (this.db.prepare("SELECT * FROM cards WHERE waits_for = ? ORDER BY created_at, rowid").all(id) as any[])
-      .map(toCard);
+    return (this.db
+      .prepare(
+        `SELECT * FROM cards WHERE EXISTS (SELECT 1 FROM json_each(cards.waits) AS w WHERE w.value = ?)
+         ORDER BY created_at, rowid`,
+      )
+      .all(id) as any[]).map(toCard);
   }
 
   /**
-   * Sets `waiting_since` to now on these cards: the ideas that turn ready when the card they wait for lands, so Home
+   * Sets `waiting_since` to now on these cards: the ideas that turn ready when nothing they wait for is left, so Home
    * sorts them by when they became ready. `updateCard` never writes it, since their state and lane don't change.
    */
   restartWaiting(ids: readonly string[]): void {
@@ -2138,7 +2166,7 @@ function toCard(r: any): CardRow {
     sendBack: r.send_back ? JSON.parse(r.send_back) : null, amendment: r.amendment ?? null,
     chatId: r.chat_id ?? null, waitingSince: r.waiting_since ?? r.created_at, queueTicket: r.queue_ticket ?? null,
     waiting: r.waiting ? JSON.parse(r.waiting) : null, turnStatus: r.turn_status ? JSON.parse(r.turn_status) : null,
-    waitsFor: r.waits_for ?? null, size: r.size ? JSON.parse(r.size) : null, route: r.route ? JSON.parse(r.route) : null,
+    waitsFor: r.waits ? JSON.parse(r.waits) : [], size: r.size ? JSON.parse(r.size) : null, route: r.route ? JSON.parse(r.route) : null,
     paused: r.paused ? JSON.parse(r.paused) : null,
     result: r.result ? JSON.parse(r.result) : null, stepRuns: readStepRuns(r.step_runs),
   };
@@ -2192,7 +2220,7 @@ function storedWait(d: { wait?: { missing?: unknown; cardId?: unknown } }): Pick
   const wait = d.wait;
   if (!wait || typeof wait.missing !== "string") return {};
   const cardId = typeof wait.cardId === "string" ? wait.cardId : null;
-  return { wait: { missing: wait.missing, card: cardId ? { id: cardId, title: null, lane: null } : null } };
+  return { wait: { missing: wait.missing, card: cardId ? { id: cardId, title: null, lane: null, project: null } : null } };
 }
 
 function errorActions(d: { actions?: ErrorAction[]; retryable?: boolean }): ErrorAction[] {

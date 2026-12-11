@@ -31,7 +31,7 @@ const detail: CardDetail = {
   ideaText: "i",
   lane: "refine",
   state: "working",
-  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
   branch: null,
   worktreePath: null,
   brief: null,
@@ -122,7 +122,7 @@ describe("useCardLive", () => {
     act(() =>
       emit({
         type: "card.updated",
-        card: { id: "c1", projectId: "p1", title: "T", lane: "refine", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
+        card: { id: "c1", projectId: "p1", title: "T", lane: "refine", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [] },
       }),
     );
     expect(fetchCard).toHaveBeenCalledTimes(2);
@@ -131,7 +131,7 @@ describe("useCardLive", () => {
     await act(async () =>
       emit({
         type: "card.updated",
-        card: { id: "c1", projectId: "p1", title: "T", lane: "spec", state: "working", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
+        card: { id: "c1", projectId: "p1", title: "T", lane: "spec", state: "working", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [] },
       }),
     );
     expect(fetchCard).toHaveBeenCalledTimes(3);
@@ -146,7 +146,7 @@ describe("useCardLive", () => {
     await waitFor(() => expect(result.current.live).not.toBeNull());
     const summary = (id: string) => ({
       id, projectId: "p1", title: "X", lane: "ideas" as const, state: "needs-you" as const, moveError: null,
-      queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
+      queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
     });
     act(() => emit({ type: "card.updated", card: summary("other") }));
     expect(fetchCard).toHaveBeenCalledTimes(1);
@@ -164,7 +164,7 @@ describe("useCardLive", () => {
     await waitFor(() => expect(result.current.live).not.toBeNull());
     const summary = (id: string, lane: "ideas" | "refine", waitsFor: string | null) => ({
       id, projectId: "p1", title: "X", lane, state: "needs-you" as const, moveError: null, queuePlace: null,
-      waiting: null, turnStatus: null, waitsFor: waitsFor ? { id: waitsFor, title: "T", lane: "build" as const } : null,
+      waiting: null, turnStatus: null, waitsFor: waitsFor ? [{ id: waitsFor, title: "T", lane: "build" as const, project: null }] : [],
     });
     // A new idea that waits for this card, then one that waits through Phase 2: both join the chain.
     await act(async () => emit({ type: "card.updated", card: summary("new1", "ideas", "c1") }));
@@ -286,7 +286,7 @@ describe("useCardLive, after a gap", () => {
     await act(async () =>
       emit({
         type: "card.updated",
-        card: { id: "c1", projectId: "p1", title: "T", lane: "spec", state: "working", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
+        card: { id: "c1", projectId: "p1", title: "T", lane: "spec", state: "working", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [] },
       }),
     );
     await waitFor(() => expect(result.current.live!.detail.lane).toBe("spec"));

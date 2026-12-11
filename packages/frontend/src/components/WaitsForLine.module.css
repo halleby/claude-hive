@@ -33,13 +33,110 @@
   color: var(--color-text-secondary);
 }
 
-/* On a Board tile: two lines at most, cut at the end with an ellipsis; the whole is the line's title. */
-.line[data-tile] {
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Under the words, past the icon */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 0 0 var(--space-5);
+  list-style: none;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.list a,
+.band a {
+  color: var(--color-link);
+  font-weight: var(--weight-medium);
+  text-decoration-line: var(--decoration-link);
+}
+
+.item[data-main] a {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
+}
+
+/* One card: the icon and the words stay on one line, and the chip at their end */
+.line[data-one] {
+  display: flex;
+  align-items: flex-start;
+}
+
+.line[data-one] > svg {
+  flex: none;
+  margin-top: var(--icon-first-line-sm);
+}
+
+/* On a Board tile: the chip stays at the right edge, under the title where the tile is narrow, and a long title takes
+   two lines, cut with an ellipsis */
+.block[data-place="tile"] .list {
+  padding-left: 0;
+}
+
+.block[data-place="tile"] .item {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.block[data-place="tile"] .text {
+  flex: 1 1 var(--waits-title-min);
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
+}
+
+/* The card page's line: the same cards in one run */
+.band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.band > svg {
+  margin-right: calc(-1 * var(--space-2));
+  color: var(--color-text-muted);
+}
+
+.bandItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.staysWords {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 40rem) {
+  .item {
+    justify-content: space-between;
+  }
 }
 
 .chain {

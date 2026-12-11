@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { startWaitReason, stillWaits, type CardSummary, type ChainEntry, type ProjectIdea, type ProjectSummary, type WaitLink } from "@hive/shared";
+import { type CardSummary, type ProjectIdea, type ProjectSummary, type WaitLink } from "@hive/shared";
 import { api } from "../api/client";
 import { cardBadge, STATE_ICON } from "./cardBadge";
 import { deleteQuestion } from "./deleteText";
 import { ideaChanged, ideaFilled } from "./IdeaPanel";
+import { pickedStartReason, sameWaits, waitIds } from "./waitPicks";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
@@ -25,8 +26,6 @@ interface Props {
   /** The idea moved to Refine. */
   onStarted: (card: CardSummary) => void;
   onDeleted: (cardId: string) => void;
-  /** The ideas that wait for this one, directly or through others: Delete names them and sends their ids. */
-  chain?: ChainEntry[];
 }
 
 /**
@@ -34,11 +33,15 @@ interface Props {
  * whole text and the chat it came from, with Start, Edit and Delete in place. The typed draft lives here, so an open
  * editor keeps what you typed while the list reloads.
  */
-export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, chain = [] }: Props) {
+export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted }: Props) {
   const { card, text, fromChat } = idea;
+  // What Delete does to the ideas that wait for this one; missing reads as none.
+  const deletedWith = idea.deletedWith ?? { goes: [], stays: [] };
   const [title, setTitle] = useState(card.title);
   const [draft, setDraft] = useState(text);
-  const [pick, setPick] = useState<WaitLink | null>(card.waitsFor ?? null);
+  // Until you touch the picks, they follow the live list: a card that lands while Edit is open reads on main.
+  const [picked, setPicked] = useState<WaitLink[] | null>(null);
+  const pick = picked ?? card.waitsFor;
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -63,7 +66,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, ch
     if (next === "edit") {
       setTitle(card.title);
       setDraft(text);
-      setPick(card.waitsFor ?? null);
+      setPicked(null);
     }
     onMode(next);
   }
@@ -85,7 +88,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, ch
     setSaving(true);
     setSaveError(null);
     try {
-      await api.updateIdea(card.id, { title: title.trim(), text: draft.trim(), waitsFor: pick?.id ?? null });
+      await api.updateIdea(card.id, { title: title.trim(), text: draft.trim(), waitsFor: waitIds(pick) });
       onMode("view");
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Could not save the idea.");
@@ -98,7 +101,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, ch
     setDeleting(true);
     setDeleteError(null);
     try {
-      await api.deleteCard(card.id, chain.map((entry) => entry.id));
+      await api.deleteCard(card.id, deletedWith.goes.map((entry) => entry.id));
       onDeleted(card.id);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Could not delete the idea.");
@@ -106,13 +109,13 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, ch
     }
   }
 
-  const pickChanged = (pick?.id ?? null) !== (card.waitsFor?.id ?? null);
+  const pickChanged = !sameWaits(pick, card.waitsFor);
   const canSave =
     !saving &&
     (ideaChanged({ ideaTitle: card.title, ideaText: text }, title, draft) || pickChanged) &&
     ideaFilled(title, draft);
-  const waits = stillWaits(card.waitsFor);
-  const waitReason = waits && card.waitsFor?.title ? startWaitReason(card.waitsFor.title) : null;
+  const waitReason = pickedStartReason(card.waitsFor);
+  const waits = waitReason !== null;
   const badge = cardBadge(card);
   const stateIcon = badge ? STATE_ICON[badge.tone] : undefined;
   const saveNow = () => void save();
@@ -149,7 +152,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, ch
             />
           </label>
           <WaitsForPicker
-            projectId={project.id} forCard={card.id} value={pick?.id ?? null} current={card.waitsFor} onChange={setPick}
+            projectId={project.id} forCard={card.id} value={pick} current={card.waitsFor} onChange={setPicked}
             disabled={saving}
           />
           {saveError ? (
@@ -185,7 +188,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, ch
               </Badge>
             ) : null}
           </div>
-          {card.waitsFor ? <WaitsForLine link={card.waitsFor} /> : null}
+          <WaitsForLine links={card.waitsFor} ownProjectId={project.id} />
           <p className={styles.text}>{text}</p>
           {fromChat ? (
             <p className={styles.from}>
@@ -194,8 +197,8 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted, ch
           ) : null}
           {mode === "delete" ? (
             <div className={styles.confirm} role="group" aria-label="Delete this idea">
-              <p className={styles.question}>{deleteQuestion(card, "tile", chain)}</p>
-              <ChainList chain={chain} />
+              <p className={styles.question}>{deleteQuestion(card, "tile", deletedWith.goes)}</p>
+              <ChainList deletedWith={deletedWith} ownProjectId={project.id} />
               <div className={styles.actions}>
                 <Button compact variant="danger" disabled={deleting} onClick={() => void remove()}>
                   {deleting ? "Deleting…" : "Delete"}

@@ -19,9 +19,9 @@ describe("a landed card that still owes a step", () => {
   it("reads on main after Start, not its lane", () => {
     render(
       <MemoryRouter>
-        <WaitsForLine link={{ id: "c1", title: "Phase 1", lane: "ship", landed: true }} waited />
+        <WaitsForLine links={[{ id: "c1", title: "Phase 1", lane: "ship", landed: true, project: null }]} ownProjectId="p1" waited />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/^Waited for/).closest("p")).toHaveTextContent(/^Waited for Phase 1\s*on main$/);
+    expect(screen.getByText(/^Waited for/).closest("div")).toHaveTextContent(/^Waited for Phase 1\s*on main$/);
   });
 });

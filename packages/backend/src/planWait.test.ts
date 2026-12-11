@@ -7,7 +7,7 @@ import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ChatItem, HiveEvent, Lane, SendBackPoint } from "@hive/shared";
-import { startWaitReason } from "@hive/shared";
+import { startWaitReason, waitProject } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -84,6 +84,8 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
 
   const turnsOf = (roleName: string) => runner.turns.filter((t) => t.request.role.name === roleName);
   const lastOf = (roleName: string) => turnsOf(roleName).at(-1)!;
+  /** The cards' project, as a wait carries it. */
+  const ownProject = () => waitProject(hive.board().projects.find((p) => p.id === projectId)!);
   const lastLine = (id: string): ChatItem => hive.card(id).chat.at(-1)!;
   /** The Park note: the parked lane's last line, which belongs to the earlier start once the card is parked. */
   const parkNote = (id: string) =>
@@ -156,7 +158,9 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
       // The page heard the line, resolved.
       expect(events).toContainEqual({
         type: "chat.message", cardId: s.id,
-        item: expect.objectContaining({ wait: { missing: MISSING, card: { id: editor, title: "Editor: lanes and steps", lane: "build" } } }),
+        item: expect.objectContaining({
+          wait: { missing: MISSING, card: { id: editor, title: "Editor: lanes and steps", lane: "build", project: ownProject() } },
+        }),
       });
       expect(db.lastTurnFor(s.planner.request.sessionId)!.outcome).toBe("report: waiting");
       expect(turnsOf("developer")).toHaveLength(0);
@@ -177,7 +181,7 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
       const done = cardIn("done", "Landed");
       const elsewhere = cardIn("build", "Elsewhere", otherProjectId);
       const s = await inPlan();
-      const idea = hive.createCard(projectId, "After beer", "Comes after beer.", null, undefined, s.id).id;
+      const idea = hive.createCard(projectId, "After beer", "Comes after beer.", null, undefined, [s.id]).id;
       for (const waitsFor of [null, "no-such-card", done, elsewhere, s.id, idea]) {
         hive.retry(s.id);
         await lastOf("planner").end(waiting(waitsFor));
@@ -188,7 +192,7 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
       }
       // Park then leaves Waits for as it was.
       await hive.park(s.id);
-      expect(db.getCard(s.id)!.waitsFor).toBeNull();
+      expect(db.getCard(s.id)!.waitsFor).toEqual([]);
       expect(parkNote(s.id)).toMatchObject({ text: `Parked. The work is kept on ${s.branch}.` });
     });
 
@@ -204,7 +208,7 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
       const s = await waitingFor(editor);
       db.updateCard(editor, { lane: "done" });
       expect((lastLine(s.id) as { wait?: unknown }).wait).toEqual({
-        missing: MISSING, card: { id: editor, title: "Editor: lanes and steps", lane: "done" },
+        missing: MISSING, card: { id: editor, title: "Editor: lanes and steps", lane: "done", project: ownProject() },
       });
       await hive.deleteCard(editor);
       expect((lastLine(s.id) as { wait?: unknown }).wait).toEqual({ missing: MISSING, card: null });
@@ -264,14 +268,17 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
 
       await hive.park(s.id);
 
-      expect(db.getCard(s.id)).toMatchObject({ lane: "ideas", waitsFor: editor });
+      expect(db.getCard(s.id)).toMatchObject({ lane: "ideas", waitsFor: [editor] });
       expect(parkNote(s.id)).toMatchObject({
         text: `Parked. It waits for “Editor: lanes and steps”. The work is kept on ${s.branch}.`,
       });
-      expect(hive.card(s.id).waitsFor).toEqual({ id: editor, title: "Editor: lanes and steps", lane: "build" });
+      expect(hive.card(s.id).waitsFor).toEqual([{
+        id: editor, title: "Editor: lanes and steps", lane: "build",
+        project: ownProject(),
+      }]);
       expect(hive.card(editor).waitedBy.map((e) => e.id)).toEqual([s.id]);
       expect(events).toContainEqual({ type: "card.updated", card: expect.objectContaining({ id: editor }) });
-      expect(await refusal(() => hive.moveCard(s.id, "refine"))).toEqual([409, startWaitReason("Editor: lanes and steps")]);
+      expect(await refusal(() => hive.moveCard(s.id, "refine"))).toEqual([409, startWaitReason(["Editor: lanes and steps"])]);
       expect(hive.forYou().items.some((i) => i.card.id === s.id)).toBe(false);
 
       db.updateCard(editor, { lane: "done" });
@@ -285,7 +292,7 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
       const s = await waitingFor(editor);
       db.updateCard(editor, { lane: "done" });
       await hive.park(s.id);
-      expect(db.getCard(s.id)!.waitsFor).toBe(editor);
+      expect(db.getCard(s.id)!.waitsFor).toEqual([editor]);
       expect(parkNote(s.id)).toMatchObject({
         text: `Parked. “Editor: lanes and steps” is on main, so it's ready to Start. The work is kept on ${s.branch}.`,
       });
@@ -297,7 +304,7 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
       const s = await waitingFor(editor);
       await hive.deleteCard(editor);
       await hive.park(s.id);
-      expect(db.getCard(s.id)!.waitsFor).toBeNull();
+      expect(db.getCard(s.id)!.waitsFor).toEqual([]);
       expect(parkNote(s.id)).toMatchObject({ text: `Parked. The work is kept on ${s.branch}.` });
     });
 
@@ -309,7 +316,7 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
       expect(retried).not.toBe(s.planner);
       await hive.park(s.id);
       expect(retried.interrupted).toBe(true);
-      expect(db.getCard(s.id)!.waitsFor).toBeNull();
+      expect(db.getCard(s.id)!.waitsFor).toEqual([]);
     });
 
     it("sets nothing from Spec after Back to Spec from a wait", async () => {
@@ -319,7 +326,7 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
       await lastOf("spec-writer").end();
       expect(hive.card(s.id).lane).toBe("spec");
       await hive.park(s.id);
-      expect(db.getCard(s.id)!.waitsFor).toBeNull();
+      expect(db.getCard(s.id)!.waitsFor).toEqual([]);
     });
 
     it("lets Waits for change again after a Park", async () => {
@@ -327,9 +334,9 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
       const malt = cardIn("build", "Malt house");
       const s = await waitingFor(editor);
       await hive.park(s.id);
-      expect(db.getCard(s.id)!.waitsFor).toBe(editor);
-      hive.updateIdea(s.id, { title: "Barley to beer", text: "Accept barley into beer.", waitsFor: malt });
-      expect(db.getCard(s.id)!.waitsFor).toBe(malt);
+      expect(db.getCard(s.id)!.waitsFor).toEqual([editor]);
+      hive.updateIdea(s.id, { title: "Barley to beer", text: "Accept barley into beer.", waitsFor: [malt] });
+      expect(db.getCard(s.id)!.waitsFor).toEqual([malt]);
     });
   });
 

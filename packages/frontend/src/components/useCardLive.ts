@@ -85,7 +85,7 @@ export function useCardLive(id: string | undefined) {
       const concerned = (cardId: string | undefined) =>
         !!cardId && !!liveRef.current?.detail.waitedBy?.some((entry) => entry.id === cardId);
       const joins = (card: Extract<HiveEvent, { type: "card.updated" }>["card"]) =>
-        card.lane === "ideas" && !!card.waitsFor && (card.waitsFor.id === id || concerned(card.waitsFor.id));
+        card.lane === "ideas" && card.waitsFor.some((link) => link.id === id || concerned(link.id));
       if (
         (event.type === "card.deleted" && concerned(event.cardId)) ||
         (event.type === "card.updated" && event.card.id !== id && (concerned(event.card.id) || joins(event.card)))

@@ -4,7 +4,7 @@
 import type { ChatItem, Lane, MockupInfo, ReviewState, ShipPlan, TurnStatus } from "./index";
 import { parkQuestion, parkWaitCard } from "./park";
 import type { StepState, StepWhen } from "./result";
-import { startWaitReason, stillWaits, type WaitLink } from "./waits";
+import { startWaitReason, waitsLeft, type WaitLink } from "./waits";
 
 export type LaneActionId =
   | "start" | "good" | "skip-mockup" | "keep" | "dont-keep" | "review" | "review-signoff" | "signoff" | "retry" | "back-to-spec" | "back-to-build" | "move-on"
@@ -228,10 +228,10 @@ export interface LaneActionInput {
   /** What the lane's session said as its last turn ended. A `waiting` makes the actions that move on ask first. */
   turnStatus?: TurnStatus | null;
   /**
-   * The card the idea waits for: Start is greyed with `startWaitReason` while it still waits
-   * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md). Missing or null reads as waiting for nothing.
+   * The cards the idea waits for, in `sortWaits`' order: Start is greyed with `startWaitReason` while any still waits
+   * (docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md). Missing or empty reads as waiting for nothing.
    */
-  waitsFor?: WaitLink | null;
+  waitsFor?: readonly WaitLink[];
   /**
    * The product owner's recommended route out of Refine (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md):
    * its Good comes first, as the primary button, with " (Recommended)" in its label. Missing or null keeps today's order.
@@ -336,9 +336,11 @@ const greyed = (reason: string | null): Rule => ({ offered: true, enabled: reaso
 function rule(id: LaneActionId, input: LaneActionInput): Rule {
   const last = input.lastChat;
   switch (id) {
-    case "start":
-      if (stillWaits(input.waitsFor)) return greyed(startWaitReason(input.waitsFor!.title!));
+    case "start": {
+      const left = waitsLeft(input.waitsFor);
+      if (left.length > 0) return greyed(startWaitReason(left.map((link) => link.title!)));
       return greyed(input.ideaFilled === false ? "The idea needs a title and a text." : null);
+    }
     case "good":
     case "skip-mockup":
       return greyed(busyReason(input, "product owner") ?? (input.hasBrief === false ? NO_BRIEF : null));

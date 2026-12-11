@@ -33,6 +33,9 @@ export function DeleteCard({ detail, gone, confirming, onClose, onRefresh, onBus
   const [deleting, setDeleting] = useState(false);
   const [left, setLeft] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // What Delete does to the ideas that wait for this card: `goes` go with it, `stays` only lose the wait.
+  const deletedWith = detail.deletedWith ?? { goes: [], stays: [] };
+  const { goes } = deletedWith;
 
   // Deleted elsewhere: back to the board. This tab's own delete decides for itself once its answer is in, since the
   // card.deleted event usually arrives before the answer that lists what was left behind.
@@ -59,7 +62,7 @@ export function DeleteCard({ detail, gone, confirming, onClose, onRefresh, onBus
     setError(null);
     onBusy?.(true);
     try {
-      const result = await api.deleteCard(detail.id, detail.waitedBy.map((entry) => entry.id));
+      const result = await api.deleteCard(detail.id, goes.map((entry) => entry.id));
       if (result.left.length > 0) setLeft(result.left);
       else navigate("/board");
     } catch (err) {
@@ -88,8 +91,8 @@ export function DeleteCard({ detail, gone, confirming, onClose, onRefresh, onBus
 
   return (
     <div className={styles.panel} role="group" aria-label="Delete this card" data-takes-escape>
-      <p>{deleteQuestion(detail, "page", detail.waitedBy)}</p>
-      <ChainList chain={detail.waitedBy} />
+      <p>{deleteQuestion(detail, "page", goes)}</p>
+      <ChainList deletedWith={deletedWith} ownProjectId={detail.projectId} />
       <div className={styles.actions}>
         <Button compact variant="danger" disabled={deleting} onClick={() => void remove()}>
           {deleting ? "Deleting…" : "Delete"}

@@ -4,32 +4,202 @@
   gap: var(--space-2);
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+.label {
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
 }
 
-.control {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: var(--target-min);
-  padding: var(--space-1) var(--space-4);
+.box {
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-page);
   color: var(--color-text);
-  font-family: inherit;
   font-size: var(--text-md);
   font-weight: var(--weight-regular);
 }
 
-.control:disabled {
-  background: var(--color-surface-muted);
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border);
+  line-height: var(--leading-tight);
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name a {
+  color: var(--color-link);
+  text-decoration-line: var(--decoration-link);
+}
+
+/* A card on main reads quieter than the ones that still hold Start */
+.row[data-main] .name,
+.row[data-main] .name a {
+  color: var(--color-text-muted);
+}
+
+.remove {
+  min-height: var(--control-height-sm);
+  padding: 0 0 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  cursor: pointer;
+}
+
+.remove:hover:not(:disabled) {
+  color: var(--color-stopped-text);
+}
+
+.remove:disabled {
   cursor: not-allowed;
+}
+
+/* Closed, the last row opens the list: "Nothing" where a select said so, "Add a card" once there are some */
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toggle:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+
+.toggle[data-add] {
+  color: var(--color-text-secondary);
+}
+
+.toggle:focus-visible,
+.search:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.toggle:disabled {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  border-bottom: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.list {
+  max-height: var(--waits-list-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* New idea drops over the page, so its list is shorter: the buttons stay in the window */
+.picker[data-short] .list {
+  max-height: var(--waits-list-height-new-idea);
+}
+
+.group {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4);
+  background: var(--color-surface-muted);
+  border-bottom: var(--border-width) solid var(--color-border);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.own {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
+}
+
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+}
+
+.option input {
+  margin: 0;
+  accent-color: var(--color-control-accent);
+}
+
+.option:hover {
+  background: var(--color-row-hover);
+}
+
+.option[data-loop] {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.where {
+  display: inline-flex;
+}
+
+.loop {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.none {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
 }
 
 .note {
@@ -42,7 +212,7 @@
   color: var(--color-stopped-text);
 }
 
-/* Once the card it waits for is on main: the done circle in the done ink, then the words */
+/* Once the cards it waits for are on main: the done circle in the done ink, then the words */
 .ready {
   display: inline-flex;
   align-items: center;
@@ -56,8 +226,15 @@
 
 /* A phone: a thumb's target, in the size that keeps iOS from zooming in */
 @media (max-width: 40rem) {
-  .control {
+  .row,
+  .option,
+  .toggle,
+  .search,
+  .remove {
     min-height: var(--target-touch);
+  }
+
+  .search {
     font-size: var(--text-input-touch);
   }
 }

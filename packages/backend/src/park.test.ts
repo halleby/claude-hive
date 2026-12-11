@@ -5,7 +5,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ChatItem, HiveEvent } from "@hive/shared";
+import { waitProject, type ChatItem, type HiveEvent } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -593,7 +593,7 @@ describe("Park", { timeout: 30_000 }, () => {
     it("begins fresh on hive/<slug>-2 from the latest main, with a new product owner that reads only the idea", async () => {
       const s = await inBuild();
       await hive.park(s.id);
-      hive.updateIdea(s.id, { title: "Font", text: "Make the printer font adjustable, per printer.", waitsFor: null });
+      hive.updateIdea(s.id, { title: "Font", text: "Make the printer font adjustable, per printer.", waitsFor: [] });
       writeFileSync(join(repo.root, "news.txt"), "new on main\n");
       repo.git("add", "news.txt");
       repo.git("commit", "-q", "-m", "news on main");
@@ -642,9 +642,11 @@ describe("Park", { timeout: 30_000 }, () => {
   describe("waits for", () => {
     it("leaves an idea that waits for the parked card waiting, with the lane Ideas", async () => {
       const s = await inBuild();
-      const idea = hive.createCard(projectId, "Phase 2", "Builds on it.", null, undefined, s.id);
+      const idea = hive.createCard(projectId, "Phase 2", "Builds on it.", null, undefined, [s.id]);
       await hive.park(s.id);
-      expect(hive.board().cards.find((c) => c.id === idea.id)!.waitsFor).toEqual({ id: s.id, title: "Font", lane: "ideas" });
+      expect(hive.board().cards.find((c) => c.id === idea.id)!.waitsFor).toEqual([
+        { id: s.id, title: "Font", lane: "ideas", project: waitProject(hive.board().projects.find((p) => p.id === projectId)!) },
+      ]);
       expect(await refusal(() => hive.moveCard(idea.id, "refine"))).toEqual([409, "Start waits until “Font” is on main."]);
     });
 
@@ -652,13 +654,30 @@ describe("Park", { timeout: 30_000 }, () => {
       const other = await inRefine("Phase 1");
       const s = await inRefine("Font");
       await hive.park(s.id);
-      hive.updateIdea(s.id, { title: "Font", text: "Make the printer font adjustable.", waitsFor: other.id });
+      hive.updateIdea(s.id, { title: "Font", text: "Make the printer font adjustable.", waitsFor: [other.id] });
       expect(hive.forYou().items.some((i) => i.card.id === s.id)).toBe(false);
       db.updateCard(other.id, { lane: "done" });
       const entry = hive.forYou().items.find((i) => i.card.id === s.id)!;
       expect(entry).toMatchObject({ kind: "ready" });
       expect(entry.actions.map((a) => a.id)).toEqual(["start"]);
     });
+  });
+
+  // docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, Open questions
+  it("joins the card a plan's wait names to the cards the idea waited for before, once", async () => {
+    const before = hive.createCard(projectId, "Before", "A card.").id;
+    const named = hive.createCard(projectId, "Named", "A card.").id;
+    db.updateCard(before, { lane: "done" });
+    const s = await inRefine();
+    db.updateCard(s.id, { lane: "plan", state: "needs-you", waitsFor: [before] });
+    const wait = (id: string) => db.addEvent(s.id, "error", {
+      message: "The plan has to wait.", actions: ["park"], lane: "plan", wait: { missing: "The editor.", cardId: id },
+    }, `wait-${id}`);
+    await s.po.end();
+    wait(named);
+    await hive.park(s.id);
+    expect(db.getCard(s.id)!.waitsFor).toEqual([before, named]);
+    expect(hive.card(s.id).waitsFor.map((l) => l.id)).toEqual([named, before]);
   });
 
   describe("Delete, landing and project removal remove every branch the card has had", () => {
@@ -675,7 +694,7 @@ describe("Park", { timeout: 30_000 }, () => {
 
     it("Delete removes a parked idea's old branch", async () => {
       const s = await inBuild();
-      const idea = hive.createCard(projectId, "Phase 2", "Builds on it.", null, undefined, s.id);
+      const idea = hive.createCard(projectId, "Phase 2", "Builds on it.", null, undefined, [s.id]);
       await hive.park(s.id);
       expect(await hive.deleteCard(s.id, [idea.id])).toEqual({ left: [] });
       expect(branches("hive/font*")).toEqual([]);

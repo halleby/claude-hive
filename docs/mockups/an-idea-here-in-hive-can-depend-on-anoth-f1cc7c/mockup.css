@@ -1,0 +1,343 @@
+/* What's new in this mockup. Everything else is the app's own CSS, in app.css. */
+
+/* ---- Waits for: the picker ------------------------------------------------------------------------------------- */
+.Pick_label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+.Pick_box {
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-page);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+}
+.Pick_rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.Pick_row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border);
+  line-height: var(--leading-tight);
+}
+.Pick_name {
+  overflow-wrap: anywhere;
+}
+.Pick_name a {
+  color: var(--color-link);
+}
+.Pick_row[data-main] .Pick_name,
+.Pick_row[data-main] .Pick_name a,
+.Pick_row[data-main] .Waits_project {
+  color: var(--color-text-muted);
+}
+.Pick_remove {
+  min-height: var(--control-height-sm);
+  padding: 0 0 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  cursor: pointer;
+}
+.Pick_remove:hover {
+  color: var(--color-stopped-text);
+}
+/* Closed, the last row opens the list: "Nothing" where a select said so, "Add a card" once there are some */
+.Pick_toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.Pick_toggle:hover {
+  background: var(--color-surface-muted);
+}
+.Pick_toggle[data-add] {
+  color: var(--color-text-secondary);
+}
+.Pick_toggle:focus-visible,
+.Pick_search:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.Pick_toggle:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+.Pick_search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  border-bottom: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: none;
+  font-size: var(--text-md);
+}
+.Pick_list {
+  max-height: min(300px, 40dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.Pick_group {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4);
+  background: var(--color-surface-muted);
+  border-bottom: var(--border-width) solid var(--color-border);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.Pick_own {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
+}
+.Pick_option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-4);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+}
+.Pick_option input {
+  margin: 0;
+  /* Set again here, so New idea's ticks take the dark header's colour */
+  accent-color: var(--color-control-accent);
+}
+/* New idea drops over the page, so its list is shorter: the buttons stay in the window */
+.NewIdea_form .Pick_list {
+  max-height: min(240px, 26dvh);
+}
+.Pick_option:hover {
+  background: var(--color-row-hover);
+}
+.Pick_option[data-loop] {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+.Pick_loop {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.Pick_none {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+}
+.Pick_foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+/* ---- Waits for: the lists ---------------------------------------------------------------------------------------- */
+.Waits_project {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  vertical-align: bottom;
+}
+/* One card: the icon and the words stay on one line, and the chip at their end */
+.Waits_one {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.Waits_one > svg {
+  margin-top: var(--icon-first-line-sm);
+}
+.Waits_block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.Waits_list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  /* Under the words, past the icon */
+  padding: 0 0 0 calc(var(--icon-size-sm) + var(--space-1));
+  list-style: none;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+.Waits_item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.Waits_text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.Waits_list a,
+.Waits_band a {
+  color: var(--color-link);
+  font-weight: var(--weight-medium);
+}
+.Waits_item[data-main] a {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
+}
+.Waits_main {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+/* A tile: the chip stays at the right edge, and a long title takes two lines */
+.Waits_block[data-place="tile"] .Waits_list {
+  padding-left: 0;
+}
+.Waits_block[data-place="tile"] .Waits_item {
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+.Waits_block[data-place="tile"] .Waits_text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+/* The card page's line */
+.Waits_band {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+.Waits_band > svg {
+  margin-right: calc(-1 * var(--space-2));
+}
+.Waits_bandItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+@media (max-width: 40rem) {
+  .Pick_row,
+  .Pick_option,
+  .Pick_toggle,
+  .Pick_search,
+  .Pick_remove {
+    min-height: var(--target-touch);
+  }
+  .Pick_search {
+    font-size: var(--text-input-touch);
+  }
+  .Waits_item {
+    justify-content: space-between;
+  }
+}
+
+/* ---- The mockup's own bar, and stand-ins ------------------------------------------------------------------------- */
+:root {
+  --mock-bar: 0px;
+}
+.mock-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 6px 16px;
+  border-bottom: 1px dashed var(--color-border-strong);
+  background: repeating-linear-gradient(135deg, transparent 0 8px, var(--color-row-hover) 8px 16px), var(--color-page);
+  font-size: 12px;
+}
+.mock-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.mock-group > b {
+  margin-right: 4px;
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+.mock-group a,
+.mock-group button {
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  text-decoration: none;
+}
+.mock-group a:hover,
+.mock-group button:hover {
+  border-color: var(--color-border-strong);
+}
+.mock-group [aria-current="true"] {
+  background: var(--color-selected-bg);
+  color: var(--color-text);
+  font-weight: 600;
+}
+.mock-stand-in {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+.mock-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 50;
+  padding: 8px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 3px;
+  background: var(--color-popover-bg);
+  box-shadow: var(--shadow-popover);
+  transform: translateX(-50%);
+}
+.PCard_page {
+  height: calc(100dvh - var(--mock-bar));
+}
+@media (max-width: 40rem) {
+  .NewIdea_form {
+    max-height: calc(100dvh - 2 * var(--target-touch) - var(--mock-bar));
+  }
+}
+@media (max-width: 60rem) {
+  .PCard_page {
+    height: auto;
+  }
+}

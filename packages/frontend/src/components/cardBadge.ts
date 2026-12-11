@@ -1,4 +1,4 @@
-import { LANES, ordinal, stillWaits, type CardSummary } from "@hive/shared";
+import { LANES, ordinal, waitsOver, type CardSummary } from "@hive/shared";
 import type { IconName } from "../icons/icons";
 import type { StubState } from "./LaneSteps";
 import type { BadgeTone } from "./ui/Badge";
@@ -16,7 +16,7 @@ export interface CardBadge {
  * needs you and counts on the board's summary (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md).
  */
 export function cardBadge(card: CardSummary): CardBadge | null {
-  if (card.lane === "ideas" && card.waitsFor && !stillWaits(card.waitsFor)) {
+  if (card.lane === "ideas" && waitsOver(card.waitsFor)) {
     return { tone: "needs-you", label: "Needs you" };
   }
   if (card.lane === "ideas" || card.lane === "done") return null;

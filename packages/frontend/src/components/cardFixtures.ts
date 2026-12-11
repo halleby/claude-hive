@@ -9,5 +9,5 @@ export const planWaitLine = (
   at: "t",
   message: "The plan has to wait for code that isn't in this card's worktree. Missing the printer table.",
   actions: ["park", "retry", "back-to-spec"],
-  wait: { missing: "Missing the printer table", card },
+  wait: { missing: "Missing the printer table", card: card && { project: null, ...card } },
 });

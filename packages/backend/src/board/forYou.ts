@@ -1,6 +1,6 @@
 // For you: which cards wait for you, and what each one wants (docs/specs/2026-11-27-for-you.md). Plain code from what
 // the card already stores; the one line is the hive's own sentence, never a reading of a session's prose.
-import { laneActions, runStepQuestion, stillWaits, turnStatusLine, whatYouGet } from "@hive/shared";
+import { laneActions, runStepQuestion, turnStatusLine, waitedOnMain, waitsOver, whatYouGet } from "@hive/shared";
 import type {
   AppProcess, Brief, CardState, ChatItem, ForYouApp, ForYouKind, ForYouWhatYouGet, Lane, LaneActionId, LaneActionInput,
   LaneActionState, OnceProcess, OwedStep, PendingItem, Question, ReviewState, SetupReport, StartCommand, TurnStatus, WaitLink,
@@ -8,15 +8,15 @@ import type {
 import { portFromUrl } from "../preview/apps";
 
 /**
- * A card waits for you when nothing runs on it and it's under way (Refine through Ship). So does an idea whose link is
- * set and no longer waits: the card it waited for is on main, and it's ready to start
+ * A card waits for you when nothing runs on it and it's under way (Refine through Ship). So does an idea that waited
+ * for cards that are all on main now: it's ready to start
  * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Ready, on Home).
  */
-export function waitsForYou(card: { lane: Lane; state: CardState; paused?: unknown }, link?: WaitLink | null): boolean {
+export function waitsForYou(card: { lane: Lane; state: CardState; paused?: unknown }, links: readonly WaitLink[] = []): boolean {
   // A paused card asks nothing of you until you resume it (docs/specs/2026-12-04-pause-a-card.md, While paused).
   if (card.paused) return false;
   if (card.state !== "needs-you" || card.lane === "done") return false;
-  if (card.lane === "ideas") return !!link && !stillWaits(link);
+  if (card.lane === "ideas") return waitsOver(links);
   return true;
 }
 
@@ -34,8 +34,8 @@ export interface WaitInput {
    * Missing reads as none.
    */
   turnStatus?: TurnStatus | null;
-  /** What an idea waits for, read in Ideas: a ready idea names the card that landed. Missing reads as none. */
-  waitsFor?: WaitLink | null;
+  /** What an idea waits for, read in Ideas: a ready idea names the one card that landed, or counts several. Missing reads as none. */
+  waitsFor?: readonly WaitLink[];
   /**
    * The step outside the repo Run the step acts on, in Try it and Ship, and the commit a card landed as while it still
    * owes one (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Home). Missing reads as none.
@@ -117,13 +117,11 @@ export function whatItWants(input: WaitInput): { kind: ForYouKind; text: string 
       return { kind: "land", text: "Ready to land on main." };
     }
     case "ideas": {
-      const title = input.waitsFor?.title ?? null;
-      return {
-        kind: "ready",
-        text: title === null
-          ? "The card it waited for is on main. Start it when you're ready."
-          : `“${title}” is on main. Start it when you're ready.`,
-      };
+      const links = input.waitsFor ?? [];
+      const title = links[0]?.title ?? null;
+      const landed = links.length > 1 ? waitedOnMain(links.length)
+        : title === null ? "The card it waited for is on main" : `“${title}” is on main`;
+      return { kind: "ready", text: `${landed}. Start it when you're ready.` };
     }
     default:
       return { kind: "waiting", text: "Nothing is running. Open the card to carry on." };

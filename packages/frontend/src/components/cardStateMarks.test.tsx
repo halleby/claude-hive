@@ -32,7 +32,7 @@ const card = (over: Partial<CardSummary> = {}): CardSummary => ({
   title: "Adjustable printer font",
   lane: "refine",
   state: "needs-you",
-  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
   ...over,
 });
 
@@ -66,7 +66,7 @@ describe("the coupon track on a Board tile", () => {
   });
 
   it("draws no track on a ready idea, whose pill says it needs you", () => {
-    const ready = card({ lane: "ideas", waitsFor: { id: "w1", title: "Phase 1", lane: "done" } });
+    const ready = card({ lane: "ideas", waitsFor: [{ id: "w1", title: "Phase 1", lane: "done", project: null }] });
     const { container } = render(
       <MemoryRouter>
         <CardTile card={ready} />
@@ -77,7 +77,7 @@ describe("the coupon track on a Board tile", () => {
   });
 
   it("marks a ready idea's hand as having no track, so the coupon track still shows it, and a card in progress's not", () => {
-    const ready = card({ lane: "ideas", waitsFor: { id: "w1", title: "Phase 1", lane: "done" } });
+    const ready = card({ lane: "ideas", waitsFor: [{ id: "w1", title: "Phase 1", lane: "done", project: null }] });
     const { container, rerender } = render(
       <MemoryRouter>
         <CardTile card={ready} />

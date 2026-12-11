@@ -740,7 +740,7 @@ describe("project chats", () => {
       const card = cards[0]!;
       expect(db.getCard(card.id)).toMatchObject({
         projectId, lane: "ideas", ideaTitle: "Bigger tile text", ideaText: "The tiles are too small. Use a larger size.", chatId,
-        waitsFor: null,
+        waitsFor: [],
       });
       const note = { kind: "message", from: "hive", text: "Made an idea: Bigger tile text.", cardId: card.id };
       expect(chats.detail(chatId).chat.at(-1)).toMatchObject(note);

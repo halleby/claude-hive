@@ -39,7 +39,7 @@ const card = (id: string, projectId: string, lane: CardSummary["lane"], state: C
   queuePlace: null,
   waiting: null,
   turnStatus: null,
-  waitsFor: null,
+  waitsFor: [],
 });
 const entry = (id: string, projectId: string): ForYouItem => ({
   card: card(id, projectId, "tryit", "needs-you"),

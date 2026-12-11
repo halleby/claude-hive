@@ -1,5 +1,5 @@
 import { useEffect, useState, type DragEvent, type MouseEvent } from "react";
-import { LANES, startWaitReason, stillWaits, type CardSummary, type ChainEntry, type ProjectSummary } from "@hive/shared";
+import { LANES, startWaitReason, waitsLeft, type CardSummary, type DeletedWith, type ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { cardBadge, inProgress, queueLabel, STATE_ICON, stubStateOf } from "./cardBadge";
 import { deleteQuestion } from "./deleteText";
@@ -30,18 +30,24 @@ interface Props {
   onStart?: (card: CardSummary) => Promise<void>;
   /** The smaller tile of Board's Compact By lane: the pill as its mark alone, the full title as the title's tooltip. */
   compact?: boolean;
-  /** The ideas that wait for this card, directly or through others: the delete question names them and sends their ids. */
-  chain?: ChainEntry[];
+  /**
+   * What Delete does to the ideas that wait for this card (`deletedWith`): the question names both groups, and sends only
+   * the ids in `goes`.
+   */
+  deletedWith?: DeletedWith;
 }
 
-export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, showLane = false, project, onStart, compact = false, chain = [] }: Props) {
+const NO_IDEAS: DeletedWith = { goes: [], stays: [] };
+
+export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, showLane = false, project, onStart, compact = false, deletedWith = NO_IDEAS }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   // An idea that waits for another card can't start, so it can't be dragged to Refine either.
-  const waits = card.lane === "ideas" && stillWaits(card.waitsFor);
-  const waitReason = waits && card.waitsFor?.title ? startWaitReason(card.waitsFor.title) : undefined;
+  const left = card.lane === "ideas" ? waitsLeft(card.waitsFor) : [];
+  const waits = left.length > 0;
+  const waitReason = waits ? startWaitReason(left.map((link) => link.title!)) : undefined;
   const draggable = card.lane === "ideas" && !waits && !confirming && onDragStart !== undefined;
   const startable = card.lane === "ideas" && onStart !== undefined;
   const badge = cardBadge(card);
@@ -68,7 +74,7 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
     setDeleting(true);
     setDeleteError(null);
     try {
-      await api.deleteCard(card.id, chain.map((entry) => entry.id));
+      await api.deleteCard(card.id, deletedWith.goes.map((entry) => entry.id));
       onDeleted?.(card);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Could not delete the card.");
@@ -141,14 +147,14 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
           {card.title}
         </span>
       </button>
-      {card.lane === "ideas" && card.waitsFor ? <WaitsForLine link={card.waitsFor} tile /> : null}
+      {card.lane === "ideas" ? <WaitsForLine links={card.waitsFor} ownProjectId={card.projectId} place="tile" /> : null}
       {/* The lane's name above the track, on a By project tile: every track then starts at the tile's edge, so tracks
           line up down a panel and keep room for the state's icon. */}
       {showLane ? <span className={styles.laneName}>{laneName}</span> : null}
       {confirming ? (
         <div className={styles.confirm} data-tile-keep data-takes-escape role="group" aria-label="Delete this card">
-          <p className={styles.question}>{deleteQuestion(card, "tile", chain)}</p>
-          <ChainList chain={chain} />
+          <p className={styles.question}>{deleteQuestion(card, "tile", deletedWith.goes)}</p>
+          <ChainList deletedWith={deletedWith} ownProjectId={card.projectId} />
           <div className={styles.actions}>
             <Button size="sm" variant="danger" disabled={deleting} onClick={() => void remove()}>
               {deleting ? "Deleting…" : "Delete"}

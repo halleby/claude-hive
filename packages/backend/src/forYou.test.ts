@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AppProcess, Brief, CardState, ChatItem, ErrorAction, Lane, LaneActionInput, OnceProcess, PendingItem, Question,
-  SetupReport, StartCommand,
+  SetupReport, StartCommand, WaitLink,
 } from "@hive/shared";
 import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, questionLine, waitsForYou, whatItWants } from "./board/forYou";
 import { HiveDb } from "./db";
@@ -56,24 +56,36 @@ describe("an idea whose card is on main", () => {
   const idea = { lane: "ideas" as Lane, state: "needs-you" as CardState };
 
   it("waits for you once its link no longer waits, and not before, nor without a link", () => {
-    expect(waitsForYou(idea, { id: "a", title: "Phase 1", lane: "done" })).toBe(true);
-    expect(waitsForYou(idea, { id: "a", title: null, lane: null })).toBe(true);
-    expect(waitsForYou(idea, { id: "a", title: "Phase 1", lane: "build" })).toBe(false);
-    expect(waitsForYou(idea, null)).toBe(false);
+    expect(waitsForYou(idea, [{ id: "a", title: "Phase 1", lane: "done", project: null }])).toBe(true);
+    expect(waitsForYou(idea, [{ id: "a", title: null, lane: null, project: null }])).toBe(true);
+    expect(waitsForYou(idea, [{ id: "a", title: "Phase 1", lane: "build", project: null }])).toBe(false);
+    expect(waitsForYou(idea, [])).toBe(false);
     expect(waitsForYou(idea)).toBe(false);
   });
 
   it("is ready, naming the card that landed, or saying it's gone", () => {
     const wants = (title: string | null) =>
-      whatItWants({ lane: "ideas", pending: null, lastChat: undefined, review: null, waitsFor: { id: "a", title, lane: title ? "done" : null } });
+      whatItWants({ lane: "ideas", pending: null, lastChat: undefined, review: null, waitsFor: [{ id: "a", title, lane: title ? "done" : null, project: null }] });
     expect(wants("Phase 1")).toEqual({ kind: "ready", text: "“Phase 1” is on main. Start it when you're ready." });
     expect(wants(null)).toEqual({ kind: "ready", text: "The card it waited for is on main. Start it when you're ready." });
+  });
+
+  // docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, Where it shows
+  it("waits for you once every one of several cards is on main, counting them", () => {
+    const link = (id: string, lane: Lane | null) => ({ id, title: lane && id, lane, project: null });
+    const wants = (...waitsFor: WaitLink[]) =>
+      whatItWants({ lane: "ideas", pending: null, lastChat: undefined, review: null, waitsFor }).text;
+    expect(waitsForYou(idea, [link("a", "done"), link("b", "build")])).toBe(false);
+    expect(waitsForYou(idea, [link("a", "done"), { ...link("b", "ship"), landed: true }, link("c", null)])).toBe(true);
+    expect(wants(link("a", "done"), link("b", null))).toBe("Both cards it waited for are on main. Start it when you're ready.");
+    expect(wants(link("a", "done"), link("b", "done"), link("c", "done")))
+      .toBe("All 3 cards it waited for are on main. Start it when you're ready.");
   });
 
   it("offers Start on its entry", () => {
     const input: LaneActionInput = {
       lane: "ideas", turnRunning: false, pending: false, lastChat: null, spec: null, landing: false, shipPlan: null,
-      hasFeedback: false, waitsFor: { id: "a", title: "Phase 1", lane: "done" },
+      hasFeedback: false, waitsFor: [{ id: "a", title: "Phase 1", lane: "done", project: null }],
     };
     expect(forYouActions("ready", input).map((a) => [a.id, a.enabled])).toEqual([["start", true]]);
   });

@@ -30,9 +30,10 @@ import { queueLabel } from "../components/cardBadge";
 import { Chat, PastChat } from "../components/Chat";
 import { Header } from "../components/Header";
 import { IdeaPanel, ideaChanged, ideaFilled, waitsForChanged } from "../components/IdeaPanel";
+import { waitIds } from "../components/waitPicks";
 import { IdeaView, ParkedLine } from "../components/IdeaView";
 import { LaneSteps, type StubState } from "../components/LaneSteps";
-import { WaitsForLine } from "../components/WaitsForLine";
+import { WaitingForThisCard, WaitsForLine } from "../components/WaitsForLine";
 import { KeepMockupLine } from "../components/KeepMockupLine";
 import { MockupLookBack, MockupPanel } from "../components/MockupPanel";
 import { skippedLanes } from "../components/skippedLanes";
@@ -590,17 +591,23 @@ function IdeasView({ live, onMoved }: ViewProps) {
   const { detail } = live;
   const [title, setTitle] = useState(detail.ideaTitle);
   const [text, setText] = useState(detail.ideaText);
-  const [picked, setWaitsFor] = useState<WaitLink | null>(detail.waitsFor);
-  // The saved pick is read from the live card, whose link follows the named card's lane: a copy taken at mount would
-  // keep Start greyed after that card lands. An unsaved pick is the option as it was picked.
-  const waitsFor = picked !== null && picked.id === detail.waitsFor?.id ? detail.waitsFor : picked;
+  const [picked, setWaitsFor] = useState<WaitLink[] | null>(null);
+  // Saved, the picks are the live list again, and follow it as before you touched them.
+  const saved = picked !== null && !waitsForChanged(detail, picked);
+  useEffect(() => {
+    if (saved) setWaitsFor(null);
+  }, [saved]);
+  // Until you touch the picks they are the live card's list, whose links follow the named cards' lanes: a copy taken at
+  // mount would keep Start greyed after a card lands. A pick that is a saved card reads its live link too; an unsaved
+  // pick is the option as it was picked.
+  const waitsFor = picked === null ? detail.waitsFor : picked.map((link) => detail.waitsFor.find((saved) => saved.id === link.id) ?? link);
   // Start's greyed reason reads the pick, saved or not.
   const actions = laneActionsFor(detail, { ideaFilled: ideaFilled(title, text), waitsFor });
   const calls: LaneActionCalls = {
     // A failed save throws here, so the card doesn't move and the bar shows why.
     start: async () => {
       if (ideaChanged(detail, title, text) || waitsForChanged(detail, waitsFor)) {
-        await api.updateIdea(detail.id, { title: title.trim(), text: text.trim(), waitsFor: waitsFor?.id ?? null });
+        await api.updateIdea(detail.id, { title: title.trim(), text: text.trim(), waitsFor: waitIds(waitsFor) });
       }
       await api.moveCard(detail.id, { lane: "refine" });
     },
@@ -634,34 +641,25 @@ function IdeasView({ live, onMoved }: ViewProps) {
 }
 
 /**
- * The quiet line under the title (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Where a waiting
- * idea shows it): what an idea in Ideas waits for, what a started card waited for, or the ideas that wait for it.
+ * The quiet lines under the title (docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, Where it shows):
+ * what an idea in Ideas waits for, what a started card waited for, and the ideas that wait for it. An idea shows its own
+ * line first, then "Waiting for this card"; a started card shows the second when ideas wait for it, else the first.
  */
 function WaitsLine({ detail }: { detail: CardDetail }) {
-  const { waitsFor, waitedBy } = detail;
-  // In Ideas the form's own Waits for picker says it, with its note under the form: once, not twice.
-  if (detail.lane === "ideas" && waitsFor) return null;
-  const direct = waitedBy.filter((entry) => entry.through === null);
-  if (detail.lane !== "done" && waitedBy.length > 0) {
-    const more = waitedBy.length - direct.length;
+  const { waitsFor, waitedBy, projectId } = detail;
+  const waiting = detail.lane !== "done" && waitedBy.some((entry) => entry.through === null);
+  if (detail.lane === "ideas") {
+    // The form's own Waits for picker lists a single card, with its note under the form: the line only counts several.
+    const own = waitsFor.length > 1 ? <WaitsForLine links={waitsFor} ownProjectId={projectId} place="card" /> : null;
     return (
-      <p className={styles.waitsLine}>
-        <Icon name="badges.waits-for" size="sm" className={styles.waitsIcon} />
-        <span>
-          Waiting for this card:{" "}
-          {direct.map((entry, i) => (
-            <span key={entry.id}>
-              {i > 0 ? ", " : ""}
-              <Link to={`/cards/${entry.id}`}>{entry.title}</Link>
-            </span>
-          ))}
-          {more > 0 ? ` · ${more} more after them` : ""}
-        </span>
-      </p>
+      <>
+        {own}
+        {waiting ? <WaitingForThisCard chain={waitedBy} ownProjectId={projectId} /> : null}
+      </>
     );
   }
-  if (detail.lane !== "ideas" && waitsFor && waitsFor.title !== null) return <WaitsForLine link={waitsFor} waited />;
-  return null;
+  if (waiting) return <WaitingForThisCard chain={waitedBy} ownProjectId={projectId} />;
+  return <WaitsForLine links={waitsFor} ownProjectId={projectId} waited />;
 }
 
 function RefineView({ live, onMoved }: ViewProps) {

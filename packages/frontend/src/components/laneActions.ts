@@ -14,10 +14,10 @@ export interface LaneActionExtras {
   /** Ideas' title and text are both filled; left out, it reads as filled. */
   ideaFilled?: boolean;
   /**
-   * The Idea panel's unsaved Waits for pick, which greys Start before you save
-   * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md). Left out, the card's own link is read.
+   * The Idea panel's unsaved Waits for picks, which greys Start before you save
+   * (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md). Left out, the card's own list is read.
    */
-  waitsFor?: WaitLink | null;
+  waitsFor?: readonly WaitLink[];
 }
 
 /**

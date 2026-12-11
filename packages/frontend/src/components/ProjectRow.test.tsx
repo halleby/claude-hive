@@ -12,7 +12,7 @@ const card = (id: string, lane: CardSummary["lane"]): CardSummary => ({
   title: `Card ${id}`,
   lane,
   state: "needs-you",
-  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null,
+  moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
 });
 const landed = [card("d1", "done"), card("d2", "done"), card("d3", "done")];
 
@@ -203,7 +203,7 @@ describe("ProjectRow, Ideas shows two", () => {
   const ideas = (n: number) => Array.from({ length: n }, (_, i) => card(`i${i + 1}`, "ideas"));
   const busy = card("r1", "refine");
   // An idea whose card is on main: it needs you.
-  const lit = (id: string): CardSummary => ({ ...card(id, "ideas"), waitsFor: { id: "x", title: "X", lane: "done", landed: true } as CardSummary["waitsFor"] });
+  const lit = (id: string): CardSummary => ({ ...card(id, "ideas"), waitsFor: [{ id: "x", title: "X", lane: "done", landed: true, project: null }] as CardSummary["waitsFor"] });
   const cell = () => screen.getByRole("group", { name: "flux, Ideas" });
 
   it("shows the oldest two and a +N toggle, then all of them in place, then two again", async () => {
@@ -243,7 +243,7 @@ describe("ProjectRow, Ideas shows two", () => {
 describe("ProjectRow, a quiet project", () => {
   const busy = card("r1", "refine");
   const ideas = [card("i1", "ideas"), card("i2", "ideas")];
-  const lit: CardSummary = { ...card("l1", "ideas"), waitsFor: { id: "x", title: "X", lane: "done", landed: true } as CardSummary["waitsFor"] };
+  const lit: CardSummary = { ...card("l1", "ideas"), waitsFor: [{ id: "x", title: "X", lane: "done", landed: true, project: null }] as CardSummary["waitsFor"] };
 
   it("is one line: its name and Chat, no path, and its ideas as one toggle", () => {
     render(row(ideas));

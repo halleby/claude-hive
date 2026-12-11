@@ -16,9 +16,11 @@ export function deleteQuestion(
   }`;
 }
 
-/** The ideas a Delete question lists under it: each marked with the idea it waits through, when that isn't the card. */
-export function chainItems(chain: readonly ChainEntry[]): string[] {
-  return chain.map((e) => (e.through ? `${e.title} (waits for ${e.through.title})` : e.title));
+/** The words before the ideas of other projects, which stay and lose the wait. */
+export function staysSentence(count: number): string {
+  return count === 1
+    ? "This idea in another project stays, and no longer waits for it:"
+    : `These ${count} ideas in other projects stay, and no longer wait for it:`;
 }
 
 /**

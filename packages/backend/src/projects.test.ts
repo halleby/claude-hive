@@ -593,8 +593,8 @@ describe("project colors and removing a project", () => {
       const answer = hive.projectIdeas(project.id);
       expect(answer.project).toEqual(hive.board().projects.find((p) => p.id === project.id));
       expect(answer.ideas).toEqual([
-        { card: typed, text: "Line one.\nLine two.", fromChat: null },
-        { card: fromChat, text: "Talked over first.", fromChat: { id: "chat-1", title: "About fonts" } },
+        { card: typed, text: "Line one.\nLine two.", fromChat: null, deletedWith: { goes: [], stays: [] } },
+        { card: fromChat, text: "Talked over first.", fromChat: { id: "chat-1", title: "About fonts" }, deletedWith: { goes: [], stays: [] } },
       ]);
     });
 
@@ -758,6 +758,30 @@ describe("project colors and removing a project", () => {
       expect(db.getProject(project.id)).toBeUndefined();
     });
 
+    // docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, Delete and Remove project
+    it("keeps the ideas of other projects, without the waits for its cards that weren't on main", async () => {
+      const project = await addProject();
+      const other = await addProject(anotherRepo().root);
+      const building = hive.createCard(project.id, "Building", "A card.").id;
+      db.updateCard(building, { lane: "build" });
+      const landed = hive.createCard(project.id, "Landed", "A card.").id;
+      const own = hive.createCard(project.id, "Own idea", "Waits.", null, undefined, [building]).id;
+      const stay = (title: string, ...waitsFor: string[]) => hive.createCard(other.id, title, "Stays.", null, undefined, waitsFor).id;
+      const both = stay("Both", landed, building, own);
+      const only = stay("Only", building);
+      const mixed = stay("Mixed", landed, own, only);
+      db.updateCard(landed, { lane: "done" });
+
+      expect(await hive.removeProject(project.id)).toEqual({ left: [] });
+
+      expect(hive.board().cards.map((c) => c.id)).toEqual([both, only, mixed]);
+      // The landed card stays in the list, and still reads as on main, though it's gone.
+      expect(hive.card(both).waitsFor).toEqual([{ id: landed, title: null, lane: null, project: null }]);
+      expect(hive.card(only).waitsFor).toEqual([]);
+      expect(hive.card(mixed).waitsFor.map((l) => l.id)).toEqual([only, landed]);
+      expect(hive.forYou().items.map((i) => [i.card.id, i.kind])).toEqual([[both, "ready"]]);
+    });
+
     it("keeps the cards already deleted when it fails partway, and puts the rest back with Retry", async () => {
       const project = await addProject();
       const one = await inRefine(project.id, "One");
@@ -767,7 +791,7 @@ describe("project colors and removing a project", () => {
       let calls = 0;
       vi.spyOn(db, "deleteCards").mockImplementation((ids: readonly string[]) => {
         if (++calls === 2) throw new Error("the disk is full");
-        realDelete(ids);
+        return realDelete(ids);
       });
 
       await expect(hive.removeProject(project.id)).rejects.toThrow("the disk is full");

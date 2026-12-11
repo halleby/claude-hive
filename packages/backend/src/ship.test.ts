@@ -195,7 +195,7 @@ describe("Ship lane", { timeout: 30_000 }, () => {
   it("turns the ideas that wait for the card ready when it lands: their wait restarts, and the page is told", async () => {
     const { id } = await inShip();
     const projectId = hive.card(id).projectId;
-    const next = hive.createCard(projectId, "Phase 2", "Builds on the font.", null, undefined, id).id;
+    const next = hive.createCard(projectId, "Phase 2", "Builds on the font.", null, undefined, [id]).id;
     db.db.prepare("UPDATE cards SET waiting_since = '2026-01-01T00:00:00.000Z' WHERE id = ?").run(next);
     expect(hive.forYou().items.map((i) => i.card.id)).not.toContain(next);
     const updated: string[] = [];
@@ -210,6 +210,47 @@ describe("Ship lane", { timeout: 30_000 }, () => {
       kind: "ready", text: "“Printer font size” is on main. Start it when you're ready.",
     });
   });
+
+  // docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, Key decisions
+  it.each(["finishLanding", "finishLandingOwed"] as const)(
+    "turns only the ideas ready that wait for nothing more when the last of their cards lands, from another project too (%s)", async (finish) => {
+      const elsewhere = makeRepo();
+      try {
+        await hive.addProject(repo.root);
+        await hive.addProject(elsewhere.root);
+        const [one, two] = hive.board().projects.map((p) => p.id) as [string, string];
+        const inLane = (project: string, title: string, lane: "done" | "ship" | "build") => {
+          const { id } = hive.createCard(project, title, "A card.");
+          db.updateCard(id, { lane, state: "needs-you" });
+          return id;
+        };
+        const landing = inLane(one, "Landing", "ship");
+        const landed = inLane(one, "Landed", "done");
+        const building = inLane(two, "Building", "build");
+        const idea = (project: string, title: string, ...waitsFor: string[]) => {
+          const { id } = hive.createCard(project, title, "An idea.");
+          db.updateCard(id, { waitsFor });
+          return id;
+        };
+        const alone = idea(one, "Alone", landing);
+        const last = idea(two, "Last", landed, landing);
+        const waits = idea(two, "Waits", landing, building);
+        const old = "2026-01-01T00:00:00.000Z";
+        db.db.prepare("UPDATE cards SET waiting_since = ?").run(old);
+        const landedAs = { commit: "abc1234def", subject: "Landing", base: "main", remote: false, checkout: "updated" };
+        const step = { key: "Post it", name: "Post it", when: "yes", readBack: "The post." };
+        await (hive as unknown as Record<typeof finish, (id: string, as: object, step: object) => Promise<void>>)[finish](landing, landedAs, step);
+        const restarted = (id: string) => db.getCard(id)!.waitingSince > old;
+        expect([alone, last, waits].map(restarted)).toEqual([true, true, false]);
+        const ready = hive.forYou().items.filter((i) => i.kind === "ready");
+        expect(ready.map((i) => [i.card.id, i.text])).toEqual([
+          [alone, "“Landing” is on main. Start it when you're ready."],
+          [last, "Both cards it waited for are on main. Start it when you're ready."],
+        ]);
+      } finally {
+        elsewhere.cleanup();
+      }
+    });
 
   it("reads a landed card's spec from the commit it landed as, and keeps every lane's rounds", async () => {
     const { id } = await inShip();

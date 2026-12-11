@@ -184,7 +184,7 @@ describe("waits for the restart", () => {
     queuePlace: null,
     waiting,
     turnStatus: null,
-    waitsFor: null,
+    waitsFor: [],
   };
 
   it("shows on a card tile with the hourglass", () => {

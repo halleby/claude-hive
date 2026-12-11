@@ -33,7 +33,7 @@ describe("parkQuestion", () => {
 
 // docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, Park: the ☰'s question and the wait line's say the same
 describe("Park on a plan's wait", () => {
-  const building = { id: "c2", title: "Editor: lanes and steps", lane: "build" as const };
+  const building = { id: "c2", title: "Editor: lanes and steps", lane: "build" as const, project: null };
   const wait = (card: WaitLink | null): ChatItem => ({
     kind: "error", id: "w1", at: "t", message: "The plan has to wait.", actions: ["park", "retry", "back-to-spec"],
     wait: { missing: "The editor.", card },
@@ -45,7 +45,7 @@ describe("Park on a plan's wait", () => {
 
   it("names none for a wait with no card or no title, a running turn, another lane, or a plain error line", () => {
     expect(parkWaitCard({ lane: "plan", turnRunning: false, lastChat: wait(null) })).toBeNull();
-    expect(parkWaitCard({ lane: "plan", turnRunning: false, lastChat: wait({ id: "c2", title: null, lane: null }) })).toBeNull();
+    expect(parkWaitCard({ lane: "plan", turnRunning: false, lastChat: wait({ id: "c2", title: null, lane: null, project: null }) })).toBeNull();
     expect(parkWaitCard({ lane: "plan", turnRunning: true, lastChat: wait(building) })).toBeNull();
     expect(parkWaitCard({ lane: "spec", turnRunning: false, lastChat: wait(building) })).toBeNull();
     const plain: ChatItem = { kind: "error", id: "e", at: "t", message: "Blocked.", actions: ["retry"] };

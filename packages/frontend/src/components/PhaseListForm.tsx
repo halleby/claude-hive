@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
-import type { IdeaDraft } from "@hive/shared";
+import type { IdeaDraft, WaitLink } from "@hive/shared";
 import { api } from "../api/client";
 import { useKeepFieldInView } from "./keepFieldInView";
 import { Icon } from "./ui/Icon";
+import { waitIds } from "./waitPicks";
 import { WaitsForPicker } from "./WaitsForPicker";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
@@ -26,8 +27,8 @@ export function PhaseListForm({ projectId, chatId, draft, onChanged }: { project
   const nextKey = useRef(0);
   const blank = (): Item => ({ key: nextKey.current++, title: "", text: "" });
   const [items, setItems] = useState<Item[]>(() => fill(draft, blank));
-  // The card phase 1 waits for: Add & start is greyed while one is picked, since a phase that waits can't start.
-  const [waitsFor, setWaitsFor] = useState<string | null>(null);
+  // The cards phase 1 waits for: Add & start is greyed while any is picked, since a phase that waits can't start.
+  const [waitsFor, setWaitsFor] = useState<WaitLink[]>([]);
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +62,7 @@ export function PhaseListForm({ projectId, chatId, draft, onChanged }: { project
     setStarting(start);
     setError(null);
     try {
-      await api.addPhases(chatId, { phases: body(), ...(waitsFor ? { waitsFor } : {}), ...(start ? { start: true } : {}) });
+      await api.addPhases(chatId, { phases: body(), ...(waitsFor.length > 0 ? { waitsFor: waitIds(waitsFor) } : {}), ...(start ? { start: true } : {}) });
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add the phases.");
@@ -159,7 +160,7 @@ export function PhaseListForm({ projectId, chatId, draft, onChanged }: { project
                   />
                 </label>
                 {index === 0 ? (
-                  <WaitsForPicker projectId={projectId} value={waitsFor} note={false} disabled={busy || drafting} onChange={(link) => setWaitsFor(link?.id ?? null)} />
+                  <WaitsForPicker projectId={projectId} value={waitsFor} note={false} disabled={busy || drafting} onChange={setWaitsFor} />
                 ) : (
                   <p className={styles.waits}>
                     <Icon name="badges.waits-for" size="md" />
@@ -183,14 +184,14 @@ export function PhaseListForm({ projectId, chatId, draft, onChanged }: { project
         <Button variant="primary" disabled={!canAdd} onClick={() => void submit(false)}>
           Add
         </Button>
-        <Button icon="laneActions.start" disabled={!canAdd || waitsFor !== null} onClick={() => void submit(true)}>
+        <Button icon="laneActions.start" disabled={!canAdd || waitsFor.length > 0} onClick={() => void submit(true)}>
           {starting ? "Starting…" : "Add & start"}
         </Button>
         <Button disabled={busy} onClick={() => void cancel()}>
           Cancel
         </Button>
       </div>
-      {waitsFor !== null ? <p className={styles.note}>Add & start is greyed until then.</p> : null}
+      {waitsFor.length > 0 ? <p className={styles.note}>Add & start is greyed until then.</p> : null}
     </div>
   );
 }

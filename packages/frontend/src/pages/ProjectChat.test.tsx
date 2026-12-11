@@ -18,6 +18,7 @@ vi.mock("../api/events", () => ({
 import { api, HttpError } from "../api/client";
 import { forgetSent, rememberSent } from "../components/escToStop";
 import { LAST_CHAT_KEY, rememberChat } from "../components/lastChat";
+import { waitProject } from "../components/waitFixtures";
 import { ProjectChat } from "./ProjectChat";
 
 const summary = (id: string, title: string, state: ProjectChatSummary["state"] = "idle"): ProjectChatSummary => ({
@@ -71,7 +72,7 @@ beforeEach(() => {
   listeners.clear();
   vi.spyOn(api, "board").mockResolvedValue({ projects: [], cards: [], chats: [] });
   vi.spyOn(api, "waitOptions").mockResolvedValue({
-    options: [{ id: "k1", title: "Printer list", lane: "build", loop: false }],
+    options: [{ id: "k1", title: "Printer list", lane: "build", loop: false, project: waitProject("p1", "flux") }],
   });
   vi.spyOn(api, "projectChats").mockResolvedValue({
     projectName: "flux",
@@ -195,12 +196,12 @@ describe("ProjectChat page", () => {
     const addStart = await screen.findByRole("button", { name: "Add & start" });
     expect(addStart).toBeEnabled();
     expect(screen.queryByText("Add & start is greyed until then.")).not.toBeInTheDocument();
-    await screen.findByRole("option", { name: "Printer list" });
-    await userEvent.selectOptions(screen.getByLabelText("Waits for"), "k1");
+    await userEvent.click(await screen.findByRole("button", { name: "Nothing" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Printer list" }));
     expect(addStart).toBeDisabled();
     expect(screen.getByText("Add & start is greyed until then.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(add).toHaveBeenCalledWith({ projectId: "p1", title: "Font", text: "Bigger.", chatId: "c1", waitsFor: "k1" });
+    expect(add).toHaveBeenCalledWith({ projectId: "p1", title: "Font", text: "Bigger.", chatId: "c1", waitsFor: ["k1"] });
   });
 
   it("shows Thinking… in the log while a chat's turn runs and nothing else shows", async () => {

@@ -13,7 +13,7 @@ import { SpecView } from "./SpecView";
 import { RemoteContext } from "./remote";
 
 const item: ForYouItem = {
-  card: { id: "c1", projectId: "p", title: "Seed it", lane: "tryit", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: null },
+  card: { id: "c1", projectId: "p", title: "Seed it", lane: "tryit", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [] },
   projectName: "flux",
   projectColor: "amber",
   projectIcon: "anchor",
@@ -590,7 +590,7 @@ describe("ForYouEntry", () => {
   describe("a ready idea", () => {
     const ready: ForYouItem = {
       ...item,
-      card: { ...item.card, lane: "ideas", title: "Phase 2", waitsFor: { id: "w1", title: "Phase 1", lane: "done" } },
+      card: { ...item.card, lane: "ideas", title: "Phase 2", waitsFor: [{ id: "w1", title: "Phase 1", lane: "done", project: null }] },
       kind: "ready",
       text: "“Phase 1” is on main. Start it when you're ready.",
       actions: [{ id: "start", label: "Start", primary: true, enabled: true, reason: null }],
