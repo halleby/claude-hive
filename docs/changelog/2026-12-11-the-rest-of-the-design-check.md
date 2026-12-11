@@ -14,6 +14,10 @@ card and Home's rows.
 - **Not done:** M21 (one "All lanes" link instead of the ten stubs on a phone) was dropped. F77 (a bar for Fable in the
   header) stays, since CONCEPT.md says Fable's week is just "Fable 2%". F32 and F33 were false: the check ran on a
   stand-in server that cut the spec's text, which the hive doesn't do.
+- **Two looks CONCEPT.md didn't say, kept by the person's pick** after the code review, and CONCEPT.md now says them.
+  An idea's tile names the card it waits for without its lane, and the idea's card page says it only in the form's
+  Waits for, with no link there (F54). Home's opened entry writes out one greyed reason, so on a phone, with no
+  pointer, the other greyed buttons say nothing (F31); listing them all on a phone was offered and not picked.
 - **The version's own rule is gone:** `useHeaderCrowded` (`components/headerCrowded.ts`) and its test are deleted,
   since no header shows the version any more. `Header.test.tsx` holds the new rule.
 - **The Board By lane, one-line projects** (picked over "two rows per project" and the old board). `isQuiet` and

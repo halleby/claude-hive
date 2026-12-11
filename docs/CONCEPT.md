@@ -104,7 +104,7 @@ A **lane action** is something you can do to a card in a lane: a button that mov
 - **Run the step and Mark it done** show while a step outside the repo is still owed. They act on the first one, in the spec's order, and wait while a turn, a step or its read-back runs. Before the landing, Run the step skips a step that runs after it, and it is greyed with "“…” runs after the landing. Land on main first." when only those are left. Mark it done asks first. A landed card offers only these two, Retry, Stop and Pause.
 - **Move on and Back to Try it put Try it back on the route** of a card whose route left it out, since the card goes on to Try it, or returns there (see Size and route).
 - **A card that waits for Claude's API offers only Stop and Pause** (see The plan's usage limit), in a lane that has Stop. A Try it card whose Send back is waiting offers only Pause until its pick runs.
-- **A greyed action says why,** in the same words wherever it shows.
+- **A greyed action says why,** in the same words wherever it shows. The card page and Home write out at most one reason, the main action's first; the others show theirs when you point at them.
 - **The card page and Home offer the same actions.** Home leaves out Send back, which you write on the card page, and asks before Land on main and Accept & land on main.
 - **Start is greyed while the idea waits** for a card that isn't on main, with "Start waits until “…” is on main.", and the drag to Refine is refused with the same words.
 - **Good in Refine needs a brief.** Until the product owner has written one, both Good buttons are greyed with "Good needs a brief: the product owner hasn't written one yet.", on the card page and on Home, and the server refuses Good with the same words.
@@ -151,7 +151,7 @@ A conversation with Claude about a project, before any idea exists. It has no ca
 
 ### Ideas that wait
 
-An idea can **wait for one card** of its project that isn't on main yet: one it builds on, such as the phase before it. You pick it under **Waits for** in New idea, in a chat's Make it an idea form, and in an idea's Edit on the Ideas page and its card page; the picker greys a card that waits for this idea, since the two would wait for each other. While that card isn't on main, Start and the drag to Refine are refused, and the idea's tile, Ideas page entry and card page say "Waits for <card>" with its lane.
+An idea can **wait for one card** of its project that isn't on main yet: one it builds on, such as the phase before it. You pick it under **Waits for** in New idea, in a chat's Make it an idea form, and in an idea's Edit on the Ideas page and its card page; the picker greys a card that waits for this idea, since the two would wait for each other. While that card isn't on main, Start and the drag to Refine are refused, and the idea's tile says "Waits for <card>", its Ideas page entry adds that card's lane, and its card page says it in the form's Waits for.
 
 - **When the card lands,** every idea that waits for it turns ● needs you and joins Home: "“<card>” is on main. Start it when you're ready.", with Start, The idea's text, and a notification under Ready for you. It stays there until you Start it, delete it, or set its Waits for to Nothing. Nothing starts by itself.
 - **Its product owner reads the earlier card** before writing the brief: that card's spec, now on main in the worktree, and your Try it feedback on it.
