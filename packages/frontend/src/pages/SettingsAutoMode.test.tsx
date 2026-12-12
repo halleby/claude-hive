@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HiveEvent, UpNextView } from "@hive/shared";
+import type { HiveEvent, NextView } from "@hive/shared";
 
 vi.mock("../components/Header", () => ({ Header: () => null }));
 vi.mock("../api/events", () => ({
@@ -19,7 +19,7 @@ import { RemoteContext } from "../components/remote";
 import { ThemeProvider } from "../components/theme";
 import { Settings } from "./Settings";
 
-const view = (auto: boolean): UpNextView => ({ ideas: [], rankedAt: null, ranking: false, line: null, auto });
+const view = (auto: boolean): NextView => ({ ideas: [], suggestions: [], rankedAt: null, ranking: false, line: null, auto });
 
 function renderPage(remote = false) {
   vi.spyOn(api, "settings").mockReturnValue(new Promise(() => {}));
@@ -41,7 +41,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("Settings' Auto mode", () => {
   it("shows the hive's setting, off by default, and saves a flip", async () => {
-    vi.spyOn(api, "upNext").mockResolvedValue(view(false));
+    vi.spyOn(api, "next").mockResolvedValue(view(false));
     const save = vi.spyOn(api, "setAutoMode").mockResolvedValue(view(true));
     renderPage();
     const toggle = await screen.findByRole("switch", { name: "Start the next idea by itself" });
@@ -53,7 +53,7 @@ describe("Settings' Auto mode", () => {
   });
 
   it("says a failed save, and keeps the switch as the hive has it", async () => {
-    vi.spyOn(api, "upNext").mockResolvedValue(view(false));
+    vi.spyOn(api, "next").mockResolvedValue(view(false));
     vi.spyOn(api, "setAutoMode").mockRejectedValue(new Error("offline"));
     renderPage();
     const toggle = await screen.findByRole("switch", { name: "Start the next idea by itself" });
@@ -64,7 +64,7 @@ describe("Settings' Auto mode", () => {
   });
 
   it("isn't on a paired phone", async () => {
-    vi.spyOn(api, "upNext").mockResolvedValue(view(true));
+    vi.spyOn(api, "next").mockResolvedValue(view(true));
     renderPage(true);
     await screen.findByRole("group", { name: "Theme" });
     expect(screen.queryByRole("heading", { name: "Auto mode" })).toBeNull();

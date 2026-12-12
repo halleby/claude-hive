@@ -37,7 +37,7 @@ import { UsageHistory } from "./usage/history";
 import { FIXED_USAGE_FILE } from "./usage/fixed";
 import { LimitHold } from "./usage/limitHold";
 import { SubscriptionStore } from "./usage/subscriptions";
-import { UpNext } from "./upNext";
+import { Next } from "./next";
 
 const port = Number(process.env.HIVE_PORT ?? 4317);
 const devPagePort = Number(process.env.HIVE_DEV_PAGE_PORT ?? 5173);
@@ -75,15 +75,15 @@ const checkout = await ownCheckout(fileURLToPath(new URL(".", import.meta.url)))
 const runningCommit = checkout ? await commitOf(checkout, "HEAD") : null;
 const gate = new RestartGate();
 const hub = new EventHub();
-// Up next, once it runs: the exit ends its ranker with the rest.
-let upNextRef: UpNext | null = null;
+// Next, once it runs: the exit ends its ranker with the rest.
+let nextRef: Next | null = null;
 const specFormatDir = process.env.HIVE_SPEC_FORMAT_DIR ?? join(homedir(), ".claude", "skills", "spec-format");
 const apps = processApps();
 // The card apps the hive started end with it; startup starts them again (docs/specs/2026-11-27-try-it-runs-the-app.md).
 // So does a landing's test run, which the restart's recovery undoes. A signal listener replaces Node's default exit,
 // so the handler exits by itself.
 process.on("exit", () => {
-  upNextRef?.stop();
+  nextRef?.stop();
   apps.killAll();
   killRunsToEnd();
   claim.release();
@@ -149,12 +149,14 @@ const hive = new Hive({
   hiveUrl: `http://localhost:${port}`,
 });
 hiveRef = hive;
-// Up next (docs/changelog/2026-12-12-up-next.md): the ideas to start next, ranked by a one-off session that runs in the
-// hive's data folder, and Auto mode, which starts each idle project's first idea through the hive's own Start.
-const upNext = new UpNext({
+// Next (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to
+// start next, ranked by a one-off session that runs in the hive's data folder, the work it suggests adding, which Add
+// makes an idea as New idea does, and Auto mode, which starts each idle project's first idea through the hive's own Start.
+const next = new Next({
   db, hub, runner, role, limit, gate,
-  board: () => hive.upNextBoard(),
-  start: (cardId) => hive.startFromUpNext(cardId),
+  board: () => hive.nextBoard(),
+  start: (cardId) => hive.startFromNext(cardId),
+  add: (projectId, title, text) => hive.createCard(projectId, title, text).id,
   cwd: dirname(resolve(dbPath)),
   log: (message) => console.log(message),
 });
@@ -202,11 +204,11 @@ const restart = new RestartController({
 });
 restart.start();
 // After recovery and the held turns, so its first check reads the board as it stands.
-upNext.start();
-upNextRef = upNext;
+next.start();
+nextRef = next;
 
 const app = createApp(hive, hub, {
-  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart, history, upNext,
+  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart, history, next,
 });
 remote.attach(app);
 // Express 5 hands a listen error to this callback instead of throwing it, so a port taken since the probe above has to

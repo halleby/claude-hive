@@ -19,8 +19,8 @@ import { RESTARTING_NOW, type RestartController } from "../restart/controller";
 import { body, param, route } from "./route";
 import { rulebookRoutes } from "./rulebook";
 import { isTabId, settingsRoutes } from "./settings";
-import { upNextRoutes } from "./upNext";
-import type { UpNext } from "../upNext";
+import { nextRoutes } from "./next";
+import type { Next } from "../next";
 
 export interface ApiParts {
   chats: ProjectChats;
@@ -40,8 +40,8 @@ export interface ApiParts {
   restart?: RestartController;
   /** The usage history from Claude Code's transcripts; without it, /api/usage/history answers 404 (docs/specs/2026-12-03-usage-history-on-the-usage-page.md). */
   history?: Pick<UsageHistory, "read">;
-  /** Up next, the ideas to start next; without it, no /api/up-next routes (docs/changelog/2026-12-12-up-next.md). */
-  upNext?: UpNext;
+  /** Next, the ideas to start next and the work it suggests; without it, no /api/next routes (docs/changelog/2026-12-12-next-suggests-missing-work.md). */
+  next?: Next;
 }
 
 /**
@@ -339,7 +339,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   remoteRoutes(r, remote);
   phoneRoutes(r, parts.phones);
   restartRoutes(r, parts.restart);
-  upNextRoutes(r, parts.upNext);
+  nextRoutes(r, parts.next);
 
   r.use((_req, res) => res.status(404).json({ error: "No such endpoint." }));
   return r;

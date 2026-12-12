@@ -84,7 +84,7 @@ import { LimitHold, realSchedule, type Hold, type LiftReason, type Schedule } fr
 import { normalizeRule, riderRules, rulesBlock } from "./rulebook/format";
 import type { Rulebooks } from "./rulebook";
 import type { RestartGate } from "./restart/gate";
-import type { UpNextBoard } from "./upNext/rank";
+import { LANDED_COUNT, type NextBoard } from "./next/rank";
 
 /** The git service's API (packages/backend/src/git). */
 export interface GitService {
@@ -417,7 +417,7 @@ export const ROLE_TURNS: Record<string, RoleTurn> = {
   // Ride in a project chat's session, at the top of each draft message (chats/index.ts).
   "idea-draft": { report: IDEA_DRAFT_SCHEMA, ridesIn: "project-chat" },
   "phases-draft": { report: PHASES_DRAFT_SCHEMA, ridesIn: "project-chat" },
-  // Up next's one-off ranker, with no card and no lane (upNext/index.ts, docs/changelog/2026-12-12-up-next.md).
+  // Next's one-off ranker, with no card and no lane (next/index.ts, docs/changelog/2026-12-12-up-next.md).
   ranker: { report: RANK_SCHEMA },
 };
 
@@ -2265,20 +2265,20 @@ export class Hive {
   }
 
   /**
-   * The board as Up next reads it (docs/changelog/2026-12-12-up-next.md): every project in board order, with its ideas
+   * The board as Next reads it (docs/changelog/2026-12-12-up-next.md): every project in board order, with its ideas
    * that can start (oldest first, each with whether it was ever parked), the ideas that still wait and the titles of
-   * what they wait for, and the titles of its cards from Refine through Ship. Cards being deleted and projects being
-   * removed are left out.
+   * what they wait for, the titles of its cards from Refine through Ship, and of its newest landed cards
+   * (docs/changelog/2026-12-12-next-suggests-missing-work.md). Cards being deleted and projects being removed are left out.
    */
-  upNextBoard(): UpNextBoard {
+  nextBoard(): NextBoard {
     const cards = this.db.listCards().filter((card) => !this.deleting.has(card.id));
     const parks = this.db.parkCounts();
     const projects = this.db.listProjects().filter((project) => !this.removingProjects.has(project.id));
     return {
       projects: projects.map((project) => {
         const own = cards.filter((card) => card.projectId === project.id);
-        const ready: UpNextBoard["projects"][number]["ready"] = [];
-        const waiting: UpNextBoard["projects"][number]["waiting"] = [];
+        const ready: NextBoard["projects"][number]["ready"] = [];
+        const waiting: NextBoard["projects"][number]["waiting"] = [];
         for (const card of own.filter((c) => c.lane === "ideas")) {
           const left = waitsLeft(this.waitLinks(card));
           if (left.length === 0) {
@@ -2288,16 +2288,17 @@ export class Hive {
           }
         }
         const inProgress = own.filter((card) => card.lane !== "ideas" && card.lane !== "done").map((card) => card.title);
-        return { id: project.id, name: project.name, path: project.path, ready, waiting, inProgress };
+        const landed = this.db.landedTitles(project.id, LANDED_COUNT);
+        return { id: project.id, name: project.name, path: project.path, ready, waiting, inProgress, landed };
       }),
     };
   }
 
   /**
-   * Up next's Auto mode starts an idea (docs/changelog/2026-12-12-up-next.md): Start's own move to Refine, refused as
+   * Next's Auto mode starts an idea (docs/changelog/2026-12-12-up-next.md): Start's own move to Refine, refused as
    * Start is, with a note in the card's Refine chat that says who started it.
    */
-  async startFromUpNext(cardId: string): Promise<void> {
+  async startFromNext(cardId: string): Promise<void> {
     const card = this.requireCard(cardId);
     if (card.lane !== "ideas") return;
     const left = waitsLeft(this.waitLinks(card));
@@ -2307,7 +2308,7 @@ export class Hive {
       && ((other.lane !== "ideas" && other.lane !== "done") || this.moving.has(other.id)));
     if (busy) return;
     await this.moveCard(cardId, "refine");
-    this.addNote(cardId, "refine", "Up next's Auto mode started this idea: its project had no card in progress.");
+    this.addNote(cardId, "refine", "Next's Auto mode started this idea: its project had no card in progress.");
   }
 
   /** The cards a card waits for, as the page sees them, in the order it lists them. */

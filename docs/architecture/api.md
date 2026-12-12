@@ -76,9 +76,11 @@ POST   /api/usage/refresh                 A /usage read started after the press,
 DELETE /api/usage/subscriptions/:id       Forget a stored subscription; 404 "No such subscription."; 409 while the usage is fixed from a file, which the page lists instead
 GET    /api/usage/history                 Usage history: the last 30 local days in the hive's time zone, by hour, day, project and weekday × hour, priced when read: `UsageHistory`; 404 when the hive runs without the history part
 POST   /api/usage/retry-all               Retry all: the limit hold lifts, and every waiting card carries on; answers the usage as it now stands
-GET    /api/up-next                       Up next: the ideas that can start, ranked first, with each reason, `rankedAt`, `ranking`, the line and `auto`; starts no ranking
-POST   /api/up-next/rank                  Rank again: ranks now, even when nothing changed, and answers once it's done; 409 while a ranking runs, the plan's limit holds or a restart waits
-PATCH  /api/up-next                       Auto mode on or off { auto }; 400 unless it's a boolean. On starts what it would start at once
+GET    /api/next                          Next: the ideas that can start, ranked first, with each reason, the suggestions (`{ id, projectId, title, text, source }`), `rankedAt`, `ranking`, the line and `auto`; starts no ranking
+POST   /api/next/rank                     Rank again: ranks now, even when nothing changed, and answers once it's done; 409 while a ranking runs, the plan's limit holds or a restart waits
+PATCH  /api/next                          Auto mode on or off { auto }; 400 unless it's a boolean. On starts what it would start at once
+POST   /api/next/suggestions/:id/add      Add: the suggestion becomes an idea in its project, with where it was found at the end of its text, and leaves the list; answers the view. 404 "That suggestion is gone: Next ranked again since."; 409 "A card of its project covers that work already." when a card of its project has its title, and the suggestion is dropped
+POST   /api/next/suggestions/:id/decline  Decline: the suggestion leaves the list and joins the declined list the ranker is told about; starts no ranking; answers the view. 404 as Add
 GET    /api/health                        Status and the app's version
 GET    /api/settings                      The notification switches, sound and texts, whether a notification can reach you (on macOS looks for terminal-notifier afresh; `?check=1` reads it afresh on both systems, for Check again), and the system's sounds
 PATCH  /api/settings                      Change any of the switches, the sound or the texts { notifications }

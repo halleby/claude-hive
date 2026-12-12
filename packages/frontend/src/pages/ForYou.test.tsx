@@ -102,6 +102,18 @@ describe("ForYou page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Home");
   });
 
+  it("puts Next first, above the entries, once the board has loaded", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [base("a", "stuck", "build", "It stopped")] });
+    vi.spyOn(api, "next").mockResolvedValue({
+      ideas: [], suggestions: [], rankedAt: null, ranking: false, line: null, auto: false,
+    });
+    const { container } = show();
+    await screen.findByRole("link", { name: "Title a" });
+    const next = await screen.findByRole("region", { name: "Next" });
+    const list = container.querySelector("main > div:last-child")!;
+    expect(list.firstElementChild).toBe(next);
+  });
+
   it("opens the card from an entry's link with the state that says it came from For you", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({
       items: [

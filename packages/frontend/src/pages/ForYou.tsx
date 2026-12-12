@@ -11,9 +11,9 @@ import { RestartLine } from "../components/RestartLine";
 import { PhoneHome } from "../components/PhoneHome";
 import { usePhoneWidth } from "../components/phone";
 import { useOpenEntries } from "../components/openEntries";
-import { useUpNext } from "../components/upNext";
-import { UpNextList } from "../components/UpNextList";
-import type { UpNextIdea } from "@hive/shared";
+import { useNext } from "../components/next";
+import { NextList } from "../components/NextList";
+import type { NextIdea } from "@hive/shared";
 import styles from "./ForYou.module.css";
 
 export function ForYou() {
@@ -57,30 +57,30 @@ export function ForYou() {
     [items, shownIds],
   );
 
-  // Up next (docs/changelog/2026-12-12-up-next.md): the projects Home shows, the Projects filter and a folder both, and
-  // each project's first idea for its heading. The list waits for the board: before it loads, no project is shown, and
-  // the list would say no idea can start.
-  const upNext = useUpNext();
-  const upNextShown = useMemo(
+  // Next, at the top of Home (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md):
+  // the projects Home shows, the Projects filter and a folder both, and each project's first idea for its heading. The
+  // list waits for the board: before it loads, no project is shown, and the list would say no idea can start.
+  const next = useNext();
+  const nextShown = useMemo(
     () => new Set(board.groups.map((group) => group.project.id).filter((id) => !shownIds || shownIds.has(id))),
     [board.groups, shownIds],
   );
   const nextByProject = useMemo(() => {
-    const first = new Map<string, UpNextIdea>();
-    for (const idea of upNext.view?.ideas ?? []) if (!first.has(idea.projectId)) first.set(idea.projectId, idea);
+    const first = new Map<string, NextIdea>();
+    for (const idea of next.view?.ideas ?? []) if (!first.has(idea.projectId)) first.set(idea.projectId, idea);
     return first;
-  }, [upNext.view]);
+  }, [next.view]);
 
   if (phone) {
     return (
       <>
         <Header />
-        <PhoneHome nowMs={nowMs} openEntries={openEntries} board={board} />
-        {board.loaded ? (
-          <div className={styles.phoneUpNext}>
-            <UpNextList upNext={upNext} projects={board.projects} shownIds={upNextShown} />
-          </div>
-        ) : null}
+        <PhoneHome
+          nowMs={nowMs}
+          openEntries={openEntries}
+          board={board}
+          top={board.loaded ? <NextList next={next} projects={board.projects} shownIds={nextShown} /> : null}
+        />
       </>
     );
   }
@@ -105,6 +105,7 @@ export function ForYou() {
               empty={listed.length === 0}
             />
           ) : null}
+          {board.loaded ? <NextList next={next} projects={board.projects} shownIds={nextShown} /> : null}
           {listed.map((item) => (
             <ForYouEntry
               key={item.card.id}
@@ -114,7 +115,6 @@ export function ForYou() {
               onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
             />
           ))}
-          {board.loaded ? <UpNextList upNext={upNext} projects={board.projects} shownIds={upNextShown} /> : null}
         </div>
       </main>
     </>

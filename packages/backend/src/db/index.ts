@@ -947,6 +947,24 @@ export class HiveDb {
       .map((r) => ({ id: r.id, cardId: r.card_id, visitId: r.visit_id ?? null, fromAt: r.from_at, toAt: r.to_at ?? null }));
   }
 
+  /**
+   * The titles of a project's cards in Done, newest landing first: when each entered Done. A card with no Done visit,
+   * from before the hive kept visits, comes after them (docs/changelog/2026-12-12-next-suggests-missing-work.md).
+   */
+  landedTitles(projectId: string, limit: number): string[] {
+    const rows = this.db.prepare(
+      `SELECT c.title FROM cards c
+       LEFT JOIN (SELECT lv.card_id, MAX(lv.entered_at) AS at FROM lane_visits lv
+                  JOIN cards dc ON dc.id = lv.card_id AND dc.project_id = ? AND dc.lane = 'done'
+                  WHERE lv.lane = 'done' GROUP BY lv.card_id) v
+         ON v.card_id = c.id
+       WHERE c.project_id = ? AND c.lane = 'done'
+       ORDER BY v.at IS NULL, v.at DESC, c.created_at DESC, c.rowid DESC
+       LIMIT ?`,
+    ).all(projectId, projectId, limit) as { title: string }[];
+    return rows.map((r) => r.title);
+  }
+
   /** The card's visits, oldest first. */
   visitsFor(cardId: string): VisitRow[] {
     return (this.db.prepare("SELECT * FROM lane_visits WHERE card_id = ? ORDER BY entered_at, rowid").all(cardId) as any[])

@@ -520,13 +520,14 @@ export const COMMIT_SCHEMA = {
 } as const;
 
 /**
- * The ranker's report (docs/changelog/2026-12-12-up-next.md): every idea that can start, by the id its message gives,
- * in the order to start them, each with one line on why it stands there.
+ * The ranker's report (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md):
+ * every idea that can start, by the id its message gives, in the order to start them, each with one line on why it
+ * stands there; then the work the repos list that no idea or card covers yet.
  */
 export const RANK_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["status", "blockedReason", "order"],
+  required: ["status", "blockedReason", "order", "suggestions"],
   properties: {
     ...blockable,
     order: {
@@ -539,6 +540,21 @@ export const RANK_SCHEMA = {
         properties: {
           id: { type: "string", description: "The idea's id, as the message gives it" },
           reason: { type: "string", description: "One line, at most about 120 characters, on why it stands here" },
+        },
+      },
+    },
+    suggestions: {
+      type: "array",
+      description: "Work the message's notes and changelog list that no idea or card covers yet, at most 3 per project; empty when there is none",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["project", "title", "text", "source"],
+        properties: {
+          project: { type: "string", description: "The project's id, as the message gives it, such as p2" },
+          title: { type: "string", description: "A short name for the idea, a few words" },
+          text: { type: "string", description: "Two or three sentences: the problem and what to do" },
+          source: { type: "string", description: "Where you found it: the file and the item, such as docs/TODO.md: Export to CSV" },
         },
       },
     },
@@ -847,11 +863,21 @@ export function parseVerifyReport(raw: unknown): VerifyReport | null {
   return { status: "done", found: raw.found, lines, link: textOrNull(raw.link) };
 }
 
+export interface RankSuggestion {
+  project: string;
+  title: string;
+  text: string;
+  source: string;
+}
+
 export type RankReport =
-  | { status: "done"; order: { id: string; reason: string }[] }
+  | { status: "done"; order: { id: string; reason: string }[]; suggestions: RankSuggestion[] }
   | { status: "blocked"; reason: string };
 
-/** The ranker's report, or null when there is none or it doesn't have the expected shape. */
+/**
+ * The ranker's report, or null when there is none or it doesn't have the expected shape. A suggestion that isn't
+ * four strings is dropped, and the order still counts.
+ */
 export function parseRankReport(raw: unknown): RankReport | null {
   if (!isObject(raw)) return null;
   if (raw.status === "blocked") return blocked(raw);
@@ -861,7 +887,14 @@ export function parseRankReport(raw: unknown): RankReport | null {
     if (!isObject(entry) || typeof entry.id !== "string" || typeof entry.reason !== "string") return null;
     order.push({ id: entry.id.trim(), reason: entry.reason.trim() });
   }
-  return { status: "done", order };
+  const suggestions: RankSuggestion[] = [];
+  for (const entry of Array.isArray(raw.suggestions) ? (raw.suggestions as unknown[]) : []) {
+    if (!isObject(entry)) continue;
+    const { project, title, text, source } = entry;
+    if (typeof project !== "string" || typeof title !== "string" || typeof text !== "string" || typeof source !== "string") continue;
+    suggestions.push({ project: project.trim(), title: title.trim(), text: text.trim(), source: source.trim() });
+  }
+  return { status: "done", order, suggestions };
 }
 
 /** Check's reviewer's report, or null when there is none or it doesn't have the expected shape. */

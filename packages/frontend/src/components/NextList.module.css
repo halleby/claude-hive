@@ -1,0 +1,244 @@
+/* Next at the top of Home (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md):
+   one panel over the entries, across the list's columns. It lights nothing: a suggestion isn't a state, so it takes no
+   lamp and no status colour. */
+.panel {
+  grid-column: 1 / -1;
+}
+
+/* Folded, the panel is its head alone: no hairline under it and no room for the body */
+.panel[data-folded] {
+  padding-bottom: 0;
+}
+
+.panel[data-folded] .head {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+/* The title is the fold's button: the chevron in front of the word, as Home's other chevrons, with no box */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Down while open, right while folded, without a transition */
+.chevron {
+  display: inline-flex;
+  color: var(--color-text-secondary);
+}
+
+.chevron[data-open="false"] {
+  transform: rotate(-90deg);
+}
+
+/* Folded: how many ideas and suggestions wait, after the title */
+.summary {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The head's state, "Ranked 14:02", pushes Rank again to the row's end */
+.state {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* The time in the state is a figure: mono, with tabular numerals */
+.time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.rank {
+  flex: none;
+}
+
+/* The ideas and the suggestions share one set of columns (subgrid), so every project, title and button lines up across
+   both lists: the project, as wide as the longest name up to a quarter of the row, then the title over its words, then
+   the buttons. */
+.body {
+  display: grid;
+  grid-template-columns: fit-content(25%) minmax(0, 1fr) auto;
+  column-gap: var(--space-4);
+}
+
+/* Folded: the body's grid would otherwise win over the hidden attribute */
+.body[hidden] {
+  display: none;
+}
+
+/* Why the last ranking failed or waits: plain secondary words, never a lamp */
+.line {
+  grid-column: 1 / -1;
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.list,
+.suggested {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The suggestions follow the ideas under their own heading, after a hairline */
+.suggested {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.subhead {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.item {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  row-gap: var(--space-1);
+  padding: var(--space-3) 0;
+}
+
+.item + .item {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.project {
+  grid-column: 1;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.projectName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link:hover {
+  color: var(--color-link);
+}
+
+/* The reason, a suggestion's text and source, and a refused press sit under the title, in the title's column */
+.reason,
+.text,
+.source,
+.error {
+  grid-column: 2;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.reason[data-ranked="false"],
+.source {
+  color: var(--color-text-muted);
+}
+
+.error {
+  color: var(--color-stopped-text);
+}
+
+/* Its own width, at the row's end: the column is as wide as a suggestion's Add and Decline together */
+.start {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  justify-self: end;
+}
+
+.actions {
+  grid-column: 3;
+  grid-row: 1 / span 3;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.more {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: var(--space-2);
+}
+
+/* A phone: the project's name over the title, so a long title keeps the width */
+@media (max-width: 40rem) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .title {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .reason,
+  .text,
+  .source,
+  .error {
+    grid-column: 1;
+  }
+
+  .start {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+
+  /* Add over Decline, beside the suggestion */
+  .actions {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

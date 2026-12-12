@@ -201,7 +201,7 @@ export async function fileBefore(
 }
 
 /**
- * The subjects of the last `count` commits on the local `main`, newest first, for Up next's ranker
+ * The subjects of the last `count` commits on the local `main`, newest first, for Next's ranker
  * (docs/changelog/2026-12-12-up-next.md). Local, never fetched, so a ranking makes no network call. Empty when the repo
  * has no `main` or no commit.
  */

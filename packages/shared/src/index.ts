@@ -1891,8 +1891,11 @@ export interface UsageWindow {
 
 export type UsageStatus = "reading" | "ok" | "no-limits" | "failed";
 
-/** One idea in Up next (docs/changelog/2026-12-12-up-next.md): an idea that can start, in the ranker's order. */
-export interface UpNextIdea {
+/**
+ * One idea in Next (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md): an
+ * idea that can start, in the ranker's order.
+ */
+export interface NextIdea {
   cardId: string;
   projectId: string;
   title: string;
@@ -1900,17 +1903,33 @@ export interface UpNextIdea {
   reason: string | null;
 }
 
-/** Up next as the hive holds it: every idea that can start, in order, and how the ranking stands. */
-export interface UpNextView {
+/**
+ * Work the ranker found in a repo that no idea or card covers yet, suggested as an idea
+ * (docs/changelog/2026-12-12-next-suggests-missing-work.md). Add makes it an idea; Decline drops it for good.
+ */
+export interface NextSuggestion {
+  id: string;
+  projectId: string;
+  title: string;
+  /** Two or three sentences: the problem and what to do. Add makes this the idea's text. */
+  text: string;
+  /** Where the ranker found it, such as "docs/TODO.md: Export to CSV". */
+  source: string;
+}
+
+/** Next as the hive holds it: every idea that can start, in order, the work it suggests, and how the ranking stands. */
+export interface NextView {
   /** Every idea that can start, of every project: the ranked ones in the ranker's order, then the ones not ranked yet. */
-  ideas: UpNextIdea[];
+  ideas: NextIdea[];
+  /** What the last ranking suggests adding, in project order; Add and Decline take one out. */
+  suggestions: NextSuggestion[];
   /** When the order was last ranked, ISO; null before the first ranking. */
   rankedAt: string | null;
   /** A ranker runs now. */
   ranking: boolean;
   /** Why the last ranking failed or waits, in words the page shows; null while all is well. */
   line: string | null;
-  /** Settings' Auto mode: Up next starts each project's first idea while the project has no card in progress. */
+  /** Settings' Auto mode: Next starts each project's first idea while the project has no card in progress. */
   auto: boolean;
 }
 
@@ -2112,8 +2131,8 @@ export type HiveEvent =
   | { type: "projectChat.pending"; chatId: string; pending: PendingItem | null }
   /** A usage read finished, whatever its outcome: the whole state as the hive now holds it. */
   | { type: "usage.updated"; usage: UsageInfo }
-  /** Up next changed: its order, its ranking state, its line or Auto mode. The whole view, so the page replaces it. */
-  | { type: "upNext.updated"; upNext: UpNextView }
+  /** Next changed: its order, its suggestions, its ranking state, its line or Auto mode. The whole view, so the page replaces it. */
+  | { type: "next.updated"; next: NextView }
   /**
    * A transcript scan added usage, or the first read moved on (at most once a second). No body: the Usage page refetches
    * GET /api/usage/history (docs/specs/2026-12-03-usage-history-on-the-usage-page.md).

@@ -855,7 +855,7 @@ describe("InProgressColumn's next idea (docs/changelog/2026-12-12-up-next.md)", 
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("names each project's next idea in Up next under its heading, linking to the card, and nothing for a project without one", async () => {
+  it("names each project's next idea in Next under its heading, linking to the card, and nothing for a project without one", async () => {
     vi.spyOn(api, "board").mockResolvedValue(board);
     const next = new Map([["p3", { cardId: "e-idea2", projectId: "p3", title: "Card e-idea2", reason: "It unblocks two." }]]);
     render(

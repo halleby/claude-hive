@@ -1,13 +1,14 @@
-// Up next (docs/changelog/2026-12-12-up-next.md): the ideas to start next, kept fresh from the event stream, with Rank
-// again and Settings' Auto mode.
+// Next (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to
+// start next and the work it suggests, kept fresh from the event stream, with Rank again, Add, Decline and Settings'
+// Auto mode.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { UpNextView } from "@hive/shared";
+import type { NextView } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
 
-export interface UpNextState {
+export interface NextState {
   /** Null until the first read answers. */
-  view: UpNextView | null;
+  view: NextView | null;
   /** Why the last press (Rank again, Auto mode) failed; null while all is well. */
   error: string | null;
   /** Why the last read failed; null once a read answers. */
@@ -16,10 +17,12 @@ export interface UpNextState {
   pressing: boolean;
   rankAgain: () => Promise<void>;
   setAuto: (on: boolean) => Promise<void>;
+  /** Add or Decline a suggestion. A refusal throws, for the suggestion's own row to show. */
+  answer: (id: string, answer: "add" | "decline") => Promise<void>;
 }
 
-export function useUpNext(): UpNextState {
-  const [view, setView] = useState<UpNextView | null>(null);
+export function useNext(): NextState {
+  const [view, setView] = useState<NextView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pressing, setPressing] = useState(false);
@@ -29,9 +32,9 @@ export function useUpNext(): UpNextState {
   const load = useCallback(async () => {
     const mine = ++counter.current;
     try {
-      const next = await api.upNext();
+      const read = await api.next();
       if (mine === counter.current) {
-        setView(next);
+        setView(read);
         setLoadError(null);
       }
     } catch (err) {
@@ -44,18 +47,18 @@ export function useUpNext(): UpNextState {
   }, [load]);
   useStreamOpen(() => void load());
   useHiveEvents((event) => {
-    if (event.type !== "upNext.updated") return;
+    if (event.type !== "next.updated") return;
     counter.current++;
-    setView(event.upNext);
+    setView(event.next);
   });
 
   const rankAgain = useCallback(async () => {
     setPressing(true);
     setError(null);
     try {
-      const next = await api.rankUpNext();
+      const ranked = await api.rankNext();
       counter.current++;
-      setView(next);
+      setView(ranked);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -66,13 +69,19 @@ export function useUpNext(): UpNextState {
   const setAuto = useCallback(async (on: boolean) => {
     setError(null);
     try {
-      const next = await api.setAutoMode(on);
+      const saved = await api.setAutoMode(on);
       counter.current++;
-      setView(next);
+      setView(saved);
     } catch (err) {
       setError((err as Error).message);
     }
   }, []);
 
-  return { view, error, loadError, pressing, rankAgain, setAuto };
+  const answer = useCallback(async (id: string, how: "add" | "decline") => {
+    const answered = how === "add" ? await api.addSuggestion(id) : await api.declineSuggestion(id);
+    counter.current++;
+    setView(answered);
+  }, []);
+
+  return { view, error, loadError, pressing, rankAgain, setAuto, answer };
 }

@@ -6,7 +6,7 @@ import { notifyProblems } from "../components/notifyProblems";
 import { useNotifySettings } from "../components/notifySettings";
 import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { useRemote } from "../components/remote";
-import { useUpNext } from "../components/upNext";
+import { useNext } from "../components/next";
 import { PhoneAppPanel } from "../components/settings/PhoneAppPanel";
 import { PhoneNotifications } from "../components/settings/PhoneNotifications";
 import { NotifyFold } from "../components/settings/NotifyFold";
@@ -291,16 +291,16 @@ function CardStateField() {
 }
 
 /**
- * Auto mode (docs/changelog/2026-12-12-up-next.md): one switch, saved in the hive, that lets Up next start each idle
+ * Auto mode (docs/changelog/2026-12-12-up-next.md): one switch, saved in the hive, that lets Next start each idle
  * project's first idea by itself. The desktop's alone, as the notifications are.
  */
 function AutoModePanel() {
-  const { view, error, loadError, setAuto } = useUpNext();
+  const { view, error, loadError, setAuto } = useNext();
   return (
     <Panel title="Auto mode" className={styles.panel}>
       <Switch
         label="Start the next idea by itself"
-        description="When a project has no card from Refine through Ship, the hive starts its first idea in Up next. It never starts an idea you parked, and starts nothing while the usage limit holds."
+        description="When a project has no card from Refine through Ship, the hive starts its first idea in Next. It never starts an idea you parked, nor a suggestion you haven't added, and starts nothing while the usage limit holds."
         checked={view?.auto ?? false}
         disabled={!view}
         onChange={(on) => void setAuto(on)}

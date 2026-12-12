@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useForYou } from "./forYou";
 import { useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
 import { FolderHead } from "./FolderHead";
@@ -139,6 +139,8 @@ interface PhoneHomeProps {
   openEntries: OpenEntries;
   /** The board Home reads; without one the list reads its own. */
   board?: CardsInProgress;
+  /** What stands first, under the controls, in both sorts: Home's Next (docs/changelog/2026-12-12-next-suggests-missing-work.md). */
+  top?: ReactNode;
 }
 
 function OwnBoard(props: PhoneHomeProps) {
@@ -151,6 +153,7 @@ function Phone({
   nowMs = Date.now(),
   openEntries,
   board,
+  top,
 }: PhoneHomeProps & { board: CardsInProgress }) {
   const { items: allItems, error } = useForYou();
   const { groups: allGroups, loaded: boardLoaded } = board;
@@ -286,6 +289,7 @@ function Phone({
           {error}
         </p>
       ) : null}
+      {top}
       {by === "status" ? (
         <>
           {home.folder ? (

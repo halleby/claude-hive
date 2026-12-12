@@ -1,6 +1,6 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { Link, useLocation } from "react-router";
-import type { UpNextIdea } from "@hive/shared";
+import type { NextIdea } from "@hive/shared";
 import { useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
 import { FolderHead } from "./FolderHead";
 import { FolderRow } from "./FolderRow";
@@ -32,17 +32,17 @@ const inProgressOf = (groups: ProgressGroup[]) => groups.reduce((sum, group) => 
  * alone at `/?folder=<name>`: Back to Home, then the folder's projects
  * (docs/specs/2026-12-06-project-folders-on-home.md). Home hands it the board it reads; without one it reads its own.
  *
- * Under each heading, the project's next idea in Up next, when it has one (docs/changelog/2026-12-12-up-next.md).
+ * Under each heading, the project's next idea in Next, when it has one (docs/changelog/2026-12-12-up-next.md).
  */
-export function InProgressColumn({ board, next }: { board?: CardsInProgress; next?: ReadonlyMap<string, UpNextIdea> }) {
+export function InProgressColumn({ board, next }: { board?: CardsInProgress; next?: ReadonlyMap<string, NextIdea> }) {
   return board ? <Column board={board} next={next} /> : <OwnBoard next={next} />;
 }
 
-function OwnBoard({ next }: { next?: ReadonlyMap<string, UpNextIdea> }) {
+function OwnBoard({ next }: { next?: ReadonlyMap<string, NextIdea> }) {
   return <Column board={useCardsInProgress()} next={next} />;
 }
 
-function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<string, UpNextIdea> }) {
+function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<string, NextIdea> }) {
   const location = useLocation();
   const { groups, count, loaded, error, reorder, saveError } = board;
   const home = useHomeFolder(board);
