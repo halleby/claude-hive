@@ -7,57 +7,7 @@ Claude Hive is a local web app. A Node backend runs on your Mac and drives every
 - The **board engine** moves cards between lanes by fixed rules. No model routes work.
 - Every Claude session, whether a lane's role or a manager, is started by the **session runner**. It runs on the Agent SDK as an ordinary Claude Code session.
 
-```
-┌─────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                                             Browser (React)                                             │
-│                               Home · Board · Card · Tokens · Lane history                               │
-│                             Projects · Project chats · Role prompts · Usage                             │
-└─────────────┬───────────────────────────────────────────────────────────────────────┬───────────────────┘
-              │                                                                       ▲ SSE: live events
-              ▼ REST: moves, chat, comments, answers, sign-off                        │
-              │                                                                       │
-┌─────────────┴───────────────────────────────────────────────────────────────────────┴───────────────────┐
-│                                     Hive backend (Node, localhost)                                      │
-│                                                                                                         │
-│ ┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────────────┐  │
-│ │ Board engine         │  │ Question router      │  │ Spec keeper          │  │ Review gate          │  │
-│ │ lanes, moves,        │  │ chat lanes → page,   │  │ spec writer session, │  │ blind review,        │  │
-│ │ loop guard           │  │ else manager ladder  │  │ one turn per batch   │  │ spec hash            │  │
-│ └───────────┬──────────┘  └───┬──────────────────┘  └──────────────────────┘  └──────────────────────┘  │
-│             │                 │                                                                         │
-│             ├─────────────────┘                     every session goes through                          │
-│             ▼                                       the session runner                                  │
-│ ┌───────────┴──────────┐  ┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────────────┐  │
-│ │ Session runner       │  │ Git service          │  │ Preview service      │  │ History              │  │
-│ │ start · resume ·     │  │ worktrees,           │  │ ports, running apps, │  │ events, lane diffs,  │  │
-│ │ stop · canUseTool    │  │ checkpoints, ship    │  │ local data set aside │  │ archive · SQLite     │  │
-│ └───────────┬──────────┘  └───────────┬──────────┘  └──────────────────────┘  └──────────────────────┘  │
-│             │                         │                                                                 │
-│             │                         │             SQLite and archive: ~/.claude-hive/                 │
-│             │                         │                                                                 │
-└─────────────┼─────────────────────────┼─────────────────────────────────────────────────────────────────┘
-              │                         │
-              ▼                         ▼
- Claude Code sessions,            <repo>/.claude/worktrees/<card>
- one process per                  branch hive/<card>, one per card
- running turn
-```
-
-- **Board engine:** Lanes, card moves, round limits and the loop guard.
-- **Session runner:** Starts, resumes and stops sessions, applies each role's instructions and model, and catches questions through `canUseTool`.
-- **Project chats:** A project's chat sessions, with no card and no lane: their own tables, turn loop and drafts.
-- **Question router:** Questions in the chat lanes go straight to the page; those in hands-off lanes go to the manager ladder.
-- **Spec keeper:** Judges each batch of spec issues as a new turn in the spec writer's session, which carries on after sign-off.
-- **Review gate:** Runs the blind spec review and tracks the spec's hash, so sign-off is only possible on reviewed text.
-- **Git service:** Worktrees, setup, checkpoints, bringing in main, and Ship.
-- **Preview service:** Gives each card's app its own port, starts and stops it, and sets a card's local data aside while the tester's app runs.
-- **History:** Every event on every card, each lane's changes, and the archive at Done.
-- **Notifier:** Sends a macOS notification or a Windows toast for each new Home entry, each project chat question and the plan's usage limit, and Web Push to paired phones.
-- **Usage history:** Counts every Claude Code session on this PC, terminal and hive alike, for the Usage page.
-- **Remote access:** Lets a paired phone in over NordVPN Meshnet while Settings' switch is on.
-- **Restart:** Brings the hive's own checkout up to origin/main from its page, and restarts it.
-
-In `docs/architecture/parts.md`: what each part does, in full, and what every live event carries.
+In `docs/architecture/parts.md`: the diagram of the parts, what each part does, in full, and what every live event carries.
 
 **REST** carries everything you do, and **SSE** (Server-Sent Events) pushes everything that happens. The page keeps one SSE connection open.
 

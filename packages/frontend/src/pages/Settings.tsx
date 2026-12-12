@@ -6,6 +6,7 @@ import { notifyProblems } from "../components/notifyProblems";
 import { useNotifySettings } from "../components/notifySettings";
 import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { useRemote } from "../components/remote";
+import { useUpNext } from "../components/upNext";
 import { PhoneAppPanel } from "../components/settings/PhoneAppPanel";
 import { PhoneNotifications } from "../components/settings/PhoneNotifications";
 import { NotifyFold } from "../components/settings/NotifyFold";
@@ -290,6 +291,32 @@ function CardStateField() {
 }
 
 /**
+ * Auto mode (docs/changelog/2026-12-12-up-next.md): one switch, saved in the hive, that lets Up next start each idle
+ * project's first idea by itself. The desktop's alone, as the notifications are.
+ */
+function AutoModePanel() {
+  const { view, error, loadError, setAuto } = useUpNext();
+  return (
+    <Panel title="Auto mode" className={styles.panel}>
+      <Switch
+        label="Start the next idea by itself"
+        description="When a project has no card from Refine through Ship, the hive starts its first idea in Up next. It never starts an idea you parked, and starts nothing while the usage limit holds."
+        checked={view?.auto ?? false}
+        disabled={!view}
+        onChange={(on) => void setAuto(on)}
+      />
+      {error ? (
+        <p className={styles.autoError} role="alert">
+          Couldn&apos;t save Auto mode: {error}
+        </p>
+      ) : !view && loadError ? (
+        <p className={styles.autoNote}>Couldn&apos;t read Auto mode: {loadError}</p>
+      ) : null}
+    </Panel>
+  );
+}
+
+/**
  * The Settings page behind the ☰ menu: how the hive looks, kept in this browser, then whether notifications reach
  * you, and what they tell you about. On a paired phone the notifications are the phone's own.
  */
@@ -348,6 +375,7 @@ export function Settings() {
         </div>
       </Panel>
       <RemoteAccessPanel className={styles.panel} />
+      {remote ? null : <AutoModePanel />}
       {remote ? <PhoneAppPanel className={styles.panel} /> : null}
       {remote ? <PhoneNotifications className={styles.panel} /> : <DesktopNotifications />}
     </PageFrame>

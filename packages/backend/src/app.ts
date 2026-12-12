@@ -13,6 +13,7 @@ import type { RestartController } from "./restart/controller";
 import { localOnly } from "./security";
 import type { UsageService } from "./usage";
 import type { UsageHistory } from "./usage/history";
+import type { UpNext } from "./upNext";
 
 export interface AppOptions {
   /** Ports the page may be served from: the hive's own, and Vite's in dev. */
@@ -43,6 +44,8 @@ export interface AppOptions {
   restart?: RestartController;
   /** The usage history (docs/specs/2026-12-03-usage-history-on-the-usage-page.md); without it, its route answers 404. */
   history?: Pick<UsageHistory, "read">;
+  /** Up next (docs/changelog/2026-12-12-up-next.md); without it, no /api/up-next routes. */
+  upNext?: UpNext;
 }
 
 export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {

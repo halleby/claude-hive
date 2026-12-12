@@ -109,6 +109,11 @@ export interface TurnRequest {
   mcp?: Record<string, StdioServer>;
   /** Only the hive's servers and `mcp` reach the session, none from the person's settings (`strictMcpConfig`). */
   strictMcp?: boolean;
+  /**
+   * No built-in tool at all (`tools: []`), for a session that only reads its message and reports, such as the ranker:
+   * text it reads from a repo can't make it run anything (docs/changelog/2026-12-12-up-next.md).
+   */
+  noTools?: boolean;
 }
 
 /** A stdio MCP server the hive asks Claude Code to run for a session. */

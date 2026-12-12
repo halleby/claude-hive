@@ -1,7 +1,10 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from "react";
+import { Link, useLocation } from "react-router";
+import type { UpNextIdea } from "@hive/shared";
 import { useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
 import { FolderHead } from "./FolderHead";
 import { FolderRow } from "./FolderRow";
+import { fromHome } from "./fromForYou";
 import { useFoldedProjects } from "./foldedProjects";
 import { useHomeFolder, type FolderUnit } from "./homeFolder";
 import { HomeProjectHeading } from "./HomeProjectHeading";
@@ -28,16 +31,19 @@ const inProgressOf = (groups: ProgressGroup[]) => groups.reduce((sum, group) => 
  * A folder of projects is one row, whose grip moves all its projects, and a click on it opens Home for that folder
  * alone at `/?folder=<name>`: Back to Home, then the folder's projects
  * (docs/specs/2026-12-06-project-folders-on-home.md). Home hands it the board it reads; without one it reads its own.
+ *
+ * Under each heading, the project's next idea in Up next, when it has one (docs/changelog/2026-12-12-up-next.md).
  */
-export function InProgressColumn({ board }: { board?: CardsInProgress }) {
-  return board ? <Column board={board} /> : <OwnBoard />;
+export function InProgressColumn({ board, next }: { board?: CardsInProgress; next?: ReadonlyMap<string, UpNextIdea> }) {
+  return board ? <Column board={board} next={next} /> : <OwnBoard next={next} />;
 }
 
-function OwnBoard() {
-  return <Column board={useCardsInProgress()} />;
+function OwnBoard({ next }: { next?: ReadonlyMap<string, UpNextIdea> }) {
+  return <Column board={useCardsInProgress()} next={next} />;
 }
 
-function Column({ board }: { board: CardsInProgress }) {
+function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<string, UpNextIdea> }) {
+  const location = useLocation();
   const { groups, count, loaded, error, reorder, saveError } = board;
   const home = useHomeFolder(board);
   const folds = useFoldedProjects();
@@ -126,6 +132,19 @@ function Column({ board }: { board: CardsInProgress }) {
             controls: `${id}-cards-${project.id}`,
           }}
         />
+        {next?.get(project.id) ? (
+          <p className={styles.next}>
+            <span className={styles.nextLabel}>Next:</span>{" "}
+            <Link
+              to={`/cards/${next.get(project.id)!.cardId}`}
+              state={fromHome(location.pathname + location.search)}
+              className={styles.nextLink}
+              title={next.get(project.id)!.reason ?? undefined}
+            >
+              {next.get(project.id)!.title}
+            </Link>
+          </p>
+        ) : null}
         {/* What the chevron folds away, the tiles or the line saying there are none, carries the id it controls. */}
         {cards.length === 0 ? (
           <p id={`${id}-cards-${project.id}`} className={styles.none} hidden={folds.isFolded(project.id)}>

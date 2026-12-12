@@ -1,4 +1,5 @@
 import type {
+  UpNextView,
   AddProjectBody,
   AddProjectResponse,
   FolderCompletions,
@@ -163,6 +164,10 @@ export const api = {
   board: () => request<BoardResponse>("GET", "/board"),
   forYou: () => request<ForYouResponse>("GET", "/for-you"),
   usage: () => request<UsageInfo>("GET", "/usage"),
+  // Up next (docs/changelog/2026-12-12-up-next.md): the ideas to start next, Rank again, and Settings' Auto mode.
+  upNext: () => request<UpNextView>("GET", "/up-next"),
+  rankUpNext: () => request<UpNextView>("POST", "/up-next/rank"),
+  setAutoMode: (auto: boolean) => request<UpNextView>("PATCH", "/up-next", { auto }),
   usageHistory: () => request<UsageHistory>("GET", "/usage/history"),
   health: () => request<{ status: string; version: string }>("GET", "/health"),
   restart: (check = false) => request<RestartInfo>("GET", check ? "/restart?check=1" : "/restart"),

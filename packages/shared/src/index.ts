@@ -1891,6 +1891,29 @@ export interface UsageWindow {
 
 export type UsageStatus = "reading" | "ok" | "no-limits" | "failed";
 
+/** One idea in Up next (docs/changelog/2026-12-12-up-next.md): an idea that can start, in the ranker's order. */
+export interface UpNextIdea {
+  cardId: string;
+  projectId: string;
+  title: string;
+  /** The ranker's one line on why it stands here; null for an idea added since the last ranking ("Not ranked yet"). */
+  reason: string | null;
+}
+
+/** Up next as the hive holds it: every idea that can start, in order, and how the ranking stands. */
+export interface UpNextView {
+  /** Every idea that can start, of every project: the ranked ones in the ranker's order, then the ones not ranked yet. */
+  ideas: UpNextIdea[];
+  /** When the order was last ranked, ISO; null before the first ranking. */
+  rankedAt: string | null;
+  /** A ranker runs now. */
+  ranking: boolean;
+  /** Why the last ranking failed or waits, in words the page shows; null while all is well. */
+  line: string | null;
+  /** Settings' Auto mode: Up next starts each project's first idea while the project has no card in progress. */
+  auto: boolean;
+}
+
 /** The plan usage the hive holds: the last read's windows and tips, and how the latest read went. */
 export interface UsageInfo {
   /** `reading` only before the first read ends; after that, how the latest read went. */
@@ -2089,6 +2112,8 @@ export type HiveEvent =
   | { type: "projectChat.pending"; chatId: string; pending: PendingItem | null }
   /** A usage read finished, whatever its outcome: the whole state as the hive now holds it. */
   | { type: "usage.updated"; usage: UsageInfo }
+  /** Up next changed: its order, its ranking state, its line or Auto mode. The whole view, so the page replaces it. */
+  | { type: "upNext.updated"; upNext: UpNextView }
   /**
    * A transcript scan added usage, or the first read moved on (at most once a second). No body: the Usage page refetches
    * GET /api/usage/history (docs/specs/2026-12-03-usage-history-on-the-usage-page.md).

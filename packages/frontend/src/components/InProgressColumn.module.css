@@ -51,6 +51,30 @@
 }
 
 
+/* The project's next idea in Up next (docs/changelog/2026-12-12-up-next.md), under its heading: quiet words, one line. */
+.next {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nextLabel {
+  color: var(--color-text-muted);
+}
+
+.nextLink {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+
+.nextLink:hover {
+  color: var(--color-link);
+}
+
 /* A project with nothing in progress says so under its heading. */
 .none {
   color: var(--color-text-muted);

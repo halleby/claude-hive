@@ -11,6 +11,9 @@ import { RestartLine } from "../components/RestartLine";
 import { PhoneHome } from "../components/PhoneHome";
 import { usePhoneWidth } from "../components/phone";
 import { useOpenEntries } from "../components/openEntries";
+import { useUpNext } from "../components/upNext";
+import { UpNextList } from "../components/UpNextList";
+import type { UpNextIdea } from "@hive/shared";
 import styles from "./ForYou.module.css";
 
 export function ForYou() {
@@ -54,11 +57,30 @@ export function ForYou() {
     [items, shownIds],
   );
 
+  // Up next (docs/changelog/2026-12-12-up-next.md): the projects Home shows, the Projects filter and a folder both, and
+  // each project's first idea for its heading. The list waits for the board: before it loads, no project is shown, and
+  // the list would say no idea can start.
+  const upNext = useUpNext();
+  const upNextShown = useMemo(
+    () => new Set(board.groups.map((group) => group.project.id).filter((id) => !shownIds || shownIds.has(id))),
+    [board.groups, shownIds],
+  );
+  const nextByProject = useMemo(() => {
+    const first = new Map<string, UpNextIdea>();
+    for (const idea of upNext.view?.ideas ?? []) if (!first.has(idea.projectId)) first.set(idea.projectId, idea);
+    return first;
+  }, [upNext.view]);
+
   if (phone) {
     return (
       <>
         <Header />
         <PhoneHome nowMs={nowMs} openEntries={openEntries} board={board} />
+        {board.loaded ? (
+          <div className={styles.phoneUpNext}>
+            <UpNextList upNext={upNext} projects={board.projects} shownIds={upNextShown} />
+          </div>
+        ) : null}
       </>
     );
   }
@@ -68,7 +90,7 @@ export function ForYou() {
       <RestartLine />
       <main className={styles.main}>
         <h1 className={styles.hidden}>Home</h1>
-        <InProgressColumn board={board} />
+        <InProgressColumn board={board} next={nextByProject} />
         <div className={styles.list}>
           {error ? (
             <p className={styles.error} role="alert">
@@ -92,6 +114,7 @@ export function ForYou() {
               onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
             />
           ))}
+          {board.loaded ? <UpNextList upNext={upNext} projects={board.projects} shownIds={upNextShown} /> : null}
         </div>
       </main>
     </>

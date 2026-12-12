@@ -156,12 +156,12 @@ describe("the missing-tool rule", () => {
   const CHAT = ["project-chat"];
   const BLOCKS = [
     "planner", "developer", "spec-amender", "reviewer", "setup", "committer", "spec-reviewer", "spec-keeper",
-    "feedback-reader", "idea-draft", "phases-draft", "tester", "seeder", "step-runner", "verifier",
+    "feedback-reader", "idea-draft", "phases-draft", "tester", "seeder", "step-runner", "verifier", "ranker",
   ];
 
-  it("every role file the Role prompts page reads (listRoles, all 19) carries the missing-tool line", () => {
+  it("every role file the Role prompts page reads (listRoles, all 20) carries the missing-tool line", () => {
     const entries = roles();
-    expect(entries).toHaveLength(19);
+    expect(entries).toHaveLength(20);
     expect(entries.map((e) => e.name).sort()).toEqual([...TALK, ...CHAT, ...BLOCKS].sort());
     for (const { name, role } of entries) {
       expect(flat(role.instructions), name).toContain(MARKER);
@@ -295,7 +295,7 @@ describe("the real shared files", () => {
   it("names every role file but the committer in writing.md", () => {
     const files = listRoles().map((entry) => entry.name).filter((name) => name !== "committer").sort();
     expect([...byId("writing").roles].sort()).toEqual(files);
-    expect(byId("writing").roles).toHaveLength(18);
+    expect(byId("writing").roles).toHaveLength(19);
   });
 });
 
@@ -415,7 +415,7 @@ describe("Hive.roles()", () => {
   it("lists the shared files, and each role's own text with the shared files it gets and the session it rides in (docs/specs/2026-12-03-review-the-role-instructions.md)", () => {
     const { roles, shared } = hiveWith(listRoles(), () => listShared()).roles();
     expect(shared!.map((file) => [file.title, file.roles.length])).toEqual([
-      ["Hands-off roles", 15], ["Sizing the work", 6], ["Talk roles", 3], ["Writing for the person", 18],
+      ["Hands-off roles", 16], ["Sizing the work", 6], ["Talk roles", 3], ["Writing for the person", 19],
     ]);
     const by = (name: string) => roles.find((r) => r.name === name)!;
     const own = (name: string) => parseRole(name, readFileSync(join(ROLES_DIR, `${name}.md`), "utf8")).instructions;

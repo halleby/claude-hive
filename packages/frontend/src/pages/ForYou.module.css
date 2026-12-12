@@ -36,6 +36,11 @@
   grid-column: 1 / -1;
 }
 
+/* Up next at the end of the phone's Home, in the phone's own gutters */
+.phoneUpNext {
+  padding: 0 var(--page-gutter-phone) var(--page-gutter-phone);
+}
+
 /* The folder's note (FolderNote) spans the list's columns. */
 .folderNote {
   min-width: 0;

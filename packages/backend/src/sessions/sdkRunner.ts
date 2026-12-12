@@ -344,6 +344,7 @@ export class SdkRunner implements SessionRunner {
           // every response (docs/specs/2026-11-29-tokens-page-per-card-tokens-agents-and-d.md, Counting a turn).
           forwardSubagentText: true,
           ...mcpOptions(request),
+          ...(request.noTools ? { tools: [] } : {}),
           ...(request.outputFormat ? { outputFormat: { type: "json_schema", schema: request.outputFormat } } : {}),
           ...(kept ? {} : { persistSession: false }),
           // `env` replaces the whole environment, so the hive's own is passed on with it. Every session runs your user

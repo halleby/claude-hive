@@ -200,6 +200,17 @@ export async function fileBefore(
   return { commit, at, text: await fileAt(root, commit, path) };
 }
 
+/**
+ * The subjects of the last `count` commits on the local `main`, newest first, for Up next's ranker
+ * (docs/changelog/2026-12-12-up-next.md). Local, never fetched, so a ranking makes no network call. Empty when the repo
+ * has no `main` or no commit.
+ */
+export async function recentSubjects(root: string, count: number): Promise<string[]> {
+  const log = await git(root, ["log", `-${count}`, "--format=%s", "main", "--"]);
+  if (!log.ok) return [];
+  return log.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
+
 /** The commit the worktree's branch is at: `git rev-parse HEAD`. */
 export async function headCommit(worktree: string): Promise<string> {
   const head = await git(worktree, ["rev-parse", "HEAD"]);

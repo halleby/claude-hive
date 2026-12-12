@@ -520,6 +520,32 @@ export const COMMIT_SCHEMA = {
 } as const;
 
 /**
+ * The ranker's report (docs/changelog/2026-12-12-up-next.md): every idea that can start, by the id its message gives,
+ * in the order to start them, each with one line on why it stands there.
+ */
+export const RANK_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["status", "blockedReason", "order"],
+  properties: {
+    ...blockable,
+    order: {
+      type: "array",
+      description: "Every idea the message lists under Ideas that can start, each once, the one to start first at the top",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "reason"],
+        properties: {
+          id: { type: "string", description: "The idea's id, as the message gives it" },
+          reason: { type: "string", description: "One line, at most about 120 characters, on why it stands here" },
+        },
+      },
+    },
+  },
+} as const;
+
+/**
  * The draft Make it an idea asks a project chat for (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md,
  * Make it an idea). Its field names are the spec's: `reason`, not `blockedReason`.
  */
@@ -819,6 +845,23 @@ export function parseVerifyReport(raw: unknown): VerifyReport | null {
   if (raw.status !== "done" || typeof raw.found !== "boolean") return null;
   const lines = strings(raw.lines) ? raw.lines.map((l) => l.trim()).filter(Boolean) : [];
   return { status: "done", found: raw.found, lines, link: textOrNull(raw.link) };
+}
+
+export type RankReport =
+  | { status: "done"; order: { id: string; reason: string }[] }
+  | { status: "blocked"; reason: string };
+
+/** The ranker's report, or null when there is none or it doesn't have the expected shape. */
+export function parseRankReport(raw: unknown): RankReport | null {
+  if (!isObject(raw)) return null;
+  if (raw.status === "blocked") return blocked(raw);
+  if (raw.status !== "done" || !Array.isArray(raw.order)) return null;
+  const order: { id: string; reason: string }[] = [];
+  for (const entry of raw.order as unknown[]) {
+    if (!isObject(entry) || typeof entry.id !== "string" || typeof entry.reason !== "string") return null;
+    order.push({ id: entry.id.trim(), reason: entry.reason.trim() });
+  }
+  return { status: "done", order };
 }
 
 /** Check's reviewer's report, or null when there is none or it doesn't have the expected shape. */

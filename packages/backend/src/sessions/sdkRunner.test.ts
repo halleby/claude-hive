@@ -453,6 +453,11 @@ describe("SdkRunner added MCP servers", () => {
     return (query as unknown as Mock).mock.calls.at(-1)![0].options;
   };
 
+  it("gives a session with noTools no built-in tool, and leaves every other session's tools as they are", async () => {
+    expect((await optionsFor({ noTools: true, strictMcp: true })).tools).toEqual([]);
+    expect((await optionsFor({})).tools).toBeUndefined();
+  });
+
   it("runs the browser beside the hive's own server, allows all its tools, and keeps the person's servers out", async () => {
     const options = await optionsFor({ mcp: { browser }, strictMcp: true, hiveTools: { setStatus: async () => "ok" } });
     expect(options.strictMcpConfig).toBe(true);

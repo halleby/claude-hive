@@ -847,3 +847,27 @@ describe("InProgressColumn folders", () => {
     });
   });
 });
+
+describe("InProgressColumn's next idea (docs/changelog/2026-12-12-up-next.md)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    listeners.clear();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("names each project's next idea in Up next under its heading, linking to the card, and nothing for a project without one", async () => {
+    vi.spyOn(api, "board").mockResolvedValue(board);
+    const next = new Map([["p3", { cardId: "e-idea2", projectId: "p3", title: "Card e-idea2", reason: "It unblocks two." }]]);
+    render(
+      <MemoryRouter>
+        <InProgressColumn next={next} />
+      </MemoryRouter>,
+    );
+    const emptySection = await screen.findByRole("region", { name: "empty" });
+    const link = within(emptySection).getByRole("link", { name: "Card e-idea2" });
+    expect(link.getAttribute("href")).toBe("/cards/e-idea2");
+    expect(link.getAttribute("title")).toBe("It unblocks two.");
+    expect(link.closest("p")!.textContent).toBe("Next: Card e-idea2");
+    expect(within(screen.getByRole("region", { name: "flux" })).queryByText("Next:")).toBeNull();
+  });
+});
