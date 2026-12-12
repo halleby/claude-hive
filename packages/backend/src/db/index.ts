@@ -309,6 +309,10 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   { table: "sessions", column: "retry_on_lift", type: "TEXT" },
   { table: "sessions", column: "last_origin", type: "TEXT" },
   { table: "chats", column: "retry_on_lift", type: "TEXT" },
+  // When the chat's last reply ended, and when you last had the chat in view: a reply after the read is unread
+  // (docs/changelog/2026-12-12-project-chat-unread-replies.md).
+  { table: "chats", column: "replied_at", type: "TEXT" },
+  { table: "chats", column: "read_at", type: "TEXT" },
   // The card's lane when the item opened, read from the card's row by insertPending; a lane change closes the open items
   // asked in the lane left (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md). Backfilled on arrival.
   { table: "pending_items", column: "lane", type: "TEXT" },
@@ -477,6 +481,10 @@ export interface ChatRow {
   pending: PendingItem | null;
   /** Make it an idea's draft while its form is open, or null. */
   draft: IdeaDraft | null;
+  /** When the chat's last reply ended (ISO time), or null before its first. */
+  repliedAt: string | null;
+  /** When you last had the chat in view, or wrote or answered in it (ISO time), or null. */
+  readAt: string | null;
   createdAt: string;
   /** Moves with every message; the list sorts on it, newest first. */
   updatedAt: string;
@@ -1952,11 +1960,12 @@ export class HiveDb {
   updateChat(
     id: string,
     patch: Partial<Pick<ChatRow,
-      "existsYet" | "turnRunning" | "lastMessage" | "retryOnLift" | "pending" | "draft" | "updatedAt">>,
+      "existsYet" | "turnRunning" | "lastMessage" | "retryOnLift" | "pending" | "draft" | "repliedAt" | "readAt" |
+      "updatedAt">>,
   ): void {
     const cols: Record<string, string> = {
       existsYet: "exists_yet", turnRunning: "turn_running", lastMessage: "last_message", retryOnLift: "retry_on_lift",
-      pending: "pending", draft: "draft", updatedAt: "updated_at",
+      pending: "pending", draft: "draft", repliedAt: "replied_at", readAt: "read_at", updatedAt: "updated_at",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -1985,12 +1994,15 @@ export class HiveDb {
     const rows = this.db
       .prepare("SELECT * FROM chat_events WHERE chat_id = ? ORDER BY at, rowid")
       .all(chatId) as any[];
-    return rows.map((r): ChatItem => {
-      const d = JSON.parse(r.data);
-      return r.type === "chat"
-        ? { kind: "message", id: r.id, at: r.at, from: d.from, text: d.text, ...(typeof d.cardId === "string" ? { cardId: d.cardId } : {}) }
-        : { kind: "error", id: r.id, at: r.at, message: d.message, actions: [] };
-    });
+    return rows.map(toChatItem);
+  }
+
+  /** A chat's newest `count` items, oldest first: the tail of chatItems, without reading the whole chat. */
+  recentChatItems(chatId: string, count: number): ChatItem[] {
+    const rows = this.db
+      .prepare("SELECT * FROM chat_events WHERE chat_id = ? ORDER BY at DESC, rowid DESC LIMIT ?")
+      .all(chatId, count) as any[];
+    return rows.reverse().map(toChatItem);
   }
 
   /** The cards made from a chat, oldest first. */
@@ -2080,12 +2092,20 @@ function toHeld(r: any): HeldTurnRow {
   };
 }
 
+function toChatItem(r: any): ChatItem {
+  const d = JSON.parse(r.data);
+  return r.type === "chat"
+    ? { kind: "message", id: r.id, at: r.at, from: d.from, text: d.text, ...(typeof d.cardId === "string" ? { cardId: d.cardId } : {}) }
+    : { kind: "error", id: r.id, at: r.at, message: d.message, actions: [] };
+}
+
 function toChat(r: any): ChatRow {
   return {
     id: r.id, projectId: r.project_id, title: r.title, sessionId: r.session_id, existsYet: !!r.exists_yet,
     turnRunning: !!r.turn_running, lastMessage: r.last_message ?? null, retryOnLift: r.retry_on_lift ?? null,
     pending: r.pending ? JSON.parse(r.pending) : null,
-    draft: r.draft ? toDraft(JSON.parse(r.draft)) : null, createdAt: r.created_at, updatedAt: r.updated_at,
+    draft: r.draft ? toDraft(JSON.parse(r.draft)) : null, repliedAt: r.replied_at ?? null, readAt: r.read_at ?? null,
+    createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
 

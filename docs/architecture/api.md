@@ -53,6 +53,7 @@ GET    /api/chats/:id                     One chat, with its messages, question 
 POST   /api/chats/:id/messages            Chat { text }
 POST   /api/chats/:id/answer              Answer the chat's question { itemId, answers }, or chat about it { itemId, chat }
 POST   /api/chats/:id/stop                Stop the chat's turn
+POST   /api/chats/:id/read                The chat is in front of you: its new reply is read. Sends projectChat.updated only when it was unread
 POST   /api/chats/:id/draft               Make it an idea, or Make it phases with { kind: "phases" }: start the draft turn
 POST   /api/chats/:id/phases              Make it phases' Add { phases, waitsFor?, start? }: every phase an idea in one transaction, phase 1 waiting for waitsFor's cards and each later one for the one before; { cards }
 DELETE /api/chats/:id/draft               Close the draft

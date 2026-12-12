@@ -164,6 +164,8 @@ export class ProjectChats {
     if (!message) throw new HttpError(400, "Type a message first.");
     const row = this.requireChat(chatId);
     if (row.draft?.status === "drafting") throw new HttpError(409, row.draft.kind === "phases" ? PHASES_DRAFTING : IDEA_DRAFTING);
+    // You wrote in it, so you've seen what it said.
+    this.db.updateChat(chatId, { readAt: new Date().toISOString() });
     // A message sent while a question waits closes it unanswered, as on a card (docs/specs/2026-11-29-chat-about-this.md).
     if (row.pending?.kind === "question") {
       this.answerQuestion(row, row.pending.id, { chat: message });
@@ -204,7 +206,7 @@ export class ProjectChats {
   private answerQuestion(row: ChatRow, itemId: string, reply: QuestionReply): void {
     const chatId = row.id;
     const pending = row.pending as Extract<PendingItem, { kind: "question" }>;
-    this.db.updateChat(chatId, { pending: null });
+    this.db.updateChat(chatId, { pending: null, readAt: new Date().toISOString() });
     this.deps.hub.emit({ type: "projectChat.pending", chatId, pending: null });
     if ("chat" in reply) {
       this.addChat(chatId, "hive", chatNote(pending.questions));
@@ -221,6 +223,17 @@ export class ProjectChats {
         ? chatAsMessage(pending.questions, reply.chat, "talk")
         : answerAsMessage(pending.questions, reply.answers));
     }
+    this.emitUpdated(chatId);
+  }
+
+  /**
+   * You have the chat in view (docs/changelog/2026-12-12-project-chat-unread-replies.md): its last reply is read, so
+   * Chat's mark and its notification go. A chat with nothing unread changes nothing.
+   */
+  read(chatId: string): void {
+    const row = this.requireChat(chatId);
+    if (!chatSummary(row).unread) return;
+    this.db.updateChat(chatId, { readAt: new Date().toISOString() });
     this.emitUpdated(chatId);
   }
 
@@ -377,6 +390,8 @@ export class ProjectChats {
         });
       } else {
         this.addError(row.id, "The last reply was cut off when the hive stopped. Send a message to carry on.");
+        // The cut-off line is news, as a reply is: the chat shows it unread until you look.
+        this.db.updateChat(row.id, { repliedAt: new Date().toISOString() });
       }
     }
   }
@@ -647,7 +662,11 @@ export class ProjectChats {
       this.followUps.delete(chatId);
       return;
     }
-    this.db.updateChat(chatId, { turnRunning: false });
+    // A reply ended: unread until you look, unless you stopped it yourself, it's a draft (the form shows it), or it hit
+    // the plan's limit and runs again by itself once the limit lifts.
+    const limited = outcome.kind === "error" && outcome.apiError?.kind === "limit";
+    const replied = draft === null && !stopped && !limited;
+    this.db.updateChat(chatId, { turnRunning: false, ...(replied ? { repliedAt: new Date().toISOString() } : {}) });
     // The plan's limit: the one hive hold is set, marking nothing as notified, so the first hands-off card that waits on
     // it still sends the Usage limit notification; a chat turn is sent again when it lifts.
     if (outcome.kind === "error" && !stopped && outcome.apiError?.kind === "limit" && this.deps.limit) {

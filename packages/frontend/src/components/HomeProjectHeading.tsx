@@ -1,10 +1,11 @@
 import type { FocusEvent, KeyboardEvent, PointerEvent } from "react";
 import type { ProjectChatSummary, ProjectSummary } from "@hive/shared";
 import { useLastChat } from "./lastChat";
-import { ASKING_LABEL, chatPath } from "./ProjectHeading";
+import { chatButtonState, chatPath } from "./ProjectHeading";
 import { Button, ButtonLink } from "./ui/Button";
 import { ProjectMarkPicker } from "./ProjectMarkPicker";
 import { Icon } from "./ui/Icon";
+import { UnreadDot } from "./ui/UnreadDot";
 import styles from "./HomeProjectHeading.module.css";
 
 interface Props {
@@ -63,7 +64,7 @@ export interface HeadingGrip {
  * Project order).
  */
 export function HomeProjectHeading({ project, chats, ideas, size = "heading", grip, fold }: Props) {
-  const asking = chats.some((chat) => chat.state === "asking");
+  const { asking, replied, label } = chatButtonState(chats);
   const lastId = useLastChat(project.id);
 
   return (
@@ -96,10 +97,11 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", gr
           className={styles.link}
           asking={asking}
           to={chatPath(project.id, chats, lastId)}
-          aria-label={asking ? ASKING_LABEL : undefined}
-          title={asking ? ASKING_LABEL : undefined}
+          aria-label={label}
+          title={label}
         >
           Chat
+          {replied ? <UnreadDot /> : null}
         </ButtonLink>
         <ButtonLink
           size="sm"

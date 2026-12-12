@@ -111,6 +111,23 @@ describe("HomeProjectHeading", () => {
     expect(link.textContent).toBe("Chat");
   });
 
+  // docs/changelog/2026-12-12-project-chat-unread-replies.md
+  it("links Chat to the chat with a new reply, with the dot after its word and the Board's label, while none asks", () => {
+    show([chat("c1", "idle", "2026-11-30T11:00:00.000Z"), { ...chat("c2", "idle"), unread: true }]);
+    const link = screen.getByRole("link", { name: "Chat, a new reply" });
+    expect(link.getAttribute("href")).toBe("/projects/p1/chat/c2");
+    expect(link.getAttribute("title")).toBe("Chat, a new reply");
+    expect(link.hasAttribute("data-asking")).toBe(false);
+    expect(link.textContent).toBe("Chat");
+    expect(link.lastElementChild).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("shows no dot on Chat while a chat asks, even when another has a new reply", () => {
+    show([{ ...chat("c1", "idle"), unread: true }, chat("c2", "asking")]);
+    const link = screen.getByRole("link", { name: "Chat, a question waits" });
+    expect(link.lastElementChild?.tagName).not.toBe("SPAN");
+  });
+
   it("links Ideas to the project's Ideas page, with the count beside it when there are any", () => {
     show([], 2);
     const link = screen.getByRole("link", { name: "Ideas, 2" });

@@ -100,6 +100,21 @@ describe("ProjectChat page", () => {
     expect(newChat.querySelector('svg[data-icon="controls.add"]')).not.toBeNull();
   });
 
+  // docs/changelog/2026-12-12-project-chat-unread-replies.md
+  it("reads the open chat's new reply while the page is in front, and leaves another chat's unread", async () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const read = vi.spyOn(api, "readChat").mockResolvedValue({});
+    vi.spyOn(api, "projectChats").mockResolvedValue({
+      projectName: "flux",
+      chats: [{ ...summary("c1", "How does the market work"), unread: true }, { ...summary("c2", "Why is the sync slow"), unread: true }],
+    });
+    open();
+    await waitFor(() => expect(read).toHaveBeenCalledWith("c1"));
+    expect(read).toHaveBeenCalledTimes(1);
+    const other = (await screen.findByText("Why is the sync slow")).closest("li")!;
+    expect(within(other).getByRole("img", { name: "A new reply" })).toBeInTheDocument();
+  });
+
   it("draws Make it an idea with the ideas icon and Make it phases with the make-phases icon", async () => {
     open();
     const idea = await screen.findByRole("button", { name: "Make it an idea" });

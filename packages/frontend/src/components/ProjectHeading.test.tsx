@@ -96,6 +96,25 @@ describe("ProjectHeading's Chat button", () => {
     await userEvent.click(button);
     expect(onChat).toHaveBeenCalledWith("/projects/p1/chat/c2");
   });
+
+  // docs/changelog/2026-12-12-project-chat-unread-replies.md
+  it("opens the chat with a new reply, with the dot after its word and 'Chat, a new reply', while none asks", async () => {
+    const onChat = renderHeading([chat("c1", "idle", "2026-11-30T11:00:00.000Z"), { ...chat("c2", "idle"), unread: true }]);
+    const button = screen.getByRole("button", { name: "Chat, a new reply" });
+    expect(button).toHaveAttribute("title", "Chat, a new reply");
+    expect(button).not.toHaveAttribute("data-asking");
+    expect(button).toHaveTextContent(/^Chat$/);
+    expect(button.lastElementChild).toHaveAttribute("aria-hidden", "true");
+    await userEvent.click(button);
+    expect(onChat).toHaveBeenCalledWith("/projects/p1/chat/c2");
+  });
+
+  it("keeps its asking form, with no dot, while one chat asks and another has a new reply", () => {
+    renderHeading([{ ...chat("c1", "idle"), unread: true }, chat("c2", "asking")]);
+    const button = screen.getByRole("button", { name: "Chat, a question waits" });
+    expect(button).toHaveAttribute("data-asking", "true");
+    expect(button.querySelector('span[aria-hidden="true"]:not(:has(svg))')).toBeNull();
+  });
 });
 
 describe("chatPath", () => {
@@ -127,6 +146,17 @@ describe("chatPath", () => {
   it("falls back to the latest chat for a remembered id that is gone, ignoring list order", () => {
     expect(chatPath("p1", [A, B], "gone")).toBe(path("B"));
     expect(chatPath("p1", [B, A], "gone")).toBe(path("B"));
+  });
+
+  it("opens a chat with a new reply over the remembered one, and an asking chat over both", () => {
+    const replied = { ...chat("C", "idle", "2026-11-30T08:00:00.000Z"), unread: true as const };
+    expect(chatPath("p1", [A, B, replied], "A")).toBe(path("C"));
+    expect(chatPath("p1", [A, chat("B", "asking", B.updatedAt), replied], "A")).toBe(path("B"));
+  });
+
+  it("opens the remembered chat when it is one of several with a new reply", () => {
+    expect(chatPath("p1", [{ ...A, unread: true }, { ...B, unread: true }], "A")).toBe(path("A"));
+    expect(chatPath("p1", [{ ...A, unread: true }, { ...B, unread: true }], null)).toBe(path("B"));
   });
 
   it("opens a new chat when there are none", () => {

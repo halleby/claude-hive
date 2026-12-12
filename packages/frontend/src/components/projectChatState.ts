@@ -27,7 +27,9 @@ export function applyProjectChatEvent(state: ProjectChatLive, event: HiveEvent):
       // The summary's fields, and the turn's end: an idle chat runs nothing, so a block cut off by Stop goes, as
       // turn.ended clears it on a card. The draft comes with a refetch.
       if (event.chat.id !== id) return state;
-      const detail = { ...state.detail, ...event.chat };
+      // `unread` is sent only while true, so the summary replaces it rather than merging over a stale one.
+      const { unread: _unread, ...rest } = state.detail;
+      const detail = { ...rest, ...event.chat };
       if (event.chat.state === "working") return { ...state, detail: { ...detail, turnRunning: true } };
       if (event.chat.state === "idle") return { streaming: "", activity: null, detail: { ...detail, turnRunning: false } };
       return { ...state, detail };

@@ -384,6 +384,8 @@
   /* Retired: Markdown on the accent ground, a link */
   --color-on-primary-link: var(--on-accent);
   --color-accent: var(--accent);
+  /* The new-reply dot (ui/UnreadDot): the skin's accent, never a status colour, held to 3:1 as the picked edge is */
+  --color-unread: var(--accent);
   /* The focus ring: the skin's own colour, apart from the accent that marks what's picked */
   --color-focus: var(--focus);
   /* A scrollbar's thumb: the strong hairline */
@@ -553,6 +555,8 @@
   --icon-size: 16px;
   --icon-size-md: 14px;
   --icon-size-sm: 12px;
+  /* The new-reply dot (ui/UnreadDot): a little over half a small icon, so it reads as a mark and never as an icon */
+  --unread-dot-size: 7px;
   --menu-row-height: 28px;
   --menu-min-width: 260px;
   --panel-head-min-height: 44px;

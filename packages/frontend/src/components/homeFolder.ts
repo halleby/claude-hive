@@ -41,6 +41,11 @@ export interface HomeFolder {
   unknown: boolean;
   /** What needs you among the given projects, or null for nothing. */
   needsYouIn: (projectIds: Iterable<string>) => NeedsYou | null;
+  /**
+   * The projects among the given ones whose chat has a reply you haven't seen, by name
+   * (docs/changelog/2026-12-12-project-chat-unread-replies.md); empty for none.
+   */
+  repliedIn: (projectIds: Iterable<string>) => string[];
   /** Inside a folder: what needs you in the other shown projects, or null. */
   outside: NeedsYou | null;
   /** Inside a folder: how many of Home's entries are in the other shown projects. */
@@ -72,6 +77,16 @@ export function useHomeFolder(board: CardsInProgress): HomeFolder {
     [items, board.groups],
   );
 
+  const repliedIn = useCallback(
+    (projectIds: Iterable<string>): string[] => {
+      const ids = new Set(projectIds);
+      return board.groups
+        .filter((group) => ids.has(group.project.id) && group.chats.some((chat) => chat.unread))
+        .map((group) => group.project.name);
+    },
+    [board.groups],
+  );
+
   const otherIds = useMemo(
     () => (shownIds ? board.groups.map((group) => group.project.id).filter((id) => !shownIds.has(id)) : []),
     [board.groups, shownIds],
@@ -83,5 +98,5 @@ export function useHomeFolder(board: CardsInProgress): HomeFolder {
     return items.filter((item) => other.has(item.card.projectId)).length;
   }, [shownIds, otherIds, items]);
 
-  return { units, shown, folder, shownIds, unknown, needsYouIn, outside, outsideEntries };
+  return { units, shown, folder, shownIds, unknown, needsYouIn, repliedIn, outside, outsideEntries };
 }

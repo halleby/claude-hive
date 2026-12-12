@@ -7,6 +7,7 @@ import { ProjectChatList } from "../components/ProjectChatList";
 import { ProjectChatPane } from "../components/ProjectChatPane";
 import { useProjectChatList } from "../components/useProjectChatList";
 import { useProjectChatLive } from "../components/useProjectChatLive";
+import { useReadWhileInView } from "../components/chatRead";
 import { Button } from "../components/ui/Button";
 import styles from "./ProjectChat.module.css";
 
@@ -36,6 +37,9 @@ export function ProjectChat() {
   useEffect(() => {
     if (loadedId && loadedProject && loadedId === chatId) rememberChat(loadedProject, loadedId);
   }, [loadedId, loadedProject, chatId]);
+
+  // A reply you haven't seen is read once the chat is in front of you (docs/changelog/2026-12-12-project-chat-unread-replies.md).
+  useReadWhileInView(chatId, list.chats.some((chat) => chat.id === chatId && chat.unread));
 
   function created(chat: ProjectChatSummary) {
     list.add(chat);

@@ -215,6 +215,57 @@ describe("project chats", () => {
     });
   });
 
+  describe("unread replies (docs/changelog/2026-12-12-project-chat-unread-replies.md)", () => {
+    const summaryOf = (chatId: string) => chats.list(projectId).chats.find((c) => c.id === chatId)!;
+
+    it("marks a reply unread when its turn ends, until you read it, which says so once", async () => {
+      const { chatId } = await chatWithReply();
+      expect(summaryOf(chatId).unread).toBe(true);
+      expect(events.filter((e) => e.type === "projectChat.updated").at(-1)).toMatchObject({ chat: { id: chatId, unread: true } });
+      const before = events.length;
+      chats.read(chatId);
+      expect(summaryOf(chatId).unread).toBeUndefined();
+      expect(events.slice(before)).toEqual([{ type: "projectChat.updated", chat: expect.not.objectContaining({ unread: true }) }]);
+      chats.read(chatId);
+      expect(events).toHaveLength(before + 1); // nothing unread: no event
+    });
+
+    it("isn't unread while the next turn runs, nor once you wrote, a turn you stopped or a draft ended", async () => {
+      const { chatId } = await chatWithReply();
+      chats.send(chatId, "And from Check to Try it?");
+      expect(summaryOf(chatId).unread).toBeUndefined(); // working
+      await chats.stop(chatId);
+      await settle();
+      expect(summaryOf(chatId).state).toBe("idle");
+      expect(summaryOf(chatId).unread).toBeUndefined(); // you wrote after the last reply, and stopped this one
+      await drafted(chatId);
+      expect(summaryOf(chatId).unread).toBeUndefined();
+    });
+
+    it("marks a failed turn unread, as its error line is news", async () => {
+      const { id } = chats.create(projectId, "Hi.");
+      await runner.last.end({ kind: "error", message: "The session crashed." });
+      expect(summaryOf(id).unread).toBe(true);
+    });
+
+    it("isn't unread while a question waits, and answering marks the reply before it read", async () => {
+      const { chatId } = await chatWithReply();
+      chats.send(chatId, "Ask me something.");
+      const decision = runner.last.handlers.canUseTool("AskUserQuestion", question, signal());
+      await settle();
+      expect(summaryOf(chatId).state).toBe("asking");
+      expect(summaryOf(chatId).unread).toBeUndefined();
+      const itemId = chats.detail(chatId).pending!.id;
+      chats.answer(chatId, { itemId, answers: { "Which part should I explain?": "Moves" } });
+      await decision;
+      expect(db.getChat(chatId)!.readAt).not.toBeNull();
+    });
+
+    it("refuses to read a chat that doesn't exist", () => {
+      expect(() => chats.read("nope")).toThrow("No such chat.");
+    });
+  });
+
   describe("questions (The ●)", () => {
     it("puts a question on the chat, not on For you or any card, and the answer goes back to the turn", async () => {
       const typed = hive.createCard(projectId, "A typed idea", "Some text.");

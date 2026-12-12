@@ -3,7 +3,7 @@
 // settle delay is short here. The sound and texts: docs/specs/2026-11-30-notification-sounds-and-texts.md.
 import { realpathSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ForYouItem, HiveEvent, SettingsResponse } from "@hive/shared";
+import type { ChatItem, ForYouItem, HiveEvent, SettingsResponse } from "@hive/shared";
 import { ProjectChats } from "./chats";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
@@ -12,6 +12,7 @@ import { Hive } from "./hive";
 import {
   MacSystemSounds, Notifier, platformNotifications, Presence, TerminalNotifierSender, WindowsSounds, WindowsToastSender,
   type LimitNotice,
+  replyLine,
 } from "./notifications";
 import type { RunResult } from "./notifications/sender";
 import { fakeApps } from "./preview/apps";
@@ -513,6 +514,38 @@ describe("notifications", () => {
       });
     });
 
+    it("sends a project chat's reply you haven't seen under Your turn in a chat, and withdraws it once you read it", async () => {
+      sender = new FakeSender({ toasts: true });
+      const p = await project();
+      start();
+      await notifier!.patchSettings({ texts: { title: "{project}", subtitle: "{card}", message: "{kind} · {what}" } });
+      const { id } = chats.create(p.id, "How does a card move? Explain it.");
+      runner.last.handlers.onTextBlock("## Through board/moves.ts\n\nEach report field decides it.");
+      await runner.last.end();
+      await waitFor(() => sender.sent.length === 1);
+      expect(sender.sent[0]).toMatchObject({
+        title: "repo",
+        subtitle: "Chat: How does a card move?",
+        message: "Your turn in a chat · Replied: Through board/moves.ts",
+        open: `http://127.0.0.1:4317/projects/${p.id}/chat/${id}`,
+        group: `hive-${id}`,
+      });
+      chats.read(id);
+      await waitFor(() => sender.withdrawn.includes(`hive-${id}`));
+      await quiet();
+      expect(sender.sent).toHaveLength(1);
+    });
+
+    it("sends no reply you read within the settle delay, as when the chat is in front of you", async () => {
+      const p = await project();
+      start(hive, SETTLE * 3);
+      const { id } = chats.create(p.id, "How does a card move? Explain it.");
+      await runner.last.end();
+      chats.read(id);
+      await quiet();
+      expect(sender.sent).toEqual([]);
+    });
+
     it("sends, and shows, a stored sound missing from the folder as macOS default, and keeps it stored", async () => {
       const p = await project();
       db.setSetting("notifications", { sound: "Glass" });
@@ -924,5 +957,31 @@ describe("notifications", () => {
     hub.emit({ type: "turn.ended", cardId: "c1" });
     await quiet();
     expect(forYou).toHaveBeenCalled();
+  });
+});
+
+describe("replyLine (docs/changelog/2026-12-12-project-chat-unread-replies.md)", () => {
+  const reply = (text: string) => ({ kind: "message", id: "m", at: "t", from: "project-chat", text }) as const;
+  const error = (message: string): ChatItem => ({ kind: "error", id: "e", at: "t", message, actions: [] });
+  const you = (text: string) => ({ kind: "message", id: "y", at: "t", from: "you", text }) as const;
+
+  it("takes the last reply's first line with its Markdown marks gone", () => {
+    expect(replyLine([reply("## Through board/moves.ts\n\nEach report field decides it.")])).toBe("Replied: Through board/moves.ts");
+    expect(replyLine([reply("**Short answer:** yes, `moves.ts` decides.")])).toBe("Replied: Short answer: yes, moves.ts decides.");
+    expect(replyLine([reply("> - quoted bullet")])).toBe("Replied: quoted bullet");
+    expect(replyLine([reply("-v makes it verbose")])).toBe("Replied: -v makes it verbose");
+  });
+
+  it("says Failed for a turn that ended on an error line, and skips your own messages", () => {
+    expect(replyLine([reply("Old answer."), error("The session crashed.")])).toBe("Failed: The session crashed.");
+    expect(replyLine([reply("The answer."), you("Thanks.")])).toBe("Replied: The answer.");
+  });
+
+  it("cuts a long line at 140 characters, and says Replied. with nothing to quote", () => {
+    const line = replyLine([reply("a".repeat(200))]);
+    expect(line).toHaveLength("Replied: ".length + 140);
+    expect(line.endsWith("…")).toBe(true);
+    expect(replyLine([])).toBe("Replied.");
+    expect(replyLine([reply("  \n**\n")])).toBe("Replied.");
   });
 });

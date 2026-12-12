@@ -179,6 +179,7 @@ function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<st
         projects={item.groups.length}
         inProgress={inProgressOf(item.groups)}
         needsYou={home.needsYouIn(item.unit.shownIds)}
+        replied={home.repliedIn(item.unit.shownIds)}
         grip={move.grip(item.key)}
       />
     </section>
@@ -232,6 +233,7 @@ function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<st
               projects={move.copy.groups.length}
               inProgress={inProgressOf(move.copy.groups)}
               needsYou={home.needsYouIn(move.copy.unit.shownIds)}
+              replied={home.repliedIn(move.copy.unit.shownIds)}
               grip={{ lifted: true }}
             />
           )}

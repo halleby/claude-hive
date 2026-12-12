@@ -17,6 +17,7 @@ export function chatRoutes(r: Router, chats: ProjectChats): void {
   r.post("/chats/:id/messages", route((req) => chats.send(param(req, "id"), body(req).text)));
   r.post("/chats/:id/answer", route((req) => chats.answer(param(req, "id"), body(req))));
   r.post("/chats/:id/stop", route((req) => chats.stop(param(req, "id"))));
+  r.post("/chats/:id/read", route((req) => chats.read(param(req, "id"))));
   r.post("/chats/:id/draft", route((req) => {
     const { kind } = body(req);
     if (kind !== undefined && kind !== "idea" && kind !== "phases") throw new HttpError(400, "kind must be idea or phases.");

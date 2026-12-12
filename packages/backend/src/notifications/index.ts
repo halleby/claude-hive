@@ -8,10 +8,11 @@
 // shown notification leaves Notification Center once its wait ends.
 import {
   fillNotification, LANES, NOTIFY_EXAMPLES, NOTIFY_KIND_OF, NOTIFY_KINDS, type HiveEvent, type NotifyKind, type NotifyStatus,
-  type NotifyValues, type PlaySoundResult, type SettingsResponse, type TestNotificationResult,
+  type ChatItem, type NotifyValues, type PlaySoundResult, type SettingsResponse, type TestNotificationResult,
 } from "@hive/shared";
 import { questionLine } from "../board/forYou";
 import type { ProjectChats } from "../chats";
+import { chatSummary } from "../chats/summary";
 import type { HiveDb } from "../db";
 import type { EventHub } from "../events";
 import type { Hive } from "../hive";
@@ -268,7 +269,7 @@ export class Notifier {
     }, Math.max(0, delay));
   }
 
-  /** Every wait now: For you's entries, and each chat's open question. */
+  /** Every wait now: For you's entries, each chat's open question, and each chat's reply you haven't seen. */
   private current(forYou = this.deps.hive.forYou()): Wait[] {
     const waits: Wait[] = forYou.items.map((item) => ({
       key: `card:${item.card.id}@${item.since}`,
@@ -308,6 +309,26 @@ export class Notifier {
           what: questionLine(chat.pending.questions),
           lane: "",
           kind: kindLabel("chat-questions"),
+        },
+        path: `/projects/${encodeURIComponent(chat.projectId)}/chat/${encodeURIComponent(chat.id)}`,
+        group: `hive-${chat.id}`,
+      });
+    }
+    // A reply you haven't had in view since it ended (docs/changelog/2026-12-12-project-chat-unread-replies.md): one
+    // wait per reply, under Your turn in a chat, withdrawn once you look.
+    for (const chat of this.deps.db.listChats()) {
+      if (!chatSummary(chat).unread || this.deps.chats.isDeleting(chat.id)) continue;
+      waits.push({
+        key: `chat-reply:${chat.id}@${chat.repliedAt}`,
+        kind: "your-turn",
+        projectId: chat.projectId,
+        values: {
+          project: projects.get(chat.projectId) ?? "",
+          card: `Chat: ${chat.title}`,
+          // Only the chat's newest lines: every check builds this, and a long chat's whole transcript isn't needed.
+          what: replyLine(this.deps.db.recentChatItems(chat.id, REPLY_LOOKBACK)),
+          lane: "",
+          kind: kindLabel("your-turn"),
         },
         path: `/projects/${encodeURIComponent(chat.projectId)}/chat/${encodeURIComponent(chat.id)}`,
         group: `hive-${chat.id}`,
@@ -421,4 +442,31 @@ export class Notifier {
     this.deps.sender.withdraw(group)
       .catch((error: unknown) => this.log(`Notifications: ${group} wasn't withdrawn: ${(error as Error).message}`));
   }
+}
+
+/** How many of a chat's newest lines `replyLine` looks through for its last reply. */
+const REPLY_LOOKBACK = 20;
+
+/** A Markdown line as plain words: its heading, quote and list marks off the front, and bold or code marks out. */
+function plainLine(line: string): string {
+  return line
+    .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+)*/, "")
+    .replace(/\*\*|__|`/g, "")
+    .trim();
+}
+
+/**
+ * What an unread reply says, as a notification's `what`: the first line of the chat's last reply ("Replied: …"), or of
+ * its error line when the turn failed ("Failed: …"), so a crash never reads as an answer.
+ */
+export function replyLine(items: readonly ChatItem[]): string {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!;
+    const text = item.kind === "error" ? item.message : item.kind === "message" && item.from === "project-chat" ? item.text : null;
+    if (text === null) continue;
+    const line = text.split(/\r?\n/).map(plainLine).find((l) => l.length > 0) ?? "";
+    if (!line) continue;
+    return `${item.kind === "error" ? "Failed" : "Replied"}: ${line.length > 140 ? `${line.slice(0, 139).trimEnd()}…` : line}`;
+  }
+  return "Replied.";
 }

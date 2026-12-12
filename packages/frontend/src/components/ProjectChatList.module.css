@@ -138,6 +138,15 @@
   color: var(--color-needs-you-text);
 }
 
+/* A chat with a reply you haven't seen: its title in bold, and the new-reply dot where the hand stands for a question */
+.title[data-unread] {
+  font-weight: var(--weight-semibold);
+}
+
+.unread {
+  align-self: center;
+}
+
 /* Delete is quiet: at the end of the time's line, so the title keeps the whole row, and shown only to the pointer over
    the row or the focus in it. Plain, since it asks first. */
 .item .line .delete {

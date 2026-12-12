@@ -73,6 +73,18 @@
   color: var(--color-on-needs-you-lamp);
 }
 
+/* The new-reply dot, in the lamp's place while nothing lights the lamp: no fill, so it never reads as a lamp */
+.replied {
+  grid-area: lamp;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  margin-block: calc((var(--leading-tight) * var(--text-lg) - var(--lamp-size)) / 2);
+}
+
 /* The chevron, where a project's fold toggle sits: square, the small button's size, in secondary ink. */
 .open {
   grid-area: open;
@@ -138,6 +150,7 @@
 
   .mark,
   .lamp,
+  .replied,
   .open {
     margin-block: 0;
   }

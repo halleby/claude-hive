@@ -1036,6 +1036,11 @@ export interface ProjectChatSummary {
   /** The first message's first sentence; fixed. */
   title: string;
   state: "idle" | "working" | "asking";
+  /**
+   * Idle after a reply you haven't had in view since: Chat carries the new-reply dot, and it notifies under Your turn in
+   * a chat (docs/changelog/2026-12-12-project-chat-unread-replies.md). Sent only when true: missing reads as false.
+   */
+  unread?: true;
   /** When the chat was last active (ISO time): the list sorts on it, newest first. */
   updatedAt: string;
 }

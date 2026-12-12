@@ -31,7 +31,11 @@ export const NOTIFY_KINDS: readonly NotifyKindInfo[] = [
     label: "Usage limit",
     description: "The plan's usage limit stops your cards: once each time it's hit, with when it resets",
   },
-  { id: "your-turn", label: "Your turn in a chat", description: "Refine, Mockup or Spec waits for your reply" },
+  {
+    id: "your-turn",
+    label: "Your turn in a chat",
+    description: "Refine, Mockup or Spec waits for your reply, or a project chat replied",
+  },
   {
     id: "ready",
     label: "Ready for you",

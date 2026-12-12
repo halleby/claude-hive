@@ -3,7 +3,15 @@ import type { HeadingGrip } from "./HomeProjectHeading";
 import { folderHref, needsYouTitle, type NeedsYou } from "./homeFolder";
 import { FolderMark } from "./ui/FolderMark";
 import { Icon } from "./ui/Icon";
+import { UnreadDot } from "./ui/UnreadDot";
 import styles from "./FolderRow.module.css";
+
+/** "New reply in claufocus's chat", "New replies in flux's and claufocus's chats", for the new-reply dot's title. */
+export function repliedTitle(projects: readonly string[]): string {
+  if (projects.length === 1) return `New reply in ${projects[0]}'s chat`;
+  const names = projects.map((project) => `${project}'s`);
+  return `New replies in ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} chats`;
+}
 
 /** "13 projects · 4 in progress", "1 project · nothing in progress". */
 export function folderCounts(projects: number, inProgress: number): string {
@@ -22,6 +30,11 @@ interface Props {
   inProgress: number;
   /** What needs you in it, which lights the lamp; null for nothing. */
   needsYou: NeedsYou | null;
+  /**
+   * Its projects whose chat has a reply you haven't seen: the new-reply dot, where the lamp stands, while nothing lights
+   * the lamp (docs/changelog/2026-12-12-project-chat-unread-replies.md).
+   */
+  replied?: string[];
   /** The grip that moves the folder with all its projects; left out on the phone, and with fewer than two units. */
   grip?: HeadingGrip;
 }
@@ -31,8 +44,9 @@ interface Props {
  * grip in the gutter, as a project heading's, then one link that is the whole row and opens Home for the folder alone.
  * The lamp lights while something in it needs you. It has no Chat, Ideas or fold.
  */
-export function FolderRow({ name, address, folderKey, projects, inProgress, needsYou, grip }: Props) {
+export function FolderRow({ name, address, folderKey, projects, inProgress, needsYou, replied = [], grip }: Props) {
   const counts = folderCounts(projects, inProgress);
+  const newReply = !needsYou && replied.length > 0 ? repliedTitle(replied) : null;
   return (
     <div className={styles.row}>
       {grip ? (
@@ -55,7 +69,7 @@ export function FolderRow({ name, address, folderKey, projects, inProgress, need
         to={folderHref(address)}
         className={styles.link}
         data-folder-key={folderKey}
-        aria-label={`Open ${name}: ${counts}${needsYou ? ", needs you" : ""}`}
+        aria-label={`Open ${name}: ${counts}${needsYou ? ", needs you" : newReply ? ", a chat replied" : ""}`}
       >
         <FolderMark className={styles.mark} />
         <span className={styles.text}>
@@ -65,6 +79,10 @@ export function FolderRow({ name, address, folderKey, projects, inProgress, need
         {needsYou ? (
           <span className={styles.lamp} title={needsYouTitle(needsYou)} data-lamp="">
             <Icon name="badges.needs-you" size="md" />
+          </span>
+        ) : newReply ? (
+          <span className={styles.replied} title={newReply}>
+            <UnreadDot />
           </span>
         ) : null}
         <span className={styles.open}>

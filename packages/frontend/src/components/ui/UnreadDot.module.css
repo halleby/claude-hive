@@ -1,0 +1,10 @@
+/* The new-reply dot: a filled circle in the skin's accent, set on the words' middle */
+.dot {
+  display: inline-block;
+  flex: none;
+  width: var(--unread-dot-size);
+  height: var(--unread-dot-size);
+  border-radius: var(--radius-pill);
+  background: var(--color-unread);
+  vertical-align: middle;
+}

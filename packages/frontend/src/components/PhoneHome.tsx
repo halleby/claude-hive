@@ -262,6 +262,7 @@ function Phone({
             projects={inside.length}
             inProgress={inProgressOf(inside)}
             needsYou={home.needsYouIn(unit.shownIds)}
+            replied={home.repliedIn(unit.shownIds)}
           />
         </section>
       );

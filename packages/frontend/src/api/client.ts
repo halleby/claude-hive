@@ -307,6 +307,8 @@ export const api = {
   answerChat: (id: string, body: ChatAnswerBody) =>
     request<unknown>("POST", `/chats/${encodeURIComponent(id)}/answer`, body),
   stopChat: (id: string) => request<unknown>("POST", `/chats/${encodeURIComponent(id)}/stop`),
+  /** You have the chat in view: its reply is read (docs/changelog/2026-12-12-project-chat-unread-replies.md). */
+  readChat: (id: string) => request<unknown>("POST", `/chats/${encodeURIComponent(id)}/read`),
   // Make it an idea: start the draft turn, or close the draft form.
   /** Make it an idea, or Make it phases with `kind` "phases". */
   draftIdea: (id: string, kind?: "idea" | "phases") =>

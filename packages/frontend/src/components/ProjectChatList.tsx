@@ -7,6 +7,7 @@ import { useStackedWidth } from "./phone";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { Panel } from "./ui/Panel";
+import { UnreadDot } from "./ui/UnreadDot";
 import styles from "./ProjectChatList.module.css";
 
 interface Props {
@@ -17,6 +18,9 @@ interface Props {
   /** A chat was deleted from here. */
   onDeleted: (id: string) => void;
 }
+
+/** The new-reply dot's name in the list (docs/changelog/2026-12-12-project-chat-unread-replies.md). */
+const REPLIED = "A new reply";
 
 /** The needs-you hand by a chat that asks. */
 function AskingMark() {
@@ -31,6 +35,8 @@ function AskingMark() {
 function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; chat: ProjectChatSummary; current: boolean; onDeleted: (id: string) => void }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // Its reply you haven't seen: the dot, and its title in bold. Not on the chat you have open, which reads it.
+  const replied = chat.unread === true && !current;
   const [error, setError] = useState<string | null>(null);
 
   function cancel() {
@@ -65,12 +71,13 @@ function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; c
     <li className={styles.item} data-current={current || undefined}>
       <div className={styles.line}>
         <Link to={`/projects/${projectId}/chat/${chat.id}`} className={styles.link} aria-current={current ? "page" : undefined}>
-          <span className={styles.title} title={chat.title}>
+          <span className={styles.title} title={chat.title} data-unread={replied || undefined}>
             {chat.title}
           </span>
           <span className={styles.ago}>{ago(chat.updatedAt, Date.now())}</span>
         </Link>
         {chat.state === "asking" ? <AskingMark /> : null}
+        {replied ? <UnreadDot className={styles.unread} label={REPLIED} /> : null}
         {confirming ? null : (
           <Button size="sm" variant="ghost" className={styles.delete} aria-label={`Delete ${chat.title}`} onClick={() => setConfirming(true)}>
             Delete
@@ -135,7 +142,11 @@ export function ProjectChatList({ projectId, chats, currentId, onDeleted }: Prop
           <Icon name="controls.fold" className={styles.chevron} />
           Chats
           <span className={styles.foldSummary}>{chats.find((chat) => chat.id === currentId)?.title ?? "New chat"}</span>
-          {chats.some((chat) => chat.state === "asking") ? <AskingMark /> : null}
+          {chats.some((chat) => chat.state === "asking") ? (
+            <AskingMark />
+          ) : chats.some((chat) => chat.unread && chat.id !== currentId) ? (
+            <UnreadDot className={styles.unread} label={REPLIED} />
+          ) : null}
           <span className={styles.foldCount}>{chats.length}</span>
         </button>
       </h2>

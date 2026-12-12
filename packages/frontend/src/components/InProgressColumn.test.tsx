@@ -741,6 +741,22 @@ describe("InProgressColumn folders", () => {
     expect(row().querySelector("[data-lamp]")?.getAttribute("title")).toBe("Needs you: Title f-spec and clauzap's chat");
   });
 
+  // docs/changelog/2026-12-12-project-chat-unread-replies.md
+  it("shows the new-reply dot, with no lamp, while only a folder project's chat has a new reply, and the lamp wins", async () => {
+    const replied = { ...chat("c-doe", "p-doe", "idle"), unread: true as const };
+    vi.spyOn(api, "board").mockResolvedValue({ ...folderBoard, chats: [replied] });
+    const { unmount } = showAt();
+    await waitFor(() => expect(row()).toHaveAccessibleName("Open clau-apps: 3 projects · 2 in progress, a chat replied"));
+    expect(row().querySelector("[data-lamp]")).toBeNull();
+    expect(row().querySelector('[title="New reply in claudoes\'s chat"]')).not.toBeNull();
+    unmount();
+
+    vi.spyOn(api, "board").mockResolvedValue({ ...folderBoard, chats: [replied, chat("c-zap", "p-zap", "asking")] });
+    showAt();
+    await waitFor(() => expect(row()).toHaveAccessibleName("Open clau-apps: 3 projects · 2 in progress, needs you"));
+    expect(row().querySelector('[title^="New repl"]')).toBeNull();
+  });
+
   it("keeps the lamp dark while only a loose project needs you", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [entry("h-tryit", "p-hive")] });
     showAt();

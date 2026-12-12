@@ -57,6 +57,12 @@ The CSS is built so that the whole app can be restyled without touching any comp
 - **The folder mark** (`ui/FolderMark`) stands beside a project folder's name on Home: the `folder` icon in secondary
   ink, in an outline square the size of the large project mark, with `--radius-md`. The square and the plain line icon
   keep it from reading as a project's mark (`docs/specs/2026-12-06-project-folders-on-home.md`).
+- **The new-reply dot** (`ui/UnreadDot`, `docs/changelog/2026-12-12-project-chat-unread-replies.md`) marks a project chat whose reply you haven't seen:
+  a round dot of `--unread-dot-size` in `--color-unread`, the skin's accent, which is never a status colour and never
+  a lamp. It stands after Chat's word on Home's and the Board's headings, in a folder row's lamp place while nothing
+  lights the lamp, and after the chat's name in the chat list, where the name turns semibold. A chat that asks shows
+  the needs-you hand instead. The dot has no word: Chat's name says "Chat, a new reply", and alone it is an image
+  named "A new reply".
 - **Depth is hairlines and surface steps.** Panels and tiles have no shadow; menus, popovers and a project heading lifted while you move it on Home are the only depth, on `--color-popover-bg` with `--shadow-popover`.
 - **Figures are mono with tabular numerals:** counts, percentages, tokens, money, ports and the version.
 - **Targets are 32, 28 and 24px** (a button, a compact one, a small one), which pass WCAG 2.2's 24px minimum. Text holds 4.5:1 in every skin and theme; disabled controls are the only exception. A focus ring, a field's edge and a picked option's edge hold 3:1.
