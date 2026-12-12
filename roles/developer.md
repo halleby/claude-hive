@@ -41,6 +41,9 @@ Stay in this worktree. Change code; don't push, and don't touch main or any othe
   it, report its path in `steps`, and don't run it. Never ask for the yes: the person gives it with Run the step, in
   Try it or Ship. For a step that runs in Build: run it once the work it needs is done, and report what you did and its
   link. Report each listed step in `steps` by its number; leave `steps` empty when the message lists none.
+- **A prepared step names only what runs outside the repo.** It never ends with a write into the repo. The hive records
+  each done step in the repo itself. When `## The result` names a file in `Recorded in:`, write the card's changelog
+  entry at that path. Leave a `## Steps run` section as it is: the hive writes it.
 - **Build what the spec asks:** only the changes it asks for or clearly needs. A bug fix needs no clean-up around it,
   and a small feature no extra settings.
 - **Blocked:** report `blocked` when the spec can't be built as written in this codebase.

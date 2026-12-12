@@ -83,6 +83,57 @@ describe("resultOf", () => {
   });
 });
 
+describe("Recorded in", () => {
+  const ERROR = "**Recorded in:** must be one `.md` file in the repo, such as `docs/changelog/2026-12-12-review-page.md`.";
+  const withRecorded = (said: string) => spec(`${EXAMPLE}\n- **Recorded in:** ${said}`);
+
+  it("reads the file, with and without backticks", () => {
+    const plain = resultOf(withRecorded("docs/changelog/2026-12-11-review-page.md"));
+    expect(plain).toMatchObject({ recordedIn: "docs/changelog/2026-12-11-review-page.md" });
+    const ticked = resultOf(withRecorded("`docs/changelog/x.md`"));
+    expect(ticked).toMatchObject({ recordedIn: "docs/changelog/x.md" });
+    expect(resultOf(withRecorded("`docs/changelog/x.md`."))).toMatchObject({ recordedIn: "docs/changelog/x.md" });
+  });
+
+  it("reads it in any order, also with no steps", () => {
+    const first = resultOf(spec(`## The result
+
+- **Recorded in:** docs/changelog/x.md
+- **What:** The app.
+- **Goes to:** The app.
+- **Steps outside the repo:** none.`));
+    expect(first).toEqual({ what: "The app.", goesTo: "The app.", steps: [], recordedIn: "docs/changelog/x.md" });
+    const middle = resultOf(spec(`## The result
+
+- **What:** The review page, round three.
+- **Recorded in:** \`docs/x.md\`
+- **Goes to:** Artifact · https://claude.ai/artifact/Qm3x7Rk2vB
+- **Steps outside the repo:**
+  1. Publish the draft to the review page.
+     - Waits for your yes.
+     - Read back: the page's version is new.`));
+    expect(middle).toMatchObject({ recordedIn: "docs/x.md", steps: [{ key: "Publish the draft to the review page" }] });
+  });
+
+  it("refuses anything that isn't one .md file in the repo", () => {
+    for (const said of [
+      "", "docs/change log/x.md", "../x.md", "docs/../x.md", ".hive/x.md", "docs/.notes/x.md", "/abs/x.md",
+      "C:/repo/x.md", "c:x.md", "https://example.com/x.md", "docs/x.txt", "docs/x", "docs\\x.md", "a.md b.md",
+    ]) {
+      expect(resultOf(withRecorded(said)), said).toEqual({ error: ERROR });
+    }
+  });
+
+  it("leaves a spec without it parsed as before", () => {
+    const parsed = resultOf(spec(EXAMPLE));
+    expect(parsed).not.toHaveProperty("recordedIn");
+  });
+
+  it("refuses the bullet twice", () => {
+    expect(resultOf(spec(`${EXAMPLE}\n- **Recorded in:** a.md\n- **Recorded in:** b.md`))).toHaveProperty("error");
+  });
+});
+
 describe("the Goes to's shape", () => {
   it("finds a link, a repo path or words", () => {
     expect(goesToLink("Artifact · https://claude.ai/artifact/Qm3x7Rk2vB")).toBe("https://claude.ai/artifact/Qm3x7Rk2vB");

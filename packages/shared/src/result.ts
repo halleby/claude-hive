@@ -22,6 +22,8 @@ export interface CardResult {
   what: string;
   goesTo: string;
   steps: ResultStep[];
+  /** The `.md` file in the repo where the hive records each done step's line; absent: the spec itself. */
+  recordedIn?: string;
 }
 
 /**
@@ -44,7 +46,7 @@ export const STEP_FLAG: Record<StepWhen, string> = {
 /** The heading `resultOf()` reads. */
 export const RESULT_HEADING = "The result";
 
-const FIELD = /^\*\*(what|goes to|steps outside the repo):?\*\*:?[ \t]*(.*)$/i;
+const FIELD = /^\*\*(what|goes to|steps outside the repo|recorded in):?\*\*:?[ \t]*(.*)$/i;
 const BULLET = /^[-*+][ \t]+/;
 const NUMBERED = /^\d+[.)][ \t]+/;
 const READ_BACK = /^\*{0,2}read[ -]?back:?\*{0,2}:?[ \t]*(.*)$/i;
@@ -61,6 +63,22 @@ function flagOf(line: string): StepWhen | null {
   return null;
 }
 
+/** Sign-off's words for a `**Recorded in:**` that isn't one `.md` file in the repo. */
+export const RECORDED_IN_ERROR =
+  "**Recorded in:** must be one `.md` file in the repo, such as `docs/changelog/2026-12-12-review-page.md`.";
+
+/**
+ * The path a `**Recorded in:**` names, or null when it isn't one `.md` file in the repo: no space, no `..` or other
+ * part that starts with a dot, no drive, no leading `/` and no address. Backticks and one closing full stop are dropped.
+ */
+export function recordedInPath(said: string): string | null {
+  const path = said.trim().replace(/\.$/, "").trim().replace(/^`(.*)`$/, "$1").trim();
+  if (path === "" || /\s/.test(path) || path.includes("://") || path.includes("\\")) return null;
+  if (path.startsWith("/") || /^[a-z]:/i.test(path)) return null;
+  if (path.split("/").some((part) => part === "" || part.startsWith("."))) return null;
+  return /\.md$/i.test(path) ? path : null;
+}
+
 /** An indented line's depth, a tab as four spaces. */
 const indentOf = (line: string): number => (/^[ \t]*/.exec(line)?.[0] ?? "").replace(/\t/g, "    ").length;
 
@@ -68,7 +86,8 @@ const indentOf = (line: string): number => (/^[ \t]*/.exec(line)?.[0] ?? "").rep
  * The spec's `## The result`, or why it doesn't read. The section holds three top-level bullets: `**What:**`,
  * `**Goes to:**` and `**Steps outside the repo:**`, the last either `none.` or followed by a numbered list. Each step's
  * first lines are its name, and its sub-bullets hold one flag line ("Waits for your yes.", "Runs in Build." or "Runs
- * after the landing.") and a `Read back:` line. It fails closed: a step with no known flag waits for your yes.
+ * after the landing.") and a `Read back:` line. It fails closed: a step with no known flag waits for your yes. An
+ * optional fourth bullet, `**Recorded in:**`, names the `.md` file where the hive records each done step's line.
  */
 export function resultOf(specText: string | null): CardResult | { error: string } {
   const section = specText === null ? undefined : specChapters(specText, [RESULT_HEADING])[0];
@@ -115,12 +134,20 @@ export function resultOf(specText: string | null): CardResult | { error: string 
   const goesToText = fieldText(goesTo);
   if (whatText === "") return { error: "The result's **What:** is empty." };
   if (goesToText === "") return { error: "The result's **Goes to:** is empty." };
+  // Set only when the bullet is there, so a spec without it parses as before.
+  const recorded = fields.get("recorded in");
+  let extra: { recordedIn?: string } = {};
+  if (recorded) {
+    const path = recordedInPath(fieldText(recorded));
+    if (path === null) return { error: RECORDED_IN_ERROR };
+    extra = { recordedIn: path };
+  }
 
   const stepsSaid = steps.first.trim().replace(/[.!]+$/, "").toLowerCase();
   const listed = steps.under.filter((l) => l.trim() !== "");
   if (stepsSaid === "none") {
     if (listed.some((l) => NUMBERED.test(l.trim()))) return { error: "The result says **Steps outside the repo:** none, and lists steps." };
-    return { what: whatText, goesTo: goesToText, steps: [] };
+    return { what: whatText, goesTo: goesToText, steps: [], ...extra };
   }
   if (stepsSaid !== "") return { error: "**Steps outside the repo:** is followed by words. Write `none.`, or list the steps under it, numbered." };
 
@@ -162,7 +189,7 @@ export function resultOf(specText: string | null): CardResult | { error: string 
     if (parsed.some((s) => s.key === name)) return { error: `Two steps are named “${name}”.` };
     parsed.push({ key: name, name, when: when ?? "yes", readBack });
   }
-  return { what: whatText, goesTo: goesToText, steps: parsed };
+  return { what: whatText, goesTo: goesToText, steps: parsed, ...extra };
 }
 
 /** `resultOf()`'s answer is a parse, not an error. */
@@ -201,6 +228,22 @@ export type StepState = "ran" | "running" | "reading" | "done" | "failed";
 /** Who read a step back, or `you` for Mark it done. */
 export type StepReader = "verifier" | "reviewer" | "you";
 
+/**
+ * The line the hive records in the repo for a run done through the verifier or Mark it done
+ * (docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md). `owed` until the commit is in, then `done`, or
+ * `failed` with git's reason; Retry and a restart write the same `line` again.
+ */
+export interface StepRecord {
+  state: "owed" | "done" | "failed";
+  /** The repo file the line goes in: the result's `recordedIn`, or the spec. */
+  path: string;
+  line: string;
+  /** The commit that put the line in; null until `done`, and when the line was there already. */
+  commit: string | null;
+  /** Why it failed; null unless `failed`. */
+  reason: string | null;
+}
+
 /** One step's run, as `Card.stepRuns` keeps it by the step's key. */
 export interface StepRun {
   /** Null while it hasn't run: the developer only prepared it. */
@@ -220,6 +263,8 @@ export interface StepRun {
   at: string;
   /** The prepared file's blob, or the branch's tree when `prepared` is null, when it ran; null until it ran. */
   base: string | null;
+  /** The line recorded in the repo for this run; absent for a run read back by the reviewer, or from before records. */
+  record?: StepRecord;
 }
 
 /** A step as the page shows it: the spec's step, its run, and whether it's still owed. */

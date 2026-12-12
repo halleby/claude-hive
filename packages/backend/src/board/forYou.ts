@@ -144,7 +144,8 @@ const ENTRY_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>([
 
 /**
  * A Ship entry's actions. Discard them and land comes with Land on main's confirm row, and Retry is left off: it lands
- * again without asking, while Land on main in the same entry confirms first.
+ * again without asking, while Land on main in the same entry confirms first. A landed card's Retry lands nothing, and
+ * it has no Land on main, so its entry offers Retry (docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md).
  */
 const SHIP_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>([
   "land", "run-step", "mark-done", "back-to-tryit", "back-to-build", "pause",
@@ -165,8 +166,9 @@ export function forYouActions(kind: ForYouKind, input: LaneActionInput, goesTo: 
   const actions = laneActions(input).map((action) =>
     action.id === "run-step" && input.step ? { ...action, confirm: runStepQuestion(input.step.name, goesTo ?? "its place") } : action);
   if (input.lane === "ship") {
+    const landed = !!input.landed || !!input.step?.landed;
     return actions
-      .filter((action) => SHIP_ACTIONS.has(action.id))
+      .filter((action) => SHIP_ACTIONS.has(action.id) || (landed && action.id === "retry"))
       .map((action) => (action.id === "land" ? { ...action, enabled: true, reason: null } : action));
   }
   return actions.filter((action) => ENTRY_ACTIONS.has(action.id));

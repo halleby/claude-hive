@@ -55,6 +55,7 @@ export function laneActionsFor(detail: CardDetail, extras: LaneActionExtras = {}
     seeding: detail.seed?.state === "running",
     pausedAtSignoff: detail.paused?.signoff ?? false,
     step: detail.owed ? { ...detail.owed, landed: !!detail.onMain } : null,
+    landed: !!detail.onMain,
   });
 }
 

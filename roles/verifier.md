@@ -21,4 +21,6 @@ prepared output's path in this worktree.
 End with your report:
 - `found`: true only when the result is there and matches every read-back word.
 - `lines`: what you found, one line each, in words the person reads. Put the line that decides it first.
-- `link`: where you read it back, or null.
+  Make the first line name the version, id or address you read back, such as "The page's version is 1797016420-6c64."
+  The hive writes that line into the repo. Put no key, token or signed address in it.
+- `link`: where you read it back, or null. The hive writes it into the repo. Put no key, token or signed address in it.

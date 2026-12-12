@@ -19,7 +19,7 @@ import type {
   ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
   RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
-  SeedRun, TesterRound, BriefResult, CardResult, CardResultView, ForYouResult, OwedStep, ResultOutput, ResultStep, StepRun,
+  SeedRun, TesterRound, BriefResult, CardResult, CardResultView, ForYouResult, OwedStep, ResultOutput, ResultStep, StepRecord, StepRun,
   StepWhen,
 } from "@hive/shared";
 import {
@@ -62,6 +62,7 @@ import type {
   TrustProbe, TurnOutcome, TurnUsage,
 } from "./sessions/types";
 import { readSpec, reviewState, SpecWatch, specPathFor } from "./spec";
+import { MARKED_DONE_SAID, recordLine, verifierSaid } from "./spec/record";
 import {
   AMENDMENT_SCHEMA, CHECK_SCHEMA, COMMIT_SCHEMA, DEVELOPER_SCHEMA, findingsMessage, IDEA_DRAFT_SCHEMA, KEEPER_SCHEMA, PHASES_DRAFT_SCHEMA,
   withoutSignoffLine,
@@ -70,7 +71,9 @@ import {
   SEEDER_SCHEMA, TESTER_SCHEMA, joinBullets, parseSeederReport, parseTesterReport, unverified,
   STEP_SCHEMA, VERIFY_SCHEMA, parseStepReport, parseVerifyReport, RANK_SCHEMA, type ReportedStep,
 } from "./spec/reports";
-import type { CopyOutcome, LocalFileList, MainBase, MergeResult, PushResult, RepoAt, SquashResult } from "./git";
+import type {
+  BranchRecord, CopyOutcome, LocalFileList, MainBase, MainRecord, MergeResult, PushResult, RepoAt, SquashResult,
+} from "./git";
 import {
   fakeApps, openableUrl, portFromUrl, runToEnd, type AppEntry, type AppRunner, type FailedRun, type OnceChange,
   type OnceEntry, type RunResult,
@@ -93,7 +96,7 @@ export interface GitService {
   hasBranch(root: string, branch: string): Promise<boolean>;
   ensureWorktreesExcluded(root: string): Promise<void>;
   createCardWorktree(root: string, slug: string, base?: string): Promise<{ worktreePath: string; branch: string }>;
-  commitFile(worktree: string, path: string, message: string): Promise<boolean>;
+  commitFile(worktree: string, path: string, message: string, opts?: { noVerify?: boolean }): Promise<boolean>;
   mergeMain(worktree: string, base?: string): Promise<MergeResult>;
   mergeInProgress(worktree: string): Promise<boolean>;
   abortMerge(worktree: string): Promise<void>;
@@ -131,6 +134,10 @@ export interface GitService {
   pruneWorktrees(root: string): Promise<void>;
   deleteBranch(root: string, branch: string): Promise<void>;
   cardSlug(title: string, id: string): string;
+  /** A done step's line as a checkpoint commit on the card's branch (`git/record.ts`). */
+  recordOnBranch(worktree: string, path: string, line: string, title: string, message: string): Promise<BranchRecord>;
+  /** A done step's line as one more commit on main, after the landing (`git/record.ts`). */
+  recordOnMain(root: string, path: string, line: string, title: string, message: string): Promise<MainRecord>;
 }
 
 /** A card id the page chose (`NewCardBody.id`): a UUID, as the hive's own are. */
@@ -339,6 +346,11 @@ const STEP_RUNNER = "step-runner";
 const VERIFIER = "verifier";
 /** How the verifier's error line starts: Retry on it starts a new verifier. */
 const VERIFIER_LINE = "The verifier couldn't read it back";
+/**
+ * How the line starts when a done step's line couldn't go into the repo: Retry on it writes the stored line again
+ * (docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md, A record that fails).
+ */
+const RECORD_LINE = "The hive couldn't record";
 const CHAT_LANES: Lane[] = ["refine", "mockup", "spec"];
 
 /**
@@ -2405,6 +2417,7 @@ export class Hive {
           seeding: card.lane === "tryit" && card.seed?.state === "running",
           hasBrief: !!card.brief,
           step: owed ? { ...owed, landed: card.landed !== null } : null,
+          landed: card.landed !== null,
         };
         return {
           card: this.summaryOf(card),
@@ -2943,6 +2956,10 @@ export class Hive {
     const to = laneAfter(card.lane, "back-to-build");
     if (!to) throw new HttpError(409, "Only a card in Check or Ship can go back to Build.");
     this.refuseWhileWaiting(card);
+    // A done step's line going into the repo, in Try it or Ship: the card mustn't move under it.
+    if ((card.lane === "tryit" || card.lane === "ship") && this.handingOff.has(cardId)) {
+      throw new HttpError(409, "Wait for the running turn to finish.");
+    }
     // A Send back whose pick failed: your stored words go to Build (docs/specs/2026-11-28-try-it-send-back.md).
     if (card.lane === "tryit") {
       this.requireOffered(cardId, "tryit", "back-to-build");
@@ -3951,6 +3968,21 @@ export class Hive {
       if (!step || !run || run.state !== "failed") throw new HttpError(409, "There is no read-back to retry.");
       this.setRuns(cardId, { [step.key]: { ...run, state: "reading", reason: null, at: new Date().toISOString() } }, "retry");
       this.startVerifier(cardId);
+      return;
+    }
+    // A done step's line that didn't go into the repo (docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md,
+    // A record that fails): before the landing in Ship the landing writes it first; otherwise each failed line is written
+    // again, in the spec's order, and a landed card with nothing owed goes to Done.
+    if ((card.lane === "tryit" || card.lane === "ship") && last.message.startsWith(RECORD_LINE)) {
+      if (this.handingOff.has(cardId)) throw new HttpError(409, "Wait for the running turn to finish.");
+      if (card.lane === "ship" && card.landed === null) return this.land(cardId, { owed: true });
+      const first = this.failedRecords(cardId)[0];
+      if (!first) throw new HttpError(409, "There is no record to retry.");
+      // recordStep writes the first failed line, then each one after it.
+      void this.handOff(cardId, async () => {
+        if (!(await this.recordStep(cardId, first))) return;
+        if (this.requireCard(cardId).landed !== null) await this.finishOwed(cardId);
+      });
       return;
     }
     // Every Retry in Ship starts the landing over (docs/specs/2026-11-27-ship-lane.md). You confirmed a step still owed
@@ -5190,7 +5222,8 @@ export class Hive {
     if (!laneAfter(card.lane, "feedback")) throw new HttpError(409, "Only a card in Try it can be sent back with feedback.");
     this.refuseWhileMoving(cardId);
     this.refuseWhileSeeding(card, SEEDER_WORKS);
-    if (this.anyTurnRunning(cardId)) throw new HttpError(409, "Wait for the running turn to finish.");
+    // Also Back to Build and Back to Spec from Try it, which come here: a done step's line may be going in.
+    if (this.anyTurnRunning(cardId) || this.handingOff.has(cardId)) throw new HttpError(409, "Wait for the running turn to finish.");
     this.refuseWhileKeeperAsks(cardId);
     // A lane after a failed pick sends the words that pick was reading.
     const text = typed || (lane ? card.sendBack?.text ?? "" : "");
@@ -5596,7 +5629,8 @@ export class Hive {
     const to = laneAfter(card.lane, "accept");
     if (!to) throw new HttpError(409, "Only a card in Try it can be accepted.");
     this.refuseWhileSeeding(card, SEEDER_WORKS);
-    if (this.anyTurnRunning(cardId)) throw new HttpError(409, "Wait for the running turn to finish.");
+    // A done step's line going into the repo is a hand-off: the card mustn't move, or land, under it.
+    if (this.anyTurnRunning(cardId) || this.handingOff.has(cardId)) throw new HttpError(409, "Wait for the running turn to finish.");
     this.refuseWhileWaiting(card);
     if (card.sendBack) throw new HttpError(409, "Send your feedback, or edit it away first.");
     this.refuseWhileKeeperAsks(cardId);
@@ -5977,7 +6011,8 @@ export class Hive {
       throw new HttpError(409, "Only a card in Ship can land on main.");
     }
     this.refuseWhileMoving(cardId);
-    if (this.anyTurnRunning(cardId)) throw new HttpError(409, "Wait for the running turn to finish.");
+    // A done step's line going onto the branch: the squash mustn't start without it.
+    if (this.anyTurnRunning(cardId) || this.handingOff.has(cardId)) throw new HttpError(409, "Wait for the running turn to finish.");
     this.refuseWhileWaiting(card);
     if (this.landingProjects.get(card.projectId) === cardId) throw new HttpError(409, "The card is landing.");
     if (card.queueTicket !== null) throw new HttpError(409, "The card is already queued to land.");
@@ -6173,6 +6208,17 @@ export class Hive {
       this.hold.countChanged();
     };
     try {
+      // A done step's line still owed goes onto the branch first, in the spec's order, so the squash never misses one
+      // (docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md, A record that fails).
+      for (const key of recordsOwed(card)) {
+        if (switched) {
+          await this.deps.git.switchWorktree(worktree, { branch });
+          switched = false;
+        }
+        const written = await this.writeRecord(cardId, key);
+        if (written.kind === "left") return;
+        if (written.kind === "failed") return await stop(written.line);
+      }
       let message: string | null = null;
       for (let attempt = 1; ; attempt++) {
         const base = await this.deps.git.mainBase(root);
@@ -8524,6 +8570,15 @@ export class Hive {
         } else if (this.readingStepOf(now)) {
           this.setState(card.id, "working");
           void this.handOff(card.id, async () => this.startVerifier(card.id));
+        } else if (!this.handingOff.has(card.id)) {
+          // A done step's line the restart cut off goes in now (docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md).
+          const owed = recordsOwed(now).filter((key) => now.stepRuns[key]?.record?.state === "owed");
+          if (owed.length > 0) {
+            void this.handOff(card.id, async () => {
+              for (const key of owed) if (!(await this.recordStep(card.id, key))) return;
+              if (this.requireCard(card.id).landed !== null) await this.finishOwed(card.id);
+            });
+          }
         }
       }
       // A landing runs in this process only: a card left marked working in Ship has nothing running any more. A queued
@@ -8532,7 +8587,7 @@ export class Hive {
       // A step's turn or its verifier, resumed or started again above, is the card's work, not a landing
       // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
       if (!waiting && !held && card.lane === "ship" && card.state === "working" && card.queueTicket === null &&
-        !this.anyTurnRunning(card.id)) {
+        !this.anyTurnRunning(card.id) && !this.handingOff.has(card.id)) {
         this.setState(card.id, "needs-you");
         if (!card.landing) this.addError(card.id, "ship", "Landing was cut off. Nothing reached main.", ["retry"]);
       }
@@ -10399,10 +10454,15 @@ export class Hive {
       this.addError(cardId, card.lane, `The read-back failed: ${first}`, card.lane === "tryit" ? ["back-to-build"] : []);
       return;
     }
+    const link = report.link ?? run.link;
+    const record = this.owedRecord(card, { at, step: step.name, link, said: verifierSaid(report.lines) });
     this.setRuns(cardId, {
-      [step.key]: { ...run, state: "done", readBy: "verifier", found: report.lines, link: report.link ?? run.link, reason: null, at },
+      [step.key]: { ...run, state: "done", readBy: "verifier", found: report.lines, link, reason: null, at, ...record },
     }, "read-back");
-    await this.afterStepDone(cardId);
+    // Marked in this tick, so the turn's end doesn't settle the card, and a press waits for the line.
+    void this.handOff(cardId, async () => {
+      if (await this.recordStep(cardId, step.key)) await this.afterStepDone(cardId);
+    });
   }
 
   /** A step is done or marked done: the card's note, and a landed card with nothing owed goes to Done. */
@@ -10410,7 +10470,7 @@ export class Hive {
     const card = this.requireCard(cardId);
     const left = owedCount(card.result, card.stepRuns, this.checkLeftOut(card));
     if (card.landed !== null) {
-      if (laneAfterOwed(left) === "done") return this.finishOwed(cardId);
+      if (laneAfterOwed(left, linesOwed(card)) === "done") return this.finishOwed(cardId);
       this.addNote(cardId, card.lane, "Read back.");
       return;
     }
@@ -10429,10 +10489,118 @@ export class Hive {
     if (!step) throw new HttpError(409, "No step outside the repo is owed.");
     const at = new Date().toISOString();
     const run = card.stepRuns[step.key] ?? blankRun(at);
-    this.setRuns(cardId, { [step.key]: { ...run, state: "done", readBy: "you", reason: null, at } }, "you");
+    const record = this.owedRecord(card, { at, step: step.name, link: run.link, said: MARKED_DONE_SAID });
+    this.setRuns(cardId, { [step.key]: { ...run, state: "done", readBy: "you", reason: null, at, ...record } }, "you");
     this.addNote(cardId, card.lane, `You marked “${step.name}” done. No read-back ran.`);
-    if (card.landed !== null) await this.finishOwed(cardId);
+    await this.handOff(cardId, async () => {
+      if (!(await this.recordStep(cardId, step.key))) return;
+      if (this.requireCard(cardId).landed !== null) await this.finishOwed(cardId);
+    });
     return this.summary(cardId);
+  }
+
+  /**
+   * The line a run done through the verifier or Mark it done owes the repo, as the run's `record`: in the file the
+   * result's `Recorded in:` names, or the spec (docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md).
+   * Nothing for a card with neither.
+   */
+  private owedRecord(
+    card: CardRow, line: { at: string; step: string; link: string | null; said: string },
+  ): { record?: StepRecord } {
+    const path = card.result?.recordedIn ?? card.specPath;
+    if (!path) return {};
+    return { record: { state: "owed", path, line: recordLine(line), commit: null, reason: null } };
+  }
+
+  /**
+   * Writes one done run's line into the repo, with its note, then each line an earlier record left failed, in the
+   * spec's order. The first that fails is an error line with Retry in the card's lane, so a later step's note never
+   * buries a failed line's Retry, and a landed card can't wait in Ship with nothing to press. True when every line is
+   * in; false when one failed, or the card went or left Try it and Ship meanwhile.
+   */
+  private async recordStep(cardId: string, key: string): Promise<boolean> {
+    for (const next of [key, ...this.failedRecords(cardId).filter((other) => other !== key)]) {
+      const written = await this.writeRecord(cardId, next);
+      if (written.kind === "left") return false;
+      if (written.kind === "failed") {
+        this.addError(cardId, this.requireCard(cardId).lane, written.line, ["retry"]);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** The steps whose done run's line failed to go into the repo, in the spec's order. */
+  private failedRecords(cardId: string): string[] {
+    const card = this.db.getCard(cardId);
+    return card ? recordsOwed(card).filter((key) => card.stepRuns[key]?.record?.state === "failed") : [];
+  }
+
+  /**
+   * One done run's line, into the repo (same spec, Before the landing and After the landing): a checkpoint on the
+   * card's branch before the landing, one more commit on main after it. Sets the run's record done with its commit,
+   * or failed with git's reason; the run itself stays done. A branch record moves each done run based on the old
+   * tree or the recorded file's old blob to the new one, so the record alone never makes `rebaseRuns` drop a run.
+   * `left`: the card went, or left Try it and Ship, while git ran, and nothing is written to it.
+   */
+  private async writeRecord(
+    cardId: string, key: string,
+  ): Promise<{ kind: "done" } | { kind: "failed"; line: string } | { kind: "left" }> {
+    const left = () => {
+      const now = this.db.getCard(cardId);
+      return !now || this.gone(cardId) || (now.lane !== "tryit" && now.lane !== "ship");
+    };
+    if (left()) return { kind: "left" };
+    const card = this.requireCard(cardId);
+    const record = card.stepRuns[key]?.record;
+    if (!record || record.state === "done") return { kind: "done" };
+    const name = card.result?.steps.find((s) => s.key === key)?.name ?? key;
+    const subject = `Record the step “${name}”`;
+    let made: BranchRecord | MainRecord;
+    try {
+      if (card.landed !== null) {
+        const root = this.db.getProject(card.projectId)!.path;
+        const trailers = `${card.specPath ? `Spec: ${card.specPath}\n` : ""}Hive-Card: ${card.id}`;
+        made = await this.deps.git.recordOnMain(root, record.path, record.line, card.title,
+          `${subject}\n\n${record.line}\n\n${trailers}`);
+      } else {
+        if (!card.worktreePath || !existsSync(card.worktreePath)) throw new Error("The card has no worktree to commit it in.");
+        made = await this.deps.git.recordOnBranch(card.worktreePath, record.path, record.line, card.title, subject);
+      }
+    } catch (error) {
+      if (left()) return { kind: "left" };
+      const reason = sentence((error as Error).message);
+      const run = this.requireCard(cardId).stepRuns[key];
+      if (run?.record) this.setRuns(cardId, { [key]: { ...run, record: { ...run.record, state: "failed", reason } } }, "record");
+      return { kind: "failed", line: `${RECORD_LINE} “${name}” in ${record.path}: ${reason}` };
+    }
+    if (left()) return { kind: "left" };
+    const now = this.requireCard(cardId);
+    const run = now.stepRuns[key];
+    if (!run?.record) return { kind: "done" };
+    const commit = made.kind === "recorded" ? made.commit : null;
+    const changes: Record<string, StepRun> = {
+      [key]: { ...run, record: { ...run.record, state: "done", commit, reason: null } },
+    };
+    if (made.kind === "recorded" && "tree" in made) {
+      for (const [other, was] of Object.entries(now.stepRuns)) {
+        if (was.state !== "done" || was.base === null) continue;
+        const moved = was.base === made.tree.before ? made.tree.after
+          : made.blob.before !== null && was.base === made.blob.before ? made.blob.after
+          : null;
+        if (moved) changes[other] = { ...(changes[other] ?? was), base: moved };
+      }
+    }
+    this.setRuns(cardId, changes, "record");
+    if (made.kind === "there") {
+      this.addNote(cardId, now.lane, `“${name}” is recorded in ${record.path} already.`);
+    } else if ("checkout" in made) {
+      const unmoved = made.checkout === "updated" ? "" : ` Your checkout's main wasn't moved: ${sentence(made.checkout)}`;
+      this.addNote(cardId, now.lane, `Recorded “${name}” in ${record.path} on main as ${made.commit.slice(0, 7)}.${unmoved}`);
+    } else {
+      this.addNote(cardId, now.lane, `Recorded “${name}” in ${record.path}.`);
+    }
+    return { kind: "done" };
   }
 
   /**
@@ -10442,7 +10610,7 @@ export class Hive {
   private async finishOwed(cardId: string): Promise<void> {
     const card = this.requireCard(cardId);
     if (card.lane !== "ship" || card.landed === null) return;
-    if (laneAfterOwed(owedCount(card.result, card.stepRuns, this.checkLeftOut(card))) !== "done") return;
+    if (laneAfterOwed(owedCount(card.result, card.stepRuns, this.checkLeftOut(card)), linesOwed(card)) !== "done") return;
     const root = this.db.getProject(card.projectId)!.path;
     await this.apps.clear(cardId).catch(() => undefined);
     if (card.worktreePath) {
@@ -11240,6 +11408,17 @@ const sentence = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `
 function blankRun(at: string): StepRun {
   return { state: null, prepared: null, ran: null, link: null, found: [], readBy: null, reason: null, at, base: null };
 }
+
+/** The steps, in the spec's order, whose done run's line isn't in the repo yet: owed or failed. */
+function recordsOwed(card: CardRow): string[] {
+  return (card.result?.steps ?? []).flatMap((step) => {
+    const state = card.stepRuns[step.key]?.record?.state;
+    return state === "owed" || state === "failed" ? [step.key] : [];
+  });
+}
+
+/** How many done runs' lines aren't in the repo yet: a landed card stays in Ship until none is. */
+const linesOwed = (card: CardRow): number => recordsOwed(card).length;
 
 export function isSeederLine(seed: SeedRun | null, line: ChatItem | null): boolean {
   return !!seed && seed.state === "didnt-finish" && !!seed.reason && !!seed.endedAt && line?.kind === "error" &&

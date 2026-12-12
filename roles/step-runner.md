@@ -19,6 +19,8 @@ Running the step:
   change it, and don't run any other step.
 - **Change nothing in the repo.** Don't edit or commit files. If the prepared output is wrong, report `blocked` and say
   what is wrong: the person sends the card back to Build.
+- **Skip a write into the repo.** A prepared step can ask for one, such as "Write the new version here". Don't write
+  it. Give the version in `ran` and `link`. The hive records it.
 - **Don't ask for the yes again.** The person gave it when they pressed Run the step. Don't ask with
   `AskUserQuestion`: nobody answers in this turn, and the hive refuses it.
 - **A tool the step needs is missing:** report `blocked`, name the tool, and run nothing.
@@ -26,6 +28,7 @@ Running the step:
 End with your report:
 - `step`: the step's name, as the message gives it.
 - `ran`: what you did, in a few sentences, in words the person reads.
-- `link`: where the result is now, its address or path, or null when it has none.
+- `link`: where the result is now, its address or path, or null when it has none. It holds no key, token or signed
+  address: the hive writes it into the repo.
 
 A read-only verifier then reads the result back from where it went. Your words and your link go to it.

@@ -1,7 +1,7 @@
 // Steps outside the repo (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md), driven through a fake
 // runner on a throwaway repo with a bare origin: your yes, the step runner, the verifier, and a landing with a step owed.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -156,6 +156,8 @@ describe("steps outside the repo", { timeout: 60_000 }, () => {
     await waitFor(() => turnsOf("verifier").length === verifiers + 1);
     const verifier = turnsOf("verifier").at(-1)!;
     await verifier.end({ kind: "ok", report: { status: "done", blockedReason: null, found, lines: ["Version 3 is up."], link: LINK } });
+    // A found run's line goes into the repo in a hand-off: wait for it, as a press would.
+    await waitFor(() => runOf(id)?.record?.state !== "owed" && hive.card(id).state !== "working");
     return { step, verifier };
   }
 
@@ -478,4 +480,302 @@ describe("steps outside the repo", { timeout: 60_000 }, () => {
     expect(runOf(id)).toMatchObject({ ran: null, reason: "it was stopped." });
   });
 
+  // docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md: the line each done step records in the repo.
+  describe("the line a done step records in the repo", () => {
+    const RECORDED_IN = "docs/changelog/x.md";
+    const RECORDED = `${YES_SECTION}- **Recorded in:** ${RECORDED_IN}\n`;
+    const AFTER = YES_SECTION.replace("Waits for your yes.", "Runs after the landing.");
+    const twoSteps = (when: string) => [
+      "## The result", "",
+      "- **What:** The site.",
+      "- **Goes to:** The site.",
+      "- **Steps outside the repo:**",
+      "  1. Deploy the site.",
+      `     - ${when}`,
+      "     - Read back: the site shows the new version.",
+      "  2. Post the link.",
+      `     - ${when}`,
+      "     - Read back: the post is there.", "",
+    ].join("\n");
+    const bothPrepared = built({}, null);
+    bothPrepared.steps = [
+      { step: 1, prepared: "drafts/page.html", ran: null, link: null },
+      { step: 2, prepared: null, ran: null, link: null },
+    ];
+    const WAIT = { status: 409, message: "Wait for the running turn to finish." };
+    const LINE = `- 2026-12-12 09:30 UTC · ${STEP_NAME} · ${LINK} · Verifier: Version 3 is up.`;
+    const esc = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    /** The line the hive writes, at any minute. */
+    const lineOf = (said: string, link = LINK, step = STEP_NAME) =>
+      new RegExp(`^- \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC · ${esc(step)} · ${esc(link)} · ${esc(said)}$`, "m");
+    const commits = (cwd: string, rev = "HEAD") => Number(sh(cwd, "rev-list", "--count", rev));
+    const specOf = (id: string) => db.getCard(id)!.specPath!;
+    const runFor = (id: string, key: string) => db.getCard(id)!.stepRuns[key];
+    const hiveWith = (g: typeof git) => new Hive({
+      db, hub: new EventHub(), git: g, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir,
+      today: () => "2026-12-09", ports: fakePorts(), apps: fakeApps(), transcripts: new FakeTranscripts(),
+    });
+
+    /** Run the step, without waiting for its line: the step runner reports, and the verifier reports found. */
+    async function runAndFind(id: string) {
+      const before = stepTurns().length;
+      await hive.runStep(id);
+      await waitFor(() => stepTurns().length === before + 1);
+      const verifiers = turnsOf("verifier").length;
+      await stepTurns().at(-1)!.end({ kind: "ok", report: { status: "done", blockedReason: null, step: "", ran: "Done.", link: LINK } });
+      await waitFor(() => turnsOf("verifier").length === verifiers + 1);
+      await turnsOf("verifier").at(-1)!.end({
+        kind: "ok", report: { status: "done", blockedReason: null, found: true, lines: ["Version 3 is up."], link: LINK },
+      });
+    }
+
+    async function landIt(id: string) {
+      await hive.accept(id);
+      await hive.land(id, {});
+      await waitFor(() => turnsOf("committer").length === 1);
+      await turnsOf("committer")[0]!.end({ kind: "ok", report: message });
+      await waitFor(() => hive.card(id).lane === "done");
+    }
+
+    it("commits a found yes step's line to the Recorded in file on the branch, and lands it in the card's one commit", async () => {
+      const { id, worktree } = await inTryIt(RECORDED);
+      expect(hive.card(id).result).toBeTruthy();
+      const before = commits(worktree);
+      await runStep(id);
+      expect(commits(worktree)).toBe(before + 1);
+      expect(sh(worktree, "log", "-1", "--format=%s")).toBe(`Record the step “${STEP_NAME}”`);
+      expect(sh(worktree, "show", "--name-only", "--format=", "HEAD")).toBe(RECORDED_IN);
+      const file = readFileSync(join(worktree, RECORDED_IN), "utf8");
+      expect(file).toMatch(/^## Steps run$/m);
+      expect(file).toMatch(lineOf("Verifier: Version 3 is up."));
+      expect(runOf(id)!.record).toMatchObject({ state: "done", path: RECORDED_IN, commit: sh(worktree, "rev-parse", "HEAD") });
+      expect(notes(id, "tryit")).toContain(`Recorded “${STEP_NAME}” in ${RECORDED_IN}.`);
+
+      const onMain = commits(bare, "main");
+      await landIt(id);
+      expect(commits(bare, "main")).toBe(onMain + 1);
+      expect(sh(bare, "show", "--name-only", "--format=", "main").split("\n")).toContain(RECORDED_IN);
+      expect(sh(bare, "show", `main:${RECORDED_IN}`)).toMatch(lineOf("Verifier: Version 3 is up."));
+    });
+
+    it("records in the spec, under ## Steps run at its end, when the result names no file", async () => {
+      const { id, worktree } = await inTryIt();
+      await runStep(id);
+      const lines = sh(worktree, "show", `HEAD:${specOf(id)}`).split("\n");
+      expect(lines.slice(-3, -1)).toEqual(["## Steps run", ""]);
+      expect(lines.at(-1)).toMatch(lineOf("Verifier: Version 3 is up."));
+      expect(sh(worktree, "status", "--porcelain", "--", specOf(id))).toBe("");
+    });
+
+    it("commits Mark it done's line on the branch", async () => {
+      const { id, worktree } = await inTryIt();
+      const before = commits(worktree);
+      await hive.markDone(id);
+      expect(commits(worktree)).toBe(before + 1);
+      expect(sh(worktree, "show", `HEAD:${specOf(id)}`).split("\n").at(-1))
+        .toMatch(lineOf("Marked done by you. No read-back ran.", "no link"));
+      expect(runOf(id)).toMatchObject({ state: "done", readBy: "you", record: { state: "done" } });
+    });
+
+    it("pushes one more commit to main for each step after the landing, with the card's trailers, each line after the last", async () => {
+      const { id } = await inTryIt(twoSteps("Runs after the landing."), bothPrepared);
+      const spec = specOf(id);
+      await landOwed(id);
+      const landed = commits(bare, "main");
+      await runStep(id);
+      await waitFor(() => commits(bare, "main") === landed + 1);
+      await runStep(id);
+      await waitFor(() => hive.card(id).lane === "done");
+      expect(commits(bare, "main")).toBe(landed + 2);
+      expect(sh(bare, "log", "-1", "--format=%s", "main~1")).toBe("Record the step “Deploy the site”");
+      expect(sh(bare, "log", "-1", "--format=%s", "main")).toBe("Record the step “Post the link”");
+      for (const rev of ["main~1", "main"]) {
+        const body = sh(bare, "log", "-1", "--format=%B", rev);
+        expect(body).toContain(`Spec: ${spec}`);
+        expect(body).toContain(`Hive-Card: ${id}`);
+      }
+      const first = sh(bare, "show", `main~1:${spec}`).split("\n");
+      const second = sh(bare, "show", `main:${spec}`).split("\n");
+      expect(first.slice(-3, -1)).toEqual(["## Steps run", ""]);
+      expect(first.at(-1)).toMatch(lineOf("Verifier: Version 3 is up.", LINK, "Deploy the site"));
+      expect(second.slice(0, first.length)).toEqual(first);
+      expect(second).toHaveLength(first.length + 1);
+      expect(second.at(-1)).toMatch(lineOf("Verifier: Version 3 is up.", LINK, "Post the link"));
+      expect(repo.git("rev-parse", "main")).toBe(sh(bare, "rev-parse", "main"));
+    });
+
+    it("keeps a landed card in Ship with Retry when origin refuses the line, and Retry puts it on main and the card in Done", async () => {
+      const { id } = await inTryIt(AFTER);
+      await landOwed(id);
+      const hook = join(bare, "hooks", "pre-receive");
+      writeFileSync(hook, "#!/bin/sh\necho 'main is protected' >&2\nexit 1\n");
+      chmodSync(hook, 0o755);
+      const before = sh(bare, "rev-parse", "main");
+      await runStep(id);
+      expect(runOf(id)).toMatchObject({ state: "done", record: { state: "failed" } });
+      const last = db.chatFor(id, "ship").at(-1);
+      expect(last).toMatchObject({ kind: "error", actions: ["retry"] });
+      const line = last?.kind === "error" ? last.message : "";
+      expect(line.startsWith(`The hive couldn't record “${STEP_NAME}” in ${specOf(id)}: `)).toBe(true);
+      expect(line).toMatch(/main is protected|pre-receive hook declined/);
+      expect(hive.card(id)).toMatchObject({ lane: "ship", onMain: true, owed: null });
+      expect(sh(bare, "rev-parse", "main")).toBe(before);
+      const entry = hive.forYou().items.find((i) => i.card.id === id);
+      expect(entry?.actions.map((a) => a.id)).toContain("retry");
+      expect(entry?.actions.map((a) => a.id)).not.toContain("land");
+
+      rmSync(hook);
+      await hive.retry(id);
+      await waitFor(() => hive.card(id).lane === "done");
+      expect(sh(bare, "show", `main:${specOf(id)}`)).toMatch(lineOf("Verifier: Version 3 is up."));
+      expect(runOf(id)!.record).toMatchObject({ state: "done", commit: sh(bare, "rev-parse", "main") });
+    });
+
+    // Check round 1: a later step's line went in while an earlier one stayed failed, and the note buried Retry.
+    it("writes an earlier failed line with a later step's line, so a landed card reaches Done", async () => {
+      const { id } = await inTryIt(twoSteps("Runs after the landing."), bothPrepared);
+      const spec = specOf(id);
+      await landOwed(id);
+      const hook = join(bare, "hooks", "pre-receive");
+      writeFileSync(hook, "#!/bin/sh\necho 'main is protected' >&2\nexit 1\n");
+      chmodSync(hook, 0o755);
+      await runStep(id);
+      await waitFor(() => runFor(id, "Deploy the site")?.record?.state === "failed" && hive.card(id).state !== "working");
+      rmSync(hook);
+      await runStep(id);
+      await waitFor(() => hive.card(id).lane === "done");
+      expect(runFor(id, "Deploy the site")?.record?.state).toBe("done");
+      expect(runFor(id, "Post the link")?.record?.state).toBe("done");
+      const onMain = sh(bare, "show", `main:${spec}`);
+      expect(onMain).toMatch(lineOf("Verifier: Version 3 is up.", LINK, "Deploy the site"));
+      expect(onMain).toMatch(lineOf("Verifier: Version 3 is up.", LINK, "Post the link"));
+    });
+
+    it("keeps Retry the lane's last line while an earlier line still fails after a later step's line goes in", async () => {
+      const { id } = await inTryIt(twoSteps("Runs after the landing."), bothPrepared);
+      await landOwed(id);
+      // Origin refuses only the first step's line.
+      const hook = join(bare, "hooks", "pre-receive");
+      writeFileSync(hook, [
+        "#!/bin/sh",
+        "while read old new ref; do",
+        "  if git log -1 --format=%s \"$new\" | grep -q 'Deploy the site'; then echo 'no deploy lines' >&2; exit 1; fi",
+        "done",
+        "exit 0", "",
+      ].join("\n"));
+      chmodSync(hook, 0o755);
+      await runStep(id);
+      await waitFor(() => runFor(id, "Deploy the site")?.record?.state === "failed" && hive.card(id).state !== "working");
+      await hive.markDone(id);
+      expect(runFor(id, "Post the link")).toMatchObject({ state: "done", readBy: "you", record: { state: "done" } });
+      expect(runFor(id, "Deploy the site")?.record?.state).toBe("failed");
+      expect(hive.card(id)).toMatchObject({ lane: "ship", owed: null });
+      expect(db.chatFor(id, "ship").at(-1)).toMatchObject({
+        kind: "error", actions: ["retry"], message: expect.stringContaining("The hive couldn't record “Deploy the site”"),
+      });
+      expect(hive.forYou().items.find((i) => i.card.id === id)?.actions.map((a) => a.id)).toContain("retry");
+
+      rmSync(hook);
+      await hive.retry(id);
+      await waitFor(() => hive.card(id).lane === "done");
+      expect(runFor(id, "Deploy the site")?.record?.state).toBe("done");
+      expect(sh(bare, "show", `main:${specOf(id)}`)).toMatch(lineOf("Verifier: Version 3 is up.", LINK, "Deploy the site"));
+    });
+
+    it("records a line that failed in Try it when Land on main starts, so the landed commit holds it", async () => {
+      const { id, worktree } = await inTryIt();
+      const lock = join(sh(worktree, "rev-parse", "--absolute-git-dir"), "index.lock");
+      writeFileSync(lock, "");
+      await runStep(id);
+      rmSync(lock);
+      expect(runOf(id)).toMatchObject({ state: "done", record: { state: "failed" } });
+      expect(db.chatFor(id, "tryit").at(-1)).toMatchObject({
+        kind: "error", actions: ["retry"], message: expect.stringContaining(`The hive couldn't record “${STEP_NAME}”`),
+      });
+      await landIt(id);
+      expect(runOf(id)!.record?.state).toBe("done");
+      expect(sh(bare, "show", `main:${specOf(id)}`)).toMatch(lineOf("Verifier: Version 3 is up."));
+    });
+
+    it("refuses Accept, Send back, Back to Build and Land on main while a step's line goes onto the branch", async () => {
+      let release = () => {};
+      let held = Promise.resolve();
+      const hold = () => {
+        held = new Promise<void>((resolve) => { release = resolve; });
+      };
+      hive.close();
+      hive = hiveWith({
+        ...git,
+        recordOnBranch: async (...args: Parameters<typeof git.recordOnBranch>) => {
+          await held;
+          return git.recordOnBranch(...args);
+        },
+      });
+      const { id } = await inTryIt(twoSteps("Waits for your yes."), bothPrepared);
+
+      hold();
+      await runAndFind(id);
+      await waitFor(() => runFor(id, "Deploy the site")?.record?.state === "owed" && hive.card(id).state === "working");
+      await expect(hive.accept(id)).rejects.toMatchObject(WAIT);
+      await expect(hive.feedback(id, { text: "The title is wrong." })).rejects.toMatchObject(WAIT);
+      await expect(hive.backToBuild(id)).rejects.toMatchObject(WAIT);
+      release();
+      await waitFor(() => runFor(id, "Deploy the site")?.record?.state === "done" && hive.card(id).state !== "working");
+
+      await hive.accept(id);
+      expect(hive.card(id).lane).toBe("ship");
+      hold();
+      await runAndFind(id);
+      await waitFor(() => runFor(id, "Post the link")?.record?.state === "owed" && hive.card(id).state === "working");
+      await expect(hive.land(id, { owed: true })).rejects.toMatchObject(WAIT);
+      await expect(hive.backToBuild(id)).rejects.toMatchObject(WAIT);
+      release();
+      await waitFor(() => runFor(id, "Post the link")?.record?.state === "done" && hive.card(id).state !== "working");
+      expect(hive.card(id).lane).toBe("ship");
+    });
+
+    it("records a line a restart cut off, and Ship gets no Landing was cut off line", async () => {
+      const { id, worktree } = await inTryIt();
+      await hive.accept(id);
+      const key = hive.card(id).result!.steps[0]!.key;
+      db.updateCard(id, {
+        state: "working",
+        stepRuns: {
+          [key]: {
+            ...runOf(id)!, state: "done", readBy: "verifier", found: ["Version 3 is up."], link: LINK,
+            record: { state: "owed", path: specOf(id), line: LINE, commit: null, reason: null },
+          },
+        },
+      });
+      const restarted = hiveWith(git);
+      restarted.recoverAfterRestart();
+      await waitFor(() => runOf(id)?.record?.state === "done" && db.getCard(id)!.state !== "working");
+      expect(sh(worktree, "show", `HEAD:${specOf(id)}`).split("\n").at(-1)).toBe(LINE);
+      expect(db.chatFor(id, "ship").some((c) => c.kind === "error")).toBe(false);
+      restarted.close();
+    });
+
+    it("makes no commit for a line the file holds already, and sets the record done", async () => {
+      const { id, worktree } = await inTryIt();
+      const file = join(worktree, specOf(id));
+      writeFileSync(file, `${readFileSync(file, "utf8")}\n## Steps run\n\n${LINE}\n`);
+      sh(worktree, "commit", "-q", "-am", "The line by hand");
+      const before = commits(worktree);
+      const key = hive.card(id).result!.steps[0]!.key;
+      db.updateCard(id, {
+        stepRuns: {
+          [key]: {
+            ...runOf(id)!, state: "done", readBy: "verifier", found: ["Version 3 is up."], link: LINK,
+            record: { state: "owed", path: specOf(id), line: LINE, commit: null, reason: null },
+          },
+        },
+      });
+      const restarted = hiveWith(git);
+      restarted.recoverAfterRestart();
+      await waitFor(() => runOf(id)?.record?.state === "done");
+      expect(commits(worktree)).toBe(before);
+      expect(runOf(id)!.record).toMatchObject({ state: "done", commit: null });
+      restarted.close();
+    });
+  });
 });

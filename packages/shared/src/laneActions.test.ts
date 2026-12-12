@@ -753,6 +753,12 @@ describe("steps outside the repo", () => {
     expect(actions({ ...ship, lastChat: error(["retry"]) }).map((a) => a.id)).toEqual(["run-step", "mark-done", "retry", "pause"]);
   });
 
+  it("offers a landed Ship card with nothing owed, held by a line it couldn't record, only Retry and Pause", () => {
+    const held = { lane: "ship" as const, landed: true, step: null, lastChat: error(["retry"]) };
+    expect(actions(held).map((a) => a.id)).toEqual(["retry", "pause"]);
+    expect(actions(held).some((a) => a.id === "land")).toBe(false);
+  });
+
   it("makes Run the step the main action in Try it and after the landing, and carries Mark it done's question", () => {
     expect(one("run-step", { lane: "tryit", hasFeedback: true, step: owed() })?.primary).toBe(true);
     expect(one("run-step", { lane: "ship", step: owed({ landed: true }) })?.primary).toBe(true);

@@ -258,6 +258,12 @@ export interface LaneActionInput {
    * or null: nothing is owed.
    */
   step?: { name: string; when: StepWhen; state: StepState | null; landed: boolean } | null;
+  /**
+   * The card's commit is on main. A landed card held in Ship with no step owed, by a done step's line not yet recorded
+   * in the repo, offers the landed card's actions (docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md).
+   * Missing reads as `step?.landed`.
+   */
+  landed?: boolean;
 }
 
 /** A step or its read-back runs now. */
@@ -445,7 +451,7 @@ export function laneActions(input: LaneActionInput): LaneActionState[] {
   const all: readonly LaneActionId[] = LANE_ACTIONS[input.lane];
   // A paused card offers only Resume, and Back to Spec when a sign-off paused it. A waiting card offers only Stop
   // and Pause: everything else waits for the turn it's waiting to run.
-  const landedShip = input.lane === "ship" && !!input.step?.landed;
+  const landedShip = input.lane === "ship" && (!!input.step?.landed || !!input.landed);
   const ids = input.paused
     ? all.filter((id) => id === "resume" || (id === "back-to-spec" && !!input.pausedAtSignoff))
     : input.waiting

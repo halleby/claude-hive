@@ -490,4 +490,14 @@ describe("the spec writer's form for the result", () => {
     expect(parsed).not.toHaveProperty("error");
     expect(parsed).toMatchObject({ steps: [{ when: "yes" }] });
   });
+
+  it("names the card's own changelog entry in `Recorded in:`", () => {
+    const text = readFileSync(join(ROLES_DIR, "spec-writer.md"), "utf8").replace(/\r\n/g, "\n");
+    const blocks = [...text.matchAll(/```markdown\n([\s\S]*?)\n```/g)].map((m) => m[1]!);
+    const block = blocks.find((b) => b.includes("## The result"));
+    expect(block, "roles/spec-writer.md has no ```markdown block with `## The result`").toBeDefined();
+    const parsed = resultOf(`# A spec\n\n## Outcome\n\n- It works.\n\n${block}\n`);
+    expect(parsed).not.toHaveProperty("error");
+    expect(parsed).toMatchObject({ recordedIn: "docs/changelog/2026-12-11-review-page.md" });
+  });
 });

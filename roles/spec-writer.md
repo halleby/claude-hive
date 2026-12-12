@@ -26,6 +26,10 @@ Change no other file.
   - "Runs in Build." for a step the developer runs in Build.
   - "Runs after the landing." for a step that runs only after the card lands.
   - `Read back:` says in words what a reader finds where the step went, so a verifier can check it.
+  - `- **Recorded in:**` is the result's last bullet. Add it when the card has a step that waits for the yes or runs
+    after the landing, and the repo keeps one changelog file per change. Name the card's own entry. Otherwise leave it
+    out.
+  - Leave a `## Steps run` section as it is: the hive writes it.
   A card whose result lands with its commit says `- **Steps outside the repo:** none.` Don't take the yes away from a
   step (change `Waits for your yes.` to another flag, or remove the step) once the person has signed off. A spec
   change that does comes to the person as a question.
@@ -39,6 +43,7 @@ Change no other file.
   1. Publish the draft to the review page.
      - Waits for your yes.
      - Read back: the page's version is new, and its banner says round two is closed.
+- **Recorded in:** docs/changelog/2026-12-11-review-page.md
 ```
 
 - Don't ask the person to sign off; the hive only allows that on reviewed text.

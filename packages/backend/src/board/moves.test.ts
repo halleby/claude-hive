@@ -267,6 +267,12 @@ describe("a landing with a step still owed", () => {
     expect(laneAfterOwed(2)).toBe("ship");
   });
 
+  it("keeps a landed card in Ship while a done step's line isn't recorded", () => {
+    expect(laneAfterOwed(0, 1)).toBe("ship");
+    expect(laneAfterOwed(1, 1)).toBe("ship");
+    expect(laneAfterOwed(0, 0)).toBe("done");
+  });
+
   it("counts a step bug in the round's bugs", () => {
     const bugs = roundBugs({ round: 1, summary: "", bugs: [], smallBugs: [], stepBugs: [{ where: "Step: X", problem: "“X” didn't run in Build." }] } as unknown as CheckRound);
     expect(bugs).toEqual([{ where: "Step: X", problem: "“X” didn't run in Build." }]);

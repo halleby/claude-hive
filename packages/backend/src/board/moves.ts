@@ -131,10 +131,11 @@ export function laneAfterLanding(result: "landed" | "conflict" | "stopped", owed
 
 /**
  * Where a landed card that stayed in Ship goes once a step is done or marked done: Done when no step is owed any more,
- * else it stays in Ship (same spec, Ship keeps what is still owed).
+ * else it stays in Ship (same spec, Ship keeps what is still owed). A done step whose line isn't recorded in the repo
+ * yet holds it in Ship too (docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md, A record that fails).
  */
-export function laneAfterOwed(stillOwed: number): "ship" | "done" {
-  return stillOwed === 0 ? "done" : "ship";
+export function laneAfterOwed(stillOwed: number, linesOwed = 0): "ship" | "done" {
+  return stillOwed === 0 && linesOwed === 0 ? "done" : "ship";
 }
 
 /**

@@ -162,14 +162,18 @@ export async function createCardWorktree(
 /**
  * A checkpoint commit of one file on the worktree's branch: `git add -- <path>`, then `git commit -m <message> --
  * <path>`. The add is needed because the file may be new. Returns false when the file has no changes to commit.
+ * `noVerify` skips the repo's hooks, as `commitAll`'s checkpoints do: a step's record must not be lost to a hook.
  */
-export async function commitFile(worktree: string, path: string, message: string): Promise<boolean> {
+export async function commitFile(
+  worktree: string, path: string, message: string, opts?: { noVerify?: boolean },
+): Promise<boolean> {
   const add = await git(worktree, ["add", "--", path]);
   if (!add.ok) throw new GitError(reason(add.stderr));
   const staged = await git(worktree, ["diff", "--cached", "--quiet", "--", path]);
   if (staged.ok) return false; // nothing staged for this file
-  const commit = await git(worktree, ["commit", "-q", "-m", message, "--", path]);
-  if (!commit.ok) throw new GitError(reason(commit.stderr));
+  const verify = opts?.noVerify ? ["--no-verify"] : [];
+  const commit = await git(worktree, ["commit", "-q", ...verify, "-m", message, "--", path]);
+  if (!commit.ok) throw new GitError(reason(commit.stderr || commit.stdout));
   return true;
 }
 
@@ -372,3 +376,4 @@ export function cardSlug(title: string, id: string): string {
 export * from "./localFiles";
 export * from "./ship";
 export * from "./rulebook";
+export * from "./record";
