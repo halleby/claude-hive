@@ -174,15 +174,29 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
 
   const killGroup = (child: ChildProcess, signal: "SIGTERM" | "SIGKILL") => killTree(child, signal);
 
-  /** SIGTERM, SIGKILL after the grace, then a short wait for the exit to be seen. */
-  async function endChild(child: ChildProcess) {
-    if (!alive(child)) return;
-    killGroup(child, "SIGTERM");
-    const deadline = Date.now() + graceMs;
-    while (alive(child) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-    if (alive(child)) killGroup(child, "SIGKILL");
-    while (alive(child) && Date.now() < deadline + 2000) await new Promise((r) => setTimeout(r, 50));
+  /** Settles once none of `children` is alive, or after `ms`. */
+  async function exited(children: ChildProcess[], ms: number) {
+    const deadline = Date.now() + ms;
+    while (children.some(alive) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
   }
+
+  /**
+   * SIGTERM, SIGKILL after the grace, then a short wait for the exit to be seen. Each wait counts from when its kill
+   * has run: on Windows `killTree` scans for the tree before taskkill, which takes seconds on a busy machine, and a
+   * wait counted from the press could end before the tree did (docs/changelog/2026-12-13-stop-waits-for-taskkill.md).
+   */
+  async function endChildren(children: ChildProcess[]) {
+    const live = children.filter(alive);
+    if (!live.length) return;
+    await Promise.all(live.map((child) => killGroup(child, "SIGTERM")));
+    await exited(live, graceMs);
+    const left = live.filter(alive);
+    if (!left.length) return;
+    await Promise.all(left.map((child) => killGroup(child, "SIGKILL")));
+    await exited(left, 2000);
+  }
+
+  const endChild = (child: ChildProcess) => endChildren([child]);
 
   function launchOnce(once: OnceProc) {
     const { entry } = once;
@@ -304,8 +318,9 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
       if (Date.now() - started > readyMs) {
         proc.stopping = true;
         proc.reason = `Didn't come up in ${Math.round(readyMs / 60_000) || 1} minutes.`;
-        killGroup(child, "SIGTERM");
-        setTimeout(() => alive(child) && killGroup(child, "SIGKILL"), graceMs).unref?.();
+        void killGroup(child, "SIGTERM").then(() => {
+          setTimeout(() => alive(child) && void killGroup(child, "SIGKILL"), graceMs).unref?.();
+        });
         return;
       }
       setTimeout(() => void poll(), 500).unref?.();
@@ -318,12 +333,8 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
     for (const p of live) {
       p.stopping = true;
       p.reason = "Stopped.";
-      killGroup(p.child!, "SIGTERM");
     }
-    const deadline = Date.now() + graceMs;
-    while (live.some((p) => alive(p.child)) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-    for (const p of live) if (alive(p.child)) killGroup(p.child!, "SIGKILL");
-    while (live.some((p) => alive(p.child)) && Date.now() < deadline + 2000) await new Promise((r) => setTimeout(r, 50));
+    await endChildren(live.map((p) => p.child!));
   }
 
   return {
@@ -787,7 +798,7 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
     let lingering: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
       timedOut = true;
-      killTree(child, "SIGKILL");
+      void killTree(child, "SIGKILL");
       // `close` waits for the output pipes, and a process the kill didn't reach can hold them open for good.
       // The answer is the same either way, so it isn't waited for longer than this.
       lingering = setTimeout(() => {

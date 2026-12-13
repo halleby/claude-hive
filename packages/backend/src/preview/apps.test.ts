@@ -12,6 +12,12 @@ import { acceptsConnections, freePorts, waitFor } from "../testing";
 
 const listening = acceptsConnections;
 
+/**
+ * A time limit, doubled on Windows: a stop there scans for the marked processes before taskkill, up to 5 s on a busy
+ * machine (docs/changelog/2026-12-13-stop-waits-for-taskkill.md).
+ */
+const limit = (ms: number) => (process.platform === "win32" ? ms * 2 : ms);
+
 /** A node server on a port, behind `sh -c` like the setup's commands, so stopping must take the whole group. */
 const server = (port: number, extra = ""): AppEntry => ({
   what: `server on ${port}`,
@@ -61,8 +67,9 @@ describe("the app runner", () => {
   let runner: AppRunner;
   afterEach(async () => {
     await runner.clear("card");
-    rmSync(worktree, { recursive: true, force: true });
-  });
+    // On Windows the tree ends through taskkill, which lets go of the folder a moment after the shell is gone.
+    rmSync(worktree, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
+  }, limit(30000));
   const make = (options: { readyMs?: number } = {}) => {
     worktree = mkdtempSync(join(tmpdir(), "hive-apps-"));
     mkdirSync(join(worktree, "app"));
@@ -79,7 +86,7 @@ describe("the app runner", () => {
     expect(runner.status("card")[0]!.state).toBe("starting");
     await runner.settled("card");
     expect(runner.status("card")[0]!.state).toBe("running");
-  }, 20000);
+  }, limit(20000));
 
   it("settles once a process that doesn't come up has stopped", async () => {
     make({ readyMs: 600 });
@@ -91,7 +98,7 @@ describe("the app runner", () => {
     await runner.settled("card");
     expect(runner.status("card").map((p) => p.state)).toEqual(["stopped", "stopped"]);
     expect(runner.status("card")[0]!.reason).toMatch(/^Didn't come up in/);
-  }, 15000);
+  }, limit(15000));
 
   it("starts each process in its folder, shows it running once its port listens, and stops the whole group", async () => {
     make();
@@ -109,7 +116,7 @@ describe("the app runner", () => {
     expect(runner.status("card")[0]).toMatchObject({ state: "stopped", reason: "Stopped." });
     expect(await listening(port)).toBe(false);
     expect(changes).toContain("state");
-  }, 20000);
+  }, limit(20000));
 
   it("strips terminal colour codes from the output", async () => {
     make();
@@ -131,9 +138,9 @@ describe("the app runner", () => {
     make({ readyMs: 600 });
     const [port] = await freePorts(1);
     runner.start("card", [{ what: "silent", command: "sleep 30", dir: ".", port, url: null }], worktree, () => {});
-    await waitFor(() => runner.status("card")[0]!.state === "stopped", 8000);
+    await waitFor(() => runner.status("card")[0]!.state === "stopped", limit(8000));
     expect(runner.status("card")[0]!.reason).toMatch(/^Didn't come up in/);
-  }, 15000);
+  }, limit(15000));
 
   it("doesn't start a refused entry, and starts only what isn't running", async () => {
     make();
@@ -145,7 +152,7 @@ describe("the app runner", () => {
     const output = runner.status("card")[0]!.output;
     runner.start("card", [server(port)], worktree, () => {});
     expect(runner.status("card")[0]).toMatchObject({ state: "running", output });
-  }, 20000);
+  }, limit(20000));
 
   it("runs a command to its end, and kills one past its time limit", async () => {
     make();
@@ -153,7 +160,7 @@ describe("the app runner", () => {
     expect(await runToEnd("echo bad; exit 2", worktree, 5000)).toMatchObject({ ok: false, reason: "It exited with 2.", output: ["bad"] });
     const slow = await runToEnd("echo start; sleep 30", worktree, 300);
     expect(slow).toMatchObject({ ok: false, reason: expect.stringMatching(/^It ran longer than/) });
-  }, 15000);
+  }, limit(15000));
 
   // docs/changelog/2026-12-03-ship-runs-failing-tests-once-more.md: Ship names the failures, which the last lines miss.
   it("keeps the lines that name a failure from the whole run, each once, and the exit code", async () => {
@@ -196,7 +203,7 @@ describe("the app runner", () => {
     // The last lines no longer hold any of them.
     expect(result.output).toHaveLength(2000);
     expect(result.output[0]).toBe("line 100");
-  }, 15000);
+  }, limit(15000));
 
   it("keeps the first 40 failure lines, and a run past its time limit has no exit code", async () => {
     make();
@@ -205,7 +212,7 @@ describe("the app runner", () => {
     expect(many.ok ? [] : many.failures).toEqual(Array.from({ length: 40 }, (_, i) => `FAIL case ${i}`));
     const slow = await runToEnd("echo start; sleep 30", worktree, 300);
     expect(slow).toMatchObject({ ok: false, code: null });
-  }, 15000);
+  }, limit(15000));
 
   // docs/specs/2026-12-06-ship-s-test-run-stops-failing-on-flaky-t.md: the files come from the whole run, past the
   // 40 lines it keeps.
@@ -224,7 +231,7 @@ describe("the app runner", () => {
     expect(result.failures).toHaveLength(40);
     expect(result.files).toEqual(["src/late.test.ts"]);
     expect(await runToEnd("echo start; sleep 30", worktree, 300)).toMatchObject({ ok: false, files: [] });
-  }, 15000);
+  }, limit(15000));
 
   it("ends the tree of every command still running as the hive exits, and touches none that has ended", async () => {
     make();
@@ -249,7 +256,7 @@ describe("the app runner", () => {
       }
     });
     killRunsToEnd();
-  }, 30000);
+  }, limit(30000));
 });
 
 // The setup's command that runs once (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md, The run-once
@@ -263,7 +270,7 @@ describe("the run-once", () => {
     await runner.clear("card");
     // On Windows the tree ends through taskkill, which lets go of the folder a moment after the shell is gone.
     rmSync(worktree, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
-  }, 30000);
+  }, limit(30000));
   const make = () => {
     worktree = mkdtempSync(join(tmpdir(), "hive-once-"));
     mkdirSync(join(worktree, "app"));
@@ -280,36 +287,36 @@ describe("the run-once", () => {
     await runner.runOnce("card", once("sleep 1 && echo installed"), worktree, onChange, { afterServers: true });
     expect(state()).toBe("running");
     expect(changes).toContain("started");
-    await waitFor(() => state() === "done", 10000);
+    await waitFor(() => state() === "done", limit(10000));
     const status = runner.onceStatus("card")!;
     expect(status).toMatchObject({ what: "Install", command: "sleep 1 && echo installed", reason: null, outOfDate: false });
     expect(status.output).toContain("installed");
     expect(Date.parse(status.endedAt!)).toBeGreaterThanOrEqual(Date.parse(status.startedAt!));
-  }, 15000);
+  }, limit(15000));
 
   it("runs in its folder, and is failed with its exit and output on anything but 0", async () => {
     make();
     await runner.runOnce("card", once("pwd; echo boom; exit 1", { dir: "app" }), worktree, onChange, { afterServers: false });
-    await waitFor(() => state() === "failed", 10000);
+    await waitFor(() => state() === "failed", limit(10000));
     const status = runner.onceStatus("card")!;
     expect(status.reason).toBe("It exited with 1.");
     expect(status.output.at(-1)).toBe("boom");
     expect(status.output[0]).toMatch(/app$/);
-  }, 15000);
+  }, limit(15000));
 
   it("is stopped by Stop within the grace, ended and run again by Run again, and ended by clear", async () => {
     make();
     await runner.runOnce("card", once("sleep 30"), worktree, onChange, { afterServers: false });
     const began = Date.now();
     await runner.stopOnce("card");
-    expect(Date.now() - began).toBeLessThan(6000);
+    expect(Date.now() - began).toBeLessThan(limit(6000));
     expect(runner.onceStatus("card")).toMatchObject({ state: "stopped", reason: "You stopped it." });
 
     await runner.runOnce("card", once("echo first; sleep 30"), worktree, onChange, { afterServers: false });
-    await waitFor(() => runner.onceStatus("card")!.output.includes("first"), 10000);
+    await waitFor(() => runner.onceStatus("card")!.output.includes("first"), limit(10000));
     await runner.runOnce("card", once("echo second; sleep 30"), worktree, onChange, { afterServers: false });
     expect(state()).toBe("running");
-    await waitFor(() => runner.onceStatus("card")!.output.includes("second"), 10000);
+    await waitFor(() => runner.onceStatus("card")!.output.includes("second"), limit(10000));
     expect(runner.onceStatus("card")!.output).not.toContain("first");
     // The replaced run's exit never reaches the run there is now.
     await new Promise((r) => setTimeout(r, 300));
@@ -317,7 +324,7 @@ describe("the run-once", () => {
 
     await runner.clear("card");
     expect(runner.onceStatus("card")).toBeNull();
-  }, 30000);
+  }, limit(30000));
 
   it("stays not run with the refusal as its reason when its entry is refused, and never spawns", async () => {
     make();
@@ -336,10 +343,10 @@ describe("the run-once", () => {
     await runner.stopOnce("card", { idle: true });
     expect(runner.onceStatus("card")).toMatchObject({ state: "idle", reason: null });
     await runner.runOnce("card", once("exit 2"), worktree, onChange, { afterServers: false });
-    await waitFor(() => state() === "failed", 10000);
+    await waitFor(() => state() === "failed", limit(10000));
     await runner.stopOnce("card", { idle: true });
     expect(runner.onceStatus("card")).toMatchObject({ state: "idle", reason: null });
-  }, 20000);
+  }, limit(20000));
 
   it("is marked out of date only when done, running or stopped, and the next run clears it", async () => {
     make();
@@ -347,10 +354,10 @@ describe("the run-once", () => {
     await runner.runOnce("card", once("x", { refused: "No." }), worktree, onChange, { afterServers: false });
     expect(runner.markOutOfDate("card")).toBe(false);
     await runner.runOnce("card", once("exit 1"), worktree, onChange, { afterServers: false });
-    await waitFor(() => state() === "failed", 10000);
+    await waitFor(() => state() === "failed", limit(10000));
     expect(runner.markOutOfDate("card")).toBe(false);
     await runner.runOnce("card", once("echo ok"), worktree, onChange, { afterServers: false });
-    await waitFor(() => state() === "done", 10000);
+    await waitFor(() => state() === "done", limit(10000));
     expect(runner.markOutOfDate("card")).toBe(true);
     expect(runner.markOutOfDate("card")).toBe(false);
     expect(runner.onceStatus("card")!.outOfDate).toBe(true);
@@ -359,7 +366,7 @@ describe("the run-once", () => {
     expect(runner.markOutOfDate("card")).toBe(true);
     await runner.stopOnce("card");
     expect(runner.onceStatus("card")).toMatchObject({ state: "stopped", outOfDate: true });
-  }, 20000);
+  }, limit(20000));
 
   describe("after the servers", () => {
     /** The ports this test's servers took. */
@@ -374,7 +381,7 @@ describe("the run-once", () => {
     afterEach(async () => {
       if (ports.length) await lsofPorts.stopListeners(ports, worktree);
       ports = [];
-    }, 30000);
+    }, limit(30000));
 
     /** A node server that takes a moment before it listens, so the run-once has to wait for it. */
     const slowServer = (port: number): AppEntry => ({
@@ -391,10 +398,10 @@ describe("the run-once", () => {
       runner.start("card", [slowServer(port)], worktree, () => {});
       await runner.runOnce("card", once("echo installed"), worktree, onChange, { afterServers: true });
       expect(state()).toBe("waiting");
-      await waitFor(() => runner.status("card")[0]!.state === "running", 15000);
-      await waitFor(() => state() === "done", 10000);
+      await waitFor(() => runner.status("card")[0]!.state === "running", limit(15000));
+      await waitFor(() => state() === "done", limit(10000));
       expect(runner.onceStatus("card")!.output).toContain("installed");
-    }, 30000);
+    }, limit(30000));
 
     it("is dropped, naming the server, when a server stops before it's up; a refused one counts", async () => {
       make();
@@ -402,14 +409,14 @@ describe("the run-once", () => {
       runner.start("card", [{ what: "Sync server", command: "sleep 1; exit 3", dir: ".", port: sync, url: null }], worktree, () => {});
       await runner.runOnce("card", once("touch ran"), worktree, onChange, { afterServers: true });
       expect(state()).toBe("waiting");
-      await waitFor(() => state() === "idle", 10000);
+      await waitFor(() => state() === "idle", limit(10000));
       expect(runner.onceStatus("card")!.reason).toBe("Didn't run: Sync server didn't start.");
       expect(existsSync(join(worktree, "ran"))).toBe(false);
 
       runner.start("card", [{ ...slowServer(api), what: "API", refused: "Its port 80 is outside the card's ports." }], worktree, () => {});
       await runner.runOnce("card", once("touch ran"), worktree, onChange, { afterServers: true });
       expect(runner.onceStatus("card")).toMatchObject({ state: "idle", reason: "Didn't run: API didn't start." });
-    }, 20000);
+    }, limit(20000));
 
     it("is dropped by the servers' Stop, and keeps waiting through their Restart", async () => {
       make();
@@ -426,8 +433,8 @@ describe("the run-once", () => {
       expect(state()).toBe("waiting");
       runner.start("card", [slowServer(third)], worktree, () => {});
       expect(state()).toBe("waiting");
-      await waitFor(() => state() === "done", 15000);
-    }, 40000);
+      await waitFor(() => state() === "done", limit(15000));
+    }, limit(40000));
 
     it("is left alone by the servers' Stop once it runs", async () => {
       make();
@@ -436,6 +443,6 @@ describe("the run-once", () => {
       expect(state()).toBe("running");
       await runner.stop("card");
       expect(state()).toBe("running");
-    }, 15000);
+    }, limit(15000));
   });
 });

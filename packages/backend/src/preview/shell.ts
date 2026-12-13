@@ -103,28 +103,34 @@ export function spawnShell(command: string, cwd: string): ChildProcess {
   return child;
 }
 
-/** Ends a process `spawnShell` started and everything under it. On Windows both signals end the tree at once. */
-export function killTree(child: ChildProcess, signal: "SIGTERM" | "SIGKILL"): void {
-  if (!child.pid) return;
+/**
+ * Ends a process `spawnShell` started and everything under it. On Windows both signals end the tree at once, and the
+ * promise settles once taskkill has run: the scan for the marked processes before it takes up to `SCAN_MS` on a busy
+ * machine, and taskkill itself up to `SCAN_MS` more, so a caller that waits for the exit counts from there. Elsewhere
+ * it settles at once. It never rejects.
+ */
+export function killTree(child: ChildProcess, signal: "SIGTERM" | "SIGKILL"): Promise<void> {
+  if (!child.pid) return Promise.resolve();
   if (!WINDOWS) {
     try {
       process.kill(-child.pid, signal);
     } catch {
       // the group is gone already
     }
-    return;
+    return Promise.resolve();
   }
-  const end = (scan: string) => {
-    const args = taskkillArgs(child, scan);
-    if (!args) return;
-    execFile("taskkill", args, { windowsHide: true }, () => {
-      // taskkill fails when part of the tree is gone already
-    });
-  };
-  const scan = scanArgs(child);
-  if (!scan) return end("");
-  // Whatever the scan printed is used, also when it failed or ran out of time: the shell's own tree still ends.
-  execFile(scan.sh, scan.args, { windowsHide: true, timeout: SCAN_MS }, (_error, stdout) => end(String(stdout ?? "")));
+  return new Promise<void>((resolve) => {
+    const end = (scan: string) => {
+      const args = taskkillArgs(child, scan);
+      if (!args) return resolve();
+      // taskkill fails when part of the tree is gone already. Stop waits for it, so it gets a time limit too.
+      execFile("taskkill", args, { windowsHide: true, timeout: SCAN_MS }, () => resolve());
+    };
+    const scan = scanArgs(child);
+    if (!scan) return end("");
+    // Whatever the scan printed is used, also when it failed or ran out of time: the shell's own tree still ends.
+    execFile(scan.sh, scan.args, { windowsHide: true, timeout: SCAN_MS }, (_error, stdout) => end(String(stdout ?? "")));
+  });
 }
 
 /** As `killTree` with SIGKILL, but done before it returns: for the hive's own exit, when nothing async still runs. */
