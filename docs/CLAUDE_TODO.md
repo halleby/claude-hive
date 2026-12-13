@@ -32,7 +32,9 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   render. On 2026-12-08 two more full runs each failed one file that passed alone: `src/push.attack.test.ts` ("keeps
   another phone's endpoint, handed in as this phone's own, on this phone's row alone": 2 sealed pushes, not 1), and
   `src/forYou.test.ts` at import, when `CAN_SYMLINK` in `src/testing.ts` got `EPERM` removing its
-  `hive-symlink-probe-*` folder. Each wants its root cause found and fixed. Surfaced by
+  `hive-symlink-probe-*` folder. On 2026-12-12 and 2026-12-13, `src/steps.test.ts` "writes an earlier failed line
+  with a later step's line, so a landed card reaches Done", added by `0903f77`, failed in all three full runs of one
+  landing, after 25–42 s each, and passed when run alone. Each wants its root cause found and fixed. Surfaced by
   `2026-12-03-ship-runs-failing-tests-once-more`. `2026-12-08-ship-lands-when-no-test-file-fails-twice` moved
   `src/preview/apps.test.ts`, `ports.test.ts` and `windowsProcesses.test.ts` from fixed card-range ports to free ports
   from the system, and Ship now lands when no test file failed in both of its runs. Ship's two runs only hide the
