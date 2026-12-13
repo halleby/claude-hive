@@ -37,7 +37,9 @@ const sh = (cwd: string, ...args: string[]) =>
 
 // Each landing fetches, squashes, tests and pushes with real git, which outruns vitest's default 5 seconds on a busy
 // machine, such as when Ship runs this suite on a squash (the same limit as queue.test.ts).
-describe("Ship lane", { timeout: 30_000 }, () => {
+// Windows: a conflict's trip to Build and back took 23 s alone and 33-36 s in a full run
+// (docs/changelog/2026-12-13-longer-test-waits-on-windows.md).
+describe("Ship lane", { timeout: process.platform === "win32" ? 60_000 : 30_000 }, () => {
   let db: HiveDb;
   let runner: FakeRunner;
   let hive: Hive;

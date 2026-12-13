@@ -301,8 +301,14 @@ export class FakeSounds implements SystemSounds {
 /** Let promise callbacks run. */
 export const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+/**
+ * How long `waitFor` waits by default. A git command takes 110-350 ms to start on a busy Windows machine, so one line
+ * recorded on main (fetch, commit, push, move main) takes 7-9 s there (docs/changelog/2026-12-13-longer-test-waits-on-windows.md).
+ */
+const WAIT_MS = process.platform === "win32" ? 30_000 : 10_000;
+
 /** Wait until `condition` holds, for work that runs real git processes in the background (Build's start and end). */
-export async function waitFor(condition: () => boolean, timeoutMs = 10_000): Promise<void> {
+export async function waitFor(condition: () => boolean, timeoutMs = WAIT_MS): Promise<void> {
   const start = Date.now();
   while (!condition()) {
     if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out");

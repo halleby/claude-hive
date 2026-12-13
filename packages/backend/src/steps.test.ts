@@ -51,7 +51,9 @@ const issue = { where: "Design, Storage", problem: "The spec names a table that 
 const sh = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" }).trim();
 
-describe("steps outside the repo", { timeout: 60_000 }, () => {
+// Windows: a landed card's lines go onto main one after another, 7-9 s each there
+// (docs/changelog/2026-12-13-longer-test-waits-on-windows.md).
+describe("steps outside the repo", { timeout: process.platform === "win32" ? 120_000 : 60_000 }, () => {
   let db: HiveDb;
   let runner: FakeRunner;
   let hive: Hive;

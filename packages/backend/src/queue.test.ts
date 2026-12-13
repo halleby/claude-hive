@@ -36,7 +36,9 @@ function gate() {
 
 // Several landings in a row, each fetching, squashing and pushing with real git, outrun vitest's default 5 seconds on a
 // busy machine.
-describe("the Land on main queue", { timeout: 30_000 }, () => {
+// Windows: three cards landing in a row took 35-37 s in a full run
+// (docs/changelog/2026-12-13-longer-test-waits-on-windows.md).
+describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_000 : 30_000 }, () => {
   let db: HiveDb;
   let runner: FakeRunner;
   let hive: Hive;
