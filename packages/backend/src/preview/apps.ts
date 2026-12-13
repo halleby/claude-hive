@@ -7,7 +7,7 @@ import type { ChildProcess } from "node:child_process";
 import { join } from "node:path";
 import type { AppProcess, OnceProcess } from "@hive/shared";
 import { listeners } from "./ports";
-import { killTree, killTreeSync, spawnShell } from "./shell";
+import { killTree, killTreesSync, spawnShell } from "./shell";
 
 /** One process to run, checked by the hive: its folder is inside the worktree and its port is the card's. */
 export interface AppEntry {
@@ -458,8 +458,9 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
       return true;
     },
     killAll() {
-      for (const procs of cards.values()) for (const p of procs) if (alive(p.child)) killTreeSync(p.child!);
-      for (const once of onces.values()) if (alive(once.child)) killTreeSync(once.child!);
+      // One scan and one taskkill for every app and run-once command, so the exit's time doesn't grow with their number.
+      const children = [...[...cards.values()].flat().map((p) => p.child), ...[...onces.values()].map((once) => once.child)];
+      killTreesSync(children.filter((child): child is ChildProcess => alive(child)));
     },
   };
 }
@@ -733,18 +734,16 @@ export type FailedRun = Extract<RunResult, { ok: false }>;
 const runs = new Set<ChildProcess>();
 
 /**
- * As the hive exits: ends the tree of every command `runToEnd` still runs, synchronously, with `killTreeSync` as
+ * As the hive exits: ends the tree of every command `runToEnd` still runs, synchronously, with `killTreesSync` as
  * `processApps().killAll()` does. Each runs apart from the hive's terminal, so a Ctrl+C never reaches it, and a
  * landing's tests would otherwise run on in a worktree that the restart's recovery switches back to its branch
  * (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
  */
 export function killRunsToEnd(): void {
-  for (const child of runs) {
-    try {
-      killTreeSync(child);
-    } catch {
-      // the tree is gone already
-    }
+  try {
+    killTreesSync([...runs]);
+  } catch {
+    // the trees are gone already
   }
 }
 
@@ -798,22 +797,29 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
     let lingering: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
       timedOut = true;
-      void killTree(child, "SIGKILL");
       // `close` waits for the output pipes, and a process the kill didn't reach can hold them open for good.
-      // The answer is the same either way, so it isn't waited for longer than this.
-      lingering = setTimeout(() => {
-        child.stdout?.destroy();
-        child.stderr?.destroy();
-        resolve(tooLong());
-      }, LINGER_MS);
+      // The answer is the same either way, so it isn't waited for longer than this. The wait counts from when the
+      // kill has run: on Windows its scan can take longer than LINGER_MS, and a run that answered before then would
+      // leave its tree running beside the next one.
+      void killTree(child, "SIGKILL").then(() => {
+        if (closed) return;
+        lingering = setTimeout(() => {
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          resolve(tooLong());
+        }, LINGER_MS);
+      });
     }, timeoutMs);
+    let closed = false;
     child.on("error", (error) => {
+      closed = true;
       runs.delete(child);
       clearTimeout(timer);
       clearTimeout(lingering);
       resolve({ ok: false, reason: `It couldn't start: ${error.message}`, output, code: null, failures, files });
     });
     child.on("close", (code, signal) => {
+      closed = true;
       runs.delete(child);
       clearTimeout(timer);
       clearTimeout(lingering);
