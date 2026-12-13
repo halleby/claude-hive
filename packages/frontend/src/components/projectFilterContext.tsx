@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
+import { projectFolders, type ProjectFolders } from "./projectFolders";
 import { applyProjectEvent } from "./projectList";
 
 /**
@@ -13,25 +14,41 @@ export const PROJECT_FILTER_KEY = "hive.projectFilter";
 export interface ProjectFilterValue {
   /** Every project, in board order. */
   projects: ProjectSummary[];
+  /** The project folders among them, found from their paths as on Home (`projectFolders`). */
+  folders: ProjectFolders;
   isShown: (projectId: string) => boolean;
   /** At least one existing project is hidden. */
   filtered: boolean;
-  /** "All projects" · a project's name · "3 projects" */
+  /** "All projects" · a project's or folder's name · "All but clau-apps" · "3 projects" */
   label: string;
   showAll: () => void;
-  toggle: (projectId: string) => void;
+  /** Hides them all while all of them show and a project outside them still would; else shows them all. */
+  toggle: (projectIds: string[]) => void;
+  /** Shows only these projects. */
+  only: (projectIds: string[]) => void;
+  /** A project outside these still shows, so hiding them leaves something on the page. */
+  canHide: (projectIds: string[]) => boolean;
 }
 
 const ALL_PROJECTS = "All projects";
 
 const EVERYTHING: ProjectFilterValue = {
   projects: [],
+  folders: { folders: [], folderOf: new Map() },
   isShown: () => true,
   filtered: false,
   label: ALL_PROJECTS,
   showAll: () => {},
   toggle: () => {},
+  only: () => {},
+  canHide: () => false,
 };
+
+/** The folder whose projects are exactly `ids`, all of them and nothing else; null for none. */
+function folderExactly(folders: ProjectFolders, ids: string[]) {
+  const set = new Set(ids);
+  return folders.folders.find((f) => f.projectIds.length === set.size && f.projectIds.every((id) => set.has(id))) ?? null;
+}
 
 const ProjectFilterContext = createContext<ProjectFilterValue>(EVERYTHING);
 
@@ -112,14 +129,23 @@ export function ProjectFilterProvider({ children }: { children: ReactNode }) {
     }
   }, [loaded, hidden, projects]);
 
+  const folders = useMemo(() => projectFolders(projects), [projects]);
   const isShown = useCallback((projectId: string) => !effective.has(projectId), [effective]);
   const filtered = loaded && effective.size > 0;
 
+  // docs/specs/2026-12-12-folders-in-the-projects-filter.md, The label: checked in this order.
   const label = useMemo(() => {
     if (!filtered) return ALL_PROJECTS;
     const shown = projects.filter((p) => !effective.has(p.id));
-    return shown.length === 1 ? shown[0]!.name : `${shown.length} projects`;
-  }, [filtered, projects, effective]);
+    const hidden = projects.filter((p) => effective.has(p.id));
+    if (shown.length === 1) return shown[0]!.name;
+    const shownFolder = folderExactly(folders, shown.map((p) => p.id));
+    if (shownFolder) return shownFolder.name;
+    if (hidden.length === 1) return `All but ${hidden[0]!.name}`;
+    const hiddenFolder = folderExactly(folders, hidden.map((p) => p.id));
+    if (hiddenFolder) return `All but ${hiddenFolder.name}`;
+    return `${shown.length} projects`;
+  }, [filtered, projects, effective, folders]);
 
   // Besides the clearing above, only the actions write, and each write keeps only the ids of projects that exist.
   const commit = useCallback(
@@ -134,32 +160,55 @@ export function ProjectFilterProvider({ children }: { children: ReactNode }) {
     if (loaded) commit(new Set());
   }, [loaded, commit]);
 
-  // Ticking picks what to include: from All projects, a tick shows only that project; unticking the last shown
-  // project, or showing the last hidden one, is All projects again.
+  // Each action keeps only the ids of projects that exist, and does nothing before the list has loaded.
+  const existing = useCallback(
+    (projectIds: string[]) => {
+      const wanted = new Set(projectIds);
+      return projects.filter((p) => wanted.has(p.id)).map((p) => p.id);
+    },
+    [projects],
+  );
+
+  const canHide = useCallback(
+    (projectIds: string[]) => {
+      const inside = new Set(projectIds);
+      return projects.some((p) => !inside.has(p.id) && !effective.has(p.id));
+    },
+    [projects, effective],
+  );
+
+  // A tick means shown: hiding the last shown project is refused, and showing the last hidden one leaves the hidden
+  // set empty, which is All projects. A folder that shows only some of its projects shows them all.
   const toggle = useCallback(
-    (projectId: string) => {
-      if (!loaded || !projects.some((p) => p.id === projectId)) return;
-      let next: Set<string>;
-      if (effective.size === 0) {
-        next = new Set(projects.filter((p) => p.id !== projectId).map((p) => p.id));
-      } else if (effective.has(projectId)) {
-        next = new Set(effective);
-        next.delete(projectId);
+    (projectIds: string[]) => {
+      const ids = existing(projectIds);
+      if (!loaded || ids.length === 0) return;
+      const next = new Set(effective);
+      if (ids.every((id) => !effective.has(id))) {
+        if (!canHide(ids)) return;
+        for (const id of ids) next.add(id);
       } else {
-        next = new Set(effective);
-        next.add(projectId);
-        if (projects.every((p) => next.has(p.id))) next = new Set();
+        for (const id of ids) next.delete(id);
       }
       commit(next);
     },
-    [loaded, projects, effective, commit],
+    [loaded, existing, effective, canHide, commit],
+  );
+
+  const only = useCallback(
+    (projectIds: string[]) => {
+      const ids = new Set(existing(projectIds));
+      if (!loaded || ids.size === 0) return;
+      commit(new Set(projects.filter((p) => !ids.has(p.id)).map((p) => p.id)));
+    },
+    [loaded, existing, projects, commit],
   );
 
   // The same filter at every width: a phone sets it from Home, beside By status / By project
   // (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md).
   const value = useMemo<ProjectFilterValue>(
-    () => ({ projects, isShown, filtered, label, showAll, toggle }),
-    [projects, isShown, filtered, label, showAll, toggle],
+    () => ({ projects, folders, isShown, filtered, label, showAll, toggle, only, canHide }),
+    [projects, folders, isShown, filtered, label, showAll, toggle, only, canHide],
   );
   return <ProjectFilterContext.Provider value={value}>{children}</ProjectFilterContext.Provider>;
 }

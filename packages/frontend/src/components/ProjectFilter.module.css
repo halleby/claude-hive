@@ -47,6 +47,7 @@
   box-shadow: var(--shadow-popover);
 }
 
+/* A row: the label with the box, the mark and the name, which takes the free width, then Only at its end */
 .row {
   display: flex;
   align-items: center;
@@ -56,15 +57,38 @@
   padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
   color: var(--color-text);
-  cursor: pointer;
 }
 
 .row:hover {
   background: var(--color-popover-hover);
 }
 
+.pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+  cursor: pointer;
+}
+
+/* A greyed box says why in its row's title */
+.pick:has(:disabled) {
+  cursor: not-allowed;
+}
+
 .name {
   overflow-wrap: anywhere;
+}
+
+.only {
+  flex: none;
+}
+
+/* A folder's projects, under its row */
+.folder {
+  padding-left: var(--space-6);
 }
 
 .divider {

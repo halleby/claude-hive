@@ -30,10 +30,10 @@ import { api } from "../api/client";
 import { ProjectFilter } from "./ProjectFilter";
 import { ProjectFilterProvider } from "./projectFilterContext";
 
-const project = (id: string, name: string): ProjectSummary => ({
+const project = (id: string, name: string, path = `/r/${id}`): ProjectSummary => ({
   id,
   name,
-  path: `/r/${id}`,
+  path,
   trustWarning: false,
   notify: true,
   color: "blue",
@@ -41,6 +41,13 @@ const project = (id: string, name: string): ProjectSummary => ({
 });
 const boardOf = (...projects: ProjectSummary[]): BoardResponse => ({ projects, cards: [], chats: [] });
 const three = [project("A", "A"), project("B", "B"), project("C", "C")];
+// clau-apps holds one and two; hive and flux sit beside it in /w, so it's a folder as on Home.
+const withFolder = [
+  project("H", "hive", "/w/hive"),
+  project("O", "one", "/w/clau-apps/one"),
+  project("T", "two", "/w/clau-apps/two"),
+  project("F", "flux", "/w/flux"),
+];
 
 async function show(projects: ProjectSummary[] = three) {
   const spy = vi.spyOn(api, "board").mockResolvedValue(boardOf(...projects));
@@ -58,6 +65,13 @@ async function show(projects: ProjectSummary[] = three) {
 
 const button = (name = /^Projects:/) => screen.getByRole("button", { name });
 const box = (name: string) => screen.getByRole("checkbox", { name });
+const onlyButton = (name: string) => screen.getByRole("button", { name: `Only ${name}` });
+/** Every row's words, in order: the box's label, without Only. */
+const rows = () =>
+  within(screen.getByRole("group", { name: "Show projects" }))
+    .getAllByRole("checkbox")
+    .map((b) => b.closest("label")!.textContent);
+const openFilter = async () => userEvent.click(await screen.findByRole("button", { name: /^Projects:/ }));
 
 beforeEach(() => {
   localStorage.clear();
@@ -81,16 +95,22 @@ describe("ProjectFilter", () => {
     expect(projects).not.toHaveAttribute("data-filtered");
   });
 
-  it("opens to All projects ticked and empty project boxes, in board order", async () => {
+  it("opens to every box ticked on All projects, in board order, with Only on each project", async () => {
     await show();
     await userEvent.click(await screen.findByRole("button", { name: "Projects: All projects" }));
     expect(button()).toHaveAttribute("aria-expanded", "true");
     const group = screen.getByRole("group", { name: "Show projects" });
     expect(button()).toHaveAttribute("aria-controls", group.id);
-    const boxes = within(group).getAllByRole("checkbox");
-    expect(boxes.map((b) => b.closest("label")!.textContent)).toEqual(["All projects", "A", "B", "C"]);
-    expect(box("All projects")).toBeChecked();
-    for (const name of ["A", "B", "C"]) expect(box(name)).not.toBeChecked();
+    expect(rows()).toEqual(["All projects", "A", "B", "C"]);
+    for (const name of ["All projects", "A", "B", "C"]) expect(box(name)).toBeChecked();
+    for (const name of ["A", "B", "C"]) {
+      expect(box(name)).toBeEnabled();
+      // A compact ghost button with the visible word Only, named after its row.
+      expect(onlyButton(name)).toHaveTextContent(/^Only$/);
+      expect(onlyButton(name)).toHaveAttribute("data-compact");
+      expect(onlyButton(name)).toHaveAttribute("data-variant", "ghost");
+    }
+    expect(screen.queryByRole("button", { name: "Only All projects" })).toBeNull();
   });
 
   it("follows projects.reordered in the list without another load", async () => {
@@ -108,17 +128,48 @@ describe("ProjectFilter", () => {
     expect(api.board).toHaveBeenCalledTimes(1);
   });
 
-  it("ticks a project, staying open, and names the button after it", async () => {
+  it("unticks a project to hide it, staying open, and names the button after what's left", async () => {
     await show();
     await userEvent.click(await screen.findByRole("button", { name: "Projects: All projects" }));
     await userEvent.click(box("A"));
     expect(screen.getByRole("group", { name: "Show projects" })).toBeInTheDocument();
-    expect(box("A")).toBeChecked();
-    expect(box("B")).not.toBeChecked();
-    expect(box("C")).not.toBeChecked();
+    expect(box("A")).not.toBeChecked();
+    expect(box("B")).toBeChecked();
+    expect(box("C")).toBeChecked();
     expect(box("All projects")).not.toBeChecked();
-    expect(button()).toHaveAccessibleName("Projects: A");
+    expect(button()).toHaveAccessibleName("Projects: All but A");
     expect(button()).toHaveAttribute("data-filtered", "true");
+    expect(JSON.parse(localStorage.getItem("hive.projectFilter")!)).toEqual(["A"]);
+  });
+
+  it("greys the last shown project's box, and says why in its row's title", async () => {
+    await show();
+    await openFilter();
+    await userEvent.click(box("A"));
+    await userEvent.click(box("B"));
+    expect(button()).toHaveAccessibleName("Projects: C");
+    expect(box("C")).toBeChecked();
+    expect(box("C")).toBeDisabled();
+    expect(box("C").closest("[title]")).toHaveAttribute("title", "The last project shown can't be hidden.");
+    expect(box("A").closest("[title]")).toBeNull();
+    expect(box("A")).toBeEnabled();
+  });
+
+  it("shows only one project with Only, greys its box, and All projects shows every project again", async () => {
+    await show();
+    await openFilter();
+    await userEvent.click(onlyButton("B"));
+    expect(button()).toHaveAccessibleName("Projects: B");
+    expect(box("A")).not.toBeChecked();
+    expect(box("B")).toBeChecked();
+    expect(box("B")).toBeDisabled();
+    expect(box("C")).not.toBeChecked();
+    // Only on the row that already is the only one shown changes nothing.
+    await userEvent.click(onlyButton("B"));
+    expect(button()).toHaveAccessibleName("Projects: B");
+    await userEvent.click(box("All projects"));
+    for (const name of ["All projects", "A", "B", "C"]) expect(box(name)).toBeChecked();
+    expect(button()).toHaveAccessibleName("Projects: All projects");
   });
 
   it("changes nothing when All projects is clicked while ticked, and clears a filter when it isn't", async () => {
@@ -128,12 +179,21 @@ describe("ProjectFilter", () => {
     expect(box("All projects")).toBeChecked();
     expect(button()).toHaveAccessibleName("Projects: All projects");
     await userEvent.click(box("B"));
-    expect(button()).toHaveAccessibleName("Projects: B");
+    expect(button()).toHaveAccessibleName("Projects: All but B");
     await userEvent.click(box("All projects"));
     expect(box("All projects")).toBeChecked();
-    expect(box("B")).not.toBeChecked();
+    expect(box("B")).toBeChecked();
     expect(button()).toHaveAccessibleName("Projects: All projects");
     expect(button()).not.toHaveAttribute("data-filtered");
+  });
+
+  it("reads a stored hidden id as that project hidden, with its box empty", async () => {
+    localStorage.setItem("hive.projectFilter", JSON.stringify(["B"]));
+    await show();
+    await userEvent.click(await screen.findByRole("button", { name: "Projects: All but B" }));
+    expect(box("B")).not.toBeChecked();
+    expect(box("A")).toBeChecked();
+    expect(box("C")).toBeChecked();
   });
 
   it("closes on Escape, with focus back on the button, and keeps the Escape to itself", async () => {
@@ -167,6 +227,60 @@ describe("ProjectFilter", () => {
     await show([project("A", long), project("B", "B")]);
     const projects = await screen.findByRole("button", { name: `Projects: ${long}` });
     expect(projects).toHaveAttribute("title", long);
+  });
+});
+
+describe("ProjectFilter with a project folder", () => {
+  it("draws the folder as one row with the folder mark, and its projects in a group under it", async () => {
+    await show(withFolder);
+    await openFilter();
+    expect(rows()).toEqual(["All projects", "hive", "clau-apps", "one", "two", "flux"]);
+    const folderRow = box("clau-apps").closest("label")!;
+    expect(folderRow.querySelector('svg[data-icon="navigation.folder"]')).not.toBeNull();
+    const group = screen.getByRole("group", { name: "clau-apps" });
+    expect(within(group).getAllByRole("checkbox").map((b) => b.closest("label")!.textContent)).toEqual(["one", "two"]);
+    expect(within(group).queryByRole("checkbox", { name: "clau-apps" })).toBeNull();
+    expect(box("clau-apps")).toBeChecked();
+    expect(onlyButton("clau-apps")).toBeInTheDocument();
+  });
+
+  it("hides all of a folder's projects with its box, and names the button after it", async () => {
+    await show(withFolder);
+    await openFilter();
+    await userEvent.click(box("clau-apps"));
+    expect(button()).toHaveAccessibleName("Projects: All but clau-apps");
+    for (const name of ["clau-apps", "one", "two"]) expect(box(name)).not.toBeChecked();
+    for (const name of ["hive", "flux"]) expect(box(name)).toBeChecked();
+    expect(JSON.parse(localStorage.getItem("hive.projectFilter")!)).toEqual(["O", "T"]);
+  });
+
+  it("shows a folder's box mixed while some of its projects show, and a click shows them all", async () => {
+    await show(withFolder);
+    await openFilter();
+    await userEvent.click(box("one"));
+    expect(box("clau-apps")).toBePartiallyChecked();
+    expect(button()).toHaveAccessibleName("Projects: All but one");
+    await userEvent.click(box("clau-apps"));
+    expect(box("clau-apps")).not.toBePartiallyChecked();
+    for (const name of ["clau-apps", "one", "two"]) expect(box(name)).toBeChecked();
+    expect(button()).toHaveAccessibleName("Projects: All projects");
+  });
+
+  it("shows only a folder's projects with its Only, and greys its box", async () => {
+    await show(withFolder);
+    await openFilter();
+    await userEvent.click(onlyButton("clau-apps"));
+    expect(button()).toHaveAccessibleName("Projects: clau-apps");
+    for (const name of ["hive", "flux"]) expect(box(name)).not.toBeChecked();
+    for (const name of ["clau-apps", "one", "two"]) expect(box(name)).toBeChecked();
+    expect(box("clau-apps")).toBeDisabled();
+    // One project of the folder can still go: the other shows.
+    expect(box("one")).toBeEnabled();
+    await userEvent.click(onlyButton("two"));
+    expect(button()).toHaveAccessibleName("Projects: two");
+    expect(box("two")).toBeDisabled();
+    expect(box("clau-apps")).toBePartiallyChecked();
+    expect(box("clau-apps")).toBeEnabled();
   });
 });
 

@@ -29,10 +29,10 @@ vi.mock("../api/events", async () => {
 import { api } from "../api/client";
 import { PROJECT_FILTER_KEY, ProjectFilterProvider, useProjectFilter } from "./projectFilterContext";
 
-const project = (id: string, name: string): ProjectSummary => ({
+const project = (id: string, name: string, path = `/r/${id}`): ProjectSummary => ({
   id,
   name,
-  path: `/r/${id}`,
+  path,
   trustWarning: false,
   notify: true,
   color: "blue",
@@ -43,21 +43,37 @@ const B = project("B", "beta");
 const C = project("C", "gamma");
 const D = project("D", "delta");
 
+// A folder, clau-apps, holds O and T; H and F sit beside it in /w (docs/specs/2026-12-06-project-folders-on-home.md).
+const H = project("H", "hive", "/w/hive");
+const O = project("O", "one", "/w/clau-apps/one");
+const T = project("T", "two", "/w/clau-apps/two");
+const F = project("F", "flux", "/w/flux");
+
 const boardOf = (...projects: ProjectSummary[]): BoardResponse => ({ projects, cards: [], chats: [] });
 
 function Probe({ ids = ["A", "B", "C"] }: { ids?: string[] }) {
-  const { projects, label, filtered, isShown, toggle, showAll } = useProjectFilter();
+  const { projects, folders, label, filtered, isShown, toggle, only, canHide, showAll } = useProjectFilter();
+  const folder = folders.folders[0]?.projectIds ?? [];
   return (
     <div>
       <p data-testid="count">{projects.length}</p>
       <p data-testid="label">{label}</p>
       <p data-testid="filtered">{String(filtered)}</p>
       <p data-testid="shown">{ids.filter(isShown).join(",")}</p>
+      <p data-testid="can hide">{ids.filter((id) => canHide([id])).join(",")}</p>
+      <p data-testid="can hide folder">{String(canHide(folder))}</p>
+      <p data-testid="folders">{folders.folders.map((f) => `${f.name}:${f.projectIds.join("+")}`).join(",")}</p>
       {ids.map((id) => (
-        <button key={id} onClick={() => toggle(id)}>
-          toggle {id}
-        </button>
+        <span key={id}>
+          <button onClick={() => toggle([id])}>toggle {id}</button>
+          <button onClick={() => only([id])}>only {id}</button>
+        </span>
       ))}
+      <button onClick={() => toggle(folder)}>toggle folder</button>
+      <button onClick={() => only(folder)}>only folder</button>
+      <button onClick={() => toggle(["A", "Z"])}>toggle A and Z</button>
+      <button onClick={() => only(["Z"])}>only Z</button>
+      <button onClick={() => only(ids)}>only all</button>
       <button onClick={showAll}>show all</button>
     </div>
   );
@@ -94,43 +110,69 @@ describe("ProjectFilterProvider", () => {
     expect(text("shown")).toBe("A,B,C");
   });
 
-  it("from All projects, a tick shows only that project and stores the others as hidden", async () => {
+  it("only() shows only that project and stores the others as hidden", async () => {
     await renderLoaded();
-    await click("toggle A");
+    await click("only A");
     expect(text("shown")).toBe("A");
     expect(text("label")).toBe("alpha");
     expect(text("filtered")).toBe("true");
     expect(JSON.parse(stored()!)).toEqual(["B", "C"]);
+    // Only on the one already shown changes nothing.
+    await click("only A");
+    expect(JSON.parse(stored()!)).toEqual(["B", "C"]);
   });
 
-  it("names the count with several shown, and unticking the last shown is All projects again", async () => {
-    await renderLoaded();
-    await click("toggle A");
-    await click("toggle B");
+  it("a tick means shown: toggle() hides a shown project, and the label says what's left", async () => {
+    await renderLoaded(["A", "B", "C", "D"], [A, B, C, D]);
+    await click("toggle C");
+    expect(text("shown")).toBe("A,B,D");
+    expect(text("label")).toBe("All but gamma");
+    expect(JSON.parse(stored()!)).toEqual(["C"]);
+    await click("toggle D");
     expect(text("shown")).toBe("A,B");
     expect(text("label")).toBe("2 projects");
-    expect(JSON.parse(stored()!)).toEqual(["C"]);
-    await click("toggle A");
-    expect(text("label")).toBe("beta");
+    expect(JSON.parse(stored()!)).toEqual(["C", "D"]);
     await click("toggle B");
-    expect(text("label")).toBe("All projects");
+    expect(text("label")).toBe("alpha");
+  });
+
+  it("won't hide the last shown project: canHide() is false for it, and toggle() changes nothing", async () => {
+    await renderLoaded();
+    expect(text("can hide")).toBe("A,B,C");
+    await click("toggle A");
+    await click("toggle B");
+    expect(text("shown")).toBe("C");
+    expect(text("can hide")).toBe("A,B");
+    await click("toggle C");
+    expect(text("shown")).toBe("C");
+    expect(text("label")).toBe("gamma");
+    expect(JSON.parse(stored()!)).toEqual(["A", "B"]);
+  });
+
+  it("showing the last hidden project with toggle() is All projects again, stored as an empty list", async () => {
+    await renderLoaded();
+    await click("toggle A");
+    expect(text("label")).toBe("All but alpha");
+    await click("toggle A");
     expect(text("filtered")).toBe("false");
+    expect(text("label")).toBe("All projects");
     expect(text("shown")).toBe("A,B,C");
     expect(JSON.parse(stored()!)).toEqual([]);
   });
 
-  it("showing the last hidden project is All projects again", async () => {
+  it("drops ids of projects that don't exist, and does nothing with none left", async () => {
     await renderLoaded();
-    await click("toggle A");
-    await click("toggle B");
-    await click("toggle C");
-    expect(text("filtered")).toBe("false");
-    expect(text("label")).toBe("All projects");
+    await click("toggle A and Z");
+    expect(text("shown")).toBe("B,C");
+    expect(JSON.parse(stored()!)).toEqual(["A"]);
+    await click("only Z");
+    expect(text("shown")).toBe("B,C");
+    expect(JSON.parse(stored()!)).toEqual(["A"]);
   });
 
   it("showAll() clears the filter and stores an empty list", async () => {
     await renderLoaded();
-    await click("toggle A");
+    await click("only A");
     await click("show all");
     expect(text("label")).toBe("All projects");
     expect(text("shown")).toBe("A,B,C");
@@ -139,7 +181,7 @@ describe("ProjectFilterProvider", () => {
 
   it("keeps the filter across a remount, standing in for a reload", async () => {
     const { unmount } = await renderLoaded();
-    await click("toggle A");
+    await click("only A");
     unmount();
     await renderLoaded();
     expect(text("label")).toBe("alpha");
@@ -202,7 +244,7 @@ describe("ProjectFilterProvider", () => {
       throw new Error("blocked");
     });
     await renderLoaded();
-    await click("toggle A");
+    await click("only A");
     expect(text("shown")).toBe("A");
     expect(text("label")).toBe("alpha");
   });
@@ -221,13 +263,14 @@ describe("ProjectFilterProvider", () => {
     expect(text("filtered")).toBe("false");
     expect(text("label")).toBe("All projects");
     await click("toggle A");
+    await click("only A");
     await click("show all");
     expect(text("shown")).toBe("A,C");
     expect(write).not.toHaveBeenCalled();
 
     await act(async () => resolve(boardOf(A, B, C)));
     expect(text("filtered")).toBe("true");
-    expect(text("label")).toBe("2 projects");
+    expect(text("label")).toBe("All but beta");
     expect(text("shown")).toBe("A,C");
   });
 
@@ -288,7 +331,7 @@ describe("ProjectFilterProvider", () => {
   it("renames the label when a shown project is removed and others stay shown", async () => {
     store(["C"]);
     await renderLoaded();
-    expect(text("label")).toBe("2 projects");
+    expect(text("label")).toBe("All but gamma");
     act(() => {
       for (const listener of listeners) listener({ type: "project.deleted", projectId: "B" });
     });
@@ -332,10 +375,98 @@ describe("ProjectFilterProvider", () => {
     expect(text("label")).toBe("All projects");
     expect(text("filtered")).toBe("false");
     expect(text("shown")).toBe("A,B,C");
+    expect(text("can hide")).toBe("");
+    expect(text("folders")).toBe("");
     await click("toggle A");
+    await click("only A");
     await click("show all");
     expect(text("shown")).toBe("A,B,C");
     expect(JSON.parse(stored()!)).toEqual(["B"]);
+  });
+});
+
+describe("ProjectFilterProvider with a project folder", () => {
+  const ids = ["H", "O", "T", "F"];
+  const loaded = () => renderLoaded(ids, [H, O, T, F]);
+
+  it("finds the folder from the projects' paths, as Home does", async () => {
+    await loaded();
+    expect(text("folders")).toBe("clau-apps:O+T");
+  });
+
+  it("hides a folder's projects with one toggle, and names the label after it", async () => {
+    await loaded();
+    await click("toggle folder");
+    expect(text("shown")).toBe("H,F");
+    expect(text("label")).toBe("All but clau-apps");
+    expect(JSON.parse(stored()!)).toEqual(["O", "T"]);
+    await click("toggle folder");
+    expect(text("label")).toBe("All projects");
+    expect(JSON.parse(stored()!)).toEqual([]);
+  });
+
+  it("shows all of a folder that shows some of its projects", async () => {
+    await loaded();
+    await click("toggle O");
+    expect(text("shown")).toBe("H,T,F");
+    expect(text("label")).toBe("All but one");
+    await click("toggle folder");
+    expect(text("shown")).toBe("H,O,T,F");
+    expect(text("filtered")).toBe("false");
+  });
+
+  it("only() on a folder shows its projects, and the label names the folder", async () => {
+    await loaded();
+    await click("only folder");
+    expect(text("shown")).toBe("O,T");
+    expect(text("label")).toBe("clau-apps");
+    expect(JSON.parse(stored()!)).toEqual(["H", "F"]);
+    // Hiding the whole folder would hide everything.
+    expect(text("can hide folder")).toBe("false");
+    await click("toggle folder");
+    expect(text("shown")).toBe("O,T");
+  });
+
+  it("names one shown project before its folder, and counts what fits no name", async () => {
+    await loaded();
+    await click("only O");
+    expect(text("label")).toBe("one");
+    await click("toggle H");
+    expect(text("label")).toBe("2 projects");
+    await click("toggle folder");
+    expect(text("label")).toBe("All but flux");
+  });
+
+  // The spec's label order: "one project shows" comes before "All but <folder>". With one project outside the folder,
+  // hiding the folder names that project (Check round 1, How to verify 1).
+  it("names the one project left when a hidden folder leaves only it", async () => {
+    await renderLoaded(["H", "O", "T"], [H, O, T]);
+    expect(text("folders")).toBe("clau-apps:O+T");
+    await click("toggle folder");
+    expect(text("shown")).toBe("H");
+    expect(text("label")).toBe("hive");
+    expect(JSON.parse(stored()!)).toEqual(["O", "T"]);
+  });
+
+  it("only() over every project is All projects", async () => {
+    await loaded();
+    expect(text("can hide folder")).toBe("true");
+    await click("toggle folder");
+    await click("only all");
+    expect(text("filtered")).toBe("false");
+    expect(JSON.parse(stored()!)).toEqual([]);
+  });
+
+  it("shows a project added to a hidden folder, and the label stops naming the folder", async () => {
+    store(["O", "T"]);
+    await loaded();
+    expect(text("label")).toBe("All but clau-apps");
+    const third = project("X", "three", "/w/clau-apps/three");
+    act(() => {
+      for (const listener of listeners) listener({ type: "project.updated", project: third });
+    });
+    expect(text("folders")).toBe("clau-apps:O+T+X");
+    expect(text("label")).toBe("3 projects");
   });
 });
 
@@ -360,7 +491,7 @@ describe("at phone width, now that Home holds the filter", () => {
     await screen.findByText("3");
     await waitFor(() => expect(text("shown")).toBe("A,C"));
     expect(text("filtered")).toBe("true");
-    expect(text("label")).toBe("2 projects");
+    expect(text("label")).toBe("All but beta");
     await click("show all");
     expect(text("shown")).toBe("A,B,C");
     expect(stored()).toBe(JSON.stringify([]));

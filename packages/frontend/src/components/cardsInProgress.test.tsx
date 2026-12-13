@@ -349,7 +349,7 @@ describe("useCardsInProgress", () => {
       expect(saveSpy).toHaveBeenCalledWith(["p3", "p1"]);
       expect(names(result)).toEqual(["quiet", "flux"]);
       // Shown again while the save runs, hive is still second.
-      act(() => result.current.filter.toggle("p2"));
+      act(() => result.current.filter.toggle(["p2"]));
       expect(names(result)).toEqual(["quiet", "hive", "flux"]);
       await settle(saves[0]!, answer("p3", "p2", "p1"));
       expect(names(result)).toEqual(["quiet", "hive", "flux"]);

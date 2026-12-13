@@ -391,7 +391,7 @@ describe("PhoneHome folds and filters", () => {
     expect(sort.parentElement).toBe(filter.parentElement!.parentElement);
     expect(sort.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(filter);
-    await userEvent.click(screen.getByRole("checkbox", { name: "hive" }));
+    await userEvent.click(screen.getByRole("button", { name: "Only hive" }));
     await waitFor(() => expect(screen.queryByText(/Card c1/)).toBeNull());
     expect(screen.getByText(/Card c2/)).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem(PROJECT_FILTER_KEY)!)).toEqual(["p1"]);

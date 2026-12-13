@@ -283,14 +283,14 @@ describe("NewIdea's keys", () => {
 });
 
 describe("NewIdea under the Projects filter", () => {
-  /** Stand-ins for ticking boxes in the header's dropdown, shown once the filter has its projects. */
+  /** Stand-ins for the boxes in the header's dropdown, shown once the filter has its projects. A tick means shown. */
   function Ticks() {
     const { projects, toggle } = useProjectFilter();
     if (projects.length === 0) return null;
     return (
       <>
         {projects.map((p) => (
-          <button key={p.id} onClick={() => toggle(p.id)}>
+          <button key={p.id} onClick={() => toggle([p.id])}>
             tick {p.id}
           </button>
         ))}
@@ -349,8 +349,7 @@ describe("NewIdea under the Projects filter", () => {
     await openForm();
     await userEvent.selectOptions(await screen.findByLabelText("Project"), "hive");
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await userEvent.click(await screen.findByRole("button", { name: "tick p1" }));
-    await userEvent.click(screen.getByRole("button", { name: "tick p3" }));
+    await userEvent.click(await screen.findByRole("button", { name: "tick p2" }));
     await openForm();
     const select = await screen.findByLabelText("Project");
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a project", "flux", "gold"]);
