@@ -13,6 +13,7 @@ import { Board } from "./pages/Board";
 import { Card } from "./pages/Card";
 import { ForYou } from "./pages/ForYou";
 import { Ideas } from "./pages/Ideas";
+import { Next } from "./pages/Next";
 import { ProjectChat } from "./pages/ProjectChat";
 import { Projects } from "./pages/Projects";
 import { RolePrompts } from "./pages/RolePrompts";
@@ -38,6 +39,7 @@ createRoot(document.getElementById("root")!).render(
               <Routes>
                 <Route path="/" element={<ForYou />} />
                 <Route path="/board" element={<Board />} />
+                <Route path="/next" element={<Next />} />
                 <Route path="/cards/:id" element={<Card />} />
                 <Route path="/cards/:id/sessions" element={<Sessions />} />
                 <Route path="/cards/:id/sessions/:sessionId" element={<Sessions />} />

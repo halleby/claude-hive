@@ -1,0 +1,24 @@
+/* The project's next idea in Next (docs/changelog/2026-12-12-up-next.md), under its heading on Home: quiet words, one
+   line. */
+.next {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label {
+  color: var(--color-text-muted);
+}
+
+.link {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+
+.link:hover {
+  color: var(--color-link);
+}

@@ -143,12 +143,13 @@ describe("iconMarkup", () => {
     expect(iconMarkup("lanes.build")).toBe(innerMarkup(files["./svg/hammer.svg"]!));
   });
 
-  it("draws each id the screens added: history, rulebook, make-phases, back, limit-wait, waits-for and the controls group", () => {
+  it("draws each id the screens added: history, rulebook, make-phases, back, next, limit-wait, waits-for and the controls group", () => {
     const added = [
       "navigation.history",
       "navigation.rulebook",
       "navigation.make-phases",
       "navigation.back",
+      "navigation.next",
       "badges.limit-wait",
       "badges.waits-for",
       "controls.earlier",
@@ -158,7 +159,7 @@ describe("iconMarkup", () => {
       "controls.add",
       "controls.remove",
     ] as const satisfies readonly IconName[];
-    expect(added).toHaveLength(12);
+    expect(added).toHaveLength(13);
     for (const name of added) {
       const inner = iconMarkup(name);
       expect(inner, name).not.toMatch(/<\/?svg\b/);

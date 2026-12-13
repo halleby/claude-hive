@@ -345,7 +345,7 @@ describe("Header Home link", () => {
 describe("Header nav", () => {
   it("lists Home then Board, marks the current one, and links the name to /", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
-    for (const [path, current] of [["/", "Home"], ["/board", "Board"]] as const) {
+    for (const [path, current] of [["/", "Home"], ["/board", "Board"], ["/next", "Next"]] as const) {
       const { unmount } = render(
         <MemoryRouter initialEntries={[path]}>
           <ForYouProvider>
@@ -355,8 +355,8 @@ describe("Header nav", () => {
       );
       const nav = screen.getByRole("navigation", { name: "Main" });
       const links = within(nav).getAllByRole("link");
-      expect(links.map((l) => l.textContent)).toEqual(["Home", "Board"]);
-      expect(links.map((l) => l.getAttribute("href"))).toEqual(["/", "/board"]);
+      expect(links.map((l) => l.textContent)).toEqual(["Home", "Board", "Next"]);
+      expect(links.map((l) => l.getAttribute("href"))).toEqual(["/", "/board", "/next"]);
       expect(links.filter((l) => l.getAttribute("aria-current") === "page").map((l) => l.textContent)).toEqual([current]);
       expect(screen.getByRole("link", { name: "Claude Hive" }).getAttribute("href")).toBe("/");
       unmount();

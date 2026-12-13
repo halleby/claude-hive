@@ -1,6 +1,6 @@
 // Next (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to
-// start next and the work it suggests, kept fresh from the event stream, with Rank again, Add, Decline and Settings'
-// Auto mode.
+// start next and the work it suggests, kept fresh from the event stream, with Rank again, Add, Decline and Auto mode.
+// The Next page and Settings each call it once (docs/specs/2026-12-12-next-on-its-own-page.md).
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NextView } from "@hive/shared";
 import { api } from "../api/client";
@@ -9,8 +9,10 @@ import { useHiveEvents, useStreamOpen } from "../api/events";
 export interface NextState {
   /** Null until the first read answers. */
   view: NextView | null;
-  /** Why the last press (Rank again, Auto mode) failed; null while all is well. */
-  error: string | null;
+  /** Why the last Rank again failed; null while all is well. A failed Auto mode press never sets it. */
+  rankError: string | null;
+  /** Why the last Auto mode press failed; null while all is well. A refused Rank again never sets it. */
+  autoError: string | null;
   /** Why the last read failed; null once a read answers. */
   loadError: string | null;
   /** Rank again is pressed and hasn't answered yet. */
@@ -23,7 +25,8 @@ export interface NextState {
 
 export function useNext(): NextState {
   const [view, setView] = useState<NextView | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [rankError, setRankError] = useState<string | null>(null);
+  const [autoError, setAutoError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pressing, setPressing] = useState(false);
   // An event that lands while a read is in flight is newer than that read's answer.
@@ -54,26 +57,26 @@ export function useNext(): NextState {
 
   const rankAgain = useCallback(async () => {
     setPressing(true);
-    setError(null);
+    setRankError(null);
     try {
       const ranked = await api.rankNext();
       counter.current++;
       setView(ranked);
     } catch (err) {
-      setError((err as Error).message);
+      setRankError((err as Error).message);
     } finally {
       setPressing(false);
     }
   }, []);
 
   const setAuto = useCallback(async (on: boolean) => {
-    setError(null);
+    setAutoError(null);
     try {
       const saved = await api.setAutoMode(on);
       counter.current++;
       setView(saved);
     } catch (err) {
-      setError((err as Error).message);
+      setAutoError((err as Error).message);
     }
   }, []);
 
@@ -83,5 +86,5 @@ export function useNext(): NextState {
     setView(answered);
   }, []);
 
-  return { view, error, loadError, pressing, rankAgain, setAuto, answer };
+  return { view, rankError, autoError, loadError, pressing, rankAgain, setAuto, answer };
 }

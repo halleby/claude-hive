@@ -69,7 +69,8 @@ interface MenuState {
 
 /**
  * The ☰ disclosure at the end of the header (docs/specs/2026-11-27-role-prompts-page.md): links to Projects, Role
- * prompts and Settings, each with its icon, and the version at its foot. On a phone it opens with Board and Usage.
+ * prompts and Settings, each with its icon, and the version at its foot. On a phone it opens with Board, Next
+ * (docs/specs/2026-12-12-next-on-its-own-page.md) and Usage.
  * It's a disclosure with a link in it, not an ARIA menu. The button looks current while a page behind it is open.
  */
 export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {}) {
@@ -86,6 +87,7 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
   const onRoles = pathname === "/roles" || pathname.startsWith("/roles/");
   const onProjects = pathname === "/projects";
   const onSettings = pathname === "/settings";
+  const onNext = pathname === "/next";
   const current = onRoles || onProjects || onSettings;
   const { settings } = useNotifySettings();
   const { remote } = useRemote();
@@ -153,6 +155,13 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
                 <Link to="/board" className={styles.item} onClick={() => setOpen(false)}>
                   <Icon name="navigation.board" className={styles.itemIcon} />
                   <span className={styles.itemName}>Board</span>
+                </Link>
+              </li>
+              <li>
+                <Link to="/next" className={styles.item} data-current={onNext || undefined} onClick={() => setOpen(false)}>
+                  <Icon name="navigation.next" className={styles.itemIcon} />
+                  <span className={styles.itemName}>Next</span>
+                  <span className={styles.itemNote}>The ideas to start next, and work your repos list</span>
                 </Link>
               </li>
               <li>

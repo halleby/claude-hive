@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BoardResponse, CardSummary, ForYouItem, ProjectChatSummary, ProjectSummary } from "@hive/shared";
+import type { BoardResponse, CardSummary, ForYouItem, NextIdea, ProjectChatSummary, ProjectSummary } from "@hive/shared";
 
 vi.mock("../api/events", () => ({
   useHiveEvents: () => {},
@@ -448,12 +448,12 @@ describe("PhoneHome with project folders", () => {
   const appA = at("p2", "a", "C:/code/clau-apps/a");
   const appB = at("p3", "b", "C:/code/clau-apps/b");
 
-  function showAt(url: string) {
+  function showAt(url: string, next?: ReadonlyMap<string, NextIdea>) {
     return render(
       <MemoryRouter initialEntries={[url]}>
         <ProjectFilterProvider>
           <ForYouProvider>
-            <PhoneHome openEntries={ALL_OPEN} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+            <PhoneHome openEntries={ALL_OPEN} nowMs={Date.parse("2026-11-27T11:00:00Z")} next={next} />
           </ForYouProvider>
         </ProjectFilterProvider>
       </MemoryRouter>,
@@ -489,6 +489,36 @@ describe("PhoneHome with project folders", () => {
     expect(within(a).getByRole("link", { name: /^Card t/ })).toBeTruthy();
     expect(screen.getByRole("region", { name: "b" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "claude-hive" })).toBeNull();
+  });
+
+  it("By project names each project's next idea under its heading, inside a folder too; By status's Projects list doesn't", async () => {
+    const next = new Map<string, NextIdea>([
+      ["p1", { cardId: "i1", projectId: "p1", title: "Idea one", reason: "It unblocks the rest" }],
+      ["p3", { cardId: "i3", projectId: "p3", title: "Idea three", reason: null }],
+    ]);
+    data("project");
+    const top = showAt("/", next);
+    const loose = await screen.findByRole("region", { name: "claude-hive" });
+    const link = await within(loose).findByRole("link", { name: "Idea one" });
+    expect(link).toHaveAttribute("href", "/cards/i1");
+    expect(link).toHaveAttribute("title", "It unblocks the rest");
+    expect(link.parentElement!.textContent).toBe("Next: Idea one");
+    // Folded, the project keeps its line, as on the desktop.
+    await userEvent.click(within(loose).getByRole("button", { name: "Fold claude-hive" }));
+    expect(within(loose).getByRole("link", { name: "Idea one" }).closest("[hidden]")).toBeNull();
+    top.unmount();
+
+    const inside = showAt("/?folder=clau-apps", next);
+    const b = await screen.findByRole("region", { name: "b" });
+    expect(within(b).getByRole("link", { name: "Idea three" }).parentElement!.textContent).toBe("Next: Idea three");
+    expect(within(screen.getByRole("region", { name: "a" })).queryByText("Next:")).toBeNull();
+    inside.unmount();
+
+    localStorage.setItem(HOME_BY_KEY, "status");
+    showAt("/", next);
+    const projects = await screen.findByRole("region", { name: "Projects" });
+    await waitFor(() => expect(within(projects).getByText("claude-hive")).toBeTruthy());
+    expect(screen.queryByText("Next:")).toBeNull();
   });
 
   it("By status lists only the folder's projects and cards, flat, with the way back", async () => {

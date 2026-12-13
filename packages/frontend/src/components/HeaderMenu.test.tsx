@@ -241,7 +241,7 @@ describe("HeaderMenu on a phone", () => {
     showPhone();
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     const hrefs = screen.getAllByRole("link").map((l) => l.getAttribute("href"));
-    expect(hrefs).toEqual(["/board", "/usage", "/projects", "/roles", "/settings"]);
+    expect(hrefs).toEqual(["/board", "/next", "/usage", "/projects", "/roles", "/settings"]);
     // The windows are the Usage item's one line, each its name and figure.
     await waitFor(() => expect(screen.getByRole("link", { name: /Usage/ })).toHaveTextContent("Session 42% · Week 17%"));
     expect(screen.getByRole("link", { name: /Usage/ })).toHaveAttribute("href", "/usage");
@@ -249,6 +249,29 @@ describe("HeaderMenu on a phone", () => {
     expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain(
       "Look, notifications and remote access",
     );
+  });
+
+  it("Next's item looks current on /next", async () => {
+    phoneStub();
+    vi.spyOn(api, "board").mockResolvedValue({ projects: [], cards: [], chats: [] } as BoardResponse);
+    vi.spyOn(api, "usage").mockRejectedValue(new Error("no usage"));
+    for (const [path, current] of [["/next", true], ["/board", false]] as const) {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={[path]}>
+          <UsageProvider>
+            <HeaderMenu />
+          </UsageProvider>
+        </MemoryRouter>,
+      );
+      await userEvent.click(screen.getByRole("button", { name: "More" }));
+      const next = screen.getByRole("link", { name: /^Next/ });
+      expect(next).toHaveAttribute("href", "/next");
+      expect(next.textContent).toContain("The ideas to start next, and work your repos list");
+      expect([...next.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon"))).toEqual(["navigation.next"]);
+      if (current) expect(next).toHaveAttribute("data-current", "true");
+      else expect(next).not.toHaveAttribute("data-current");
+      unmount();
+    }
   });
 
   it("has no Projects shown section on a phone", async () => {

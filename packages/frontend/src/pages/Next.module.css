@@ -1,0 +1,27 @@
+/* The Next page (docs/specs/2026-12-12-next-on-its-own-page.md). The frame sets its width and the gaps between its
+   parts; nothing here is a lamp. */
+
+/* The head's state, "Ranked 14:02", before Rank again */
+.state {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* The time in the state is a figure: mono, with tabular numerals */
+.time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Why the last ranking failed or waits, or why Rank again was refused: plain secondary words */
+.line {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* The first read failed */
+.readError {
+  margin: 0;
+  color: var(--color-stopped-text);
+}

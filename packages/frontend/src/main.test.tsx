@@ -77,6 +77,15 @@ describe("routes", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Board" })).toBeTruthy();
   });
 
+  it("/next shows the Next page", async () => {
+    vi.spyOn(api, "next").mockResolvedValue({
+      ideas: [], suggestions: [], rankedAt: null, ranking: false, line: null, auto: false,
+    });
+    mountAt("/next");
+    expect(await screen.findByRole("heading", { level: 1, name: "Next" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Next" }).getAttribute("aria-current")).toBe("page");
+  });
+
   it("/projects/:id/ideas shows the Ideas page", async () => {
     vi.spyOn(api, "projectIdeas").mockResolvedValue({
       project: { id: "p1", name: "flux", path: "/r", trustWarning: false, color: "blue", icon: "anchor", notify: true },

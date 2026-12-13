@@ -1,6 +1,6 @@
 // The hive's icon beside the name in the header (docs/specs/2026-11-30-hive-icon-in-the-header-as-favicon-and-i.md,
 // Header): icon and name are one link to the Board, still named "Claude Hive".
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,7 @@ vi.mock("../api/events", () => ({
 import { api } from "../api/client";
 import { ForYouProvider } from "./forYou";
 import { Header } from "./Header";
+import { ProjectFilterProvider } from "./projectFilterContext";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -61,6 +62,47 @@ describe("the header's icon", () => {
     await screen.findByRole("link", { name: "Claude Hive" });
     await user.click(screen.getByText("Claude Hive"));
     expect(await screen.findByText("The Board")).toBeTruthy();
+  });
+});
+
+// The Next tab (docs/specs/2026-12-12-next-on-its-own-page.md): after Board, with no count, and the Projects filter
+// beside the tabs on /next as on / and /board.
+describe("the header's Next tab", () => {
+  it("Next sits after Board, opens /next and is current there, and the Projects filter shows on /next", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    const project = (id: string, name: string) =>
+      ({ id, name, path: `/r/${id}`, trustWarning: false, notify: true, color: "blue", icon: "anchor" }) as const;
+    // Two projects, so the filter has something to narrow.
+    const board = vi
+      .spyOn(api, "board")
+      .mockResolvedValue({ projects: [project("p1", "flux"), project("p2", "hive")], cards: [], chats: [] });
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <ProjectFilterProvider>
+          <ForYouProvider>
+            <Header />
+            <Routes>
+              <Route path="/settings" element={<p>Settings page</p>} />
+              <Route path="/next" element={<p>Next page</p>} />
+            </Routes>
+          </ForYouProvider>
+        </ProjectFilterProvider>
+      </MemoryRouter>,
+    );
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((l) => l.textContent)).toEqual(["Home", "Board", "Next"]);
+    const next = within(nav).getByRole("link", { name: "Next" });
+    expect(next).toHaveAttribute("href", "/next");
+    expect(next).not.toHaveAttribute("aria-current");
+    await waitFor(() => expect(board).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: /^Projects:/ })).toBeNull();
+    await user.click(next);
+    expect(await screen.findByText("Next page")).toBeTruthy();
+    expect(next).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByRole("button", { name: "Projects: All projects" })).toBeTruthy();
   });
 });
 

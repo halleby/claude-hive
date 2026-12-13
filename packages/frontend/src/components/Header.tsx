@@ -17,8 +17,9 @@ import styles from "./Header.module.css";
  * On a phone it holds the mark (the link to Home, still named "Claude Hive"), the usage meter, Home with its count, a +
  * for New idea and ☰. While the plan's limit holds, a red note takes the meter's place and opens ☰'s sheet.
  *
- * The top bar, in the cockpit's order: the brand, Home and Board as tabs, and on those two the Projects filter; on the
- * right usage, New idea and ☰, which has the version. In the paired phone app, a "Catching up…" line under the row while
+ * The top bar, in the cockpit's order: the brand, Home, Board and Next as tabs, and on those three the Projects filter;
+ * on the right usage, New idea and ☰, which has the version. Next has no count: Home's is the one count of what waits
+ * for you (docs/specs/2026-12-12-next-on-its-own-page.md). In the paired phone app, a "Catching up…" line under the row while
  * a reopened stream waits.
  */
 export function Header() {
@@ -52,9 +53,13 @@ export function Header() {
         <NavLink to="/board" className={`${styles.link} ${styles.board}`}>
           Board
         </NavLink>
+        {/* Board's class: below 40rem it hides as Board's tab does, and ☰ holds it. */}
+        <NavLink to="/next" className={`${styles.link} ${styles.board}`}>
+          Next
+        </NavLink>
       </nav>
       {/* Only on the pages it narrows. Hidden on a phone, where Home has it. */}
-      {pathname === "/" || pathname === "/board" ? (
+      {pathname === "/" || pathname === "/board" || pathname === "/next" ? (
         <span className={styles.wide}>
           <ProjectFilter />
         </span>

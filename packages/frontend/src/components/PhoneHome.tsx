@@ -1,4 +1,5 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState } from "react";
+import type { NextIdea } from "@hive/shared";
 import { useForYou } from "./forYou";
 import { useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
 import { FolderHead } from "./FolderHead";
@@ -9,6 +10,7 @@ import { useFoldedProjects } from "./foldedProjects";
 import { ForYouEntry } from "./ForYouEntry";
 import { HomeProjectHeading } from "./HomeProjectHeading";
 import { MiniTile } from "./MiniTile";
+import { NextIdeaLine } from "./NextIdeaLine";
 import { ProjectFilter } from "./ProjectFilter";
 import { blockedFix, blockedTitle } from "./settings/PhoneNotifications";
 import { useAppKind } from "./phoneApp";
@@ -127,7 +129,9 @@ function NotifyOffer() {
  * Home on a phone (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The page at phone width): one list, By status or
  * By project, built from the same data as the desktop's column and list. It uses no secure-context API. The Projects
  * filter sits beside By status / By project, and By project's headings fold a project's cards away
- * (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md).
+ * (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md). By project names each project's
+ * next idea under its heading, inside a folder too; Next itself has its own page
+ * (docs/specs/2026-12-12-next-on-its-own-page.md).
  */
 export function PhoneHome(props: PhoneHomeProps) {
   return props.board ? <Phone {...props} board={props.board} /> : <OwnBoard {...props} />;
@@ -139,8 +143,8 @@ interface PhoneHomeProps {
   openEntries: OpenEntries;
   /** The board Home reads; without one the list reads its own. */
   board?: CardsInProgress;
-  /** What stands first, under the controls, in both sorts: Home's Next (docs/changelog/2026-12-12-next-suggests-missing-work.md). */
-  top?: ReactNode;
+  /** Each project's first idea in Next, for its By project heading (docs/specs/2026-12-12-next-on-its-own-page.md). */
+  next?: ReadonlyMap<string, NextIdea>;
 }
 
 function OwnBoard(props: PhoneHomeProps) {
@@ -153,7 +157,7 @@ function Phone({
   nowMs = Date.now(),
   openEntries,
   board,
-  top,
+  next,
 }: PhoneHomeProps & { board: CardsInProgress }) {
   const { items: allItems, error } = useForYou();
   const { groups: allGroups, loaded: boardLoaded } = board;
@@ -174,10 +178,10 @@ function Phone({
   const { remote } = useRemote();
   const standalone = useStandalone();
 
-  function choose(next: By) {
-    setBy(next);
+  function choose(sort: By) {
+    setBy(sort);
     try {
-      localStorage.setItem(HOME_BY_KEY, next);
+      localStorage.setItem(HOME_BY_KEY, sort);
     } catch {
       // Remembered for this visit only.
     }
@@ -208,6 +212,8 @@ function Phone({
           ideas={ideas}
           fold={{ folded: folds.isFolded(project.id), onToggle: () => folds.toggle(project.id), controls: cardsId }}
         />
+        {/* Outside what the chevron folds away, so it shows while folded, as on the desktop. */}
+        {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
         <div id={cardsId} className={styles.foldable} hidden={folds.isFolded(project.id)}>
           {entries.map((item) => (
             <ForYouEntry
@@ -290,7 +296,6 @@ function Phone({
           {error}
         </p>
       ) : null}
-      {top}
       {by === "status" ? (
         <>
           {home.folder ? (

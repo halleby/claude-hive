@@ -1,159 +1,103 @@
 import { useId, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 import type { NextIdea, NextSuggestion, ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
-import { fromHome } from "./fromForYou";
 import type { NextState } from "./next";
-import { useNextFolded } from "./nextFolded";
-import { clockTime, dayWords } from "./usageTime";
 import { Button } from "./ui/Button";
-import { Icon } from "./ui/Icon";
 import { Panel } from "./ui/Panel";
 import { PanelHead } from "./ui/PanelHead";
 import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./NextList.module.css";
 
-/** How many ideas, and how many suggestions, the list shows before Show all. */
-export const NEXT_SHOWN = 5;
-
 interface Props {
   next: NextState;
   /** Every project, for each row's mark and name. */
   projects: ProjectSummary[];
-  /** The projects Home shows (the Projects filter, a folder); null shows every project's. */
-  shownIds: ReadonlySet<string> | null;
+  /** The Projects filter: whether a project's ideas and suggestions show. */
+  isShown: (projectId: string) => boolean;
+  /** The Projects filter hides at least one project: the empty lines say "in the projects shown". */
+  filtered: boolean;
 }
 
 /**
- * Next at the top of Home (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md):
- * the ideas to start next, of the projects shown, in the ranker's order, each with its project, its reason and Start;
- * then the work the ranker suggests adding, each with where it was found, Add and Decline. The head's title folds it
- * away, open until you fold it, and says how many of each wait while folded; the head also says when it was ranked,
- * or that it ranks now, with Rank again. A line under it says why the last ranking failed or waits.
+ * Next's two panels on its own page (docs/specs/2026-12-12-next-on-its-own-page.md), filled by one ranking
+ * (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md). **Rank:** every idea
+ * of the projects shown that can start, numbered in the ranker's order, each with its project, its reason and Start.
+ * **Scan:** every suggestion of the projects shown, each with where it was found, Add and Decline. Nothing folds and
+ * nothing is cut short. Nothing lights: neither panel is a card's state.
  */
-export function NextList({ next, projects, shownIds }: Props) {
-  const [allIdeas, setAllIdeas] = useState(false);
-  const [allSuggested, setAllSuggested] = useState(false);
-  const { folded, toggle } = useNextFolded();
-  const bodyId = useId();
-  const { view, error, pressing } = next;
+export function NextList({ next, projects, isShown, filtered }: Props) {
+  const id = useId();
+  const [started, setStarted] = useState<NextIdea | null>(null);
+  const { view } = next;
   if (!view) return null;
-  const shownProject = (projectId: string) => !shownIds || shownIds.has(projectId);
-  const ideas = view.ideas.filter((idea) => shownProject(idea.projectId));
-  const suggestions = view.suggestions.filter((suggestion) => shownProject(suggestion.projectId));
+  const ideas = view.ideas.filter((idea) => isShown(idea.projectId));
+  const suggestions = view.suggestions.filter((suggestion) => isShown(suggestion.projectId));
   const byId = new Map(projects.map((project) => [project.id, project]));
-  // Today's ranking says its clock alone; an older one its day too, so it never reads as today's.
-  const day = view.rankedAt ? dayWords(view.rankedAt, Date.now()) : "";
-  const state = view.ranking ? (
-    "Ranking…"
-  ) : view.rankedAt ? (
-    <>
-      Ranked {day && day !== "today" ? `${day} ` : ""}
-      <span className={styles.time}>{clockTime(view.rankedAt)}</span>
-    </>
-  ) : (
-    "Not ranked yet"
-  );
+  const rankId = `${id}-rank`;
+  const scanId = `${id}-scan`;
+  // An idea the ranker hasn't placed yet comes last and has no number, so the ranked ones count from 1 without a gap.
+  let place = 0;
 
   return (
-    <Panel className={styles.panel} aria-labelledby="next-title" data-folded={folded ? "" : undefined}>
-      <PanelHead
-        className={styles.head}
-        title={
-          <button
-            type="button"
-            className={styles.toggle}
-            aria-expanded={!folded}
-            aria-controls={bodyId}
-            onClick={toggle}
-          >
-            <span className={styles.chevron} data-open={folded ? "false" : "true"}>
-              <Icon name="controls.fold" />
-            </span>
-            <span id="next-title">Next</span>
-          </button>
-        }
-      >
-        {folded ? (
-          <span className={styles.summary}>
+    <>
+      <Panel aria-labelledby={rankId}>
+        <PanelHead title={<span id={rankId}>Rank</span>}>
+          <span className={styles.count}>
             <span className={styles.num}>{ideas.length}</span> {ideas.length === 1 ? "idea" : "ideas"}
-            {suggestions.length > 0 ? (
-              <>
-                {" · "}
-                <span className={styles.num}>{suggestions.length}</span> suggested
-              </>
-            ) : null}
           </span>
-        ) : null}
-        <span className={styles.state} role="status">
-          {state}
-        </span>
-        <Button
-          size="sm"
-          variant="ghost"
-          className={styles.rank}
-          disabled={view.ranking || pressing}
-          onClick={() => void next.rankAgain()}
-        >
-          Rank again
-        </Button>
-      </PanelHead>
-      {/* Folded, a refused Rank again still says why: the head keeps the button, so it keeps its answer too. */}
-      {folded && error ? (
-        <p className={styles.line} role="alert">
-          {error}
+        </PanelHead>
+        <p className={styles.about}>
+          Every idea that can start, in the order to start it. Home names each project&apos;s first one under its heading.
         </p>
-      ) : null}
-      <div id={bodyId} className={styles.body} hidden={folded}>
-        {view.line || error ? (
-          <p className={styles.line} role="alert">
-            {error ?? view.line}
+        {started ? (
+          <p className={styles.started} role="status">
+            “{started.title}” is in Refine now. <Link to={`/cards/${started.cardId}`}>Open the card</Link>
           </p>
         ) : null}
         {ideas.length === 0 ? (
-          <p className={styles.empty}>No idea can start now.</p>
+          <p className={styles.empty}>
+            {filtered ? "No idea can start in the projects shown." : "No idea can start now."}
+          </p>
         ) : (
-          <ol className={styles.list} aria-label="Ideas to start">
-            {(allIdeas ? ideas : ideas.slice(0, NEXT_SHOWN)).map((idea) => (
-              <NextItem key={idea.cardId} idea={idea} project={byId.get(idea.projectId)} />
+          <ol className={styles.list} data-kind="ideas" aria-label="Ideas to start">
+            {ideas.map((idea) => (
+              <NextItem
+                key={idea.cardId}
+                idea={idea}
+                place={idea.reason === null ? null : ++place}
+                project={byId.get(idea.projectId)}
+                onStarted={setStarted}
+              />
             ))}
           </ol>
         )}
-        {ideas.length > NEXT_SHOWN ? (
-          <Button size="sm" variant="ghost" className={styles.more} aria-expanded={allIdeas} onClick={() => setAllIdeas(!allIdeas)}>
-            {allIdeas ? "Show fewer" : `Show all ${ideas.length}`}
-          </Button>
-        ) : null}
-        {suggestions.length > 0 ? (
-          <section className={styles.suggested} aria-labelledby="next-suggested">
-            <h3 id="next-suggested" className={styles.subhead}>
-              Suggested from your repos
-            </h3>
-            <ul className={styles.list}>
-              {(allSuggested ? suggestions : suggestions.slice(0, NEXT_SHOWN)).map((suggestion) => (
-                <SuggestionItem
-                  key={suggestion.id}
-                  suggestion={suggestion}
-                  project={byId.get(suggestion.projectId)}
-                  answer={next.answer}
-                />
-              ))}
-            </ul>
-            {suggestions.length > NEXT_SHOWN ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                className={styles.more}
-                aria-expanded={allSuggested}
-                onClick={() => setAllSuggested(!allSuggested)}
-              >
-                {allSuggested ? "Show fewer" : `Show all ${suggestions.length}`}
-              </Button>
-            ) : null}
-          </section>
-        ) : null}
-      </div>
-    </Panel>
+      </Panel>
+      <Panel aria-labelledby={scanId}>
+        <PanelHead title={<span id={scanId}>Scan</span>}>
+          <span className={styles.count}>
+            <span className={styles.num}>{suggestions.length}</span> suggested
+          </span>
+        </PanelHead>
+        <p className={styles.about}>
+          Work your repos list that no idea or card covers yet. Add makes it an idea. Decline drops it for good.
+        </p>
+        {suggestions.length === 0 ? (
+          <p className={styles.empty}>{filtered ? "Nothing to suggest in the projects shown." : "Nothing to suggest."}</p>
+        ) : (
+          <ul className={styles.list} data-kind="suggestions">
+            {suggestions.map((suggestion) => (
+              <SuggestionItem
+                key={suggestion.id}
+                suggestion={suggestion}
+                project={byId.get(suggestion.projectId)}
+                answer={next.answer}
+              />
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </>
   );
 }
 
@@ -166,8 +110,18 @@ function ProjectName({ project }: { project: ProjectSummary | undefined }) {
   );
 }
 
-function NextItem({ idea, project }: { idea: NextIdea; project: ProjectSummary | undefined }) {
-  const location = useLocation();
+/**
+ * One idea: its place in the ranking, its project, its title, which opens its card, and its reason. Start moves it to
+ * Refine; the row leaves with the hive's next answer, and a refusal stays on the row. The link carries no Home state,
+ * as the Board's tiles don't, so a lane action on the card doesn't send you back here or to Home.
+ */
+function NextItem({ idea, place, project, onStarted }: {
+  idea: NextIdea;
+  /** Null for an idea the ranker hasn't placed yet. */
+  place: number | null;
+  project: ProjectSummary | undefined;
+  onStarted: (idea: NextIdea) => void;
+}) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -176,6 +130,7 @@ function NextItem({ idea, project }: { idea: NextIdea; project: ProjectSummary |
     setError(null);
     try {
       await api.moveCard(idea.cardId, { lane: "refine" });
+      onStarted(idea);
     } catch (err) {
       setError((err as Error).message);
       setStarting(false);
@@ -184,13 +139,9 @@ function NextItem({ idea, project }: { idea: NextIdea; project: ProjectSummary |
 
   return (
     <li className={styles.item}>
+      {place === null ? null : <span className={styles.place}>{place}</span>}
       <ProjectName project={project} />
-      <Link
-        to={`/cards/${idea.cardId}`}
-        state={fromHome(location.pathname + location.search)}
-        className={`${styles.title} ${styles.link}`}
-        title={idea.title}
-      >
+      <Link to={`/cards/${idea.cardId}`} className={`${styles.title} ${styles.link}`}>
         {idea.title}
       </Link>
       <span className={styles.reason} data-ranked={idea.reason !== null}>
@@ -235,7 +186,7 @@ function SuggestionItem({ suggestion, project, answer }: {
   return (
     <li className={styles.item}>
       <ProjectName project={project} />
-      <span id={titleId} className={styles.title} title={suggestion.title}>
+      <span id={titleId} className={styles.title}>
         {suggestion.title}
       </span>
       <span className={styles.text}>{suggestion.text}</span>

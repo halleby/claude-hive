@@ -1,14 +1,13 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from "react";
-import { Link, useLocation } from "react-router";
 import type { NextIdea } from "@hive/shared";
 import { useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
 import { FolderHead } from "./FolderHead";
 import { FolderRow } from "./FolderRow";
-import { fromHome } from "./fromForYou";
 import { useFoldedProjects } from "./foldedProjects";
 import { useHomeFolder, type FolderUnit } from "./homeFolder";
 import { HomeProjectHeading } from "./HomeProjectHeading";
 import { MiniTile } from "./MiniTile";
+import { NextIdeaLine } from "./NextIdeaLine";
 import { unitOrderToProjectIds } from "./projectFolders";
 import { useProjectReorder } from "./useProjectReorder";
 import styles from "./InProgressColumn.module.css";
@@ -43,7 +42,6 @@ function OwnBoard({ next }: { next?: ReadonlyMap<string, NextIdea> }) {
 }
 
 function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<string, NextIdea> }) {
-  const location = useLocation();
   const { groups, count, loaded, error, reorder, saveError } = board;
   const home = useHomeFolder(board);
   const folds = useFoldedProjects();
@@ -132,19 +130,7 @@ function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<st
             controls: `${id}-cards-${project.id}`,
           }}
         />
-        {next?.get(project.id) ? (
-          <p className={styles.next}>
-            <span className={styles.nextLabel}>Next:</span>{" "}
-            <Link
-              to={`/cards/${next.get(project.id)!.cardId}`}
-              state={fromHome(location.pathname + location.search)}
-              className={styles.nextLink}
-              title={next.get(project.id)!.reason ?? undefined}
-            >
-              {next.get(project.id)!.title}
-            </Link>
-          </p>
-        ) : null}
+        {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
         {/* What the chevron folds away, the tiles or the line saying there are none, carries the id it controls. */}
         {cards.length === 0 ? (
           <p id={`${id}-cards-${project.id}`} className={styles.none} hidden={folds.isFolded(project.id)}>

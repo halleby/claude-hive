@@ -191,14 +191,3 @@
 .empty {
   color: var(--color-text-muted);
 }
-
-/* Auto mode's switch failed to save (docs/changelog/2026-12-12-up-next.md) */
-.autoError {
-  margin: 0;
-  color: var(--color-stopped-text);
-}
-
-.autoNote {
-  margin: 0;
-  color: var(--color-text-secondary);
-}

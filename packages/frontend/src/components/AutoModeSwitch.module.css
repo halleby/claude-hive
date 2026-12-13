@@ -1,0 +1,18 @@
+/* Auto mode's switch and the line under it (docs/changelog/2026-12-12-up-next.md), in Settings and on the Next page */
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* The switch failed to save */
+.error {
+  margin: 0;
+  color: var(--color-stopped-text);
+}
+
+/* No read has answered yet */
+.note {
+  margin: 0;
+  color: var(--color-text-secondary);
+}

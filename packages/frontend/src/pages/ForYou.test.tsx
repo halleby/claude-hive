@@ -102,16 +102,31 @@ describe("ForYou page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Home");
   });
 
-  it("puts Next first, above the entries, once the board has loaded", async () => {
+  it("Home has no Next panel", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [base("a", "stuck", "build", "It stopped")] });
-    vi.spyOn(api, "next").mockResolvedValue({
-      ideas: [], suggestions: [], rankedAt: null, ranking: false, line: null, auto: false,
+    const read = vi.spyOn(api, "next").mockResolvedValue({
+      ideas: [{ cardId: "i1", projectId: "p", title: "Idea 1", reason: "First" }],
+      suggestions: [{ id: "s1", projectId: "p", title: "Work 1", text: "Do work 1.", source: "docs/TODO.md: Work 1" }],
+      rankedAt: new Date().toISOString(), ranking: false, line: null, auto: false,
     });
-    const { container } = show();
-    await screen.findByRole("link", { name: "Title a" });
-    const next = await screen.findByRole("region", { name: "Next" });
-    const list = container.querySelector("main > div:last-child")!;
-    expect(list.firstElementChild).toBe(next);
+    try {
+      for (const phone of [false, true]) {
+        vi.stubGlobal("matchMedia", () => ({ matches: phone, addEventListener() {}, removeEventListener() {} }));
+        const { unmount } = show();
+        await screen.findByRole("link", { name: "Title a" });
+        await waitFor(() => expect(read).toHaveBeenCalled());
+        await act(async () => {});
+        expect(screen.queryByRole("region", { name: "Next" })).toBeNull();
+        expect(screen.queryByRole("region", { name: "Rank" })).toBeNull();
+        expect(screen.queryByRole("region", { name: "Scan" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Rank again" })).toBeNull();
+        expect(screen.queryByRole("list", { name: "Ideas to start" })).toBeNull();
+        unmount();
+        read.mockClear();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("opens the card from an entry's link with the state that says it came from For you", async () => {

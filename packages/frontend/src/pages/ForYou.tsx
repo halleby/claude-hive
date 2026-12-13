@@ -12,7 +12,6 @@ import { PhoneHome } from "../components/PhoneHome";
 import { usePhoneWidth } from "../components/phone";
 import { useOpenEntries } from "../components/openEntries";
 import { useNext } from "../components/next";
-import { NextList } from "../components/NextList";
 import type { NextIdea } from "@hive/shared";
 import styles from "./ForYou.module.css";
 
@@ -57,14 +56,9 @@ export function ForYou() {
     [items, shownIds],
   );
 
-  // Next, at the top of Home (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md):
-  // the projects Home shows, the Projects filter and a folder both, and each project's first idea for its heading. The
-  // list waits for the board: before it loads, no project is shown, and the list would say no idea can start.
+  // Each project's first idea in Next, for its heading (docs/changelog/2026-12-12-up-next.md). Next itself has its own
+  // page (docs/specs/2026-12-12-next-on-its-own-page.md).
   const next = useNext();
-  const nextShown = useMemo(
-    () => new Set(board.groups.map((group) => group.project.id).filter((id) => !shownIds || shownIds.has(id))),
-    [board.groups, shownIds],
-  );
   const nextByProject = useMemo(() => {
     const first = new Map<string, NextIdea>();
     for (const idea of next.view?.ideas ?? []) if (!first.has(idea.projectId)) first.set(idea.projectId, idea);
@@ -79,7 +73,7 @@ export function ForYou() {
           nowMs={nowMs}
           openEntries={openEntries}
           board={board}
-          top={board.loaded ? <NextList next={next} projects={board.projects} shownIds={nextShown} /> : null}
+          next={nextByProject}
         />
       </>
     );
@@ -105,7 +99,6 @@ export function ForYou() {
               empty={listed.length === 0}
             />
           ) : null}
-          {board.loaded ? <NextList next={next} projects={board.projects} shownIds={nextShown} /> : null}
           {listed.map((item) => (
             <ForYouEntry
               key={item.card.id}

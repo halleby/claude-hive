@@ -50,6 +50,7 @@
     "card-menu": "more-horizontal",
     "close": "x",
     "board": "kanban",
+    "next": "list-ordered",
     "usage": "gauge",
     "settings": "settings",
     "projects": "folder-git",

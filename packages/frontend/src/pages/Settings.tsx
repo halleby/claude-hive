@@ -6,6 +6,7 @@ import { notifyProblems } from "../components/notifyProblems";
 import { useNotifySettings } from "../components/notifySettings";
 import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { useRemote } from "../components/remote";
+import { AutoModeSwitch } from "../components/AutoModeSwitch";
 import { useNext } from "../components/next";
 import { PhoneAppPanel } from "../components/settings/PhoneAppPanel";
 import { PhoneNotifications } from "../components/settings/PhoneNotifications";
@@ -292,26 +293,14 @@ function CardStateField() {
 
 /**
  * Auto mode (docs/changelog/2026-12-12-up-next.md): one switch, saved in the hive, that lets Next start each idle
- * project's first idea by itself. The desktop's alone, as the notifications are.
+ * project's first idea by itself. The desktop's alone, as the notifications are. The Next page draws the same switch
+ * (docs/specs/2026-12-12-next-on-its-own-page.md).
  */
 function AutoModePanel() {
-  const { view, error, loadError, setAuto } = useNext();
+  const next = useNext();
   return (
     <Panel title="Auto mode" className={styles.panel}>
-      <Switch
-        label="Start the next idea by itself"
-        description="When a project has no card from Refine through Ship, the hive starts its first idea in Next. It never starts an idea you parked, nor a suggestion you haven't added, and starts nothing while the usage limit holds."
-        checked={view?.auto ?? false}
-        disabled={!view}
-        onChange={(on) => void setAuto(on)}
-      />
-      {error ? (
-        <p className={styles.autoError} role="alert">
-          Couldn&apos;t save Auto mode: {error}
-        </p>
-      ) : !view && loadError ? (
-        <p className={styles.autoNote}>Couldn&apos;t read Auto mode: {loadError}</p>
-      ) : null}
+      <AutoModeSwitch next={next} label="Start the next idea by itself" />
     </Panel>
   );
 }

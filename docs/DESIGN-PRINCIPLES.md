@@ -97,7 +97,7 @@ How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
 
 - **One frame.** Every page but Home, the Board and the card page stands in `PageFrame` (`components/PageFrame.tsx`):
   the header, then one column with the same gutters (`--page-gutter`, `--page-gutter-phone`), top edge and gap. Ideas,
-  Projects, Settings and Usage are `reading`, one centred column of `--page-reading-width` (60rem). The rest run from
+  Next, Projects, Settings and Usage are `reading`, one centred column of `--page-reading-width` (60rem). The rest run from
   gutter to gutter. A page's stylesheet sets no width or padding of its own.
 - **The title comes first,** through `PageHead`, at the same height on every page. The page's own buttons stand at the
   right end of its row, and the card's or project's band and the page's note under it.
@@ -154,7 +154,7 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
 - **The phone header** keeps the hive mark, the usage meter, Home with its count, New idea as a + and ☰, in one row
   that never wraps, and sticks to the top. Only the meter shrinks: session over week (`UsageMeter layout="stacked"`),
   its bars between `--usage-phone-bar-min` and `--usage-phone-bar-max` first, then it clips its end. While the limit
-  holds it's a red note that opens ☰. Board and the version move into ☰. The Projects filter sits on Home instead, beside Status / Project, and
+  holds it's a red note that opens ☰. Board, Next and the version move into ☰. The Projects filter sits on Home instead, beside Status / Project, and
   applies on the phone as on the desktop. ☰, New idea and the Projects filter open across the width, over
   `--color-scrim`; the colour and icon picker, on Projects and Home, opens across the width at the foot of the screen, over the
   same scrim. A tap on the scrim or Escape closes each of them.
