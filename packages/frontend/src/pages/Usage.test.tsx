@@ -137,6 +137,16 @@ describe("Usage page", () => {
     expect(screen.getByText("No plan limits could be shown.")).toBeTruthy();
   });
 
+  it("greys a stale window's row while the read is ok", async () => {
+    await show({ ...base, windows: windows.map((w, i) => (i === 1 ? { ...w, stale: true } : w)) });
+    const limits = screen.getByRole("region", { name: "Plan limits" });
+    const rowOf = (name: string) => within(limits).getByRole("meter", { name }).closest("[data-severity]")!;
+    expect(rowOf("Current session").hasAttribute("data-stale")).toBe(false);
+    expect(rowOf("Current week (all models)").hasAttribute("data-stale")).toBe(true);
+    expect(rowOf("Current week (Fable)").hasAttribute("data-stale")).toBe(false);
+    expect(within(limits).getByRole("meter", { name: "Current week (all models)" }).hasAttribute("data-stale")).toBe(true);
+  });
+
   it("on failed shows the alert, and the last windows and tips greyed", async () => {
     const { container } = await show({
       ...base,

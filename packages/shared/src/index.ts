@@ -1892,6 +1892,11 @@ export interface UsageWindow {
   severity: string;
   /** The model a scoped window is for, by the server's display name ("Fable"); left out when the scope names none. */
   model?: string;
+  /**
+   * A row only the last full `/usage` read had, now over 30 minutes old (docs/specs/2026-12-12-usage-reads-that-hang.md,
+   * What the page gets): the page greys it, as it greys a failed read's windows. Missing reads as false.
+   */
+  stale?: boolean;
 }
 
 export type UsageStatus = "reading" | "ok" | "no-limits" | "failed";
@@ -1944,6 +1949,13 @@ export interface UsageInfo {
   status: UsageStatus;
   /** The last good read's windows; greyed on the page when `failed`. */
   windows: UsageWindow[];
+  /**
+   * True when `windows` come from an `ok` read since the hive started (docs/specs/2026-12-12-usage-reads-that-hang.md):
+   * the header then greys them while a read fails, instead of saying "Usage unavailable". A failed read keeps it as it
+   * was. False before the first `ok` read, and for a stored subscription's windows after a sign-in change. Missing
+   * reads as false.
+   */
+  windowsLive?: boolean;
   /** The last good read's tips; null before the first read ends. */
   tips: UsageTips | null;
   /** When `windows` and `tips` were read (ISO). */

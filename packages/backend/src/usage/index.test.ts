@@ -1,16 +1,19 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { SDKControlGetUsageResponse, SDKUsageReport } from "@anthropic-ai/claude-agent-sdk";
 import type { HiveEvent, UsageInfo } from "@hive/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HiveDb } from "../db";
 import { EventHub } from "../events";
 import type { RunningTurn, SessionRunner, TurnHandlers, TurnOutcome, TurnRequest } from "../sessions/types";
-import { FakeRunner, FakeUsageSource, okUsageRead } from "../testing";
-import { NO_PLAN_USAGE } from "./classify";
+import { FAKE_ACCOUNT, FakeRunner, FakeUsageSource, okUsageRead } from "../testing";
+import { NO_PLAN_USAGE, type ReadAccount, type UsageRead } from "./classify";
+import quickUsage from "./fixtures/quickUsage.json";
 import fixture from "./fixtures/usage.json";
 import {
-  refreshUsageAfterTurns, USAGE_LIMIT_REFRESH_MS, USAGE_REFRESH_MS, USAGE_RETRY_MS, USAGE_TURN_THROTTLE_MS, UsageService,
+  refreshUsageAfterTurns, USAGE_FULL_REFRESH_MS, USAGE_LIMIT_REFRESH_MS, USAGE_REFRESH_MS, USAGE_RETRY_MS, USAGE_TURN_THROTTLE_MS,
+  UsageService,
 } from "./index";
 import { FIXED_USAGE_POLL_MS } from "./fixed";
 import { LimitHold, type LiftReason } from "./limitHold";
@@ -896,5 +899,319 @@ describe("UsageService refresh (docs/specs/2026-12-07-take-in-martin-s-11-newest
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("UsageService with quick and full reads (docs/specs/2026-12-12-usage-reads-that-hang.md)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setImmediate", "Date"] });
+    vi.setSystemTime(T0);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const SESSION_RESET = "2026-11-29T10:00:00.000+00:00";
+  const WEEK_RESET = "2026-12-06T02:00:00.000+00:00";
+  const B = { organization: "Other Org", subscriptionType: "max", email: "b@example.com" };
+
+  /** A quick read: the usage request's answer, from the real fixture with these figures. */
+  function quickOk(session = 16, week = 2, account: ReadAccount = FAKE_ACCOUNT, sessionReset = SESSION_RESET): UsageRead {
+    const base = quickUsage as unknown as SDKControlGetUsageResponse;
+    const response = {
+      ...base,
+      rate_limits: {
+        ...base.rate_limits!,
+        five_hour: { utilization: session, resets_at: sessionReset },
+        seven_day: { utilization: week, resets_at: WEEK_RESET },
+        model_scoped: [],
+      },
+    } as SDKControlGetUsageResponse;
+    return { kind: "quick", response, stored: false, account };
+  }
+
+  /** A full read: `/usage` with a warning on the session, a Fable week the quick read doesn't have, and tips. */
+  function fullOk(account: ReadAccount = FAKE_ACCOUNT): UsageRead {
+    const read = okUsageRead(80, 9, fixture.text, account) as Extract<UsageRead, { kind: "done" }>;
+    const limits = read.report!.rate_limits!.limits!;
+    const fable = { ...limits[1]!, kind: "weekly_scoped", percent: 3, scope: { model: { display_name: "Fable" }, surface: null } };
+    const rows = [{ ...limits[0]!, severity: "warning" }, limits[1]!, fable];
+    return { ...read, report: { ...read.report!, rate_limits: { ...read.report!.rate_limits!, limits: rows } } as SDKUsageReport };
+  }
+
+  /** The fake source with a full read: scripted answers, a time each takes, and close(). */
+  class FullSource extends FakeUsageSource {
+    fullCalls = 0;
+    fullReads: UsageRead[] = [];
+    fullMs = 0;
+    running = 0;
+    maxRunning = 0;
+    closed = 0;
+    async readFull(): Promise<UsageRead> {
+      this.fullCalls++;
+      this.running++;
+      this.maxRunning = Math.max(this.maxRunning, this.running);
+      const answer = this.fullReads.shift() ?? fullOk();
+      if (this.fullMs) await new Promise((resolve) => setTimeout(resolve, this.fullMs));
+      this.running--;
+      return answer;
+    }
+    close(): void {
+      this.closed++;
+    }
+  }
+
+  function setupFull(options: { subscriptions?: SubscriptionStore; hold?: LimitHold; withFull?: boolean } = {}) {
+    const source = options.withFull === false ? new FakeUsageSource() : new FullSource();
+    const hub = new EventHub();
+    const events: UsageInfo[] = [];
+    hub.subscribe((e: HiveEvent) => {
+      if (e.type === "usage.updated") events.push(e.usage);
+    });
+    const logs: string[] = [];
+    const usage = new UsageService({ source, hub, log: (m) => logs.push(m), subscriptions: options.subscriptions, hold: options.hold });
+    return { source: source as FullSource, events, logs, usage };
+  }
+
+  /** A source whose read answers after `ms` of fake time, as the real one does at its deadline. */
+  class SlowSource extends FakeUsageSource {
+    ms = 0;
+    async read(): Promise<UsageRead> {
+      const answer = await super.read();
+      await new Promise((resolve) => setTimeout(resolve, this.ms));
+      return answer;
+    }
+  }
+
+  it("logs one line per quick read: how it ended and its time", async () => {
+    const source = new SlowSource();
+    const logs: string[] = [];
+    const usage = new UsageService({ source, hub: new EventHub(), log: (m) => logs.push(m) });
+    source.reads.push(quickOk(), { kind: "error", message: "Claude Code didn't answer within 15 s" }, quickOk());
+    source.ms = 400;
+    let read = usage.read();
+    await vi.advanceTimersByTimeAsync(400);
+    await read;
+    source.ms = 15_000;
+    read = usage.read();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await read;
+    source.ms = 260;
+    source.reads.unshift({ ...quickOk(), response: { ...(quickOk() as { response: SDKControlGetUsageResponse }).response, rate_limits_available: false, rate_limits: null } } as UsageRead);
+    read = usage.read();
+    await vi.advanceTimersByTimeAsync(260);
+    await read;
+    expect(logs).toEqual([
+      "Usage quick read: ok in 0.4 s",
+      "Usage quick read: failed in 15.0 s: Claude Code didn't answer within 15 s",
+      "Usage quick read: no plan limits in 0.3 s",
+    ]);
+    // Never a name, an email or an id.
+    expect(logs.join("\n")).not.toMatch(/Acme|example|@/);
+  });
+
+  it("runs a full read at start, then 15 minutes after it ended, one at a time, and logs each", async () => {
+    const { source, logs, usage } = setupFull();
+    source.fullMs = 34_200;
+    usage.start();
+    expect(source.fullCalls).toBe(1);
+    await vi.advanceTimersByTimeAsync(34_200);
+    expect(logs).toContain("Usage full read: ok in 34.2 s");
+    // A refresh or a turn's read never starts a full read.
+    await usage.refresh();
+    usage.afterTurn();
+    expect(source.fullCalls).toBe(1);
+    await vi.advanceTimersByTimeAsync(USAGE_FULL_REFRESH_MS - 1);
+    expect(source.fullCalls).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(source.fullCalls).toBe(2);
+    await vi.advanceTimersByTimeAsync(34_200 + USAGE_FULL_REFRESH_MS);
+    expect(source.fullCalls).toBe(3);
+    expect(source.maxRunning).toBe(1);
+    usage.stop();
+  });
+
+  it("runs no full read without readFull, or in fixed mode", async () => {
+    const plain = setupFull({ withFull: false });
+    plain.usage.start();
+    await flush();
+    expect(plain.logs.filter((l) => l.startsWith("Usage full read"))).toEqual([]);
+    plain.usage.stop();
+
+    const dir = mkdtempSync(join(tmpdir(), "usage-fixed-full-"));
+    try {
+      const fixedPath = join(dir, "fixed-usage.json");
+      writeFileSync(fixedPath, JSON.stringify({ status: "ok", windows: [], tips: null, readAt: null, error: null, nextReadAt: null }));
+      const source = new FullSource();
+      const usage = new UsageService({ source, hub: new EventHub(), fixedPath, log: () => {} });
+      usage.start();
+      await vi.advanceTimersByTimeAsync(USAGE_FULL_REFRESH_MS * 2);
+      expect(source.fullCalls).toBe(0);
+      expect(source.calls).toBe(0);
+      usage.stop();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("lends the full read's colours and tips to the quick read's windows, and adds its own rows", async () => {
+    const { source, events, usage } = setupFull();
+    source.reads.push(quickOk(82, 10));
+    usage.start();
+    await flush();
+    const info = usage.info();
+    expect(info.status).toBe("ok");
+    expect(info.windows.map((w) => [w.kind, w.model ?? null, w.percent, w.severity, w.stale ?? false])).toEqual([
+      ["session", null, 82, "warning", false],
+      ["weekly_all", null, 10, "normal", false],
+      ["weekly_scoped", "Fable", 3, "normal", false],
+    ]);
+    expect(info.tips?.kind === "parsed" && info.tips.periods.map((p) => p.name)).toEqual(["Last 24h", "Last 7d"]);
+    expect(events.at(-1)).toEqual(info);
+    usage.stop();
+  });
+
+  it("builds the windows again when a full read lands after the quick read, keeping its status, time and error", async () => {
+    const { source, events, usage } = setupFull();
+    source.fullMs = 40_000;
+    source.reads.push(quickOk(82, 10));
+    usage.start();
+    await flush();
+    const before = usage.info();
+    expect(before.windows.map((w) => w.severity)).toEqual(["", ""]);
+    expect(before.tips).toBeNull();
+    const sent = events.length;
+    await vi.advanceTimersByTimeAsync(40_000);
+    const after = usage.info();
+    expect(events.length).toBe(sent + 1);
+    expect(after.windows.map((w) => [w.kind, w.percent, w.severity])).toEqual([
+      ["session", 82, "warning"],
+      ["weekly_all", 10, "normal"],
+      ["weekly_scoped", 3, "normal"],
+    ]);
+    expect(after.tips?.kind).toBe("parsed");
+    expect([after.status, after.readAt, after.error]).toEqual([before.status, before.readAt, before.error]);
+    usage.stop();
+  });
+
+  it("keeps everything as it was when a full read fails, and only logs", async () => {
+    const { source, events, logs, usage } = setupFull();
+    source.fullReads.push({ kind: "error", message: "Claude Code's /usage didn't answer within 5 min" });
+    // Before the 5-minute tick's quick read, so only the full read could change anything.
+    source.fullMs = 299_000;
+    source.reads.push(quickOk(82, 10));
+    usage.start();
+    await flush();
+    const before = usage.info();
+    const sent = events.length;
+    await vi.advanceTimersByTimeAsync(299_000);
+    expect(logs).toContain("Usage full read: failed in 299.0 s: Claude Code's /usage didn't answer within 5 min");
+    expect(usage.info()).toEqual(before);
+    expect(events.length).toBe(sent);
+    usage.stop();
+  });
+
+  it("drops a window's colour once it reset since the full read, and greys the full read's own rows after 30 minutes", async () => {
+    const { source, usage } = setupFull();
+    source.reads.push(quickOk(82, 10));
+    usage.start();
+    await flush();
+    // 31 minutes on, the session has reset: a new reset time, and the full read is too old to lend.
+    vi.setSystemTime(T0 + 31 * 60_000);
+    source.reads.push(quickOk(2, 11, FAKE_ACCOUNT, "2026-11-29T15:00:00.000+00:00"));
+    await usage.read();
+    expect(usage.info().windows.map((w) => [w.kind, w.percent, w.severity, w.stale ?? false])).toEqual([
+      ["session", 2, "", false],
+      ["weekly_all", 11, "", false],
+      ["weekly_scoped", 3, "normal", true],
+    ]);
+    usage.stop();
+  });
+
+  it("gives the limit hold the quick read's own windows, never a row only the full read had", async () => {
+    const hold = new LimitHold({ db: new HiveDb(":memory:") });
+    const read = vi.spyOn(hold, "read");
+    const { source, usage } = setupFull({ hold });
+    source.reads.push(quickOk(82, 10));
+    usage.start();
+    await flush();
+    expect(usage.info().windows).toHaveLength(3);
+    const given = read.mock.calls.at(-1)![0];
+    expect(given.map((w) => [w.kind, w.percent])).toEqual([
+      ["session", 82],
+      ["weekly_all", 10],
+    ]);
+    usage.stop();
+  });
+
+  it("lends nothing from another subscription's full read", async () => {
+    const { source, usage } = setupFull();
+    source.fullReads.push(fullOk(B));
+    source.reads.push(quickOk(82, 10));
+    usage.start();
+    await flush();
+    expect(usage.info().windows.map((w) => [w.kind, w.severity])).toEqual([
+      ["session", ""],
+      ["weekly_all", ""],
+    ]);
+    usage.stop();
+  });
+
+  it("holds windowsLive: absent before the first read, true after an ok one, kept on a failed one", async () => {
+    const { source, usage } = setupFull();
+    expect("windowsLive" in usage.info()).toBe(false);
+    source.reads.push(failure, quickOk(), failure, { kind: "quick", response: (quickOk() as { response: SDKControlGetUsageResponse }).response, stored: true, account: FAKE_ACCOUNT });
+    await usage.read();
+    expect(usage.info()).toMatchObject({ status: "failed", windows: [] });
+    expect(usage.info().windowsLive).toBeFalsy();
+    await usage.read();
+    expect(usage.info()).toMatchObject({ status: "ok", windowsLive: true });
+    await usage.read();
+    expect(usage.info()).toMatchObject({ status: "failed", windowsLive: true });
+    expect(usage.info().windows).toHaveLength(2);
+    // A stored answer is a failed read too, and keeps the numbers live and greyed.
+    await usage.read();
+    expect(usage.info()).toMatchObject({ status: "failed", windowsLive: true, error: "Claude Code couldn't fetch the plan usage" });
+  });
+
+  it("is not live for another subscription's stored windows after a sign-in change, nor for no-limits", async () => {
+    const subscriptions = new SubscriptionStore(new HiveDb(":memory:"));
+    const { source, usage } = setupFull({ subscriptions, withFull: false });
+    // B was read once, earlier: its windows are stored.
+    source.reads.push(quickOk(50, 5, B), quickOk(16, 2), { ...failure, account: B });
+    await usage.read();
+    await usage.read();
+    await usage.read();
+    expect(usage.info()).toMatchObject({ status: "failed", windowsLive: false, account: toSubscription(B) });
+    expect(usage.info().windows.map((w) => w.percent)).toEqual([50, 5]);
+    const noLimits = { ...(quickOk() as { response: SDKControlGetUsageResponse }).response, rate_limits_available: false, rate_limits: null };
+    source.reads.push({ kind: "quick", response: noLimits, stored: false, account: "none" });
+    await usage.read();
+    expect(usage.info()).toMatchObject({ status: "no-limits", windowsLive: false });
+  });
+
+  it("answers a refresh pressed during a quick read that hangs within 30 s", async () => {
+    const source = new SlowSource();
+    // The real source fails a quick read at its 15 s deadline.
+    source.ms = 15_000;
+    source.reads.push(failure, failure);
+    const usage = new UsageService({ source, hub: new EventHub() });
+    void usage.read();
+    vi.setSystemTime(T0 + 1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
+    let answered = false;
+    const pressed = Date.now();
+    void usage.refresh().then(() => (answered = true));
+    await vi.advanceTimersByTimeAsync(28_999);
+    expect(answered).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await flush();
+    expect(answered).toBe(true);
+    expect(Date.now() - pressed).toBeLessThanOrEqual(30_000);
+  });
+
+  it("closes the source on stop()", () => {
+    const { source, usage } = setupFull();
+    usage.start();
+    usage.stop();
+    expect(source.closed).toBe(1);
   });
 });

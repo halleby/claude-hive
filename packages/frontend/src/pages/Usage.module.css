@@ -74,6 +74,20 @@
   color: var(--color-text-muted);
 }
 
+/* A row only a full read over 30 minutes old had (`stale`), while the read is ok: it greys as in a failed read */
+.limit[data-stale],
+.limit[data-stale] * {
+  color: var(--color-text-muted);
+}
+
+.limit[data-stale] .limitPercent {
+  color: var(--color-text-muted);
+}
+
+.limit[data-stale] .pace[data-tone="ahead"] {
+  color: var(--color-text-muted);
+}
+
 .limitReset {
   margin: 0;
   color: var(--color-text-muted);

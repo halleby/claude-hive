@@ -39,8 +39,8 @@ import { Panel } from "../components/ui/Panel";
 import { PanelHead } from "../components/ui/PanelHead";
 import styles from "./Usage.module.css";
 
-const REFRESH_TITLE = "Read Claude Code’s /usage now. The hive also reads it every 5 minutes.";
-const READING_TITLE = "Reading Claude Code’s /usage…";
+const REFRESH_TITLE = "Read the plan usage now. The hive also reads it every 5 minutes.";
+const READING_TITLE = "Reading the plan usage…";
 
 function Spinner({ children }: { children: string }) {
   return (
@@ -101,7 +101,7 @@ function Limits({ usage, now, busy }: { usage: UsageInfo; now: number; busy: boo
                 const pace = reset ? null : windowPace(w, now);
                 const ahead = pace !== null && pace.showLine && pace.fullAt !== null;
                 return (
-                  <div key={`${w.kind}-${w.label}`} className={styles.limit} data-severity={reset ? undefined : w.severity}>
+                  <div key={`${w.kind}-${w.label}`} className={styles.limit} data-severity={reset ? undefined : w.severity} data-stale={w.stale || undefined}>
                     <div className={styles.limitTop}>
                       <span className={styles.limitName}>{w.label}</span>
                       {reset ? null : <span className={styles.limitPercent}><span className={styles.limitFigure}>{w.percent}%</span> used</span>}
@@ -110,7 +110,7 @@ function Limits({ usage, now, busy }: { usage: UsageInfo; now: number; busy: boo
                       <UsageBar
                         percent={reset ? 0 : w.percent}
                         severity={reset ? "" : w.severity}
-                        stale={stale}
+                        stale={stale || w.stale === true}
                         label={w.label}
                       />
                       {pace ? (

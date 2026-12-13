@@ -77,6 +77,9 @@ const gate = new RestartGate();
 const hub = new EventHub();
 // Next, once it runs: the exit ends its ranker with the rest.
 let nextRef: Next | null = null;
+// The usage service, once made: the exit ends its Claude Code process with the rest
+// (docs/specs/2026-12-12-usage-reads-that-hang.md, The usage process).
+let usageRef: UsageService | null = null;
 const specFormatDir = process.env.HIVE_SPEC_FORMAT_DIR ?? join(homedir(), ".claude", "skills", "spec-format");
 const apps = processApps();
 // The card apps the hive started end with it; startup starts them again (docs/specs/2026-11-27-try-it-runs-the-app.md).
@@ -84,6 +87,7 @@ const apps = processApps();
 // so the handler exits by itself.
 process.on("exit", () => {
   nextRef?.stop();
+  usageRef?.stop();
   apps.killAll();
   killRunsToEnd();
   claim.release();
@@ -102,7 +106,9 @@ let hiveRef: Hive | null = null;
 // (docs/specs/2026-12-03-usage-history-on-the-usage-page.md).
 const claude = claudePaths(process.env, homedir());
 const usage = new UsageService({
-  source: new SdkUsageSource(), hub, hold: limit, waitingCount: () => hiveRef?.limitWaiting() ?? 0,
+  // One kept Claude Code process for the reads; it starts on the first read, never in fixed mode.
+  source: new SdkUsageSource({ configPath: claude.config, log: (message) => console.log(message) }),
+  hub, hold: limit, waitingCount: () => hiveRef?.limitWaiting() ?? 0,
   // Every subscription's last known usage, and Claude Code's own names, which name a personal subscription.
   subscriptions: new SubscriptionStore(db),
   claudeUser: () => readClaudeUser(claude.config),
@@ -110,6 +116,7 @@ const usage = new UsageService({
   fixedPath: join(dirname(dbPath), FIXED_USAGE_FILE),
   log: (message) => console.log(message),
 });
+usageRef = usage;
 // Every Claude Code session's usage on this PC, from its transcripts: scanned at startup, after each turn and every
 // minute, one row per API response in hive.db.
 const history = new UsageHistory({

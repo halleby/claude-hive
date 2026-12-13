@@ -27,7 +27,7 @@ claude-hive/
 │   │       ├── git/           # Worktrees, setup, checkpoints, ship
 │   │       ├── preview/       # Ports, running apps, the local data set aside for the tester
 │   │       ├── history/       # Event log, lane diffs, archive; visits.ts: a card's lane history, built from its rows; time.ts: pure, how long a card worked and waited for you
-│   │       ├── usage/         # Plan usage: the /usage read, its tips parser, the service and its timer, the limit hold; history.ts: the transcript scan and the history read; project.ts: which project a message counts under; account.ts: the signed-in account
+│   │       ├── usage/         # Plan usage: usageProcess.ts: the one kept Claude Code process for the quick read (the SDK's usage request) and the full /usage read; the tips parser, the service and its timers, the limit hold; history.ts: the transcript scan and the history read; project.ts: which project a message counts under; account.ts: the signed-in account
 │   │       ├── remote/        # Remote access over Meshnet: the address, the second listener, pairing, the word list
 │   │       ├── notifications/ # macOS and Windows notifications: the notifier, the terminal-notifier and Windows toast senders, presence, settings, system sounds; phones.ts and webPush.ts: Web Push to paired phones
 │   │       ├── rulebook/      # Project rulebooks: the file's format, the rules block and riders, the cache and Save

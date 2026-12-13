@@ -57,6 +57,15 @@
   color: var(--color-usage-critical-text);
 }
 
+/* A failed read's last numbers, or a row only a full read over 30 minutes old had (`stale`): muted, as the Usage
+   page's .limits[data-stale] does, and a warning or critical figure loses its colour. The bars fade through UsageBar's
+   stale. */
+.meter[data-stale],
+.window[data-stale] .percent,
+.meter[data-stale] .window .percent {
+  color: var(--color-text-muted);
+}
+
 .note {
   color: var(--color-text-muted);
   font-size: var(--text-xs);

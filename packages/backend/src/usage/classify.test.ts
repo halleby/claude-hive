@@ -1,6 +1,17 @@
-import type { SDKUsageReport } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKControlGetUsageResponse, SDKUsageReport } from "@anthropic-ai/claude-agent-sdk";
+import type { UsageWindow } from "@hive/shared";
 import { describe, expect, it } from "vitest";
-import { classify, NO_PLAN_USAGE, windowLabel, type UsageRead } from "./classify";
+import {
+  classify,
+  classifyQuick,
+  COULDNT_FETCH,
+  FULL_LEND_MS,
+  lendFromFull,
+  NO_PLAN_USAGE,
+  windowLabel,
+  type UsageRead,
+} from "./classify";
+import quickUsage from "./fixtures/quickUsage.json";
 import fixture from "./fixtures/usage.json";
 
 const report = fixture.usage_report as SDKUsageReport;
@@ -116,5 +127,159 @@ describe("windowLabel", () => {
     expect(windowLabel({ kind: "weekly_scoped", scope: {} })).toBe("Weekly scoped");
     expect(windowLabel({ kind: "weekly_opus", scope: null })).toBe("Weekly opus");
     expect(windowLabel({ kind: "monthly", scope: undefined })).toBe("Monthly");
+  });
+});
+
+// The usage request's answer, as a real one came back on 2026-12-12 (no five-hour window that day).
+const quickFixture = quickUsage as unknown as SDKControlGetUsageResponse;
+const quickRead = (response: SDKControlGetUsageResponse, stored = false): UsageRead => ({ kind: "quick", response, stored });
+const withBuckets = (buckets: Record<string, unknown>): SDKControlGetUsageResponse =>
+  ({ ...quickFixture, rate_limits: { ...quickFixture.rate_limits!, ...buckets } }) as SDKControlGetUsageResponse;
+const session = { utilization: 41.6, resets_at: "2026-12-13T14:59:59.731000+00:00" };
+
+describe("classifyQuick (docs/specs/2026-12-12-usage-reads-that-hang.md, What the page gets)", () => {
+  it("maps a real answer's week and model week, with today's labels and no severity", () => {
+    const v = classifyQuick(quickFixture, false);
+    expect(v).toEqual({
+      status: "ok",
+      windows: [
+        { kind: "weekly_all", label: "Current week (all models)", percent: 10, resetsAt: "2026-12-20T04:59:59.519Z", severity: "" },
+        { kind: "weekly_scoped", label: "Current week (Fable)", percent: 6, resetsAt: "2026-12-20T04:59:59.519Z", severity: "", model: "Fable" },
+      ],
+      tips: null,
+      error: null,
+    });
+  });
+
+  it("maps five_hour to the session, first, and rounds each utilization to a whole percent", () => {
+    const v = classifyQuick(
+      withBuckets({ five_hour: session, seven_day: { utilization: 9.4, resets_at: null }, model_scoped: [{ display_name: "Fable", utilization: 5.5, resets_at: null }] }),
+      true,
+    );
+    expect(v.windows.map((w) => [w.kind, w.label, w.percent])).toEqual([
+      ["session", "Current session", 42],
+      ["weekly_all", "Current week (all models)", 9],
+      ["weekly_scoped", "Current week (Fable)", 6],
+    ]);
+    expect(v.windows[0]!.resetsAt).toBe("2026-12-13T14:59:59.731Z");
+  });
+
+  it("leaves out the other buckets and a bucket with no utilization", () => {
+    const v = classifyQuick(
+      withBuckets({
+        five_hour: { utilization: null, resets_at: null },
+        seven_day_opus: { utilization: 80, resets_at: null },
+        seven_day_sonnet: { utilization: 12, resets_at: null },
+        model_scoped: [{ display_name: "Fable", utilization: null, resets_at: null }],
+      }),
+      false,
+    );
+    expect(v.windows.map((w) => w.kind)).toEqual(["weekly_all"]);
+  });
+
+  it("is no-limits when plan limits don't apply, before or after an ok read", () => {
+    for (const hadOk of [false, true]) {
+      expect(classifyQuick({ ...quickFixture, rate_limits_available: false, rate_limits: null }, hadOk)).toEqual({
+        status: "no-limits",
+        windows: [],
+        tips: null,
+        error: null,
+      });
+    }
+  });
+
+  it("is failed when rate_limits is null while plan limits apply", () => {
+    for (const hadOk of [false, true]) {
+      expect(classifyQuick({ ...quickFixture, rate_limits: null }, hadOk)).toEqual({ status: "failed", windows: [], tips: null, error: COULDNT_FETCH });
+    }
+  });
+
+  it("is failed for no windows after an ok read, and no-limits before one", () => {
+    const empty = withBuckets({ seven_day: null, model_scoped: [] });
+    expect(classifyQuick(empty, true)).toEqual({ status: "failed", windows: [], tips: null, error: NO_PLAN_USAGE });
+    expect(classifyQuick(empty, false).status).toBe("no-limits");
+  });
+});
+
+describe("classify() of a quick read (docs/specs/2026-12-12-usage-reads-that-hang.md, a stored answer)", () => {
+  it("judges a fresh answer as classifyQuick does", () => {
+    expect(classify(quickRead(quickFixture), false)).toEqual(classifyQuick(quickFixture, false));
+  });
+
+  it("is failed for an answer from the stored snapshot, with Claude Code's words", () => {
+    for (const hadOk of [false, true]) {
+      expect(classify(quickRead(quickFixture, true), hadOk)).toEqual({ status: "failed", windows: [], tips: null, error: COULDNT_FETCH });
+    }
+  });
+
+  it("never fails a stored answer that brought no plan limits", () => {
+    expect(classify(quickRead({ ...quickFixture, rate_limits_available: false, rate_limits: null }, true), true).status).toBe("no-limits");
+  });
+});
+
+describe("lendFromFull (docs/specs/2026-12-12-usage-reads-that-hang.md, What the page gets)", () => {
+  const now = Date.parse("2026-12-13T12:00:00Z");
+  const w = (kind: string, percent: number, resetsAt: string | null, extra: Partial<UsageWindow> = {}): UsageWindow => ({
+    kind,
+    label: windowLabel({ kind, scope: extra.model ? { model: { display_name: extra.model } } : null }),
+    percent,
+    resetsAt,
+    severity: "",
+    ...extra,
+  });
+  const S = "2026-12-13T14:59:59.731Z";
+  const W = "2026-12-20T04:59:59.519Z";
+  const fullWindows: UsageWindow[] = [
+    w("session", 80, S, { label: "Current session", severity: "warning" }),
+    w("weekly_all", 9, W, { severity: "normal" }),
+    w("weekly_scoped", 5, W, { model: "Fable", severity: "normal" }),
+    w("weekly_scoped", 3, W, { model: "Opus", severity: "normal" }),
+  ];
+  const full = (agoMs: number, subscriptionId: string | null = "sub-a") => ({ windows: fullWindows, at: now - agoMs, subscriptionId });
+  const quick = [w("weekly_scoped", 6, W, { model: "Fable" }), w("session", 82, S), w("weekly_all", 10, W)];
+
+  it("gives each quick window the full read's label, severity and place, with its own figures", () => {
+    const got = lendFromFull(quick, full(10 * 60_000), "sub-a", now);
+    expect(got.map((x) => [x.kind, x.model ?? null, x.percent, x.severity, x.stale ?? false])).toEqual([
+      ["session", null, 82, "warning", false],
+      ["weekly_all", null, 10, "normal", false],
+      ["weekly_scoped", "Fable", 6, "normal", false],
+      // A row only the full read has follows, with its own figures, and isn't stale yet.
+      ["weekly_scoped", "Opus", 3, "normal", false],
+    ]);
+  });
+
+  it("lends at 30 minutes, and not after: the full read's own rows turn stale", () => {
+    expect(lendFromFull(quick, full(FULL_LEND_MS), "sub-a", now)[0]!.severity).toBe("warning");
+    const got = lendFromFull(quick, full(FULL_LEND_MS + 1), "sub-a", now);
+    expect(got.map((x) => [x.kind, x.model ?? null, x.severity, x.stale ?? false])).toEqual([
+      // No quick window matches: they keep their own order and have no colour.
+      ["weekly_scoped", "Fable", "", false],
+      ["session", null, "", false],
+      ["weekly_all", null, "", false],
+      ["weekly_scoped", "Opus", "normal", true],
+    ]);
+  });
+
+  it("takes nothing for a window that reset since the full read: it loses its old colour at once", () => {
+    const reset = [w("session", 2, "2026-12-13T19:59:59.000Z"), w("weekly_all", 10, W)];
+    const got = lendFromFull(reset, full(60_000), "sub-a", now);
+    expect(got.map((x) => [x.kind, x.model ?? null, x.percent, x.severity])).toEqual([
+      ["weekly_all", null, 10, "normal"],
+      ["session", null, 2, ""],
+      ["weekly_scoped", "Fable", 5, "normal"],
+      ["weekly_scoped", "Opus", 3, "normal"],
+    ]);
+  });
+
+  it("matches a reset time sent with another precision as the same", () => {
+    const got = lendFromFull([w("weekly_all", 10, "2026-12-20T04:59:59.519+00:00")], full(0), "sub-a", now);
+    expect(got[0]!.severity).toBe("normal");
+  });
+
+  it("lends nothing and adds nothing from another subscription's full read, or with none", () => {
+    expect(lendFromFull(quick, full(60_000, "sub-b"), "sub-a", now)).toEqual(quick);
+    expect(lendFromFull(quick, full(60_000, "sub-a"), null, now)).toEqual(quick);
+    expect(lendFromFull(quick, null, "sub-a", now)).toEqual(quick);
   });
 });

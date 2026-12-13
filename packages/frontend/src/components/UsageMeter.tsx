@@ -9,10 +9,12 @@ import { Icon } from "./ui/Icon";
 import { UsageBar } from "./UsageBar";
 import {
   clockResets,
+  clockTime,
   countdownText,
   errorSentence,
   limitResetShort,
   resetShort,
+  resetSinceRead,
   retryAt,
   retryText,
   useCountdownNow,
@@ -191,8 +193,10 @@ export function UsageMeter({
         layout={layout}
       />
     );
-  if (usage.status === "failed") {
-    const retry = retryText(retryAt(usage), now);
+  // A failed read with the last windows kept (`windowsLive`) greys the meter instead of replacing it.
+  const failed = usage.status === "failed";
+  const retry = failed ? retryText(retryAt(usage), now) : "";
+  if (failed && !(usage.windowsLive && usage.windows.length > 0)) {
     const sentence = `Usage unavailable: ${errorSentence(usage.error)}`;
     return <Note text="Usage unavailable" failed title={withAccount(signedIn, retry ? `${sentence} ${retry}` : sentence)} layout={layout} />;
   }
@@ -207,20 +211,61 @@ export function UsageMeter({
   if (fable && layout !== "stacked") shown.push({ window: fable, short: "Fable", long: "Fable", bar: false });
   if (shown.length === 0) return <Note text="Usage" title={withAccount(signedIn, "Plan usage")} layout={layout} />;
 
-  const label = `Usage: ${shown.map((s) => `${s.long} ${s.window.percent}% used`).join(", ")}`;
-  const lines = shown.map((s) => `${s.short} ${s.window.percent}% used, resets ${resetShort(s.window.resetsAt, now)}`);
-  if (usage.readAt) lines.push(`Updated ${ago(usage.readAt, now)}`);
+  // After a failed read the windows are an earlier read's: one whose reset passed since then shows as reset, never its old figure.
+  const resetOf = (w: UsageWindow) => failed && resetSinceRead(w.resetsAt, usage.readAt, now);
+  const label = failed
+    ? `${usage.readAt ? `Usage from ${ago(usage.readAt, now)}` : "Usage"}: ${shown
+        .map((s) => (resetOf(s.window) ? `${s.long} reset` : `${s.long} ${s.window.percent}% used`))
+        .join(", ")}. The last read failed.`
+    : `Usage: ${shown.map((s) => `${s.long} ${s.window.percent}% used`).join(", ")}`;
+  const lines = shown.map((s) =>
+    resetOf(s.window)
+      ? `${s.short} reset at ${resetWords(s.window.resetsAt ?? "", new Date(now))}, after this read`
+      : `${s.short} ${s.window.percent}% used, resets ${resetShort(s.window.resetsAt, now)}`,
+  );
+  let title: string;
+  if (failed) {
+    const head = [`Usage unavailable: ${errorSentence(usage.error)}`, ...lines];
+    if (usage.readAt) head.push(`Last read at ${clockTime(usage.readAt)}, ${ago(usage.readAt, now)}.`);
+    if (retry) head.push(retry);
+    title = head.join("\n");
+  } else {
+    if (usage.readAt) lines.push(`Updated ${ago(usage.readAt, now)}`);
+    title = lines.join("\n");
+  }
   const stacked = layout === "stacked";
   return (
-    <NavLink to="/usage" className={styles.meter} aria-label={label} title={withAccount(signedIn, lines.join("\n"))} data-layout={layout}>
+    <NavLink
+      to="/usage"
+      className={styles.meter}
+      aria-label={label}
+      title={withAccount(signedIn, title)}
+      data-layout={layout}
+      data-stale={failed || undefined}
+    >
       {stacked ? null : <Icon name="navigation.usage" className={styles.gauge} />}
       {shown.map((s) => {
-        const countdown = s.bar && !stacked ? countdownText(s.window.resetsAt, now) : null;
+        const reset = resetOf(s.window);
+        const stale = failed || s.window.stale === true;
+        const countdown = s.bar && !stacked && !reset ? countdownText(s.window.resetsAt, now) : null;
         return (
-          <span key={s.short} className={styles.window} data-name={s.short} data-severity={s.window.severity}>
+          <span
+            key={s.short}
+            className={styles.window}
+            data-name={s.short}
+            data-severity={reset ? undefined : s.window.severity}
+            data-stale={stale || undefined}
+          >
             <span className={styles.label}>{s.short}</span>
-            {s.bar ? <UsageBar percent={s.window.percent} severity={s.window.severity} size="meter" /> : null}
-            <span className={styles.percent}>{s.window.percent}%</span>
+            {s.bar ? (
+              <UsageBar
+                percent={reset ? 0 : s.window.percent}
+                severity={reset ? "" : s.window.severity}
+                size="meter"
+                stale={stale}
+              />
+            ) : null}
+            <span className={styles.percent}>{reset ? null : `${s.window.percent}%`}</span>
             {countdown ? <span className={styles.reset}>· {countdown}</span> : null}
           </span>
         );

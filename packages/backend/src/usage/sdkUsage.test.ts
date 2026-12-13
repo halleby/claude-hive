@@ -1,8 +1,14 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AccountInfo, SDKMessage, SDKUsageReport } from "@anthropic-ai/claude-agent-sdk";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeTemp } from "../testing";
 import { classify } from "./classify";
+import quickUsage from "./fixtures/quickUsage.json";
 import fixture from "./fixtures/usage.json";
-import { collectUsageRead, SdkUsageSource, toAccount, USAGE_TIMEOUT_MESSAGE } from "./sdkUsage";
+import { collectUsageRead, SdkUsageSource, STORED_AFTER_MS, toAccount } from "./sdkUsage";
+import { FULL_TIMEOUT_MESSAGE, QUICK_TIMEOUT_MESSAGE } from "./usageProcess";
 
 // A scripted query(): an async iterable of messages, plus accountInfo(). The tests never call the real Claude API.
 const sdk = vi.hoisted(() => ({
@@ -12,6 +18,8 @@ const sdk = vi.hoisted(() => ({
   /** Throw this after the messages, as a query that fails does. */
   fail: null as Error | null,
   accountInfo: (): Promise<unknown> => Promise.resolve({}),
+  /** The usage request's answer (the quick read). */
+  usage: (): Promise<unknown> => Promise.resolve(null),
 }));
 
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
@@ -26,7 +34,10 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
       for (const m of messages) yield m;
       if (fail) throw fail;
     })();
-    return Object.assign(generator, { accountInfo: vi.fn(() => sdk.accountInfo()) });
+    return Object.assign(generator, {
+      accountInfo: vi.fn(() => sdk.accountInfo()),
+      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: vi.fn(() => sdk.usage()),
+    });
   }),
   getSessionMessages: vi.fn(async () => []),
   createSdkMcpServer: vi.fn(),
@@ -115,7 +126,11 @@ describe("toAccount (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md
   });
 });
 
-describe("SdkUsageSource.read() with accountInfo() (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md)", () => {
+// The full read's deadline, shorter; no `.claude.json` to read, so the sign-in key counts as unreadable.
+const fullSource = (fullTimeoutMs: number) =>
+  new SdkUsageSource({ configPath: join(tmpdir(), "hive-no-such-folder", ".claude.json"), log: () => {}, fullTimeoutMs });
+
+describe("SdkUsageSource.readFull() with accountInfo() (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md)", () => {
   const corvus = { organization: "FOSS (Corvus)", subscriptionType: "Claude Team", email: "you@example.com" };
   const ok = [init, assistant(fixture.text, report), result("success")];
 
@@ -129,7 +144,7 @@ describe("SdkUsageSource.read() with accountInfo() (docs/specs/2026-12-07-take-i
   it("attaches the account to a read that ended", async () => {
     sdk.messages = ok;
     sdk.accountInfo = () => Promise.resolve(corvus);
-    const read = await new SdkUsageSource(2_000).read();
+    const read = await fullSource(2_000).readFull();
     expect(read).toEqual({ kind: "done", resultSubtype: "success", report, text: fixture.text, account: corvus });
   });
 
@@ -137,14 +152,14 @@ describe("SdkUsageSource.read() with accountInfo() (docs/specs/2026-12-07-take-i
     sdk.messages = [init];
     sdk.fail = new Error("offline");
     sdk.accountInfo = () => Promise.resolve(corvus);
-    const read = await new SdkUsageSource(2_000).read();
+    const read = await fullSource(2_000).readFull();
     expect(read).toEqual({ kind: "error", message: "offline", account: corvus });
   });
 
   it("says none when the call answered without an organization", async () => {
     sdk.messages = ok;
     sdk.accountInfo = () => Promise.resolve({ apiKeySource: "user" });
-    const read = await new SdkUsageSource(2_000).read();
+    const read = await fullSource(2_000).readFull();
     expect(read.account).toBe("none");
   });
 
@@ -156,7 +171,7 @@ describe("SdkUsageSource.read() with accountInfo() (docs/specs/2026-12-07-take-i
       sdk.messages = ok;
       sdk.delayMs = 40;
       sdk.accountInfo = () => new Promise((_, reject) => setTimeout(() => reject(new Error("no account")), 5));
-      const read = await new SdkUsageSource(2_000).read();
+      const read = await fullSource(2_000).readFull();
       expect(read.kind).toBe("done");
       expect(read.account).toBeNull();
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -170,7 +185,7 @@ describe("SdkUsageSource.read() with accountInfo() (docs/specs/2026-12-07-take-i
     sdk.messages = ok;
     sdk.accountInfo = () => new Promise(() => {});
     const started = Date.now();
-    const read = await new SdkUsageSource(150).read();
+    const read = await fullSource(150).readFull();
     const took = Date.now() - started;
     // The deadline passed while the account was awaited: the read that had ended is still a read, not the timeout error.
     expect(read).toEqual({ kind: "done", resultSubtype: "success", report, text: fixture.text, account: null });
@@ -181,7 +196,7 @@ describe("SdkUsageSource.read() with accountInfo() (docs/specs/2026-12-07-take-i
   it("keeps a call that answered after the messages but before the deadline", async () => {
     sdk.messages = ok;
     sdk.accountInfo = () => new Promise((resolve) => setTimeout(() => resolve(corvus), 30));
-    const read = await new SdkUsageSource(2_000).read();
+    const read = await fullSource(2_000).readFull();
     expect(read.kind).toBe("done");
     expect(read.account).toEqual(corvus);
   });
@@ -189,7 +204,100 @@ describe("SdkUsageSource.read() with accountInfo() (docs/specs/2026-12-07-take-i
   it("still names the account on a read that timed out", async () => {
     sdk.delayMs = null;
     sdk.accountInfo = () => Promise.resolve(corvus);
-    const read = await new SdkUsageSource(50).read();
-    expect(read).toEqual({ kind: "error", message: USAGE_TIMEOUT_MESSAGE, account: corvus });
+    const read = await fullSource(50).readFull();
+    expect(read).toEqual({ kind: "error", message: FULL_TIMEOUT_MESSAGE, account: corvus });
+  });
+});
+
+describe("SdkUsageSource.read(), the quick read (docs/specs/2026-12-12-usage-reads-that-hang.md, a stored answer)", () => {
+  const corvus = { organization: "FOSS (Corvus)", subscriptionType: "Claude Team", email: "you@example.com" };
+  let dir: string;
+  let configPath: string;
+  const snapshot = (fetchedAtMs: number | "unparsable") =>
+    writeFileSync(
+      configPath,
+      fetchedAtMs === "unparsable" ? '{ "cachedUsageUtilization": { "fetchedAtMs": 17' : JSON.stringify({ cachedUsageUtilization: { fetchedAtMs, utilization: {} } }),
+    );
+  const source = (settleMs = 50) => new SdkUsageSource({ configPath, log: () => {}, settleMs });
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "hive-usage-source-"));
+    configPath = join(dir, ".claude.json");
+    sdk.usage = () => Promise.resolve(quickUsage);
+    sdk.accountInfo = () => Promise.resolve(corvus);
+    // The kept process's message loop waits: no message comes between reads.
+    sdk.delayMs = null;
+  });
+
+  afterEach(() => {
+    sdk.delayMs = 0;
+    sdk.usage = () => Promise.resolve(null);
+    sdk.accountInfo = () => Promise.resolve({});
+    removeTemp(dir);
+  });
+
+  it("is a fresh answer, with the account, while the snapshot is under 2 minutes old", async () => {
+    snapshot(Date.now() - 30_000);
+    const s = source();
+    expect(await s.read()).toEqual({ kind: "quick", response: quickUsage, stored: false, account: corvus });
+    s.close();
+  });
+
+  it("counts an unreadable or missing snapshot as fresh: a write in progress", async () => {
+    snapshot("unparsable");
+    const s = source();
+    expect((await s.read()) as { stored?: boolean }).toMatchObject({ kind: "quick", stored: false });
+    s.close();
+    const missing = new SdkUsageSource({ configPath: join(dir, "missing.json"), log: () => {}, settleMs: 50 });
+    expect((await missing.read()) as { stored?: boolean }).toMatchObject({ kind: "quick", stored: false });
+    missing.close();
+  });
+
+  it("is a stored answer while the snapshot stays over 2 minutes old", async () => {
+    snapshot(Date.now() - STORED_AFTER_MS - 5_000);
+    const s = source();
+    const read = await s.read();
+    expect(read).toEqual({ kind: "quick", response: quickUsage, stored: true, account: corvus });
+    expect(classify(read, true).status).toBe("failed");
+    s.close();
+  });
+
+  it("waits for the snapshot an ok fetch writes after its answer", async () => {
+    snapshot(Date.now() - 5 * 60_000);
+    // Claude Code writes fetchedAtMs up to about a second after it answers.
+    setTimeout(() => snapshot(Date.now()), 120);
+    const s = source(2_000);
+    expect((await s.read()) as { stored?: boolean }).toMatchObject({ kind: "quick", stored: false });
+    s.close();
+  });
+
+  it("is an error read, with the account, when the usage request fails", async () => {
+    snapshot(Date.now());
+    sdk.usage = () => Promise.reject(new Error("control request failed"));
+    const s = source();
+    expect(await s.read()).toEqual({ kind: "error", message: "control request failed", account: corvus });
+    s.close();
+  });
+
+  it("is an error read within the quick read's deadline when no answer comes", async () => {
+    snapshot(Date.now());
+    sdk.usage = () => new Promise(() => {});
+    sdk.accountInfo = () => new Promise(() => {});
+    const s = new SdkUsageSource({ configPath, log: () => {}, quickTimeoutMs: 80 });
+    const started = Date.now();
+    const read = await s.read();
+    expect(read).toEqual({ kind: "error", message: QUICK_TIMEOUT_MESSAGE, account: null });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    s.close();
+  });
+
+  it("gives readFull() a done read with the account, in the same process", async () => {
+    snapshot(Date.now());
+    sdk.delayMs = 0;
+    sdk.messages = [init, assistant(fixture.text, report), result("success")];
+    const s = source();
+    expect(await s.readFull()).toEqual({ kind: "done", resultSubtype: "success", report, text: fixture.text, account: corvus });
+    s.close();
+    sdk.messages = [];
   });
 });

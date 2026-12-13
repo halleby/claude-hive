@@ -10,6 +10,7 @@ import css from "./UsageMeter.module.css?raw";
 import { api } from "../api/client";
 import { UsageBar } from "./UsageBar";
 import { UsageMeter } from "./UsageMeter";
+import { clockTime } from "./usageTime";
 
 const session: UsageWindow = {
   kind: "session",
@@ -486,5 +487,81 @@ describe("UsageMeter's layouts", () => {
     const note = css.slice(css.lastIndexOf('.limitNote[data-layout="stacked"] {')).split("}")[0] ?? "";
     expect(note).toMatch(/color:\s*var\(--color-usage-critical-text\)/);
     expect(note).toMatch(/border:[^;]*var\(--color-stopped-border\)/);
+  });
+});
+
+describe("UsageMeter after a failed read that kept its windows", () => {
+  const readAt = "2026-11-29T10:18:00Z";
+  const failedInfo = (over: Partial<UsageInfo> = {}): Partial<UsageInfo> => ({
+    status: "failed",
+    error: "timed out",
+    windowsLive: true,
+    windows: [session, week],
+    readAt,
+    nextReadAt: "2026-11-29T10:34:59Z",
+    ...over,
+  });
+  function showIn(over: Partial<UsageInfo>, layout: "line" | "rows" | "stacked") {
+    current = { ...base, ...over };
+    return render(
+      <MemoryRouter initialEntries={["/"]}>
+        <UsageMeter layout={layout} />
+      </MemoryRouter>,
+    );
+  }
+
+  it.each(["line", "rows", "stacked"] as const)("draws the greyed meter in %s", (layout) => {
+    const { container } = showIn(failedInfo({ account: { id: "a", name: "Ana", plan: "Max" } }), layout);
+    const link = screen.getByRole("link");
+    expect(link.hasAttribute("data-stale")).toBe(true);
+    expect(link.hasAttribute("data-note")).toBe(false);
+    expect(screen.getByText("16%")).toBeTruthy();
+    expect(container.querySelectorAll("svg[data-stale]").length).toBe(2);
+    expect(link.getAttribute("aria-label")).toBe(
+      "Usage from 12 min ago: session 16% used, week 2% used. The last read failed.",
+    );
+    expect(link.getAttribute("title")!.split("\n")).toEqual([
+      "Signed in to Ana (Max)",
+      "Usage unavailable: timed out.",
+      expect.stringMatching(/^Session 16% used, resets /),
+      expect.stringMatching(/^Week 2% used, resets /),
+      `Last read at ${clockTime(readAt)}, 12 min ago.`,
+      "Tries again in 4m 59s.",
+    ]);
+  });
+
+  it.each(["line", "rows", "stacked"] as const)("keeps the Usage unavailable note in %s without windowsLive or windows", (layout) => {
+    const a = showIn(failedInfo({ windowsLive: false }), layout);
+    expect(screen.getByText("Usage unavailable")).toBeTruthy();
+    expect(screen.getByRole("link").hasAttribute("data-stale")).toBe(false);
+    a.unmount();
+    const b = showIn(failedInfo({ windowsLive: undefined }), layout);
+    expect(screen.getByText("Usage unavailable")).toBeTruthy();
+    b.unmount();
+    showIn(failedInfo({ windows: [] }), layout);
+    expect(screen.getByText("Usage unavailable")).toBeTruthy();
+  });
+
+  it("shows a window reset since the read as an empty bar and no figure", () => {
+    const reset = { ...session, resetsAt: "2026-11-29T10:25:00Z" };
+    const { container } = showIn(failedInfo({ windows: [reset, week] }), "line");
+    expect(screen.queryByText("16%")).toBeNull();
+    expect(screen.getByText("2%")).toBeTruthy();
+    expect(container.querySelector('[data-name="Session"] svg rect:last-of-type')?.getAttribute("width")).toBe("0");
+    expect(screen.getByRole("link").getAttribute("title")).toContain(
+      `Session reset at ${resetWords(reset.resetsAt, new Date("2026-11-29T10:30:00Z"))}, after this read`,
+    );
+  });
+
+  it("greys a stale window while the read is ok", () => {
+    const { container } = showIn({ windows: [{ ...session, stale: true }, week], readAt }, "line");
+    expect(screen.getByRole("link").hasAttribute("data-stale")).toBe(false);
+    expect(container.querySelector('[data-name="Session"]')?.hasAttribute("data-stale")).toBe(true);
+    expect(container.querySelector('[data-name="Week"]')?.hasAttribute("data-stale")).toBe(false);
+    expect(container.querySelectorAll("svg[data-stale]").length).toBe(1);
+  });
+
+  it("styles the grey with a role token, over a severity's colour", () => {
+    expect(css).toMatch(/\.meter\[data-stale\] \.window \.percent \{\s*color: var\(--color-text-muted\)/);
   });
 });

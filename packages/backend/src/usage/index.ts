@@ -15,12 +15,18 @@
 // `fixedPath`, or without the file, nothing changes; a file that appears later changes nothing.
 //
 // `refresh()` is the Usage page's Refresh: a read that starts after the press, waiting first for one in flight.
+//
+// Those reads are quick reads (docs/specs/2026-12-12-usage-reads-that-hang.md, The two reads): the SDK's usage request,
+// which has no severity and no tips. A full `/usage` read runs at start and then 15 minutes after the last one ended,
+// one at a time, when the source has one. The quick read's windows take label, severity and order from the newest `ok`
+// full read, for 30 minutes at most, and the tips are that full read's. A full read that fails only logs. Each read logs
+// one line, with its time and how it ended, and never a name, an email or an id.
 import { existsSync } from "node:fs";
-import type { UsageAccount, UsageInfo } from "@hive/shared";
+import type { UsageAccount, UsageInfo, UsageTips, UsageWindow } from "@hive/shared";
 import type { EventHub } from "../events";
 import type { RunningTurn, SessionRunner, TurnHandlers, TurnRequest } from "../sessions/types";
 import type { ClaudeUser } from "./account";
-import { classify, type UsageRead } from "./classify";
+import { classify, lendFromFull, type KeptFullRead, type UsageRead, type UsageVerdict } from "./classify";
 import { FixedUsage } from "./fixed";
 import type { LimitHold } from "./limitHold";
 import type { UsageSource } from "./sdkUsage";
@@ -37,6 +43,18 @@ export const USAGE_RETRY_MS = 30_000;
 export const USAGE_TURN_THROTTLE_MS = 60_000;
 /** A read every minute while the limit hold stands. */
 export const USAGE_LIMIT_REFRESH_MS = 60_000;
+/** A full `/usage` read 15 minutes after the last one ended, for the colours and the tips. */
+export const USAGE_FULL_REFRESH_MS = 15 * 60_000;
+
+/** A duration as the log says it: seconds with one decimal. */
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+/** How a read ended, as its log line says it. */
+function outcomeWords(v: UsageVerdict, ms: number): string {
+  if (v.status === "ok") return `ok in ${seconds(ms)}`;
+  if (v.status === "no-limits") return `no plan limits in ${seconds(ms)}`;
+  return `failed in ${seconds(ms)}: ${v.error}`;
+}
 
 export class UsageService {
   private state: UsageInfo = { status: "reading", windows: [], tips: null, readAt: null, error: null, nextReadAt: null, limit: null };
@@ -57,6 +75,14 @@ export class UsageService {
   private held = false;
   /** Set once in fixed mode. */
   private fixed: FixedUsage | null = null;
+  /** The last `ok` quick read's own windows and the subscription it named: rebuilt when a full read lands. */
+  private lastQuick: { windows: UsageWindow[]; subscriptionId: string | null } | null = null;
+  /** The newest `ok` full read, and the newest full read's tips (an `ok` or a no-limits one). */
+  private fullRead: KeptFullRead | null = null;
+  private fullTips: UsageTips | null = null;
+  private fullRunning = false;
+  /** The timer for the next full read. */
+  private fullTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly deps: {
@@ -74,7 +100,7 @@ export class UsageService {
       claudeUser?: () => Promise<ClaudeUser | null>;
       /** The fixed usage file's path; fixed mode when the file is there at start(). */
       fixedPath?: string;
-      /** Told once when fixed mode starts. */
+      /** Told once when fixed mode starts, and one line per read. */
       log?: (message: string) => void;
     },
   ) {
@@ -95,12 +121,16 @@ export class UsageService {
     }
     this.stopped = false;
     void this.read();
+    this.readFull();
   }
 
   stop(): void {
     this.stopped = true;
     this.fixed?.stop();
     this.clearTimer();
+    if (this.fullTimer) clearTimeout(this.fullTimer);
+    this.fullTimer = null;
+    this.deps.source.close?.();
   }
 
   /**
@@ -142,19 +172,23 @@ export class UsageService {
     this.turnDue = null;
     const run = (async () => {
       const claudeUser = this.deps.claudeUser?.().catch(() => null);
+      const started = Date.now();
       let read: UsageRead;
       try {
         read = await this.deps.source.read();
       } catch (err) {
         read = { kind: "error", message: err instanceof Error ? err.message : String(err) };
       }
+      const took = Date.now() - started;
       const user = claudeUser ? await claudeUser : null;
       this.applying = true;
+      let verdict: UsageVerdict;
       try {
-        this.apply(read, user);
+        verdict = this.apply(read, user);
       } finally {
         this.applying = false;
       }
+      this.deps.log?.(`Usage quick read: ${outcomeWords(verdict, took)}`);
       this.inFlight = null;
       const info = this.info();
       this.deps.hub.emit({ type: "usage.updated", usage: info });
@@ -196,7 +230,7 @@ export class UsageService {
    * Take a read in, following the signed-in subscription: an `ok` read with an organization is stored under it, and a
    * failed read never leaves one subscription's windows under another's name.
    */
-  private apply(read: UsageRead, user: ClaudeUser | null): void {
+  private apply(read: UsageRead, user: ClaudeUser | null): UsageVerdict {
     const before = this.state;
     const v = classify(read, this.hadOk);
     const now = Date.now();
@@ -204,24 +238,34 @@ export class UsageService {
     // A raw account when accountInfo() named an organization, "none" when it answered without one, null when it didn't answer.
     const said = read.account ?? null;
     const named: UsageAccount | null = said && said !== "none" ? toSubscription(said, user) : null;
+    // A quick read has no severity and no tips: the newest full read lends them. A `done` read brings its own.
+    const quick = read.kind === "quick";
     if (v.status === "ok") {
       this.hadOk = true;
-      if (named) this.deps.subscriptions?.put(named, v.windows, readAt);
-      this.state = { status: "ok", account: named, windows: v.windows, tips: v.tips, readAt, error: null, nextReadAt: null, limit: null };
+      let windows = v.windows;
+      let tips = v.tips;
+      if (quick) {
+        this.lastQuick = { windows: v.windows, subscriptionId: named?.id ?? null };
+        windows = lendFromFull(v.windows, this.fullRead, named?.id ?? null, now);
+        tips = this.fullTips;
+      }
+      if (named) this.deps.subscriptions?.put(named, windows, readAt);
+      this.state = { status: "ok", account: named, windows, windowsLive: true, tips, readAt, error: null, nextReadAt: null, limit: null };
     } else if (v.status === "no-limits") {
-      this.state = { status: "no-limits", account: named, windows: [], tips: v.tips, readAt, error: null, nextReadAt: null, limit: null };
+      const tips = quick ? this.fullTips : v.tips;
+      this.state = { status: "no-limits", account: named, windows: [], windowsLive: false, tips, readAt, error: null, nextReadAt: null, limit: null };
     } else {
       // By default the last good read's windows, tips and time stay, greyed on the page: when the call didn't answer,
       // when it names the held windows' subscription, or "none" while they belong to none.
       const failed: UsageInfo = { ...before, status: "failed", error: v.error, nextReadAt: null };
       const held = before.account;
       if (named && named.id !== held?.id) {
-        // Another subscription is signed in: its own stored windows and their time, or none.
+        // Another subscription is signed in: its own stored windows and their time, or none. They aren't live.
         const stored = this.deps.subscriptions?.get(named.id);
-        this.state = { ...failed, account: named, windows: stored?.windows ?? [], readAt: stored?.readAt ?? null };
+        this.state = { ...failed, account: named, windows: stored?.windows ?? [], windowsLive: false, readAt: stored?.readAt ?? null };
       } else if (said === "none" && held) {
         // Signed out, or an API key: the old subscription moves to others, and Plan limits names nobody.
-        this.state = { ...failed, account: null, windows: [], readAt: null };
+        this.state = { ...failed, account: null, windows: [], windowsLive: false, readAt: null };
       } else if (named) {
         // The same subscription: its name and plan may have changed.
         this.state = { ...failed, account: named };
@@ -229,14 +273,64 @@ export class UsageService {
         this.state = failed;
       }
     }
-    // The hold may fill in its reset, or lift: the waiting cards carry on.
+    // The hold may fill in its reset, or lift: the waiting cards carry on. It gets the read's own windows, never a row
+    // only a full read had.
     if (v.status === "ok") this.deps.hold?.read(v.windows);
-    if (this.stopped) return;
+    if (this.stopped) return v;
     // A failure right after a read that didn't fail is retried soon; a failed retry waits for the 5-minute tick.
     const retry = v.status === "failed" && before.status !== "failed";
     let next = now + (retry ? USAGE_RETRY_MS : this.refreshMs());
     if (this.turnDue !== null) next = Math.min(next, Math.max(this.turnDue, now));
     this.scheduleAt(next);
+    return v;
+  }
+
+  /** A full `/usage` read, when the source has one: one at a time, then the next 15 minutes after it ended. */
+  private readFull(): void {
+    const readFull = this.deps.source.readFull?.bind(this.deps.source);
+    if (!readFull || this.stopped || this.fixed || this.fullRunning) return;
+    this.fullRunning = true;
+    const started = Date.now();
+    void (async () => {
+      let read: UsageRead;
+      try {
+        read = await readFull();
+      } catch (err) {
+        read = { kind: "error", message: err instanceof Error ? err.message : String(err) };
+      }
+      this.fullRunning = false;
+      if (this.stopped) return;
+      this.applyFull(read, Date.now() - started);
+      this.fullTimer = setTimeout(() => {
+        this.fullTimer = null;
+        this.readFull();
+      }, USAGE_FULL_REFRESH_MS);
+      this.fullTimer.unref?.();
+    })();
+  }
+
+  /**
+   * Keep a full read: its windows and subscription when `ok`, its tips when `ok` or no-limits. The held windows are
+   * built again from the last quick read's, and the page hears. Status, time and error stay the quick read's. A failed
+   * full read only logs.
+   */
+  private applyFull(read: UsageRead, took: number): void {
+    const v = classify(read, this.hadOk);
+    this.deps.log?.(`Usage full read: ${outcomeWords(v, took)}`);
+    if (v.status === "failed") return;
+    const now = Date.now();
+    const said = read.account ?? null;
+    if (v.status === "ok") this.fullRead = { windows: v.windows, at: now, subscriptionId: said && said !== "none" ? toSubscription(said, null).id : null };
+    this.fullTips = v.tips;
+    const state = this.state;
+    let windows = state.windows;
+    const last = this.lastQuick;
+    // Only the windows a quick read of the same subscription brought: never another subscription's stored ones.
+    if (last && state.windowsLive && last.subscriptionId === (state.account?.id ?? null)) {
+      windows = lendFromFull(last.windows, this.fullRead, last.subscriptionId, now);
+    }
+    this.state = { ...state, windows, tips: this.fullTips };
+    this.deps.hub.emit({ type: "usage.updated", usage: this.info() });
   }
 
   /** Every minute while the hold stands, every 5 minutes otherwise. */
