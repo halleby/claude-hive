@@ -32,13 +32,14 @@ claude-hive/
 │   │       ├── notifications/ # macOS and Windows notifications: the notifier, the terminal-notifier and Windows toast senders, presence, settings, system sounds; phones.ts and webPush.ts: Web Push to paired phones
 │   │       ├── rulebook/      # Project rulebooks: the file's format, the rules block and riders, the cache and Save
 │   │       ├── restart/       # Restart and update: the gate that holds turns, the controller, its git checks, the startup record
+│   │       ├── adb/           # The phone on adb: the watcher on adb's server socket, the line parser, where adb is, adb start-server, fixed-adb.json
 │   │       └── db/            # SQLite schema and queries
 │   └── frontend/
 │       ├── public/            # Served at the page's root: favicon.svg, the hive's icon on its tile; fonts/: the skins' woff2 files, a folder per family with its OFL.txt; manifest.webmanifest, sw.js, the hive-icon PNGs and hive-badge-96.png for the phone app (loaded only on Meshnet)
 │       └── src/
 │           ├── styles/        # tokens.css in three layers: the primitives with Andon's values, hive's role names that point at them, then the other skins; global.css
 │           ├── pages/         # Home, Board, Card, Ideas, Next, History, Sessions, Tokens, Lane, Projects, Role prompts, Usage, Settings
-│           ├── icons/         # The icon sets' master copy: svg/ (53 line icons), icons.json (hive's ids for them), projects/ (124 two-tone project icons, one per id of shared PROJECT_ICONS), LICENSE-ICONS, icons.ts (IconName, iconMarkup, projectIconMarkup), README.md
+│           ├── icons/         # The icon sets' master copy: svg/ (57 line icons), icons.json (hive's ids for them), projects/ (124 two-tone project icons, one per id of shared PROJECT_ICONS), LICENSE-ICONS, icons.ts (IconName, iconMarkup, projectIconMarkup), README.md
 │           ├── components/
 │           │   ├── ui/        # Button, icon button, icon, segmented control, badge (the status pill), panel, chip, switch, chat bubble, text box, text field (TextField, the one-line twin of TextBox; both carry noPasswordManagers.ts's ignore attributes)
 │           │   └── ...        # Card tile, spec view with comments, mockup frame, version compare

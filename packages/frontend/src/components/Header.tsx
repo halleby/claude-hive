@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
+import { AdbItem } from "./AdbItem";
 import { CatchingUpLine } from "./CatchingUpLine";
 import { useForYou } from "./forYou";
 import { HeaderMenu } from "./HeaderMenu";
@@ -18,8 +19,8 @@ import styles from "./Header.module.css";
  * for New idea and ☰. While the plan's limit holds, a red note takes the meter's place and opens ☰'s sheet.
  *
  * The top bar, in the cockpit's order: the brand, Home, Board and Next as tabs, and on those three the Projects filter;
- * on the right usage, New idea and ☰, which has the version. Next has no count: Home's is the one count of what waits
- * for you (docs/specs/2026-12-12-next-on-its-own-page.md). In the paired phone app, a "Catching up…" line under the row while
+ * on the right usage, the adb item (a phone or emulator on adb, desktop only), New idea and ☰, which has the version.
+ * Next has no count: Home's is the one count of what waits for you (docs/specs/2026-12-12-next-on-its-own-page.md). In the paired phone app, a "Catching up…" line under the row while
  * a reopened stream waits.
  */
 export function Header() {
@@ -68,6 +69,7 @@ export function Header() {
         <span className={styles.wide}>
           <RestartControl />
           {phone ? null : <UsageMeter />}
+          <AdbItem />
         </span>
         <NewIdea />
         <HeaderMenu open={menuOpen} onOpenChange={setMenuOpen} />

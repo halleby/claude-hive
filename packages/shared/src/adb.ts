@@ -1,0 +1,55 @@
+// The phone on adb, in the desktop header (docs/specs/2026-12-14-phone-connection-status-in-the-header.md).
+// GET /api/adb's answer, and the words the header's adb item draws. The page makes no words of its own.
+
+/** How adb reaches a device, from its serial: `emulator-…`, `host:port` or an mDNS name, else USB. */
+export type AdbTransport = "usb" | "wireless" | "emulator";
+
+/** One line of adb's device list. */
+export interface AdbDevice {
+  serial: string;
+  /** adb's own word: `device` when ready, else `unauthorized`, `offline`, `authorizing` and the rest. */
+  state: string;
+  transport: AdbTransport;
+  /** `model:Pixel_7` as "Pixel 7"; null when adb gives none, as for an `unauthorized` device. */
+  model: string | null;
+}
+
+/** GET /api/adb. */
+export interface AdbStatus {
+  /** False when no adb is found and no server answers on the port: the page draws no item. */
+  found: boolean;
+  /** False until the watcher's first try settles: the page draws nothing meanwhile. It stays true. */
+  settled: boolean;
+  devices: AdbDevice[];
+  /** Why adb's server doesn't answer; null while it does. */
+  error: string | null;
+}
+
+/** The status without a watcher, as in `createApp` tests: no item. */
+export const NO_ADB: AdbStatus = { found: false, settled: true, devices: [], error: null };
+
+const SEP = " · ";
+
+const TRANSPORT_WORDS: Record<AdbTransport, string> = { usb: "USB", wireless: "Wireless", emulator: "Emulator" };
+
+/** The item's words: "No phone", "Phone · USB", "Emulator", "2 phones", "adb not answering". */
+export function adbLabel(status: AdbStatus): string {
+  if (status.error !== null) return "adb not answering";
+  const { devices } = status;
+  const device = devices[0];
+  if (device === undefined) return "No phone";
+  if (devices.length > 1) return `${devices.length} phones`;
+  const base = device.transport === "emulator" ? "Emulator" : `Phone${SEP}${TRANSPORT_WORDS[device.transport]}`;
+  return device.state === "device" ? base : `${base}${SEP}${device.state}`;
+}
+
+/** The tooltip, one line per device: "Pixel 7 · Wireless · offline". */
+export function adbLines(status: AdbStatus): string[] {
+  if (status.error !== null) return [`adb's server doesn't answer: ${status.error}`];
+  if (status.devices.length === 0) return ["adb lists no device."];
+  return status.devices.map((d) => {
+    const parts = [d.model ?? d.serial, TRANSPORT_WORDS[d.transport]];
+    if (d.state !== "device") parts.push(d.state);
+    return parts.join(SEP);
+  });
+}

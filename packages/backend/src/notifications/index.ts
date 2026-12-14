@@ -91,6 +91,8 @@ export interface NotifierDeps {
 const QUIET_EVENTS = new Set<HiveEvent["type"]>([
   "chat.delta", "projectChat.delta", "chat.activity", "projectChat.activity", "settings.updated",
   "session.updated", "session.delta", "session.activity", "tokens.updated", "usage.history", "projects.reordered",
+  // A plug-in or an unplug changes no wait (docs/specs/2026-12-14-phone-connection-status-in-the-header.md).
+  "adb.updated",
 ]);
 
 /** One wait, with what the templates' placeholders are filled with. */

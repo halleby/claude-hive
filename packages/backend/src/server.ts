@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP_VERSION, type CardSummary } from "@hive/shared";
+import { AdbWatcher } from "./adb/watcher";
 import { createApp } from "./app";
 import { ProjectChats } from "./chats";
 import { HiveDb } from "./db";
@@ -80,6 +81,9 @@ let nextRef: Next | null = null;
 // The usage service, once made: the exit ends its Claude Code process with the rest
 // (docs/specs/2026-12-12-usage-reads-that-hang.md, The usage process).
 let usageRef: UsageService | null = null;
+// The adb watcher, once started: the exit closes its connection and timers, and leaves adb's server running
+// (docs/specs/2026-12-14-phone-connection-status-in-the-header.md).
+let adbRef: AdbWatcher | null = null;
 const specFormatDir = process.env.HIVE_SPEC_FORMAT_DIR ?? join(homedir(), ".claude", "skills", "spec-format");
 const apps = processApps();
 // The card apps the hive started end with it; startup starts them again (docs/specs/2026-11-27-try-it-runs-the-app.md).
@@ -88,6 +92,7 @@ const apps = processApps();
 process.on("exit", () => {
   nextRef?.stop();
   usageRef?.stop();
+  adbRef?.stop();
   apps.killAll();
   killRunsToEnd();
   claim.release();
@@ -203,6 +208,12 @@ chats.retryPendingIfNoHold();
 const heldStarted = hive.carryOnHeld("restart") + chats.carryOnHeld("restart");
 if (lastRestart && heldStarted > 0) db.setSetting(LAST_RESTART, { ...lastRestart, heldStarted });
 usage.start();
+// The phone on adb, for the desktop header: one connection to adb's server, or a fixed-adb.json beside the database.
+const adb = new AdbWatcher({
+  hub, dataDir: dirname(resolve(dbPath)), platform: process.platform, env: process.env, log: (message) => console.log(message),
+});
+adb.start();
+adbRef = adb;
 history.start();
 rulebooks.start();
 const restart = new RestartController({
@@ -215,7 +226,7 @@ next.start();
 nextRef = next;
 
 const app = createApp(hive, hub, {
-  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart, history, next,
+  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart, history, next, adb,
 });
 remote.attach(app);
 // Express 5 hands a listen error to this callback instead of throwing it, so a port taken since the probe above has to

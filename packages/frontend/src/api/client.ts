@@ -1,4 +1,5 @@
 import type {
+  AdbStatus,
   NextView,
   AddProjectBody,
   AddProjectResponse,
@@ -164,6 +165,8 @@ export const api = {
   board: () => request<BoardResponse>("GET", "/board"),
   forYou: () => request<ForYouResponse>("GET", "/for-you"),
   usage: () => request<UsageInfo>("GET", "/usage"),
+  // The phone on adb, in the desktop header (docs/specs/2026-12-14-phone-connection-status-in-the-header.md).
+  adb: () => request<AdbStatus>("GET", "/adb"),
   // Next (docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to start next and the work it suggests,
   // Rank again, Add and Decline, and Settings' Auto mode.
   next: () => request<NextView>("GET", "/next"),

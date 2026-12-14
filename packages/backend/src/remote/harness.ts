@@ -12,6 +12,7 @@ import type { NetworkInterfaceInfo } from "node:os";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HiveEvent } from "@hive/shared";
+import type { AdbWatcher } from "../adb/watcher";
 import { createApp } from "../app";
 import { ProjectChats } from "../chats";
 import { HiveDb } from "../db";
@@ -123,7 +124,7 @@ export interface Harness {
 }
 
 export async function startHarness(
-  options: { remoteOn?: boolean; intervalMs?: number; pushKeys?: PushKeyState; settleMs?: number } = {},
+  options: { remoteOn?: boolean; intervalMs?: number; pushKeys?: PushKeyState; settleMs?: number; adb?: Pick<AdbWatcher, "status"> } = {},
 ): Promise<Harness> {
   const base = mkdtempSync(join(tmpdir(), "hive-remote-"));
   const pageDir = join(base, "page");
@@ -183,7 +184,7 @@ export async function startHarness(
     signedOut: (rows) => phones.signedOut(rows),
     log: (line) => logs.push(line),
   });
-  const app = createApp(hive, hub, { ports: [localPort], pageDir, chats, usage, notifier, presence, remote, phones });
+  const app = createApp(hive, hub, { ports: [localPort], pageDir, chats, usage, notifier, presence, remote, phones, adb: options.adb });
   remote.attach(app);
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(localPort, "127.0.0.1", () => resolve(s));

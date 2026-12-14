@@ -19,6 +19,7 @@ export * from "./skippedLanes";
 export * from "./park";
 export * from "./projectOrder";
 export * from "./result";
+export * from "./adb";
 import type { ErrorAction, LaneActionState } from "./laneActions";
 import type { VerifyBullet } from "./specChapters";
 import type { ChainEntry, DeletedWith, WaitLink } from "./waits";
@@ -2167,6 +2168,12 @@ export type HiveEvent =
    * a phone's stream; the desktop's Settings page refetches GET /api/remote.
    */
   | { type: "remote.updated" }
+  /**
+   * adb's device list changed, or its server stopped or started answering
+   * (docs/specs/2026-12-14-phone-connection-status-in-the-header.md). No body, so no serial or model reaches a phone's
+   * stream; the desktop page refetches GET /api/adb.
+   */
+  | { type: "adb.updated" }
   /**
    * Restart and update changed: its phase, a step, what runs, what's held, or the last restart
    * (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md). No body, so the desktop page refetches GET

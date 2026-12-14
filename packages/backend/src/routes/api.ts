@@ -2,6 +2,7 @@
 import { homedir } from "node:os";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { APP_VERSION, type HealthResponse, type UpdateIdeaBody, type UpdateProjectBody } from "@hive/shared";
+import type { AdbWatcher } from "../adb/watcher";
 import type { ProjectChats } from "../chats";
 import type { EventHub } from "../events";
 import { HttpError, waitIds, type Hive } from "../hive";
@@ -11,6 +12,7 @@ import type { Rulebooks } from "../rulebook";
 import { isRemote, type RemoteAccess } from "../remote/access";
 import type { UsageService } from "../usage";
 import type { UsageHistory } from "../usage/history";
+import { adbRoutes } from "./adb";
 import { chatRoutes } from "./chats";
 import { phoneRoutes } from "./phone";
 import { remoteRoutes } from "./remote";
@@ -42,6 +44,8 @@ export interface ApiParts {
   history?: Pick<UsageHistory, "read">;
   /** Next, the ideas to start next and the work it suggests; without it, no /api/next routes (docs/changelog/2026-12-12-next-suggests-missing-work.md). */
   next?: Next;
+  /** The phone on adb; without it, GET /api/adb answers no item (docs/specs/2026-12-14-phone-connection-status-in-the-header.md). */
+  adb?: Pick<AdbWatcher, "status">;
 }
 
 /**
@@ -340,6 +344,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   phoneRoutes(r, parts.phones);
   restartRoutes(r, parts.restart);
   nextRoutes(r, parts.next);
+  adbRoutes(r, parts.adb);
 
   r.use((_req, res) => res.status(404).json({ error: "No such endpoint." }));
   return r;

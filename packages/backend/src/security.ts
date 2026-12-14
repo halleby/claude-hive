@@ -65,6 +65,8 @@ const isApiPath = (forms: string[]) => forms.some((p) => p === "/api" || p.start
 const isRemoteAdminPath = (forms: string[]) => forms.some((p) => p.startsWith("/api/remote"));
 /** Restart and update is the desktop's too (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md). */
 const isRestartPath = (forms: string[]) => forms.some((p) => p.startsWith("/api/restart"));
+/** So is the phone on adb: no serial or model reaches a phone (docs/specs/2026-12-14-phone-connection-status-in-the-header.md). */
+const isAdbPath = (forms: string[]) => forms.some((p) => p.startsWith("/api/adb"));
 
 export function localOnly(ports: number[], remote?: RemoteAccess) {
   const hosts = new Set(ports.flatMap((p) => [`127.0.0.1:${p}`, `localhost:${p}`]));
@@ -109,6 +111,10 @@ export function localOnly(ports: number[], remote?: RemoteAccess) {
     }
     if (isRestartPath(forms)) {
       res.status(403).json({ error: "Restart and update is on your desktop." });
+      return;
+    }
+    if (isAdbPath(forms)) {
+      res.status(403).json({ error: "The phone's adb status is on your desktop." });
       return;
     }
     // The hive's CA certificate, for a phone to install and trust: it's public, and the phone checks its fingerprint.

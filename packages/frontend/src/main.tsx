@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { AdbProvider } from "./components/adb";
 import { ForYouProvider } from "./components/forYou";
 import { NewIdeaProvider } from "./components/newIdeaContext";
 import { ProjectFilterProvider } from "./components/projectFilterContext";
@@ -33,6 +34,7 @@ createRoot(document.getElementById("root")!).render(
       <ProjectFilterProvider>
         <ForYouProvider>
           <UsageProvider>
+            <AdbProvider>
             <RestartProvider>
             <NotifySettingsProvider>
             <NewIdeaProvider>
@@ -62,6 +64,7 @@ createRoot(document.getElementById("root")!).render(
             </NewIdeaProvider>
             </NotifySettingsProvider>
           </RestartProvider>
+            </AdbProvider>
           </UsageProvider>
         </ForYouProvider>
       </ProjectFilterProvider>

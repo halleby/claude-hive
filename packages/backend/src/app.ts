@@ -2,6 +2,7 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { AdbWatcher } from "./adb/watcher";
 import type { ProjectChats } from "./chats";
 import type { EventHub } from "./events";
 import type { Hive } from "./hive";
@@ -46,6 +47,8 @@ export interface AppOptions {
   history?: Pick<UsageHistory, "read">;
   /** Next (docs/changelog/2026-12-12-next-suggests-missing-work.md); without it, no /api/next routes. */
   next?: Next;
+  /** The phone on adb (docs/specs/2026-12-14-phone-connection-status-in-the-header.md); without it, GET /api/adb answers no item. */
+  adb?: Pick<AdbWatcher, "status">;
 }
 
 export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {
