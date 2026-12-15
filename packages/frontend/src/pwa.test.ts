@@ -22,11 +22,20 @@ interface Manifest {
 }
 const manifest = JSON.parse(readFileSync(resolve(PUBLIC, "manifest.webmanifest"), "utf8")) as Manifest;
 
-function pngSize(file: string): { width: number; height: number } {
-  const bytes = readFileSync(resolve(PUBLIC, file));
+function pngSizeOf(bytes: Buffer): { width: number; height: number } {
   expect(bytes.subarray(1, 4).toString("ascii")).toBe("PNG");
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
+
+function pngSize(file: string): { width: number; height: number } {
+  return pngSizeOf(readFileSync(resolve(PUBLIC, file)));
+}
+
+// The worker's notification images, inline (docs/specs/2026-12-15-hive-mark-in-the-phone-s-status-bar.md): each is
+// its file's bytes, so a redrawn PNG fails here until sw.js follows it.
+const dataUrl = (file: string) => "data:image/png;base64," + readFileSync(resolve(PUBLIC, file)).toString("base64");
+const ICON = dataUrl("hive-icon-192.png");
+const BADGE = dataUrl("hive-badge-96.png");
 
 describe("manifest.webmanifest", () => {
   it("names the app and opens it standalone at the hive's root", () => {
@@ -144,6 +153,30 @@ const html = (body: string) => new Response(body, { status: 200, headers: { "con
 const SHELL_HTML =
   '<!doctype html><script type="module" src="/assets/index-aaa.js"></script><link rel="stylesheet" href="/assets/index-aaa.css"><link rel="icon" href="/favicon.svg">';
 
+describe("sw.js notification images", () => {
+  const inline = (name: string) => {
+    const match = new RegExp(`^const ${name} = "(data:image/png;base64,[A-Za-z0-9+/=]+)";\\r?$`, "m").exec(sw);
+    expect(match, `${name} in sw.js`).not.toBeNull();
+    return match![1]!;
+  };
+
+  it("keeps the icon and the badge inline, as data: URLs of their files' bytes", () => {
+    expect(inline("ICON")).toBe(ICON);
+    expect(inline("BADGE")).toBe(BADGE);
+  });
+
+  it("decodes them to a 192 x 192 icon and a 96 x 96 badge", () => {
+    const bytes = (url: string) => Buffer.from(url.slice("data:image/png;base64,".length), "base64");
+    expect(pngSizeOf(bytes(inline("ICON")))).toEqual({ width: 192, height: 192 });
+    expect(pngSizeOf(bytes(inline("BADGE")))).toEqual({ width: 96, height: 96 });
+  });
+
+  it("names neither PNG by URL, so a push fetches nothing", () => {
+    expect(sw).not.toContain("/hive-badge-96.png");
+    expect(sw).not.toContain("/hive-icon-192.png");
+  });
+});
+
 describe("sw.js push", () => {
   it("shows a wait with its title, body, tag, icon, badge and renotify, and opens its path", async () => {
     const w = setup();
@@ -155,8 +188,8 @@ describe("sw.js push", () => {
           body: "Needs your answer",
           tag: "wait:c1",
           data: { path: "/cards/c1" },
-          icon: "/hive-icon-192.png",
-          badge: "/hive-badge-96.png",
+          icon: ICON,
+          badge: BADGE,
           renotify: true,
         },
       },
@@ -167,7 +200,7 @@ describe("sw.js push", () => {
     const w = setup();
     await w.push({ type: "wait", title: "T", path: "/", tag: "x", status: "2 working · 1 needs you" });
     expect(w.shown.map((s) => s.title)).toEqual(["T", "2 working · 1 needs you"]);
-    expect(w.shown[1]!.options).toMatchObject({ tag: "hive-status", silent: true, data: { path: "/" } });
+    expect(w.shown[1]!.options).toMatchObject({ tag: "hive-status", silent: true, data: { path: "/" }, icon: ICON, badge: BADGE });
   });
 
   it("a status push shows silently under tag hive-status, opening Home", async () => {
@@ -176,7 +209,7 @@ describe("sw.js push", () => {
     expect(w.shown).toEqual([
       {
         title: "3 working",
-        options: { tag: "hive-status", silent: true, data: { path: "/" }, icon: "/hive-icon-192.png", badge: "/hive-badge-96.png" },
+        options: { tag: "hive-status", silent: true, data: { path: "/" }, icon: ICON, badge: BADGE },
       },
     ]);
   });
@@ -188,6 +221,7 @@ describe("sw.js push", () => {
     expect(w.shown[0]!.title).toBe("Claude Hive");
     expect(w.shown[0]!.options.body).toBe("Open the hive to see what changed");
     expect(w.shown[0]!.options.data).toEqual({ path: "/" });
+    expect(w.shown[0]!.options).toMatchObject({ icon: ICON, badge: BADGE });
     await w.dispatch("push", { data: null });
     expect(w.shown).toHaveLength(2);
     await w.push({ type: "nonsense" });
