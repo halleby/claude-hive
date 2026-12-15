@@ -212,9 +212,8 @@ function Phone({
           ideas={ideas}
           fold={{ folded: folds.isFolded(project.id), onToggle: () => folds.toggle(project.id), controls: cardsId }}
         />
-        {/* Outside what the chevron folds away, so it shows while folded, as on the desktop. */}
-        {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
         <div id={cardsId} className={styles.foldable} hidden={folds.isFolded(project.id)}>
+          {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
           {entries.map((item) => (
             <ForYouEntry
               key={item.card.id}
@@ -253,10 +252,15 @@ function Phone({
       {projectsIn(home.folder.shownIds).map(projectSection)}
     </>
   ) : (
-    home.shown.map((unit) => {
+    // The folder rows first, then one hairline, then the loose projects
+    // (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md).
+    home.shown.flatMap((unit, index) => {
       if (unit.kind === "project") {
         const group = groupOf.get(unit.key);
-        return group ? projectSection(group) : null;
+        if (!group) return [];
+        return home.shown[index - 1]?.kind === "folder"
+          ? [<hr key="divider" className={styles.divider} />, projectSection(group)]
+          : [projectSection(group)];
       }
       const inside = projectsIn(unit.shownIds);
       return (

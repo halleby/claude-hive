@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folderAt, homeUnits, projectFolders, unitOrderToProjectIds } from "./projectFolders";
+import { folderAt, foldersFirst, homeUnits, projectFolders, unitOrderToProjectIds } from "./projectFolders";
 
 // docs/specs/2026-12-06-project-folders-on-home.md, Finding folders.
 const p = (id: string, path: string) => ({ id, path });
@@ -104,6 +104,39 @@ describe("homeUnits", () => {
     const units = homeUnits(projects, folders, (id) => !["a", "b", "c"].includes(id));
     expect(units.find((u) => u.kind === "folder")!.shows).toBe(false);
     expect(units.filter((u) => u.shows).map((u) => u.key)).toEqual(["hive", "flux"]);
+  });
+});
+
+describe("foldersFirst", () => {
+  const projects = [
+    p("hive", "C:\\code\\claude-hive"),
+    p("a", "C:\\code\\clau-apps\\a"),
+    p("flux", "C:\\code\\flux"),
+    p("b", "C:\\code\\clau-apps\\b"),
+    p("x", "C:\\code\\games\\x"),
+    p("y", "C:\\code\\games\\y"),
+    p("zap", "C:\\code\\zap"),
+  ];
+  const folders = projectFolders(projects);
+
+  it("puts the folder units first and keeps each kind's own order", () => {
+    const units = foldersFirst(homeUnits(projects, folders, () => true));
+    expect(units.map((u) => u.key)).toEqual([
+      "folder:c:/code/clau-apps",
+      "folder:c:/code/games",
+      "hive",
+      "flux",
+      "zap",
+    ]);
+  });
+
+  it("leaves the units it was given as they are, and keeps a list with one kind in its order", () => {
+    const units = homeUnits(projects, folders, () => true);
+    const keys = units.map((u) => u.key);
+    foldersFirst(units);
+    expect(units.map((u) => u.key)).toEqual(keys);
+    const loose = units.filter((u) => u.kind === "project");
+    expect(foldersFirst(loose).map((u) => u.key)).toEqual(["hive", "flux", "zap"]);
   });
 });
 

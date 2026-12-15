@@ -52,7 +52,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 ## Capabilities and Constraints
 
 - Views: Home (everything waiting for you, each entry one row until a click opens it; a folder of projects is one row
-  that opens Home for that folder alone), Board (by lane or by project), Next (the ideas to start next, in an order
+  that opens Home for that folder alone, and the folder rows come first, then a hairline, then the loose projects), Board (by lane or by project), Next (the ideas to start next, in an order
   Claude ranks, which Auto mode can start by itself, and work the repos list that no idea covers yet, which becomes an
   idea only when the owner adds it), the card page (the chat beside what the lane produces), Ideas, project chats, History, Sessions, Tokens, Usage (the plan's
   windows and their pace, the last known usage of every subscription, and a history of every Claude Code session on

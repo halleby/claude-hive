@@ -10,7 +10,7 @@ import {
 } from "react";
 import { usePhoneWidth } from "./phone";
 import { useProjectFilter } from "./projectFilterContext";
-import { homeUnits } from "./projectFolders";
+import { foldersFirst, homeUnits } from "./projectFolders";
 import { Button } from "./ui/Button";
 import { FolderMark } from "./ui/FolderMark";
 import { ProjectMark } from "./ui/ProjectMark";
@@ -38,8 +38,9 @@ interface RowProps {
 
 /**
  * The Projects dropdown in the header (docs/specs/2026-11-28-project-filter-in-the-header.md): All projects, then a
- * row per project, with each project folder as a row and its projects under it, in board order
- * (docs/specs/2026-12-12-folders-in-the-projects-filter.md). A tick means shown, and Only shows just that row. It's a
+ * row per project, with each project folder as a row and its projects under it, folders first and then the loose
+ * projects, each in board order (docs/specs/2026-12-12-folders-in-the-projects-filter.md,
+ * docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md). A tick means shown, and Only shows just that row. It's a
  * disclosure like ☰, and stays open while you tick. With one project there's nothing to narrow, so it isn't shown. On
  * a phone it sits on Home beside By status / By project, and opens as a sheet across the width over a scrim, as ☰ does
  * (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md).
@@ -50,7 +51,7 @@ export function ProjectFilter() {
   const [open, setOpen] = useState(false);
   const phone = usePhoneWidth();
   const { projects, folders, isShown, filtered, label, showAll, toggle, only, canHide } = useProjectFilter();
-  const units = useMemo(() => homeUnits(projects, folders, isShown), [projects, folders, isShown]);
+  const units = useMemo(() => foldersFirst(homeUnits(projects, folders, isShown)), [projects, folders, isShown]);
   const byId = useMemo(() => new Map(projects.map((project) => [project.id, project])), [projects]);
 
   // A click anywhere outside closes it.

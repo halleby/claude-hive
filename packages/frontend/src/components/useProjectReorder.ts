@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useReducedMotion } from "./animation";
 import type { HeadingGrip } from "./HomeProjectHeading";
-import { dropIndex, followLive, moveTo, REORDER_HELP, spoken } from "./projectReorder";
+import { bandKeys, dropIndex, followLive, moveInBand, REORDER_HELP, spoken, type BandOf } from "./projectReorder";
 
 // How far the pointer moves before a press on a grip becomes a drag, so a click alone does nothing.
 const DRAG_START = 4;
@@ -58,10 +58,15 @@ export interface ReorderColumnProps {
   "data-still": true | undefined;
 }
 
-/** What moves: a project, or a folder of projects at Home's top level. `name` is what the live region says. */
+/**
+ * What moves: a project, or a folder of projects at Home's top level. `name` is what the live region says. An item
+ * moves only among the items of its `band`; items with none are one band
+ * (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md).
+ */
 export interface ReorderItem {
   key: string;
   name: string;
+  band?: string;
 }
 
 export interface ProjectReorder<T extends ReorderItem> {
@@ -72,7 +77,7 @@ export interface ProjectReorder<T extends ReorderItem> {
   help: string;
   /** What the live region says. */
   announcement: string;
-  /** The grip for an item's heading; undefined while the column shows fewer than two items. */
+  /** The grip for an item's heading; undefined while its band holds fewer than two items. */
   grip: (key: string) => HeadingGrip | undefined;
   sectionRef: (id: string) => (element: HTMLElement | null) => void;
   /** The item dragged with the pointer: its section is an empty slot, and `copy` follows the pointer. */
@@ -117,9 +122,10 @@ export function useProjectReorder<T extends ReorderItem>(
 
   const ids = useMemo(() => items.map((item) => item.key), [items]);
   const byId = useMemo(() => new Map(items.map((item) => [item.key, item])), [items]);
+  const bandOf = useCallback<BandOf>((key) => byId.get(key)?.band, [byId]);
   // What the handlers read, as of the last render.
-  const latest = useRef({ ids, byId, reorder, still });
-  latest.current = { ids, byId, reorder, still };
+  const latest = useRef({ ids, byId, bandOf, reorder, still });
+  latest.current = { ids, byId, bandOf, reorder, still };
 
   const setMove = useCallback((next: Move | null) => {
     moveRef.current = next;
@@ -129,6 +135,12 @@ export function useProjectReorder<T extends ReorderItem>(
   // The controller: every handler reads refs, so it's made once.
   const c = useMemo(() => {
     const nameOf = (id: string) => latest.current.byId.get(id)?.name ?? "";
+    const bandOf: BandOf = (id) => latest.current.bandOf(id);
+    // An item's place in its band, counted from 1, and the band's size, for the live region.
+    const placeIn = (keys: string[], id: string): [number, number] => {
+      const band = bandKeys(keys, id, bandOf);
+      return [band.indexOf(id) + 1, band.length];
+    };
     const headingOf = (id: string) => {
       const section = sections.current.get(id);
       return (section?.firstElementChild as HTMLElement | null) ?? section ?? null;
@@ -182,13 +194,14 @@ export function useProjectReorder<T extends ReorderItem>(
 
     const announce = (text: string) => setAnnouncement(text);
 
-    // Puts the dragged project where the lifted copy's middle is.
+    // Puts the dragged project where the lifted copy's middle is, among its own band's headings: above or below the
+    // band, it goes to the band's end.
     const retarget = () => {
       const m = moveRef.current;
       const p = press.current;
       if (!m || m.mode !== "pointer" || m.settling || !p || p.anchor === null) return;
       const liftedMid = copyTop(p) + p.height / 2;
-      const others = m.preview
+      const others = bandKeys(m.preview, m.id, bandOf)
         .filter((id) => id !== m.id)
         .flatMap((id) => {
           const heading = headingOf(id);
@@ -196,7 +209,7 @@ export function useProjectReorder<T extends ReorderItem>(
           const rect = heading.getBoundingClientRect();
           return [{ id, mid: rect.top + rect.height / 2 }];
         });
-      const next = moveTo(m.preview, m.id, dropIndex(liftedMid, others));
+      const next = moveInBand(m.preview, m.id, dropIndex(liftedMid, others), bandOf);
       if (next === m.preview) return;
       snapshot();
       setMove({ ...m, preview: next });
@@ -248,8 +261,7 @@ export function useProjectReorder<T extends ReorderItem>(
     const drop = (byKey: boolean) => {
       const m = moveRef.current;
       if (!m || m.settling) return;
-      const at = m.preview.indexOf(m.id);
-      announce(spoken.dropped(nameOf(m.id), at + 1, m.preview.length));
+      announce(spoken.dropped(nameOf(m.id), ...placeIn(m.preview, m.id)));
       latest.current.reorder(m.preview);
       if (m.mode === "keys") {
         if (byKey) keepFocus.current = m.id;
@@ -272,8 +284,7 @@ export function useProjectReorder<T extends ReorderItem>(
     const back = (byKey: boolean) => {
       const m = moveRef.current;
       if (!m || m.settling) return;
-      const shown = latest.current.ids;
-      announce(spoken.back(nameOf(m.id), shown.indexOf(m.id) + 1, shown.length));
+      announce(spoken.back(nameOf(m.id), ...placeIn(latest.current.ids, m.id)));
       if (byKey) keepFocus.current = m.id;
       end();
     };
@@ -289,7 +300,7 @@ export function useProjectReorder<T extends ReorderItem>(
         // A pointer the browser no longer tracks: the window's listeners still follow it.
       }
       window.addEventListener("keydown", onWindowKey, true);
-      announce(spoken.pickedUp(nameOf(p.id), shown.indexOf(p.id) + 1, shown.length));
+      announce(spoken.pickedUp(nameOf(p.id), ...placeIn(shown, p.id)));
       if (!frame.current && typeof requestAnimationFrame === "function") frame.current = requestAnimationFrame(tick);
     };
 
@@ -366,18 +377,19 @@ export function useProjectReorder<T extends ReorderItem>(
         const shown = latest.current.ids;
         snapshot();
         setMove({ id, mode: "keys", preview: shown.slice(), settling: false });
-        announce(spoken.pickedUp(nameOf(id), shown.indexOf(id) + 1, shown.length));
+        announce(spoken.pickedUp(nameOf(id), ...placeIn(shown, id)));
         return;
       }
       if (m.mode !== "keys" || m.id !== id) return;
       if (event.key === "ArrowUp" || event.key === "ArrowDown") {
         event.preventDefault();
-        const at = m.preview.indexOf(id) + (event.key === "ArrowUp" ? -1 : 1);
-        if (at < 0 || at >= m.preview.length) return;
+        // The keys stop at the band's ends, as at the column's.
+        const band = bandKeys(m.preview, id, bandOf);
+        const at = band.indexOf(id) + (event.key === "ArrowUp" ? -1 : 1);
+        if (at < 0 || at >= band.length) return;
         snapshot();
-        const next = moveTo(m.preview, id, at);
-        setMove({ ...m, preview: next });
-        announce(spoken.moved(nameOf(id), at + 1, next.length));
+        setMove({ ...m, preview: moveInBand(m.preview, id, at, bandOf) });
+        announce(spoken.moved(nameOf(id), at + 1, band.length));
       } else if (pick) {
         event.preventDefault();
         drop(true);
@@ -415,15 +427,16 @@ export function useProjectReorder<T extends ReorderItem>(
     };
   }, [setMove]);
 
-  // Live events while a move is on: the preview keeps its order and follows projects that come and go. The moved
-  // project leaving ends the move as Esc would, without a word.
+  // Live events while a move is on: the preview keeps its order and follows projects that come and go, each at the end
+  // of its band. The moved project leaving, or its band shrinking to it alone, ends the move as Esc would, without a
+  // word.
   useLayoutEffect(() => {
     const m = moveRef.current;
     if (!m) return;
-    const { order, movedGone } = followLive(m.preview, ids, m.id);
-    if (movedGone || order.length < 2) c.end();
+    const { order, movedGone } = followLive(m.preview, ids, m.id, bandOf);
+    if (movedGone || bandKeys(order, m.id, bandOf).length < 2) c.end();
     else if (order !== m.preview) setMove({ ...m, preview: order });
-  }, [ids, c, setMove]);
+  }, [ids, bandOf, c, setMove]);
 
   // After a change of order or fold: where the lifted copy starts from, then each section's slide from where it stood
   // to where it stands now.
@@ -506,9 +519,16 @@ export function useProjectReorder<T extends ReorderItem>(
     return ref;
   }, []);
 
+  // How many items each band holds: a grip shows only where its item has somewhere to go.
+  const bandSizes = useMemo(() => {
+    const sizes = new Map<string | undefined, number>();
+    for (const item of items) sizes.set(item.band, (sizes.get(item.band) ?? 0) + 1);
+    return sizes;
+  }, [items]);
+
   const grip = useCallback(
     (id: string): HeadingGrip | undefined =>
-      items.length < 2
+      (bandSizes.get(byId.get(id)?.band) ?? 0) < 2
         ? undefined
         : {
             ref: gripRef(id),
@@ -518,7 +538,7 @@ export function useProjectReorder<T extends ReorderItem>(
             describedBy: helpId,
             lifted: move?.id === id,
           },
-    [items.length, gripRef, c, helpId, move?.id],
+    [bandSizes, byId, gripRef, c, helpId, move?.id],
   );
 
   const columnRef = useCallback((element: HTMLElement | null) => {

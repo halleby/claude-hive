@@ -6,7 +6,7 @@ import { useSearchParams } from "react-router";
 import type { CardsInProgress } from "./cardsInProgress";
 import { useForYou } from "./forYou";
 import { useProjectFilter } from "./projectFilterContext";
-import { folderAt, homeUnits, projectFolders, type HomeUnit } from "./projectFolders";
+import { folderAt, foldersFirst, homeUnits, projectFolders, type HomeUnit } from "./projectFolders";
 
 export type FolderUnit = Extract<HomeUnit, { kind: "folder" }>;
 
@@ -59,7 +59,10 @@ export function useHomeFolder(board: CardsInProgress): HomeFolder {
   const { items } = useForYou();
 
   const folders = useMemo(() => projectFolders(board.projects), [board.projects]);
-  const units = useMemo(() => homeUnits(board.projects, folders, isShown), [board.projects, folders, isShown]);
+  const units = useMemo(
+    () => foldersFirst(homeUnits(board.projects, folders, isShown)),
+    [board.projects, folders, isShown],
+  );
   const shown = useMemo(() => units.filter((unit) => unit.shows), [units]);
   const folder = useMemo(() => folderAt(shown, address), [shown, address]);
   const shownIds = useMemo(() => (folder ? new Set(folder.shownIds) : null), [folder]);

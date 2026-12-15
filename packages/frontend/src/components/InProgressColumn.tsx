@@ -12,10 +12,13 @@ import { unitOrderToProjectIds } from "./projectFolders";
 import { useProjectReorder } from "./useProjectReorder";
 import styles from "./InProgressColumn.module.css";
 
-/** What the column moves: a project's group, or at the top level a folder with its shown projects' groups. */
+/**
+ * What the column moves: a project's group, or at the top level a folder with its shown projects' groups. At the top
+ * level each item's band is its kind, so a folder moves among the folders and a project among the loose projects.
+ */
 type ColumnItem =
-  | { kind: "project"; key: string; name: string; group: ProgressGroup }
-  | { kind: "folder"; key: string; name: string; unit: FolderUnit; groups: ProgressGroup[] };
+  | { kind: "project"; key: string; name: string; band?: "project"; group: ProgressGroup }
+  | { kind: "folder"; key: string; name: string; band: "folder"; unit: FolderUnit; groups: ProgressGroup[] };
 
 const inProgressOf = (groups: ProgressGroup[]) => groups.reduce((sum, group) => sum + group.cards.length, 0);
 
@@ -32,6 +35,9 @@ const inProgressOf = (groups: ProgressGroup[]) => groups.reduce((sum, group) => 
  * (docs/specs/2026-12-06-project-folders-on-home.md). Home hands it the board it reads; without one it reads its own.
  *
  * Under each heading, the project's next idea in Next, when it has one (docs/changelog/2026-12-12-up-next.md).
+ *
+ * The folder rows come first, then one hairline, then the loose projects, and the chevron folds a project's Next line
+ * away with its cards (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md).
  */
 export function InProgressColumn({ board, next }: { board?: CardsInProgress; next?: ReadonlyMap<string, NextIdea> }) {
   return board ? <Column board={board} next={next} /> : <OwnBoard next={next} />;
@@ -51,19 +57,20 @@ function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<st
 
   const items = useMemo((): ColumnItem[] => {
     const groupOf = new Map(groups.map((group) => [group.project.id, group]));
-    const projectItem = (projectId: string): ColumnItem[] => {
+    const projectItem = (projectId: string, band?: "project"): ColumnItem[] => {
       const group = groupOf.get(projectId);
-      return group ? [{ kind: "project", key: projectId, name: group.project.name, group }] : [];
+      return group ? [{ kind: "project", key: projectId, name: group.project.name, band, group }] : [];
     };
-    if (folder) return folder.shownIds.flatMap(projectItem);
+    if (folder) return folder.shownIds.flatMap((projectId) => projectItem(projectId));
     return home.shown.flatMap((unit): ColumnItem[] =>
       unit.kind === "project"
-        ? projectItem(unit.key)
+        ? projectItem(unit.key, "project")
         : [
             {
               kind: "folder",
               key: unit.key,
               name: `the ${unit.folder.name} folder`,
+              band: "folder",
               unit,
               groups: unit.shownIds.flatMap((projectId) => groupOf.get(projectId) ?? []),
             },
@@ -130,21 +137,22 @@ function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<st
             controls: `${id}-cards-${project.id}`,
           }}
         />
-        {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
-        {/* What the chevron folds away, the tiles or the line saying there are none, carries the id it controls. */}
-        {cards.length === 0 ? (
-          <p id={`${id}-cards-${project.id}`} className={styles.none} hidden={folds.isFolded(project.id)}>
-            Nothing in progress.
-          </p>
-        ) : (
-          <ul id={`${id}-cards-${project.id}`} className={styles.tiles} hidden={folds.isFolded(project.id)}>
-            {cards.map((card) => (
-              <li key={card.id}>
-                <MiniTile card={card} mark={project} />
-              </li>
-            ))}
-          </ul>
-        )}
+        {/* What the chevron folds away, the Next line with the tiles or the line saying there are none, carries the id it
+            controls. */}
+        <div id={`${id}-cards-${project.id}`} className={styles.foldable} hidden={folds.isFolded(project.id)}>
+          {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
+          {cards.length === 0 ? (
+            <p className={styles.none}>Nothing in progress.</p>
+          ) : (
+            <ul className={styles.tiles}>
+              {cards.map((card) => (
+                <li key={card.id}>
+                  <MiniTile card={card} mark={project} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
     );
   };
@@ -199,7 +207,15 @@ function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<st
       ) : move.items.length === 0 ? (
         <p className={styles.note}>No cards in progress.</p>
       ) : (
-        move.items.map((item) => (item.kind === "project" ? projectSection(item.group) : folderSection(item)))
+        // One hairline between the folder rows and the loose projects. It's no section, so the move's slides skip it,
+        // and its own key keeps each section mounted as it is.
+        move.items.flatMap((item, index) =>
+          item.kind === "folder"
+            ? [folderSection(item)]
+            : move.items[index - 1]?.kind === "folder"
+              ? [<hr key="divider" className={styles.divider} />, projectSection(item.group)]
+              : [projectSection(item.group)],
+        )
       )}
       {move.copy ? (
         <div ref={move.copyRef} className={styles.lifted} aria-hidden="true" inert>

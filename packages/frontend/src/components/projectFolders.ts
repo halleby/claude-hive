@@ -114,6 +114,15 @@ export function homeUnits(
 }
 
 /**
+ * The folder units first, then the loose projects, each kind in its own order
+ * (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md): Home's column, the phone's By project and the
+ * Projects filter draw this order, and a top-level drop saves it.
+ */
+export function foldersFirst<T extends HomeUnit>(units: T[]): T[] {
+  return [...units.filter((unit) => unit.kind === "folder"), ...units.filter((unit) => unit.kind === "project")];
+}
+
+/**
  * A top-level drop as every project's id: the shown units, in `shownKeys`' order, fill the shown units' slots, fully
  * hidden units keep theirs, and each folder expands to all its projects, hidden ones too, side by side.
  */

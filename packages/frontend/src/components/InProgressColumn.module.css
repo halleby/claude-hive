@@ -50,6 +50,21 @@
   gap: var(--space-3);
 }
 
+/* The one hairline, between the folder rows and the loose projects
+   (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md): in the middle of the column's gap, so the folders
+   and the projects stand as far apart as two projects. */
+.divider {
+  margin: calc(-0.5 * var(--space-7)) 0;
+  border: 0;
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* What a project's chevron folds away: its Next line and its tiles, or the line saying there are none. It adds no box,
+   so they keep the project's gap. */
+.foldable {
+  display: contents;
+}
+
 /* A project with nothing in progress says so under its heading. */
 .none {
   color: var(--color-text-muted);
@@ -66,8 +81,7 @@
 }
 
 /* A project folded by its heading's chevron keeps only its heading. */
-.tiles[hidden],
-.none[hidden] {
+.foldable[hidden] {
   display: none;
 }
 
@@ -81,9 +95,8 @@
   font-size: var(--text-sm);
 }
 
-/* While a project moves, every project folds to its heading, so a short drag reaches any place. */
-.column[data-folded] .tiles,
-.column[data-folded] .none {
+/* While a project moves, every project folds to its heading, Next line included, so a short drag reaches any place. */
+.column[data-folded] .foldable {
   display: none;
 }
 

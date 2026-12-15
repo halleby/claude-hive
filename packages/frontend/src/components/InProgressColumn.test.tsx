@@ -118,7 +118,7 @@ function show(withFilter = false) {
 const column = () => screen.getByRole("complementary", { name: "In progress" });
 /** The mini tiles' names, leaving out the headings' Chat and Ideas links. */
 const tileNames = () =>
-  Array.from(column().querySelectorAll("section > ul > li > a")).map((link) => link.getAttribute("aria-label"));
+  Array.from(column().querySelectorAll("section ul > li > a")).map((link) => link.getAttribute("aria-label"));
 const sectionNames = () => within(column()).queryAllByRole("region").map((section) => section.getAttribute("aria-label"));
 
 describe("InProgressColumn", () => {
@@ -622,8 +622,9 @@ describe("InProgressColumn folds", () => {
     expect(fold).toHaveAccessibleName("Fold flux");
     expect(fold).toHaveAttribute("aria-expanded", "true");
     const tiles = document.getElementById(fold.getAttribute("aria-controls")!)!;
-    expect(tiles.tagName).toBe("UL");
+    expect(tiles.tagName).toBe("DIV");
     expect(fluxSection).toContainElement(tiles);
+    expect(within(tiles).getByRole("link", { name: "Card f-refine, Refine, needs you" })).toBeTruthy();
     await act(async () => fold.click());
     expect(foldButton("flux")).toHaveAccessibleName("Unfold flux");
     expect(foldButton("flux")).toHaveAttribute("aria-expanded", "false");
@@ -659,7 +660,64 @@ describe("InProgressColumn folds", () => {
     expect(project).not.toContain("--project-rule-width");
     expect(rule(source, ".column")).toContain("gap: var(--space-7)");
     expect(project).toContain("gap: var(--space-3)");
-    expect(source).toMatch(/\.tiles\[hidden\],\s*\.none\[hidden\]\s*\{\s*display: none;/);
+    expect(source).toMatch(/\.foldable\[hidden\]\s*\{\s*display: none;/);
+  });
+
+  // docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md: the fold takes the Next line.
+  const nextFlux = new Map([["p1", { cardId: "f-idea", projectId: "p1", title: "Card f-idea", reason: "It's first." }]]);
+  const showWithNext = () =>
+    render(
+      <MemoryRouter>
+        <InProgressColumn next={nextFlux} />
+      </MemoryRouter>,
+    );
+
+  it("folds a project's Next line away with its tiles, keeps it folded after a remount, and unfolds both", async () => {
+    vi.spyOn(api, "board").mockResolvedValue(board);
+    const { unmount } = showWithNext();
+    const fluxSection = await screen.findByRole("region", { name: "flux" });
+    const wrapper = document.getElementById(foldButton("flux").getAttribute("aria-controls")!)!;
+    const nextLink = within(fluxSection).getByRole("link", { name: "Card f-idea" });
+    expect(wrapper).toContainElement(nextLink);
+    expect(within(wrapper).getByRole("link", { name: "Card f-refine, Refine, needs you" })).toBeTruthy();
+    await act(async () => foldButton("flux").click());
+    expect(nextLink).not.toBeVisible();
+    expect(within(fluxSection).getByRole("link", { name: "Card f-refine, Refine, needs you", hidden: true })).not.toBeVisible();
+
+    unmount();
+    resetFoldedProjects();
+    showWithNext();
+    await screen.findByRole("region", { name: "flux" });
+    expect(foldButton("flux")).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(screen.getByRole("region", { name: "flux" })).getByRole("link", { name: "Card f-idea", hidden: true }),
+    ).not.toBeVisible();
+    await act(async () => foldButton("flux").click());
+    const again = screen.getByRole("region", { name: "flux" });
+    expect(within(again).getByRole("link", { name: "Card f-idea" })).toBeVisible();
+    expect(within(again).getByRole("link", { name: "Card f-refine, Refine, needs you" })).toBeVisible();
+  });
+
+  it("folds each project to its heading during a move, Next lines included", async () => {
+    vi.spyOn(api, "board").mockResolvedValue(board);
+    showWithNext();
+    const fluxSection = await screen.findByRole("region", { name: "flux" });
+    const handle = within(fluxSection).getByRole("button", { name: "Move flux" });
+    act(() => handle.focus());
+    fireEvent.keyDown(handle, { key: " " });
+    expect(column().hasAttribute("data-folded")).toBe(true);
+    // Each Next line and each project's tiles sit in the wrapper the move folds away.
+    for (const section of within(column()).getAllByRole("region")) {
+      const wrapper = section.querySelector(":scope > div[id]")!;
+      expect(wrapper).not.toBeNull();
+      for (const child of Array.from(section.children).slice(1)) expect(child).toBe(wrapper);
+    }
+    expect(within(fluxSection).getByRole("link", { name: "Card f-idea" }).closest("section > div[id]")).not.toBeNull();
+    const source = css("/InProgressColumn.module.css");
+    expect(rule(source, ".column[data-folded] .foldable")).toContain("display: none");
+    expect(rule(source, ".foldable")).toContain("display: contents");
+    expect(source).not.toContain(".column[data-folded] .tiles");
+    fireEvent.keyDown(handle, { key: "Escape" });
   });
 });
 
@@ -726,7 +784,7 @@ describe("InProgressColumn folders", () => {
   it("shows one clau-apps row among the loose projects' headings, with its counts", async () => {
     showAt();
     await screen.findByRole("region", { name: "clau-apps" });
-    expect(sectionNames()).toEqual(["claude-hive", "clau-apps", "flux"]);
+    expect(sectionNames()).toEqual(["clau-apps", "claude-hive", "flux"]);
     expect(row()).toHaveAccessibleName("Open clau-apps: 3 projects · 2 in progress");
     expect(row().getAttribute("href")).toBe("/?folder=clau-apps");
     expect(screen.queryByRole("heading", { name: "claudoes" })).toBeNull();
@@ -812,6 +870,47 @@ describe("InProgressColumn folders", () => {
     expect(sectionNames()).toEqual(["claude-hive", "flux"]);
   });
 
+  // docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md: the folders first, then one hairline.
+  /** The column's top-level children, sections by name and the line as "line". */
+  const columnOrder = (name = "In progress") =>
+    Array.from(screen.getByRole("complementary", { name }).querySelectorAll(":scope > section, :scope > hr")).map((el) =>
+      el.tagName === "HR" ? "line" : el.getAttribute("aria-label"),
+    );
+
+  it("draws one hairline between the clau-apps row and the first loose project", async () => {
+    showAt();
+    await screen.findByRole("region", { name: "clau-apps" });
+    expect(columnOrder()).toEqual(["clau-apps", "line", "claude-hive", "flux"]);
+    expect(screen.getByRole("separator")).toBeTruthy();
+  });
+
+  it("draws no line with only the folder shown, with only loose projects, or inside the folder", async () => {
+    localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["p-hive", "p-flux"]));
+    const view = showAt();
+    await screen.findByRole("region", { name: "clau-apps" });
+    expect(columnOrder()).toEqual(["clau-apps"]);
+    view.unmount();
+
+    localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["p-doe", "p-focus", "p-zap"]));
+    const loose = showAt();
+    await screen.findByRole("region", { name: "flux" });
+    expect(columnOrder()).toEqual(["claude-hive", "flux"]);
+    loose.unmount();
+
+    localStorage.clear();
+    showAt("/?folder=clau-apps");
+    await screen.findByRole("region", { name: "claufocus" });
+    expect(columnOrder("clau-apps")).toEqual(["claudoes", "claufocus", "clauzap"]);
+    expect(screen.queryByRole("separator")).toBeNull();
+  });
+
+  it("gives a lone folder row no grip, since it has nowhere to go", async () => {
+    showAt();
+    await screen.findByRole("region", { name: "clau-apps" });
+    expect(screen.queryByRole("button", { name: "Move the clau-apps folder" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Move claude-hive" })).toBeTruthy();
+  });
+
   describe("moving", () => {
     const ROW = 40;
     let saveSpy: ReturnType<typeof vi.spyOn>;
@@ -831,21 +930,64 @@ describe("InProgressColumn folders", () => {
     const live = (name: string) =>
       screen.getByRole("complementary", { name }).querySelector('[aria-live="polite"]')!.textContent;
 
-    it("drags the folder's row above claude-hive and saves every project, the folder's side by side, hidden ones too", async () => {
+    it("drags flux above claude-hive and saves every project, the folder's first and side by side, hidden ones too", async () => {
       localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["p-zap"]));
       showAt();
       await screen.findByRole("region", { name: "clau-apps" });
-      const handle = screen.getByRole("button", { name: "Move the clau-apps folder" });
-      expect(handle.getAttribute("title")).toBe("Drag to move the folder and all its projects");
-      fireEvent.pointerDown(handle, { pointerId: 1, clientX: 10, clientY: ROW + ROW / 2, button: 0 });
-      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: ROW + ROW / 2 - 5 });
-      expect(live("In progress")).toBe("Picked up the clau-apps folder, position 2 of 3.");
-      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: 10 });
-      expect(sectionNames()).toEqual(["clau-apps", "claude-hive", "flux"]);
-      fireEvent.pointerUp(handle, { pointerId: 1, clientX: 10, clientY: 10 });
+      const handle = screen.getByRole("button", { name: "Move flux" });
+      fireEvent.pointerDown(handle, { pointerId: 1, clientX: 10, clientY: 2 * ROW + ROW / 2, button: 0 });
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: 2 * ROW + ROW / 2 - 5 });
+      expect(live("In progress")).toBe("Picked up flux, position 2 of 2.");
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: ROW + 10 });
+      expect(sectionNames()).toEqual(["clau-apps", "flux", "claude-hive"]);
+      fireEvent.pointerUp(handle, { pointerId: 1, clientX: 10, clientY: ROW + 10 });
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+      expect(saveSpy).toHaveBeenCalledWith(["p-doe", "p-focus", "p-zap", "p-flux", "p-hive"]);
+      expect(live("In progress")).toBe("Dropped flux at position 1 of 2.");
+    });
+
+    it("drops claude-hive dragged above the line first under the line, counting within the loose projects", async () => {
+      // flux comes before claude-hive in the stored order, so claude-hive starts second under the line.
+      vi.spyOn(api, "board").mockResolvedValue({ ...folderBoard, projects: [doe, fluxP, focus, zap, hiveP] });
+      showAt();
+      await screen.findByRole("region", { name: "clau-apps" });
+      expect(columnOrder()).toEqual(["clau-apps", "line", "flux", "claude-hive"]);
+      const handle = screen.getByRole("button", { name: "Move claude-hive" });
+      fireEvent.pointerDown(handle, { pointerId: 1, clientX: 10, clientY: 2 * ROW + ROW / 2, button: 0 });
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: 2 * ROW + ROW / 2 - 5 });
+      expect(live("In progress")).toBe("Picked up claude-hive, position 2 of 2.");
+      // Above the clau-apps row: the slot stays under the line, first among the loose projects.
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 10, clientY: 0 });
+      expect(columnOrder()).toEqual(["clau-apps", "line", "claude-hive", "flux"]);
+      fireEvent.pointerUp(handle, { pointerId: 1, clientX: 10, clientY: 0 });
+      expect(saveSpy).toHaveBeenCalledWith(["p-doe", "p-focus", "p-zap", "p-hive", "p-flux"]);
+      expect(live("In progress")).toBe("Dropped claude-hive at position 1 of 2.");
+    });
+
+    it("keeps the first loose project under the line on ArrowUp", async () => {
+      showAt();
+      await screen.findByRole("region", { name: "clau-apps" });
+      const handle = screen.getByRole("button", { name: "Move claude-hive" });
+      act(() => handle.focus());
+      fireEvent.keyDown(handle, { key: " " });
+      expect(live("In progress")).toBe("Picked up claude-hive, position 1 of 2.");
+      fireEvent.keyDown(handle, { key: "ArrowUp" });
+      expect(columnOrder()).toEqual(["clau-apps", "line", "claude-hive", "flux"]);
+      expect(live("In progress")).toBe("Picked up claude-hive, position 1 of 2.");
+      fireEvent.keyDown(screen.getByRole("button", { name: "Move claude-hive" }), { key: "Escape" });
+      expect(saveSpy).not.toHaveBeenCalled();
+    });
+
+    it("saves every clau-apps project first, then the loose projects in Home's order, on a drop", async () => {
+      // Stored: claude-hive, claudoes, flux, claufocus, clauzap. Home shows clau-apps first.
+      showAt();
+      await screen.findByRole("region", { name: "clau-apps" });
+      const handle = screen.getByRole("button", { name: "Move flux" });
+      act(() => handle.focus());
+      fireEvent.keyDown(handle, { key: " " });
+      fireEvent.keyDown(screen.getByRole("button", { name: "Move flux" }), { key: " " });
       expect(saveSpy).toHaveBeenCalledTimes(1);
       expect(saveSpy).toHaveBeenCalledWith(["p-doe", "p-focus", "p-zap", "p-hive", "p-flux"]);
-      expect(live("In progress")).toBe("Dropped the clau-apps folder at position 1 of 3.");
     });
 
     it("moves a project inside the folder with Space and the arrows, saving only the folder's shown projects", async () => {

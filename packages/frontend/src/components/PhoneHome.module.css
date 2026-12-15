@@ -50,7 +50,18 @@
     padding-top: var(--space-6);
   }
 
-  /* What a heading's chevron folds away: the project's entries and tiles. It adds no box, so the group's gap holds. */
+  /* The one hairline in By project, between the folder rows and the loose projects
+     (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md). It stands between two sections, so
+     `.section + .section` adds no padding there, and the page's gap on either side sets the folders and the projects as
+     far apart as two projects. */
+  .divider {
+    margin: 0;
+    border: 0;
+    border-top: var(--border-width) solid var(--color-border);
+  }
+
+  /* What a heading's chevron folds away: the project's Next line, entries and tiles. It adds no box, so the group's gap
+     holds. */
   .foldable {
     display: contents;
   }

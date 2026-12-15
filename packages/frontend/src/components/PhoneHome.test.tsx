@@ -436,7 +436,7 @@ describe("PhoneHome folds and filters", () => {
       const start = source.indexOf(`${selector} {`);
       return start === -1 ? "" : source.slice(start, source.indexOf("}", start));
     };
-    expect(source).not.toContain("border-top");
+    expect(rule(".section")).not.toContain("border-top");
     expect(rule(".section + .section")).toContain("padding-top: var(--space-6)");
     expect(source).not.toContain("--project-rule-width");
   });
@@ -503,9 +503,10 @@ describe("PhoneHome with project folders", () => {
     expect(link).toHaveAttribute("href", "/cards/i1");
     expect(link).toHaveAttribute("title", "It unblocks the rest");
     expect(link.parentElement!.textContent).toBe("Next: Idea one");
-    // Folded, the project keeps its line, as on the desktop.
+    // Folded, the project's Next line folds away with its cards, as on the desktop.
     await userEvent.click(within(loose).getByRole("button", { name: "Fold claude-hive" }));
-    expect(within(loose).getByRole("link", { name: "Idea one" }).closest("[hidden]")).toBeNull();
+    expect(within(loose).getByRole("link", { name: "Idea one", hidden: true }).closest("[hidden]")).not.toBeNull();
+    await userEvent.click(within(loose).getByRole("button", { name: "Unfold claude-hive" }));
     top.unmount();
 
     const inside = showAt("/?folder=clau-apps", next);
@@ -519,6 +520,44 @@ describe("PhoneHome with project folders", () => {
     const projects = await screen.findByRole("region", { name: "Projects" });
     await waitFor(() => expect(within(projects).getByText("claude-hive")).toBeTruthy());
     expect(screen.queryByText("Next:")).toBeNull();
+  });
+
+  // docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md
+  /** By project's sections by name, and its line as "line". */
+  const byProjectOrder = () =>
+    Array.from(document.querySelectorAll("main > section, main > hr")).map((el) =>
+      el.tagName === "HR" ? "line" : el.getAttribute("aria-label"),
+    );
+
+  it("By project at / shows the clau-apps row first, a hairline, then claude-hive", async () => {
+    data("project");
+    showAt("/");
+    await screen.findByRole("link", { name: /^Open clau-apps: 2 projects/ });
+    expect(byProjectOrder()).toEqual(["clau-apps", "line", "claude-hive"]);
+  });
+
+  it("By project at /?folder= draws no line", async () => {
+    data("project");
+    showAt("/?folder=clau-apps");
+    await screen.findByRole("region", { name: "a" });
+    expect(byProjectOrder()).toEqual(["a", "b"]);
+    expect(screen.queryByRole("separator")).toBeNull();
+  });
+
+  it("folding a By project heading hides its Next line with its entries and tiles, and unfolding shows them", async () => {
+    const next = new Map<string, NextIdea>([["p2", { cardId: "i2", projectId: "p2", title: "Idea two", reason: null }]]);
+    data("project");
+    showAt("/?folder=clau-apps", next);
+    const a = await screen.findByRole("region", { name: "a" });
+    await within(a).findByText("Text e");
+    await userEvent.click(within(a).getByRole("button", { name: "Fold a" }));
+    expect(within(a).getByRole("link", { name: "Idea two", hidden: true })).not.toBeVisible();
+    expect(within(a).getByText("Text e")).not.toBeVisible();
+    expect(within(a).getByRole("link", { name: /^Card t/, hidden: true })).not.toBeVisible();
+    expect(within(a).getByRole("heading", { level: 3, name: "a" })).toBeVisible();
+    await userEvent.click(within(a).getByRole("button", { name: "Unfold a" }));
+    expect(within(a).getByRole("link", { name: "Idea two" })).toBeVisible();
+    expect(within(a).getByText("Text e")).toBeVisible();
   });
 
   it("By status lists only the folder's projects and cards, flat, with the way back", async () => {

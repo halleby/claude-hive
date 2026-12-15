@@ -234,7 +234,7 @@ describe("ProjectFilter with a project folder", () => {
   it("draws the folder as one row with the folder mark, and its projects in a group under it", async () => {
     await show(withFolder);
     await openFilter();
-    expect(rows()).toEqual(["All projects", "hive", "clau-apps", "one", "two", "flux"]);
+    expect(rows()).toEqual(["All projects", "clau-apps", "one", "two", "hive", "flux"]);
     const folderRow = box("clau-apps").closest("label")!;
     expect(folderRow.querySelector('svg[data-icon="navigation.folder"]')).not.toBeNull();
     const group = screen.getByRole("group", { name: "clau-apps" });
