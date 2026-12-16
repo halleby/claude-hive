@@ -113,16 +113,27 @@ const luminance = ([r, g, b]: RGBA) => {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 };
 
-/** CSS's `oklch(from colour clamp(lo, l, hi) c h)`: the colour with its OKLCH lightness held between two, clipped to sRGB. */
-function withLightness([r, g, b]: RGBA, lo: number, hi: number): RGBA {
+/** A colour in OKLab: its lightness L, and its a and b, whose length is its OKLCH chroma. */
+function oklab([r, g, b]: RGBA): [number, number, number] {
   const lin = [r, g, b].map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
   const cone = (x: number, y: number, z: number) => Math.cbrt(x * lin[0]! + y * lin[1]! + z * lin[2]!);
   const l = cone(0.4122214708, 0.5363325363, 0.0514459008);
   const m = cone(0.2119034982, 0.6806995451, 0.1073969566);
   const s = cone(0.0883024619, 0.2817188376, 0.6299787005);
-  const L = Math.min(hi, Math.max(lo, 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s));
-  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+/**
+ * CSS's `oklch(from colour L calc(c * k) h)`: the colour at the OKLCH lightness L, with its chroma times k and its hue
+ * kept, clipped to sRGB channel by channel.
+ */
+function withLightness(color: RGBA, L: number, k = 1): RGBA {
+  const [, a, b] = oklab(color);
+  const [A, B] = [a * k, b * k];
   const [l3, m3, s3] = [
     (L + 0.3963377774 * A + 0.2158037573 * B) ** 3,
     (L - 0.1055613458 * A - 0.0638541728 * B) ** 3,
@@ -139,16 +150,37 @@ function withLightness([r, g, b]: RGBA, lo: number, hi: number): RGBA {
   return [out[0]!, out[1]!, out[2]!, 1];
 }
 
-/** A project colour's two tones, as tokens.css's [data-project-color] rule makes them: the mark's own and its tint. */
+/**
+ * A project colour's two tones, as tokens.css's [data-project-color] rule makes them: the shape, the colour's own
+ * lightness mapped from the palette's range into the theme's band, and the tint, a fixed step from it with less chroma.
+ */
 function markTones(values: Map<string, string>, id: string): { mark: RGBA; tint: RGBA } {
   const number = (name: string) => Number(values.get(name));
   const color = colorOf(values, `var(--color-project-${id})`);
-  const share = parseFloat(values.get("--project-mark-tint-share")!) / 100;
-  const pale = (c: number) => c * share + 255 * (1 - share);
+  const shape =
+    number("--project-mark-shape-lightness") +
+    ((oklab(color)[0] - number("--project-palette-lightness-min")) * number("--project-mark-shape-band")) /
+      number("--project-palette-lightness-span");
   return {
-    mark: withLightness(color, number("--project-mark-lightness-min"), number("--project-mark-lightness-max")),
-    tint: [pale(color[0]), pale(color[1]), pale(color[2]), 1],
+    mark: withLightness(color, shape),
+    tint: withLightness(color, shape + number("--project-mark-tint-offset"), number("--project-mark-tint-chroma")),
   };
+}
+
+/** How far apart two colours are in OKLab: about 0.02 is one step you can see. */
+const distance = (x: RGBA, y: RGBA) => Math.hypot(...oklab(x).map((v, i) => v - oklab(y)[i]!));
+
+/** The nearest two marks of the 28, as "a and b: 0.033". */
+function nearestMarks(values: Map<string, string>): { gap: number; pair: string } {
+  const marks = PROJECT_COLORS.map(({ id }) => ({ id, mark: markTones(values, id).mark }));
+  let nearest = { gap: Infinity, pair: "" };
+  for (const [i, x] of marks.entries()) {
+    for (const y of marks.slice(i + 1)) {
+      const gap = distance(x.mark, y.mark);
+      if (gap < nearest.gap) nearest = { gap, pair: `${x.id} and ${y.id}` };
+    }
+  }
+  return nearest;
 }
 
 const contrast = (a: RGBA, b: RGBA) => {
@@ -357,6 +389,20 @@ describe.each(CASES)("contrast in %s, %s", (skin, theme) => {
     expect(new Set(marks).size, "no two project colours share a mark").toBe(PROJECT_COLORS.length);
   });
 
+  it("holds 1.5:1 for every project colour's tint on the grounds a mark stands on, so its details read", () => {
+    for (const { id } of PROJECT_COLORS) {
+      const { tint } = markTones(values, id);
+      for (const ground of ["--plane", "--surface-1", "--surface-2"]) {
+        expect(contrast(tint, c(ground)), `${id}'s tint on ${ground}`).toBeGreaterThanOrEqual(1.5);
+      }
+    }
+  });
+
+  it("keeps every project colour's mark its own: no two nearer than 0.03 in OKLab", () => {
+    const { gap, pair } = nearestMarks(values);
+    expect(gap, pair).toBeGreaterThanOrEqual(0.03);
+  });
+
   it("holds 4.5:1 in the header, the skin's shell", () => {
     for (const ground of ["--shell", "--shell-2"]) {
       for (const ink of ["--on-shell", "--on-shell-2"]) {
@@ -390,12 +436,23 @@ describe("the 28 project colours", () => {
     }
   });
 
-  it("become the mark's two tones in one rule: the colour held between two lightnesses, and its tint", () => {
+  it("become the mark's two tones in one rule: the colour's lightness mapped into a band, and its tint a step from it", () => {
     const rule = block("[data-project-color]");
-    expect(rule.get("--project-mark-color")!.replace(/\s+/g, " ")).toBe(
-      "oklch( from var(--project-color) clamp(var(--project-mark-lightness-min), l, var(--project-mark-lightness-max)) c h )",
+    expect(rule.get("--project-mark-shape-l")!.replace(/\s+/g, " ")).toBe(
+      "calc(var(--project-mark-shape-lightness) + (l - var(--project-palette-lightness-min)) * var(--project-mark-shape-band) / var(--project-palette-lightness-span))",
     );
-    expect(rule.get("--project-mark-tint")).toBe("color-mix(in srgb, var(--project-color) var(--project-mark-tint-share), white)");
+    expect(rule.get("--project-mark-color")).toBe("oklch(from var(--project-color) var(--project-mark-shape-l) c h)");
+    expect(rule.get("--project-mark-tint")!.replace(/\s+/g, " ")).toBe(
+      "oklch(from var(--project-color) calc(var(--project-mark-shape-l) + var(--project-mark-tint-offset)) calc(c * var(--project-mark-tint-chroma)) h)",
+    );
+  });
+
+  it("map their real OKLCH lightness range onto the band: the palette's lightness tokens are its darkest and its span", () => {
+    const values = resolved("andon", "light");
+    const lightness = PROJECT_COLORS.map(({ id }) => oklab(colorOf(values, `var(--color-project-${id})`))[0]);
+    const [darkest, lightest] = [Math.min(...lightness), Math.max(...lightness)];
+    expect(Number(values.get("--project-palette-lightness-min"))).toBeCloseTo(darkest, 3);
+    expect(Number(values.get("--project-palette-lightness-span"))).toBeCloseTo(lightest - darkest, 3);
   });
 });
 
@@ -419,6 +476,18 @@ describe("Andon's graphite island, in its light version", () => {
         expect(contrast(mark, c(ground)), `${id} on ${ground}`).toBeGreaterThanOrEqual(3);
       }
     }
+  });
+
+  it("holds 1.5:1 for a project's tint on the shell, and keeps every mark its own there", () => {
+    const inside = new Map([...values, ...island]);
+    for (const { id } of PROJECT_COLORS) {
+      const { tint } = markTones(inside, id);
+      for (const ground of ["var(--shell)", "var(--shell-2)"]) {
+        expect(contrast(tint, c(ground)), `${id}'s tint on ${ground}`).toBeGreaterThanOrEqual(1.5);
+      }
+    }
+    const { gap, pair } = nearestMarks(inside);
+    expect(gap, pair).toBeGreaterThanOrEqual(0.03);
   });
 
   it("holds 4.5:1 for its words and 3:1 for its focus ring", () => {

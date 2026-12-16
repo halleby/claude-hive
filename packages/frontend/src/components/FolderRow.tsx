@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import type { HeadingGrip } from "./HomeProjectHeading";
 import { folderHref, needsYouTitle, type NeedsYou } from "./homeFolder";
 import { FolderMark } from "./ui/FolderMark";
+import { MarkSlot } from "./ui/MarkSlot";
 import { Icon } from "./ui/Icon";
 import { UnreadDot } from "./ui/UnreadDot";
 import styles from "./FolderRow.module.css";
@@ -71,7 +72,9 @@ export function FolderRow({ name, address, folderKey, projects, inProgress, need
         data-folder-key={folderKey}
         aria-label={`Open ${name}: ${counts}${needsYou ? ", needs you" : newReply ? ", a chat replied" : ""}`}
       >
-        <FolderMark className={styles.mark} />
+        <MarkSlot size="lg" className={styles.mark}>
+          <FolderMark />
+        </MarkSlot>
         <span className={styles.text}>
           <span className={styles.name}>{name}</span>
           <span className={styles.counts}>{counts}</span>

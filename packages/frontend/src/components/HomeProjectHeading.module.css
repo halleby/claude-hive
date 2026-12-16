@@ -93,7 +93,7 @@
 .title {
   display: flex;
   flex: 1 1 auto;
-  align-items: flex-start;
+  align-items: baseline;
   min-width: 0;
   gap: var(--space-3);
   color: var(--color-text);
@@ -111,42 +111,12 @@
   overflow-wrap: break-word;
 }
 
-/* The mark's button is a 32px target (44px on a phone) around the 24px mark. Its margins pull the target back to the
-   mark's own size, so the mark sits where it did, in line with the tiles, and centred on the name's first line when the
-   name wraps; the target reaches past it on every side. */
-.mark {
-  --mark-target: var(--target-min);
-  --mark-size: var(--project-mark-size);
-  margin-block: calc((1lh - var(--mark-target)) / 2);
-  margin-inline: calc((var(--mark-size) - var(--mark-target)) / 2);
-}
-
-.title[data-size="row"] .mark {
-  --mark-size: var(--project-mark-size-sm);
-}
-
 /* The name as a quiet row, for the phone's By status Projects list: the small mark, then the name at the UI's size. */
 .title[data-size="row"] {
   gap: var(--space-2);
   font-family: var(--font-ui);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
-}
-
-@media (max-width: 40rem) {
-  .mark {
-    --mark-target: var(--target-touch);
-  }
-
-  /* The mark's target starts at the page's edge, not 6px past it: the mark stays at the left of its box and the name
-     keeps its place. */
-  .mark {
-    margin-inline: 0 calc(var(--mark-size) - var(--mark-target));
-  }
-
-  .mark button {
-    justify-content: flex-start;
-  }
 }
 
 /* The number in "Ideas 3": mono, muted, tabular. */

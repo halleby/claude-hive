@@ -3,6 +3,7 @@ import type { BoardResponse, ProjectChatSummary, ProjectSummary } from "@hive/sh
 import { useLastChat } from "./lastChat";
 import { TrustWarning } from "./TrustWarning";
 import { Button } from "./ui/Button";
+import { MarkSlot } from "./ui/MarkSlot";
 import { ProjectMark } from "./ui/ProjectMark";
 import { UnreadDot } from "./ui/UnreadDot";
 import styles from "./ProjectHeading.module.css";
@@ -78,7 +79,9 @@ export function ProjectHeading({ project, onBoard, compact = false, quiet = fals
     <div className={styles.heading} data-compact={compact || undefined} data-quiet={quiet || undefined}>
       <div className={styles.top}>
         <h2 className={styles.name} title={project.path}>
-          <ProjectMark className={styles.mark} color={project.color} icon={project.icon} />
+          <MarkSlot size="lg">
+            <ProjectMark color={project.color} icon={project.icon} />
+          </MarkSlot>
           {/* A long name may break after a dot, as it does after a hyphen: hallebrews. / beer */}
           <span className={styles.nameText}>
             {project.name.split(/(?<=\.)/).map((part, i) => (

@@ -1,0 +1,28 @@
+/* A mark's place by a name: a box of no height on the name's baseline, raised to the name's centre. The token's ex and
+   cap resolve in the slot's own font, so the caller gives the slot the name's font. Its one child hangs from it, the
+   child's centre on the slot's line. */
+.slot {
+  position: relative;
+  bottom: var(--project-mark-name-centre);
+  display: inline-block;
+  flex: none;
+  align-self: baseline;
+  width: var(--project-mark-size);
+  height: 0;
+  vertical-align: baseline;
+}
+
+.slot[data-size="md"] {
+  width: var(--project-mark-size-md);
+}
+
+.slot[data-size="sm"] {
+  width: var(--project-mark-size-sm);
+}
+
+.slot > * {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  translate: 0 50%;
+}

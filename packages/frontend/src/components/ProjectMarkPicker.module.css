@@ -1,9 +1,15 @@
-/* The mark is a button: the project's mark in a 32px target, ringed on hover and while its picker is open. The wrap
-   scopes the anchor name, so every mark on a page anchors its own picker. */
+/* The mark is a button: the project's mark in a 32px target, ringed on hover and while its picker is open. The button
+   stands in a MarkSlot, so the mark's centre is on the name's centre; the wrap is a flex box, so its baseline is the
+   slot's. The wrap scopes the anchor name, so every mark on a page anchors its own picker. */
 .wrap {
+  --picker-mark-size: var(--project-mark-size);
   position: relative;
   display: flex;
   flex: none;
+}
+
+.wrap[data-size="sm"] {
+  --picker-mark-size: var(--project-mark-size-sm);
 }
 
 .markButton {
@@ -13,8 +19,10 @@
   box-sizing: border-box;
   width: var(--target-min);
   height: var(--target-min);
+  /* The target reaches past the slot on both sides, so the mark inside starts at the slot's left edge. */
+  margin-inline-start: calc((var(--picker-mark-size) - var(--target-min)) / 2);
   padding: 0;
-  border: var(--border-width) solid transparent;
+  border: 0;
   border-radius: var(--radius-md);
   background: none;
   cursor: pointer;
@@ -22,8 +30,8 @@
 
 .markButton:hover,
 .markButton[aria-expanded="true"] {
-  border-color: var(--color-border-strong);
   background: var(--color-surface-muted);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-border-strong);
 }
 
 /* The picker: a popover in the top layer, on the popover ground with a strong hairline and the page's one shadow. Where
@@ -224,9 +232,12 @@
     grid-template-columns: repeat(var(--project-color-columns-touch), var(--target-touch));
   }
 
+  /* The mark sits at the button's start, so it stands at the page's edge with the slot. */
   .markButton {
+    justify-content: flex-start;
     width: var(--target-touch);
     height: var(--target-touch);
+    margin-inline-start: 0;
   }
 
   /* A sheet across the width at the foot of the screen, where a thumb reaches it and the sticky header can't cover it. */

@@ -34,7 +34,7 @@ describe("ProjectHeading", () => {
     expect(mark).toHaveAttribute("aria-hidden", "true");
     expect(mark).toHaveAttribute("data-size", "lg");
     expect(mark.querySelector("svg")).toHaveAttribute("data-icon", `projects.${project.icon}`);
-    expect(mark.nextElementSibling).toHaveTextContent("flux");
+    expect(mark.closest("[data-mark-slot]")!.nextElementSibling).toHaveTextContent("flux");
     expect(screen.queryByText("~/work/flux")).toBeNull();
     expect(heading).toHaveAttribute("title", "~/work/flux");
   });

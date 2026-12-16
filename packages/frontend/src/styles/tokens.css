@@ -692,11 +692,17 @@
   --color-project-sage: #7e9c83;
   --color-project-slate: #8796ab;
   --color-project-stone: #9a948d;
-  /* The project mark's two tones, made by the rule after this block: the colour with its OKLCH lightness held between
-     these two, so it reads on the page (3:1) and off its own tint (2:1), and how much colour is left in the tint */
-  --project-mark-lightness-min: 0;
-  --project-mark-lightness-max: 0.6;
-  --project-mark-tint-share: 50%;
+  /* The project mark's two tones, made by the rule after this block. The palette's OKLCH lightness range (the same in
+     every skin and theme, as the palette is) maps into a band per theme: its darkest colour to the band's low end, its
+     lightest to the top. So the shape reads on the page (3:1) and every colour keeps a mark of its own. The tint is a
+     fixed step from the shape, with 60% of the colour's chroma, so the details read on the page too (1.5:1) and the
+     shape on them (2:1). docs/changelog/2026-12-15-project-marks-one-size-on-the-name.md */
+  --project-palette-lightness-min: 0.561;
+  --project-palette-lightness-span: 0.259;
+  --project-mark-shape-lightness: 0.49;
+  --project-mark-shape-band: 0.08;
+  --project-mark-tint-offset: 0.22;
+  --project-mark-tint-chroma: 0.6;
   /* Retired: the project colour is the project mark, never a stripe or a dot. Kept defined for upstream CSS */
   --project-stripe-width: 4px;
   --project-dot-size: 7px;
@@ -705,8 +711,16 @@
   --project-mark-size: 24px;
   --project-mark-size-md: 20px;
   --project-mark-size-sm: 16px;
-  /* Moves a mark onto the first line of a name that wraps, as --icon-first-line-md does for an icon */
+  /* Retired: ui/MarkSlot puts a mark on its name's first line now. Kept defined for upstream CSS */
   --project-mark-first-line: calc((1lh - var(--project-mark-size)) / 2);
+  /* A name's centre, above its baseline: halfway between the middle of its x-height and the middle of its capitals.
+     ex and cap resolve in the font of what uses it, so ui/MarkSlot's slot takes the name's font
+     (docs/changelog/2026-12-15-project-marks-one-size-on-the-name.md) */
+  --project-mark-name-centre: calc(0.25ex + 0.25cap);
+  /* A row whose 20px mark is taller than its line keeps that height: half the difference above and below, or nothing */
+  --project-mark-row-padding-md: max(0px, calc((var(--project-mark-size-md) - 1lh) / 2));
+  /* The folder mark's square: 13 of the large mark's 16 units, the square the project icons' ink keeps to */
+  --folder-mark-size: calc(var(--project-mark-size) * 13 / 16);
   /* The mark's picker: its 28 colors in two rows of 14, its icons on the same column tracks, scrolling at this height;
      on a phone, 44px targets, both 7 across. Seven 44px targets fit a 375px screen, not 360px
      (docs/changelog/2026-12-06-sixteen-project-colours.md) */
@@ -723,12 +737,14 @@
   --card-project-label-max-width: 160px;
 }
 
-/* A project's two tones, from the color global.css gives its key. Here, not in a component: they're worked out colours */
+/* A project's two tones, from the color global.css gives its key. Here, not in a component: they're worked out colours.
+   --project-mark-shape-l is a plain token stream, so its `l` resolves where it lands, inside oklch(from …) */
 [data-project-color] {
-  --project-mark-color: oklch(
-    from var(--project-color) clamp(var(--project-mark-lightness-min), l, var(--project-mark-lightness-max)) c h
-  );
-  --project-mark-tint: color-mix(in srgb, var(--project-color) var(--project-mark-tint-share), white);
+  --project-mark-shape-l: calc(var(--project-mark-shape-lightness) + (l - var(--project-palette-lightness-min)) *
+    var(--project-mark-shape-band) / var(--project-palette-lightness-span));
+  --project-mark-color: oklch(from var(--project-color) var(--project-mark-shape-l) c h);
+  --project-mark-tint: oklch(from var(--project-color) calc(var(--project-mark-shape-l) + var(--project-mark-tint-offset))
+    calc(c * var(--project-mark-tint-chroma)) h);
 }
 
 /* Usage status: the plan-usage meter and the Usage page */
@@ -1046,10 +1062,9 @@
   --color-popover-hover: var(--surface-3);
   /* Done's text at 60%: at 70% it measures 4.18:1 on its tint over surface-2, at 60% 4.99:1 */
   --color-done-text: color-mix(in srgb, var(--color-done) 60%, var(--ink));
-  /* A project's mark on a dark ground: never darker than this, and its tint paler */
-  --project-mark-lightness-min: 0.6;
-  --project-mark-lightness-max: 0.71;
-  --project-mark-tint-share: 34%;
+  /* A project's mark on a dark ground: its band is lighter, and its tint a step darker than the shape */
+  --project-mark-shape-lightness: 0.66;
+  --project-mark-tint-offset: -0.23;
 }
 
 /* Andon's dark version: stopped text at 60% stopped, 40% ink, since the 70% mix is 4.42:1 at 12px on surface-3 */
@@ -1082,9 +1097,9 @@
   --color-selected-text: var(--on-shell);
   --color-picked-bg: var(--shell-3);
   --color-picked-border: var(--on-shell);
-  --project-mark-lightness-min: 0.65;
-  --project-mark-lightness-max: 0.71;
-  --project-mark-tint-share: 34%;
+  /* The shell's own band: the dark band's tint reads too faintly on --shell-2, where the Projects filter opens */
+  --project-mark-shape-lightness: 0.72;
+  --project-mark-tint-offset: -0.24;
   --color-border: var(--shell-line);
   --color-border-strong: var(--shell-line-strong);
   --color-text: var(--on-shell);
@@ -1135,9 +1150,8 @@
   --color-popover-bg: var(--surface-1);
   --color-popover-hover: var(--surface-2);
   --color-row-hover: var(--row-hover);
-  --project-mark-lightness-min: 0;
-  --project-mark-lightness-max: 0.6;
-  --project-mark-tint-share: 50%;
+  --project-mark-shape-lightness: 0.49;
+  --project-mark-tint-offset: 0.22;
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-text: var(--ink);

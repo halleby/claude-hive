@@ -74,11 +74,12 @@
 /* The card's band */
 .back {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-3);
   width: fit-content;
   max-width: 100%;
-  min-height: var(--control-height-sm);
+  /* The one line stands on the baseline for the mark's slot, so the link's height is padding, not a min-height. */
+  padding-block: calc((var(--control-height-sm) - 1lh) / 2);
   color: var(--color-link);
   font-size: var(--text-md);
   text-decoration-line: var(--decoration-link);
@@ -86,6 +87,10 @@
 
 .back:hover {
   text-decoration: underline;
+}
+
+.backIcon {
+  align-self: center;
 }
 
 .backTitle {
@@ -123,7 +128,7 @@
 
   /* A thumb's target, but no taller on the page than the desktop's line */
   .back {
-    min-height: var(--target-touch);
+    padding-block: calc((var(--target-touch) - 1lh) / 2);
     margin-block: calc((var(--control-height-sm) - var(--target-touch)) / 2);
   }
 }

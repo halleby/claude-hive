@@ -16,18 +16,13 @@
 /* The large mark, then the name in the skin's heading face */
 .name {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   gap: var(--space-3);
   min-width: 0;
   font-family: var(--font-head);
   font-size: var(--text-xl);
   font-weight: var(--weight-head);
   line-height: var(--leading-tight);
-}
-
-/* The mark sits on the name's first line when the name wraps, in Compact's narrow column */
-.mark {
-  margin-top: var(--project-mark-first-line);
 }
 
 .nameText {

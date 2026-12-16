@@ -88,7 +88,7 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", gr
       {/* The mark opens the project's Color and Icon picker, beside the name and outside the h3, so the heading's
           name is the project's name alone. */}
       <div className={styles.title} data-size={size}>
-        <ProjectMarkPicker className={styles.mark} project={project} size={size === "row" ? "sm" : "lg"} />
+        <ProjectMarkPicker project={project} size={size === "row" ? "sm" : "lg"} />
         <h3 className={styles.name}>{project.name}</h3>
       </div>
       <span className={styles.actions}>

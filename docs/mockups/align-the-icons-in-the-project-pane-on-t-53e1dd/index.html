@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Project marks · Home column</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="project-colors.css" />
+    <link rel="stylesheet" href="mock.css" />
+  </head>
+  <body>
+    <div id="bar"></div>
+    <div id="app"></div>
+    <section class="notes">
+      <h2>What the new marks do</h2>
+      <p>
+        Picked in Mockup: the details readable, sizes evened by weight, each mark centred on its name, the ink at the
+        column's edge, and the folder square at the icons' size. Today stays on the left to compare.
+      </p>
+      <table>
+        <thead>
+          <tr><th></th><th>Today</th><th>New</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>Tones</th>
+            <td>Shape: the colour, no lighter than 0.6. Tint: the colour mixed 50% with white (34% in dark). The tint has 1.09–1.84:1 contrast on Andon's grey.</td>
+            <td>One OKLCH lightness per tone and theme, for every colour: shape 0.55 and tint 0.80 in light, 0.68 and 0.43 in dark. The tint keeps 60% of the colour's chroma.</td>
+          </tr>
+          <tr>
+            <th>Size</th>
+            <td>The files as drawn: ink about 13 of 16 units. It covers 18–64% of the box.</td>
+            <td>All 124 icons scaled by one rule, from the ink's box and how dense the ink is in it. Sparse icons grow up to 1.22×, solid ones shrink to 0.85×. Never past 15.5 of 16 units.</td>
+          </tr>
+          <tr>
+            <th>Up and down</th>
+            <td>The 24px box centred on the name's line box.</td>
+            <td>The icon's centre, halfway between its ink box's centre and its centre of mass, on the name's centre.</td>
+          </tr>
+          <tr>
+            <th>Left edge</th>
+            <td>Ink starts 1.5–4.5px in.</td>
+            <td>Ink starts at the column's edge, with the tiles. The name stays where it is.</td>
+          </tr>
+          <tr>
+            <th>Folder mark</th>
+            <td>A 24px outline square with the 16px folder glyph.</td>
+            <td>A 19.5px square (13 of 16 units of 24px) with the 14px glyph, at the edge, centred on the name.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        <strong>The numbers.</strong> Over all 124 icons at 24px, the size from the ink's box and its density goes from
+        13.0–19.9px today to 14.7–17.0px. With the new tones, in all four skins and both themes, the shape has
+        3.71–6.81:1 on the page, the tint 1.50–2.37:1, and shape on tint 2.47–2.87:1.
+      </p>
+      <p>
+        <strong>The name's centre</strong> is halfway between the middle of its x-height and the middle of its capitals:
+        <code>0.25ex + 0.25cap</code> above the baseline. CSS works it out from the name's own font, so it holds in every
+        skin and at 24, 20 and 16px. The red line shows it when Guides is on.
+      </p>
+      <p>
+        <strong>Also in this card</strong>, with nothing new to see:
+      </p>
+      <ul>
+        <li><code>styles/skins.test.ts</code> fails a tint under 1.5:1 on any ground it stands on, for all 28 colours, every skin and theme. DESIGN-PRINCIPLES' Project mark rule gets that line.</li>
+        <li>One token places a mark on its name. Today four files write it four ways (HomeProjectHeading, FolderRow, FolderHead, ProjectHeading).</li>
+        <li>On the phone the mark's button border no longer pushes the mark 1px right of the tiles.</li>
+      </ul>
+      <p>
+        <strong>Where it lives:</strong> the tones in the <code>[data-project-color]</code> rule of <code>tokens.css</code>.
+        The size and centre go into the 124 icon files, so the picker's grid gets them too. The left edge needs each
+        icon's ink width, so <code>ui/ProjectMark</code> takes it from a table the same script writes. The folder square
+        in <code>ui/FolderMark</code>. Hover a mark to see how much of its box it covers, and how much it is scaled.
+      </p>
+    </section>
+    <script src="icons.js"></script>
+    <script src="mock.js"></script>
+    <script>
+      const VERSIONS = [
+        ["today", "", "Today", "The tones, sizes and places as they are."],
+        ["b", "readable", "New", "Details readable, sizes evened by weight, centred on the name, at the edge."],
+      ];
+      Mock.start("index.html", (state) => {
+        let html = Mock.header() + `<main class="compare" data-cols="2">`;
+        for (const [method, tones, title, text] of VERSIONS) {
+          html += `<div class="version" data-method="${method}" data-tones="${tones}">
+            <div class="caption"><h2>${title}</h2><p>${text}</p></div>
+            ${Mock.column(method, state.edge)}
+            ${Mock.elsewhere(method, state.edge)}
+          </div>`;
+        }
+        document.getElementById("app").innerHTML = html + `</main>`;
+      });
+    </script>
+  </body>
+</html>

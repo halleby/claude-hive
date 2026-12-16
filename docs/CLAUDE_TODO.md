@@ -62,3 +62,9 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   card's worktree, so `git merge main` ran there, merged the real repo's local main and stopped on a conflict in
   `docs/CONCEPT.md`. Land on main then refused for uncommitted work. `commitSpecChange` also skipped the spec keeper's
   commit without a note while the merge was open. Surfaced by a terminal session about that landing.
+- **CLAUDE.md and its loaded docs pass 140k characters** — `CLAUDE.md` asks to keep them under 140k, and to move an
+  ARCHITECTURE section out when they'd pass it. On 2026-12-15 they were already 140,395 on main (`docs/CONCEPT.md`
+  92k, `docs/DESIGN-PRINCIPLES.md` 41k, `docs/ARCHITECTURE.md` only 3.8k of pointers), so no ARCHITECTURE section is
+  left to move. The project mark's lines added 833 more. A longer section of CONCEPT.md or DESIGN-PRINCIPLES.md needs a
+  file of its own, as `docs/architecture/` does for ARCHITECTURE. Surfaced by
+  `2026-12-15-project-marks-one-size-on-the-name`.

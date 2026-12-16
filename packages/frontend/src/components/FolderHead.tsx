@@ -3,6 +3,7 @@ import { needsYouTitle, type NeedsYou } from "./homeFolder";
 import { Link } from "react-router";
 import { Icon } from "./ui/Icon";
 import { FolderMark } from "./ui/FolderMark";
+import { MarkSlot } from "./ui/MarkSlot";
 import styles from "./FolderHead.module.css";
 
 /** "Back to Home", or "Back to Home · 2 waiting" while cards or chats outside the folder wait for you: plain words. */
@@ -36,7 +37,9 @@ export function FolderHead({ name, headingId, projects, inProgress, outside }: P
         {backToHomeText(outside)}
       </Link>
       <div className={styles.title}>
-        <FolderMark className={styles.mark} />
+        <MarkSlot size="lg" className={styles.mark}>
+          <FolderMark />
+        </MarkSlot>
         <div className={styles.text}>
           <h2 id={headingId} className={styles.name}>
             {name}

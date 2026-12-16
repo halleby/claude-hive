@@ -239,8 +239,9 @@ describe("HomeProjectHeading", () => {
       const name = rule(source, ".name");
       expect(name).toContain("overflow-wrap: break-word");
       expect(name).not.toContain("overflow-wrap: anywhere");
-      // The mark's target is pulled back to the mark's own size, centred on the name's first line.
-      expect(rule(source, ".mark")).toContain("margin-block: calc((1lh - var(--mark-target)) / 2)");
+      // The mark's button stands in a MarkSlot, which centres the mark on the name's first line.
+      show();
+      expect(screen.getByRole("button", { name: "Color and icon of flux" }).closest("[data-mark-slot]")).not.toBeNull();
     });
 
     it("sets a row's name at the UI's size, semibold, as before", () => {

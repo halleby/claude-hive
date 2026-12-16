@@ -1,0 +1,852 @@
+/* The mockup's own styles. Every value comes from tokens.css, the app's own file copied here; the component rules
+   below are copies of HomeProjectHeading, FolderRow, InProgressColumn, MiniTile and Button, cut down to what shows. */
+
+html {
+  color-scheme: var(--color-scheme);
+  background: var(--color-page);
+}
+
+/* The page colour sits on html only, so the guide lines (z-index -1) show over it */
+body {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+}
+
+a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+/* ---------- The mockup's control bar: not part of the app ---------- */
+
+.mockbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-2) var(--space-8);
+  background: var(--color-surface);
+  border-bottom: var(--border-width) solid var(--color-border-strong);
+  font-size: var(--text-sm);
+}
+
+.mockbar .tag {
+  padding: 0 var(--space-2);
+  border: var(--border-width) dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-weight: var(--weight-label);
+}
+
+.mockbar nav {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.mockbar nav a[aria-current="page"] {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.mockbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.mockbar select {
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+  min-height: var(--control-height-sm);
+}
+
+.seg {
+  display: inline-flex;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.seg button {
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-label);
+  cursor: pointer;
+}
+
+.seg button + button {
+  border-left: var(--border-width) solid var(--color-border);
+}
+
+.seg button[aria-pressed="true"] {
+  background: var(--color-selected-bg);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- The app's header, as Header.module.css draws it ---------- */
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-5);
+  min-height: calc(var(--control-height) + var(--space-2) + var(--border-width));
+  padding: var(--space-1) var(--space-8);
+  background: var(--color-header-bg);
+  border-bottom: var(--border-width) solid var(--color-header-border);
+  color-scheme: var(--color-scheme);
+  color: var(--color-text);
+}
+
+.header .brand {
+  color: var(--color-text);
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+}
+
+.header .navitem {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+}
+
+.header .navitem[aria-current="page"] {
+  background: var(--color-selected-bg);
+  color: var(--color-text);
+}
+
+/* ---------- The comparison: three copies of the column side by side ---------- */
+
+.compare {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, var(--progress-col-width)));
+  gap: var(--space-8);
+  padding: var(--space-6) var(--page-gutter);
+}
+
+.version > .caption {
+  margin: 0 0 var(--space-5);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--border-width) dashed var(--color-border-strong);
+}
+
+.caption h2 {
+  margin: 0;
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.caption p {
+  min-height: 2lh;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* ---------- InProgressColumn ---------- */
+
+.column {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+}
+
+.colhead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.colhead .title {
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+}
+
+.colhead .count,
+.mono {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.project {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.none {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.next {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.tiles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tiles-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- FolderRow ---------- */
+
+.folder {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "mark name lamp open"
+    "counts counts counts counts";
+  align-items: start;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  color: var(--color-text);
+}
+
+/* The folder mark's slot: its place on the row's grid. Its font is the name's, so ex and cap below are the name's. */
+.folder .fslot {
+  grid-area: mark;
+  position: relative;
+  display: inline-flex;
+  width: var(--project-mark-size);
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+.folder .fmark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--project-mark-size);
+  height: var(--project-mark-size);
+  margin-block: calc((var(--leading-tight) * var(--text-lg) - var(--project-mark-size)) / 2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+}
+
+.folder .fname {
+  grid-area: name;
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+.folder .counts {
+  grid-area: counts;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.folder .lamp {
+  grid-area: lamp;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  margin-block: calc((var(--leading-tight) * var(--text-lg) - var(--lamp-size)) / 2);
+  border-radius: var(--radius-sm);
+  background: var(--color-needs-you-lamp);
+  color: var(--color-on-needs-you-lamp);
+}
+
+.folder .open {
+  grid-area: open;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  margin-block: calc((var(--leading-tight) * var(--text-lg) - var(--control-height-sm)) / 2);
+  color: var(--color-text-secondary);
+}
+
+/* ---------- HomeProjectHeading ---------- */
+
+.heading {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.htitle {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  min-width: 0;
+  gap: var(--space-3);
+  color: var(--color-text);
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+.htitle h3 {
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  overflow-wrap: break-word;
+}
+
+.htitle[data-size="row"] {
+  gap: var(--space-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: var(--control-height-sm);
+  padding: calc(var(--space-1) / 2) var(--space-2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-label);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-label);
+  line-height: var(--leading-tight);
+}
+
+.btn .count {
+  margin-left: var(--space-2);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn.fold {
+  width: var(--control-height-sm);
+  padding: 0;
+  border-color: transparent;
+  color: var(--color-text-secondary);
+}
+
+/* ---------- The project mark ---------- */
+
+.mark {
+  --mark-size: var(--project-mark-size);
+  display: inline-flex;
+  flex: none;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  color: var(--project-mark-color);
+  --icon-detail: var(--project-mark-tint);
+}
+
+.mark[data-size="md"] {
+  --mark-size: var(--project-mark-size-md);
+}
+
+.mark[data-size="sm"] {
+  --mark-size: var(--project-mark-size-sm);
+}
+
+.mark svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* The slot: the mark's place in the row. Today the mark's box is centred on the name's line box (HomeProjectHeading's
+   margin-block); in the band and the filter, on the row. */
+.slot {
+  --mark-size: var(--project-mark-size);
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: var(--mark-size);
+}
+
+.slot[data-size="md"] {
+  --mark-size: var(--project-mark-size-md);
+}
+
+.slot[data-size="sm"] {
+  --mark-size: var(--project-mark-size-sm);
+}
+
+.htitle .slot {
+  margin-block: calc((1lh - var(--mark-size)) / 2);
+}
+
+/* A and B: the slot is a zero-height box on the name's baseline, so the row keeps today's height. The mark hangs from
+   it, its centre on the name's centre: halfway between the middle of the x-height and the middle of the capitals,
+   0.25ex + 0.25cap above the baseline, worked out from the name's own font. */
+:is([data-method="a"], [data-method="b"]) :is(.htitle, .band, .filterrow) {
+  align-items: baseline;
+}
+
+/* The band and the filter keep today's row height: the mark no longer sets it */
+:is([data-method="a"], [data-method="b"]) .band {
+  padding-block: max(0px, calc((var(--project-mark-size-md) - 1lh) / 2));
+}
+
+:is([data-method="a"], [data-method="b"]) .filterrow {
+  padding-block: max(0px, calc((var(--project-mark-size-sm) - 1lh) / 2));
+}
+
+.filterrow .box {
+  align-self: center;
+}
+
+:is([data-method="a"], [data-method="b"]) .slot {
+  align-self: baseline;
+  height: 0;
+  margin-block: 0;
+}
+
+:is([data-method="a"], [data-method="b"]) .slot .mark {
+  position: absolute;
+  bottom: calc(0.25ex + 0.25cap - var(--mark-size) / 2);
+  left: 0;
+}
+
+/* ---------- Mini tile and its track ---------- */
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tile-gap);
+  padding: var(--tile-padding-block) var(--tile-padding-inline);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.tile .ttitle {
+  color: var(--color-text);
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+.tile .lane {
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+}
+
+.strip {
+  display: flex;
+  gap: var(--mini-track-gap);
+  height: var(--mini-track-height);
+}
+
+.strip i {
+  flex: 1 1 0;
+  box-sizing: border-box;
+  border: var(--border-width) solid var(--color-stub-future-border);
+  border-radius: var(--mini-track-radius);
+}
+
+.strip i[data-s="past"] {
+  border-color: var(--color-stub-used-bg);
+  background: var(--color-stub-used-bg);
+}
+
+.strip i[data-s="current"] {
+  border-color: var(--color-stub-current-border);
+}
+
+.strip i[data-s="skipped"] {
+  border-style: dashed;
+}
+
+/* ---------- Other places the mark stands: the card page's band and the Projects filter ---------- */
+
+.elsewhere {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-8);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) dashed var(--color-border-strong);
+}
+
+.elsewhere h4 {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+}
+
+.band {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+  line-height: var(--leading-tight);
+}
+
+.filterrow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+}
+
+.filterrow .box {
+  width: var(--space-4);
+  height: var(--space-4);
+  box-sizing: border-box;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-control-accent);
+}
+
+.filterlist {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* ---------- Guides: the column's left edge and each name's centre ---------- */
+
+[data-guides] .column::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-left: var(--border-width) solid var(--color-stopped);
+  content: "";
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* The line through the name's centre, where A and B put the mark's centre. A zero-height box at the start of the name
+   sits on its baseline and draws the line from just left of the column's edge to just before the name. */
+.cline {
+  display: none;
+}
+
+[data-guides] .cline {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 0;
+}
+
+[data-guides] .cline::after {
+  position: absolute;
+  bottom: calc(0.25ex + 0.25cap);
+  left: calc(-1 * (var(--guide-mark, var(--project-mark-size)) + var(--guide-gap, var(--space-3)) + var(--space-2)));
+  z-index: -1;
+  width: calc(var(--guide-mark, var(--project-mark-size)) + var(--guide-gap, var(--space-3)));
+  border-top: var(--border-width) solid var(--color-stopped);
+  content: "";
+  pointer-events: none;
+}
+
+.htitle[data-size="md"],
+.band {
+  --guide-mark: var(--project-mark-size-md);
+  --guide-gap: var(--space-2);
+}
+
+.htitle:is([data-size="sm"], [data-size="row"]),
+.filterrow {
+  --guide-mark: var(--project-mark-size-sm);
+  --guide-gap: var(--space-2);
+}
+
+.grid .htitle[data-size="md"] {
+  gap: var(--space-2);
+}
+
+/* ---------- Notes under the comparison ---------- */
+
+.notes {
+  max-width: var(--measure);
+  padding: 0 var(--page-gutter) var(--space-8);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
+}
+
+.notes h2 {
+  font-family: var(--font-head);
+  font-size: var(--text-doc-3);
+  font-weight: var(--weight-head);
+}
+
+.notes table {
+  border-collapse: collapse;
+  font-size: var(--text-md);
+}
+
+.notes th,
+.notes td {
+  padding: var(--space-1) var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.notes td.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.notes code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+/* ---------- Every icon ---------- */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-8) * 6), 1fr));
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-6) var(--page-gutter);
+}
+
+.grid .cell {
+  position: relative;
+}
+
+.grid .htitle[data-size="md"] {
+  font-size: var(--text-md);
+}
+
+.grid .htitle[data-size="sm"] {
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  gap: var(--space-2);
+}
+
+.legend {
+  padding: var(--space-4) var(--page-gutter) 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* ---------- Phone frames ---------- */
+
+.phones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--page-gutter);
+}
+
+.phone {
+  width: 390px;
+  flex: none;
+}
+
+.phone .screen {
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.phone .pbody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--page-gutter-phone) var(--space-8);
+}
+
+.phone .column {
+  gap: var(--space-6);
+}
+
+.phone .btn {
+  min-height: var(--target-touch);
+  min-width: var(--target-touch);
+  font-size: var(--text-base);
+}
+
+.phone .btn.fold {
+  width: var(--target-touch);
+}
+
+.phone .slim {
+  display: flex;
+  gap: var(--slim-track-gap);
+  height: var(--slim-track-height);
+}
+
+.phone .slim i {
+  flex: 1 1 0;
+  border-radius: var(--mini-track-radius);
+  background: var(--color-stub-future-border);
+  opacity: 0.6;
+}
+
+.phone .slim i[data-s="past"] {
+  background: var(--color-text-muted);
+  opacity: 1;
+}
+
+.phone .slim i[data-s="current"] {
+  background: var(--color-text);
+  opacity: 1;
+}
+
+.phone .pbody > .seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.phone .seg button {
+  min-height: var(--target-touch);
+  font-size: var(--text-base);
+}
+
+.phone .plist {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (max-width: 40rem) {
+  .compare {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-4) var(--page-gutter-phone);
+  }
+  .mockbar,
+  .header {
+    padding-inline: var(--page-gutter-phone);
+  }
+  .mockbar {
+    position: static;
+  }
+  .grid,
+  .phones,
+  .notes,
+  .legend {
+    padding-inline: var(--page-gutter-phone);
+  }
+}
+
+/* Line icons, as ui/Icon sizes them */
+.lineicon {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.lineicon[data-size="sm"] {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+}
+
+.lineicon[data-size="md"] {
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
+}
+
+/* ---------- Readable tint: the critique's root-cause fix ----------
+   Today the detail tone is the project colour mixed 50% with white (34% in dark), and the shape keeps the colour's
+   own lightness up to 0.6. On Andon's grey ground the tint then has 1.09-1.84:1 contrast, and the details vanish.
+   Here both tones get one fixed OKLCH lightness per theme, so every colour reads the same: shape 0.55 and tint 0.80
+   in light, shape 0.68 and tint 0.43 in dark, where the body stays the loudest part. The tint keeps 60% of the
+   colour's chroma. */
+[data-tones="readable"] [data-project-color] {
+  --project-mark-color: oklch(from var(--project-color) 0.55 c h);
+  --project-mark-tint: oklch(from var(--project-color) 0.8 calc(c * 0.6) h);
+}
+
+:root[data-theme="dark"] [data-tones="readable"] [data-project-color] {
+  --project-mark-color: oklch(from var(--project-color) 0.68 c h);
+  --project-mark-tint: oklch(from var(--project-color) 0.43 calc(c * 0.6) h);
+}
+
+.compare[data-cols="4"] {
+  grid-template-columns: repeat(4, minmax(0, var(--progress-col-width)));
+  gap: var(--space-6);
+}
+
+/* ---------- The pick: the folder mark's square drawn at the icons' square key ----------
+   13 of 16 units of the 24px box (19.5px), at the column's edge like the project marks' ink, its centre on the name's
+   centre. The glyph inside drops to the 14px line icon. */
+/* The name aligns to its baseline too: in a grid, only baseline-aligned items share one */
+[data-method="b"] .folder .fname {
+  align-self: baseline;
+}
+
+[data-method="b"] .folder .fslot {
+  --folder-square: calc(var(--project-mark-size) * 13 / 16);
+  align-self: baseline;
+  height: 0;
+}
+
+[data-method="b"] .folder .fmark {
+  position: absolute;
+  bottom: calc(0.25ex + 0.25cap - var(--folder-square) / 2);
+  left: 0;
+  width: var(--folder-square);
+  height: var(--folder-square);
+  margin-block: 0;
+}
+
+[data-method="b"] .folder .fmark .lineicon {
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
+}
+
+.compare[data-cols="2"] {
+  grid-template-columns: repeat(2, minmax(0, var(--progress-col-width)));
+}

@@ -224,9 +224,8 @@ describe("tokens.css, the dark theme", () => {
       "--color-popover-bg",
       "--color-popover-hover",
       "--color-done-text",
-      "--project-mark-lightness-min",
-      "--project-mark-lightness-max",
-      "--project-mark-tint-share",
+      "--project-mark-shape-lightness",
+      "--project-mark-tint-offset",
     ]);
     expect(darkNames().filter((name) => !allowed.has(name))).toEqual([]);
   });
@@ -234,8 +233,10 @@ describe("tokens.css, the dark theme", () => {
   it("keeps the project colours the same in both themes: only how light their mark may be differs", () => {
     expect(value(tokens, LIGHT, "--color-project-slate")).toBe("#8796ab");
     expect(darkNames().filter((name) => name.startsWith("--color-project-"))).toEqual([]);
-    expect(value(tokens, LIGHT, "--project-mark-tint-share")).toBe("50%");
-    expect(value(tokens, DARK, "--project-mark-tint-share")).toBe("34%");
+    expect(value(tokens, LIGHT, "--project-mark-shape-lightness")).toBe("0.49");
+    expect(value(tokens, DARK, "--project-mark-shape-lightness")).toBe("0.66");
+    expect(value(tokens, LIGHT, "--project-mark-tint-offset")).toBe("0.22");
+    expect(value(tokens, DARK, "--project-mark-tint-offset")).toBe("-0.23");
   });
 
   it("raises the popovers a step in dark", () => {

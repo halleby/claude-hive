@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Project marks · Critique</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="project-colors.css" />
+    <link rel="stylesheet" href="mock.css" />
+  </head>
+  <body>
+    <div id="bar"></div>
+    <main class="notes" id="report">
+      <h2>Impeccable critique: the project column on Home</h2>
+      <p>
+        <strong>Picked in Mockup:</strong> readable tint, sizes evened by weight, centred on the name, ink at the edge.
+        Also F1's contrast test, F4's smaller folder square, F8's phone fix and F10's one alignment rule. The Home column
+        page shows the result.
+      </p>
+      <p>
+        Method: dual-agent. A is a design review (Opus). B is detector and browser evidence (Sonnet). Both read the
+        owner's live hive at 1440×1000 and 390×844, in Andon light, without a change. Mode: Operate.
+      </p>
+
+      <h2>Design health score: 28/40, Good</h2>
+      <table>
+        <thead><tr><th>#</th><th>Heuristic</th><th>Score</th><th>Key issue</th></tr></thead>
+        <tbody>
+          <tr><td class="num">1</td><td>Visibility of system status</td><td class="num">3</td><td>The lamp, counts and track are clear. The marks don't touch it.</td></tr>
+          <tr><td class="num">2</td><td>Match with the real world</td><td class="num">3</td><td>Faded details break the pictures: the party popper reads as a pen nib, the flask as a bell. F1, F12</td></tr>
+          <tr><td class="num">3</td><td>User control and freedom</td><td class="num">3</td><td>Fold, Esc while moving, a pick you can change again.</td></tr>
+          <tr><td class="num">4</td><td>Consistency and standards</td><td class="num">2</td><td>The boxes are the same, the ink is not. Sizes, centres and left edges differ. F1, F4, F5</td></tr>
+          <tr><td class="num">5</td><td>Error prevention</td><td class="num">3</td><td>The picker shows the mark on a white popover, so a colour that fades on Home looks fine there. F9</td></tr>
+          <tr><td class="num">6</td><td>Recognition rather than recall</td><td class="num">3</td><td>The mark is the cue you scan for, and half the set loses its shape. F1</td></tr>
+          <tr><td class="num">7</td><td>Flexibility and efficiency</td><td class="num">3</td><td>Drag, keys, fold, Cmd-click and the folder's own Home.</td></tr>
+          <tr><td class="num">8</td><td>Aesthetic and minimalist design</td><td class="num">2</td><td>The one coloured element in the column is uneven: 63–327px² of visible ink across the 8 live marks. F1, F4</td></tr>
+          <tr><td class="num">9</td><td>Error recovery</td><td class="num">3</td><td>A failed pick goes back and says so. A failed reorder shows a line in the stopped colours.</td></tr>
+          <tr><td class="num">10</td><td>Help and documentation</td><td class="num">3</td><td>Tooltips on the grip, fold, mark and Chat.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Design specificity</h2>
+      <p>
+        The column belongs to this product: Andon's grey ground, the condensed heading face, the coupon track, and space
+        as the only divider. One part is generic. The detail tone is the colour mixed with white, a rule made for a white
+        ground. Andon's ground is grey, and that is where the marks fail.
+      </p>
+      <p>
+        The detector found 0 issues in the 6 source files (<code>HomeProjectHeading</code>, <code>FolderRow</code>,
+        <code>InProgressColumn</code>, <code>ProjectMark</code>, <code>FolderMark</code>, <code>MiniTile</code>). It
+        doesn't judge layout or icons, so that clean result says nothing about the marks. No browser overlay ran.
+      </p>
+
+      <h2>Overall impression</h2>
+      <p>
+        The CSS is exact. Every mark is a 24px box at the column's edge, 8px before its name, centred on the name's line
+        within 0.4px. The fault is in the ink. The pale tone fades into the grey, so the eye sees only the strong tone.
+        That part can be a third smaller than the icon, and 1.5–8px off its centre. The biggest gain is to make the
+        details read. Then the icons' own sizes still differ, from 18% to 64% ink, and a size correction takes the rest.
+      </p>
+
+      <h2>What's working</h2>
+      <ul>
+        <li>The boxes are exact and shared. The folder row and every heading start their marks at the same x and y.</li>
+        <li>The icon set's shapes are disciplined. Every icon's ink box is centred in its 16 units within 0.2px at 24px.</li>
+        <li>The column is calm. Space alone separates the groups, and the folder row turns 14 projects into one line.</li>
+      </ul>
+
+      <h2>Priority issues</h2>
+      <p>
+        <strong>F1 · P1 · The detail tone vanishes on Andon's light ground.</strong> The tint is
+        <code>color-mix(colour 50%, white)</code>. Against the page it has 1.09–1.84:1 contrast. Gold, mint, aqua and
+        lavender are at 1.09–1.10:1. 64 of the 124 icons need that tone to show their full size. 4 of the 8 headings on
+        Home are mint or gold. <strong>Fix:</strong> one fixed OKLCH lightness per tone, theme and skin: shape 0.55 and tint 0.80
+        in light, 0.68 and 0.43 in dark. Add a floor of 1.5:1 for the tint on every ground to
+        <code>styles/skins.test.ts</code>. The mockup's <strong>Tint</strong> version shows it.
+      </p>
+      <p>
+        <strong>F2 and F3 · P2 · Gaps to the name vary from 10.25 to 16.5px, and some marks sit 3px high or low.</strong>
+        Coffee, beer and the party popper end early, because their handle or confetti is the faded tone. The flask looks
+        high, because its base fades. <strong>Fix:</strong> F1 first. Then check the gaps and centres again.
+      </p>
+      <p>
+        <strong>F5 · P2 · The column's left edge is ragged.</strong> Tiles, "Next:", the counts and the folder square
+        start at 0–1px. Project-mark ink starts at 2.25px, 3px or 4.5px. <strong>Fix:</strong> the mockup's versions put the
+        ink at the edge. The review's own fix moves every mark one grid unit (1.5px at 24px) left and gives it back
+        after the mark.
+      </p>
+      <p>
+        <strong>F4 · P2 · The folder mark is the largest, hardest edge in the column.</strong> Its outline is the full 24px
+        square. Project marks are 19.5–21px across. <strong>Fix:</strong> draw the square at 19.5px with the 14px glyph inside.
+        That changes DESIGN-PRINCIPLES' words "the size of the large project mark". Not in this card's brief.
+      </p>
+      <p>
+        <strong>Icon density · P2 · Even with the tint readable, ink covers 18–64% of the box.</strong> This one came
+        from the mockup's own measure of all 124 icons, not from the review. The review (F11) advises against scaling
+        one icon on its own. The mockup's <strong>Tint + weight</strong> scales all 124 by one rule instead, from the
+        ink's box and how dense it is. It brings the visual size from 13.0–19.9px to 14.7–17.0px at 24px.
+      </p>
+
+      <h2>Persona red flags</h2>
+      <ul>
+        <li>
+          <strong>The owner</strong>, who reads the column many times a day and picked every colour and icon. 7 of the
+          28 colours lose their details on Home. The picker hides the fade, so it shows only after the picker closes.
+          glitterfest's mark reads as a green sliver with confetti they can hardly see.
+        </li>
+        <li>
+          <strong>A power user who scans by mark.</strong> glitterfest reads as a pen nib and hallebrews-plugin as a bell.
+          The eye stops on remarkable-sketcher's solid page and skips the popper.
+        </li>
+        <li>
+          <strong>A low-vision reader.</strong> Details at 1.09–1.18:1 are invisible. It doesn't block them: the mark is
+          hidden from screen readers and the name is always beside it.
+        </li>
+        <li>
+          <strong>A phone user.</strong> The marks sit 1px right of the folder square and the tiles (F8). The 44px
+          targets are fine.
+        </li>
+      </ul>
+
+      <h2>Minor observations</h2>
+      <ul>
+        <li><strong>F6 · P3.</strong> In dark themes the tint is 9.95–13.9:1 on the ground and outshines the shape. The Tint versions fix it.</li>
+        <li><strong>F7 · P3.</strong> The shape's weight follows the hue: green is 3.06:1 and crimson 4.23:1. The Tint versions fix it.</li>
+        <li><strong>F8 · P3.</strong> On the phone the mark's button border pushes the mark 1px right. Not in the mockup.</li>
+        <li><strong>F9 · P3.</strong> The picker's white popover hides the fade. F1's floor covers it.</li>
+        <li><strong>F10 · P3.</strong> The mark's vertical place is written four ways in four files. One token, <code>--project-mark-first-line</code>, would do.</li>
+        <li><strong>F12 · P3.</strong> The icon style draws the body pale and the telling parts strong. The hive does the reverse. Keep it, with F1.</li>
+      </ul>
+
+      <h2>Questions to consider</h2>
+      <ul>
+        <li>Is a second tone worth its place at 24px on a grey ground? A one-tone shape would end the drift for all 124 icons.</li>
+        <li>Which should the eye find first: the mug, or its steam?</li>
+        <li>Does a folder need a mark at all? Its name, counts, lamp and chevron already make the row.</li>
+      </ul>
+
+      <h2>All findings</h2>
+      <table>
+        <thead><tr><th>ID</th><th>P</th><th>H</th><th>Where</th><th>What</th><th>In the mockup</th></tr></thead>
+        <tbody>
+          <tr><td>F1</td><td>P1</td><td>4, 6, 8</td><td><code>tokens.css</code>, <code>[data-project-color]</code></td><td>Tint 1.09–1.84:1 on Andon's ground</td><td>Tint</td></tr>
+          <tr><td>F2</td><td>P2</td><td>8</td><td>Marks with a faded right side</td><td>Gap to the name 10.25–16.5px</td><td>Tint</td></tr>
+          <tr><td>F3</td><td>P2</td><td>4</td><td>coffee, party-popper, flask</td><td>Visible centre 3px off</td><td>Tint, then the name's centre</td></tr>
+          <tr><td>F4</td><td>P2</td><td>4, 8</td><td><code>ui/FolderMark.module.css</code></td><td>Folder square heaviest edge</td><td>No</td></tr>
+          <tr><td>F5</td><td>P2</td><td>4</td><td>Mark margins</td><td>Ink starts 2.25–4.5px in</td><td>Ink at the edge</td></tr>
+          <tr><td>—</td><td>P2</td><td>4, 8</td><td>124 icon files</td><td>Ink covers 18–64% of the box</td><td>Tint + weight</td></tr>
+          <tr><td>F6</td><td>P3</td><td>4</td><td><code>tokens.css</code>, dark tokens</td><td>Tint outshines the shape in dark</td><td>Tint</td></tr>
+          <tr><td>F7</td><td>P3</td><td>4</td><td><code>tokens.css</code>, lightness clamp</td><td>Shape weight follows the hue</td><td>Tint</td></tr>
+          <tr><td>F8</td><td>P3</td><td>4</td><td><code>HomeProjectHeading.module.css</code>, phone</td><td>Mark 1px right on the phone</td><td>No</td></tr>
+          <tr><td>F9</td><td>P3</td><td>5</td><td><code>ProjectMarkPicker</code></td><td>Popover hides the fade</td><td>No</td></tr>
+          <tr><td>F10</td><td>P3</td><td>4</td><td>Four mark rules</td><td>One alignment written four ways</td><td>No</td></tr>
+          <tr><td>F11</td><td>P3</td><td>8</td><td>flame, person-standing, dumbbell</td><td>Tall and flat shapes read small</td><td>Tint + weight</td></tr>
+          <tr><td>F12</td><td>P3</td><td>2</td><td><code>ui/ProjectMark.module.css</code></td><td>Tone order is the style's reverse</td><td>No</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Run notes</h2>
+      <ul>
+        <li>The detector's URL scan timed out at both sizes. The page's open event stream likely keeps it from settling.</li>
+        <li>The live overlay didn't run: this role starts no servers.</li>
+        <li>Impeccable's snapshot in <code>.impeccable/critique/</code> wasn't saved: this role writes only in the mockup's folder. So there is no trend yet.</li>
+      </ul>
+    </main>
+    <script src="icons.js"></script>
+    <script src="mock.js"></script>
+    <script>
+      Mock.start("critique.html", () => {});
+    </script>
+  </body>
+</html>

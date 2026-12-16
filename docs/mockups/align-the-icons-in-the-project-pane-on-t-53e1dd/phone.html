@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Project marks · Phone</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="project-colors.css" />
+    <link rel="stylesheet" href="mock.css" />
+  </head>
+  <body>
+    <div id="bar"></div>
+    <main class="phones" id="app"></main>
+    <script src="icons.js"></script>
+    <script src="mock.js"></script>
+    <script>
+      /* The phone's Home at 390px: By project, with each project's heading and the large mark, then By status's
+         Projects list, with the small mark. Two phones: Today and New. */
+      const VERSIONS = [
+        ["today", "", "Today"],
+        ["b", "readable", "New"],
+      ];
+
+      function projectsList(method, edge) {
+        const rows = [...Mock.FOLDER.map(([name, color, icon]) => ({ name, color, icon })), ...Mock.PROJECTS.slice(0, 4)];
+        return `<div><div class="colhead"><span class="title">Projects</span></div><div class="plist">${rows
+          .map((p) => Mock.heading(p, method, edge, "row"))
+          .join("")}</div></div>`;
+      }
+
+      Mock.start("phone.html", (state) => {
+        let html = "";
+        for (const [method, tones, title] of VERSIONS) {
+          html += `<div class="phone version" data-method="${method}" data-tones="${tones}">
+            <div class="caption"><h2>${title}</h2><p>390px, By project, then By status's Projects list.</p></div>
+            <div class="screen">
+              <header class="header" data-shell><span class="brand">Claude Hive</span><span class="navitem" aria-current="page">Home <span class="mono">10</span></span></header>
+              <div class="pbody">
+                <span class="seg" role="group" aria-label="View"><button type="button" aria-pressed="false">Status</button><button type="button" aria-pressed="true">Project</button><button type="button" aria-pressed="false">All projects</button></span>
+                ${Mock.column(method, state.edge, { phone: true })}
+                ${projectsList(method, state.edge)}
+              </div>
+            </div>
+          </div>`;
+        }
+        document.getElementById("app").innerHTML = html;
+      });
+    </script>
+  </body>
+</html>

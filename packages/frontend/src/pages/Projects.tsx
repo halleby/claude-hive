@@ -130,7 +130,7 @@ function ProjectRow({ project, open, onToggle, onProject, onBoard, onRemoved }: 
   return (
     <section className={styles.row} aria-label={project.name} data-open={open || undefined}>
       <div className={styles.head}>
-        <ProjectMarkPicker project={project} onProject={onProject} />
+        <ProjectMarkPicker className={styles.markFont} project={project} onProject={onProject} />
         <h2 className={styles.heading}>
           <button
             type="button"

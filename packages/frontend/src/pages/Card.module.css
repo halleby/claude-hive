@@ -46,12 +46,14 @@
  */
 .project {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-3);
   flex: 0 1000000 auto;
   min-width: var(--project-mark-size-md);
   max-width: var(--card-project-label-max-width);
-  min-height: var(--card-title-line-height);
+  /* The one line stands on the baseline for the mark's slot: padding centres it on the title's first line, where a
+     min-height would leave it at the top. */
+  padding-block: calc((var(--card-title-line-height) - 1lh) / 2);
   color: var(--color-text-muted);
   font-size: var(--text-md);
 }
@@ -424,13 +426,19 @@
     display: contents;
   }
 
+  /* The mark's slot takes the title's font, so its centre is on the title's first line, which shares its baseline. */
   .mark {
     grid-area: 1 / 1;
-    margin: calc((var(--card-title-line-height) - var(--project-mark-size-md)) / 2) var(--space-4) 0 0;
+    align-self: baseline;
+    margin-inline-end: var(--space-4);
+    font-family: var(--font-head);
+    font-size: var(--text-3xl);
+    font-weight: var(--weight-head);
   }
 
   .cardTitle {
     grid-area: 1 / 2 / 2 / 6;
+    align-self: baseline;
   }
 
   .endGroup > :first-child {

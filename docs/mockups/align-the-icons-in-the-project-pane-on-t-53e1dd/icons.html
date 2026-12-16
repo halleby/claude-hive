@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Project marks · Every icon</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="project-colors.css" />
+    <link rel="stylesheet" href="mock.css" />
+  </head>
+  <body>
+    <div id="bar"></div>
+    <p class="legend" id="legend"></p>
+    <main id="app"></main>
+    <script src="icons.js"></script>
+    <script src="mock.js"></script>
+    <script>
+      /* Every one of the 124 icons beside a name, in one method and one size. Flick swaps between Today and the
+         version every second, so a change in size or place shows at once. */
+      const COLORS = ["rust", "green", "purple", "mint", "gold", "sage", "blue", "sky", "crimson", "indigo", "teal", "slate"];
+      const SIZES = { lg: "lg", md: "md", sm: "sm" };
+      let timer = null;
+      let flipped = false;
+
+      function render(state) {
+        const icons = [...window.HIVE_ICONS];
+        if (state.sort === "ink") icons.sort((a, b) => a.today.cov - b.today.cov);
+        const picked = state.method === "today" ? "today" : "b";
+        const method = state.flick && flipped ? "today" : picked;
+        const size = SIZES[state.size];
+        const words = { today: "Today", b: "New" };
+        document.getElementById("legend").textContent =
+          `Showing ${words[method]}` +
+          (state.flick ? `, swapping with Today every second` : "") +
+          `. ${state.sort === "ink" ? "Sorted by how much of its box the ink covers, least first" : "Sorted by name"}. Hover a mark for its numbers.`;
+        let html = `<div class="grid" data-method="${method}" data-tones="${method === "today" ? "" : "readable"}">`;
+        icons.forEach((icon, i) => {
+          html += `<div class="cell"><div class="htitle" data-size="${size === "lg" ? "heading" : size}">${Mock.slot(icon.id, COLORS[i % COLORS.length], size, method, state.edge)}<h3><span class="cline"></span>${icon.id}</h3></div></div>`;
+        });
+        document.getElementById("app").innerHTML = html + `</div>`;
+        clearInterval(timer);
+        if (state.flick) {
+          timer = setInterval(() => {
+            flipped = !flipped;
+            render(state);
+          }, 1000);
+        } else flipped = false;
+      }
+
+      Mock.start("icons.html", render, [
+        ["method", { label: "Version", initial: "b", values: [["today", "Today"], ["b", "New"]] }],
+        ["size", { label: "Size", initial: "lg", values: [["lg", "24px"], ["md", "20px"], ["sm", "16px"]] }],
+        ["sort", { label: "Sort", initial: "ink", values: [["ink", "By ink"], ["name", "By name"]] }],
+        ["flick", { label: "Flick", initial: false, values: [[true, "On"], [false, "Off"]] }],
+      ]);
+    </script>
+  </body>
+</html>

@@ -3,6 +3,7 @@ import { Link, useNavigationType } from "react-router";
 import type { CardDetail } from "@hive/shared";
 import { Header } from "./Header";
 import { Icon } from "./ui/Icon";
+import { MarkSlot } from "./ui/MarkSlot";
 import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./PageFrame.module.css";
 
@@ -68,8 +69,12 @@ export function CardBand({
 }) {
   return (
     <Link className={styles.back} to={`/cards/${cardId}`}>
-      <Icon name="navigation.back" />
-      {card ? <ProjectMark size="md" color={card.projectColor} icon={card.projectIcon} /> : null}
+      <Icon name="navigation.back" className={styles.backIcon} />
+      {card ? (
+        <MarkSlot size="md">
+          <ProjectMark size="md" color={card.projectColor} icon={card.projectIcon} />
+        </MarkSlot>
+      ) : null}
       <span className={styles.backTitle}>{card?.title ?? "Back to the card"}</span>
     </Link>
   );

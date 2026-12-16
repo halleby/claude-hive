@@ -1,13 +1,14 @@
-/* The folder mark: an outline square the size of the large project mark, the folder icon in secondary ink. The square
-   and the plain line icon keep it from reading as a project's mark, two tones of a colour with no square. */
+/* The folder mark: an outline square of 13 of the large project mark's 16 units, the folder icon at its middle size in
+   secondary ink. The square and the plain line icon keep it from reading as a project's mark, two tones of a colour
+   with no square. */
 .mark {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: var(--project-mark-size);
-  height: var(--project-mark-size);
+  width: var(--folder-mark-size);
+  height: var(--folder-mark-size);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);

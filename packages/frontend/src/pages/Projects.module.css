@@ -16,9 +16,18 @@
 /* A row's head: the mark, then the disclosure across the rest of the row */
 .head {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding-left: var(--space-3);
+  align-items: baseline;
+  /* The picker's slot is the mark's width, not the 32px button's: the padding and gap give back the room around it, so
+     the mark and the name stand where they did. */
+  gap: calc(var(--space-2) + (var(--target-min) - var(--project-mark-size)) / 2);
+  padding-left: calc(var(--space-3) + (var(--target-min) - var(--project-mark-size)) / 2);
+}
+
+/* The picker's slot takes the name's font, so the mark's centre is worked out in it. */
+.markFont {
+  font-family: var(--font-head);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-head);
 }
 
 /* The whole head lights while the pointer is on the disclosure, which takes every click but the mark's */
@@ -67,6 +76,7 @@
 
 .name {
   grid-area: name;
+  align-self: baseline;
   min-width: 0;
   overflow: hidden;
   font-family: var(--font-head);
@@ -260,6 +270,11 @@
   .addField input {
     min-height: var(--target-touch);
     font-size: var(--text-input-touch);
+  }
+
+  .head {
+    gap: calc(var(--space-2) + var(--target-touch) - var(--project-mark-size));
+    padding-left: var(--space-3);
   }
 
   .toggle {

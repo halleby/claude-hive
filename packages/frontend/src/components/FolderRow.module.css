@@ -28,10 +28,12 @@
   color: var(--color-link);
 }
 
-/* The mark sits on the name's first line, as a project heading's does. */
+/* The mark's slot takes the name's font, so the mark's centre is on the name's first line, as a project heading's is. */
 .mark {
   grid-area: mark;
-  margin-block: calc((var(--leading-tight) * var(--text-lg) - var(--project-mark-size)) / 2);
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
 }
 
 /* The wrapper adds no box: its name and counts are placed on the link's grid. */
@@ -42,6 +44,7 @@
 /* As loud as a project's name: the skin's heading face at the heading's size. */
 .name {
   grid-area: name;
+  align-self: baseline;
   min-width: 0;
   font-family: var(--font-head);
   font-size: var(--text-lg);
@@ -148,7 +151,6 @@
     align-self: start;
   }
 
-  .mark,
   .lamp,
   .replied,
   .open {

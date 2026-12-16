@@ -42,7 +42,11 @@ stay outside the repo:
    outside the repo.
 2. Render it at 16 × 16 with the shape in `currentColor` and the details in `var(--icon-detail, currentColor)`, and save
    it in `projects/` under its id.
-3. Add the id and its name to `PROJECT_ICONS` in `packages/shared/src/index.ts`, in id order, and run the frontend tests.
+3. Add the id and its name to `PROJECT_ICONS` in `packages/shared/src/index.ts`, in id order.
+4. Run `node scripts/size-project-icons.mjs` from the repo root. It measures every file in the installed Chrome, gives
+   it the same optical size and centre as the others in one outer `<g transform="matrix(…)">`, and writes the ink's
+   left edge into `projectInk.json`. Then run the frontend tests. `--check` lists each icon's visual size at 24px and
+   writes nothing.
 
 ## Licences
 

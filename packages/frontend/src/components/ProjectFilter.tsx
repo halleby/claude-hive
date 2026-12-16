@@ -13,6 +13,7 @@ import { useProjectFilter } from "./projectFilterContext";
 import { foldersFirst, homeUnits } from "./projectFolders";
 import { Button } from "./ui/Button";
 import { FolderMark } from "./ui/FolderMark";
+import { MarkSlot } from "./ui/MarkSlot";
 import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./ProjectFilter.module.css";
 
@@ -88,7 +89,11 @@ export function ProjectFilter() {
 
   function projectRow(id: string) {
     const project = byId.get(id)!;
-    const mark = <ProjectMark size="sm" color={project.color} icon={project.icon} />;
+    const mark = (
+      <MarkSlot size="sm">
+        <ProjectMark size="sm" color={project.color} icon={project.icon} />
+      </MarkSlot>
+    );
     return row({ key: id, ids: [id], name: project.name, mark });
   }
 
@@ -149,7 +154,12 @@ export function ProjectFilter() {
               projectRow(unit.key)
             ) : (
               <div key={unit.key}>
-                {row({ key: unit.key, ids: unit.projectIds, name: unit.folder.name, mark: <FolderMark /> })}
+                {row({ key: unit.key, ids: unit.projectIds, name: unit.folder.name, mark: (
+                    <MarkSlot size="lg">
+                      <FolderMark />
+                    </MarkSlot>
+                  ),
+                })}
                 <div role="group" aria-label={unit.folder.name} className={styles.folder}>
                   {unit.projectIds.map((id) => projectRow(id))}
                 </div>

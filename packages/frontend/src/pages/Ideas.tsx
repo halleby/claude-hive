@@ -6,6 +6,7 @@ import { useHiveEvents, useStreamOpen } from "../api/events";
 import { AddIdea } from "../components/AddIdea";
 import { IdeaItem, type IdeaMode } from "../components/IdeaItem";
 import { PageFrame, PageHead } from "../components/PageFrame";
+import { MarkSlot } from "../components/ui/MarkSlot";
 import { ProjectMark } from "../components/ui/ProjectMark";
 import styles from "./Ideas.module.css";
 
@@ -90,7 +91,9 @@ export function Ideas() {
       <PageHead title="Ideas" meta={ideas.length > 0 ? <span className={styles.count}>{ideas.length}</span> : null}>
         {project ? (
           <p className={styles.project} data-project-color={project.color}>
-            <ProjectMark size="md" color={project.color} icon={project.icon} />
+            <MarkSlot size="md">
+              <ProjectMark size="md" color={project.color} icon={project.icon} />
+            </MarkSlot>
             {project.name}
           </p>
         ) : null}

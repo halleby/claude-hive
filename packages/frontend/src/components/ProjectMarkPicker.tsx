@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon, type ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { usePhoneWidth } from "./phone";
+import { MarkSlot } from "./ui/MarkSlot";
 import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./ProjectMarkPicker.module.css";
 
@@ -92,7 +93,7 @@ interface Props {
   onProject?: (project: ProjectSummary) => void;
   /** The mark's size: `lg` (24px), the default, or `sm` (16px), as `ProjectMark` draws it. */
   size?: "lg" | "sm";
-  /** On the wrap around the mark's button: where the caller places it. */
+  /** On the wrap around the mark's slot: where the caller places it, and the name's font the slot resolves its centre in. */
   className?: string;
 }
 
@@ -188,19 +189,21 @@ export function ProjectMarkPicker({ project, onProject, size = "lg", className }
         if (picking && next instanceof Node && !event.currentTarget.contains(next)) setPicking(false);
       }}
     >
-      <button
-        ref={markRef}
-        type="button"
-        className={styles.markButton}
-        aria-label={pickerName(project.name)}
-        title={pickerName(project.name)}
-        aria-haspopup="dialog"
-        aria-expanded={picking}
-        aria-controls={picking ? pickerId : undefined}
-        onClick={togglePicker}
-      >
-        <ProjectMark size={size} color={color.shown} icon={icon.shown} />
-      </button>
+      <MarkSlot size={size}>
+        <button
+          ref={markRef}
+          type="button"
+          className={styles.markButton}
+          aria-label={pickerName(project.name)}
+          title={pickerName(project.name)}
+          aria-haspopup="dialog"
+          aria-expanded={picking}
+          aria-controls={picking ? pickerId : undefined}
+          onClick={togglePicker}
+        >
+          <ProjectMark size={size} color={color.shown} icon={icon.shown} />
+        </button>
+      </MarkSlot>
       {picking && phone ? <div className={styles.scrim} data-testid="picker-scrim" onClick={() => setPicking(false)} /> : null}
       {picking ? (
         <div
@@ -248,7 +251,7 @@ export function ProjectMarkPicker({ project, onProject, size = "lg", className }
                   />
                   <span className={styles.hidden}>{choice.name}</span>
                   <span className={styles.iconSwatch}>
-                    <ProjectMark size="md" color={color.shown} icon={choice.id} />
+                    <ProjectMark size="md" color={color.shown} icon={choice.id} ink="centre" />
                   </span>
                 </label>
               ))}

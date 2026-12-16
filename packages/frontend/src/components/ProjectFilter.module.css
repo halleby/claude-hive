@@ -63,14 +63,21 @@
   background: var(--color-popover-hover);
 }
 
+/* The box, the mark's slot and the name share the name's baseline, so the slot centres the mark on the name. The row's
+   height is the label's own padding, which centres the one line, since a baseline row sits at the top of a stretched box. */
 .pick {
   display: flex;
   flex: 1;
-  align-items: center;
+  align-items: baseline;
   align-self: stretch;
   gap: var(--space-2);
   min-width: 0;
+  padding-block: calc((var(--menu-row-height) - 1lh) / 2);
   cursor: pointer;
+}
+
+.pick > input {
+  align-self: center;
 }
 
 /* A greyed box says why in its row's title */
@@ -125,6 +132,10 @@
   .row {
     min-height: var(--target-touch);
     padding: 0 var(--space-4);
+  }
+
+  .pick {
+    padding-block: calc((var(--target-touch) - 1lh) / 2);
   }
 
   .scrim {
