@@ -30,8 +30,8 @@ interface Props {
    */
   compact?: boolean;
   /**
-   * The miniature as a slim bar without icons, for Home's entries and tiles on a phone: lanes behind in muted ink, the card's own
-   * in its lamp, lanes to come faint, and a skipped lane a gap.
+   * The miniature as a slim bar without icons, for Home's entries on a phone and its mini tiles at every width: lanes
+   * behind in muted ink, the card's own in its lamp, lanes to come faint, and a skipped lane a gap.
    */
   slim?: boolean;
   /**

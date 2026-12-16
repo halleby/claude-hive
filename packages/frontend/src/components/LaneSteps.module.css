@@ -288,7 +288,9 @@
   display: none;
 }
 
-/* Home on a phone: the miniature as a slim bar (docs/changelog/2026-12-11-slim-bar-on-the-phones-home.md). Lanes behind
+/* Home's entries on a phone and its mini tiles at every width: the miniature as a slim bar
+   (docs/changelog/2026-12-11-slim-bar-on-the-phones-home.md,
+   docs/changelog/2026-12-15-slim-bar-in-homes-in-progress-column.md). Lanes behind
    the card are in muted ink, lanes to come faint, a skipped lane is a gap. The card's own is the lamp when it needs you,
    and plain ink when it doesn't or without Lit track. */
 .strip[data-slim] {

@@ -5,7 +5,7 @@
 // Stylesheets stay empty in tests, so the rules are read as text, as styles/rules.test.ts reads them.
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary, ForYouItem } from "@hive/shared";
 import { CardTile } from "./CardTile";
 import { ForYouEntry } from "./ForYouEntry";
@@ -158,10 +158,47 @@ describe("the coupon track on a mini tile", () => {
       </MemoryRouter>,
     );
     expect(current(container)).toHaveAttribute("data-state", "working");
-    expect(current(container).querySelector('svg[data-icon="badges.working"]')).not.toBeNull();
+    // The slim bar has no icons: the lane's line says the state instead
+    // (docs/changelog/2026-12-15-slim-bar-in-homes-in-progress-column.md).
+    expect(current(container).querySelector("svg")).toBeNull();
+    expect(screen.getByText("Build")).toHaveTextContent(/^Build · Working$/);
     expect(screen.getByText("Working")).toHaveAttribute("data-card-mark", "pill");
     expect(container.querySelector('[data-card-mark="icon"] svg[data-icon="badges.working"]')).not.toBeNull();
     expect(screen.getByRole("link", { name: "Adjustable printer font, Build, working" })).toBeInTheDocument();
+  });
+});
+
+describe("the slim bar on a mini tile, at every width", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const tile = (over: Partial<CardSummary>) =>
+    render(
+      <MemoryRouter>
+        <MiniTile card={card(over)} mark={{ color: "green", icon: "anchor" }} />
+      </MemoryRouter>,
+    );
+
+  it("draws the slim bar on a desktop, with the state's word after the lane's name", () => {
+    const { container } = tile({ lane: "check" });
+    expect(container.querySelector("ol")).toHaveAttribute("data-slim", "true");
+    expect(container.querySelector("ol svg")).toBeNull();
+    expect(current(container)).toHaveAttribute("data-state", "needs-you");
+    expect(screen.getByText("Check")).toHaveTextContent(/^Check · Needs you$/);
+  });
+
+  it("says a paused card's state in the line too", () => {
+    tile({ lane: "plan", state: "working", paused: { since: "2026-12-15T14:02:00Z", stopped: null, leftQueue: false } });
+    expect(screen.getByText("Plan")).toHaveTextContent(/^Plan · Paused$/);
+  });
+
+  it("keeps the lane alone over the slim bar on a phone", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const { container } = tile({ lane: "build", state: "working" });
+    expect(container.querySelector("ol")).toHaveAttribute("data-slim", "true");
+    expect(screen.getByText("Build")).toHaveTextContent(/^Build$/);
+  });
+
+  it("hides the state's word, its dot with it, when Pill is ticked", () => {
+    expect(rule(sheet("MiniTile.module.css"), ':global(:root[data-card-marks~="pill"]) .state')).toContain("display: none;");
   });
 });
 

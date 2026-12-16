@@ -83,6 +83,11 @@
   white-space: nowrap;
 }
 
+/* " · Working" after the lane's name: the pill says it instead when Card state ticks Pill. */
+:global(:root[data-card-marks~="pill"]) .state {
+  display: none;
+}
+
 .pill {
   align-self: flex-start;
 }

@@ -29,8 +29,11 @@ interface Props {
  * A card in progress in For you's In progress column (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md).
  * The whole tile is one link with For you's location state, so the card page goes back to For you after a lane action
  * as it does from an entry. With nothing to press inside it, it's one Tab stop, and Cmd-click opens a new tab. Its
- * title, then its lane and the coupon track in miniature, whose own stub carries the state while Card state ticks
- * Lit track, the default; the other ticked marks draw their own (global.css, data-card-mark).
+ * title, then its lane and the coupon track as a slim bar at every width
+ * (docs/changelog/2026-12-15-slim-bar-in-homes-in-progress-column.md). The bar has no icons: its own segment is the
+ * lamp when the card needs you while Card state ticks Lit track, the default, and on the desktop the lane's line says
+ * the state in words, "Build · Working", unless Pill is ticked. The other ticked marks draw their own (global.css,
+ * data-card-mark).
  */
 export function MiniTile({ card, mark, projectName, showProject = true }: Props) {
   const phone = usePhoneWidth();
@@ -76,8 +79,13 @@ export function MiniTile({ card, mark, projectName, showProject = true }: Props)
         </span>
       </span>
       <span className={styles.meta}>
-        <span className={styles.lane}>{laneName}</span>
-        <LaneSteps current={card.lane} compact slim={phone} state={stubStateOf(card)} hint={queued} skipped={card.skipped ?? []} />
+        <span className={styles.lane}>
+          {laneName}
+          {/* The state's word, since the slim bar has no icons: "Build · Working". The dot is the span's own text, so
+              Pill ticked hides both. A phone keeps the lane alone: its headings say the state. */}
+          {!phone && badge ? <span className={styles.state}>{` · ${badge.label}`}</span> : null}
+        </span>
+        <LaneSteps current={card.lane} compact slim state={stubStateOf(card)} hint={queued} skipped={card.skipped ?? []} />
       </span>
       {/* On its own line, so it never shortens the track: shown when Card state ticks Pill, and taking no room
           otherwise (global.css, data-card-mark). */}

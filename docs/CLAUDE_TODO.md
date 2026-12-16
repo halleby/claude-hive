@@ -55,6 +55,11 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   On 2026-12-13 a Windows Update restart stopped the hive, and ☰'s Restart and update, pressed on the page Chrome kept
   open, showed only that. Nothing in `packages/frontend/src` turns a network error into the hive's words, such as "The
   hive isn't answering. It may be starting." Surfaced by a terminal session about that restart.
+- **CLAUDE.md and the docs it loads are over 140k characters** — `CLAUDE.md` says to move another ARCHITECTURE section
+  into `docs/architecture/` when they pass it, but `docs/ARCHITECTURE.md` has only its Overview left. origin/main held
+  140,188 characters after `2026-12-14-folders-first-on-home`, and 140,383 with
+  `2026-12-15-slim-bar-in-homes-in-progress-column`. What moves out of `docs/CONCEPT.md` or `docs/DESIGN-PRINCIPLES.md`
+  instead, or a new limit, is the person's call. Surfaced by the merge of that card.
 - **Build runs git in the hive's own folder for a card with no worktree** — Build's start calls
   `mergeMain(card.worktreePath!, base.ref)` (`hive.ts`) without a null check, and `git()` in `git/index.ts` passes
   `cwd: null` to `execFile`, so git runs in the process's folder. On 2026-12-15 the tester of "Slim bar on Home's In
