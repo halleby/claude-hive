@@ -106,14 +106,24 @@ public static class HiveFolderReader {
 }`;
 
 /**
+ * The statements that end both scripts: they write `$json` with every character above U+007F as a `\uXXXX` escape,
+ * which `JSON.parse` turns back. PowerShell writes to a pipe in the console's code page (850 here), which turns “ ”
+ * into a bare `"` and `ø` into a byte that isn't UTF-8; ASCII reads the same in every code page. Setting
+ * `[Console]::OutputEncoding` would fix that only in full mode: Constrained Language Mode refuses it. Each character
+ * is replaced once, keyed by its `[int]` code, since a hashtable's string keys ignore case (`Ø` and `ø`). A character
+ * outside the Basic Multilingual Plane goes out as two escapes, one per UTF-16 unit. `String.raw`, because `\u{0:x4}`
+ * is a syntax error in a plain template literal and `\x00` a NUL.
+ */
+const ASCII_JSON = String.raw`$done = @{}; foreach ($m in [regex]::Matches($json, '[^\x00-\x7F]')) { $code = [int][char]$m.Value; if (-not $done.ContainsKey($code)) { $done[$code] = $true; $json = $json.Replace($m.Value, ('\u{0:x4}' -f $code)) } }; $json`;
+
+/**
  * The script, after a first line that sets `$ids`. It reads the process list first, as today's call does, then
  * compiles and runs the reader inside a `try`, so a PowerShell that can't (Constrained Language Mode, a policy that
  * refuses `Add-Type`, a 32-bit one) still returns the list, with a reason and no folders. The result is a plain
- * hashtable, since Constrained Language Mode refuses `[pscustomobject]`. Output goes out as UTF-8: PowerShell writes
- * to a pipe in the console's old code page unless told otherwise, which turns the `ø` of a folder name into `?`.
+ * hashtable, since Constrained Language Mode refuses `[pscustomobject]`. The output is ASCII-only JSON (`ASCII_JSON`),
+ * so a folder's `ø` or a command line's “ ” parses in every language mode and code page.
  */
 export const PROCESS_SCRIPT = `$ProgressPreference = 'SilentlyContinue'
-try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 $processes = @(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,ExecutablePath,CreationDate)
 $folders = @{}
 foreach ($id in $ids) { $folders["$id"] = $null }
@@ -129,7 +139,8 @@ ${READER}
 } catch {
   $reader = "$($_.Exception.Message)"
 }
-@{ processes = $processes; folders = $folders; reader = $reader } | ConvertTo-Json -Compress -Depth 4
+$json = @{ processes = $processes; folders = $folders; reader = $reader } | ConvertTo-Json -Compress -Depth 4
+${ASCII_JSON}
 `;
 
 /** The script for these process ids. Only positive whole numbers reach the script's text; anything else is dropped. */
@@ -182,9 +193,12 @@ export function parseProcessReport(stdout: string): ProcessReport | null {
   return { processes, folders, reader: why || null };
 }
 
-/** Today's plain process-list call, with no folders: what the sweep falls back on when the combined call fails. */
-const PLAIN_SCRIPT = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
-  + "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,ExecutablePath,CreationDate | ConvertTo-Json -Compress";
+/**
+ * Today's plain process-list call, with no folders: what the sweep falls back on when the combined call fails. Its
+ * output is ASCII-only JSON too. It holds no double quote, so `-Command` passes it unchanged. Exported for its test.
+ */
+export const PLAIN_SCRIPT = "$json = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,ExecutablePath,CreationDate"
+  + ` | ConvertTo-Json -Compress; ${ASCII_JSON}`;
 
 /** Runs a program and gives its output; rejects when it can't start or exits other than 0, as `execFile` does. */
 export type Exec = (file: string, args: string[], options: ExecFileOptions) => Promise<{ stdout: string }>;

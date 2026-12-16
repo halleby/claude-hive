@@ -8,7 +8,9 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { folderInside, lsofPorts, windowsStartedInside } from "./ports";
-import { encodeCommand, makeProcessReader, parseProcessReport, processScript } from "./windowsProcesses";
+import {
+  encodeCommand, makeProcessReader, parseProcessReport, PLAIN_SCRIPT, processScript, type WinProcess,
+} from "./windowsProcesses";
 import { acceptsConnections, freePorts, removeTemp, waitForAsync } from "../testing";
 
 const NOT_WINDOWS = process.platform !== "win32";
@@ -96,5 +98,27 @@ describe("the Windows folder reader", () => {
     expect(report!.processes.get(process.pid)?.ProcessId).toBe(process.pid);
     expect(report!.folders.get(process.pid)).toBeNull();
     expect(report!.reader).toEqual(expect.any(String));
+  }, 60_000);
+
+  it("keeps a command line's “ ” and ø in Constrained Language Mode, in both calls", async ({ skip }) => {
+    skip(NOT_WINDOWS, WINDOWS_ONLY);
+    const said = "say “hello” sø";
+    const pid = await started(spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)", said], { stdio: "ignore" }));
+    const constrained = "$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'";
+    const options = { windowsHide: true, maxBuffer: 64 * 1024 * 1024 };
+
+    const combined = await run("powershell", ["-NoProfile", "-NonInteractive", "-EncodedCommand",
+      encodeCommand(`${constrained}\n${processScript([pid])}`)], options);
+    const report = parseProcessReport(combined.stdout);
+    expect(report).not.toBeNull();
+    const line = report!.processes.get(pid)?.CommandLine;
+    expect(line).toContain(said);
+    expect(report!.folders.get(pid)).toBeNull();
+    expect(report!.reader).toEqual(expect.any(String));
+
+    // The fallback call, as makeProcessReader makes it.
+    const plain = await run("powershell", ["-NoProfile", "-NonInteractive", "-Command", `${constrained}; ${PLAIN_SCRIPT}`], options);
+    const rows = JSON.parse(plain.stdout) as WinProcess[];
+    expect(rows.find((row) => row.ProcessId === pid)?.CommandLine).toBe(line);
   }, 60_000);
 });

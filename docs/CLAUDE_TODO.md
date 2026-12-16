@@ -46,11 +46,6 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   card leaves Try it, so the leak no longer fails it. The race in `killTree` stays: a real card relies on that sweep.
   The servers on 5980 and 5981, started on 2026-12-07 and 2026-12-08 by earlier runs, still ran then. Surfaced by
   `2026-12-08-ship-lands-when-no-test-file-fails-twice`.
-- **`windowsProcesses.test.ts`'s Constrained Language Mode test failed in two parallel runs** — on 2026-12-08, with
-  the three port test files run twice at the same time, "still lists the processes in Constrained Language Mode"
-  failed in both: PowerShell's output didn't parse as the report. No port is involved. Two more pairs of parallel runs
-  passed; in the second pair the same PowerShell call ran 6 more times in each run, and every output parsed. Surfaced by
-  `2026-12-08-ship-lands-when-no-test-file-fails-twice`.
 - **A press while the hive is down says "Failed to fetch"** — the browser's own words for a request that got no answer.
   On 2026-12-13 a Windows Update restart stopped the hive, and ☰'s Restart and update, pressed on the page Chrome kept
   open, showed only that. Nothing in `packages/frontend/src` turns a network error into the hive's words, such as "The
