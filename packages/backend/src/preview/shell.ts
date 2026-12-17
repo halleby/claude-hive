@@ -4,16 +4,21 @@
 //
 // - macOS and Linux: `sh -c`, as the head of its own process group, which a signal to `-pid` ends as a whole.
 // - Windows: Git for Windows' `sh.exe`, the shell Claude Code's own Bash tool runs commands in, so a command a setup
-//   session checked there runs the same way here. Windows has no process groups to signal; the tree under the shell
-//   is ended with `taskkill /T /F`. There is no gentle stop: SIGTERM and SIGKILL both end the tree at once.
-//   `taskkill /T` follows parent ids, and Git Bash breaks that chain: a command that runs through a script (`npm`,
-//   `./run.sh`) leaves processes whose parent has ended, which `/T` from the shell never reaches. So every command
-//   gets a mark of its own in its environment, which everything under it inherits, and ending the tree also ends
-//   each Git Bash process that carries the mark, with what is under it.
+//   session checked there runs the same way here. Windows has no process groups to signal. There is no gentle stop:
+//   SIGTERM and SIGKILL both end the tree at once. Parent ids are all Windows gives to find the tree, and Git Bash
+//   breaks that chain: a command that runs through a script (`npm`, `./run.sh`) leaves processes whose parent has
+//   ended. So every command gets a mark of its own in its environment, which everything under it inherits, and a
+//   scan finds each Git Bash process that carries the mark. The shell and those processes are the roots. One
+//   PowerShell call, the tree ender, then ends what is under the roots in rounds: each round lists the processes
+//   again and ends the members, also what a member started while the round before ended it. A single
+//   `taskkill /T` read the tree once, and a child started after that read ran on in the worktree
+//   (docs/changelog/2026-12-17-stop-ends-what-starts-during-the-kill.md). When the call fails before it ends
+//   anything, `taskkill /T /F` on the roots ends the tree as before. The hive's exit keeps one scan and one taskkill.
 import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { asClause, callFailure, encodeCommand, realExec, type Exec } from "./windowsProcesses";
 
 const WINDOWS = process.platform === "win32";
 
@@ -47,6 +52,87 @@ const MARKED = [
   '    done < "$p/environ"; echo = ) 2>/dev/null &',
   'done; } | while IFS= read -r -t "$t" line; do case "$line" in +|=) ;; *) echo "$line" ;; esac; done',
 ].join("\n");
+
+/** How many times the tree ender ends what it finds, before it gives up with `left`. */
+const ENDER_ROUNDS = 5;
+
+/**
+ * Run by PowerShell after a first line that sets `$roots`: ends the tree under those processes in rounds, also what
+ * the tree starts while it ends. Each round lists every process and finds the members. A root joins from the first
+ * list only, with its start time from there; any later process joins when its parent is a member and it started no
+ * earlier than that member. An id listed with another start time than its member's belongs to a new process: it isn't
+ * a member, and neither are its children that started after it. The members are kept across rounds, so a child whose
+ * parent has ended still joins. When no member is alive, the script prints `done`: an ended process starts nothing, so
+ * nothing more can come. Otherwise one `taskkill /F` ends every live member, and `Wait-Process` waits up to 2 s for
+ * them. `ending` comes before the first taskkill; after `ENDER_ROUNDS` taskkills the script prints `left` with the ids
+ * still alive. A process list that fails ends the script with an error, never with `done`.
+ *
+ * taskkill gets no `/T`: it would also end a child that started after the list, which no list then shows, and a
+ * process that child started just before it ended would run on with an unknown parent. In 8 Stops of a command that
+ * starts a node every 50 ms, `/T` left a node twice; without it, none. A child started after the list lives on to the
+ * next round instead, where its parent is a member.
+ *
+ * It runs in Constrained Language Mode: plain hashtables, arrays and `[int]` casts, and no `Add-Type`,
+ * `[pscustomobject]` or `[Console]`. The ids are `[int]` everywhere, since a hashtable tells a `UInt32` key from an
+ * `Int32` one.
+ */
+const TREE_ENDER = `$ProgressPreference = 'SilentlyContinue'
+$members = @{}
+$others = @{}
+$said = $false
+$result = $null
+for ($round = 0; $null -eq $result; $round++) {
+  $list = @(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate -ErrorAction Stop)
+  if ($round -eq 0) {
+    foreach ($p in $list) {
+      $id = [int]$p.ProcessId
+      if ($roots -contains $id -and $null -ne $p.CreationDate) { $members[$id] = $p.CreationDate }
+    }
+  }
+  foreach ($p in $list) {
+    $id = [int]$p.ProcessId
+    if ($members.ContainsKey($id) -and $members[$id] -ne $p.CreationDate) { $others[$id] = $p.CreationDate }
+  }
+  do {
+    $grew = $false
+    foreach ($p in $list) {
+      $id = [int]$p.ProcessId
+      $parent = [int]$p.ParentProcessId
+      $at = $p.CreationDate
+      if ($null -eq $at -or $id -eq $parent -or $members.ContainsKey($id) -or -not $members.ContainsKey($parent)) { continue }
+      if ($at -lt $members[$parent]) { continue }
+      if ($others.ContainsKey($parent) -and $at -ge $others[$parent]) { continue }
+      $members[$id] = $at
+      $grew = $true
+    }
+  } while ($grew)
+  $live = @(foreach ($p in $list) {
+    $id = [int]$p.ProcessId
+    if ($members.ContainsKey($id) -and $members[$id] -eq $p.CreationDate) { $id }
+  })
+  if ($live.Count -eq 0) { $result = 'done'; continue }
+  if ($round -ge ${ENDER_ROUNDS}) { $result = "left $($live -join ' ')"; continue }
+  if (-not $said) { 'ending'; $said = $true }
+  $kill = @('/F')
+  foreach ($id in $live) { $kill += '/PID'; $kill += "$id" }
+  $null = & taskkill.exe $kill 2>&1
+  Wait-Process -Id $live -Timeout 2 -ErrorAction SilentlyContinue
+}
+$result
+`;
+
+/** The tree ender's limit: Stop waits for it. A PowerShell start alone took 1.9 s on a quiet machine. */
+const ENDER_MS = 20_000;
+
+/** The ids a script or taskkill may take as roots: positive whole numbers, once each, never the hive's own. */
+function rootIds(roots: readonly number[]): number[] {
+  return [...new Set(roots.filter((pid) => Number.isSafeInteger(pid) && pid > 0 && pid !== process.pid))];
+}
+
+/** The tree ender for these roots. Only positive whole numbers reach the script's text; anything else is dropped. */
+export function treeEnderScript(roots: readonly number[]): string {
+  return `$roots = @(${rootIds(roots).join(",")})\n${TREE_ENDER}`;
+}
 
 /** Seconds the scan waits with nothing coming through before it leaves the jobs still running as hung readers. */
 export const SCAN_IDLE_S = 5;
@@ -101,19 +187,67 @@ function scanOf(children: ChildProcess[]): { sh: string; marks: string[] } | nul
 }
 
 /**
- * taskkill's arguments for the commands' whole trees, or null when nothing is left to end: each shell itself while it
- * runs, and the marked processes `scan` lists. An ended shell's id is left out, since Windows may have given it to
- * another program by now.
+ * The roots of the commands' whole trees, empty when nothing is left to end: each shell itself while it runs, and the
+ * marked processes `scan` lists. An ended shell's id is left out, since Windows may have given it to another program
+ * by now.
  */
-function taskkillArgs(children: ChildProcess[], scan: string): string[] | null {
-  const pids = new Set<number>();
-  for (const child of children) if (child.pid && child.exitCode === null && child.signalCode === null) pids.add(child.pid);
-  for (const word of scan.split(/\s+/)) {
-    const pid = Number(word);
-    if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) pids.add(pid);
-  }
-  return pids.size ? [...[...pids].flatMap((pid) => ["/PID", String(pid)]), "/T", "/F"] : null;
+function rootsOf(children: ChildProcess[], scan: string): number[] {
+  const pids: number[] = [];
+  for (const child of children) if (child.pid && child.exitCode === null && child.signalCode === null) pids.push(child.pid);
+  for (const word of scan.split(/\s+/)) pids.push(Number(word));
+  return rootIds(pids);
 }
+
+/** taskkill's arguments for the trees under these roots. */
+function taskkillArgs(roots: readonly number[]): string[] {
+  return [...roots.flatMap((pid) => ["/PID", String(pid)]), "/T", "/F"];
+}
+
+/**
+ * Makes what ends the trees under these roots on Windows: one PowerShell call of the tree ender. It succeeds when the
+ * call exits 0 and its last line is `done` or `left`. When the call fails before the script's `ending` line, it
+ * hasn't ended anything, and taskkill ends the roots' trees as before the ender. After `ending` nothing more runs: the
+ * roots may have ended up to `ENDER_MS` before, and Windows may have given their ids to other programs. The first time
+ * a maker falls back on taskkill, the log says why, once. The promise never rejects.
+ */
+export function makeTreeEnder({ exec = realExec, log = (line: string) => console.error(line) }: {
+  exec?: Exec;
+  log?: (line: string) => void;
+} = {}): (roots: readonly number[]) => Promise<void> {
+  let told = false;
+  return async (roots) => {
+    const ids = rootIds(roots);
+    if (!ids.length) return;
+    let stdout = "";
+    let failure: string | null = null;
+    try {
+      const args = ["-NoProfile", "-NonInteractive", "-EncodedCommand", encodeCommand(treeEnderScript(ids))];
+      stdout = (await exec("powershell", args, { windowsHide: true, timeout: ENDER_MS })).stdout;
+    } catch (error) {
+      // what the script printed before it failed or ran out of time still says whether it began to end the tree
+      const partial = (error as { stdout?: unknown } | null)?.stdout;
+      stdout = typeof partial === "string" ? partial : "";
+      failure = callFailure(error);
+    }
+    const lines = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const last = lines.at(-1) ?? "";
+    if (failure === null && (last === "done" || /^left\b/.test(last))) return;
+    if (lines.includes("ending")) return;
+    if (!told) {
+      told = true;
+      const reason = failure ?? "PowerShell's output didn't end with done or left";
+      log(`The Windows tree ender didn't run: ${asClause(reason)}. Stop ended the tree with taskkill only.`);
+    }
+    try {
+      await exec("taskkill", taskkillArgs(ids), { windowsHide: true, timeout: TASKKILL_MS });
+    } catch {
+      // taskkill fails when part of the tree is gone already
+    }
+  };
+}
+
+/** The tree ender every `killTree` on Windows uses, so its log line comes once per start of the hive. */
+const endTree = makeTreeEnder();
 
 let cachedSh: string | null | undefined;
 
@@ -162,9 +296,11 @@ export function spawnShell(command: string, cwd: string): ChildProcess {
 
 /**
  * Ends a process `spawnShell` started and everything under it. On Windows both signals end the tree at once, and the
- * promise settles once taskkill has run: the scan for the marked processes before it took up to 15 s on a busy
- * machine, and taskkill itself has up to `TASKKILL_MS`, so a caller that waits for the exit counts from there.
- * Elsewhere it settles at once. It never rejects.
+ * promise settles once the tree has ended: the scan for the marked processes took up to 15 s on a busy machine, and
+ * the tree ender after it has up to `ENDER_MS`, about 2.5–3 s on a quiet one. It ends the tree in rounds until a list
+ * shows no member alive, or gives up after `ENDER_ROUNDS` with the ids still alive. When it fails before it ends
+ * anything, taskkill ends the roots' trees, with up to `TASKKILL_MS`. A caller that waits for the exit counts from
+ * there. Elsewhere it settles at once. It never rejects.
  */
 export function killTree(child: ChildProcess, signal: "SIGTERM" | "SIGKILL"): Promise<void> {
   if (!child.pid) return Promise.resolve();
@@ -178,10 +314,9 @@ export function killTree(child: ChildProcess, signal: "SIGTERM" | "SIGKILL"): Pr
   }
   return new Promise<void>((resolve) => {
     const end = (scan: string) => {
-      const args = taskkillArgs([child], scan);
-      if (!args) return resolve();
-      // taskkill fails when part of the tree is gone already. Stop waits for it, so it gets a time limit too.
-      execFile("taskkill", args, { windowsHide: true, timeout: TASKKILL_MS }, () => resolve());
+      const roots = rootsOf([child], scan);
+      if (!roots.length) return resolve();
+      void endTree(roots).then(resolve);
     };
     const scan = scanOf([child]);
     if (!scan) return end("");
@@ -193,7 +328,8 @@ export function killTree(child: ChildProcess, signal: "SIGTERM" | "SIGKILL"): Pr
 /**
  * As `killTree` with SIGKILL for each of `children`, but done before it returns: for the hive's own exit, when nothing
  * async still runs. On Windows one scan finds every child's marked processes and one taskkill ends them all, since
- * the exit has `EXIT_MS` for both, however many apps run.
+ * the exit has `EXIT_MS` for both, however many apps run. It runs no tree ender: a PowerShell start would take that
+ * time from taskkill, and the race the ender closes needs a stop inside a command's first steps.
  */
 export function killTreesSync(children: ChildProcess[]): void {
   const started = children.filter((child) => child.pid);
@@ -222,11 +358,11 @@ export function killTreesSync(children: ChildProcess[]): void {
       marked = typeof partial === "string" ? partial : "";
     }
   }
-  const args = taskkillArgs(started, marked);
-  if (!args) return;
+  const roots = rootsOf(started, marked);
+  if (!roots.length) return;
   try {
     const left = EXIT_MS - (Date.now() - began);
-    execFileSync("taskkill", args, { windowsHide: true, stdio: "ignore", timeout: Math.max(TASKKILL_MS, left) });
+    execFileSync("taskkill", taskkillArgs(roots), { windowsHide: true, stdio: "ignore", timeout: Math.max(TASKKILL_MS, left) });
   } catch {
     // part of the tree is gone already
   }

@@ -26,16 +26,6 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   `src/preview/apps.test.ts`, `ports.test.ts` and `windowsProcesses.test.ts` from fixed card-range ports to free ports
   from the system, and Ship now lands when no test file failed in both of its runs. Ship's two runs only hide the
   flakes from a landing.
-- **A Stop during a server's start can leave it running on Windows** — the app runner's `stop` ends the shell's tree
-  with `killTree` (`preview/shell.ts`): a scan for the marked processes, then `taskkill /T`. A Stop while a command
-  such as `sleep 1; exec node …` is still in its `sleep` can miss the node that starts next, which then runs on in
-  the worktree. In `apps.test.ts`, "is dropped by the servers' Stop, and keeps waiting through their Restart" hit it
-  in both full runs on 2026-12-08: the node held the folder, and the test took about 220 s, most of it the `afterEach`'s `rmSync` retrying on `EPERM`.
-  Fixed card-range ports had hidden it, since old leftovers on 5980 and 5981 kept a new node from binding. The test
-  now stops what listens on its ports from inside the worktree before its teardown, as the hive's sweep does when a
-  card leaves Try it, so the leak no longer fails it. The race in `killTree` stays: a real card relies on that sweep.
-  The servers on 5980 and 5981, started on 2026-12-07 and 2026-12-08 by earlier runs, still ran then. Surfaced by
-  `2026-12-08-ship-lands-when-no-test-file-fails-twice`.
 - **The spec keeper's commit is skipped without a note while a merge is open** — `commitSpecChange` (`hive.ts`)
   commits nothing while the card's worktree has an unfinished merge, and says nothing about it. Seen on 2026-12-15,
   when a Retry on a seeded Build card merged main in the hive's own folder. Left out of

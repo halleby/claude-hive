@@ -204,7 +204,7 @@ export const PLAIN_SCRIPT = "$json = Get-CimInstance Win32_Process | Select-Obje
 export type Exec = (file: string, args: string[], options: ExecFileOptions) => Promise<{ stdout: string }>;
 
 const execText = promisify(execFile);
-const realExec: Exec = (file, args, options) => execText(file, args, { ...options, encoding: "utf8" });
+export const realExec: Exec = (file, args, options) => execText(file, args, { ...options, encoding: "utf8" });
 
 const OPTIONS: ExecFileOptions = { windowsHide: true, maxBuffer: 64 * 1024 * 1024 };
 
@@ -219,8 +219,8 @@ function firstError(stderr: string): string {
   return stderr.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";
 }
 
-/** Why the combined call failed, in a few words. The command line holds the whole script, so it's never quoted. */
-function callFailure(error: unknown): string {
+/** Why a PowerShell call failed, in a few words. The command line holds the whole script, so it's never quoted. */
+export function callFailure(error: unknown): string {
   const e = (error ?? {}) as { code?: unknown; signal?: unknown; stderr?: unknown; message?: unknown };
   const said = typeof e.stderr === "string" ? firstError(e.stderr).slice(0, 300) : "";
   if (typeof e.code === "number") return `PowerShell exited with code ${e.code}${said ? `: ${said}` : ""}`;
@@ -230,7 +230,7 @@ function callFailure(error: unknown): string {
 }
 
 /** A reason as the log line takes it: one line, with no full stop of its own. */
-const asClause = (reason: string) => reason.replace(/\s+/g, " ").trim().replace(/[\s.]+$/, "");
+export const asClause = (reason: string) => reason.replace(/\s+/g, " ").trim().replace(/[\s.]+$/, "");
 
 /**
  * Reads the process list and these listeners' working folders, in one PowerShell call. If that call fails as a whole

@@ -7,14 +7,14 @@ import {
   fileInFailure, killRunsToEnd, openableUrl, processApps, runToEnd, type AppEntry, type AppRunner, type OnceChange,
   type OnceEntry,
 } from "./apps";
-import { lsofPorts } from "./ports";
 import { acceptsConnections, freePorts, waitFor } from "../testing";
 
 const listening = acceptsConnections;
 
 /**
- * A time limit, doubled on Windows: a stop there scans for the marked processes before taskkill, up to 5 s on a busy
- * machine (docs/changelog/2026-12-13-stop-waits-for-taskkill.md).
+ * A time limit, doubled on Windows: a stop there scans for the marked processes, up to 5 s on a busy machine
+ * (docs/changelog/2026-12-13-stop-waits-for-taskkill.md), and then ends the tree in one PowerShell call, about 3 s
+ * (docs/changelog/2026-12-17-stop-ends-what-starts-during-the-kill.md).
  */
 const limit = (ms: number) => (process.platform === "win32" ? ms * 2 : ms);
 
@@ -309,7 +309,9 @@ describe("the run-once", () => {
     await runner.runOnce("card", once("sleep 30"), worktree, onChange, { afterServers: false });
     const began = Date.now();
     await runner.stopOnce("card");
-    expect(Date.now() - began).toBeLessThan(limit(6000));
+    // 18 s on Windows: the scan, then the tree ender, 3–6 s under load
+    // (docs/changelog/2026-12-17-stop-ends-what-starts-during-the-kill.md).
+    expect(Date.now() - began).toBeLessThan(process.platform === "win32" ? 18000 : 6000);
     expect(runner.onceStatus("card")).toMatchObject({ state: "stopped", reason: "You stopped it." });
 
     await runner.runOnce("card", once("echo first; sleep 30"), worktree, onChange, { afterServers: false });
@@ -369,20 +371,6 @@ describe("the run-once", () => {
   }, limit(20000));
 
   describe("after the servers", () => {
-    /** The ports this test's servers took. */
-    let ports: number[] = [];
-    const track = <T extends number[]>(taken: T): T => {
-      ports.push(...taken);
-      return taken;
-    };
-    // A Stop during a server's `sleep 1` can leave its node running on Windows, holding the worktree, so the folder
-    // can't go (docs/CLAUDE_TODO.md). Stop what listens on the test's ports from inside it, as the hive's sweep does
-    // when a card leaves Try it. This runs before the run-once's own teardown.
-    afterEach(async () => {
-      if (ports.length) await lsofPorts.stopListeners(ports, worktree);
-      ports = [];
-    }, limit(30000));
-
     /** A node server that takes a moment before it listens, so the run-once has to wait for it. */
     const slowServer = (port: number): AppEntry => ({
       what: `server on ${port}`,
@@ -394,7 +382,7 @@ describe("the run-once", () => {
 
     it("waits while a server starts, and runs once it's running", async () => {
       make();
-      const [port] = track(await freePorts(1));
+      const [port] = await freePorts(1);
       runner.start("card", [slowServer(port)], worktree, () => {});
       await runner.runOnce("card", once("echo installed"), worktree, onChange, { afterServers: true });
       expect(state()).toBe("waiting");
@@ -405,7 +393,7 @@ describe("the run-once", () => {
 
     it("is dropped, naming the server, when a server stops before it's up; a refused one counts", async () => {
       make();
-      const [sync, api] = track(await freePorts(2));
+      const [sync, api] = await freePorts(2);
       runner.start("card", [{ what: "Sync server", command: "sleep 1; exit 3", dir: ".", port: sync, url: null }], worktree, () => {});
       await runner.runOnce("card", once("touch ran"), worktree, onChange, { afterServers: true });
       expect(state()).toBe("waiting");
@@ -421,7 +409,7 @@ describe("the run-once", () => {
     it("is dropped by the servers' Stop, and keeps waiting through their Restart", async () => {
       make();
       // A port of its own each time: on Windows a stopped server lets go of its port a moment after taskkill.
-      const [first, second, third] = track(await freePorts(3));
+      const [first, second, third] = await freePorts(3);
       runner.start("card", [slowServer(first)], worktree, () => {});
       await runner.runOnce("card", once("echo installed"), worktree, onChange, { afterServers: true });
       await runner.stop("card");
