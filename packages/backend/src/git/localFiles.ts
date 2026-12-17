@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { constants } from "node:fs";
 import { copyFile, lstat, mkdir, readdir, readlink, realpath, symlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
+import { needFolder } from "./index";
 
 const run = promisify(execFile);
 
@@ -66,6 +67,7 @@ interface GitResult {
 }
 
 async function git(cwd: string, args: string[]): Promise<GitResult> {
+  needFolder(cwd);
   try {
     const { stdout, stderr } = await run("git", args, { cwd, maxBuffer: 64 * 1024 * 1024 });
     return { ok: true, stdout, stderr };

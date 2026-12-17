@@ -13,6 +13,11 @@ export class GitError extends Error {
   }
 }
 
+/** Refuses a call with no folder: git would run in the hive process's own folder. */
+export function needFolder(cwd: string | null | undefined): asserts cwd is string {
+  if (!cwd) throw new GitError("git has no folder to run in");
+}
+
 const WORKTREES_LINE = ".claude/worktrees/";
 
 interface GitResult {
@@ -22,6 +27,7 @@ interface GitResult {
 }
 
 async function git(cwd: string, args: string[]): Promise<GitResult> {
+  needFolder(cwd);
   try {
     const { stdout, stderr } = await run("git", args, { cwd, maxBuffer: 16 * 1024 * 1024 });
     return { ok: true, stdout, stderr };

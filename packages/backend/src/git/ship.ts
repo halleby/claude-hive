@@ -3,6 +3,7 @@
 // (docs/specs/2026-11-27-ship-lane.md).
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { needFolder } from "./index";
 
 const run = promisify(execFile);
 
@@ -14,6 +15,7 @@ interface GitResult {
 }
 
 async function git(cwd: string, args: string[], timeoutMs = 0): Promise<GitResult> {
+  needFolder(cwd);
   try {
     const { stdout, stderr } = await run("git", args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: timeoutMs });
     return { ok: true, code: 0, stdout, stderr };

@@ -44,10 +44,7 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   On 2026-12-13 a Windows Update restart stopped the hive, and ☰'s Restart and update, pressed on the page Chrome kept
   open, showed only that. Nothing in `packages/frontend/src` turns a network error into the hive's words, such as "The
   hive isn't answering. It may be starting." Surfaced by a terminal session about that restart.
-- **Build runs git in the hive's own folder for a card with no worktree** — Build's start calls
-  `mergeMain(card.worktreePath!, base.ref)` (`hive.ts`) without a null check, and `git()` in `git/index.ts` passes
-  `cwd: null` to `execFile`, so git runs in the process's folder. On 2026-12-15 the tester of "Slim bar on Home's In
-  progress column" pressed Retry on a seeded Build card, which has no worktree, in the card's app. The app ran from the
-  card's worktree, so `git merge main` ran there, merged the real repo's local main and stopped on a conflict in
-  `docs/CONCEPT.md`. Land on main then refused for uncommitted work. `commitSpecChange` also skipped the spec keeper's
-  commit without a note while the merge was open. Surfaced by a terminal session about that landing.
+- **The spec keeper's commit is skipped without a note while a merge is open** — `commitSpecChange` (`hive.ts`)
+  commits nothing while the card's worktree has an unfinished merge, and says nothing about it. Seen on 2026-12-15,
+  when a Retry on a seeded Build card merged main in the hive's own folder. Left out of
+  `2026-12-16-no-git-without-a-worktree`, which fixed the merge itself.

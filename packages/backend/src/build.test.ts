@@ -49,8 +49,8 @@ describe("Build lane", () => {
     if (brokenRoles.has(name)) throw new Error(`roles/${name}.md is broken`);
     return { name, model: "opus", kind: name === "spec-reviewer" ? "one-off" : "conversation", instructions: `Be the ${name}.` };
   };
-  const newHive = () =>
-    new Hive({ db, hub, git, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir, today: () => "2026-11-26" });
+  const newHive = (service: typeof git = git) =>
+    new Hive({ db, hub, git: service, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir, today: () => "2026-11-26" });
 
   beforeEach(() => {
     db = new HiveDb(":memory:");
@@ -205,6 +205,57 @@ describe("Build lane", () => {
       expect(hive.card(s.id).chat.at(-1)).toMatchObject({
         kind: "error", message: expect.stringContaining("Build couldn't start: spawn failed"), actions: ["retry"],
       });
+    });
+  });
+
+  // A seeded card, or one in a broken state, has no worktree: Build runs no git, since git would run in the hive's own
+  // folder. The fetch and the merge are spies, so a missing check calls a spy and never git
+  // (docs/specs/2026-12-16-build-never-runs-git-without-a-worktree.md).
+  describe("a card with no worktree", () => {
+    const line = "Build couldn't start: the card has no worktree.";
+    let spied: { mainBase: ReturnType<typeof vi.fn>; mergeMain: ReturnType<typeof vi.fn> };
+
+    beforeEach(() => {
+      spied = { mainBase: vi.fn(git.mainBase), mergeMain: vi.fn(git.mergeMain) };
+      hive.close();
+      hive = newHive({ ...git, ...spied } as typeof git);
+    });
+
+    const errors = (id: string) => hive.card(id).chat.filter((c) => c.kind === "error");
+
+    it("ends Build's start with the line and Retry, runs no git, and each Retry gives the same line", async () => {
+      const s = await inPlan();
+      spied.mainBase.mockClear();
+      db.updateCard(s.id, { worktreePath: null });
+      await s.planner.end({ kind: "ok", report: plan });
+      await waitFor(() => errors(s.id).length === 1);
+      expect(hive.card(s.id)).toMatchObject({ lane: "build", state: "needs-you", turnRunning: false });
+      expect(hive.card(s.id).chat.at(-1)).toMatchObject({ kind: "error", message: line, actions: ["retry"] });
+
+      for (const press of [1, 2]) {
+        hive.retry(s.id);
+        await waitFor(() => errors(s.id).length === 1 + press);
+        expect(hive.card(s.id).chat.at(-1)).toMatchObject({ kind: "error", message: line, actions: ["retry"] });
+      }
+      expect(turnsOf("developer")).toHaveLength(0);
+      expect(spied.mainBase).not.toHaveBeenCalled();
+      expect(spied.mergeMain).not.toHaveBeenCalled();
+    });
+
+    it("doesn't re-send the developer's stored message on Retry", async () => {
+      const { id, developer } = await inBuild();
+      await endTurn(developer, { kind: "error", message: "cut off" }, id);
+      expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["retry"] });
+      const turns = runner.turns.length;
+      spied.mainBase.mockClear();
+      spied.mergeMain.mockClear();
+      db.updateCard(id, { worktreePath: null });
+
+      hive.retry(id);
+      expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", message: line, actions: ["retry"] });
+      expect(runner.turns.length).toBe(turns);
+      expect(spied.mainBase).not.toHaveBeenCalled();
+      expect(spied.mergeMain).not.toHaveBeenCalled();
     });
   });
 

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GitError,
   abortMerge,
+  blobAt,
   cardSlug,
   changedFiles,
   changedSince,
@@ -18,10 +19,12 @@ import {
   fileAt,
   fileBefore,
   hasBranch,
+  headCommit,
   initEmptyRepo,
   mergeInProgress,
   mergeMain,
   repoAt,
+  worktreeStatus,
 } from "./index.js";
 import { removeTemp } from "../testing.js";
 
@@ -49,6 +52,25 @@ function makeRepo(): string {
 }
 afterEach(() => {
   while (dirs.length) removeTemp(dirs.pop()!);
+});
+
+// With no folder, git would run in the test process's own folder: every call is read-only, so a missing guard only
+// reads it (docs/specs/2026-12-16-build-never-runs-git-without-a-worktree.md).
+describe("a git call with no folder", () => {
+  const refused = { name: "GitError", message: "git has no folder to run in" };
+  it("is refused with a GitError in git/index.ts, for null, undefined and an empty folder", async () => {
+    for (const folder of [null, undefined, ""]) {
+      const call = headCommit(folder as unknown as string);
+      await expect(call).rejects.toBeInstanceOf(GitError);
+      await expect(call).rejects.toMatchObject(refused);
+    }
+  });
+  it("is refused in ship.ts, rulebook.ts and localFiles.ts too", async () => {
+    for (const call of [worktreeStatus(""), blobAt("", "HEAD", "x"), listLocalFiles("")]) {
+      await expect(call).rejects.toBeInstanceOf(GitError);
+      await expect(call).rejects.toMatchObject(refused);
+    }
+  });
 });
 
 describe("repoAt", () => {

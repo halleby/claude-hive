@@ -6,6 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { needFolder } from "./index";
 import { commitTree } from "./ship";
 
 const run = promisify(execFile);
@@ -17,6 +18,7 @@ interface GitResult {
 }
 
 async function git(cwd: string, args: string[], env?: Record<string, string>): Promise<GitResult> {
+  needFolder(cwd);
   try {
     const { stdout, stderr } = await run("git", args, {
       cwd, maxBuffer: 16 * 1024 * 1024, env: env ? { ...process.env, ...env } : process.env,

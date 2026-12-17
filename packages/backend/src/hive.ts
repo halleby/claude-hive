@@ -4012,6 +4012,9 @@ export class Hive {
       return;
     }
     if (card.lane === "build") {
+      // A card with no worktree starts nothing: a re-sent developer turn would run in the hive's own folder
+      // (docs/specs/2026-12-16-build-never-runs-git-without-a-worktree.md).
+      if (!card.worktreePath) return this.addError(cardId, "build", "Build couldn't start: the card has no worktree.", ["retry"]);
       // A stored report whose checkpoint failed: redo only the checkpoint and the move, not the build.
       if (card.build) {
         void this.oneMoveAtATime(cardId, () => this.finishBuild(cardId))
@@ -6639,6 +6642,9 @@ export class Hive {
       this.db.updateCard(cardId, { build: null, blockJudged: false, smallBugsSent: smallBugs.bugs });
       const existing = this.db.getSessionFor(cardId, "build", roleName);
       if (existing) this.db.updateSession(existing.id, { lastMessage: null });
+      // A card with no worktree runs no git: the fetch and the merge would run in the hive's own folder
+      // (docs/specs/2026-12-16-build-never-runs-git-without-a-worktree.md).
+      if (!entering.worktreePath) throw new Error("the card has no worktree.");
 
       // Build waits for the worktree's setup: one still running, or the first one for a worktree that never had one.
       // While it waits, the setup counts as the card's running turn, so the badge shows working and Stop ends it.
