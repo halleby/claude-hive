@@ -12,9 +12,6 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   data model. Surfaced by a design review of the docs.
 - **Picking a mockup version is undefined** — how the picked version's code reaches the card's branch, and one
   port per version for comparing side by side, since only the card has a port. Surfaced by a design review of the docs.
-- **Ship's Approve item isn't built** — the docs make the push at Ship an Approve item (`PendingItem` kind `approve`),
-  which Home would list. The code's Land on main button on the card page stands in for it, so Home lists a Ship
-  card by its lane and opens the card. Surfaced by `2026-11-27-for-you`.
 - **Spec's reason line names the wrong blocker while a question waits** — `reviewReason` and `signOffReason` in
   `packages/shared/src/laneActions.ts` check `turnRunning` before `pending`, so the bar says "Wait for the spec writer
   to finish" while the spec writer's question waits; `busyReason` says "Answer the spec writer first". Surfaced by the
