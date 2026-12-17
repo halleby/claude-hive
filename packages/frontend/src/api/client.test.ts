@@ -1,7 +1,7 @@
 // The REST client's read limit (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, Can't reach the
 // hive): the gate's first read gives up after 4 s, since a connection to the Meshnet address with Meshnet off hangs.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "./client";
+import { api, HttpError, NO_ANSWER, NoAnswerError } from "./client";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -26,6 +26,11 @@ describe("api.pairStatus", () => {
     expect(fetch.mock.calls[0]![1]!.signal!.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await failed;
+    // A read that timed out says the hive's own words, as a fetch with no answer does.
+    const err = await read.catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NoAnswerError);
+    expect((err as Error).message).toBe(NO_ANSWER);
+    expect((err as Error).cause).toMatchObject({ name: "AbortError" });
   });
 
   it("sends no signal without a timeout, and answers as before", async () => {
@@ -33,6 +38,39 @@ describe("api.pairStatus", () => {
     vi.stubGlobal("fetch", fetch);
     expect(await api.pairStatus()).toEqual({ remote: false, paired: false, signedOut: false });
     expect(fetch).toHaveBeenCalledWith("/api/pair", { method: "GET", headers: undefined, body: undefined });
+  });
+});
+
+// The hive's own words for a request with no answer (docs/specs/2026-12-16-say-the-hive-isn-t-answering-instead-of.md).
+describe("a request with no answer", () => {
+  it("says the hive isn't answering, never the browser's \"Failed to fetch\", and isn't an HttpError", async () => {
+    const failure = new TypeError("Failed to fetch");
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(failure)));
+    const err = await api.startRestart().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NoAnswerError);
+    expect(err).not.toBeInstanceOf(HttpError);
+    expect((err as Error).message).toBe("The hive isn't answering. It may be starting.");
+    expect((err as Error).message).toBe(NO_ANSWER);
+    expect((err as Error).cause).toBe(failure);
+  });
+
+  it("says the same when the answer breaks off before its body is read", async () => {
+    const failure = new TypeError("network error");
+    const res = new Response("{}");
+    vi.spyOn(res, "text").mockRejectedValue(failure);
+    vi.stubGlobal("fetch", vi.fn(async () => res));
+    const err = await api.board().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NoAnswerError);
+    expect((err as Error).cause).toBe(failure);
+  });
+
+  it("leaves an answer with an error status as the hive's own HttpError", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Something broke" }), { status: 500 })));
+    const err = await api.board().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err).not.toBeInstanceOf(NoAnswerError);
+    expect((err as HttpError).message).toBe("Something broke");
+    expect((err as HttpError).status).toBe(500);
   });
 });
 

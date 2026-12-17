@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CardSummary, NewCardBody, ProjectSummary, WaitLink } from "@hive/shared";
-import { api, HttpError } from "../api/client";
+import { api, HttpError, NoAnswerError } from "../api/client";
 import { useHiveEvents } from "../api/events";
 import { useKeepFieldInView } from "./keepFieldInView";
 import { usePhoneWidth } from "./phone";
@@ -28,6 +28,14 @@ type Outcome = "closed" | "held" | "open";
 
 /** The hive answered with a refusal, so nothing was added. A failed fetch or a server error may come after the add. */
 const refused = (err: unknown) => err instanceof HttpError && err.status < 500;
+
+/**
+ * What the no-answer line adds after its colon: nothing for a request with no answer at all, since the line already
+ * says the hive didn't answer (docs/specs/2026-12-16-say-the-hive-isn-t-answering-instead-of.md); a server error's
+ * message otherwise.
+ */
+const noAnswerReason = (err: unknown): string | null =>
+  err instanceof NoAnswerError ? null : err instanceof Error ? err.message : "Could not add the idea.";
 
 export function NewIdea() {
   const formId = useId();
@@ -57,7 +65,8 @@ export function NewIdea() {
   // Add & start had no answer, so the hive may have added the idea as `cardId`, the id the form gave it. The form
   // holds it read-only, and Add & start looks the card up before it adds anything, so the idea is never added twice.
   // `idea` is what was sent, which a second Add & start sends again.
-  const [noAnswer, setNoAnswer] = useState<{ cardId: string; reason: string; idea: Idea } | null>(null);
+  // `reason` is null when the request had no answer at all, and a server error's message otherwise.
+  const [noAnswer, setNoAnswer] = useState<{ cardId: string; reason: string | null; idea: Idea } | null>(null);
   const held = startFailed !== null || noAnswer !== null;
 
   const startFailedRef = useRef(startFailed);
@@ -276,13 +285,12 @@ export function NewIdea() {
     try {
       outcome = added(await api.newCard(body), start);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Could not add the idea.";
       // A refusal means nothing was added. No answer, or a crash, may have come after the add.
       if (start && !refused(err)) {
-        setNoAnswer({ cardId, reason: message, idea });
+        setNoAnswer({ cardId, reason: noAnswerReason(err), idea });
         outcome = "held";
       } else {
-        setError(message);
+        setError(err instanceof Error ? err.message : "Could not add the idea.");
       }
     } finally {
       settle(outcome);
@@ -315,7 +323,7 @@ export function NewIdea() {
         }
       }
     } catch (err) {
-      setNoAnswer({ cardId, reason: err instanceof Error ? err.message : "Could not add the idea.", idea });
+      setNoAnswer({ cardId, reason: noAnswerReason(err), idea });
     } finally {
       settle(outcome);
     }
@@ -479,7 +487,9 @@ export function NewIdea() {
                 {noAnswer && (
                   <>
                     <p className={styles.error} role="alert">
-                      The hive didn't answer, so the idea may be added already: {noAnswer.reason}
+                      {noAnswer.reason === null
+                        ? "The hive didn't answer, so the idea may be added already."
+                        : `The hive didn't answer, so the idea may be added already: ${noAnswer.reason}`}
                     </p>
                     <p className={styles.note}>Add & start looks for it first, so it's never added twice.</p>
                   </>

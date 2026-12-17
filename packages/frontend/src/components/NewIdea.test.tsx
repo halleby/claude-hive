@@ -25,7 +25,7 @@ vi.mock("../api/events", async () => {
   };
 });
 
-import { api, HttpError } from "../api/client";
+import { api, HttpError, NO_ANSWER, NoAnswerError } from "../api/client";
 import { NewIdea } from "./NewIdea";
 import { waitProject } from "./waitFixtures";
 import { NewIdeaProvider, useNewIdea } from "./newIdeaContext";
@@ -542,6 +542,16 @@ describe("NewIdea under the Projects filter", () => {
         await noAnswer(new HttpError("Something broke", 500));
         expect(screen.getByRole("alert")).toHaveTextContent("may be added already: Something broke");
         expect(formButtons()).toEqual(["Nothing", "Add & start", "Close"]);
+      });
+
+      it("says the no-answer once, with no reason after it, when the request had no answer at all", async () => {
+        await noAnswer(new NoAnswerError({ cause: new TypeError("Failed to fetch") }));
+        const alert = screen.getByRole("alert");
+        expect(alert.textContent).toBe("The hive didn't answer, so the idea may be added already.");
+        expect(alert.textContent).not.toContain(NO_ANSWER);
+        expect(screen.getByText("Add & start looks for it first, so it's never added twice.")).toBeInTheDocument();
+        expect(formButtons()).toEqual(["Nothing", "Add & start", "Close"]);
+        expect(screen.getByLabelText("Title")).toBeDisabled();
       });
 
       it("starts the card it finds in Ideas instead of adding it again", async () => {

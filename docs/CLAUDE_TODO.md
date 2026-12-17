@@ -40,10 +40,6 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   card leaves Try it, so the leak no longer fails it. The race in `killTree` stays: a real card relies on that sweep.
   The servers on 5980 and 5981, started on 2026-12-07 and 2026-12-08 by earlier runs, still ran then. Surfaced by
   `2026-12-08-ship-lands-when-no-test-file-fails-twice`.
-- **A press while the hive is down says "Failed to fetch"** — the browser's own words for a request that got no answer.
-  On 2026-12-13 a Windows Update restart stopped the hive, and ☰'s Restart and update, pressed on the page Chrome kept
-  open, showed only that. Nothing in `packages/frontend/src` turns a network error into the hive's words, such as "The
-  hive isn't answering. It may be starting." Surfaced by a terminal session about that restart.
 - **The spec keeper's commit is skipped without a note while a merge is open** — `commitSpecChange` (`hive.ts`)
   commits nothing while the card's worktree has an unfinished merge, and says nothing about it. Seen on 2026-12-15,
   when a Retry on a seeded Build card merged main in the hive's own folder. Left out of

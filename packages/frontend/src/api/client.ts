@@ -69,12 +69,27 @@ import type {
   PhoneSettings,
 } from "@hive/shared";
 
-/** The hive answered with an error status. A failed fetch, with no answer at all, is a plain error. */
+/** The hive answered with an error status. A request with no answer at all throws a `NoAnswerError` instead. */
 export class HttpError extends Error {
   readonly status: number;
   constructor(message: string, status: number) {
     super(message);
     this.status = status;
+  }
+}
+
+/** What a request with no answer from the hive says: the hive stopped or restarts, or a read timed out. */
+export const NO_ANSWER = "The hive isn't answering. It may be starting.";
+
+/**
+ * No answer from the hive at all: the fetch failed, its body broke off, or a read timed out. Never an HttpError, so a
+ * caller that checks `instanceof HttpError` treats it as before
+ * (docs/specs/2026-12-16-say-the-hive-isn-t-answering-instead-of.md).
+ */
+export class NoAnswerError extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super(NO_ANSWER, options);
+    this.name = "NoAnswerError";
   }
 }
 
@@ -91,7 +106,7 @@ export function onNotPaired(listener: () => void): () => void {
   };
 }
 
-/** How long a read may take before it gives up, and throws as a fetch with no answer does. */
+/** How long a read may take before it gives up, and throws a `NoAnswerError`. */
 export interface RequestOptions {
   timeoutMs?: number;
 }
@@ -109,13 +124,22 @@ async function request<T>(method: string, path: string, body?: unknown, options:
 }
 
 async function send<T>(method: string, path: string, body: unknown, signal: AbortSignal | undefined): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    ...(signal ? { signal } : {}),
-  });
-  const text = await res.text();
+  // The browser's own words for no answer ("Failed to fetch", or an AbortError when request()'s timer fires) become the
+  // hive's. The body is read inside the same try: a connection that drops mid-answer rejects there. The HttpError throw
+  // stays outside it, so an error status is never turned into a no-answer.
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(signal ? { signal } : {}),
+    });
+    text = await res.text();
+  } catch (err) {
+    throw new NoAnswerError({ cause: err });
+  }
   let data: unknown;
   try {
     data = text ? JSON.parse(text) : undefined;

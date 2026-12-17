@@ -10,7 +10,7 @@ vi.mock("../api/events", async () => {
   return { useHiveEvents: t.useHiveEvents, useStreamOpen: t.useStreamOpen, subscribe: () => () => {}, onStreamOpen: () => () => {} };
 });
 
-import { api } from "../api/client";
+import { api, NO_ANSWER, NoAnswerError } from "../api/client";
 import { ForYouProvider } from "./forYou";
 import { Header } from "./Header";
 import { RestartProvider } from "./restart";
@@ -90,6 +90,16 @@ describe("the idle panel", () => {
     await user.click(within(panel).getByRole("button", { name: "Restart" }));
     expect(start).toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Checking the update" })).toBeTruthy();
+  });
+
+  // docs/specs/2026-12-16-say-the-hive-isn-t-answering-instead-of.md: a press that gets no answer says the hive's words.
+  it("says the hive isn't answering when Restart and update gets no answer, never \"Failed to fetch\"", async () => {
+    vi.spyOn(api, "startRestart").mockRejectedValue(new NoAnswerError({ cause: new TypeError("Failed to fetch") }));
+    const { user, panel } = await openPanel(restartInfo());
+    await user.click(within(panel).getByRole("button", { name: "Restart and update" }));
+    const alert = await within(panel).findByRole("alert");
+    expect(alert.textContent).toBe(NO_ANSWER);
+    expect(panel.textContent).not.toContain("Failed to fetch");
   });
 
   it("closes on Close and on Escape", async () => {
