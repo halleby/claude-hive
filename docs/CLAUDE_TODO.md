@@ -12,10 +12,6 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   data model. Surfaced by a design review of the docs.
 - **Picking a mockup version is undefined** — how the picked version's code reaches the card's branch, and one
   port per version for comparing side by side, since only the card has a port. Surfaced by a design review of the docs.
-- **Spec's reason line names the wrong blocker while a question waits** — `reviewReason` and `signOffReason` in
-  `packages/shared/src/laneActions.ts` check `turnRunning` before `pending`, so the bar says "Wait for the spec writer
-  to finish" while the spec writer's question waits; `busyReason` says "Answer the spec writer first". Surfaced by the
-  finish review of `2026-12-07-one-focus-per-lane-on-the-card-page`, where the stacked question sits right above it.
 - **Backend tests that fail under load on Windows** — in a full run they fail about one run in two, and pass when run
   alone: the git-heavy timeouts in `packages/backend/src/ship.test.ts` and `src/queue.test.ts`, and at times
   `src/restart/helper.test.ts`, `src/rulebook/index.test.ts`, `src/remote.attack.test.ts`, and, in two full runs

@@ -291,18 +291,25 @@ function keepReason(input: LaneActionInput): string | null {
   return null;
 }
 
-/** Why Sign off is greyed, or null when it is enabled. */
-function signOffReason(review: ReviewState, turnRunning: boolean): string | null {
-  if (review === "fresh" || review === "skipped") return turnRunning ? "Wait for the spec writer to finish" : null;
+/**
+ * Why Sign off is greyed, or null when it is enabled. A waiting question or permission comes first, over every review
+ * reason. A running turn with nothing waiting keeps the review reasons.
+ */
+function signOffReason(input: LaneActionInput): string | null {
+  if (input.pending) return busyReason(input, "spec writer");
+  const review = input.spec?.review ?? "none";
+  if (review === "fresh" || review === "skipped") return input.turnRunning ? "Wait for the spec writer to finish" : null;
   if (review === "none") return "Run the review first";
   if (review === "stale") return "Review the changed spec again first";
   if (review === "unfinished") return "Finish the review first";
   return "Wait for the review";
 }
 
+/** Why Review and Review & sign off are greyed, first match winning: a waiting question, then a running turn. */
 function reviewReason(input: LaneActionInput): string | null {
+  const busy = busyReason(input, "spec writer");
+  if (busy) return busy;
   const review = input.spec?.review ?? "none";
-  if (input.turnRunning) return "Wait for the spec writer to finish";
   if (!input.spec?.hasText) return "Wait for the spec writer to write the spec";
   if (review === "running" || review === "applying") return "Wait for the review";
   if (review === "unfinished") return "Finish the review first";
@@ -358,7 +365,7 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
     case "review-signoff":
       return greyed(reviewReason(input));
     case "signoff":
-      return greyed(signOffReason(input.spec?.review ?? "none", input.turnRunning));
+      return greyed(signOffReason(input));
     case "back-to-spec":
       // A card a sign-off paused offers it with nothing to wait for; otherwise only on the error line that carries it.
       if (input.paused && input.pausedAtSignoff) return { offered: true, enabled: true, reason: null };

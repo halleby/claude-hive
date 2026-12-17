@@ -191,6 +191,27 @@ describe("laneActions", () => {
     expect(why("signoff", spec("applying"))).toBe("Wait for the review");
   });
 
+  it("greys Review, Review & sign off and Sign off to answer the spec writer while a question waits, over every review reason", () => {
+    const states: ReviewState[] = ["none", "running", "applying", "unfinished", "fresh", "stale", "skipped"];
+    const inputs: Partial<LaneActionInput>[] = [{ lane: "spec", spec: null, pending: true }];
+    for (const review of states) {
+      for (const hasText of [true, false]) {
+        // A question outlives its turn across a restart, so it greys the buttons with no turn running too.
+        for (const turnRunning of [false, true]) inputs.push({ lane: "spec", spec: { review, hasText }, turnRunning, pending: true });
+      }
+    }
+    for (const input of inputs) {
+      for (const id of ["review", "review-signoff", "signoff"] as const) {
+        expect(why(id, input)).toBe("Answer the spec writer first");
+      }
+    }
+    // With nothing waiting, a running turn keeps Sign off's review reason and Review's wait.
+    const running = (review: ReviewState) => ({ lane: "spec" as const, spec: { review, hasText: true }, turnRunning: true });
+    expect(why("signoff", running("none"))).toBe("Run the review first");
+    expect(why("signoff", running("applying"))).toBe("Wait for the review");
+    expect(why("review", running("fresh"))).toBe("Wait for the spec writer to finish");
+  });
+
   it("offers Review in Spec with or without an error line", () => {
     const spec = { review: "none" as const, hasText: true };
     expect(one("review", { lane: "spec", spec })).toBeDefined();

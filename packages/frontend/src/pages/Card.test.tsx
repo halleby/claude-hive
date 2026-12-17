@@ -2141,7 +2141,8 @@ describe("each lane action shows once on the page, wide and stacked", () => {
       if (width === "stacked") stackedWidth(true);
       show(card);
       const bar = screen.getByRole("group", { name: "Lane actions" });
-      for (const button of within(bar).getAllByRole("button")) {
+      // A phone hides the greyed buttons while a question waits: Spec's bar can then have none.
+      for (const button of within(bar).queryAllByRole("button")) {
         if (button.closest('[role="group"][aria-label^="Confirm"]')) continue;
         expect(screen.getAllByRole("button", { name: button.textContent! }), button.textContent!).toHaveLength(1);
       }
