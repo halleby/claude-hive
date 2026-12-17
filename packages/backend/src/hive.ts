@@ -27,7 +27,7 @@ import {
   deletedWith, startWaitReason, waitingChain, waitProject, waitsLeft, waitsOver, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
   howToVerify, whatYouGet, PROJECT_ICONS, fillSlots, NO_BRIEF, resultOf, goesToPath, nextStep, owedSteps,
-  runsAfterLandingReason, landOwedQuestion, UNCOMMITTED_IN_TRY_IT,
+  runsAfterLandingReason, landOwedQuestion, UNCOMMITTED_IN_TRY_IT, STEP_FLAG,
 } from "@hive/shared";
 import {
   CHECK_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterCheckPasses, laneAfterOwed,
@@ -37,7 +37,8 @@ import {
 import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, waitsForYou, whatItWants } from "./board/forYou";
 import { LOOP, chainCards, parkWaitTarget, planWaitCard, waitLink, waitLinks, waitPickRefusal } from "./board/waits";
 import {
-  buildStepsLines, droppedYes, owedCount, owedOf, readBackSteps, resultView, stepBugs,
+  buildStepsLines, droppedYes, failingBuildSteps, owedCount, owedOf, readBackSteps, resultView, stepBugs, STEP_ASK_AFTER,
+  STEP_WHERE,
 } from "./board/steps";
 import { chatSummary } from "./chats/summary";
 import {
@@ -373,6 +374,17 @@ const KEEP_THE_SPEC = "Keep the spec";
 const RESULT_WHERE = "The result";
 const KEEP_THE_YES = "Keep the yes (Recommended)";
 const DROP_THE_YES = "Drop the yes";
+/**
+ * A `build` step that failed in a second Check round comes to you as a spec issue whose `where` starts with
+ * `STEP_WHERE`, through the keeper's question path, with these four options and none recommended
+ * (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The question).
+ */
+const MARK_IT_DONE = "Mark it done";
+const RUN_AFTER_LANDING = "Run it after the landing";
+const RUN_AGAIN_IN_BUILD = "Run it again in Build";
+const BACK_TO_SPEC_ANSWER = "Back to Spec";
+/** The start of a step issue's `problem`; what the reviewer found follows it. */
+const STEP_ASK_PROBLEM = "It failed in Check twice: ";
 
 /** What a role's sessions get beyond its file. */
 export interface RoleTurn {
@@ -689,6 +701,15 @@ function keeperFixList(issues: SpecIssue[]): string {
   return issues.map((i) => {
     const j = i.judgment;
     const picked = i.answer?.choice === "change" && !i.answer.words ? j?.plain?.codeChanges.trim() : undefined;
+    // A step that failed in Check twice was never the keeper's to judge: Run it again in Build asks for one more run
+    // (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, Your answers).
+    if (i.where.startsWith(STEP_WHERE)) {
+      return [
+        `- ${i.where}: ${i.problem}`,
+        `  Built: ${i.guess}`,
+        i.answer?.words ? `  The person said: ${i.answer.words}` : "  The person asks you to run this step again.",
+      ].join("\n");
+    }
     return [
       `- ${i.where}: ${i.problem}`,
       `  Built: ${i.guess}`,
@@ -2829,8 +2850,6 @@ export class Hive {
     if (!writer) throw new HttpError(409, "This card has no spec writer to go back to.");
     // The keeper stopped the card on a severe issue: its own finding goes back to it, as the spec writer.
     const severe = this.db.issuesFor(cardId).some((i) => i.status === "severe");
-    // An open amendment stays open: this trip back to Spec is part of it (docs/specs/2026-11-28-try-it-send-back.md).
-    const amendment = this.openAmendment(card);
     return this.oneMoveAtATime(cardId, async () => {
       if (from === "check") await this.stopCardServers(cardId, "check");
       if (from === "build") {
@@ -2842,32 +2861,6 @@ export class Hive {
         } catch (error) {
           throw new HttpError(409, `The build's partial work couldn't be committed: ${(error as Error).message}`);
         }
-      }
-      // Every issue not yet settled is settled in Spec: the spec writer gets them, and none is judged or asked after
-      // the new sign-off (docs/specs/2026-11-28-spec-keeper.md, After the batch).
-      const settled = this.db.issuesFor(cardId).filter((i) => UNSETTLED.includes(i.status));
-      const open = this.db.openPendingFor(cardId);
-      const question = open?.item.kind === "question" && open.item.issueIds ? open : null;
-      // Stored Try it feedback goes with it: the developer's reason carries it to the spec writer, and after the new
-      // sign-off the developer must get the new plan. During an amendment your words stay for the developer, who gets
-      // them with the amendment's plan.
-      this.db.transaction(() => {
-        this.db.setIssueStatus(settled.map((i) => i.id), "settled");
-        if (question) this.db.setPendingAnswer(question.id, { withdrawn: true });
-        this.db.updateCard(cardId, {
-          lane: to, reviewedSpecHash: null, reviewApplying: false, signoffAfterReview: false, shipAfterCheck: false,
-          judging: null, ...(amendment ? {} : { feedback: null, keeperFixes: null }),
-        });
-      });
-      if (question) this.deps.hub.emit({ type: "pending.updated", cardId, pending: null });
-      this.watchSpec(cardId);
-      if (amendment) {
-        this.db.updateAmendment(amendment.id, { summary: null, review: null, reason: null, skippedHash: null, signedOff: null, reviewed: false });
-        this.addNote(cardId, "spec", `Back to Spec, still Amendment ${amendment.n}.`);
-        this.startAmendment(cardId, this.db.getAmendment(amendment.id)!, {
-          kind: "stopped", from, reason: last.message, settled, ...(last.wait ? { wait: true as const } : {}),
-        });
-        return this.summary(cardId);
       }
       // A plan that had to wait: the spec writer changes the spec so the card no longer needs that code
       // (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, Back to Spec and Retry).
@@ -2881,12 +2874,97 @@ export class Hive {
         : [`The ${who} couldn't ${from === "build" ? "build" : "plan"} from the signed-off spec. What it reported:`, "",
           last.message, "",
           "Revise the spec to resolve this, then say briefly what you changed. It needs a new review and sign-off."];
-      const closing = settled.length
-        ? ["", "These spec issues were still open on the card. They're closed now; settle in the spec what needs it:",
-          issueList(settled)]
-        : [];
-      this.startTurn(cardId, writer.id, [...opening, ...closing].join("\n"), this.turnOptions(LANE_ROLE.spec!));
+      this.reopenSpec(cardId, from, opening, { reason: last.message, ...(last.wait ? { wait: true as const } : {}) });
       return this.summary(cardId);
+    });
+  }
+
+  /**
+   * The spec reopens on a move back to Spec from Plan, Build or Check, once the lane's own work is stopped. Every issue
+   * not yet settled is settled in Spec: the spec writer gets them, and none is judged or asked after the new sign-off
+   * (docs/specs/2026-11-28-spec-keeper.md, After the batch). An open keeper question is withdrawn, the review is cleared,
+   * and Check's held bugs don't travel. Then the spec writer starts with `opening`, or, during an amendment, the
+   * amendment's turn with `amend`: an open amendment stays open, since this trip back to Spec is part of it
+   * (docs/specs/2026-11-28-try-it-send-back.md).
+   */
+  private reopenSpec(
+    cardId: string, from: Lane, opening: string[],
+    amend: { reason: string; wait?: true; opening?: (amendment: AmendmentRow) => string[] },
+  ): void {
+    const card = this.requireCard(cardId);
+    const writer = this.db.getSessionFor(cardId, "spec", LANE_ROLE.spec!)!;
+    const amendment = this.openAmendment(card);
+    const settled = this.db.issuesFor(cardId).filter((i) => UNSETTLED.includes(i.status));
+    const open = this.db.openPendingFor(cardId);
+    const question = open?.item.kind === "question" && open.item.issueIds ? open : null;
+    let check = card.check;
+    if (check?.held) {
+      const { held: _dropped, ...rest } = check;
+      check = rest;
+    }
+    // Stored Try it feedback goes with it: the developer's reason carries it to the spec writer, and after the new
+    // sign-off the developer must get the new plan. During an amendment your words stay for the developer, who gets
+    // them with the amendment's plan.
+    this.db.transaction(() => {
+      this.db.setIssueStatus(settled.map((i) => i.id), "settled");
+      if (question) this.db.setPendingAnswer(question.id, { withdrawn: true });
+      this.db.updateCard(cardId, {
+        lane: "spec", reviewedSpecHash: null, reviewApplying: false, signoffAfterReview: false, shipAfterCheck: false,
+        judging: null, check, ...(amendment ? {} : { feedback: null, keeperFixes: null }),
+      });
+    });
+    if (question) this.deps.hub.emit({ type: "pending.updated", cardId, pending: null });
+    this.watchSpec(cardId);
+    if (amendment) {
+      this.db.updateAmendment(amendment.id, { summary: null, review: null, reason: null, skippedHash: null, signedOff: null, reviewed: false });
+      this.addNote(cardId, "spec", `Back to Spec, still Amendment ${amendment.n}.`);
+      this.startAmendment(cardId, this.db.getAmendment(amendment.id)!, {
+        kind: "stopped", from, reason: amend.reason, settled, ...(amend.wait ? { wait: true as const } : {}),
+        ...(amend.opening ? { opening: amend.opening(amendment) } : {}),
+      });
+      return;
+    }
+    const closing = settled.length
+      ? ["", "These spec issues were still open on the card. They're closed now; settle in the spec what needs it:",
+        issueList(settled)]
+      : [];
+    this.startTurn(cardId, writer.id, [...opening, ...closing].join("\n"), this.turnOptions(LANE_ROLE.spec!));
+  }
+
+  /**
+   * Your Back to Spec on a step's question in Check: the card goes back to Spec with the step's problem, as Back to
+   * Spec from Check after a severe verdict does. It needs a new review and sign-off, and the round's held bugs don't
+   * travel (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, Your answers).
+   */
+  private async stepBackToSpec(cardId: string, issue: SpecIssue): Promise<void> {
+    await this.oneMoveAtATime(cardId, async () => {
+      const card = this.requireCard(cardId);
+      if (card.lane !== "check") return;
+      await this.stopCardServers(cardId, "check");
+      if (this.gone(cardId)) return;
+      const step = this.stepOfIssue(card, issue);
+      const run = step ? card.stepRuns[step.key] : undefined;
+      if (step && run?.checkFails) this.setRuns(cardId, { [step.key]: withoutFails(run) }, "you");
+      const name = issue.where.slice(STEP_WHERE.length);
+      const found = issue.problem.startsWith(STEP_ASK_PROBLEM) ? issue.problem.slice(STEP_ASK_PROBLEM.length) : issue.problem;
+      const said = run?.ran ? `The developer said: ${sentence(run.ran)}` : "The developer's report doesn't say it ran.";
+      const problem = `“${name}” failed in Check twice. The reviewer found: ${sentence(found)} ${said}`;
+      const ask = "Revise the spec with them so the step can reach its place, or so it no longer has to run in Build, " +
+        "then say briefly what you changed. It needs a new review and sign-off.";
+      this.addNote(cardId, "check", `You sent the card back to Spec over “${name}”.`);
+      this.reopenSpec(cardId, "check",
+        ["A step outside the repo failed in Check twice, and the person sent the card back to Spec:", "", problem, "", ask],
+        {
+          reason: problem,
+          opening: (amendment) => [
+            `Amendment ${amendment.n} to the spec at ${card.specPath} couldn't go on: a step outside the repo failed in ` +
+              "Check twice, and the person sent the card back to Spec:",
+            "",
+            problem,
+            "",
+            `${ask} The amendment began with this feedback from Try it: ${amendment.words}`,
+          ],
+        });
     });
   }
 
@@ -5376,8 +5454,12 @@ export class Hive {
     cardId: string, amendment: AmendmentRow,
     cause:
       | { kind: "tryit"; settled: SpecIssue[] }
-      /** `wait`: the planner's report was a wait, not a block (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md). */
-      | { kind: "stopped"; from: Lane; reason: string; settled: SpecIssue[]; wait?: true },
+      /**
+       * `wait`: the planner's report was a wait, not a block (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md).
+       * `opening`: the turn's own words for why the amendment couldn't go on, in place of "the … stopped", as your Back
+       * to Spec on a step's question gives them (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md).
+       */
+      | { kind: "stopped"; from: Lane; reason: string; settled: SpecIssue[]; wait?: true; opening?: string[] },
   ): void {
     const card = this.requireCard(cardId);
     const writer = this.db.getSessionFor(cardId, "spec", LANE_ROLE.spec!)!;
@@ -5406,6 +5488,8 @@ export class Hive {
             "",
             `${WAIT_ASK} The amendment began with this feedback from Try it: ${amendment.words}`,
           ]
+        : cause.opening
+        ? cause.opening
         : [
             `Amendment ${amendment.n} to the spec at ${card.specPath} couldn't go on: the ` +
               `${cause.from === "plan" ? "planner" : cause.from === "build" ? "developer" : "spec keeper"} stopped. ` +
@@ -6621,8 +6705,10 @@ export class Hive {
       const fixes = viaAmendment ? null : entering.keeperFixes;
       const fixIssues = fixes ? this.db.issuesFor(cardId).filter((i) => fixes.ids.includes(i.id)) : [];
       // Every bug of Check's last round: the reviewer's, the tester's failed bullets and the app that didn't come up.
+      // Only a trip from Check keeps the round on the card: alone, or held for your answers to a step's question and
+      // sent with them, beside `keeperFixes` (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md).
       const checkBugs = entering.check ? roundBugs(entering.check) : [];
-      const fromCheck = !feedback && !fixes && entering.check && checkBugs.length > 0 ? entering.check : null;
+      const fromCheck = !feedback && entering.check && checkBugs.length > 0 ? entering.check : null;
       // Check's small bugs ride along on the card's next trip back to Build, once: from Check, the keeper, Try it or
       // Ship. Every trip but Check's own bugs clears Card.check, so they're read from the last stored round, and only
       // when no earlier Build visit began after it. A fresh build and an amendment's get none.
@@ -6664,10 +6750,17 @@ export class Hive {
         this.addNote(cardId, "build",
           `${count(smallBugs.bugs.length, "small bug", "small bugs")} from Check ${smallBugs.bugs.length === 1 ? "rides" : "ride"} along.`);
       }
-      if (fixIssues.length) {
+      // A step you asked to run again is no code change: it has a line of its own.
+      const stepsAgain = fixIssues.filter((i) => i.where.startsWith(STEP_WHERE));
+      if (stepsAgain.length) {
+        const names = stepsAgain.map((i) => `“${i.where.slice(STEP_WHERE.length)}”`).join(" and ");
+        this.addNote(cardId, "build", `You asked the developer to run ${names} again.`);
+      }
+      const codeFixes = fixIssues.filter((i) => !i.where.startsWith(STEP_WHERE));
+      if (codeFixes.length) {
         // Your Change the code answers travel with the batch's own fixes (docs/specs/2026-11-28-keeper-questions-in-check.md).
-        const asked = fixIssues.filter((i) => i.answer?.choice === "change").length;
-        const sent = fixIssues.length - asked;
+        const asked = codeFixes.filter((i) => i.answer?.choice === "change").length;
+        const sent = codeFixes.length - asked;
         const yours = `You asked for ${count(asked, "code change", "code changes")} on the spec keeper's ` +
           `${asked === 1 ? "question" : "questions"}`;
         const keepers = `${count(sent, "code fix", "code fixes")}`;
@@ -6783,6 +6876,10 @@ export class Hive {
             fixes!.from === "tryit"
               ? "The person tried the card's build and asked for these code changes, on spec issues the spec keeper " +
                 `raised. ${FOLLOW_THE_FIX} Make each, then end with your report.`
+              : fromCheck
+              ? `Check round ${fromCheck.round} found bugs in the branch, and the person answered questions on these ` +
+                `spec issues. Fix the bugs and make each change. ${FOLLOW_THE_FIX} Then end with your report. Check's ` +
+                "next reviewer verifies each one."
               : "On these spec issues the code should change to match the spec, as the spec keeper judged or the person " +
                 `chose when it asked them. ${FOLLOW_THE_FIX} Fix each, then end with your report. Check's next reviewer ` +
                 "verifies each one.",
@@ -6790,6 +6887,8 @@ export class Hive {
             ...noPlanLines,
             `Bringing in ${base.ref}: ${mergeInstruction(merge, base.ref)}`,
             "",
+            // The round's bugs, held for your answers to a step's question, come first.
+            ...(fromCheck ? ["The bugs:", bugList(checkBugs), "", "The spec issues:"] : []),
             keeperFixList(fixIssues),
             ...ridingAlong,
             "",
@@ -6961,8 +7060,10 @@ export class Hive {
         continue;
       }
       if (entry.ran) {
+        // Check's fail count goes on: a new run that fails again counts toward asking you.
         changes[step.key] = {
           ...blank, state: "ran", prepared: entry.prepared ?? run?.prepared ?? null, ran: entry.ran, link: entry.link,
+          ...(run?.checkFails ? { checkFails: run.checkFails } : {}),
         };
       }
     }
@@ -7224,19 +7325,24 @@ export class Hive {
     // (docs/specs/2026-12-02-tester-in-check-for-web-apps.md, A round).
     const card = this.requireCard(cardId);
     const round = (card.check?.round ?? 0) + 1;
-    const stepBugs = this.readBack(cardId, report.readBack);
+    const { bugs: stepBugs, asks: stepAsks } = this.readBack(cardId, report.readBack);
     this.db.updateCard(cardId, {
       checkRun: {
         round,
-        reviewer: { summary: report.summary, bugs: report.bugs, smallBugs: report.smallBugs, issues: report.issues, stepBugs },
+        reviewer: {
+          summary: report.summary, bugs: report.bugs, smallBugs: report.smallBugs, issues: report.issues, stepBugs,
+          ...(stepAsks.length > 0 ? { stepAsks } : {}),
+        },
         bullets: null,
         url: null,
         seeded: false,
       },
     });
-    if (stepBugs.length > 0) {
-      this.addNote(cardId, "check", `Round ${round}: ${count(stepBugs.length, "step outside the repo", "steps outside the repo")} ` +
-        `${stepBugs.length === 1 ? "isn't" : "aren't"} where ${stepBugs.length === 1 ? "it" : "they"} should be.`);
+    // A step that asks you isn't where it should be either: the note counts it with the step bugs.
+    const misplaced = stepBugs.length + stepAsks.length;
+    if (misplaced > 0) {
+      this.addNote(cardId, "check", `Round ${round}: ${count(misplaced, "step outside the repo", "steps outside the repo")} ` +
+        `${misplaced === 1 ? "isn't" : "aren't"} where ${misplaced === 1 ? "it" : "they"} should be.`);
     }
     const small = report.smallBugs.length ? ` and ${count(report.smallBugs.length, "small bug", "small bugs")}` : "";
     this.addNote(cardId, "check", report.bugs.length
@@ -7251,9 +7357,15 @@ export class Hive {
   /**
    * The reviewer's read-backs, by number in the message's list: `ok` sets the run done, read by the reviewer; not ok
    * sets it failed. Returns the round's step bugs: each failed read-back, a listed step it didn't read back, a `build`
-   * step with no run, and a `yes` or `after` step the last build report says ran.
+   * step with no run, and a `yes` or `after` step the last build report says ran. Each failing `build` step adds 1 to
+   * its run's `checkFails`, kept on a blank run for a step with none; one that reaches `STEP_ASK_AFTER` is no bug but an
+   * ask, which the round raises as your question. An `ok` read-back clears the count. The counts are written with the
+   * read-backs, at the reviewer's end, so a tester's Retry in the same round doesn't count twice
+   * (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The fail count).
    */
-  private readBack(cardId: string, reported: { step: number; found: string[]; link: string | null; ok: boolean }[]): Bug[] {
+  private readBack(
+    cardId: string, reported: { step: number; found: string[]; link: string | null; ok: boolean }[],
+  ): { bugs: Bug[]; asks: { key: string; found: string }[] } {
     const card = this.requireCard(cardId);
     const listed = readBackSteps(card.result, card.stepRuns);
     const at = new Date().toISOString();
@@ -7267,17 +7379,28 @@ export class Hive {
         return;
       }
       changes[step.key] = entry.ok
-        ? { ...run, state: "done", found: entry.found, readBy: "reviewer", link: entry.link ?? run.link, reason: null, at }
+        ? { ...withoutFails(run), state: "done", found: entry.found, readBy: "reviewer", link: entry.link ?? run.link, reason: null, at }
         : { ...run, state: "failed", found: entry.found, reason: entry.found[0] ?? "The reviewer didn't find it.", at };
       if (!entry.ok) failed.push({ step, found: entry.found });
     });
+    const asks: { key: string; found: string }[] = [];
+    const asked = new Set<string>();
+    for (const { step, found } of failingBuildSteps(card.result, { ...card.stepRuns, ...changes }, failed)) {
+      const run = changes[step.key] ?? card.stepRuns[step.key] ?? blankRun(at);
+      const fails = (run.checkFails ?? 0) + 1;
+      changes[step.key] = { ...run, checkFails: fails };
+      if (fails >= STEP_ASK_AFTER) {
+        asks.push({ key: step.key, found });
+        asked.add(step.key);
+      }
+    }
     if (Object.keys(changes).length > 0) this.setRuns(cardId, changes, "check");
     // A step that waits for a yes, or for the landing, and that the last build report says ran.
     const lastBuild = this.db.eventsOf(cardId, ["build"]).at(-1)?.data as { steps?: unknown } | undefined;
     const ranSteps = Array.isArray(lastBuild?.steps) ? lastBuild!.steps as { step?: unknown; ran?: unknown }[] : [];
     const ranEarly = (card.result?.steps ?? []).filter((step, i) =>
       step.when !== "build" && ranSteps.some((s) => s.step === i + 1 && typeof s.ran === "string" && s.ran.trim() !== ""));
-    return stepBugs(card.result, { ...card.stepRuns, ...changes }, failed, ranEarly);
+    return { bugs: stepBugs(card.result, { ...card.stepRuns, ...changes }, failed, ranEarly, asked), asks };
   }
 
   /** The card's Check round, landed and under way, with its issues, to the page. */
@@ -7714,11 +7837,18 @@ export class Hive {
     const before = this.db.issuesFor(cardId);
     // This round's issues are open too: they're stored with the round below.
     const openIssues = before.filter((i) => i.status === "open").length + reported.length;
+    // A step that failed in a second round asks you, as a spec issue that waits
+    // (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The round that asks).
+    const asks = (run.reviewer.stepAsks ?? []).filter((ask) =>
+      !before.some((i) => i.status === "waiting" && i.where === STEP_WHERE + this.stepName(card, ask.key)));
     // An issue waiting for your answer keeps a passing round in Check, where its question is asked.
-    const waitingIssues = before.filter((i) => i.status === "waiting").length;
+    const waitingIssues = before.filter((i) => i.status === "waiting").length + asks.length;
+    const stepAsked = (run.reviewer.stepAsks?.length ?? 0) > 0;
     const to = move
-      ? laneAfterCheck("done", bugs.length, check.round, card.shipAfterCheck, openIssues, routeSkip(card.route), waitingIssues)
+      ? laneAfterCheck("done", bugs.length, check.round, card.shipAfterCheck, openIssues, routeSkip(card.route), waitingIssues, stepAsked)
       : "check";
+    // The round's bugs wait on `Card.check` for your answer, and go to Build with it.
+    const held = move && bugs.length > 0 && to === "check" && stepAsked;
     const fail = (message: string, actions: LaneErrorAction<"check">[]) => this.addError(cardId, "check", message, actions);
     const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
     let judge: SpecIssue[] = [];
@@ -7727,6 +7857,7 @@ export class Hive {
     // starts offers "Build hasn't started yet" and its Retry starts it with these bugs.
     this.db.transaction(() => {
       for (const issue of reported) this.db.addIssue(cardId, { foundIn: "check", ...issue });
+      for (const ask of asks) this.raiseStepIssue(card, ask);
       // The reviewer's issues are the round's own; the tester's ride in its part, so the page can tell them apart.
       this.db.addEvent(cardId, "check", { ...check, issues: reviewerIssues }, randomUUID());
       if (!move) {
@@ -7752,6 +7883,14 @@ export class Hive {
         this.addNote(cardId, "check", `Round ${check.round} found ${found}. Back to the developer.`);
         this.db.updateCard(cardId, { check, checkRun: null, lane: to, build: null });
         if (developer) this.db.updateSession(developer.id, { lastMessage: null });
+      } else if (held) {
+        // No developer starts and no round limit stops the card: the step's question is the way on.
+        const names = (run.reviewer!.stepAsks ?? []).map((ask) => `“${this.stepName(card, ask.key)}”`);
+        const others = `${count(bugs.length, "other bug", "other bugs")} ${bugs.length === 1 ? "goes" : "go"}`;
+        this.addNote(cardId, "check", `Round ${check.round}: ${names.join(" and ")} failed in Check a second time. ` +
+          `${names.length === 1 ? "Its question waits" : "Their questions wait"} here. The round's ${others} to Build ` +
+          "with your answer, unless you answer Back to Spec.");
+        this.db.updateCard(cardId, { check: { ...check, held: true }, checkRun: null });
       } else {
         this.db.updateCard(cardId, { check, checkRun: null });
         fail(`Round ${check.round} still found ${found}, and Check runs only ${CHECK_ROUNDS} rounds without you. Back ` +
@@ -7762,7 +7901,9 @@ export class Hive {
     // A round that stops the card leaves it in Check, so the page wouldn't refetch the round or its issues.
     this.emitCheck(cardId);
     this.emitCard(cardId);
+    if (asks.length > 0) this.emitIssues(cardId);
     if (!move) return;
+    if (held) return this.askWaitingIssues(cardId);
     if (judge.length > 0) return this.startKeeper(cardId, "batch", judge);
     if (to === "check" && bugs.length === 0) {
       // Only issues that wait for you: their question is the card's way on.
@@ -8117,9 +8258,53 @@ export class Hive {
    * built as before plain words, with no `explained` entry.
    */
   private keeperQuestion(
-    issue: SpecIssue, n: number, onBlockedBuild: boolean, issues: SpecIssue[],
+    card: CardRow, issue: SpecIssue, n: number, onBlockedBuild: boolean, issues: SpecIssue[],
   ): { question: Question; explained: ExplainedIssue | null } {
     const j = issue.judgment!;
+    // A `build` step that failed in Check twice: the four ways out, none recommended, since the hive can't tell which
+    // fits (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The question). Plain text: the question
+    // card shows a keeper item's words as they are.
+    if (issue.where.startsWith(STEP_WHERE)) {
+      const name = issue.where.slice(STEP_WHERE.length);
+      const step = this.stepOfIssue(card, issue);
+      const run = step ? card.stepRuns[step.key] : undefined;
+      const found = issue.problem.startsWith(STEP_ASK_PROBLEM) ? issue.problem.slice(STEP_ASK_PROBLEM.length) : issue.problem;
+      const said = run?.ran ? `The developer said: ${sentence(run.ran)}` : "The developer's report doesn't say it ran.";
+      const heldBugs = card.check?.held ? roundBugs(card.check).length : 0;
+      const held = heldBugs > 0
+        ? ` The round's ${count(heldBugs, "other bug", "other bugs")} ${heldBugs === 1 ? "goes" : "go"} to Build with ` +
+          "your answer, unless you answer Back to Spec."
+        : "";
+      const file = card.result?.recordedIn ?? card.specPath ?? "the spec";
+      return {
+        question: {
+          question: `${n + 1}. “${name}” failed in Check twice. The reviewer found: ${sentence(found)} ${said}${held}`,
+          header: "Your step",
+          options: [
+            {
+              label: MARK_IT_DONE,
+              description: `You did it yourself, or it needs no read-back. It counts as done, and the hive records its line in ${file}.`,
+            },
+            {
+              label: RUN_AFTER_LANDING,
+              description: "The spec keeper changes the step to “Runs after the landing.”. The card lands, and waits in " +
+                "Ship until you run it or mark it done.",
+            },
+            {
+              label: RUN_AGAIN_IN_BUILD,
+              description: "The developer runs the step again, with the round's other bugs. Check reads it back in the next round.",
+            },
+            {
+              label: BACK_TO_SPEC_ANSWER,
+              description: "The card goes back to Spec with this problem. The spec needs a new review and sign-off. The " +
+                "round's other bugs don't travel. The next Check round finds them again.",
+            },
+          ],
+          multiSelect: false,
+        },
+        explained: null,
+      };
+    }
     // A yes the keeper took away: keep it, or take the spec as it now reads.
     if (issue.where === RESULT_WHERE) {
       return {
@@ -8197,7 +8382,8 @@ export class Hive {
     const writer = this.db.getSessionFor(cardId, "spec", LANE_ROLE.spec!);
     if (!writer) return;
     const all = this.db.issuesFor(cardId);
-    const built = issues.map((i, n) => this.keeperQuestion(i, n, onBlockedBuild, all));
+    const card = this.requireCard(cardId);
+    const built = issues.map((i, n) => this.keeperQuestion(card, i, n, onBlockedBuild, all));
     const explained = built.map((b) => b.explained);
     const item: PendingItem = {
       id: randomUUID(), kind: "question",
@@ -8221,13 +8407,51 @@ export class Hive {
     const card = this.requireCard(cardId);
     const onBlockedBuild = card.lane === "build";
     const issues = this.db.issuesFor(cardId);
+    const givenOf = (q: Question) => (answers[q.question] ?? "").trim() || q.options[0]!.label;
+    // A step's Back to Spec wins over the item's other answers: the spec writer gets every unsettled issue, as after a
+    // severe verdict (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, Your answers).
+    const back = onBlockedBuild ? undefined : questions
+      .map((q, n) => ({ given: givenOf(q), issue: issues.find((i) => i.id === issueIds[n]) }))
+      .find(({ given, issue }) => issue?.where.startsWith(STEP_WHERE) && given === BACK_TO_SPEC_ANSWER)?.issue;
+    if (back) {
+      void this.stepBackToSpec(cardId, back)
+        .catch((error: unknown) => this.log(`Sending card ${cardId} back to Spec failed: ${String(error)}`));
+      return;
+    }
     const toSpec: SpecIssue[] = [];
     const standing: SpecIssue[] = [];
     let yesDropped = false;
+    // Every answer to a step's question clears its fail count; Mark it done also makes the run done, read by you.
+    const at = new Date().toISOString();
+    const stepRuns: Record<string, StepRun> = {};
+    const marked: ResultStep[] = [];
     questions.forEach((q, n) => {
       const issue = issues.find((i) => i.id === issueIds[n]);
       if (!issue) return;
-      const given = (answers[q.question] ?? "").trim() || q.options[0]!.label;
+      const given = givenOf(q);
+      if (issue.where.startsWith(STEP_WHERE)) {
+        const step = this.stepOfIssue(card, issue);
+        const run = step ? card.stepRuns[step.key] : undefined;
+        if (given === MARK_IT_DONE) {
+          this.db.answerIssue(issue.id, { choice: "keep", words: null }, "no-change");
+          if (!step) return;
+          // `base: null` keeps the run done through later Build visits: rebaseRuns passes it by.
+          const was = run ?? blankRun(at);
+          const record = this.owedRecord(card, { at, step: step.name, link: was.link, said: MARKED_DONE_SAID });
+          stepRuns[step.key] = { ...withoutFails(was), state: "done", readBy: "you", reason: null, base: null, at, ...record };
+          marked.push(step);
+          return;
+        }
+        const answer: IssueAnswer = given === RUN_AFTER_LANDING ? { choice: "keep", words: null }
+          : given === RUN_AGAIN_IN_BUILD ? { choice: "change", words: null }
+          // Your own words go to Build, as Run it again in Build does, so you can say where the missing thing is.
+          : { choice: "change", words: given };
+        const status: IssueStatus = given === RUN_AFTER_LANDING ? "kept" : "held";
+        this.db.answerIssue(issue.id, answer, status);
+        if (status === "kept") toSpec.push({ ...issue, answer, status });
+        if (step && run?.checkFails) stepRuns[step.key] = withoutFails(run);
+        return;
+      }
       // A yes the keeper took away: Keep the yes, or your words, sends the keeper an answers turn that writes it back;
       // Drop the yes takes the spec as it now reads (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
       if (issue.where === RESULT_WHERE) {
@@ -8253,7 +8477,19 @@ export class Hive {
       else if (onBlockedBuild) standing.push(answered);
     });
     this.emitIssues(cardId);
+    if (Object.keys(stepRuns).length > 0) this.setRuns(cardId, stepRuns, "you");
+    for (const step of marked) this.addNote(cardId, "check", `You marked “${step.name}” done. No read-back ran.`);
     if (yesDropped) this.takeSpecResult(cardId);
+    // A step you marked done has its line written first, so its commit and the keeper's spec commit stay apart.
+    if (marked.length > 0) {
+      void this.handOff(cardId, async () => {
+        await this.recordInCheck(cardId, marked.map((s) => s.key));
+        if (this.gone(cardId)) return;
+        if (toSpec.length > 0) this.startAnswersTurn(cardId, toSpec);
+        else await this.moveAfterAnswers(cardId);
+      });
+      return;
+    }
     if (toSpec.length > 0) return this.startAnswersTurn(cardId, toSpec);
     if (onBlockedBuild && standing.length > 0) {
       const reasons = standing.map((i) => sentence(i.judgment?.reason ?? "")).join(" ");
@@ -8289,19 +8525,30 @@ export class Hive {
     const held = issues.filter((i) => i.status === "held");
     // The batch's own code fixes, held back as judged while you were asked.
     const batchFixes = issues.filter((i) => i.status === "judged");
-    const to = laneAfterAnswers(held.length > 0, batchFixes.length > 0, card.shipAfterCheck, routeSkip(card.route));
+    // A round that asked about a step held its bugs: they go to Build with your answers, in one trip
+    // (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The trip to Build).
+    const heldBugs = card.check?.held === true;
+    const to = laneAfterAnswers(held.length > 0, batchFixes.length > 0, card.shipAfterCheck, routeSkip(card.route), heldBugs);
     const clearJudging: Partial<CardRow> = card.judging?.kind === "answers" ? { judging: null } : {};
     await this.oneMoveAtATime(cardId, async () => {
       if (to === "build") {
         const from = "check";
         const ids = [...batchFixes, ...held].map((i) => i.id);
         const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
+        // Held bugs keep their round on the card, so the developer gets them and the next round counts on from it.
+        let check: CheckRound | null = null;
+        if (heldBugs && card.check) {
+          const { held: _sent, ...round } = card.check;
+          check = round;
+        }
         this.db.transaction(() => {
           this.db.setIssueStatus(ids, "sent");
-          // Your answers don't count as a keeper fix round; the batch's own fixes do.
+          // Your answers don't count as a keeper fix round; the batch's own fixes do. With no fix and no answer for
+          // the developer, its message is the round's bugs alone.
           this.db.updateCard(cardId, {
-            lane: "build", build: null, check: null, appStopped: false, ...clearJudging,
-            keeperFixes: { from, ids }, keeperRounds: card.keeperRounds + (batchFixes.length > 0 ? 1 : 0),
+            lane: "build", build: null, check, appStopped: false, ...clearJudging,
+            keeperFixes: ids.length > 0 ? { from, ids } : null,
+            keeperRounds: card.keeperRounds + (batchFixes.length > 0 ? 1 : 0),
           });
           if (developer) this.db.updateSession(developer.id, { lastMessage: null });
         });
@@ -8331,6 +8578,9 @@ export class Hive {
     const what = (i: SpecIssue) =>
       i.answer?.words
         ? `  The person decided, in their own words: "${i.answer.words}". Make the spec say it; don't judge it again.`
+        : i.where.startsWith(STEP_WHERE)
+          ? "  The person chose to run this step after the landing: change its flag line in the spec's `## The result` " +
+            "to `Runs after the landing.`, and keep the step's name as it is."
         : i.where === RESULT_WHERE
           ? "  The person chose to keep the yes: put the flag line `Waits for your yes.` back on this step in the " +
             "spec's `## The result`."
@@ -8368,6 +8618,24 @@ export class Hive {
     await this.commitSpecChange(cardId);
     if (this.gone(cardId)) return;
     this.keeperResult(cardId);
+    // A step you chose to run after the landing must read so now; its run starts over, keeping what was prepared
+    // (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, Your answers).
+    const stepsAfter = this.db.issuesFor(cardId)
+      .filter((i) => judging.issueIds.includes(i.id) && i.where.startsWith(STEP_WHERE) && i.status === "kept");
+    if (stepsAfter.length > 0) {
+      const now = this.requireCard(cardId);
+      const reset: Record<string, StepRun> = {};
+      for (const issue of stepsAfter) {
+        const name = issue.where.slice(STEP_WHERE.length);
+        const step = now.result?.steps.find((s) => s.name === name);
+        if (step?.when !== "after") {
+          return this.keeperFailed(cardId, `The spec keeper didn't change “${name}” to “${STEP_FLAG.after}”. Retry asks it again.`);
+        }
+        const run = now.stepRuns[step.key];
+        if (run) reset[step.key] = { ...blankRun(new Date().toISOString()), prepared: run.prepared };
+      }
+      if (Object.keys(reset).length > 0) this.setRuns(cardId, reset, "after");
+    }
     const card = this.requireCard(cardId);
     this.addNote(cardId, card.lane, "The spec keeper changed the spec to match your answers.");
     if (card.lane !== "build") return this.moveAfterAnswers(cardId);
@@ -8729,6 +8997,21 @@ export class Hive {
     if (!card.judging && issues.some((i) => i.status === "held") && !issues.some((i) => i.status === "waiting")) {
       void this.moveAfterAnswers(card.id)
         .catch((error: unknown) => this.log(`Moving card ${card.id} after your answers failed: ${String(error)}`));
+      return;
+    }
+    // Your answer to a step's question, cut off before the card moved: the round's bugs are still held, or a step you
+    // marked done still owes its line. Each owed line goes in, then the answers move the card
+    // (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, Restart, pause and closing).
+    const markedOwed = (card.result?.steps ?? []).filter((step) => {
+      const run = card.stepRuns[step.key];
+      return run?.readBy === "you" && run.record?.state === "owed" &&
+        issues.some((i) => i.where === STEP_WHERE + step.name && i.status === "no-change");
+    }).map((step) => step.key);
+    if (!card.judging && !issues.some((i) => i.status === "waiting") && (card.check?.held || markedOwed.length > 0)) {
+      void this.handOff(card.id, async () => {
+        await this.recordInCheck(card.id, markedOwed);
+        if (!this.gone(card.id)) await this.moveAfterAnswers(card.id);
+      });
       return;
     }
     if (card.judging?.kind === "answers") {
@@ -10245,6 +10528,36 @@ export class Hive {
     }
   }
 
+  /** A step's name by its key, from the card's stored result; the key when the result no longer has it. */
+  private stepName(card: CardRow, key: string): string {
+    return card.result?.steps.find((s) => s.key === key)?.name ?? key;
+  }
+
+  /** The step a step issue is about, by the name after `STEP_WHERE`; null for any other issue. */
+  private stepOfIssue(card: CardRow, issue: SpecIssue): ResultStep | null {
+    if (!issue.where.startsWith(STEP_WHERE)) return null;
+    const name = issue.where.slice(STEP_WHERE.length);
+    return card.result?.steps.find((s) => s.name === name) ?? null;
+  }
+
+  /**
+   * A `build` step that failed in a second Check round, as a spec issue that waits for your answer, with a fixed
+   * judgment as `keeperResult` writes one: the keeper never judges it, and the keeper's question path asks it
+   * (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The round that asks). Called in a transaction.
+   */
+  private raiseStepIssue(card: CardRow, ask: { key: string; found: string }): void {
+    const ran = card.stepRuns[ask.key]?.ran;
+    const id = this.db.addIssue(card.id, {
+      foundIn: "check", where: STEP_WHERE + this.stepName(card, ask.key), problem: `${STEP_ASK_PROBLEM}${ask.found}`,
+      guess: ran ? `The developer: ${ran}` : "The developer's report doesn't say it ran.",
+    });
+    this.db.judgeIssue(id, {
+      verdict: "code-wrong", level: "changes-signoff",
+      reason: "Check couldn't find the step's result twice, so only you can say how the card goes on.",
+      recommendation: "", repeats: null, plain: null,
+    }, "waiting", 0);
+  }
+
   /**
    * Writes step runs by key (null removes one), with a `step` event for each, and sends the result and the card to
    * the page.
@@ -10536,6 +10849,18 @@ export class Hive {
     return true;
   }
 
+  /**
+   * The lines of steps you marked done in Check's question, onto the card's branch. One that fails is a note, not an
+   * error with Retry: Land on main writes every line still owed or failed before its squash.
+   */
+  private async recordInCheck(cardId: string, keys: string[]): Promise<void> {
+    for (const key of keys) {
+      const written = await this.writeRecord(cardId, key);
+      if (written.kind === "left") return;
+      if (written.kind === "failed") this.addNote(cardId, "check", `${written.line} Land on main writes it again.`);
+    }
+  }
+
   /** The steps whose done run's line failed to go into the repo, in the spec's order. */
   private failedRecords(cardId: string): string[] {
     const card = this.db.getCard(cardId);
@@ -10552,9 +10877,11 @@ export class Hive {
   private async writeRecord(
     cardId: string, key: string,
   ): Promise<{ kind: "done" } | { kind: "failed"; line: string } | { kind: "left" }> {
+    // Check writes the line of a step you marked done in its question
+    // (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, Your answers).
     const left = () => {
       const now = this.db.getCard(cardId);
-      return !now || this.gone(cardId) || (now.lane !== "tryit" && now.lane !== "ship");
+      return !now || this.gone(cardId) || (now.lane !== "tryit" && now.lane !== "ship" && now.lane !== "check");
     };
     if (left()) return { kind: "left" };
     const card = this.requireCard(cardId);
@@ -11413,6 +11740,12 @@ const sentence = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `
 /** A step's run before it ran: what Run the step and Mark it done start from when the developer prepared nothing. */
 function blankRun(at: string): StepRun {
   return { state: null, prepared: null, ran: null, link: null, found: [], readBy: null, reason: null, at, base: null };
+}
+
+/** A run with its Check fail count cleared: after an `ok` read-back, or your answer to its question. */
+function withoutFails(run: StepRun): StepRun {
+  const { checkFails: _cleared, ...rest } = run;
+  return rest;
 }
 
 /** The steps, in the spec's order, whose done run's line isn't in the repo yet: owed or failed. */

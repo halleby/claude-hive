@@ -60,6 +60,30 @@ describe("a route that leaves out lanes", () => {
   });
 });
 
+// docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The round that asks and The trip to Build
+describe("a round that asks you about a step", () => {
+  it("stays in Check with other bugs, in any round", () => {
+    expect(laneAfterCheck("done", 2, 1, false, 0, [], 1, true)).toBe("check");
+    expect(laneAfterCheck("done", 2, 2, false, 0, [], 1, true)).toBe("check");
+    expect(laneAfterCheck("done", 2, 3, false, 0, [], 1, true)).toBe("check");
+  });
+
+  it("goes to Build in round 1 without a step's question, as before", () => {
+    expect(laneAfterCheck("done", 2, 1, false, 0, [], 0, false)).toBe("build");
+    expect(laneAfterCheck("done", 2, 1)).toBe("build");
+  });
+
+  it("stays in Check with no other bugs while the step's issue waits", () => {
+    expect(laneAfterCheck("done", 0, 2, false, 0, [], 1, true)).toBe("check");
+  });
+
+  it("takes held bugs to Build with your answers", () => {
+    expect(laneAfterAnswers(false, false, false, [], true)).toBe("build");
+    expect(laneAfterAnswers(false, false, false, ["tryit"], true)).toBe("build");
+    expect(laneAfterAnswers(false, false, false, [], false)).toBe("tryit");
+  });
+});
+
 // Check's tester as plain code (docs/specs/2026-12-02-tester-in-check-for-web-apps.md, A round and Check's way on), as
 // the fork reads the bullets: howToVerify()'s VerifyBullet objects.
 const bullet = (markdown: string): VerifyBullet => ({ markdown, key: markdown, lead: null });

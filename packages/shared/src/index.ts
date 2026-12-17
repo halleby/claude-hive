@@ -340,6 +340,11 @@ export interface CheckRound {
    * adds them. Missing reads as none.
    */
   stepBugs?: Bug[];
+  /**
+   * The round's bugs wait here for your answer to a step's question, and go to Build with it
+   * (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The round that asks). Missing reads as false.
+   */
+  held?: boolean;
 }
 
 /**
@@ -392,8 +397,14 @@ export interface TesterRound {
  */
 export interface CheckRun {
   round: number;
-  /** The reviewer's `done` report; null until it's in. */
-  reviewer: { summary: string; bugs: Bug[]; smallBugs: Bug[]; issues: ReportedIssue[]; stepBugs?: Bug[] } | null;
+  /**
+   * The reviewer's `done` report; null until it's in. `stepAsks`: each `build` step that failed in a second round, by
+   * key, with what the reviewer found; the round raises a question for each instead of a bug. Missing reads as none.
+   */
+  reviewer: {
+    summary: string; bugs: Bug[]; smallBugs: Bug[]; issues: ReportedIssue[]; stepBugs?: Bug[];
+    stepAsks?: { key: string; found: string }[];
+  } | null;
   /**
    * The How-to-verify bullets as `howToVerify()` read them when the tester's run started, in the spec's order: bullet
    * `n` is `bullets[n - 1]`. Null until the run starts.

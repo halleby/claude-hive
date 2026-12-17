@@ -6,6 +6,15 @@ import {
   type Bug, type CardResult, type CardResultView, type OwedStep, type ResultOutput, type ResultStep, type StepRun,
 } from "@hive/shared";
 
+/**
+ * The Check rounds a `build` step may fail before it's no bug any more: the round that counts this many asks you
+ * instead (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The fail count).
+ */
+export const STEP_ASK_AFTER = 2;
+
+/** The `where` of the spec issue a step that failed twice in Check raises; the step's name follows it. */
+export const STEP_WHERE = "Step outside the repo: ";
+
 /** The steps of `before` that waited for your yes and no longer do in `after`: their flag changed, or they're gone. */
 export function droppedYes(before: CardResult | null, after: CardResult): ResultStep[] {
   if (!before) return [];
@@ -20,6 +29,8 @@ export function droppedYes(before: CardResult | null, after: CardResult): Result
 export function buildStepLine(step: ResultStep, run: StepRun | undefined): string {
   if (step.when === "yes") return "Prepare it on the branch, report where, and don't run it.";
   if (step.when === "after") return "Prepare it on the branch, report where, and don't run it: it runs after the landing.";
+  // Your Mark it done in Check's question: no read-back follows, so the developer leaves it be.
+  if (run?.readBy === "you" && run.state === "done") return "You marked it done. Don't run it.";
   if (run?.state === "done") {
     return `Done at ${run.link ?? "no link"}. Run it again only if this visit changes its output, and report it.`;
   }
@@ -50,19 +61,37 @@ export function readBackSteps(result: CardResult | null, runs: Record<string, St
 }
 
 /**
+ * The `build` steps that are step bugs this round, each with what the reviewer found in one line: a read-back that
+ * failed, a listed step the reviewer didn't read back (both in `failed`), and a step with no run state. Each one adds
+ * to its run's `checkFails` (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The fail count).
+ */
+export function failingBuildSteps(
+  result: CardResult | null, runs: Record<string, StepRun>, failed: { step: ResultStep; found: string[] }[],
+): { step: ResultStep; found: string }[] {
+  const failing = failed
+    .filter(({ step }) => step.when === "build")
+    .map(({ step, found }) => ({ step, found: found.join("; ") || "the reviewer didn't find it." }));
+  for (const step of result?.steps ?? []) {
+    if (step.when === "build" && !runs[step.key]?.state) failing.push({ step, found: "It didn't run in Build." });
+  }
+  return failing;
+}
+
+/**
  * The round's bugs about steps (Check reads back the steps that ran): each read-back that failed, each `build` step with
- * no run, and each `yes` or `after` step the last Build report says ran.
+ * no run, and each `yes` or `after` step the last Build report says ran. A step in `asked` (by key) failed a second time
+ * and asks you instead, so it's no bug; a step that ran early still is.
  */
 export function stepBugs(
   result: CardResult | null, runs: Record<string, StepRun>, failed: { step: ResultStep; found: string[] }[],
-  ranEarly: ResultStep[],
+  ranEarly: ResultStep[], asked: ReadonlySet<string> = new Set(),
 ): Bug[] {
-  const bugs: Bug[] = failed.map(({ step, found }) => ({
+  const bugs: Bug[] = failed.filter(({ step }) => !asked.has(step.key)).map(({ step, found }) => ({
     where: `Step: ${step.name}`,
     problem: `“${step.name}” didn't reach its place: ${found[0] ?? "the reviewer didn't find it."}`,
   }));
   for (const step of result?.steps ?? []) {
-    if (step.when === "build" && !runs[step.key]?.state) {
+    if (step.when === "build" && !runs[step.key]?.state && !asked.has(step.key)) {
       bugs.push({ where: `Step: ${step.name}`, problem: `“${step.name}” didn't run in Build.` });
     }
   }

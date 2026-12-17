@@ -265,6 +265,11 @@ export interface StepRun {
   base: string | null;
   /** The line recorded in the repo for this run; absent for a run read back by the reviewer, or from before records. */
   record?: StepRecord;
+  /**
+   * The Check rounds that found this `build` step failed since the reviewer last read it back or you last answered its
+   * question (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md). Absent reads as 0.
+   */
+  checkFails?: number;
 }
 
 /** A step as the page shows it: the spec's step, its run, and whether it's still owed. */

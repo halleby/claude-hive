@@ -143,17 +143,20 @@ export function laneAfterOwed(stillOwed: number, linesOwed = 0): "ship" | "done"
  * back to Build while the round is under the limit, and otherwise stays in Check for you. A `blocked` or missing
  * report keeps it in Check, and so does a round without bugs while spec issues are open: the spec keeper judges them
  * first (docs/specs/2026-11-28-spec-keeper.md, The batch). So does one while an issue waits for your answer: the
- * keeper's question is asked in Check (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md).
+ * keeper's question is asked in Check (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md). A round with
+ * bugs that also raised a step's question (`stepAsked`) stays in Check in any round: its bugs are held for your answer
+ * (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The round that asks).
  */
 export function laneAfterCheck(
   report: "done" | "blocked" | "missing", bugs: number, round: number, shipAfterCheck = false, openIssues = 0,
-  skip: readonly SkipLane[] = [], waitingIssues = 0,
+  skip: readonly SkipLane[] = [], waitingIssues = 0, stepAsked = false,
 ): Lane {
   if (report !== "done") return "check";
   if (bugs === 0 && (openIssues > 0 || waitingIssues > 0)) return "check";
   // A card Ship sent back goes straight back to Ship, with no second Try it (docs/specs/2026-11-27-ship-lane.md).
   // The spec keeper's questions are asked in Check, so none waits here (docs/specs/2026-11-28-keeper-questions-in-check.md).
   if (bugs === 0) return laneAfterCheckPasses(shipAfterCheck, skip);
+  if (stepAsked) return "check";
   return round < CHECK_ROUNDS ? "build" : "check";
 }
 
@@ -292,13 +295,14 @@ export function laneAfterJudging(
 
 /**
  * Where your answers to the spec keeper's questions send the card once they're settled: Build when any answer asks for
- * a code change or the batch had code fixes of its own; otherwise Try it, or Ship for a card Ship sent back
- * (docs/specs/2026-11-28-keeper-questions-in-check.md, After your answers).
+ * a code change or the batch had code fixes of its own, or the round that asked held its bugs (`heldBugs`); otherwise
+ * Try it, or Ship for a card Ship sent back (docs/specs/2026-11-28-keeper-questions-in-check.md, After your answers;
+ * docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The trip to Build).
  */
 export function laneAfterAnswers(
-  held: boolean, batchFixes: boolean, shipAfterCheck: boolean, skip: readonly SkipLane[] = [],
+  held: boolean, batchFixes: boolean, shipAfterCheck: boolean, skip: readonly SkipLane[] = [], heldBugs = false,
 ): "build" | "tryit" | "ship" {
-  if (held || batchFixes) return "build";
+  if (held || batchFixes || heldBugs) return "build";
   return laneAfterCheckPasses(shipAfterCheck, skip);
 }
 
