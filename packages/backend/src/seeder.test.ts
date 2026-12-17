@@ -11,7 +11,7 @@ import { LANES, type ChatItem, type Lane, type RulebookGroup, type SkipLane } fr
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { HttpError, Hive } from "./hive";
+import { HttpError, Hive, resetWhen } from "./hive";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role, SizeCardInput, TurnOutcome } from "./sessions/types";
@@ -401,7 +401,7 @@ describe("the seeder", { timeout: 30_000 }, () => {
       expect(limit.standing()).toBeNull();
       const last = lastLine(id) as { error: string; actions: string[] };
       expect(last.actions).toEqual(["retry"]);
-      expect(last.error).toMatch(/^The seeder hit the 5-hour limit\. It resets at \d\d:\d\d\. Retry then, or after you switch account\.$/);
+      expect(last.error).toBe(`The seeder hit the 5-hour limit. It resets ${resetWhen(RESET)}. Retry then, or after you switch account.`);
       expect(hive.card(id).seed).toMatchObject({ state: "didnt-finish", lane: "tryit" });
       await waitFor(() => appUp(id));
       // With no hold set, Retry runs the seeder again at once.
@@ -420,7 +420,7 @@ describe("the seeder", { timeout: 30_000 }, () => {
       expect(hive.card(id).seed).toMatchObject({ state: "didnt-finish", lane: "tryit" });
       const last = lastLine(id) as { error: string; actions: string[] };
       expect(last.actions).toEqual(["retry"]);
-      expect(last.error).toMatch(/^The seeder didn't run: the 5-hour limit holds\. It resets at \d\d:\d\d\. Retry then\.$/);
+      expect(last.error).toBe(`The seeder didn't run: the 5-hour limit holds. It resets ${resetWhen(RESET)}. Retry then.`);
       expect(db.getCard(id)!.waiting).toBeNull();
       await waitFor(() => appUp(id));
     });

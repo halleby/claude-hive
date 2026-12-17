@@ -16,9 +16,6 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   `packages/shared/src/laneActions.ts` check `turnRunning` before `pending`, so the bar says "Wait for the spec writer
   to finish" while the spec writer's question waits; `busyReason` says "Answer the spec writer first". Surfaced by the
   finish review of `2026-12-07-one-focus-per-lane-on-the-card-page`, where the stacked question sits right above it.
-- **A chat test fails late in the evening** — `HELD` in `packages/backend/src/chats.test.ts` expects "so this is sent at",
-  and the hive says "sent on Fri 11 Dec at 00:15" once the test's reset falls after midnight. The test's clock needs to
-  be fixed, which edits a test: ask first. Surfaced by the checks of `2026-12-10-the-page-lines-up`.
 - **Backend tests that fail under load on Windows** — in a full run they fail about one run in two, and pass when run
   alone: the git-heavy timeouts in `packages/backend/src/ship.test.ts` and `src/queue.test.ts`, and at times
   `src/restart/helper.test.ts`, `src/rulebook/index.test.ts`, `src/remote.attack.test.ts`, and, in two full runs

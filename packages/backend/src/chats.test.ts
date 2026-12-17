@@ -10,7 +10,7 @@ import { ProjectChats } from "./chats";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { answerAsMessage, chatAsMessage, chatResult, Hive } from "./hive";
+import { answerAsMessage, chatAsMessage, chatResult, Hive, resetWhen } from "./hive";
 import { HIVE_TOOLS } from "./sessions/hiveTools";
 import type { TurnOutcome } from "./sessions/types";
 import { LimitHold, type Schedule } from "./usage/limitHold";
@@ -1015,7 +1015,6 @@ describe("project chats and the plan's usage limit", () => {
   };
   const hiveLines = (chatId: string) =>
     chats.detail(chatId).chat.flatMap((i) => (i.kind === "message" && i.from === "hive" ? [i.text] : []));
-  const HELD = /^The 5-hour limit holds, so this is sent at /;
 
   beforeEach(async () => {
     db = new HiveDb(":memory:");
@@ -1075,7 +1074,9 @@ describe("project chats and the plan's usage limit", () => {
     const { chatId, turn } = await hitChat("Hello there.");
     chats.send(chatId, "And one more thing.");
     expect(runner.turns).toHaveLength(1);
-    expect(hiveLines(chatId).at(-1)).toMatch(HELD);
+    expect(hiveLines(chatId).at(-1)).toBe(
+      `The 5-hour limit holds, so this is sent ${resetWhen(RESET)}, or as soon as the limit lifts. Retry all sends it now.`,
+    );
     limit.retryAll();
     expect(runner.turns).toHaveLength(2);
     expect(runner.last.request.message).toBe(`${turn.request.message}\n\nAnd one more thing.`);
