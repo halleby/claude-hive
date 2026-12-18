@@ -73,8 +73,11 @@ describe("the spec keeper", () => {
   const lastOf = (roleName: string) => turnsOf(roleName).at(-1)!;
   const settledIn = async (id: string, lane: string) => waitFor(() => hive.card(id).lane !== lane || hive.card(id).state === "needs-you");
 
-  /** A card whose spec is signed off and whose developer is running. */
-  async function inBuild() {
+  /**
+   * A card whose spec is signed off and whose developer is running. `beforePlan` runs on the worktree before the
+   * planner's report, so a test can set up what Build's merge of main meets.
+   */
+  async function inBuild(beforePlan?: (worktree: string) => void) {
     await hive.addProject(repo.root);
     const card = hive.createCard(hive.board().projects[0]!.id, "Font", "Make the printer font adjustable.");
     await hive.moveCard(card.id, "refine");
@@ -95,6 +98,7 @@ describe("the spec keeper", () => {
     await hive.signoff(card.id);
     const planner = runner.last;
     planner.handlers.onSessionCreated();
+    beforePlan?.(detail.worktreePath!);
     await planner.end({ kind: "ok", report: plan });
     await waitFor(() => turnsOf("developer").length === 1);
     const developer = lastOf("developer");
@@ -549,8 +553,8 @@ describe("the spec keeper", () => {
   });
 
   describe("a blocked build", () => {
-    async function blocked(reason = "The spec's settings table doesn't exist.") {
-      const s = await inBuild();
+    async function blocked(reason = "The spec's settings table doesn't exist.", beforePlan?: (worktree: string) => void) {
+      const s = await inBuild(beforePlan);
       await s.developer.end({ kind: "ok", report: { ...built(), status: "blocked", blockedReason: reason } });
       await waitFor(() => turnsOf("spec-writer").length === 2);
       return { ...s, keeper: lastOf("spec-writer") };
@@ -621,6 +625,49 @@ describe("the spec keeper", () => {
       expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["back-to-spec"] });
       await hive.backToSpec(id);
       expect(hive.card(id).lane).toBe("spec");
+    });
+
+    // A keeper turn during an unfinished merge of main skips the commit, and says so when the spec has a change that
+    // isn't committed (docs/specs/2026-12-18-spec-keeper-commit-during-merge.md).
+    describe("during an unfinished merge of main", () => {
+      const mergeNote =
+        "The spec keeper's change to the spec isn't committed: the merge of main is unfinished. " +
+        "It goes in with the merge commit or the next checkpoint.";
+      /** The card's branch and main change the same line, so Build's merge of main stops on a conflict. */
+      const conflict = (worktree: string) => {
+        writeFileSync(join(worktree, "app.txt"), "card\n");
+        sh(worktree, "commit", "-qam", "card change");
+        writeFileSync(join(repo.root, "app.txt"), "main\n");
+        repo.git("commit", "-qam", "main change");
+      };
+      const mergeNotes = (id: string) =>
+        hive.card(id).chat.filter((c) => c.kind === "message" && c.from === "hive" && c.text === mergeNote);
+
+      it("adds a note when the keeper's spec change can't be committed", async () => {
+        const { id, worktree, specFile, keeper } = await blocked("Can't resolve.", conflict);
+        expect(await git.mergeInProgress(worktree)).toBe(true);
+        const head = sh(worktree, "log", "-1", "--format=%H");
+        writeFileSync(specFile, withResult("# Printer font size\n\nprefs.json.\n"));
+        await keeper.end({ kind: "ok", report: keeperReport(keeper.request.message, () => ({ verdict: "spec-wrong", reason: "Use prefs.json." })) });
+        await waitFor(() => turnsOf("developer").length === 2);
+
+        expect(mergeNotes(id)).toHaveLength(1);
+        expect(hive.card(id).lane).toBe("build");
+        expect(hive.card(id).chat.some((c) => c.kind === "error")).toBe(false);
+        expect(sh(worktree, "log", "-1", "--format=%H")).toBe(head);
+        expect(sh(worktree, "status", "--porcelain", "--", hive.card(id).spec!.path)).not.toBe("");
+        expect(await git.mergeInProgress(worktree)).toBe(true);
+      });
+
+      it("adds no note when the keeper leaves the spec as committed", async () => {
+        const { id, worktree, keeper } = await blocked("Can't resolve.", conflict);
+        expect(await git.mergeInProgress(worktree)).toBe(true);
+        await keeper.end({ kind: "ok", report: keeperReport(keeper.request.message, () => ({ verdict: "code-wrong", reason: "The table is in migration 12." })) });
+        await waitFor(() => turnsOf("developer").length === 2);
+
+        expect(mergeNotes(id)).toEqual([]);
+        expect(sh(worktree, "status", "--porcelain", "--", hive.card(id).spec!.path)).toBe("");
+      });
     });
   });
   describe("plain words (docs/specs/2026-11-29-readable-spec-keeper-questions.md)", () => {

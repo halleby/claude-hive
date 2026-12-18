@@ -8194,13 +8194,21 @@ export class Hive {
 
   /**
    * The keeper's change to the spec, committed alone. git refuses a one-file commit during a merge, so a change made
-   * while a blocked build's merge is unfinished goes in with the merge commit or the next checkpoint.
+   * while a blocked build's merge is unfinished goes in with the merge commit or the next checkpoint, and the hive says
+   * so in a note (docs/specs/2026-12-18-spec-keeper-commit-during-merge.md).
    */
   private async commitSpecChange(cardId: string): Promise<void> {
     const card = this.requireCard(cardId);
     if (!card.worktreePath || !card.specPath) return;
     try {
-      if (await this.deps.git.mergeInProgress(card.worktreePath)) return;
+      if (await this.deps.git.mergeInProgress(card.worktreePath)) {
+        if (await this.deps.git.diffFile(card.worktreePath, "HEAD", card.specPath)) {
+          this.addNote(cardId, card.lane,
+            "The spec keeper's change to the spec isn't committed: the merge of main is unfinished. " +
+            "It goes in with the merge commit or the next checkpoint.");
+        }
+        return;
+      }
       await this.deps.git.commitFile(card.worktreePath, card.specPath, `Spec keeper: ${card.title}`);
     } catch (error) {
       this.addNote(cardId, card.lane,

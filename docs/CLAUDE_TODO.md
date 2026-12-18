@@ -27,7 +27,3 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   by `src/restart/helper.test.ts` "fails as health when what it started never answers", which failed with `EPERM` on
   its temp folder on 2026-12-03; not reproduced in 4 suites under load. The test now ends what still runs inside its
   checkout. `2026-12-17-stop-ends-what-starts-during-the-kill` fixed the same race in `preview/shell.ts` only.
-- **The spec keeper's commit is skipped without a note while a merge is open** — `commitSpecChange` (`hive.ts`)
-  commits nothing while the card's worktree has an unfinished merge, and says nothing about it. Seen on 2026-12-15,
-  when a Retry on a seeded Build card merged main in the hive's own folder. Left out of
-  `2026-12-16-no-git-without-a-worktree`, which fixed the merge itself.
