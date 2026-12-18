@@ -15,7 +15,7 @@ import type {
   SessionFeed, SessionSummary, RideRole, TranscriptState, CardTokens, CardVisits,
   AmendmentInfo, AnswerBody, BoardResponse, Brief, Bug, CardDetail, CardHistory, CardSummary, CardWaiting, ChatAuthor, ChatItem, CheckRound, ErrorAction,
   AcceptBody, ExplainedIssue, FeedbackBody, FileChange, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
-  LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, PendingItem, Plan, ProjectColor, ProjectIcon, ProjectIdeas, ProjectRemoval, ProjectsResponse,
+  LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, MockupVersion, PendingItem, Plan, ProjectColor, ProjectIcon, ProjectIdeas, ProjectRemoval, ProjectsResponse,
   ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
   RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
@@ -27,7 +27,7 @@ import {
   deletedWith, startWaitReason, waitingChain, waitProject, waitsLeft, waitsOver, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
   howToVerify, whatYouGet, PROJECT_ICONS, fillSlots, NO_BRIEF, resultOf, goesToPath, nextStep, owedSteps,
-  runsAfterLandingReason, landOwedQuestion, UNCOMMITTED_IN_TRY_IT, STEP_FLAG,
+  runsAfterLandingReason, landOwedQuestion, UNCOMMITTED_IN_TRY_IT, STEP_FLAG, PICK_FIRST, versionCount,
 } from "@hive/shared";
 import {
   CHECK_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterCheckPasses, laneAfterOwed,
@@ -570,6 +570,12 @@ const list = (items: string[]) => (items.length ? items.map((i) => `- ${i}`).joi
 
 /** How long a set_status `waitingFor` may be: it's one line on Home and in the lane bar. */
 export const STATUS_WORDS_MAX = 120;
+
+/** How long a mockup version's name may be: one row of the version list on the card page and Home. */
+const MOCKUP_VERSION_NAME_MAX = 60;
+
+/** A mockup version's subfolder name: safe as the pick route's `:v` (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md). */
+const MOCKUP_VERSION_FOLDER = /^[a-z0-9][a-z0-9-]*$/;
 
 /** How long a size's or a route's reason may be: one line, on the chip's hover card and at the top of the brief. */
 export const SIZE_REASON_MAX = 160;
@@ -2416,6 +2422,7 @@ export class Hive {
         const { kind, text } = whatItWants({
           lane: card.lane, pending, lastChat: lastChat ?? undefined, review: spec?.review ?? null,
           turnStatus: card.turnStatus, waitsFor: links, owed, landedCommit: card.landed?.commit ?? null,
+          versions: card.lane === "mockup" ? versionCount(card.mockup) : undefined,
         });
         // The Ship plan is never read here: it needs git on every reload, and the confirm row reads it instead.
         const input: LaneActionInput = {
@@ -2590,11 +2597,14 @@ export class Hive {
     // The page's greyed reason in the same words (shared laneActions' busyReason): a waiting question first.
     if (this.db.openPendingFor(cardId)) throw new HttpError(409, "Answer the designer first.");
     if (this.anyTurnRunning(cardId)) throw new HttpError(409, "Wait for the designer to finish.");
+    // Versions wait for Pick a version, keep or not, in the page's words (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md).
+    if (card.mockup?.current?.kind === "versions") throw new HttpError(409, PICK_FIRST);
     const keep = body.keep;
     if (keep) this.refuseUnkeepable(card);
     const spec = this.prepareSpec();
     return this.oneMoveAtATime(cardId, async () => {
       const now = this.requireCard(cardId);
+      if (now.mockup?.current?.kind === "versions") throw new HttpError(409, PICK_FIRST);
       if (keep) await this.commitMockup(now);
       this.db.updateCard(cardId, { mockup: { ...now.mockup!, kept: keep } });
       this.enterSpec(cardId, spec);
@@ -2635,6 +2645,52 @@ export class Hive {
       this.db.updateCard(cardId, { mockup: { ...card.mockup!, kept: true } });
       this.emitMockup(cardId);
       this.addNote(cardId, "spec", `The mockup is kept after all, at ${card.mockup!.folder}/.`);
+    });
+  }
+
+  /**
+   * Pick a version (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md, Pick): deletes the other versions'
+   * subfolders, makes the picked version's page the mockup, and records the pick, so the designer's next message and the
+   * spec writer hear of it. It starts no turn, like Keep it after all. `v` is the version's subfolder name.
+   */
+  async pickVersion(cardId: string, v: string): Promise<void> {
+    const check = (card: CardRow): MockupVersion => {
+      this.refuseWhilePaused(card);
+      this.refuseWhileWaiting(card);
+      if (card.lane !== "mockup") throw new HttpError(409, "Pick a version works while the card is in Mockup.");
+      // The page's greyed reason in the same words (shared pickVersionReason): a waiting question first.
+      if (this.db.openPendingFor(cardId)) throw new HttpError(409, "Answer the designer first.");
+      if (this.anyTurnRunning(cardId)) throw new HttpError(409, "Wait for the designer to finish.");
+      const current = card.mockup?.current;
+      const picked = current?.kind === "versions" ? current.versions.find((version) => version.folder === v) : undefined;
+      if (!picked) throw new HttpError(409, `There's no version “${v}” to pick.`);
+      return picked;
+    };
+    check(this.requireCard(cardId));
+    await this.oneMoveAtATime(cardId, async () => {
+      const card = this.requireCard(cardId);
+      const picked = check(card);
+      const mockup = card.mockup!;
+      const versions = mockup.current?.kind === "versions" ? mockup.current.versions : [];
+      const others = versions.filter((version) => version.folder !== picked.folder);
+      try {
+        // The folder as it really is, inside the worktree, so a symlink in its path can't aim the delete elsewhere. A
+        // version's own subfolder name is checked at set_mockup, and rm removes a link there, not what it points at.
+        const worktree = realpathSync(card.worktreePath!);
+        const root = realpathSync(join(worktree, mockup.folder));
+        if (!root.startsWith(worktree + sep)) throw new Error(`${mockup.folder}/ isn't inside the card's worktree`);
+        for (const other of others) rmSync(join(root, other.folder), { recursive: true, force: true });
+      } catch (error) {
+        // Nothing is stored, so Pick again retries the delete.
+        throw new HttpError(409, `The other versions couldn't be deleted: ${(error as Error).message}.`);
+      }
+      const otherNames = others.map((other) => other.name);
+      this.db.updateCard(cardId, {
+        mockup: { ...mockup, current: { kind: "pages", page: picked.page }, picked: { name: picked.name, others: otherNames, told: false } },
+      });
+      this.emitMockup(cardId);
+      this.addNote(cardId, "mockup",
+        `You picked “${picked.name}”. The other versions are deleted: ${otherNames.map((name) => `“${name}”`).join(", ")}.`);
     });
   }
 
@@ -3826,7 +3882,23 @@ export class Hive {
       this.answer(open.id, { answers }, { alreadyInChat: true });
       return;
     }
-    this.deliver(cardId, session.id, text.trim());
+    this.deliver(cardId, session.id, this.withPickLine(card, text.trim()));
+  }
+
+  /**
+   * The designer's first message after Pick a version starts with one line that names the picked version, since the
+   * pick ran with no designer turn; then the pick counts as told. The chat keeps only your own words, already added
+   * (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md, The designer's next message).
+   */
+  private withPickLine(card: CardRow, text: string): string {
+    const mockup = card.mockup;
+    if (card.lane !== "mockup" || !mockup?.picked || mockup.picked.told) return text;
+    this.db.updateCard(card.id, { mockup: { ...mockup, picked: { ...mockup.picked, told: true } } });
+    const current = mockup.current;
+    const sub = current?.kind === "pages" ? current.page.slice(mockup.folder.length + 1).split("/")[0] : null;
+    const where = sub ? `${mockup.folder}/${sub}/` : `${mockup.folder}/`;
+    return `The person picked “${mockup.picked.name}” with Pick a version. The hive deleted the other versions' folders. ` +
+      `Work on in ${where}.\n\n${text}`;
   }
 
   answer(itemId: string, body: AnswerBody, opts: { alreadyInChat?: boolean } = {}): void {
@@ -9874,7 +9946,10 @@ export class Hive {
         ? { copyLocalFiles: (paths: string[]) => (parked() ? Promise.resolve(PARKED) : this.copyLocalFiles(cardId, paths)) }
         : {}),
       ...(names.includes("set_mockup")
-        ? { setMockup: (input: { page?: string; link?: string }) => Promise.resolve(parked() ? PARKED : this.setMockup(cardId, input)) }
+        ? {
+            setMockup: (input: { page?: string; link?: string; versions?: { name: string; page: string }[] }) =>
+              Promise.resolve(parked() ? PARKED : this.setMockup(cardId, input)),
+          }
         : {}),
       ...(names.includes("set_status")
         ? {
@@ -11071,18 +11146,33 @@ export class Hive {
 
   /**
    * set_mockup: names the card's current mockup. A page must be an existing .html file whose real path lies inside
-   * the card's folder; a link must be https. Answers in text and never throws, like write_brief.
+   * the card's folder; a link must be https; versions are two or more pages, each in its own direct subfolder of the
+   * card's folder (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md). Answers in text and never throws,
+   * like write_brief.
    */
-  private setMockup(cardId: string, input: { page?: string; link?: string }): string {
+  private setMockup(
+    cardId: string, input: { page?: string; link?: string; versions?: { name: string; page: string }[] },
+  ): string {
     const card = this.db.getCard(cardId);
     if (!card || card.lane !== "mockup" || !card.mockup || !card.worktreePath) {
       return "Not saved: the card isn't in Mockup any more.";
     }
     const page = typeof input?.page === "string" && input.page.trim() ? input.page.trim() : null;
     const link = typeof input?.link === "string" && input.link.trim() ? input.link.trim() : null;
-    if ((page === null) === (link === null)) return "Not saved: set exactly one of page and link.";
+    const versions = Array.isArray(input?.versions) ? input.versions : null;
+    if ([page, link, versions].filter((v) => v !== null).length !== 1) {
+      return "Not saved: set exactly one of page, link and versions.";
+    }
     const { folder } = card.mockup;
     let current: MockupRef;
+    if (versions !== null) {
+      const named = this.mockupVersions(card.worktreePath, folder, versions);
+      if (typeof named === "string") return named;
+      // A new set of versions waits for a new pick.
+      this.db.updateCard(cardId, { mockup: { ...card.mockup, current: { kind: "versions", versions: named }, picked: null } });
+      this.emitMockup(cardId);
+      return `The Mockup panel now lists ${named.length} versions: ${named.map((v) => v.name).join(", ")}. The person picks one.`;
+    }
     if (link !== null) {
       let url: URL;
       try {
@@ -11093,24 +11183,69 @@ export class Hive {
       if (url.protocol !== "https:") return "Not saved: a link must start with https://.";
       current = { kind: "link", url: url.href };
     } else {
-      if (!page!.toLowerCase().endsWith(".html")) return `Not saved: the page must be an .html file in ${folder}/.`;
-      const worktree = card.worktreePath;
-      let realFolder: string;
-      let realPage: string;
-      try {
-        realFolder = realpathSync(join(worktree, folder));
-        realPage = realpathSync(resolve(worktree, page!));
-      } catch {
-        return `Not saved: ${page} doesn't exist. Write the page in ${folder}/ first.`;
-      }
-      if (!realPage.startsWith(realFolder + sep)) return `Not saved: the page must be inside ${folder}/.`;
-      if (!statSync(realPage).isFile()) return `Not saved: ${page} isn't a file.`;
-      // Stored as the page's path within the folder as it really is, so `..` or a symlink can't make it point elsewhere.
-      current = { kind: "pages", page: `${folder}/${relative(realFolder, realPage).split(sep).join("/")}` };
+      const segments = this.mockupPageSegments(card.worktreePath, folder, page!);
+      if (typeof segments === "string") return segments;
+      current = { kind: "pages", page: `${folder}/${segments.join("/")}` };
     }
+    // A page or link keeps the record of an earlier pick: the designer works on in the picked version's folder, and
+    // names its page again, while the spec writer still needs to hear which version you picked.
     this.db.updateCard(cardId, { mockup: { ...card.mockup, current } });
     this.emitMockup(cardId);
     return `The Mockup panel now opens ${current.kind === "pages" ? current.page : current.url}.`;
+  }
+
+  /**
+   * A page's path within the card's mockup folder as it really is, split into segments, so `..` or a symlink can't make
+   * it point elsewhere; or set_mockup's refusal: not an .html file, missing, outside the folder, or not a file.
+   */
+  private mockupPageSegments(worktree: string, folder: string, page: string): string[] | string {
+    if (!page.toLowerCase().endsWith(".html")) return `Not saved: the page must be an .html file in ${folder}/.`;
+    let realFolder: string;
+    let realPage: string;
+    try {
+      realFolder = realpathSync(join(worktree, folder));
+      realPage = realpathSync(resolve(worktree, page));
+    } catch {
+      return `Not saved: ${page} doesn't exist. Write the page in ${folder}/ first.`;
+    }
+    if (!realPage.startsWith(realFolder + sep)) return `Not saved: the page must be inside ${folder}/.`;
+    if (!statSync(realPage).isFile()) return `Not saved: ${page} isn't a file.`;
+    return relative(realFolder, realPage).split(sep);
+  }
+
+  /**
+   * set_mockup's versions, checked in the spec's order: two or more; each name 1–60 characters after trimming, and
+   * none twice; each page passes the page checks and sits in a direct subfolder named in lowercase letters, digits and
+   * hyphens, safe in the pick route's path; and no two in one subfolder. The versions to store, or the refusal.
+   */
+  private mockupVersions(
+    worktree: string, folder: string, versions: readonly { name: string; page: string }[],
+  ): MockupVersion[] | string {
+    if (versions.length < 2) return "Not saved: versions are two or more. For one mockup, set page instead.";
+    const names = versions.map((v) => (typeof v?.name === "string" ? v.name.trim() : ""));
+    const bad = names.find((name) => name.length < 1 || name.length > MOCKUP_VERSION_NAME_MAX);
+    if (bad !== undefined) {
+      return `Not saved: each version needs a name of 1 to ${MOCKUP_VERSION_NAME_MAX} characters${bad ? `, and “${bad}” has ${bad.length}` : ""}.`;
+    }
+    const twice = names.find((name, i) => names.indexOf(name) !== i);
+    if (twice !== undefined) return `Not saved: two versions are named “${twice}”. Give each its own name.`;
+    const named: MockupVersion[] = [];
+    for (const [i, version] of versions.entries()) {
+      const page = typeof version?.page === "string" ? version.page.trim() : "";
+      const segments = this.mockupPageSegments(worktree, folder, page);
+      if (typeof segments === "string") return segments;
+      if (segments.length < 2) {
+        return `Not saved: ${page} must be inside its own subfolder of ${folder}/, such as ${folder}/a-slider/index.html.`;
+      }
+      const sub = segments[0]!;
+      if (!MOCKUP_VERSION_FOLDER.test(sub)) {
+        return `Not saved: the subfolder “${sub}” must be named in lowercase letters, digits and hyphens.`;
+      }
+      const shared = named.find((v) => v.folder === sub);
+      if (shared) return `Not saved: “${shared.name}” and “${names[i]}” share the subfolder ${sub}. Give each version its own.`;
+      named.push({ name: names[i]!, folder: sub, page: `${folder}/${segments.join("/")}` });
+    }
+    return named;
   }
 
   /** The card's mockup for the page: what's stored, with the folder's files read now. */
@@ -11196,22 +11331,30 @@ export class Hive {
   private mockupParagraph(card: CardRow): string {
     const mockup = card.mockup;
     if (!mockup) return "The person skipped Mockup, so there's no mockup.";
-    const { folder, current, kept } = mockup;
+    const { folder, current, kept, picked } = mockup;
     if (!current) return "The person went on without a mockup. Go by the chat for the look.";
+    // The pick, said once whatever the kind (Design, The spec writer).
+    const pick = picked
+      ? ` The designer built ${picked.others.length + 1} versions, and the person picked “${picked.name}”` +
+          `${current.kind === "pages" ? `, at ${current.page}` : ""}. The hive deleted the others: ` +
+          `${picked.others.map((name) => `“${name}”`).join(", ")}.`
+      : "";
     if (current.kind === "pages") {
-      return kept
+      return (kept
         ? `The mockup is HTML pages in ${folder}/, and the page the person approved is ${current.page}. They're ` +
             "committed and land with the card. Read them, and point the spec at them as the look."
         : `The mockup is HTML pages in ${folder}/, opening at ${current.page}. The person didn't keep it: read the ` +
-            "pages now, but the hive deletes them at sign-off, so the spec mustn't point at them.";
+            "pages now, but the hive deletes them at sign-off, so the spec mustn't point at them.") + pick;
     }
-    return kept
+    // A card leaves Mockup only after a pick, so versions never reach here; they'd read as no mockup.
+    if (current.kind === "versions") return "The person went on without a mockup. Go by the chat for the look.";
+    return (kept
       ? `The mockup is a link the person made elsewhere, such as in Claude Design: ${current.url}. You can't open it, ` +
           "since it needs the person's login. Go by the designer's summary of the look in the Mockup chat, and by the " +
           `README.md and any exported files in ${folder}/, which are committed and land with the card.`
       : `The mockup is a link the person made elsewhere, such as in Claude Design: ${current.url}. You can't open it. ` +
           "Go by the designer's summary of the look in the Mockup chat, and by any exported files in " +
-          `${folder}/ until sign-off, when the hive deletes them; the spec mustn't point at them.`;
+          `${folder}/ until sign-off, when the hive deletes them; the spec mustn't point at them.`) + pick;
   }
 
   private specFirstMessage(cardId: string, specPath: string): string {

@@ -332,6 +332,22 @@ describe("ForYouEntry", () => {
     };
     const follows = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
+    it("lists each version with Open ↗ and Pick when the designer made versions", () => {
+      const versions = named({
+        kind: "versions",
+        versions: [
+          { name: "A · Slider", folder: "a-slider", page: `${folder}/a-slider/index.html` },
+          { name: "B · Field", folder: "b-field", page: `${folder}/b-field/index.html` },
+        ],
+      });
+      show({ ...mockupItem, mockup: versions });
+      const entry = within(screen.getByRole("article"));
+      expect(entry.getByText("A · Slider")).toBeInTheDocument();
+      expect(entry.getByText("B · Field")).toBeInTheDocument();
+      expect(entry.getAllByRole("link", { name: "Open ↗" })).toHaveLength(2);
+      expect(entry.getAllByRole("button", { name: "Pick" })).toHaveLength(2);
+    });
+
     it("links Open the mockup ↗ under its line and above the buttons, in a new tab, where the card page links", () => {
       show(mockupItem);
       const entry = within(screen.getByRole("article"));

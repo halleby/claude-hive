@@ -303,6 +303,25 @@ describe("LaneBar, Mockup's Good", () => {
     expect(dontKeep()).toBeDisabled();
   });
 
+  it("says how many versions are ready and greys both Goods until one is picked", () => {
+    const versions: MockupInfo = {
+      ...pages,
+      current: {
+        kind: "versions",
+        versions: [
+          { name: "A · Slider", folder: "a-slider", page: "docs/mockups/c1/a-slider/index.html" },
+          { name: "B · Field", folder: "b-field", page: "docs/mockups/c1/b-field/index.html" },
+        ],
+      },
+    };
+    const d = mockupCard({ mockup: versions, turnStatus: { status: "ready", waitingFor: null } });
+    render(<LaneBar cardId={d.id} actions={laneActionsFor(d)} onMoved={() => {}} state={<TurnStatusLine detail={d} />} />);
+    expect(bar().getByText("2 versions ready")).toBeInTheDocument();
+    expect(keep()).toBeDisabled();
+    expect(dontKeep()).toBeDisabled();
+    expect(bar().getByText("Pick a version first.")).toBeInTheDocument();
+  });
+
   it("sends keep: true and keep: false, each then reporting the move", async () => {
     const good = vi.spyOn(api, "good").mockResolvedValue({} as never);
     const onMoved = vi.fn();

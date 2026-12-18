@@ -44,7 +44,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 - Long stretches of reading and writing: chats in Refine, Mockup, Spec and project chats, specs that run to many
   screens, whole session transcripts, test guides.
 - Many cards at once across several projects, in the lanes Ideas, Refine, Mockup, Spec, Plan, Build, Check, Try it,
-  Ship and Done. A card in progress is Working, Needs you, Stopped, or has Versions to compare.
+  Ship and Done. A card in progress is Working, Needs you, Stopped or Paused.
 - Away from the page, notifications (macOS notifications, Windows toasts) bring the owner back. Away from the desk, a
   phone paired over NordVPN Meshnet shows Home, where they answer and press lane actions.
 - Features borrowed from Martin's hive arrive as upstream merges and are fitted to this hive's look and voice.

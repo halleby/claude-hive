@@ -104,14 +104,26 @@ const READY_WORK: Partial<Record<Lane, string>> = { refine: "Brief", mockup: "Mo
 
 /**
  * The status line a talk lane shows while its card waits: "Brief ready", or "Waiting for your reply: …". Null outside
- * Refine, Mockup and Spec, and when the session said neither.
+ * Refine, Mockup and Spec, and when the session said neither. With `versions`, the number of mockup versions that wait
+ * for a pick, Mockup's ready reads "2 versions ready" (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md).
  */
-export function turnStatusLine(lane: Lane, status: TurnStatus | null | undefined): string | null {
+export function turnStatusLine(lane: Lane, status: TurnStatus | null | undefined, versions?: number): string | null {
   const work = READY_WORK[lane];
   if (!work || !status) return null;
-  if (status.status === "ready") return `${work} ready`;
+  if (status.status === "ready") return lane === "mockup" && versions ? `${versions} versions ready` : `${work} ready`;
   return status.waitingFor ? `Waiting for your reply: ${status.waitingFor}` : "Waiting for your reply";
 }
+
+/** The number of mockup versions that wait for a pick, or undefined when the mockup isn't versions. */
+export function versionCount(mockup: Pick<MockupInfo, "current"> | null | undefined): number | undefined {
+  return mockup?.current?.kind === "versions" ? mockup.current.versions.length : undefined;
+}
+
+/**
+ * Why Good · keep and Good · don't keep are greyed while the designer's versions wait for a pick; the server refuses
+ * Good with the same words.
+ */
+export const PICK_FIRST = "Pick a version first.";
 
 /** The actions that move the card on, or start the review that does: they ask first while the session waits. */
 const ASKS_WHILE_WAITING: ReadonlySet<LaneActionId> = new Set<LaneActionId>([
@@ -275,10 +287,18 @@ const stepRunning = (input: LaneActionInput): boolean =>
  * first, or the session is still working, which you wait for. A pending item wins: the turn that asked is still running
  * while it waits.
  */
-function busyReason(input: LaneActionInput, who: string): string | null {
+function busyReason(input: Pick<LaneActionInput, "pending" | "turnRunning">, who: string): string | null {
   if (input.pending) return `Answer the ${who} first`;
   if (input.turnRunning) return `Wait for the ${who} to finish`;
   return null;
+}
+
+/**
+ * Why Pick a version is greyed, or null when it's enabled: the designer's busy reasons. The panel and Home show no Pick
+ * on a paused or waiting card, as its lane bar shows no Good (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md).
+ */
+export function pickVersionReason(input: Pick<LaneActionInput, "pending" | "turnRunning">): string | null {
+  return busyReason(input, "designer");
 }
 
 /** Why Keep is greyed, first match winning, or null when it's enabled: the server's own refusals, said first. */
@@ -287,6 +307,7 @@ function keepReason(input: LaneActionInput): string | null {
   if (busy) return busy;
   const mockup = input.mockup ?? null;
   if (!mockup?.current) return "Keep needs a mockup: the designer hasn't named one yet.";
+  if (mockup.current.kind === "versions") return PICK_FIRST;
   if (mockup.current.kind === "pages" && mockup.files.length === 0) return "There's nothing to keep: the mockup's folder is empty.";
   return null;
 }
@@ -360,7 +381,8 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
     case "keep":
       return greyed(keepReason(input));
     case "dont-keep":
-      return greyed(busyReason(input, "designer"));
+      return greyed(busyReason(input, "designer")
+        ?? (input.mockup?.current?.kind === "versions" ? PICK_FIRST : null));
     case "review":
     case "review-signoff":
       return greyed(reviewReason(input));

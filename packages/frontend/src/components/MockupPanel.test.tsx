@@ -1,5 +1,7 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api/client";
 import type { MockupInfo } from "@hive/shared";
 import { MockupLookBack, MockupPanel } from "./MockupPanel";
 
@@ -112,5 +114,72 @@ describe("MockupLookBack", () => {
   it("says when nothing was named", () => {
     render(<MockupLookBack cardId="c1" hasWorktree mockup={pages({ kept: false, current: null, files: [] })} />);
     expect(screen.getByText("No mockup was made.")).toBeInTheDocument();
+  });
+});
+
+describe("MockupPanel, versions", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const versions = (over: Partial<MockupInfo> = {}): MockupInfo => ({
+    folder: "docs/mockups/c1",
+    current: {
+      kind: "versions",
+      versions: [
+        { name: "A · Slider", folder: "a-slider", page: "docs/mockups/c1/a-slider/index.html" },
+        { name: "B · Field", folder: "b-field", page: "docs/mockups/c1/b-field/index.html" },
+      ],
+    },
+    kept: null,
+    files: [],
+    ...over,
+  });
+
+  it("lists each version with an Open ↗ link into its own named tab", () => {
+    render(<MockupPanel cardId="c1" mockup={versions()} pick={{ reason: null }} />);
+    expect(screen.getByText("A · Slider")).toBeInTheDocument();
+    expect(screen.getByText("B · Field")).toBeInTheDocument();
+    const links = screen.getAllByRole("link", { name: "Open ↗" });
+    expect(links).toHaveLength(2);
+    expect(links[1]).toHaveAttribute("href", "/api/cards/c1/mockup/b-field/index.html");
+    expect(links[1]).toHaveAttribute("target", "mockup-c1-b-field");
+    // noopener would put the tab in a new browsing context group, and a second click would open another tab.
+    expect(links[1]).not.toHaveAttribute("rel");
+  });
+
+  it("asks before it picks, then calls pickVersion with the folder", async () => {
+    const pick = vi.spyOn(api, "pickVersion").mockResolvedValue({});
+    render(<MockupPanel cardId="c1" mockup={versions()} pick={{ reason: null }} />);
+    await userEvent.click(screen.getAllByRole("button", { name: "Pick" })[1]!);
+    expect(pick).not.toHaveBeenCalled();
+    expect(screen.getByText("Pick “B · Field”? The hive deletes the other versions: “A · Slider”.")).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole("group", { name: "Confirm Pick" })).getByRole("button", { name: "Pick" }));
+    expect(pick).toHaveBeenCalledWith("c1", "b-field");
+  });
+
+  it("shows a refusal on the row", async () => {
+    vi.spyOn(api, "pickVersion").mockRejectedValue(new Error("Wait for the designer to finish"));
+    render(<MockupPanel cardId="c1" mockup={versions()} pick={{ reason: null }} />);
+    await userEvent.click(screen.getAllByRole("button", { name: "Pick" })[0]!);
+    await userEvent.click(within(screen.getByRole("group", { name: "Confirm Pick" })).getByRole("button", { name: "Pick" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wait for the designer to finish");
+  });
+
+  it("greys Pick with the reason, and draws no Pick without a pick prop", () => {
+    const { rerender } = render(<MockupPanel cardId="c1" mockup={versions()} pick={{ reason: "Answer the designer first" }} />);
+    const buttons = screen.getAllByRole("button", { name: "Pick" });
+    expect(buttons[0]).toBeDisabled();
+    expect(buttons[0]).toHaveAttribute("title", "Answer the designer first");
+    rerender(<MockupPanel cardId="c1" mockup={versions()} pick={null} />);
+    expect(screen.queryByRole("button", { name: "Pick" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Open ↗" })).toHaveLength(2);
+  });
+
+  it("says what was picked, in the panel and in the look-back", () => {
+    const picked = pages({ picked: { name: "B · Field", others: ["A · Slider"], told: true } });
+    const line = "You picked “B · Field” of 2 versions.";
+    const { unmount } = render(<MockupPanel cardId="c1" mockup={picked} />);
+    expect(screen.getByText(line)).toBeInTheDocument();
+    unmount();
+    render(<MockupLookBack cardId="c1" hasWorktree mockup={picked} />);
+    expect(screen.getByText(line)).toBeInTheDocument();
   });
 });

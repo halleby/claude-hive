@@ -7,7 +7,7 @@ import { titleFromIdea } from "./titleFromIdea";
 import { isProjectColor, isProjectIcon, nextProjectColor, nextProjectIcon } from "./projectColor";
 import type {
   Brief, Bug, BuildReport, CardState, ChatItem, ChecklistItem, CheckRound, CheckRun, Decision, IssueAnswer, IssueJudgment,
-  IssueStatus, IdeaDraft, Landed, MockupRef, SeedRun, SetupReport, TesterRound, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectIcon,
+  IssueStatus, IdeaDraft, Landed, MockupPick, MockupRef, SeedRun, SetupReport, TesterRound, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectIcon,
   ProjectSummary, SendBackPoint,
   SpecIssue, TickMark, TurnStatus, PhoneApp, PhoneNotifyPatch, PhonePermission, CardSizeInfo, CardRoute, CardResult,
   StepRun,
@@ -424,6 +424,11 @@ export interface MockupState {
   current: MockupRef | null;
   /** Your choice at Good; null while the card is in Mockup. */
   kept: boolean | null;
+  /**
+   * The version you picked with Pick a version, the others it deleted, and whether the designer heard of it
+   * (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md). Missing reads as null: no migration.
+   */
+  picked?: MockupPick | null;
 }
 
 /**

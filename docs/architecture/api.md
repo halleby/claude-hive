@@ -25,7 +25,7 @@ PUT    /api/cards/:id/pause-before-planner Set Pause before the planner { on }: 
 POST   /api/cards/:id/back-to-spec        Send a blocked plan or build, a Check stopped by a severe verdict, or a failed Send back pick, back to Spec
 POST   /api/cards/:id/back-to-build       One more Check round for a card Check stopped, or a failed Send back pick to Build
 POST   /api/cards/:id/move-on             Move a card Check stopped, couldn't review, or couldn't judge, on to Try it
-POST   /api/cards/:id/versions/:v/pick    Pick a mockup version
+POST   /api/cards/:id/versions/:v/pick    Pick a mockup version; `:v` is the version's folder name. No turn starts
 POST   /api/cards/:id/feedback            Send back { text, lane? }: without a lane the keeper reads it and the card goes to Build or Spec; text is required
 DELETE /api/cards/:id/send-back           Edit: clear your stored Send back words after a failed pick
 POST   /api/cards/:id/stop                Stop the running turn, or end a wait for Claude's API as a stopped turn

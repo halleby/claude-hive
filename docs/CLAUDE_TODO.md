@@ -10,8 +10,6 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
 - **Stopped cards have no way out** — Card Moves has no move out of ■ stopped (redesign, rethink, narrow, drop,
   retry), a missing or blocked report has no kind of item waiting for you, and Drop isn't in Card Moves or the
   data model. Surfaced by a design review of the docs.
-- **Picking a mockup version is undefined** — how the picked version's code reaches the card's branch, and one
-  port per version for comparing side by side, since only the card has a port. Surfaced by a design review of the docs.
 - **Backend tests that fail under load on Windows** — in a full run they fail about one run in two, and pass when run
   alone: the git-heavy timeouts in `packages/backend/src/ship.test.ts` and `src/queue.test.ts`, and at times
   `src/restart/helper.test.ts`, `src/rulebook/index.test.ts`, `src/remote.attack.test.ts`, and, in two full runs

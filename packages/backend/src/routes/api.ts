@@ -250,6 +250,8 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.post("/cards/:id/retry", route((req) => hive.retry(param(req, "id"))));
   r.post("/cards/:id/good", route((req) => hive.good(param(req, "id"), body(req))));
   r.post("/cards/:id/keep-mockup", route((req) => hive.keepMockup(param(req, "id"))));
+  // Pick a version: `:v` is the version's subfolder (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md, Pick).
+  r.post("/cards/:id/versions/:v/pick", route((req) => hive.pickVersion(param(req, "id"), param(req, "v"))));
   // The lanes the card's route leaves out: your switches in Refine, Put back in Spec until sign-off
   // (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Lanes a route leaves out).
   r.patch("/cards/:id/route", route((req) => hive.setRoute(param(req, "id"), body(req))));

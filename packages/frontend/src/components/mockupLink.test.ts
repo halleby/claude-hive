@@ -2,7 +2,7 @@
 // (docs/specs/2026-11-30-mockup-entry-on-for-you-links-to-the-moc.md).
 import { afterEach, describe, expect, it } from "vitest";
 import { mockupHref, setMockupKey } from "../api/client";
-import { OPEN_MOCKUP, openMockupHref } from "./mockupLink";
+import { OPEN_MOCKUP, openMockupHref, versionLinks } from "./mockupLink";
 
 describe("openMockupHref", () => {
   it("is null for no mockup, and for one the designer hasn't named yet", () => {
@@ -51,5 +51,37 @@ describe("over Meshnet, with the phone's mockup key", () => {
     setMockupKey("k");
     const current = { kind: "link" as const, url: "https://claude.ai/design/abc" };
     expect(openMockupHref("c1", { folder: "docs/mockups/x", current })).toBe("https://claude.ai/design/abc");
+  });
+});
+
+describe("versionLinks", () => {
+  afterEach(() => setMockupKey(null));
+  const versions = {
+    folder: "docs/mockups/c1",
+    current: {
+      kind: "versions" as const,
+      versions: [
+        { name: "A · Slider", folder: "a-slider", page: "docs/mockups/c1/a-slider/index.html" },
+        { name: "B · Field", folder: "b-field", page: "docs/mockups/c1/b-field/index.html" },
+      ],
+    },
+  };
+
+  it("gives each version's href under the card's mockup route", () => {
+    expect(versionLinks("c1", versions)).toEqual([
+      { name: "A · Slider", folder: "a-slider", href: "/api/cards/c1/mockup/a-slider/index.html" },
+      { name: "B · Field", folder: "b-field", href: "/api/cards/c1/mockup/b-field/index.html" },
+    ]);
+  });
+
+  it("builds them under a phone's key path", () => {
+    setMockupKey("k 1");
+    expect(versionLinks("c1", versions)[1]?.href).toBe("/api/m/k%201/cards/c1/mockup/b-field/index.html");
+  });
+
+  it("is empty unless the mockup is versions, and openMockupHref is null for versions", () => {
+    expect(versionLinks("c1", null)).toEqual([]);
+    expect(versionLinks("c1", { folder: "docs/mockups/c1", current: { kind: "pages", page: "docs/mockups/c1/index.html" } })).toEqual([]);
+    expect(openMockupHref("c1", versions)).toBeNull();
   });
 });

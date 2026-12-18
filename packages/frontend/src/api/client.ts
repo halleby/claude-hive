@@ -268,6 +268,9 @@ export const api = {
   good: (id: string, body: GoodBody) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/good`, body),
   // Spec: commit the mockup folder after all.
   keepMockup: (id: string) => request<unknown>("POST", `/cards/${encodeURIComponent(id)}/keep-mockup`),
+  // Mockup: pick one of the versions (`folder` names it); the others are deleted.
+  pickVersion: (id: string, folder: string) =>
+    request<unknown>("POST", `/cards/${encodeURIComponent(id)}/versions/${encodeURIComponent(folder)}/pick`),
   // `{ signoff: true }` is Review & sign off: the backend signs the card off by itself if the review asks nothing.
   review: (id: string, body?: ReviewBody) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/review`, body),
   // Sign off takes no options: Pause before the planner, set on the card, decides whether it pauses.

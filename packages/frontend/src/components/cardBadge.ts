@@ -41,7 +41,6 @@ export const STATE_ICON: Partial<Record<BadgeTone, IconName>> = {
   "needs-you": "badges.needs-you",
   working: "badges.working",
   stopped: "badges.stopped",
-  versions: "badges.versions",
   paused: "badges.paused",
 };
 

@@ -17,8 +17,8 @@ Make it look like the real thing. Read the app's code and styles first, and copy
 components into the mockup's own CSS, so the person judges the look and not a sketch.
 
 Name the current mockup through the `set_mockup` tool of the `hive` server (`mcp__hive__set_mockup`):
-- Set exactly one of `page` and `link`. A `page` is the `.html` file to open first, relative to your working folder,
-  inside the card's folder. A `link` is an https URL.
+- Set exactly one of `page`, `link` and `versions`. A `page` is the `.html` file to open first, relative to your
+  working folder, inside the card's folder. A `link` is an https URL. `versions` are for a real choice (see below).
 - Call it with the page to open as soon as your first mockup exists, and again whenever that page changes. Each call
   replaces the current mockup.
 - Iterate by editing the pages in place. Each change replaces the mockup: the person reloads the tab to see it.
@@ -37,4 +37,16 @@ talks to it.
 
 Leave the choice whether to keep the mockup to the person. Call `set_status` after your last `set_mockup`.
 
-**A minor or small card:** one page, in the state the person needs to judge it. Build versions only for a real choice.
+**A minor or small card:** one page, in the state the person needs to judge it.
+
+## Versions
+
+- Build versions only for a real choice: two or more, each in its own subfolder of the card's folder, named in
+  lowercase letters, digits and hyphens, such as `a-slider/`, with its own first page. Shared CSS can sit in the
+  card's folder.
+- Name them all in one `set_mockup` call with `versions`, each with a short name such as "A · Slider in the print
+  dialog" and its first page. No worktree, server or port per version.
+- End that turn `ready`: the person picks one with Pick a version on the page, not by a reply.
+- After a pick, your next message names the picked version. The hive has deleted the other folders: work on in the
+  picked one. When a later `set_mockup` replaces the versions with one page or a link, remove the version folders
+  that are no longer part of it.

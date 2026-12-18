@@ -46,6 +46,14 @@ export const mockupShape = {
     "The HTML page to open first, relative to your working folder, inside the card's mockup folder: " +
       "docs/mockups/<card>/index.html"),
   link: z.string().optional().describe("An https link to a mockup made elsewhere, such as a Claude Design link"),
+  versions: z.array(z.object({
+    name: z.string().describe("The version's short name, shown on the page: \"A · Slider in the print dialog\""),
+    page: z.string().describe(
+      "Its first HTML page, relative to your working folder, inside its own subfolder of the card's mockup folder: " +
+        "docs/mockups/<card>/a-slider/index.html"),
+  })).optional().describe(
+    "Two or more versions for a real choice, each in its own subfolder of the card's mockup folder; the person picks " +
+      "one with Pick a version"),
 };
 
 export const statusShape = {
@@ -84,9 +92,11 @@ export const HIVE_TOOLS = {
   },
   set_mockup: {
     description:
-      "Name the card's current mockup, which the card page links to. Set exactly one of page and link. A page is a " +
-      ".html file relative to your working folder, inside the card's mockup folder; a link is an https URL. Each " +
-      "call replaces the current mockup. Call it again whenever the page to open changes.",
+      "Name the card's current mockup, which the card page links to. Set exactly one of page, link and versions. A " +
+      "page is a .html file relative to your working folder, inside the card's mockup folder; a link is an https URL; " +
+      "versions are two or more, each with a name and a first page in its own subfolder of the card's mockup folder " +
+      "(lowercase letters, digits and hyphens). Each call replaces the current mockup. Call it again whenever the page " +
+      "to open changes.",
     shape: mockupShape,
   },
   set_status: {

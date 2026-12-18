@@ -361,7 +361,7 @@ describe("Hive.roles()", () => {
     expect(designer).not.toHaveProperty("planned");
     expect(designer.tools.map((t) => t.name)).toEqual(["set_mockup", "set_status"]);
     const input = designer.tools[0]!.input as { properties: Record<string, unknown> };
-    expect(Object.keys(input.properties)).toEqual(["page", "link"]);
+    expect(Object.keys(input.properties)).toEqual(["page", "link", "versions"]);
   });
 
   it("lists the project chat with its add_idea tool, and the idea draft with its report (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md, docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md)", () => {

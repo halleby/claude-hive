@@ -113,7 +113,6 @@ describe("tokens.css, layer 2: hive's role names", () => {
       ["--color-working", "var(--st-running)"],
       ["--color-needs-you", "var(--st-waiting)"],
       ["--color-stopped", "var(--st-error)"],
-      ["--color-versions", "var(--st-paused)"],
       ["--color-done", "var(--st-ended)"],
       ["--color-project-blue", "#5b8def"],
       ["--color-project-teal", "#22a99a"],
@@ -142,7 +141,7 @@ describe("tokens.css, layer 2: hive's role names", () => {
   });
 
   it("mixes each state's tint, ink and border from its one colour", () => {
-    for (const state of ["working", "needs-you", "stopped", "versions", "done"]) {
+    for (const state of ["working", "needs-you", "stopped", "done"]) {
       expect(value(tokens, LIGHT, `--color-${state}-bg`)).toBe(`color-mix(in srgb, var(--color-${state}) 14%, transparent)`);
       expect(value(tokens, LIGHT, `--color-${state}-text`)).toBe(`color-mix(in srgb, var(--color-${state}) 70%, var(--ink))`);
     }

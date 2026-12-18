@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { routeSkip, turnStatusLine, type CardDetail, type LaneActionState, type ReviewState } from "@hive/shared";
+import { routeSkip, turnStatusLine, versionCount, type CardDetail, type LaneActionState, type ReviewState } from "@hive/shared";
 import { ConfirmRow } from "./ConfirmRow";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
@@ -54,7 +54,7 @@ function reviewText(detail: CardDetail): string | null {
  */
 export function turnStatusText(detail: CardDetail): string | null {
   if (detail.turnRunning || detail.pending !== null || detail.state !== "needs-you") return null;
-  return turnStatusLine(detail.lane, detail.turnStatus);
+  return turnStatusLine(detail.lane, detail.turnStatus, versionCount(detail.mockup));
 }
 
 /** `turnStatusText` as a state line: "Spec ready" with the done circle, or what it waits for, with the hand. */

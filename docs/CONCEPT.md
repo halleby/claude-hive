@@ -25,7 +25,7 @@ Lanes are the columns, and projects are the rows (swimlanes). The page can also 
 | --- | --- | --- | --- |
 | **Ideas** | you | You type an idea: a title, and a text of two sentences or so. Or you make it from a project chat (see Project chat). You can edit both until it starts, and what it waits for (see Ideas that wait). | You drag it to Refine, or press Start. Or you press **Add & start** as you add it, in New idea or a chat's Make it an idea form. Neither while it waits for a card that isn't on main. |
 | **Refine** | you ⇄ product owner | A chat until the idea is clear. The product owner has already read the repo and the rulebook, and opens with a draft brief: the problem, who it's for, what done looks like, the result (what the card delivers, where it goes, and each step outside the repo), and what's out of scope. | You say **Good**: on to Mockup, or skip to Spec when there's nothing to show. The product owner has sized the card and recommended one of the two, and Good lists it first. It has also said which of Plan, Check and Try it the card can leave out, and you switch each on or off here (see Size and route). |
-| **Mockup** | you ⇄ designer | A clickable mockup: plain HTML pages the designer makes in the card's own folder, never inside the app, or a mockup you make yourself in Claude Design and paste as a link. You comment by pointing at the screen. A real choice can be built as versions to compare side by side. | You say **Good**, and choose whether to keep the mockup. |
+| **Mockup** | you ⇄ designer | A clickable mockup: plain HTML pages the designer makes in the card's own folder, never inside the app, or a mockup you make yourself in Claude Design and paste as a link. You comment by pointing at the screen. A real choice can be built as versions: each opens in its own tab, with a Pick button by it. | You say **Good**, and choose whether to keep the mockup. |
 | **Spec** | spec writer, then you | A full spec in the spec format, written in one go from the chats and the mockup. It includes the result, with each step outside the repo, and the technical design, worked out by reading the code. A blind review reads it. Its decisions come to you, and its fixes are applied. | You **sign off**, with **Pause before the planner** on if the card should wait, paused, in the next lane with nothing started. Sign-off refuses a spec whose result is missing or doesn't read. An amendment signs off on its own unless you take over. Until the first sign-off you can still put back a lane the route left out. |
 | **Plan** | planner | The build plan the spec deliberately leaves out: the steps in order, which chunk each agent owns, the tests, and how each step is checked. | The plan is written. A card whose route leaves Plan out skips this lane: sign-off goes to Build. When the spec needs code that isn't in the worktree, the planner says the card has to wait, and the lane offers Park first (see Park). A card signed off with Pause before the planner on waits here, paused, until Resume starts the planner. |
 | **Build** | developer | Brings in the latest main first, then builds to the plan. One developer per card, which hands chunks to its own subagents when the spec's Implementation strategy calls for several agents. A step outside the repo that waits for your yes is prepared on the branch and not run: the developer ends its turn. A step that needs no yes runs here. | It's built. |
@@ -91,7 +91,7 @@ A **lane action** is something you can do to a card in a lane: a button that mov
 | --- | --- |
 | **Ideas** | Start |
 | **Refine** | Good, Retry, Stop, Pause, Resume |
-| **Mockup** | Good, Pick a version, Pause, Resume |
+| **Mockup** | Good, Retry, Stop, Pause, Resume |
 | **Spec** | Review, Review & sign off, Sign off, Retry, Stop, Pause, Resume |
 | **Plan** | Park (on the plan's wait line only), Retry, Back to Spec, Stop, Pause, Resume |
 | **Build** | Retry, Back to Spec, Stop, Pause, Resume |
@@ -110,7 +110,8 @@ A **lane action** is something you can do to a card in a lane: a button that mov
 - **The card page and Home offer the same actions.** Home leaves out Send back, which you write on the card page, and asks before Land on main and Accept & land on main.
 - **Start is greyed while the idea waits** for a card that isn't on main, with "Start waits until “…” is on main.", and the drag to Refine is refused with the same words.
 - **Good in Refine needs a brief.** Until the product owner has written one, both Good buttons are greyed with "Good needs a brief: the product owner hasn't written one yet.", on the card page and on Home, and the server refuses Good with the same words.
-- **Park, Delete and Drop are card controls,** not lane actions: Delete and Drop end the card from any lane, and Park sends it back to Ideas from Refine through Try it. Park sits in the card's ⋯ above Delete card. The one lane action Park has is on the planner's wait line in Plan (see Park). Chatting, answering a question and the app's own controls in Try it aren't lane actions either.
+- **Park, Delete and Drop are card controls,** not lane actions: Delete and Drop end the card from any lane, and Park sends it back to Ideas from Refine through Try it. Park sits in the card's ⋯ above Delete card. The one lane action Park has is on the planner's wait line in Plan (see Park). Chatting, answering a question, Pick a version and the app's own controls in Try it aren't lane actions either: Pick is a button by each mockup version, since it acts on that version.
+- **Good waits for a pick.** While mockup versions wait, Good · keep and Good · don't keep are greyed with "Pick a version first.", and the server refuses Good with the same words. Pick deletes the other versions only after it asks, starts no turn, and tells the designer on your next message in Mockup. While versions wait, Home says "2 versions ready. Pick one, or reply to the designer."
 - **A paused card offers only Resume,** and Park and Delete card in its ⋯. A card a sign-off paused also offers Back to Spec, in Plan or Build.
 - **Pause is greyed while the card lands on main,** with "It can't pause while it lands on main."
 - **On a queued card, Pause asks first.** It takes the card out of the Land on main queue, and the cards behind it move up.
@@ -332,7 +333,7 @@ It works down a ladder:
 - **Entering Refine creates a worktree,** at `<repo>/.claude/worktrees/<card>`, on a branch `hive/<card>` taken from the latest main.
 - **Setup starts at once,** in the background while you chat. A setup session picks the local files the app needs from your checkout, such as `.env` files and local databases, and the hive copies them. It installs dependencies, and works out how to start the app and its tests on the card's own ports, marking which of the app's processes is the one you open. The app is the project's own, as you run it from your checkout, whatever the card is about: a separate tool in the repo isn't it. What the app serves is built from the worktree, never copied from your checkout.
 - **Refine reads the code from this clean copy,** never from your own checkout.
-- **Mockup versions get worktrees of their own.** The designer builds them one after another. When you pick one, the others are deleted.
+- **Mockup versions are subfolders of the card's folder,** `docs/mockups/<card>/<version>/`, each with its own first page. They get no worktree, branch or port. **Pick** by a version asks first, then deletes the other subfolders, and the picked page becomes the mockup.
 - **The tester sets the card's local data aside.** While the tester's turn runs, the hive copies the worktree's git-ignored data (a local database, uploads) to `~/.claude-hive/set-aside/<card>/`, runs the app, and puts the data back when the turn ends. The seeder's data stays.
 - **Each card has its own ports,** so its app runs beside your own copy. When the card leaves Build, Check or Try it, whatever still listens on them from its worktree is stopped.
 - **Lanes commit checkpoints freely** on the card's branch. The card shows how far it is behind main, and Build starts by bringing in the latest main.
@@ -391,7 +392,7 @@ In `docs/concept/the-page.md`: every view of the page and what it shows: Home, t
 
 1. **Ideas.** In flux you type: *"The printer font is too small for some users. Make it adjustable."*
 2. **Refine.** The product owner opens with a draft brief and asks: per printer, or for all printers? You answer per printer. After three rounds you say Good.
-3. **Mockup.** Two versions: a slider in the print dialog, and a field in the printer settings. You click B's field and write *"max 24"*, then say Good.
+3. **Mockup.** Two versions: a slider in the print dialog, and a field in the printer settings. You pick B, click its field and write *"max 24"*, then say Good.
 4. **Spec.** The spec is written in one go. The review flags one decision: what should existing printers get? You pick 12, then sign off.
 5. **Plan, Build and Check** run on their own.
    - Build finds that the settings table has no per-printer column. The spec keeper judges it minor, updates the spec and adds a line to its Amendments.

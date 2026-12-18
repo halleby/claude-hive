@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  LANE_ACTIONS, LANE_ACTION_LABEL, NO_BRIEF, laneActions, markDoneQuestion, runsAfterLandingReason, turnStatusLine,
+  LANE_ACTIONS, LANE_ACTION_LABEL, NO_BRIEF, PICK_FIRST, laneActions, markDoneQuestion, pickVersionReason,
+  runsAfterLandingReason, turnStatusLine, versionCount,
   type ChatItem, type ErrorAction, type LaneActionId, type LaneActionInput, type LaneActionState, type MockupInfo,
   type ReviewState, type ShipPlan, type WaitLink,
 } from "./index";
@@ -132,6 +133,38 @@ describe("laneActions", () => {
     expect(why("dont-keep", { lane: "mockup" })).toBe("enabled");
     expect(why("dont-keep", { lane: "mockup", turnRunning: true })).toBe("Wait for the designer to finish");
     expect(why("dont-keep", { lane: "mockup", pending: true })).toBe("Answer the designer first");
+  });
+
+  it("greys Keep and Don't keep with Pick a version first while versions wait, after the designer's busy reasons", () => {
+    const versions: MockupInfo = {
+      ...named,
+      current: {
+        kind: "versions",
+        versions: [
+          { name: "A · Slider", folder: "a-slider", page: "docs/mockups/c1/a-slider/index.html" },
+          { name: "B · Field", folder: "b-field", page: "docs/mockups/c1/b-field/index.html" },
+        ],
+      },
+      files: ["a-slider/index.html", "b-field/index.html"],
+    };
+    expect(PICK_FIRST).toBe("Pick a version first.");
+    for (const id of ["keep", "dont-keep"] as const) {
+      expect(why(id, { lane: "mockup", mockup: versions })).toBe("Pick a version first.");
+      expect(why(id, { lane: "mockup", mockup: versions, pending: true, turnRunning: true })).toBe("Answer the designer first");
+      expect(why(id, { lane: "mockup", mockup: versions, turnRunning: true })).toBe("Wait for the designer to finish");
+      // After the pick the mockup is the picked version's page, and Good goes ahead.
+      expect(why(id, { lane: "mockup", mockup: { ...versions, current: { kind: "pages", page: "docs/mockups/c1/b-field/index.html" } } }))
+        .toBe("enabled");
+    }
+    expect(versionCount(versions)).toBe(2);
+    expect(versionCount(named)).toBeUndefined();
+    expect(versionCount(null)).toBeUndefined();
+  });
+
+  it("greys Pick a version with the designer's busy reasons, and enables it while the designer is idle", () => {
+    expect(pickVersionReason({ pending: false, turnRunning: false })).toBeNull();
+    expect(pickVersionReason({ pending: false, turnRunning: true })).toBe("Wait for the designer to finish");
+    expect(pickVersionReason({ pending: true, turnRunning: true })).toBe("Answer the designer first");
   });
 
   it("greys Review with the first matching reason", () => {
@@ -471,6 +504,10 @@ describe("a talk lane's ready or waiting", () => {
   it("words the status line for each talk lane, and none elsewhere", () => {
     expect(turnStatusLine("refine", ready)).toBe("Brief ready");
     expect(turnStatusLine("mockup", ready)).toBe("Mockup ready");
+    // Versions that wait for a pick are counted on a ready turn; a waiting turn keeps its own words.
+    expect(turnStatusLine("mockup", ready, 2)).toBe("2 versions ready");
+    expect(turnStatusLine("mockup", ready, undefined)).toBe("Mockup ready");
+    expect(turnStatusLine("mockup", waiting, 2)).toBe("Waiting for your reply: where the guidance lives");
     expect(turnStatusLine("spec", ready)).toBe("Spec ready");
     expect(turnStatusLine("spec", waiting)).toBe("Waiting for your reply: where the guidance lives");
     expect(turnStatusLine("refine", null)).toBeNull();

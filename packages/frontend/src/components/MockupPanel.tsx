@@ -1,6 +1,9 @@
+import { useState } from "react";
 import type { MockupInfo } from "@hive/shared";
-import { mockupHref } from "../api/client";
-import { OPEN_MOCKUP, openMockupHref } from "./mockupLink";
+import { api, mockupHref } from "../api/client";
+import { ConfirmRow } from "./ConfirmRow";
+import { Button } from "./ui/Button";
+import { OPEN_MOCKUP, openMockupHref, versionLinks } from "./mockupLink";
 import styles from "./MockupPanel.module.css";
 
 export const LINK_WITHOUT_FILES_HINT =
@@ -14,10 +17,124 @@ function OpenLink({ href }: { href: string }) {
   );
 }
 
+/**
+ * Pick's state: null draws no Pick button (the card is paused or waits for Claude's API); a reason greys it with the
+ * reason as its title; `{ reason: null }` lets it be pressed.
+ */
+export type PickProp = { reason: string | null } | null;
+
+/** "You picked “B · Field” of 2 versions.", or null before a pick. */
+export function pickedLine(mockup: MockupInfo | null): string | null {
+  const picked = mockup?.picked;
+  if (!picked) return null;
+  return `You picked “${picked.name}” of ${picked.others.length + 1} versions.`;
+}
+
+/** The question Pick asks: the picked name, then every other name. */
+export function pickQuestion(name: string, others: string[]): string {
+  return `Pick “${name}”? The hive deletes the other versions: ${others.map((n) => `“${n}”`).join(", ")}.`;
+}
+
+function VersionRow({
+  cardId,
+  name,
+  folder,
+  href,
+  others,
+  pick,
+}: {
+  cardId: string;
+  name: string;
+  folder: string;
+  href: string;
+  others: string[];
+  pick: PickProp;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.pickVersion(cardId, folder);
+      setAsking(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not pick the version.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className={styles.version}>
+      <div className={styles.versionHead}>
+        <span className={styles.versionName}>{name}</span>
+        {/* No rel="noopener": it opens the tab in a new browsing context group, where the named target can't find it
+            again, so each click would open another tab. The page is served sandboxed with an opaque origin and no
+            allow-top-navigation, so it can neither read nor navigate the hive's tab. */}
+        <a className={styles.open} href={href} target={`mockup-${cardId}-${folder}`}>
+          Open ↗
+        </a>
+        {pick && !asking ? (
+          <Button compact disabled={pick.reason !== null} title={pick.reason ?? undefined} onClick={() => setAsking(true)}>
+            Pick
+          </Button>
+        ) : null}
+      </div>
+      {pick && asking ? (
+        <ConfirmRow
+          action={{ label: "Pick", confirm: pickQuestion(name, others) }}
+          busy={busy}
+          onConfirm={() => void confirm()}
+          onCancel={() => {
+            setAsking(false);
+            setError(null);
+          }}
+        />
+      ) : null}
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+/** The versions the designer made, side by side: each opens in its own tab, and Pick keeps one and deletes the rest. */
+export function VersionList({ cardId, mockup, pick }: { cardId: string; mockup: MockupInfo | null; pick: PickProp }) {
+  const links = versionLinks(cardId, mockup);
+  return (
+    <ul className={styles.versions}>
+      {links.map((v) => (
+        <VersionRow
+          key={v.folder}
+          cardId={cardId}
+          name={v.name}
+          folder={v.folder}
+          href={v.href}
+          others={links.filter((o) => o.folder !== v.folder).map((o) => o.name)}
+          pick={pick}
+        />
+      ))}
+    </ul>
+  );
+}
+
 /** The Mockup lane's panel: a link to the designer's current mockup, which opens in its own tab. */
-export function MockupPanel({ cardId, mockup }: { cardId: string; mockup: MockupInfo | null }) {
+export function MockupPanel({ cardId, mockup, pick = null }: { cardId: string; mockup: MockupInfo | null; pick?: PickProp }) {
   const current = mockup?.current ?? null;
+  if (current?.kind === "versions") {
+    return (
+      <div className={styles.panel}>
+        <VersionList cardId={cardId} mockup={mockup} pick={pick} />
+      </div>
+    );
+  }
   const href = openMockupHref(cardId, mockup);
+  const picked = pickedLine(mockup);
   if (!mockup || !current || !href) {
     return <p className={styles.empty}>The designer&apos;s mockup shows here once it has one.</p>;
   }
@@ -34,6 +151,7 @@ export function MockupPanel({ cardId, mockup }: { cardId: string; mockup: Mockup
     <div className={styles.panel}>
       <OpenLink href={href} />
       <code className={styles.path}>{current.page}</code>
+      {picked ? <p className={styles.note}>{picked}</p> : null}
       <p className={styles.note}>Reload the tab after the designer&apos;s changes.</p>
     </div>
   );
@@ -60,6 +178,7 @@ export function MockupLookBack({
       </div>
     );
   }
+  const picked = pickedLine(mockup);
   const canOpen = hasWorktree && mockup.files.length > 0;
   const href = openMockupHref(cardId, mockup);
   const files = canOpen ? (
@@ -76,6 +195,7 @@ export function MockupLookBack({
   if (mockup.kept) {
     return (
       <div className={styles.panel}>
+        {picked ? <p>{picked}</p> : null}
         <p>{hasWorktree ? `Kept in ${mockup.folder}/` : `Kept: on main at ${mockup.folder}/.`}</p>
         {files}
       </div>
@@ -84,6 +204,7 @@ export function MockupLookBack({
   // Not kept: its pages are still in the worktree until sign-off deletes them, so the mockup can still be opened.
   return (
     <div className={styles.panel}>
+      {picked ? <p>{picked}</p> : null}
       <p>{canOpen ? "Not kept." : "Not kept. Its pages were deleted at sign-off."}</p>
       {canOpen && href ? <OpenLink href={href} /> : null}
     </div>

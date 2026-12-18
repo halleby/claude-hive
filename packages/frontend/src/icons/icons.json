@@ -72,7 +72,6 @@
   "badges": {
     "needs-you": "hand",
     "working": "loader",
-    "versions": "git-compare",
     "stopped": "octagon-x",
     "paused": "pause",
     "limit-wait": "hourglass",

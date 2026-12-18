@@ -222,15 +222,6 @@ ul {
   --state-on-lamp: var(--color-on-stopped-lamp);
 }
 
-[data-state="versions"] {
-  --state-color: var(--color-versions);
-  --state-tint: var(--color-versions-bg);
-  --state-ink: var(--color-versions-text);
-  --state-border: var(--color-border);
-  --state-lamp: var(--color-versions-bg);
-  --state-on-lamp: var(--color-versions-text);
-}
-
 [data-state="paused"] {
   --state-color: var(--color-paused);
   --state-tint: var(--color-paused-bg);

@@ -287,6 +287,224 @@ describe("the Mockup lane", () => {
     });
   });
 
+  // Versions to pick (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md).
+  describe("versions", () => {
+    const A = "A · Slider in the print dialog";
+    const B = "B · Field in the printer settings";
+
+    /** Writes a version's first page in its own subfolder of the card's folder. */
+    const writeVersion = (dir: string, sub: string, text: string) => {
+      mkdirSync(join(dir, sub), { recursive: true });
+      writeFileSync(join(dir, sub, "index.html"), `<!doctype html><link rel=stylesheet href=../style.css><h1>${text}</h1>\n`);
+    };
+
+    /** A card in Mockup whose designer has built two versions, named them and ended its turn ready. */
+    async function withVersions() {
+      const m = await inMockup();
+      writeFileSync(join(m.dir, "style.css"), "h1 { color: red; }\n");
+      writeVersion(m.dir, "a-slider", "Slider");
+      writeVersion(m.dir, "b-field", "Field");
+      const answer = await m.designer.request.hiveTools!.setMockup!({
+        versions: [{ name: A, page: `${m.folder}/a-slider/index.html` }, { name: B, page: `${m.folder}/b-field/index.html` }],
+      });
+      await m.designer.request.hiveTools!.setStatus!({ status: "ready" });
+      m.designer.handlers.onTextBlock("Two versions: a slider and a field.");
+      m.designer.handlers.onSessionCreated();
+      await m.designer.end();
+      return { ...m, answer };
+    }
+
+    it("set_mockup saves two versions, answers with their names and sends mockup.updated", async () => {
+      const { id, folder, answer } = await withVersions();
+      expect(answer).toBe(`The Mockup panel now lists 2 versions: ${A}, ${B}. The person picks one.`);
+      const mockup = hive.card(id).mockup!;
+      expect(mockup.current).toEqual({
+        kind: "versions",
+        versions: [
+          { name: A, folder: "a-slider", page: `${folder}/a-slider/index.html` },
+          { name: B, folder: "b-field", page: `${folder}/b-field/index.html` },
+        ],
+      });
+      expect(mockup.picked).toBeNull();
+      expect(mockupEvents(id).at(-1)).toEqual(mockup);
+    });
+
+    it("set_mockup refuses one version, bad or twice-used names, a page outside a subfolder, a bad subfolder, two in one, and a missing page", async () => {
+      const { id, designer, folder, dir } = await inMockup();
+      const set = designer.request.hiveTools!.setMockup!;
+      writeFileSync(join(dir, "index.html"), "<p>top</p>");
+      writeVersion(dir, "a-slider", "Slider");
+      writeVersion(dir, "b-field", "Field");
+      writeVersion(dir, "Upper", "Upper");
+      writeFileSync(join(dir, "a-slider", "other.html"), "<p>other</p>");
+      const a = { name: A, page: `${folder}/a-slider/index.html` };
+      const b = { name: B, page: `${folder}/b-field/index.html` };
+      const before = events.length;
+
+      const refusals = [
+        await set({ versions: [a] }),
+        await set({ versions: [a, { ...b, name: "  " }] }),
+        await set({ versions: [a, { ...b, name: "x".repeat(61) }] }),
+        await set({ versions: [a, { ...b, name: A }] }),
+        await set({ versions: [a, { name: B, page: `${folder}/index.html` }] }),
+        await set({ versions: [a, { name: B, page: `${folder}/Upper/index.html` }] }),
+        await set({ versions: [a, { name: B, page: `${folder}/a-slider/other.html` }] }),
+        await set({ versions: [a, { name: B, page: `${folder}/c-missing/index.html` }] }),
+        await set({ versions: [a, b], page: `${folder}/index.html` }),
+      ];
+      for (const text of refusals) expect(text).toMatch(/^Not saved: /);
+      expect(refusals[0]).toContain("two or more");
+      expect(refusals[1]).toContain("1 to 60 characters");
+      expect(refusals[2]).toContain("has 61");
+      expect(refusals[3]).toContain(`two versions are named “${A}”`);
+      expect(refusals[4]).toContain("its own subfolder");
+      expect(refusals[5]).toContain("“Upper”");
+      expect(refusals[6]).toContain("share the subfolder a-slider");
+      expect(refusals[7]).toContain("doesn't exist");
+      expect(refusals[8]).toContain("exactly one of page, link and versions");
+      expect(hive.card(id).mockup!.current).toBeNull();
+      expect(events.slice(before).filter((e) => e.type === "mockup.updated")).toEqual([]);
+      // Names are trimmed, and 60 characters are enough.
+      const sixty = "y".repeat(60);
+      expect(await set({ versions: [{ ...a, name: `  ${sixty}  ` }, b] })).toBe(
+        `The Mockup panel now lists 2 versions: ${sixty}, ${B}. The person picks one.`);
+    });
+
+    it("Good is refused with Pick a version first while versions wait, keep or not", async () => {
+      const { id } = await withVersions();
+      await expect(hive.good(id, { keep: true })).rejects.toMatchObject({ status: 409, message: "Pick a version first." });
+      await expect(hive.good(id, { keep: false })).rejects.toMatchObject({ status: 409, message: "Pick a version first." });
+      expect(hive.card(id).lane).toBe("mockup");
+      expect(turnsOf("spec-writer")).toHaveLength(0);
+    });
+
+    it("Pick deletes the other versions' folders, makes the picked page the mockup, notes it, and stays in Mockup with no turn", async () => {
+      const { id, folder, dir } = await withVersions();
+      const turns = runner.turns.length;
+      await hive.pickVersion(id, "b-field");
+      expect(existsSync(join(dir, "a-slider"))).toBe(false);
+      expect(existsSync(join(dir, "b-field", "index.html"))).toBe(true);
+      expect(existsSync(join(dir, "style.css"))).toBe(true); // shared files stay
+      const card = hive.card(id);
+      expect(card.lane).toBe("mockup");
+      expect(runner.turns).toHaveLength(turns);
+      expect(card.mockup).toMatchObject({
+        current: { kind: "pages", page: `${folder}/b-field/index.html` },
+        picked: { name: B, others: [A], told: false },
+        files: ["b-field/index.html", "style.css"],
+      });
+      expect(mockupEvents(id).at(-1)).toEqual(card.mockup);
+      expect(card.chat.at(-1)).toMatchObject({
+        kind: "message", from: "hive", text: `You picked “${B}”. The other versions are deleted: “${A}”.`,
+      });
+      // Home's line goes back to today's, and Good goes ahead.
+      expect(hive.forYou().items.find((i) => i.card.id === id)).toMatchObject({
+        kind: "ready", text: "Mockup ready. Say Good, or reply to the designer.",
+      });
+      await hive.good(id, { keep: true });
+      expect(hive.card(id).lane).toBe("spec");
+    });
+
+    it("Pick refuses in the spec's order and leaves the versions as they are", async () => {
+      const { id, designer, dir } = await inMockup();
+      const { folder } = hive.card(id).mockup!;
+      writeVersion(dir, "a-slider", "Slider");
+      writeVersion(dir, "b-field", "Field");
+      await designer.request.hiveTools!.setMockup!({
+        versions: [{ name: A, page: `${folder}/a-slider/index.html` }, { name: B, page: `${folder}/b-field/index.html` }],
+      });
+      // A turn runs: the designer's first one.
+      await expect(hive.pickVersion(id, "b-field")).rejects.toMatchObject({ status: 409, message: "Wait for the designer to finish." });
+      // A question waits, said before the turn that asked it.
+      void designer.handlers.canUseTool("AskUserQuestion", {
+        questions: [{ question: "Which first?", header: "First", multiSelect: false,
+          options: [{ label: "A", description: "" }, { label: "B", description: "" }] }],
+      }, new AbortController().signal);
+      await settle();
+      await expect(hive.pickVersion(id, "b-field")).rejects.toMatchObject({ status: 409, message: "Answer the designer first." });
+      hive.answer(hive.card(id).pending!.id, { answers: { "Which first?": "B" } });
+      await designer.end();
+      // An unknown or stale folder.
+      await expect(hive.pickVersion(id, "c-gone")).rejects.toMatchObject({ status: 409, message: "There's no version “c-gone” to pick." });
+      // Paused, said first.
+      await hive.pause(id);
+      await expect(hive.pickVersion(id, "b-field")).rejects.toMatchObject({ status: 409, message: "The card is paused. Resume it first." });
+      expect(existsSync(join(dir, "a-slider"))).toBe(true);
+      expect(hive.card(id).mockup!.current!.kind).toBe("versions");
+      expect(hive.card(id).mockup!.picked ?? null).toBeNull();
+    });
+
+    it("Pick waits while the card waits for Claude's API, and works only in Mockup", async () => {
+      const { id, designer, dir } = await inMockup();
+      const { folder } = hive.card(id).mockup!;
+      writeVersion(dir, "a-slider", "Slider");
+      writeVersion(dir, "b-field", "Field");
+      await designer.request.hiveTools!.setMockup!({
+        versions: [{ name: A, page: `${folder}/a-slider/index.html` }, { name: B, page: `${folder}/b-field/index.html` }],
+      });
+      await designer.end({
+        kind: "error", message: "API Error: Overloaded",
+        apiError: { kind: "passing", error: "overloaded", text: "API Error: Overloaded" },
+      });
+      expect(hive.card(id).waiting).not.toBeNull();
+      await expect(hive.pickVersion(id, "b-field")).rejects.toMatchObject({
+        status: 409, message: "The card waits to try Claude's API again. Stop it first.",
+      });
+      expect(existsSync(join(dir, "a-slider"))).toBe(true);
+
+      const other = await withPages();
+      await hive.good(other.id, { keep: false });
+      await expect(hive.pickVersion(other.id, "b-field")).rejects.toMatchObject({
+        status: 409, message: "Pick a version works while the card is in Mockup.",
+      });
+    });
+
+    it("the designer's first message after a pick names the picked folder; the chat keeps your words, and the next has no line", async () => {
+      const { id, folder } = await withVersions();
+      await hive.pickVersion(id, "b-field");
+      hive.sendMessage(id, "Make the field wider.");
+      const first = runner.last;
+      expect(first.request.message).toBe(
+        `The person picked “${B}” with Pick a version. The hive deleted the other versions' folders. ` +
+          `Work on in ${folder}/b-field/.\n\nMake the field wider.`);
+      expect(hive.card(id).chat.filter((c) => c.kind === "message" && c.from === "you").map((c) => c.kind === "message" && c.text))
+        .toEqual(["Make the field wider."]);
+      expect(hive.card(id).mockup!.picked).toEqual({ name: B, others: [A], told: true });
+      await first.end();
+      hive.sendMessage(id, "And a label.");
+      expect(runner.last.request.message).toBe("And a label.");
+    });
+
+    it("a later page in the picked folder keeps the pick, and the spec writer hears of it", async () => {
+      const { id, folder, dir } = await withVersions();
+      await hive.pickVersion(id, "b-field");
+      hive.sendMessage(id, "Add a second page.");
+      const designer = runner.last;
+      writeFileSync(join(dir, "b-field", "settings.html"), "<p>settings</p>");
+      expect(await designer.request.hiveTools!.setMockup!({ page: `${folder}/b-field/settings.html` }))
+        .toBe(`The Mockup panel now opens ${folder}/b-field/settings.html.`);
+      await designer.end();
+      expect(hive.card(id).mockup!.picked).toEqual({ name: B, others: [A], told: true });
+      await hive.good(id, { keep: true });
+      const message = turnsOf("spec-writer").at(-1)!.request.message;
+      expect(message).toContain(
+        `The designer built 2 versions, and the person picked “${B}”, at ${folder}/b-field/settings.html. ` +
+          `The hive deleted the others: “${A}”.`);
+    });
+
+    it("a new set of versions clears an earlier pick", async () => {
+      const { id, folder, dir } = await withVersions();
+      await hive.pickVersion(id, "b-field");
+      hive.sendMessage(id, "Try two more.");
+      writeVersion(dir, "c-menu", "Menu");
+      writeVersion(dir, "d-dial", "Dial");
+      await runner.last.request.hiveTools!.setMockup!({
+        versions: [{ name: "C · Menu", page: `${folder}/c-menu/index.html` }, { name: "D · Dial", page: `${folder}/d-dial/index.html` }],
+      });
+      expect(hive.card(id).mockup).toMatchObject({ current: { kind: "versions" }, picked: null });
+    });
+  });
+
   describe("the folder's files", () => {
     it("skips dot entries and symlinks, lists nested files sorted, and stops at 200", () => {
       const dir = join(repo.root, "m");

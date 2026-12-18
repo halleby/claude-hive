@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, QUEUED_TO_LAND, canPark, landOwedQuestion, lanesBefore, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, QUEUED_TO_LAND, canPark, landOwedQuestion, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
@@ -683,10 +683,15 @@ function RefineView({ live, onMoved }: ViewProps) {
 function MockupView({ live, onMoved }: ViewProps) {
   const { detail } = live;
   const actions = cardActions(detail);
+  // Pick waits while the card is paused or waits for Claude's API, as every press does.
+  const pick =
+    detail.paused || detail.waiting
+      ? null
+      : { reason: pickVersionReason({ pending: detail.pending !== null, turnRunning: detail.turnRunning }) };
   return (
     <ChatLane live={live} onMoved={onMoved} layout="even" chatTitle="Designer" actions={actions} state={turnStatusText(detail) ? <TurnStatusLine detail={detail} /> : undefined}>
       <Panel title="Mockup" data-focus="">
-        <MockupPanel cardId={detail.id} mockup={detail.mockup} />
+        <MockupPanel cardId={detail.id} mockup={detail.mockup} pick={pick} />
       </Panel>
       <FoldPanel id="mockup:brief" title="Brief" summary={detail.brief ? briefSummary(detail.brief) : []}>
         <BriefPanel brief={detail.brief} />

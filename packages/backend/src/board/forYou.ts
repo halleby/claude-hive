@@ -42,6 +42,11 @@ export interface WaitInput {
    */
   owed?: OwedStep | null;
   landedCommit?: string | null;
+  /**
+   * The number of mockup versions that wait for Pick a version, read in Mockup (shared `versionCount`): a ready
+   * designer turn names them (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md). Missing reads as none.
+   */
+  versions?: number;
 }
 
 /** A talk lane's Home line when its session said ready: what's ready, then the next step. */
@@ -53,11 +58,16 @@ const READY_TEXT: Partial<Record<Lane, string>> = {
 
 /**
  * A talk lane's own line: `ready` for a session that said so, its words for one that waits, and today's line when it
- * said neither.
+ * said neither. In Mockup, `versions` that wait for a pick make a ready turn say so, since Good waits for the pick.
  */
-function talkLine(lane: Lane, status: TurnStatus | null | undefined, fallback: string): { kind: ForYouKind; text: string } {
-  if (status?.status === "ready") return { kind: "ready", text: READY_TEXT[lane] ?? fallback };
-  return { kind: "your-turn", text: (status && turnStatusLine(lane, status)) ?? fallback };
+function talkLine(
+  lane: Lane, status: TurnStatus | null | undefined, fallback: string, versions?: number,
+): { kind: ForYouKind; text: string } {
+  if (status?.status === "ready") {
+    if (lane === "mockup" && versions) return { kind: "ready", text: `${versions} versions ready. Pick one, or reply to the designer.` };
+    return { kind: "ready", text: READY_TEXT[lane] ?? fallback };
+  }
+  return { kind: "your-turn", text: (status && turnStatusLine(lane, status, versions)) ?? fallback };
 }
 
 /**
@@ -83,7 +93,7 @@ export function whatItWants(input: WaitInput): { kind: ForYouKind; text: string 
     case "refine":
       return talkLine(lane, turnStatus, "Reply to the product owner, or say Good.");
     case "mockup":
-      return talkLine(lane, turnStatus, "Reply to the designer, or say Good.");
+      return talkLine(lane, turnStatus, "Reply to the designer, or say Good.", input.versions);
     case "spec":
       // The review's state says more than the writer's status does, so its two lines stay as they are.
       if (review === "fresh") return { kind: "sign-off", text: "Reviewed. Sign off, or reply to the spec writer." };

@@ -414,7 +414,6 @@
   --color-working: var(--st-running);
   --color-needs-you: var(--st-waiting);
   --color-stopped: var(--st-error);
-  --color-versions: var(--st-paused);
   --color-done: var(--st-ended);
   /* A state's tint is 14% of its colour over transparent, its text 70% of it mixed with ink, its border 55% */
   --color-working-bg: color-mix(in srgb, var(--color-working) 14%, transparent);
@@ -422,8 +421,6 @@
   --color-needs-you-bg: color-mix(in srgb, var(--color-needs-you) 14%, transparent);
   --color-needs-you-text: color-mix(in srgb, var(--color-needs-you) 70%, var(--ink));
   --color-needs-you-border: color-mix(in srgb, var(--color-needs-you) 55%, transparent);
-  --color-versions-bg: color-mix(in srgb, var(--color-versions) 14%, transparent);
-  --color-versions-text: color-mix(in srgb, var(--color-versions) 70%, var(--ink));
   --color-stopped-bg: color-mix(in srgb, var(--color-stopped) 14%, transparent);
   --color-stopped-text: color-mix(in srgb, var(--color-stopped) 70%, var(--ink));
   --color-stopped-border: color-mix(in srgb, var(--color-stopped) 55%, transparent);
@@ -437,14 +434,14 @@
   --color-neutral: var(--st-idle);
   --color-neutral-bg: color-mix(in srgb, var(--color-neutral) 14%, transparent);
   --color-neutral-text: color-mix(in srgb, var(--color-neutral) 70%, var(--ink));
-  /* Paused (docs/specs/2026-12-04-pause-a-card.md): the neutral grey, never a lamp and never the violet of versions */
+  /* Paused (docs/specs/2026-12-04-pause-a-card.md): the neutral grey, never a lamp */
   --color-paused: var(--color-neutral);
   --color-paused-bg: var(--color-neutral-bg);
   --color-paused-text: var(--color-neutral-text);
   /* The accent chip ("Recommended"): its border, the accent at 45% */
   --color-accent-border: color-mix(in srgb, var(--accent) 45%, transparent);
-  /* What needs you, lit (Andon's discipline): needs you and stopped as filled lamps with their own ink. Working and
-     versions never light up; their colours stay tints */
+  /* What needs you, lit (Andon's discipline): needs you and stopped as filled lamps with their own ink. Working
+     never lights up; its colour stays a tint */
   --color-needs-you-lamp: var(--lamp-waiting);
   --color-on-needs-you-lamp: var(--on-lamp-waiting);
   --color-stopped-lamp: var(--lamp-error);

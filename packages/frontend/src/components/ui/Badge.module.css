@@ -33,11 +33,6 @@
   color: var(--color-stopped-text);
 }
 
-.badge[data-tone="versions"] {
-  background: var(--color-versions-bg);
-  color: var(--color-versions-text);
-}
-
 .badge[data-tone="paused"] {
   background: var(--color-paused-bg);
   color: var(--color-paused-text);

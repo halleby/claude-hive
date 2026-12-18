@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation } from "react-router";
 import {
-  LANES, leavesOutLine, routeSkip, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
+  LANES, leavesOutLine, pickVersionReason, routeSkip, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
 } from "@hive/shared";
 import { api, resultHref } from "../api/client";
 import { ResultWhat } from "./ResultParts";
@@ -20,6 +20,7 @@ import { LandConfirm } from "./LandConfirm";
 import { usePhoneWidth } from "./phone";
 import { useRemote } from "./remote";
 import { OPEN_MOCKUP, openMockupHref } from "./mockupLink";
+import { VersionList } from "./MockupPanel";
 import { PauseSwitch } from "./PauseSwitch";
 import { PendingCard } from "./PendingCard";
 import { Markdown } from "./ui/Markdown";
@@ -75,7 +76,11 @@ function AppLine({ app }: { app: ForYouApp | null }) {
  * A Mockup entry's link to the designer's current mockup, built as the card page's Mockup panel builds it, or the line
  * that says there's none yet (docs/specs/2026-11-30-mockup-entry-on-for-you-links-to-the-moc.md).
  */
-function MockupLine({ cardId, mockup }: { cardId: string; mockup: ForYouItem["mockup"] }) {
+function MockupLine({ cardId, mockup, pending }: { cardId: string; mockup: ForYouItem["mockup"]; pending: boolean }) {
+  if (mockup?.current?.kind === "versions") {
+    // A card on Home is never paused or waiting for Claude's API.
+    return <VersionList cardId={cardId} mockup={mockup} pick={{ reason: pickVersionReason({ pending, turnRunning: false }) }} />;
+  }
   const href = openMockupHref(cardId, mockup);
   if (!href) return <p className={styles.appLine}>No mockup yet</p>;
   return (
@@ -448,7 +453,7 @@ export function ForYouEntry({
           </p>
         ) : null}
         {/* Decided on the lane, so a Mockup card with no stored mockup still says there's none yet. */}
-        {item.card.lane === "mockup" ? <MockupLine cardId={item.card.id} mockup={item.mockup} /> : null}
+        {item.card.lane === "mockup" ? <MockupLine cardId={item.card.id} mockup={item.mockup} pending={item.pending !== null} /> : null}
         <WhatYouGet value={item.whatYouGet} />
         <TheResult cardId={item.card.id} result={item.result} />
         <TheIdea text={item.idea ?? null} />

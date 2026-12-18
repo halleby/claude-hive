@@ -42,7 +42,7 @@ claude-hive/
 │           ├── icons/         # The icon sets' master copy: svg/ (57 line icons), icons.json (hive's ids for them), projects/ (124 two-tone project icons, one per id of shared PROJECT_ICONS), LICENSE-ICONS, icons.ts (IconName, iconMarkup, projectIconMarkup), README.md
 │           ├── components/
 │           │   ├── ui/        # Button, icon button, icon, segmented control, badge (the status pill), panel, chip, switch, chat bubble, text box, text field (TextField, the one-line twin of TextBox; both carry noPasswordManagers.ts's ignore attributes)
-│           │   └── ...        # Card tile, spec view with comments, mockup frame, version compare
+│           │   └── ...        # Card tile, spec view with comments, mockup frame, version list
 │           └── api/           # REST client and SSE subscription
 ├── .impeccable/              # config.json (design detector ignores); design.json, DESIGN.md's sidecar
 ├── PRODUCT.md                 # The product in brief, written from CONCEPT.md, which wins where they differ

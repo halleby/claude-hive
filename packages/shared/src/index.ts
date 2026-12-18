@@ -94,12 +94,35 @@ export interface Brief {
 
 // ---------- The mockup ----------
 
+/**
+ * One of the versions the designer built for a real choice, each in its own subfolder of the card's folder
+ * (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md).
+ */
+export interface MockupVersion {
+  /** The designer's name for it, shown on the page: "A · Slider in the print dialog". */
+  name: string;
+  /** Its subfolder's name in the card's folder, and the pick route's :v: "a-slider". */
+  folder: string;
+  /** Its first page, relative to the worktree: "docs/mockups/<card>/a-slider/index.html". */
+  page: string;
+}
+
 /** What the designer last named with set_mockup (docs/specs/2026-11-28-mockup-lane-and-designer-role.md). */
 export type MockupRef =
   /** The page to open, relative to the worktree: "docs/mockups/<card>/index.html". */
   | { kind: "pages"; page: string }
   /** A Claude Design mockup, or any https page you pasted. */
-  | { kind: "link"; url: string };
+  | { kind: "link"; url: string }
+  /** Two or more versions to pick from with Pick a version; the pick makes the picked one `pages`. */
+  | { kind: "versions"; versions: MockupVersion[] };
+
+/** What Pick a version recorded: the version you picked, the others it deleted, and whether the designer heard of it. */
+export interface MockupPick {
+  name: string;
+  others: string[];
+  /** The designer's next message named the pick. */
+  told: boolean;
+}
 
 /** The card's mockup, once it has entered Mockup. */
 export interface MockupInfo {
@@ -111,6 +134,8 @@ export interface MockupInfo {
   kept: boolean | null;
   /** The folder's files, relative to it, read now; [] once the folder or worktree is gone. */
   files: string[];
+  /** The version you picked with Pick a version; null or missing until a pick, and after a new set_mockup. */
+  picked?: MockupPick | null;
 }
 
 // ---------- The spec and the plan ----------

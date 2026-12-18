@@ -2,7 +2,7 @@
 // order, driven through a fake runner on a throwaway repo, or with cards placed straight in a lane.
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -147,6 +147,18 @@ describe("what a waiting card wants", () => {
       for (const lane of ["refine", "mockup", "spec"] as Lane[]) {
         expect(said(lane, waiting)).toEqual({ kind: "your-turn", text: "Waiting for your reply: per printer or all printers" });
       }
+    });
+
+    // docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md, The ready line while versions wait
+    it("names the versions that wait for a pick on a ready Mockup turn, and keeps a waiting turn's own words", () => {
+      const withVersions = (turnStatus: typeof ready | typeof waiting, versions?: number) =>
+        whatItWants({ lane: "mockup", pending: null, lastChat: undefined, review: null, turnStatus, versions });
+      expect(withVersions(ready, 2)).toEqual({ kind: "ready", text: "2 versions ready. Pick one, or reply to the designer." });
+      expect(withVersions(ready)).toEqual({ kind: "ready", text: "Mockup ready. Say Good, or reply to the designer." });
+      expect(withVersions(waiting, 2)).toEqual({ kind: "your-turn", text: "Waiting for your reply: per printer or all printers" });
+      // Only Mockup reads the count.
+      expect(whatItWants({ lane: "refine", pending: null, lastChat: undefined, review: null, turnStatus: ready, versions: 2 }))
+        .toEqual({ kind: "ready", text: "Brief ready. Say Good, or reply to the product owner." });
     });
 
     it("leaves a question, an error line and Spec's review lines first", () => {
@@ -659,6 +671,36 @@ describe("Hive.forYou", () => {
     writeFileSync(join(hive.card(id).worktreePath!, folder, "index.html"), "<p>x</p>");
     await designer.request.hiveTools!.setMockup!({ page: `${folder}/index.html` });
     expect(actionsOf(id)?.[0]).toMatchObject({ id: "keep", enabled: true, reason: null });
+  });
+
+  // docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md: versions that wait for a pick say so on Home, and
+  // grey both Goods with Pick a version first until the pick.
+  it("says 2 versions ready on a Mockup card whose versions wait, greys both Goods, and reads as before after the pick", async () => {
+    const { id } = await waitingInRefine();
+    await hive.good(id);
+    const designer = runner.last;
+    const worktree = hive.card(id).worktreePath!;
+    const folder = hive.card(id).mockup!.folder;
+    for (const sub of ["a-slider", "b-field"]) {
+      mkdirSync(join(worktree, folder, sub), { recursive: true });
+      writeFileSync(join(worktree, folder, sub, "index.html"), `<p>${sub}</p>`);
+    }
+    await designer.request.hiveTools!.setMockup!({
+      versions: [{ name: "A · Slider", page: `${folder}/a-slider/index.html` }, { name: "B · Field", page: `${folder}/b-field/index.html` }],
+    });
+    await designer.request.hiveTools!.setStatus!({ status: "ready" });
+    designer.handlers.onSessionCreated();
+    await designer.end();
+    const entry = () => hive.forYou().items.find((i) => i.card.id === id)!;
+    expect(entry()).toMatchObject({ kind: "ready", text: "2 versions ready. Pick one, or reply to the designer." });
+    expect(entry().actions).toEqual([
+      { id: "keep", label: "Good · keep in docs/mockups", primary: true, enabled: false, reason: "Pick a version first." },
+      { id: "dont-keep", label: "Good · don't keep", primary: false, enabled: false, reason: "Pick a version first." },
+      { id: "pause", label: "Pause", primary: false, enabled: true, reason: null },
+    ]);
+    await hive.pickVersion(id, "b-field");
+    expect(entry()).toMatchObject({ kind: "ready", text: "Mockup ready. Say Good, or reply to the designer." });
+    expect(entry().actions[0]).toMatchObject({ id: "keep", enabled: true, reason: null });
   });
 
   // docs/specs/2026-11-30-mockup-entry-on-for-you-links-to-the-moc.md: the entry carries the card's MockupInfo, and

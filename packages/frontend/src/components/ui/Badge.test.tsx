@@ -4,7 +4,7 @@ import { Badge, type BadgeTone } from "./Badge";
 
 const css = import.meta.glob<string>("./Badge.module.css", { query: "?raw", import: "default", eager: true })["./Badge.module.css"]!;
 
-const TONES: BadgeTone[] = ["needs-you", "working", "stopped", "versions", "done", "neutral"];
+const TONES: BadgeTone[] = ["needs-you", "working", "stopped", "done", "neutral"];
 
 describe("Badge, the status pill", () => {
   it.each(TONES)("carries its tone %s, and its word as text", (tone) => {
@@ -48,7 +48,6 @@ describe("Badge, the status pill", () => {
     ["needs-you", "badges.needs-you", "hand"],
     ["working", "badges.working", "loader"],
     ["stopped", "badges.stopped", "octagon-x"],
-    ["versions", "badges.versions", "git-compare"],
     ["done", "lanes.done", "circle-check"],
   ] as const)("draws %s's icon, %s (%s), in front of the word", (tone, icon, _file) => {
     render(<Badge tone={tone}>A word</Badge>);
@@ -94,7 +93,7 @@ describe("Badge, the status pill", () => {
   });
 
   it("takes each state's tint and ink from its role tokens, and the icon takes the ink", () => {
-    for (const state of ["needs-you", "working", "stopped", "versions", "done"]) {
+    for (const state of ["needs-you", "working", "stopped", "done"]) {
       const rule = css.slice(css.indexOf(`.badge[data-tone="${state}"] {`));
       expect(rule).toMatch(new RegExp(`^[^}]*background: var\\(--color-${state}-bg\\)`));
       expect(rule).toMatch(new RegExp(`^[^}]*color: var\\(--color-${state}-text\\)`));
