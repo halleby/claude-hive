@@ -2,14 +2,15 @@
 // the card page and For you both read, so the two can't disagree. It decides only what the page offers: the server's
 // own guards stay as they are and have the last word.
 import type { ChatItem, Lane, MockupInfo, ReviewState, ShipPlan, TurnStatus } from "./index";
+import { dropQuestion } from "./drop";
 import { parkQuestion, parkWaitCard } from "./park";
 import type { StepState, StepWhen } from "./result";
-import { startWaitReason, waitsLeft, type WaitLink } from "./waits";
+import { startWaitReason, waitsLeft, type DeletedWith, type WaitLink } from "./waits";
 
 export type LaneActionId =
   | "start" | "good" | "skip-mockup" | "keep" | "dont-keep" | "review" | "review-signoff" | "signoff" | "retry" | "back-to-spec" | "back-to-build" | "move-on"
   | "send-back" | "accept-land" | "accept" | "land" | "discard-and-land" | "leave-queue" | "back-to-tryit" | "stop" | "pause" | "resume" | "park"
-  | "run-step" | "mark-done";
+  | "run-step" | "mark-done" | "back-to-refine" | "narrow" | "drop";
 
 /**
  * Each lane's actions, in display order. Every action an error line can carry is in its lane's list: an action left
@@ -29,8 +30,10 @@ export const LANE_ACTIONS = {
   // only on the line that carries it: a plan that has to wait, where it's the main button
   // (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The actions).
   plan: ["park", "retry", "back-to-spec", "stop", "pause", "resume"],
-  build: ["retry", "back-to-spec", "stop", "pause", "resume"],
-  check: ["retry", "back-to-build", "move-on", "back-to-spec", "stop", "pause", "resume"],
+  // Back to Refine, Narrow the scope and Drop are the ways out of a severe verdict, offered only on the line that carries
+  // them (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Lane actions).
+  build: ["retry", "back-to-spec", "back-to-refine", "narrow", "drop", "stop", "pause", "resume"],
+  check: ["retry", "back-to-build", "move-on", "back-to-spec", "back-to-refine", "narrow", "drop", "stop", "pause", "resume"],
   // A Send back whose pick failed offers both lanes on its error line (docs/specs/2026-11-28-try-it-send-back.md)
   // Stop ends the seeder while it prepares the test data (docs/specs/2026-12-03-test-data-for-try-it.md), and a step or
   // its read-back while it runs. Run the step and Mark it done act on a step outside the repo still owed
@@ -72,6 +75,9 @@ export const LANE_ACTION_LABEL: Record<LaneActionId, string> = {
   park: "Park",
   "run-step": "Run the step",
   "mark-done": "Mark it done",
+  "back-to-refine": "Back to Refine",
+  narrow: "Narrow the scope",
+  drop: "Drop",
 };
 
 /** The page's main button for its lane. Try it's depends on the feedback box and the owed step: `laneActions` decides it. */
@@ -176,6 +182,10 @@ export function markDoneQuestion(name: string): string {
  */
 function confirmLine(id: LaneActionId, input: LaneActionInput): string | null {
   if (id === "park") return parkQuestion(input.branch ?? null, parkWaitCard(input));
+  if (id === "drop") {
+    const chain = input.deletedWith ?? null;
+    return dropQuestion(input.title ?? "this card", input.branch ?? null, chain?.goes ?? [], chain?.stays ?? []);
+  }
   if (id === "mark-done" && input.step) return markDoneQuestion(input.step.name);
   // Accept & land on main asks what Land on main asks: a step that doesn't run after the landing is still owed.
   if (id === "accept-land" && input.step && input.step.when !== "after") return landOwedQuestion(input.step.name);
@@ -192,12 +202,24 @@ function confirmLine(id: LaneActionId, input: LaneActionInput): string | null {
  * or, for a card that Check stopped, send it back to Build for one more round or move it on to Try it. In Try it, a
  * Send back whose pick failed offers Back to Build and Back to Spec, which send your stored words there. A Review & sign
  * off review the restart cut off offers Review & sign off again. A plan that has to wait offers Park first
- * (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md). Offered only while the line is its lane's last chat
- * line, and only the ones its lane lists.
+ * (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md). A severe verdict in Build or Check offers its ways out:
+ * Back to Spec, Back to Refine, Narrow the scope and Drop (docs/specs/2026-12-16-way-out-for-stopped-cards.md). Offered
+ * only while the line is its lane's last chat line, and only the ones its lane lists.
  */
 export type ErrorAction = Extract<
-  LaneActionId, "retry" | "review" | "review-signoff" | "back-to-spec" | "back-to-build" | "move-on" | "park"
+  LaneActionId,
+  "retry" | "review" | "review-signoff" | "back-to-spec" | "back-to-build" | "move-on" | "park" | "back-to-refine" | "narrow" | "drop"
 >;
+
+/**
+ * The card stopped: the lane's newest chat line is an error that isn't a plan's wait
+ * (docs/specs/2026-12-16-way-out-for-stopped-cards.md, The stopped state). A plan's wait line asks you to park, and
+ * nothing failed there, so it stays needs you. The server and the card page both read the state from this; an open
+ * question or permission wins over it, which the caller checks.
+ */
+export function stoppedBy(last: ChatItem | null | undefined): boolean {
+  return last?.kind === "error" && !last.wait;
+}
 
 /** The error actions a lane lists: what an error line written to lane `L` may carry. */
 export type LaneErrorAction<L extends Lane> = Extract<(typeof LANE_ACTIONS)[L][number], ErrorAction>;
@@ -276,6 +298,10 @@ export interface LaneActionInput {
    * Missing reads as `step?.landed`.
    */
   landed?: boolean;
+  /** The card's title, which Drop's question names. Missing reads as "this card". */
+  title?: string;
+  /** What Drop does to the ideas that wait for the card, which its question names. Missing or null reads as none. */
+  deletedWith?: DeletedWith | null;
 }
 
 /** A step or its read-back runs now. */
@@ -398,7 +424,10 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
     case "retry":
     case "back-to-build":
     case "move-on":
-    case "park": {
+    case "park":
+    case "back-to-refine":
+    case "narrow":
+    case "drop": {
       const listed = last?.kind === "error" && last.actions.includes(id);
       return { ...greyed(input.turnRunning ? "Wait for the running turn to finish" : null), offered: listed };
     }
@@ -473,7 +502,8 @@ export const RECOMMENDED_SUFFIX = " (Recommended)";
  * plan's wait, Park comes first and is the main button: the line, the lane bar and Home all read this one order
  * (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The actions). In Try it the main button is Send back
  * while the feedback box has text, else Accept & land on main, beside Run the step only while what's owed runs after
- * the landing; plain Accept never is.
+ * the landing; plain Accept never is. On an error line that names a `recommended` way out, that action comes first and
+ * is the only main button (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Lane actions).
  */
 export function laneActions(input: LaneActionInput): LaneActionState[] {
   const last = input.lastChat;
@@ -489,21 +519,26 @@ export function laneActions(input: LaneActionInput): LaneActionState[] {
         ? all.filter((id) => LANDED_SHIP.has(id))
         : all;
   const routed = input.lane === "refine" && input.route ? ROUTE_ACTION[input.route] : null;
-  const recommended = routed && ids.includes(routed) ? routed : null;
+  // The keeper's way out, on the severe line that lists it.
+  const wayOut = last?.kind === "error" && last.recommended && last.actions.includes(last.recommended)
+    && ids.includes(last.recommended) ? last.recommended : null;
+  const recommended = wayOut ?? (routed && ids.includes(routed) ? routed : null);
   const ordered = recommended ? [recommended, ...ids.filter((id) => id !== recommended)] : ids;
   return ordered.flatMap((id) => {
     const { offered, enabled, reason } = rule(id, input);
     if (!offered) return [];
     const confirm = confirmLine(id, input);
     const label = id === recommended ? `${LANE_ACTION_LABEL[id]}${RECOMMENDED_SUFFIX}` : LANE_ACTION_LABEL[id];
-    const primary = recommended && (id === "good" || id === "skip-mockup")
-      ? id === recommended
-      // Park is the main button on a plan's wait, the one line that carries it.
-      : PRIMARY.has(id) || (id === "park" && last?.kind === "error" && !!last.wait)
-        // Run the step is the main action in Try it, and in Ship once the card has landed; before that, Land on main is.
-        || (id === "run-step" && (input.lane === "tryit" || !!input.step?.landed))
-        || (id === "send-back" && input.hasFeedback)
-        || (id === "accept-land" && !input.hasFeedback && (!input.step || input.step.when === "after"));
+    const primary = wayOut
+      ? id === wayOut
+      : recommended && (id === "good" || id === "skip-mockup")
+        ? id === recommended
+        // Park is the main button on a plan's wait, the one line that carries it.
+        : PRIMARY.has(id) || (id === "park" && last?.kind === "error" && !!last.wait)
+          // Run the step is the main action in Try it, and in Ship once the card has landed; before that, Land on main is.
+          || (id === "run-step" && (input.lane === "tryit" || !!input.step?.landed))
+          || (id === "send-back" && input.hasFeedback)
+          || (id === "accept-land" && !input.hasFeedback && (!input.step || input.step.when === "after"));
     return [{ id, label, primary, enabled, reason, ...(confirm ? { confirm } : {}) }];
   });
 }

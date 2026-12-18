@@ -253,3 +253,42 @@ describe("CardMenu's Park", () => {
     expect(screen.getByRole("button", { name: /^Delete card/ })).toBeDisabled();
   });
 });
+
+describe("CardMenu, Drop", () => {
+  it("lists Drop between Park and Delete card when onDrop is given, and calls it", async () => {
+    const onDrop = vi.fn();
+    render(
+      <MemoryRouter>
+        <CardMenu cardId="c1" sessionCount={0} onDelete={() => {}} onPark={() => {}} onDrop={onDrop} />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    const buttons = screen.getAllByRole("button").map((b) => b.textContent ?? "");
+    const drop = buttons.findIndex((t) => t.startsWith("Drop"));
+    expect(drop).toBeGreaterThan(buttons.findIndex((t) => t.startsWith("Park")));
+    expect(drop).toBeLessThan(buttons.findIndex((t) => t.startsWith("Delete card")));
+    await userEvent.click(screen.getByRole("button", { name: /^Drop/ }));
+    expect(onDrop).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("lists no Drop without onDrop", async () => {
+    render(
+      <MemoryRouter>
+        <CardMenu cardId="c1" sessionCount={0} onDelete={() => {}} />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    expect(screen.queryByRole("button", { name: /^Drop/ })).toBeNull();
+  });
+
+  it("greys Drop while a call runs", async () => {
+    render(
+      <MemoryRouter>
+        <CardMenu cardId="c1" sessionCount={0} onDelete={() => {}} onDrop={() => {}} busy />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    expect(screen.getByRole("button", { name: /^Drop/ })).toBeDisabled();
+  });
+});

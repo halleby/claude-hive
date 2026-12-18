@@ -11,7 +11,7 @@ import * as git from "./git";
 import { Hive, HttpError, NO_PLAN, routeAfterSizing } from "./hive";
 import type { Role, SizeCardInput } from "./sessions/types";
 import {
-  FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
+  FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -245,7 +245,7 @@ describe("a route that leaves out lanes", () => {
     it("tells a full revision's developer the spec was revised and signed off again", async () => {
       const { id, developer, specFile } = await inBuild(["plan"]);
       await developer.end({ kind: "ok", report: { status: "nonsense" } });
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       await hive.backToSpec(id);
       const writer = lastOf("spec-writer");
       writeFileSync(specFile, withResult(`${SIGNED_BODY}\nThe table is prefs.json.\n`));
@@ -460,7 +460,7 @@ describe("a route that leaves out lanes", () => {
         kind: "ok",
         report: keeperReport(keeper.request.message, () => ({ verdict: "spec-wrong", level: "changes-signoff", recommendation: "Keep prefs.json." })),
       });
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(lastLine(id)).toMatch(/otherwise on to Ship\.$/);
       const q = hive.card(id).pending as Extract<PendingItem, { kind: "question" }>;
       hive.answer(q.id, { answers: { [q.questions[0]!.question]: "Keep it as built" } });
@@ -474,7 +474,7 @@ describe("a route that leaves out lanes", () => {
     it("lets Move on go to Try it, putting Try it back on the route", async () => {
       const { id, reviewer } = await inCheck(["tryit", "plan"]);
       await reviewer.end({ kind: "ok", report: { status: "blocked", blockedReason: "Can't read the branch." } });
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       await hive.moveOn(id);
       expect(hive.card(id).lane).toBe("tryit");
       expect(skipOf(id)).toEqual(["plan"]);

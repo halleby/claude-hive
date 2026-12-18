@@ -20,14 +20,15 @@ import type {
   NewPhasesBody, PhasesResponse, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
   RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
   SeedRun, TesterRound, BriefResult, CardResult, CardResultView, ForYouResult, OwedStep, ResultOutput, ResultStep, StepRecord, StepRun,
-  StepWhen,
+  StepWhen, WayOut,
 } from "@hive/shared";
 import {
   CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
   deletedWith, startWaitReason, waitingChain, waitProject, waitsLeft, waitsOver, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
   howToVerify, whatYouGet, PROJECT_ICONS, fillSlots, NO_BRIEF, resultOf, goesToPath, nextStep, owedSteps,
-  runsAfterLandingReason, landOwedQuestion, UNCOMMITTED_IN_TRY_IT, STEP_FLAG, PICK_FIRST, versionCount,
+  runsAfterLandingReason, landOwedQuestion, UNCOMMITTED_IN_TRY_IT, STEP_FLAG, PICK_FIRST, versionCount, stoppedBy,
+  DROP_KEEP_DAYS,
 } from "@hive/shared";
 import {
   CHECK_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterCheckPasses, laneAfterOwed,
@@ -1041,6 +1042,10 @@ interface ParkedEnd {
 /** How long Park waits for the turns it stopped to end before it goes on without them. */
 const PARK_WAIT_MS = 30_000;
 
+/** How often the branch sweep runs after its first run at startup (docs/specs/2026-12-16-way-out-for-stopped-cards.md). */
+const SWEEP_EVERY_MS = 6 * 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
+
 /** The lane statuses of an issue nobody has settled yet: Back to Spec settles them, and Park parks them. */
 const UNSETTLED: IssueStatus[] = ["open", "judged", "severe", "waiting", "held"];
 
@@ -1193,6 +1198,7 @@ export class Hive {
   private tempDataDir: string | null = null; // the data folder a hive without `dataDir` made
   // Park (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md)
   private parking = new Set<string>(); // card ids being parked: the hive's own starters stand down for them
+  private branchSweep: ReturnType<typeof setInterval> | null = null; // the Dropped cards' branch sweep, every 6 hours
   private parkedSessions = new Set<string>(); // session ids Park stopped: their late writes and their end stand down
   private parkEnds = new Map<string, ParkedEnd>(); // session id → how its stopped turn ended, while Park still runs
   private parkWaiters = new Map<string, () => void>(); // session id → Park's wait for its stopped turn, while Park runs
@@ -1278,6 +1284,8 @@ export class Hive {
     this.apiTimers.clear();
     this.hold.stop();
     this.pulse.close();
+    if (this.branchSweep) clearInterval(this.branchSweep);
+    this.branchSweep = null;
     for (const run of this.testerRuns.values()) {
       run.abort.abort();
       rmSync(run.output, { recursive: true, force: true });
@@ -1298,10 +1306,12 @@ export class Hive {
         const held = new Set(this.db.listHeld().flatMap((row) => (row.cardId ? [row.cardId] : [])));
         const parks = this.db.parkCounts();
         const done = this.db.doneTimes();
+        // Every stopped card in one query, never a chat read per card (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
+        const stopped = this.db.stoppedCards();
         return cards.map((card) => withHeld(
           cardSummary(
             card, places.get(card.id) ?? null, this.hold.standing(), waitLinks(card, (id) => byId.get(id), () => projects),
-            this.visitedForSkip(card), parks.get(card.id) ?? 0, done.get(card.id) ?? null,
+            this.visitedForSkip(card), parks.get(card.id) ?? 0, done.get(card.id) ?? null, stopped.has(card.id),
           ),
           held.has(card.id)));
       })(),
@@ -1323,7 +1333,7 @@ export class Hive {
       worktreePath: card.worktreePath,
       brief: card.brief,
       mockup: this.mockupInfo(card),
-      spec: card.specPath ? (this.landedSpec(card) ?? this.refreshSpec(card.id)) : null,
+      spec: card.dropped ? this.droppedSpec(card) : card.specPath ? (this.landedSpec(card) ?? this.refreshSpec(card.id)) : null,
       specPath: card.specPath,
       plan: card.plan,
       build: card.build,
@@ -1404,8 +1414,10 @@ export class Hive {
     const current = routeSkip(card.route);
     if (card.lane === "spec" && !this.signedOffBefore(cardId)) {
       if (skip.some((lane) => !current.includes(lane))) throw new HttpError(409, "In Spec a lane can only be put back.");
-    } else if (card.lane !== "refine") {
-      throw new HttpError(409, card.lane === "spec"
+    } else if (card.lane !== "refine" || this.signedOffBefore(cardId)) {
+      // Back in Refine after Back to Refine, the route stays as signed off
+      // (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Open questions).
+      throw new HttpError(409, card.lane === "spec" || card.lane === "refine"
         ? "The spec has been signed off, so the route can't change now."
         : "The route can change only in Refine, and in Spec until sign-off.");
     }
@@ -1444,7 +1456,8 @@ export class Hive {
   sizeStats(): SizeStats {
     const figures: CardFigures[] = [];
     for (const card of this.db.listCards()) {
-      if (card.lane !== "done" || !card.size || this.deleting.has(card.id)) continue;
+      // A Dropped card didn't land, so it adds no expected figures.
+      if (card.lane !== "done" || card.dropped || !card.size || this.deleting.has(card.id)) continue;
       let own = this.sizeFigures.get(card.id);
       if (own === undefined) {
         own = this.figuresOf(card);
@@ -1689,6 +1702,16 @@ export class Hive {
   }
 
   /** A landed card's spec as read from its landed commit: reviewed and signed off before it landed. */
+  /** A Dropped card's spec: the copy Drop stored as its newest `spec` event, or null when it had no text then. */
+  private droppedSpec(card: CardRow): SpecInfo | null {
+    const copy = this.db.eventsOf(card.id, ["spec"]).at(-1);
+    if (!copy || typeof copy.data?.text !== "string") return null;
+    return {
+      path: String(copy.data.path ?? card.specPath ?? ""), text: copy.data.text, review: "fresh", signoffAfterReview: false,
+      signoffAfterAnswers: false,
+    };
+  }
+
   private landedSpec(card: CardRow): SpecInfo | null {
     const text = card.landed && !card.worktreePath && card.specPath ? this.landedSpecs.get(card.id) : undefined;
     return text === undefined
@@ -1943,6 +1966,9 @@ export class Hive {
    * can't answer for counts.
    */
   private async hasUnlandedWork(root: string, card: CardRow, base: string | null): Promise<boolean> {
+    // A Dropped card's work is on its kept branches until the sweep deletes them
+    // (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Readers that take Done as on main).
+    if (card.dropped) return card.dropped.branchesGone === null;
     // A card that landed with a step still owed has its work on main, and no branch.
     if (card.lane === "done" || card.landed !== null) return false;
     // A branch an earlier start was parked on counts too (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md).
@@ -2572,6 +2598,20 @@ export class Hive {
     }
     return this.oneMoveAtATime(cardId, async () => {
       const worktree = card.worktreePath!;
+      // Back from Refine: the card keeps its mockup, and its designer revises it
+      // (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Back to Refine).
+      const designer = card.mockup ? this.db.getSessionFor(cardId, "mockup", LANE_ROLE.mockup!) : undefined;
+      if (designer && card.mockup) {
+        try {
+          mkdirSync(join(worktree, card.mockup.folder), { recursive: true });
+        } catch (error) {
+          throw new HttpError(409, `The mockup folder couldn't be made: ${(error as Error).message}`);
+        }
+        this.db.updateCard(cardId, { lane: to });
+        this.emitMockup(cardId);
+        this.startTurn(cardId, designer.id, this.designerRevisionMessage(cardId));
+        return this.summary(cardId);
+      }
       // The folder is named after the worktree, the same slug as the branch hive/<card>. Git can't see it while it's
       // empty, so making it early leaves nothing on the branch.
       const folder = `docs/mockups/${basename(worktree)}`;
@@ -2722,6 +2762,15 @@ export class Hive {
   /** Into Spec: the spec writer's session and its first turn, and the watch on the spec. Run inside oneMoveAtATime. */
   private enterSpec(cardId: string, { options, role }: { options: TurnOptions; role: Role }): void {
     const card = this.requireCard(cardId);
+    // Back from Refine: the same spec writer revises the same spec (docs/specs/2026-12-16-way-out-for-stopped-cards.md,
+    // Spec resumes its writer).
+    const writer = card.specPath ? this.db.getSessionFor(cardId, "spec", LANE_ROLE.spec!) : undefined;
+    if (writer && card.specPath) {
+      this.db.updateCard(cardId, { lane: "spec", reviewedSpecHash: null, reviewApplying: false, signoffAfterReview: false });
+      this.watchSpec(cardId);
+      this.startTurn(cardId, writer.id, this.specRevisionMessage(cardId, card.specPath), options);
+      return;
+    }
     const specPath = specPathFor(card.worktreePath!, card.brief?.title || card.title, (this.deps.today ?? localDate)());
     this.db.updateCard(cardId, { lane: "spec", specPath, reviewedSpecHash: null, reviewApplying: false, signoffAfterReview: false });
     const sessionId = randomUUID();
@@ -2907,17 +2956,7 @@ export class Hive {
     // The keeper stopped the card on a severe issue: its own finding goes back to it, as the spec writer.
     const severe = this.db.issuesFor(cardId).some((i) => i.status === "severe");
     return this.oneMoveAtATime(cardId, async () => {
-      if (from === "check") await this.stopCardServers(cardId, "check");
-      if (from === "build") {
-        const worktree = card.worktreePath!;
-        try {
-          await this.stopCardServers(cardId, "build");
-          if (await this.deps.git.mergeInProgress(worktree)) await this.deps.git.abortMerge(worktree);
-          await this.deps.git.commitAll(worktree, `Build (unfinished): ${card.title}`);
-        } catch (error) {
-          throw new HttpError(409, `The build's partial work couldn't be committed: ${(error as Error).message}`);
-        }
-      }
+      await this.stopForRevision(card);
       // A plan that had to wait: the spec writer changes the spec so the card no longer needs that code
       // (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, Back to Spec and Retry).
       const opening = last.wait
@@ -2936,10 +2975,9 @@ export class Hive {
   }
 
   /**
-   * The spec reopens on a move back to Spec from Plan, Build or Check, once the lane's own work is stopped. Every issue
-   * not yet settled is settled in Spec: the spec writer gets them, and none is judged or asked after the new sign-off
-   * (docs/specs/2026-11-28-spec-keeper.md, After the batch). An open keeper question is withdrawn, the review is cleared,
-   * and Check's held bugs don't travel. Then the spec writer starts with `opening`, or, during an amendment, the
+   * The spec reopens on a move back to Spec from Plan, Build or Check, once the lane's own work is stopped: the shared
+   * settle step (`settleForRevision`) settles every unsettled issue, withdraws an open keeper question, clears the review
+   * and drops Check's held bugs. Then the spec writer starts with `opening`, or, during an amendment, the
    * amendment's turn with `amend`: an open amendment stays open, since this trip back to Spec is part of it
    * (docs/specs/2026-11-28-try-it-send-back.md).
    */
@@ -2950,26 +2988,10 @@ export class Hive {
     const card = this.requireCard(cardId);
     const writer = this.db.getSessionFor(cardId, "spec", LANE_ROLE.spec!)!;
     const amendment = this.openAmendment(card);
-    const settled = this.db.issuesFor(cardId).filter((i) => UNSETTLED.includes(i.status));
-    const open = this.db.openPendingFor(cardId);
-    const question = open?.item.kind === "question" && open.item.issueIds ? open : null;
-    let check = card.check;
-    if (check?.held) {
-      const { held: _dropped, ...rest } = check;
-      check = rest;
-    }
     // Stored Try it feedback goes with it: the developer's reason carries it to the spec writer, and after the new
     // sign-off the developer must get the new plan. During an amendment your words stay for the developer, who gets
     // them with the amendment's plan.
-    this.db.transaction(() => {
-      this.db.setIssueStatus(settled.map((i) => i.id), "settled");
-      if (question) this.db.setPendingAnswer(question.id, { withdrawn: true });
-      this.db.updateCard(cardId, {
-        lane: "spec", reviewedSpecHash: null, reviewApplying: false, signoffAfterReview: false, shipAfterCheck: false,
-        judging: null, check, ...(amendment ? {} : { feedback: null, keeperFixes: null }),
-      });
-    });
-    if (question) this.deps.hub.emit({ type: "pending.updated", cardId, pending: null });
+    const settled = this.settleForRevision(cardId, "spec", amendment ? {} : { feedback: null, keeperFixes: null });
     this.watchSpec(cardId);
     if (amendment) {
       this.db.updateAmendment(amendment.id, { summary: null, review: null, reason: null, skippedHash: null, signedOff: null, reviewed: false });
@@ -3021,6 +3043,175 @@ export class Hive {
             `${ask} The amendment began with this feedback from Try it: ${amendment.words}`,
           ],
         });
+    });
+  }
+
+  /**
+   * The leave step Back to Spec, Back to Refine and Narrow the scope share (docs/specs/2026-12-16-way-out-for-stopped-cards.md,
+   * Key decisions): `stopForRevision` stops the card's servers and commits a build's partial work, after aborting an
+   * unfinished merge; `settleForRevision` settles the issues, withdraws the keeper's open question, resets the review
+   * and moves the card. Back to Spec runs the two halves apart, with `reopenSpec` between them. Returns the issues it
+   * settled. Run inside oneMoveAtATime.
+   */
+  private async leaveForRevision(
+    card: CardRow, to: Lane, patch: Partial<CardRow>, hooks: { before?: () => void; after?: () => void } = {},
+  ): Promise<SpecIssue[]> {
+    await this.stopForRevision(card);
+    return this.settleForRevision(card.id, to, patch, hooks);
+  }
+
+  /** The leave step's first half: stop the lane's servers, and in Build abort an unfinished merge and commit the work. */
+  private async stopForRevision(card: CardRow): Promise<void> {
+    const cardId = card.id;
+    const from = card.lane;
+    if (from === "check") await this.stopCardServers(cardId, "check");
+    if (from === "build") {
+      const worktree = card.worktreePath!;
+      try {
+        await this.stopCardServers(cardId, "build");
+        if (await this.deps.git.mergeInProgress(worktree)) await this.deps.git.abortMerge(worktree);
+        await this.deps.git.commitAll(worktree, `Build (unfinished): ${card.title}`);
+      } catch (error) {
+        throw new HttpError(409, `The build's partial work couldn't be committed: ${(error as Error).message}`);
+      }
+    }
+  }
+
+  /**
+   * The leave step's second half, in one transaction: every issue not yet settled is settled, so the spec writer gets
+   * them and none is judged or asked after the new sign-off (docs/specs/2026-11-28-spec-keeper.md, After the batch);
+   * an open keeper question is withdrawn; the review is cleared; and Check's held bugs don't travel
+   * (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md). The card moves to `to` with `patch`; `before`
+   * runs first inside the transaction, and `after` last. Returns the issues it settled.
+   */
+  private settleForRevision(
+    cardId: string, to: Lane, patch: Partial<CardRow>, hooks: { before?: () => void; after?: () => void } = {},
+  ): SpecIssue[] {
+    const card = this.requireCard(cardId);
+    const settled = this.db.issuesFor(cardId).filter((i) => UNSETTLED.includes(i.status));
+    const open = this.db.openPendingFor(cardId);
+    const question = open?.item.kind === "question" && open.item.issueIds ? open : null;
+    let check = card.check;
+    if (check?.held) {
+      const { held: _dropped, ...rest } = check;
+      check = rest;
+    }
+    this.db.transaction(() => {
+      hooks.before?.();
+      this.db.setIssueStatus(settled.map((i) => i.id), "settled");
+      if (question) this.db.setPendingAnswer(question.id, { withdrawn: true });
+      this.db.updateCard(cardId, {
+        lane: to, reviewedSpecHash: null, reviewApplying: false, signoffAfterReview: false, shipAfterCheck: false,
+        judging: null, check, ...patch,
+      });
+      hooks.after?.();
+    });
+    if (question) this.deps.hub.emit({ type: "pending.updated", cardId, pending: null });
+    return settled;
+  }
+
+  /**
+   * The checks Back to Refine and Narrow the scope share: Build or Check, not paused or waiting, nothing running, and
+   * the lane's newest line offers the action. Returns that line.
+   */
+  private requireWayOut(card: CardRow, action: "back-to-refine" | "narrow", refusal: string): Extract<ChatItem, { kind: "error" }> {
+    const to = laneAfter(card.lane, action);
+    if (!to) throw new HttpError(409, refusal);
+    this.refuseWhileWaiting(card);
+    this.requireOffered(card.id, card.lane, action);
+    return this.db.lastChatItem(card.id, card.lane) as Extract<ChatItem, { kind: "error" }>;
+  }
+
+  /**
+   * An open amendment stays open on Back to Refine and Narrow the scope, and is taken over: you're back in the
+   * conversation, so Sign off is yours (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Open questions).
+   */
+  private takeOverAmendment(amendment: AmendmentRow | null): void {
+    if (!amendment) return;
+    this.db.updateAmendment(amendment.id, {
+      step: "spec", summary: null, review: null, reason: null, skippedHash: null, signedOff: null, reviewed: false,
+      takenOver: true,
+    });
+  }
+
+  /**
+   * Back to Refine, a way out of a severe verdict in Build or Check (docs/specs/2026-12-16-way-out-for-stopped-cards.md,
+   * Back to Refine): the brief is wrong. The card goes to Refine with its worktree, branch, spec, mockup, setup, route
+   * and size, and the same product owner reopens the brief with the finding. After Good the same spec writer revises
+   * the spec, which needs a new review and sign-off.
+   */
+  async backToRefine(cardId: string): Promise<CardSummary> {
+    const card = this.requireCard(cardId);
+    const last = this.requireWayOut(card, "back-to-refine", "Only a card in Build or Check can go back to Refine.");
+    const owner = this.db.getSessionFor(cardId, "refine", LANE_ROLE.refine!);
+    if (!owner) throw new HttpError(409, "This card has no product owner to go back to.");
+    const amendment = this.openAmendment(card);
+    return this.oneMoveAtATime(cardId, async () => {
+      const settled = await this.leaveForRevision(card, "refine", {
+        state: "needs-you", ...(amendment ? {} : { feedback: null, keeperFixes: null }),
+      }, { after: () => this.takeOverAmendment(amendment) });
+      this.addNote(cardId, "refine",
+        "Back to Refine on a severe issue. The product owner reopens the brief with you. The spec stays, and the spec " +
+          "writer revises it after Good.");
+      const message = [
+        "The spec keeper stopped this card on a severe issue, after it was built from its spec. The person sent it back " +
+          "to Refine to rethink the brief. The finding:",
+        "",
+        last.message,
+        ...(settled.length
+          ? ["", "These spec issues were still open on the card. They're closed now:", issueList(settled)]
+          : []),
+        "",
+        `The spec stays at ${card.specPath}, and the spec writer revises it after Good. The worktree and its code stay ` +
+          "too. Revise the brief with the person: say what you'd change and why, and ask what you need to know.",
+      ].join("\n");
+      this.startTurn(cardId, owner.id, message, this.turnOptions(LANE_ROLE.refine!));
+      return this.summary(cardId);
+    });
+  }
+
+  /**
+   * Narrow the scope, a way out of a severe verdict in Build or Check (docs/specs/2026-12-16-way-out-for-stopped-cards.md,
+   * Narrow the scope): Back to Spec with your words in it. The words go into the Spec chat as yours, and the spec writer
+   * cuts the spec to them; it needs a new review and sign-off.
+   */
+  async narrow(cardId: string, body: unknown): Promise<CardSummary> {
+    const raw = (body as { text?: unknown } | null | undefined)?.text;
+    const text = typeof raw === "string" ? raw.trim() : "";
+    if (!text) throw new HttpError(400, "Say what to cut.");
+    const card = this.requireCard(cardId);
+    const from = card.lane;
+    const last = this.requireWayOut(card, "narrow", "Only a card in Build or Check can narrow its scope.");
+    const writer = this.db.getSessionFor(cardId, "spec", LANE_ROLE.spec!);
+    if (!writer) throw new HttpError(409, "This card has no spec writer to go back to.");
+    const amendment = this.openAmendment(card);
+    const options = this.turnOptions(LANE_ROLE.spec!);
+    return this.oneMoveAtATime(cardId, async () => {
+      // History reads what you cut from the leaving lane's `narrow` event (docs/architecture/data-model.md).
+      const settled = await this.leaveForRevision(card, "spec", amendment ? {} : { feedback: null, keeperFixes: null }, {
+        before: () => this.db.addEvent(cardId, "narrow", { text, lane: from }, randomUUID()),
+        after: () => this.takeOverAmendment(amendment),
+      });
+      this.watchSpec(cardId);
+      this.addChat(cardId, "spec", "you", text);
+      const message = [
+        "As the spec keeper, you stopped the card on a severe issue:",
+        "",
+        last.message,
+        "",
+        "The person chose to narrow the scope. What to cut, in their words:",
+        "",
+        text,
+        "",
+        `Cut the spec at ${card.specPath} to that, and keep the rest. Then say briefly what you changed. It needs a new ` +
+          "review and sign-off.",
+        ...(settled.length
+          ? ["", "These spec issues were still open on the card. They're closed now; settle in the spec what needs it:",
+            issueList(settled)]
+          : []),
+      ].join("\n");
+      this.startTurn(cardId, writer.id, message, options);
+      return this.summary(cardId);
     });
   }
 
@@ -3366,7 +3557,8 @@ export class Hive {
     // Every branch an earlier start was parked on goes too, the card's own and those of the ideas in its waiting chain,
     // which go with it: once their rows are gone, nothing in the hive could find those branches again
     // (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md, Delete and removal).
-    const parkedBranches = [...new Set([cardId, ...chain].flatMap((id) => this.parkedBranches(id)))];
+    // A Dropped card's `drop` event keeps the branches of the ideas that went with it: Delete removes them too.
+    const parkedBranches = [...new Set([...[cardId, ...chain].flatMap((id) => this.parkedBranches(id)), ...this.dropIdeaBranches(cardId)])];
     for (const branch of parkedBranches) {
       if (!root || branch === card.branch || !(await this.deps.git.hasBranch(root, branch).catch(() => false))) continue;
       try {
@@ -3510,7 +3702,6 @@ export class Hive {
   private async parkNow(cardId: string): Promise<CardSummary> {
     const card = this.requireCard(cardId);
     const lane = card.lane;
-    const root = this.db.getProject(card.projectId)!.path;
     // What the park event keeps, read before anything stops: the mockup's files while the worktree is still there.
     const parked = { lane, branch: card.branch, specPath: card.specPath, mockup: this.mockupInfo(card) };
     // A plan's wait that names a card sets the idea's Waits for: only in Plan, with the wait as the lane's newest line
@@ -3518,6 +3709,82 @@ export class Hive {
     // stops, as the page's question read it; the card itself is checked again in the transaction.
     const waitLine = lane === "plan" && !this.anyTurnRunning(cardId) ? this.db.lastChatItem(cardId, "plan") : undefined;
     const named = waitLine?.kind === "error" ? waitLine.wait?.card?.id ?? null : null;
+    return this.windDown(card, { name: "Park", verb: "Parked" }, ({ removalFailed, worktree }) => {
+      // 4. One transaction, every row at one time at or before the stamp, so all of them belong to the earlier start.
+      const at = new Date().toISOString();
+      const kept = card.branch ?? "its branch";
+      let closed: PendingRow[] = [];
+      let added: string | null = null;
+      this.db.transaction(() => {
+        const target = named === null ? null : parkWaitTarget(named, {
+          ideaId: cardId, projectId: card.projectId, cards: this.db.listCards(), deleting: this.deleting,
+        });
+        const note = target === null
+          ? `Parked. The work is kept on ${kept}.`
+          : target.lane === "done"
+            ? `Parked. “${target.title}” is on main, so it's ready to Start. The work is kept on ${kept}.`
+            : `Parked. It waits for “${target.title}”. The work is kept on ${kept}.`;
+        closed = this.db.withdrawOpenPending(cardId);
+        const questions = closed.flatMap((p) => (p.item.kind === "question" ? p.item.questions : []));
+        // History shows what was asked and never answered: nothing else records it once the question closes.
+        if (questions.length) {
+          const text = ["Not answered, the card was parked:", ...questions.map((q) => q.question)].join("\n");
+          this.db.addEvent(cardId, "chat", { from: "hive", text, lane }, randomUUID(), at);
+        }
+        this.db.addEvent(cardId, "chat", { from: "hive", text: note, lane }, randomUUID(), at);
+        this.db.addEvent(cardId, "park", parked, randomUUID(), at);
+        this.db.setIssueStatus(this.db.issuesFor(cardId).filter((i) => UNSETTLED.includes(i.status)).map((i) => i.id), "parked");
+        this.db.updateCard(cardId, {
+          lane: "ideas", state: "needs-you", title: card.ideaTitle, parkedAt: at,
+          branch: null, worktreePath: null, brief: null, mockup: null, port: null, setup: null, specPath: null,
+          reviewedSpecHash: null, plan: null, build: null, check: null, judging: null, keeperFixes: null, checklist: null,
+          feedback: null, sendBack: null, amendment: null, waiting: null, moveError: null,
+          reviewApplying: false, signoffAfterReview: false, signoffAfterAnswers: false, blockJudged: false,
+          appStopped: false, shipAfterCheck: false, keeperRounds: 0, seed: null,
+          // The fork's own per-start fields: a fresh start is sized again, and History keeps the old size.
+          paused: null, size: null, route: null, ticks: {}, onceActive: false, turnStatus: null, checkRun: null,
+          smallBugsSent: [],
+          // The result and its runs belong to the earlier start's spec (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+          result: null, stepRuns: {},
+          // It joins the cards the idea waited for before Start: those are on main, and the product owner reads them
+          // again on the new start (docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, Open questions).
+          ...(target ? { waitsFor: [...new Set([...card.waitsFor, target.id])] } : {}),
+        });
+        added = target?.id ?? null;
+      });
+
+      if (removalFailed && worktree) {
+        this.addNote(cardId, "ideas", `Park couldn't remove the folder ${worktree}. Remove it by hand once nothing uses it.`);
+      }
+      return {
+        closed,
+        done: () => {
+          this.emitCard(cardId);
+          // The card it now waits for gains it in its waited-by list, as an edit of Waits for sends both ends.
+          if (added !== null) this.emitOtherEnds([added]);
+          this.deps.hub.emit({ type: "pending.updated", cardId, pending: null });
+          this.deps.hub.emit({ type: "turn.ended", cardId });
+          if (card.waiting?.kind === "limit") this.hold.countChanged();
+          return this.summary(cardId);
+        },
+      };
+    });
+  }
+
+  /**
+   * The wind-down Park and Drop share (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Drop): 1. stop every running
+   * turn, the tester's run and a wait; 2. the app, the ports, the spec watch and setup's timer; 3. abort an unfinished
+   * merge, commit the work as "<verb> (unfinished): <title>" and remove the worktree, tried again while a process holds
+   * the folder. A checkpoint that fails ends the card as Stop would (`parkFailed`), with the move's name. Then `settle`
+   * runs the move's own transaction, and 5. the card's memory goes; `done` sends what the page needs and gives the result.
+   */
+  private async windDown<T>(
+    card: CardRow, words: { name: "Park" | "Drop"; verb: "Parked" | "Dropped" },
+    settle: (down: { removalFailed: string | null; worktree: string | null }) => { closed: PendingRow[]; done: () => T },
+  ): Promise<T> {
+    const cardId = card.id;
+    const lane = card.lane;
+    const root = this.db.getProject(card.projectId)!.path;
     this.parking.add(cardId);
     const marked: string[] = [];
     // A tester's run that hasn't reached its turn yet stands down with no turn end of its own, so a Park that fails
@@ -3570,11 +3837,11 @@ export class Hive {
       try {
         if (worktree && existsSync(worktree)) {
           if (await this.deps.git.mergeInProgress(worktree)) await this.deps.git.abortMerge(worktree);
-          await this.deps.git.commitAll(worktree, `Parked (unfinished): ${card.title}`);
+          await this.deps.git.commitAll(worktree, `${words.verb} (unfinished): ${card.title}`);
         }
       } catch (error) {
         const testerTurn = marked.some((id) => this.db.getSession(id)?.role === TESTER);
-        return await this.parkFailed(cardId, marked, sentence((error as Error).message), testerRunning && !testerTurn, testerCopy);
+        return await this.parkFailed(cardId, marked, sentence((error as Error).message), testerRunning && !testerTurn, testerCopy, words.name);
       }
       // Then the worktree. On Windows a process can still hold the folder: the turns still alive are killed, and the
       // removal is tried again. One that still fails finishes the Park anyway, as Delete and landing do, so no card is
@@ -3600,62 +3867,18 @@ export class Hive {
             await retryHeld(remove, { ...(this.deps.parkRemoveRetry ?? { tries: 10, overMs: 5000 }), retryable: () => true });
           } catch (error) {
             removalFailed = sentence((error as Error).message);
-            this.log(`Park couldn't remove the worktree of card ${cardId}: ${removalFailed}`);
+            this.log(`${words.name} couldn't remove the worktree of card ${cardId}: ${removalFailed}`);
           }
         }
       } else {
-        // A Park the hive's restart cut off after git: the folder is gone, and git forgets it.
+        // A Park or Drop the hive's restart cut off after git: the folder is gone, and git forgets it.
         await this.deps.git.pruneWorktrees(root).catch((error: unknown) => this.log(`Pruning worktrees failed: ${String(error)}`));
       }
       // The tester's copy, or one an earlier put back kept, belongs to this worktree: it goes with it, so the next start
       // never gets the old start's data.
       await this.removeQuietly(this.setAsideFolder(cardId));
 
-      // 4. One transaction, every row at one time at or before the stamp, so all of them belong to the earlier start.
-      const at = new Date().toISOString();
-      const kept = card.branch ?? "its branch";
-      let closed: PendingRow[] = [];
-      let added: string | null = null;
-      this.db.transaction(() => {
-        const target = named === null ? null : parkWaitTarget(named, {
-          ideaId: cardId, projectId: card.projectId, cards: this.db.listCards(), deleting: this.deleting,
-        });
-        const note = target === null
-          ? `Parked. The work is kept on ${kept}.`
-          : target.lane === "done"
-            ? `Parked. “${target.title}” is on main, so it's ready to Start. The work is kept on ${kept}.`
-            : `Parked. It waits for “${target.title}”. The work is kept on ${kept}.`;
-        closed = this.db.withdrawOpenPending(cardId);
-        const questions = closed.flatMap((p) => (p.item.kind === "question" ? p.item.questions : []));
-        // History shows what was asked and never answered: nothing else records it once the question closes.
-        if (questions.length) {
-          const text = ["Not answered, the card was parked:", ...questions.map((q) => q.question)].join("\n");
-          this.db.addEvent(cardId, "chat", { from: "hive", text, lane }, randomUUID(), at);
-        }
-        this.db.addEvent(cardId, "chat", { from: "hive", text: note, lane }, randomUUID(), at);
-        this.db.addEvent(cardId, "park", parked, randomUUID(), at);
-        this.db.setIssueStatus(this.db.issuesFor(cardId).filter((i) => UNSETTLED.includes(i.status)).map((i) => i.id), "parked");
-        this.db.updateCard(cardId, {
-          lane: "ideas", state: "needs-you", title: card.ideaTitle, parkedAt: at,
-          branch: null, worktreePath: null, brief: null, mockup: null, port: null, setup: null, specPath: null,
-          reviewedSpecHash: null, plan: null, build: null, check: null, judging: null, keeperFixes: null, checklist: null,
-          feedback: null, sendBack: null, amendment: null, waiting: null, moveError: null,
-          reviewApplying: false, signoffAfterReview: false, signoffAfterAnswers: false, blockJudged: false,
-          appStopped: false, shipAfterCheck: false, keeperRounds: 0, seed: null,
-          // The fork's own per-start fields: a fresh start is sized again, and History keeps the old size.
-          paused: null, size: null, route: null, ticks: {}, onceActive: false, turnStatus: null, checkRun: null,
-          smallBugsSent: [],
-          // The result and its runs belong to the earlier start's spec (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
-          result: null, stepRuns: {},
-          // It joins the cards the idea waited for before Start: those are on main, and the product owner reads them
-          // again on the new start (docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, Open questions).
-          ...(target ? { waitsFor: [...new Set([...card.waitsFor, target.id])] } : {}),
-        });
-        added = target?.id ?? null;
-      });
-      if (removalFailed && worktree) {
-        this.addNote(cardId, "ideas", `Park couldn't remove the folder ${worktree}. Remove it by hand once nothing uses it.`);
-      }
+      const { closed, done } = settle({ removalFailed, worktree });
 
       // 5. The card's memory goes, and the stopped turns' that have ended. One still running keeps its mark, so its
       // late end stands down too.
@@ -3678,13 +3901,7 @@ export class Hive {
         }
       }
       this.parking.delete(cardId);
-      this.emitCard(cardId);
-      // The card it now waits for gains it in its waited-by list, as an edit of Waits for sends both ends.
-      if (added !== null) this.emitOtherEnds([added]);
-      this.deps.hub.emit({ type: "pending.updated", cardId, pending: null });
-      this.deps.hub.emit({ type: "turn.ended", cardId });
-      if (card.waiting?.kind === "limit") this.hold.countChanged();
-      return this.summary(cardId);
+      return done();
     } finally {
       // A throw that isn't git's (a database error) still lifts the marks, so the card isn't stuck.
       if (this.parking.delete(cardId)) {
@@ -3698,6 +3915,154 @@ export class Hive {
   }
 
   /**
+   * Drop (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Drop): the card goes to Done as Dropped from Refine through
+   * Ship, whatever it's doing, a paused card and one that waits for the limit included. It runs Park's wind-down, with
+   * the work committed as "Dropped (unfinished)", and takes the ideas of its project that wait for it, as Delete does,
+   * with the same `also` check. Its branches stay DROP_KEEP_DAYS days, then the branch sweep deletes them.
+   */
+  async drop(cardId: string, also: readonly string[] = []): Promise<CardSummary> {
+    if (this.deleting.has(cardId)) throw new HttpError(404, "No such card.");
+    const card = this.requireCard(cardId);
+    if (!laneAfter(card.lane, "drop")) {
+      throw new HttpError(409, "Drop ends a card from Refine through Ship. Delete an idea or a Done card.");
+    }
+    if (card.landed !== null) throw new HttpError(409, "The card is on main. Delete it instead.");
+    if (this.landingProjects.get(card.projectId) === cardId) throw new HttpError(409, "The card is landing.");
+    if (this.moving.has(cardId)) throw new HttpError(409, "This card is already moving.");
+    if (this.starting.has(cardId)) throw new HttpError(409, "Build is bringing in main. Drop once the developer runs.");
+    if (this.pauseBusy.has(cardId)) throw new HttpError(409, "The card is pausing or resuming. Drop it in a moment.");
+    if (this.db.heldForCard(cardId).length > 0) {
+      throw new HttpError(409, "The card waits for the restart. Drop it after the restart.");
+    }
+    this.refuseWhilePressing(cardId);
+    // Its own project's ideas that wait for it go too, and only the ones the question named, as Delete checks them.
+    const chain = deletedWith(cardId, chainCards(this.db.listCards().filter((c) => !this.deleting.has(c.id)))).goes.map((e) => e.id);
+    const named = new Set(also);
+    if (named.size !== chain.length || chain.some((id) => !named.has(id))) {
+      throw new HttpError(409, "The ideas that wait for this card changed. Look again before you drop.");
+    }
+    if (chain.some((id) => this.moving.has(id))) throw new HttpError(409, "An idea that waits for it is moving. Try again in a moment.");
+    return this.oneMoveAtATime(cardId, () => this.dropNow(cardId, chain));
+  }
+
+  private async dropNow(cardId: string, chain: readonly string[]): Promise<CardSummary> {
+    const card = this.requireCard(cardId);
+    const lane = card.lane;
+    // Out of the Land on main queue first, so the cards behind it move up at once.
+    if (card.queueTicket !== null) {
+      this.db.updateCard(cardId, { queueTicket: null });
+      this.renumber(card.projectId);
+    }
+    // What Drop keeps, read before anything stops: the spec's text while the worktree is there, since a Dropped card
+    // has neither a worktree nor a landed commit to read it from, and the branches the ideas that go were parked on.
+    const specText = card.specPath && card.worktreePath ? readSpec(card.worktreePath, card.specPath).text : null;
+    const ideaBranches = [...new Set(chain.flatMap((id) => this.parkedBranches(id)))];
+    const waited = chain.flatMap((id) => this.db.getCard(id)?.waitsFor ?? []);
+    return this.windDown(card, { name: "Drop", verb: "Dropped" }, ({ removalFailed, worktree }) => {
+      const at = new Date().toISOString();
+      const kept = card.branch ?? "its branch";
+      let closed: PendingRow[] = [];
+      let freed: string[] = [];
+      this.db.transaction(() => {
+        closed = this.db.withdrawOpenPending(cardId);
+        const questions = closed.flatMap((p) => (p.item.kind === "question" ? p.item.questions : []));
+        // History shows what was asked and never answered: nothing else records it once the question closes.
+        if (questions.length) {
+          const text = ["Not answered, the card was dropped:", ...questions.map((q) => q.question)].join("\n");
+          this.db.addEvent(cardId, "chat", { from: "hive", text, lane }, randomUUID(), at);
+        }
+        this.db.addEvent(cardId, "chat", {
+          from: "hive", lane,
+          text: `Dropped. The work is kept on ${kept} for ${DROP_KEEP_DAYS} days, then deleted.`,
+        }, randomUUID(), at);
+        this.db.addEvent(cardId, "drop", { lane, branch: card.branch, specPath: card.specPath, ideaBranches }, randomUUID(), at);
+        // The Done view and History read the spec from this copy, as from a sign-off's.
+        if (specText !== null) this.db.addEvent(cardId, "spec", { path: card.specPath!, text: specText }, randomUUID(), at);
+        this.db.setIssueStatus(this.db.issuesFor(cardId).filter((i) => UNSETTLED.includes(i.status)).map((i) => i.id), "dropped");
+        this.db.updateCard(cardId, {
+          lane: "done", state: "needs-you", dropped: { at, from: lane, branchesGone: null },
+          worktreePath: null, port: null, waiting: null, paused: null, queueTicket: null, judging: null,
+        });
+        // The ideas that wait for it go with it; every other card stops waiting for it, so none reads it as on main.
+        const changed = chain.length > 0 ? this.db.deleteCards(chain) : [];
+        freed = [...changed, ...this.db.dropWaitsOn(cardId)].filter((id) => !chain.includes(id));
+        this.restartReady(freed);
+      });
+      if (removalFailed && worktree) {
+        this.addNote(cardId, "done", `Drop couldn't remove the folder ${worktree}. Remove it by hand once nothing uses it.`);
+      }
+      return {
+        closed,
+        done: () => {
+          for (const id of chain) this.deps.hub.emit({ type: "card.deleted", cardId: id });
+          this.emitCard(cardId);
+          this.emitOtherEnds([...freed, ...waited]);
+          this.emitIssues(cardId);
+          this.deps.hub.emit({ type: "pending.updated", cardId, pending: null });
+          this.deps.hub.emit({ type: "turn.ended", cardId });
+          if (card.waiting?.kind === "limit") this.hold.countChanged();
+          return this.summary(cardId);
+        },
+      };
+    });
+  }
+
+  /**
+   * The branch sweep (docs/specs/2026-12-16-way-out-for-stopped-cards.md, The branch sweep): it runs once now, after
+   * the restart's recovery, and then every 6 hours, on a timer `close()` clears.
+   */
+  startBranchSweep(): void {
+    const sweep = () => {
+      void this.sweepDroppedBranches().catch((error: unknown) => this.log(`The branch sweep failed: ${String(error)}`));
+    };
+    sweep();
+    if (this.branchSweep) clearInterval(this.branchSweep);
+    this.branchSweep = setInterval(sweep, SWEEP_EVERY_MS);
+    this.branchSweep.unref?.();
+  }
+
+  /**
+   * Deletes the branches of each card dropped DROP_KEEP_DAYS days ago or more: its own, every branch its `park` events
+   * name, and its `drop` event's ideas' branches, when git still has them. Once none is left it writes `branchesGone`
+   * and sends the card. A branch git refuses to delete stays: the sweep logs why and tries again next time. It touches
+   * no branch of a card that isn't Dropped.
+   */
+  async sweepDroppedBranches(now = Date.now()): Promise<void> {
+    for (const card of this.db.listCards()) {
+      const dropped = card.dropped;
+      if (!dropped || dropped.branchesGone !== null || this.deleting.has(card.id)) continue;
+      if (now - Date.parse(dropped.at) < DROP_KEEP_DAYS * DAY_MS) continue;
+      const root = this.db.getProject(card.projectId)?.path;
+      if (!root) continue;
+      const branches = [...new Set([card.branch, ...this.parkedBranches(card.id), ...this.dropIdeaBranches(card.id)])]
+        .filter((branch): branch is string => typeof branch === "string" && branch.length > 0);
+      let left = 0;
+      for (const branch of branches) {
+        try {
+          if (!(await this.deps.git.hasBranch(root, branch))) continue;
+          await this.deps.git.deleteBranch(root, branch);
+        } catch (error) {
+          left++;
+          this.log(`The branch sweep couldn't delete ${branch} of card ${card.id}: ${sentence((error as Error).message)}`);
+        }
+      }
+      if (left > 0) continue;
+      const fresh = this.db.getCard(card.id);
+      if (!fresh?.dropped || fresh.dropped.branchesGone !== null) continue;
+      this.db.updateCard(card.id, { dropped: { ...fresh.dropped, branchesGone: new Date(now).toISOString() } });
+      this.emitCard(card.id);
+    }
+  }
+
+  /** The branches a Dropped card's `drop` event keeps for the ideas that went with it: their parked work. */
+  private dropIdeaBranches(cardId: string): string[] {
+    const branches = this.db.eventsOf(cardId, ["drop"], { all: true }).flatMap((e) => (Array.isArray(e.data?.ideaBranches)
+      ? (e.data.ideaBranches as unknown[]).filter((b): b is string => typeof b === "string" && b.length > 0)
+      : []));
+    return [...new Set(branches)];
+  }
+
+  /**
    * Park's checkpoint failed, with the worktree still whole: the card ends as if you had pressed Stop. A note says why
    * first, since only a lane's newest line offers its actions; then each stopped turn that ended goes through its role's
    * own stopped handler, with its Retry, Back to Spec or Move on. A turn still running keeps `stopping`, and ends later
@@ -3705,6 +4070,7 @@ export class Hive {
    */
   private async parkFailed(
     cardId: string, marked: string[], reason: string, testerStoodDown: boolean, testerCopy: boolean,
+    name: "Park" | "Drop" = "Park",
   ): Promise<never> {
     const card = this.requireCard(cardId);
     const ended = marked.flatMap((id) => {
@@ -3717,7 +4083,7 @@ export class Hive {
       this.parkedSessions.delete(sessionId);
     }
     this.parking.delete(cardId);
-    this.addNote(cardId, card.lane, `Park didn't finish: ${reason} The card's work is still on its branch and in its worktree.`);
+    this.addNote(cardId, card.lane, `${name} didn't finish: ${reason} The card's work is still on its branch and in its worktree.`);
     // The worktree stays, so the local data the tester's run set aside goes back into it before anything carries on.
     if (testerCopy) {
       await this.putBackKept(cardId, "The local data the tester's run set aside is back in the worktree.");
@@ -3765,7 +4131,7 @@ export class Hive {
     }
     this.deps.hub.emit({ type: "chat.activity", cardId, text: null });
     this.settle(cardId);
-    throw new HttpError(409, `Park didn't finish: ${reason}`);
+    throw new HttpError(409, `${name} didn't finish: ${reason}`);
   }
 
   /**
@@ -8272,9 +8638,8 @@ export class Hive {
         this.addError(cardId, "check",
           `The spec keeper found a severe issue in ${where}: ${sentence(issue.reason)}` +
             (issue.recommendation ? ` It recommends: ${sentence(issue.recommendation)}` : "") +
-            " Back to Spec revises the spec with the spec writer; Move on takes the card on as built, and the issues " +
-            "are put to you here first.",
-          ["back-to-spec", "move-on"]);
+            ` ${WAYS_OUT} Move on takes the card on as built, and the issues are put to you here first.`,
+          ["back-to-spec", "back-to-refine", "narrow", "drop", "move-on"], WAY_OUT_ACTION[issue.wayOut ?? "spec"]);
       } else if (to === "ship") {
         this.addNote(cardId, "check", this.toShipWords(card));
         this.db.updateCard(cardId, { lane: "ship", shipAfterCheck: false });
@@ -8312,8 +8677,8 @@ export class Hive {
       case "stop":
         this.addError(cardId, "build",
           `The spec keeper found the block severe: ${sentence(j.reason)}` +
-            (j.recommendation ? ` It recommends: ${sentence(j.recommendation)}` : ""),
-          ["back-to-spec"]);
+            (j.recommendation ? ` It recommends: ${sentence(j.recommendation)}` : "") + ` ${WAYS_OUT}`,
+          ["back-to-spec", "back-to-refine", "narrow", "drop"], WAY_OUT_ACTION[j.wayOut ?? "spec"]);
         return;
       case "fall-back":
         this.addError(cardId, "build",
@@ -11107,7 +11472,10 @@ export class Hive {
     const recommended = recommendedSkip(input.skip);
     if (typeof recommended === "string") return recommended;
     const sized: CardSizeInfo = { size: size as CardSize, by: "product-owner", reason: sizeReason, at: new Date().toISOString() };
-    const stored = routeAfterSizing(card.route, { route, reason: routeReason, recommended });
+    // Back in Refine after Back to Refine, the route stays as signed off; the size may change
+    // (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Back to Refine).
+    const fixed = !!card.route && this.signedOffBefore(cardId);
+    const stored = fixed ? card.route! : routeAfterSizing(card.route, { route, reason: routeReason, recommended });
     this.db.transaction(() => {
       this.db.updateCard(cardId, { size: sized, route: stored });
       if (card.size?.size !== sized.size) {
@@ -11119,6 +11487,7 @@ export class Hive {
     const past = stat ? `Past ${sized.size} cards: ${pastFiguresText(stat)}.` : `No ${sized.size} card has landed yet.`;
     const out = leavesOutLine(routeSkip(stored));
     const leaving = out ? `, leaving out ${out.slice("Leaves out ".length, -1)}` : "";
+    if (fixed) return `Recorded: ${sized.size}. The route stays as signed off. ${past}`;
     return `Recorded: ${sized.size}, ${route === "spec" ? "skip to Spec" : "on to Mockup"}${leaving}. ${past}`;
   }
 
@@ -11335,6 +11704,22 @@ export class Hive {
     ].join("\n");
   }
 
+  /** The designer's message when the card comes back to Mockup after Back to Refine: the new brief, and the mockup. */
+  private designerRevisionMessage(cardId: string): string {
+    const card = this.requireCard(cardId);
+    const finding = this.backToRefineFinding(cardId);
+    return [
+      "The spec keeper stopped this card on a severe issue, and the person sent it back to Refine to rethink the brief.",
+      ...(finding ? ["The finding:", "", finding, ""] : [""]),
+      "The brief the product owner revised with the person:",
+      "",
+      briefText(card.brief),
+      "",
+      `The mockup's folder is ${card.mockup!.folder}/, relative to your working folder. Revise the mockup to the new ` +
+        "brief, then name the page to open with set_mockup.",
+    ].join("\n");
+  }
+
   /** What the spec writer is told about the mockup, by case (Design, The spec writer's first message). */
   private mockupParagraph(card: CardRow): string {
     const mockup = card.mockup;
@@ -11363,6 +11748,39 @@ export class Hive {
       : `The mockup is a link the person made elsewhere, such as in Claude Design: ${current.url}. You can't open it. ` +
           "Go by the designer's summary of the look in the Mockup chat, and by any exported files in " +
           `${folder}/ until sign-off, when the hive deletes them; the spec mustn't point at them.`) + pick;
+  }
+
+  /**
+   * The spec writer's message when the card comes back from Refine after Back to Refine: the finding that sent it, the
+   * new brief, and the spec to revise.
+   */
+  private specRevisionMessage(cardId: string, specPath: string): string {
+    const card = this.requireCard(cardId);
+    const finding = this.backToRefineFinding(cardId);
+    return [
+      "The spec keeper stopped this card on a severe issue, and the person sent it back to Refine to rethink the brief.",
+      ...(finding ? ["The finding:", "", finding, ""] : [""]),
+      "The brief the product owner revised with the person:",
+      "",
+      briefText(card.brief),
+      "",
+      "The Refine chat:",
+      "",
+      this.chatTranscript(cardId, "refine", "product owner") || "(empty)",
+      "",
+      ...(card.mockup ? ["The mockup:", "", this.mockupParagraph(card), ""] : []),
+      `Revise the spec at ${specPath} to the new brief and the finding, then say briefly what you changed. The code ` +
+        "built so far stays on the card's branch. The spec needs a new review and sign-off.",
+    ].join("\n");
+  }
+
+  /** The severe line Back to Refine was pressed on: the newest line in Build or Check that offers it. */
+  private backToRefineFinding(cardId: string): string | null {
+    const chats = this.db.chatsByLane(cardId, ["build", "check"]);
+    const lines = [...(chats.build ?? []), ...(chats.check ?? [])]
+      .filter((item): item is Extract<ChatItem, { kind: "error" }> => item.kind === "error" && item.actions.includes("back-to-refine"))
+      .sort((a, b) => a.at.localeCompare(b.at));
+    return lines.at(-1)?.message ?? null;
   }
 
   private specFirstMessage(cardId: string, specPath: string): string {
@@ -11450,6 +11868,7 @@ export class Hive {
     const item: ChatItem = { kind: "message", id: randomUUID(), at: new Date().toISOString(), from, text };
     this.db.addEvent(cardId, "chat", { from, text, lane }, item.id, item.at);
     if (this.requireCard(cardId).lane === lane) this.deps.hub.emit({ type: "chat.message", cardId, item });
+    this.emitLineState(cardId, lane);
   }
 
   private addNote(cardId: string, lane: Lane, text: string): void {
@@ -11460,10 +11879,17 @@ export class Hive {
    * An error line in a lane's chat, with the lane actions it offers. Each action must be in its lane's LANE_ACTIONS,
    * or the page would drop it: a literal lane is checked here, a variable one by errorActions.test.ts.
    */
-  private addError<L extends Lane>(cardId: string, lane: L, message: string, actions: NoInfer<LaneErrorAction<L>>[]): void {
-    const item: ChatItem = { kind: "error", id: randomUUID(), at: new Date().toISOString(), message, actions };
-    this.db.addEvent(cardId, "error", { message, actions, lane }, item.id, item.at);
+  private addError<L extends Lane>(
+    cardId: string, lane: L, message: string, actions: NoInfer<LaneErrorAction<L>>[],
+    recommended: NoInfer<LaneErrorAction<L>> | null = null,
+  ): void {
+    // A severe line's recommended way out comes first, as the main button
+    // (docs/specs/2026-12-16-way-out-for-stopped-cards.md, The keeper's way out).
+    const way = recommended !== null && actions.includes(recommended) ? { recommended } : {};
+    const item: ChatItem = { kind: "error", id: randomUUID(), at: new Date().toISOString(), message, actions, ...way };
+    this.db.addEvent(cardId, "error", { message, actions, lane, ...way }, item.id, item.at);
     if (this.requireCard(cardId).lane === lane) this.deps.hub.emit({ type: "chat.message", cardId, item });
+    this.emitLineState(cardId, lane);
   }
 
   /**
@@ -11566,9 +11992,31 @@ export class Hive {
     const visited = this.visitedForSkip(card);
     const landedAt = card.lane === "done" ? this.db.doneTime(card.id) : null;
     return withHeld(
-      cardSummary(card, place, limit, links, visited, this.db.parkCount(card.id), landedAt),
+      cardSummary(card, place, limit, links, visited, this.db.parkCount(card.id), landedAt, this.readsStopped(card)),
       this.db.heldForCard(card.id).length > 0,
     );
+  }
+
+  /**
+   * The card reads as stopped (docs/specs/2026-12-16-way-out-for-stopped-cards.md, The stopped state): stored needs you,
+   * not paused, in Refine through Ship, no open question or permission, and the newest line of its lane's chat an error
+   * that isn't a plan's wait. The chat is read only when the rest holds. `HiveDb.stoppedCards` is the same rule for the
+   * whole board in one query.
+   */
+  private readsStopped(card: CardRow): boolean {
+    if (card.state !== "needs-you" || card.paused || !STOPPED_LANES.includes(card.lane)) return false;
+    if (this.db.openPendingFor(card.id)) return false;
+    return stoppedBy(this.db.lastChatItem(card.id, card.lane));
+  }
+
+  /**
+   * A new line in the card's own lane can turn it stopped, or back to needs you: its tiles follow at once. A working
+   * card's tiles follow its turn's end instead.
+   */
+  private emitLineState(cardId: string, lane: Lane): void {
+    const card = this.db.getCard(cardId);
+    if (!card || card.lane !== lane || card.state === "working" || this.deleting.has(cardId)) return;
+    this.deps.hub.emit({ type: "card.updated", card: this.summaryOf(card) });
   }
 
   /**
@@ -11744,14 +12192,19 @@ function writeMockupReadme(folder: string, title: string, url: string): void {
 export function cardSummary(
   c: CardRow, queuePlace: number | null, limit: { type: string; resetsAt: string | null } | null = null,
   links: WaitLink[] | null = null, visited: readonly Lane[] = [], parkCount = 0, landedAt: string | null = null,
+  stopped = false,
 ): CardSummary {
+  // Paused wins over working, working over stopped, and stopped over needs you. The caller reads `stopped` only for a
+  // stored needs you (docs/specs/2026-12-16-way-out-for-stopped-cards.md, The stopped state).
+  const state = c.paused ? "paused" : stopped && c.state === "needs-you" ? "stopped" : c.state;
   return {
     parkCount,
     // Only a card in Done carries when it got there (docs/changelog/2026-12-06-done-shows-the-latest-landed-card.md).
     ...(c.lane === "done" ? { landedAt } : {}),
-    id: c.id, projectId: c.projectId, title: c.title, lane: c.lane, state: c.paused ? "paused" : c.state, moveError: c.moveError,
+    id: c.id, projectId: c.projectId, title: c.title, lane: c.lane, state, moveError: c.moveError,
     queuePlace, waiting: pageWaiting(c.waiting, limit), turnStatus: c.turnStatus, waitsFor: links ?? [], size: c.size, route: c.route,
-    skipped: skippedLanes({ lane: c.lane, mockup: c.mockup, route: c.route, visited }),
+    skipped: skippedLanes({ lane: c.lane, mockup: c.mockup, route: c.route, visited, dropped: c.dropped }),
+    dropped: c.dropped,
     pauseBeforePlanner: c.pauseBeforePlanner,
     // The page's paused state (docs/specs/2026-12-04-pause-a-card.md): always sent, so Resume clears it on the page.
     paused: c.paused
@@ -11768,6 +12221,21 @@ export function cardSummary(
     onMain: c.landed !== null,
   };
 }
+
+/**
+ * The ways out of a severe verdict, one sentence each, at the end of its line in Build and Check
+ * (docs/specs/2026-12-16-way-out-for-stopped-cards.md, The keeper's way out).
+ */
+const WAYS_OUT =
+  "Back to Spec revises the spec. Back to Refine reopens the brief. Narrow the scope cuts what you name. Drop ends the card.";
+
+/** The lane action for each way out the spec keeper can recommend. */
+const WAY_OUT_ACTION = {
+  spec: "back-to-spec", refine: "back-to-refine", narrow: "narrow", drop: "drop",
+} as const satisfies Record<WayOut, ErrorAction>;
+
+/** The lanes a card can read as stopped in: Refine through Ship. */
+const STOPPED_LANES: readonly Lane[] = ["refine", "mockup", "spec", "plan", "build", "check", "tryit", "ship"];
 
 /**
  * A card that holds a turn until the hive restarts shows "Waits for the restart", over any other wait

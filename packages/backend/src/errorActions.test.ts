@@ -59,3 +59,18 @@ describe("Park as an error action", () => {
     }
   });
 });
+
+// The ways out of a severe verdict (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Lane actions): Build and Check
+// list them, with the keeper's recommended one. Never called: these lines are checked by `npm run typecheck`.
+export function wayOutErrorTypes(addError: Hive["addError"]): void {
+  addError("c", "check", "m", ["back-to-spec", "back-to-refine", "narrow", "drop", "move-on"], "back-to-refine");
+  addError("c", "build", "m", ["back-to-spec", "back-to-refine", "narrow", "drop"], "drop");
+  // @ts-expect-error Plan doesn't list Back to Refine.
+  addError("c", "plan", "m", ["back-to-refine"]);
+  // @ts-expect-error Try it doesn't list Narrow the scope.
+  addError("c", "tryit", "m", ["narrow"]);
+  // @ts-expect-error Ship doesn't list Drop as an error action: Drop is a card control there, in ⋯.
+  addError("c", "ship", "m", ["drop"]);
+  // @ts-expect-error A recommended way out must be an action of its lane.
+  addError("c", "build", "m", ["back-to-spec"], "move-on");
+}

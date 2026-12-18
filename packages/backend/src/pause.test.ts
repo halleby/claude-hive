@@ -14,7 +14,7 @@ import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role, TurnOutcome, TurnUsage } from "./sessions/types";
 import { AMENDMENT_SCHEMA } from "./spec/reports";
-import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 import { LimitHold, type Schedule } from "./usage/limitHold";
 
 const brief = {
@@ -466,7 +466,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       const line = hive.card(id).chat.at(-1)!;
       await hive.pause(id);
       const summary = await hive.resume(id);
-      expect(summary.state).toBe("needs-you");
+      expect(summary.state).toBe("stopped");
       expect(hive.card(id).chat.at(-1)).toEqual(line);
       expect(onHome(id)).toBe(true);
     });
@@ -659,7 +659,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       await amender.end({
         kind: "ok", report: { status: "done", blockedReason: null, summary: "The limit is now 32.", review: false, reason: "One line." },
       });
-      await waitFor(() => hive.card(id).state === "needs-you" && hive.card(id).spec?.review === "skipped");
+      await waitFor(() => waitsOnYou(hive.card(id)) && hive.card(id).spec?.review === "skipped");
       return id;
     }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   LANE_ACTIONS, LANE_ACTION_LABEL, NO_BRIEF, PICK_FIRST, laneActions, markDoneQuestion, pickVersionReason,
-  runsAfterLandingReason, turnStatusLine, versionCount,
+  runsAfterLandingReason, stoppedBy, turnStatusLine, versionCount,
   type ChatItem, type ErrorAction, type LaneActionId, type LaneActionInput, type LaneActionState, type MockupInfo,
   type ReviewState, type ShipPlan, type WaitLink,
 } from "./index";
@@ -53,8 +53,8 @@ describe("LANE_ACTIONS", () => {
       mockup: ["keep", "dont-keep", "retry", "stop", "pause", "resume"],
       spec: ["review", "review-signoff", "signoff", "retry", "stop", "pause", "resume"],
       plan: ["park", "retry", "back-to-spec", "stop", "pause", "resume"],
-      build: ["retry", "back-to-spec", "stop", "pause", "resume"],
-      check: ["retry", "back-to-build", "move-on", "back-to-spec", "stop", "pause", "resume"],
+      build: ["retry", "back-to-spec", "back-to-refine", "narrow", "drop", "stop", "pause", "resume"],
+      check: ["retry", "back-to-build", "move-on", "back-to-spec", "back-to-refine", "narrow", "drop", "stop", "pause", "resume"],
       tryit: ["run-step", "mark-done", "send-back", "accept-land", "accept", "retry", "back-to-build", "back-to-spec", "stop", "pause", "resume"],
       ship: ["land", "discard-and-land", "leave-queue", "run-step", "mark-done", "back-to-tryit", "retry", "back-to-build", "stop", "pause", "resume"],
       done: [],
@@ -823,5 +823,91 @@ describe("steps outside the repo", () => {
     expect(one("mark-done", { lane: "tryit", hasFeedback: true, step: owed() })?.confirm).toBe(markDoneQuestion("Publish the draft"));
     expect(markDoneQuestion("Publish the draft")).toBe("Mark “Publish the draft” done? No read-back runs, and History says you marked it.");
     expect(one("run-step", { lane: "tryit", hasFeedback: true, step: owed() })?.confirm ?? null).toBeNull();
+  });
+});
+
+// docs/specs/2026-12-16-way-out-for-stopped-cards.md, The stopped state
+describe("stoppedBy", () => {
+  it("is true for an error line, and false for a plan's wait line, a message and no line", () => {
+    expect(stoppedBy(error(["retry"]))).toBe(true);
+    const wait: ChatItem = {
+      kind: "error", id: "w1", at: "2026-12-16T10:00:00Z", message: "The plan has to wait.", actions: ["park", "retry", "back-to-spec"],
+      wait: { missing: "The lanes editor.", card: null },
+    };
+    expect(stoppedBy(wait)).toBe(false);
+    expect(stoppedBy({ kind: "message", id: "m1", at: "2026-12-16T10:00:00Z", from: "hive", text: "Retrying." })).toBe(false);
+    expect(stoppedBy(null)).toBe(false);
+    expect(stoppedBy(undefined)).toBe(false);
+  });
+});
+
+// docs/specs/2026-12-16-way-out-for-stopped-cards.md, Lane actions
+describe("the ways out of a severe verdict", () => {
+  const severe = (ways: ErrorAction[], recommended?: ErrorAction): ChatItem => ({
+    kind: "error", id: "s1", at: "2026-12-16T10:00:00Z", message: "The spec keeper found a severe issue.", actions: ways,
+    ...(recommended ? { recommended } : {}),
+  });
+  const checkWays: ErrorAction[] = ["back-to-spec", "back-to-refine", "narrow", "drop", "move-on"];
+
+  it("labels the three new actions", () => {
+    expect(LANE_ACTION_LABEL["back-to-refine"]).toBe("Back to Refine");
+    expect(LANE_ACTION_LABEL.narrow).toBe("Narrow the scope");
+    expect(LANE_ACTION_LABEL.drop).toBe("Drop");
+  });
+
+  it("lists them in Build and Check after Back to Spec", () => {
+    expect(LANE_ACTIONS.build).toEqual(["retry", "back-to-spec", "back-to-refine", "narrow", "drop", "stop", "pause", "resume"]);
+    expect(LANE_ACTIONS.check).toEqual([
+      "retry", "back-to-build", "move-on", "back-to-spec", "back-to-refine", "narrow", "drop", "stop", "pause", "resume",
+    ]);
+  });
+
+  it("puts the recommended way first and makes it the only main button, with (Recommended)", () => {
+    const list = actions({ lane: "check", lastChat: severe(checkWays, "back-to-refine") });
+    expect(list.map((a) => [a.id, a.label, a.primary])).toEqual([
+      ["back-to-refine", "Back to Refine (Recommended)", true],
+      ["move-on", "Move on", false],
+      ["back-to-spec", "Back to Spec", false],
+      ["narrow", "Narrow the scope", false],
+      ["drop", "Drop", false],
+      ["pause", "Pause", false],
+    ]);
+  });
+
+  it("keeps the lane's order and draws nothing primary with no recommendation", () => {
+    const list = actions({ lane: "build", lastChat: severe(["back-to-spec", "back-to-refine", "narrow", "drop"]) });
+    expect(list.map((a) => [a.id, a.primary])).toEqual([
+      ["back-to-spec", false], ["back-to-refine", false], ["narrow", false], ["drop", false], ["pause", false],
+    ]);
+  });
+
+  it("ignores a recommendation the line doesn't list", () => {
+    const list = actions({ lane: "build", lastChat: severe(["back-to-spec", "narrow"], "drop") });
+    expect(list.map((a) => [a.id, a.label, a.primary])).toEqual([
+      ["back-to-spec", "Back to Spec", false], ["narrow", "Narrow the scope", false], ["pause", "Pause", false],
+    ]);
+  });
+
+  it("offers the three only on the newest line that lists them, greyed while a turn runs", () => {
+    for (const id of ["back-to-refine", "narrow", "drop"] as const) {
+      expect(one(id, { lane: "check", lastChat: error(["retry", "back-to-spec"]) }), id).toBeUndefined();
+      expect(one(id, { lane: "check" }), id).toBeUndefined();
+      expect(why(id, { lane: "check", lastChat: severe(checkWays), turnRunning: true })).toBe("Wait for the running turn to finish");
+      expect(one(id, { lane: "plan", lastChat: severe([id]) }), id).toBeUndefined();
+    }
+  });
+
+  it("asks Drop's question, naming the card, its branch and the ideas it takes", () => {
+    const deletedWith = {
+      goes: [{ id: "i1", title: "Export", through: null }],
+      stays: [{ id: "i2", title: "Import", through: null }],
+    };
+    expect(one("drop", { lane: "build", title: "CSV", branch: "hive/csv", deletedWith, lastChat: severe(["drop"]) })?.confirm).toBe(
+      "Drop “CSV”? It moves to Done as Dropped. Its worktree is removed, and its branch hive/csv is kept 30 days, then deleted. " +
+        "These ideas wait for it and are deleted with it: “Export”. Their kept branches stay 30 days too, then go. " +
+        "These ideas of other projects stay, and stop waiting for it: “Import”.",
+    );
+    expect(one("back-to-refine", { lane: "build", lastChat: severe(["back-to-refine"]) })?.confirm).toBeUndefined();
+    expect(one("narrow", { lane: "build", lastChat: severe(["narrow"]) })?.confirm).toBeUndefined();
   });
 });

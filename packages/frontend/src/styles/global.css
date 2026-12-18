@@ -231,6 +231,15 @@ ul {
   --state-on-lamp: var(--color-paused-text);
 }
 
+[data-state="dropped"] {
+  --state-color: var(--color-dropped);
+  --state-tint: var(--color-dropped-bg);
+  --state-ink: var(--color-dropped-text);
+  --state-border: var(--color-border);
+  --state-lamp: var(--color-dropped-bg);
+  --state-on-lamp: var(--color-dropped-text);
+}
+
 [data-state="done"] {
   --state-color: var(--color-done);
   --state-tint: var(--color-done-bg);

@@ -358,7 +358,12 @@ function VisitList({ visits, open, cardId, detail }: { visits: VisitEntry[]; ope
                 </span>
                 {entry.cause ? (
                   <span className={styles.cause}>
-                    <Icon name={entry.lane === "spec" ? "laneActions.back-to-spec" : "laneActions.back-to-build"} size="md" />
+                    {/* A Refine visit after Back to Refine takes Back to Spec's icon too
+                        (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Back to Refine). */}
+                    <Icon
+                      name={entry.lane === "spec" || entry.lane === "refine" ? "laneActions.back-to-spec" : "laneActions.back-to-build"}
+                      size="md"
+                    />
                     {entry.cause.short}
                   </span>
                 ) : null}

@@ -218,3 +218,16 @@ describe("a card that landed with a step still owed", () => {
     expect(waitingChain("root", cards.map((c) => (c.id === "root" ? { ...c, onMain: false } : c))).map((e) => e.id)).toEqual(["b"]);
   });
 });
+
+// docs/specs/2026-12-16-way-out-for-stopped-cards.md, Readers that take Done as on main
+describe("a Dropped card", () => {
+  it("isn't on main: its ideas still form a chain, and Delete takes them", () => {
+    const cards: ChainCard[] = [
+      { id: "root", projectId: "p1", title: "Root", lane: "done", waitsFor: [], dropped: true },
+      { id: "b", projectId: "p1", title: "B", lane: "ideas", waitsFor: ["root"] },
+    ];
+    expect(waitingChain("root", cards).map((e) => e.id)).toEqual(["b"]);
+    expect(deletedWith("root", cards).goes.map((e) => e.id)).toEqual(["b"]);
+    expect(waitingChain("root", cards.map((c) => (c.id === "root" ? { ...c, dropped: false } : c)))).toEqual([]);
+  });
+});

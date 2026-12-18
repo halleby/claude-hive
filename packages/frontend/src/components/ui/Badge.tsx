@@ -3,7 +3,7 @@ import type { IconName } from "../../icons/icons";
 import { Icon } from "./Icon";
 import styles from "./Badge.module.css";
 
-export type BadgeTone = "needs-you" | "working" | "stopped" | "paused" | "done" | "neutral";
+export type BadgeTone = "needs-you" | "working" | "stopped" | "paused" | "dropped" | "done" | "neutral";
 
 /** Each state's icon. The set has no Done badge, so Done takes the Done lane's circle check; neutral has none. */
 const TONE_ICON: Record<BadgeTone, IconName | undefined> = {
@@ -11,6 +11,7 @@ const TONE_ICON: Record<BadgeTone, IconName | undefined> = {
   working: "badges.working",
   stopped: "badges.stopped",
   paused: "badges.paused",
+  dropped: "badges.dropped",
   done: "lanes.done",
   neutral: undefined,
 };
@@ -27,9 +28,9 @@ interface Props extends HTMLAttributes<HTMLSpanElement> {
 }
 
 /**
- * The status pill: its tone's icon (a hand for needs you, a loader for working, an octagon for stopped, a circle check
- * for done; none for neutral), a sentence-case word and the state's tint. The icon is decorative and takes the pill's
- * ink, so the word stays the pill's name.
+ * The status pill: its tone's icon (a hand for needs you, a loader for working, an octagon for stopped, an archive for
+ * dropped, a circle check for done; none for neutral), a sentence-case word and the state's tint. The icon is decorative
+ * and takes the pill's ink, so the word stays the pill's name.
  */
 export function Badge({ tone = "neutral", size = "md", markOnly = false, children, className, ...rest }: Props) {
   const classes = [styles.badge, className].filter(Boolean).join(" ");

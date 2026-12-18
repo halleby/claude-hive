@@ -17,6 +17,7 @@ export * from "./sizes";
 export * from "./words";
 export * from "./skippedLanes";
 export * from "./park";
+export * from "./drop";
 export * from "./projectOrder";
 export * from "./result";
 export * from "./adb";
@@ -271,7 +272,19 @@ export interface IssueJudgment {
   repeats: string | null;
   /** The keeper's plain words for you; null for a judgment from before them, or one whose plain words were unusable. */
   plain: PlainIssue | null;
+  /**
+   * For `severe`: the way out the keeper recommends (docs/specs/2026-12-16-way-out-for-stopped-cards.md, The keeper's way
+   * out). The severe line stores it as its `recommended` action; a stored judgment doesn't keep it. Null for every other
+   * level; missing reads as null.
+   */
+  wayOut?: WayOut | null;
 }
+
+/**
+ * The ways out of a severe issue: `spec` redesigns (the spec is wrong), `refine` rethinks (the brief is wrong), `narrow`
+ * cuts a part that can't work and keeps the rest, `drop` ends the card (the idea itself doesn't hold).
+ */
+export type WayOut = "spec" | "refine" | "narrow" | "drop";
 
 /**
  * Where an issue stands:
@@ -286,11 +299,13 @@ export interface IssueJudgment {
  * - `kept`: you answered Keep it as built (or Change the spec, for a blocked build); the spec changes to match;
  * - `settled`: closed by Back to Spec;
  * - `parked`: closed by Park, unsettled when the card went back to Ideas
- *   (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md).
+ *   (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md);
+ * - `dropped`: closed by Drop, unsettled when the card went to Done as Dropped
+ *   (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
  */
 export type IssueStatus =
   | "open" | "spec-fixed" | "no-change" | "sent" | "fixed" | "judged" | "severe" | "waiting" | "held" | "kept" | "settled"
-  | "parked";
+  | "parked" | "dropped";
 
 /** Your answer to a spec keeper question about an issue. */
 export interface IssueAnswer {
@@ -721,9 +736,21 @@ export interface ShipPlan {
 /**
  * working: a turn is running. needs-you: it's your turn, or a question waits. paused: you paused the card
  * (docs/specs/2026-12-04-pause-a-card.md); only `CardSummary` carries it, built from the card's `paused` column, and
- * the stored state underneath stays working or needs-you.
+ * the stored state underneath stays working or needs-you. stopped: the lane's newest chat line is an error that isn't
+ * a plan's wait, and no question is open (`stoppedBy`, docs/specs/2026-12-16-way-out-for-stopped-cards.md); read, never
+ * stored, as paused is. Paused wins over working, working over stopped, and stopped over needs you.
  */
-export type CardState = "working" | "needs-you" | "paused";
+export type CardState = "working" | "needs-you" | "paused" | "stopped";
+
+/**
+ * A Dropped card (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Drop): when it was dropped, the lane it was dropped
+ * from, and when the branch sweep deleted its branches, null while they're kept.
+ */
+export interface CardDropInfo {
+  at: string;
+  from: Lane;
+  branchesGone: string | null;
+}
 
 /**
  * A paused card, as the page shows it (docs/specs/2026-12-04-pause-a-card.md): since when, the role whose turn Pause
@@ -1006,6 +1033,11 @@ export interface CardSummary {
    * reads as false.
    */
   onMain?: boolean;
+  /**
+   * The card was dropped (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Drop): it is in Done, and its commit isn't
+   * on main. Null for any other card; missing reads as null.
+   */
+  dropped?: CardDropInfo | null;
 }
 
 /**
@@ -1328,6 +1360,11 @@ export type ChatItem =
        * Waits for (`parkWaitTarget`): a card in Done means the idea reads ready at once.
        */
       wait?: { missing: string; card: WaitLink | null };
+      /**
+       * The way out the spec keeper recommends on a severe line (docs/specs/2026-12-16-way-out-for-stopped-cards.md):
+       * `laneActions` puts it first, as the main button, with " (Recommended)". Missing reads as none.
+       */
+      recommended?: ErrorAction;
     };
 
 export interface QuestionOption {

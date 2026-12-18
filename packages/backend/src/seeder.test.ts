@@ -15,7 +15,7 @@ import { HttpError, Hive, resetWhen } from "./hive";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role, SizeCardInput, TurnOutcome } from "./sessions/types";
-import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 import { LimitHold, type Schedule } from "./usage/limitHold";
 
 const brief = {
@@ -243,7 +243,7 @@ describe("the seeder", { timeout: 30_000 }, () => {
     if (outcome.kind === "ok" && (outcome.report as { status?: string } | undefined)?.status === "done") {
       await testerPasses(s.id);
     } else {
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       await hive.moveOn(s.id);
       await testerPasses(s.id);
     }
@@ -254,7 +254,7 @@ describe("the seeder", { timeout: 30_000 }, () => {
   /** The seeder's turn ends; waits until the card has settled. */
   async function seederEnds(id: string, seeder: FakeTurn, outcome: TurnOutcome) {
     await seeder.end(outcome);
-    await waitFor(() => hive.card(id).state === "needs-you");
+    await waitFor(() => waitsOnYou(hive.card(id)));
   }
 
   describe("Try it's seeder, on a first visit", () => {
@@ -337,7 +337,7 @@ describe("the seeder", { timeout: 30_000 }, () => {
     it("Stop: the line with Retry, and the app starts on the data as it was left", async () => {
       const { id, seeder } = await seeding();
       await hive.stop(id);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(seeder.interrupted).toBe(true);
       expect(hive.card(id).seed).toMatchObject({ state: "didnt-finish", reason: "The seeder was stopped.", where: ".hive-data/" });
       expect(lastLine(id)).toEqual({ error: "The seeder was stopped.", actions: ["retry"] });
@@ -385,7 +385,7 @@ describe("the seeder", { timeout: 30_000 }, () => {
       hive = newHive();
       const { id, seeder } = await seeding();
       await waitFor(() => seeder.interrupted);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(lastLine(id)).toEqual({ error: "The seeder ran longer than 10 minutes and was stopped.", actions: ["retry"] });
       await waitFor(() => appUp(id));
     });
@@ -415,7 +415,7 @@ describe("the seeder", { timeout: 30_000 }, () => {
       await waitFor(() => appUp(id));
       limit.hit({ type: "five_hour", resetsAt: RESET, cardId: null });
       await hive.prepareTestData(id);
-      await waitFor(() => hive.card(id).state === "needs-you" && hive.card(id).seed!.state !== "running");
+      await waitFor(() => waitsOnYou(hive.card(id)) && hive.card(id).seed!.state !== "running");
       expect(turnsOf("seeder")).toHaveLength(1);
       expect(hive.card(id).seed).toMatchObject({ state: "didnt-finish", lane: "tryit" });
       const last = lastLine(id) as { error: string; actions: string[] };
@@ -585,7 +585,7 @@ describe("the seeder", { timeout: 30_000 }, () => {
       expect(again.interrupted).toBe(false);
       // The resumed turn's own limit stops it.
       await waitFor(() => again.interrupted, 5_000);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(lastLine(id)).toEqual({ error: "The seeder ran longer than 10 minutes and was stopped.", actions: ["retry"] });
     });
 
@@ -657,7 +657,7 @@ describe("the seeder", { timeout: 30_000 }, () => {
     it("Stop while its turn runs gives the stopped line with Retry and Move on, and the round isn't landed", async () => {
       const { id, seeder } = await checkSeeding();
       await hive.stop(id);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(seeder.interrupted).toBe(true);
       expect(lastLine(id)).toEqual({ error: "The seeder was stopped.", actions: WAY_ON });
       expect(hive.card(id)).toMatchObject({ lane: "check", check: null });
@@ -798,7 +798,7 @@ describe("the seeder", { timeout: 30_000 }, () => {
       expect(turnsOf("seeder")).toHaveLength(1);
       expect(hive.card(id).seed!.state).toBe("didnt-finish");
       expect(lastLine(id)).toEqual({ error: "The seeder was cut off by a restart.", actions: ["retry"] });
-      expect(hive.card(id).state).toBe("needs-you");
+      expect(hive.card(id).state).toBe("stopped");
     });
 
     it("resumes a Check seeder's running turn once, with the restart's lead", async () => {
@@ -837,7 +837,7 @@ describe("the seeder", { timeout: 30_000 }, () => {
       hive = newHive();
       await hive.putBackAfterRestart();
       hive.recoverAfterRestart();
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(turnsOf("seeder")).toHaveLength(1);
       expect(hive.card(id).seed).toMatchObject({ state: "didnt-finish", lane: "check" });
       const errors = hive.card(id).chat.filter((c) => c.kind === "error");

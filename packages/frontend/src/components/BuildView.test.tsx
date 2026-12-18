@@ -81,6 +81,7 @@ describe("BuildView", () => {
       kept: "You: Keep it as built",
       settled: "Settled in Spec",
       parked: "Settled by Park",
+      dropped: "Settled by Drop",
     };
     for (const [status, label] of Object.entries(labels)) {
       const { unmount } = render(

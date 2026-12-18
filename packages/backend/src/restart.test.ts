@@ -377,7 +377,7 @@ describe("the restart's gate", { timeout: 30_000 }, () => {
       await hive.stop(s.id);
       expect(heldOf(s.id)).toEqual([]);
       expect(errors(s.id).at(-1)).toMatchObject({ message: "The planner was stopped.", actions: ["retry"] });
-      expect(hive.card(s.id)).toMatchObject({ state: "needs-you", waiting: null });
+      expect(hive.card(s.id)).toMatchObject({ state: "stopped", waiting: null });
       // Retry while the gate is still up holds the turn again.
       hive.retry(s.id);
       expect(heldOf(s.id)).toHaveLength(1);

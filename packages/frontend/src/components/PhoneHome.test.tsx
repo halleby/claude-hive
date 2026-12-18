@@ -108,6 +108,18 @@ describe("PhoneHome by status", () => {
     expect(within(working).getAllByText("flux")).toHaveLength(1);
   });
 
+  it("lists a stopped card's entry under Needs you, drawn as stopped, and not as a Working tile", async () => {
+    const stopped: ForYouItem = { ...entry("a", "p1"), card: card("a", "p1", "build", "stopped"), kind: "stuck" };
+    mockData([stopped], { cards: [card("a", "p1", "build", "stopped"), card("b", "p1", "plan")] });
+    show();
+    const needs = await screen.findByRole("region", { name: /Needs you/ });
+    expect(within(needs).getByRole("heading", { name: "Needs you 1" })).toBeTruthy();
+    expect(within(needs).getByRole("article")).toHaveAttribute("data-state", "stopped");
+    const working = await screen.findByRole("region", { name: /Working/ });
+    await waitFor(() => expect(within(working).getByRole("heading", { name: "Working 1" })).toBeTruthy());
+    expect(within(working).queryByRole("link", { name: /^Card a/ })).toBeNull();
+  });
+
   it("says so when nothing is waiting and nothing works", async () => {
     mockData([], {});
     show();

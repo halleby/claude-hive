@@ -7,17 +7,19 @@ import styles from "./LaneSteps.module.css";
 type Status = "past" | "current" | "future" | "skipped";
 
 /** What the card's own stub carries: its state, lit for needs you, quiet for working, as global.css maps data-state. */
-export type StubState = "needs-you" | "working" | "paused" | "done";
+export type StubState = "needs-you" | "working" | "stopped" | "paused" | "dropped" | "done";
 
 /**
  * A state's mark after the stub's name, and its word: the stub's tooltip says it, and screen readers hear it after the
  * lane's name ("Refine, Needs you"). On the card page this is the one place the state shows. Done needs neither: the
- * Done lane says it.
+ * Done lane says it, except a Dropped card, whose Done stub says "Dropped" in grey.
  */
 const STATE_MARK: Record<StubState, { icon: IconName; word: string } | null> = {
   "needs-you": { icon: "badges.needs-you", word: "Needs you" },
   working: { icon: "badges.working", word: "Working" },
+  stopped: { icon: "badges.stopped", word: "Stopped" },
   paused: { icon: "badges.paused", word: "paused" },
+  dropped: { icon: "badges.dropped", word: "Dropped" },
   done: null,
 };
 

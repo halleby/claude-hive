@@ -14,7 +14,7 @@ import { ROLES_DIR } from "./sessions/roles";
 import type { Role } from "./sessions/types";
 import { AMENDMENT_SCHEMA, REVIEW_SCHEMA, SEND_BACK_SCHEMA } from "./spec/reports";
 import {
-  FakeProbe, FakeRunner, type FakeTurn, holdOnce, makeRepo, makeSpecFormat, waitedForYou, waitFor, type TempRepo, withResult } from "./testing";
+  FakeProbe, FakeRunner, type FakeTurn, holdOnce, makeRepo, makeSpecFormat, waitedForYou, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -204,7 +204,7 @@ describe("Send back and amendments", () => {
       await hive.feedback(id, { text: "The limit should be 32, not 24." });
       const reader = lastOf("spec-writer");
       await reader.end({ kind: "ok" });
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(hive.card(id).chat.at(-1)).toMatchObject({
         kind: "error", message: "The spec keeper didn't say where your feedback goes.", actions: ["retry", "back-to-build", "back-to-spec"],
       });
@@ -215,7 +215,7 @@ describe("Send back and amendments", () => {
       expect(again.request.message).toBe(reader.request.message);
       expect(again.request.outputFormat).toBe(SEND_BACK_SCHEMA);
       await again.end({ kind: "error", message: "Not logged in" });
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
 
       hive.editSendBack(id);
       expect(hive.card(id)).toMatchObject({ lane: "tryit", sendBack: null });
@@ -229,7 +229,7 @@ describe("Send back and amendments", () => {
       const { id } = await inTryIt();
       await hive.feedback(id, { text: "The limit should be 32, not 24." });
       await lastOf("spec-writer").end({ kind: "ok", report: { status: "blocked", blockedReason: "No spec found.", reason: "", points: [] } });
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       const turns = turnsOf("spec-writer").length;
       await hive.backToSpec(id);
       await waitFor(() => turnsOf("spec-writer").length === turns + 1);
@@ -354,7 +354,7 @@ describe("Send back and amendments", () => {
         const lanes = db.visitsFor(s.id).map((v) => v.lane);
         const after = lanes.slice(lanes.indexOf("tryit") + 1);
         expect(after).toEqual(["spec", "plan", "tryit"]);
-        await waitFor(() => hive.card(s.id).state === "needs-you");
+        await waitFor(() => waitsOnYou(hive.card(s.id)));
       });
 
       it("goes to Build when a bug travels with the amendment, the developer told there are no steps", async () => {
@@ -484,7 +484,7 @@ describe("Send back and amendments", () => {
         "you: Also say 48 is the most any printer allows.",
       ]);
       await s.amender.end({ kind: "ok", report: amended(false) });
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       expect(hive.card(s.id)).toMatchObject({ lane: "spec", spec: { review: "skipped" } });
       expect(turnsOf("planner")).toHaveLength(1);
       expect(notes(s.id)).toContain("You wrote in the chat, so Sign off is yours for this amendment.");
@@ -498,7 +498,7 @@ describe("Send back and amendments", () => {
       const s = await amending();
       await s.amender.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "whether 32 is for every printer" });
       await s.amender.end({ kind: "ok", report: amended(false) });
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       expect(hive.card(s.id)).toMatchObject({ lane: "spec", spec: { review: "skipped" } });
       expect(amendmentOf(s.id)).toMatchObject({ takenOver: true, signedOff: null });
       const yours = notes(s.id).filter((n) => n.includes("Sign off is yours"));
@@ -510,7 +510,7 @@ describe("Send back and amendments", () => {
       const s = await amending();
       await s.amender.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "whether 32 is for every printer" });
       await s.amender.end({ kind: "ok" });
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       expect(hive.card(s.id).chat.at(-1)).toMatchObject({
         kind: "error", message: "The spec writer didn't report on the amendment. Retry asks it again.", actions: ["retry"],
       });
@@ -527,7 +527,7 @@ describe("Send back and amendments", () => {
       writeFileSync(s.specFile, withResult("# Printer font size\n\nThe limit is 32, for every printer.\n"));
       await applying.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "the label printer's cap" });
       await applying.end();
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       expect(hive.card(s.id)).toMatchObject({ lane: "spec", spec: { review: "fresh" } });
       expect(amendmentOf(s.id)).toMatchObject({ takenOver: true, signedOff: null });
       expect(notes(s.id)).toContain("The spec writer is waiting for your reply, so Sign off is yours.");
@@ -539,7 +539,7 @@ describe("Send back and amendments", () => {
       const s = await amending();
       hive.sendMessage(s.id, "Also say 48 is the most any printer allows.");
       await s.amender.end({ kind: "ok", report: amended(false) });
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       expect(amendmentOf(s.id).takenOver).toBe(true);
       expect(turnsOf("planner")).toHaveLength(1);
 
@@ -593,7 +593,7 @@ describe("Send back and amendments", () => {
       const s = await amending();
       hive.sendMessage(s.id, "Also say 48 is the most any printer allows.");
       await s.amender.end({ kind: "ok", report: amended(false) });
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       expect(amendmentOf(s.id).takenOver).toBe(true);
 
       await hive.reviewFromPage(s.id, { signoff: true });
@@ -637,7 +637,7 @@ describe("Send back and amendments", () => {
     it("offers Retry on an amendment turn without a report, and Retry sends the same message with the amendment report", async () => {
       const s = await amending();
       await s.amender.end({ kind: "ok" });
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       expect(hive.card(s.id).chat.at(-1)).toMatchObject({
         kind: "error", message: "The spec writer didn't report on the amendment. Retry asks it again.", actions: ["retry"],
       });
@@ -651,13 +651,13 @@ describe("Send back and amendments", () => {
     it("after a failed amendment turn, chatting makes it an ordinary Spec visit: a review you start finishes, and you sign off", async () => {
       const s = await amending();
       await s.amender.end({ kind: "ok", report: { status: "blocked", blockedReason: "Which printers?", summary: "", review: false, reason: "" } });
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       hive.sendMessage(s.id, "All of them. Make the limit 32.");
       expect(amendmentOf(s.id)).toMatchObject({ step: "spec", takenOver: true });
       const chat = lastOf("spec-writer");
       expect(chat.request.outputFormat).toBeUndefined();
       await chat.end();
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       expect(hive.card(s.id).chat.at(-1)?.kind).not.toBe("error");
 
       hive.review(s.id);
@@ -693,7 +693,7 @@ describe("Send back and amendments", () => {
       const s = await amending([limit, crash]);
       const planner = await signedOffOnItsOwn(s.id, s.amender);
       await planner.end({ kind: "ok", report: { status: "blocked", blockedReason: "32 doesn't fit the field.", steps: [], chunks: [], tests: [] } });
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       const writers = turnsOf("spec-writer").length;
       await hive.backToSpec(s.id);
       await waitFor(() => turnsOf("spec-writer").length === writers + 1);
@@ -825,7 +825,7 @@ describe("Send back and amendments", () => {
       const restarted = newHive();
       restarted.recoverAfterRestart();
       const card = restarted.card(s.id);
-      expect(card).toMatchObject({ lane: "spec", state: "needs-you" });
+      expect(card).toMatchObject({ lane: "spec", state: "stopped" });
       expect(card.chat.at(-1)).toMatchObject({
         kind: "error", message: "The review didn't start: the hive stopped first. Press Review.", actions: ["review"],
       });

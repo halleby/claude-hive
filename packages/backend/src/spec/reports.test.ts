@@ -38,6 +38,33 @@ describe("KEEPER_SCHEMA", () => {
   });
 });
 
+// docs/specs/2026-12-16-way-out-for-stopped-cards.md, The keeper's way out
+describe("the keeper's way out", () => {
+  it("asks every judgment for wayOut: one of the four ways, or null", () => {
+    const item = KEEPER_SCHEMA.properties.judgments.items;
+    expect(item.required).toContain("wayOut");
+    expect(item.properties.wayOut.enum).toEqual(["spec", "refine", "narrow", "drop", null]);
+  });
+
+  it("keeps a severe judgment's valid way out, and reads a missing or unknown one as spec", () => {
+    const parse = (extra: Record<string, unknown>) => {
+      const parsed = parseKeeperReport(report(judgment({ level: "severe", ...extra })), ["i1"]);
+      if (parsed?.status !== "done") throw new Error("not done");
+      return parsed.judgments[0]!.wayOut;
+    };
+    expect(parse({ wayOut: "narrow" })).toBe("narrow");
+    expect(parse({ wayOut: null })).toBe("spec");
+    expect(parse({})).toBe("spec");
+    expect(parse({ wayOut: "elsewhere" })).toBe("spec");
+  });
+
+  it("gives no way out to any other level", () => {
+    const parsed = parseKeeperReport(report(judgment({ wayOut: "drop" })), ["i1"]);
+    if (parsed?.status !== "done") throw new Error("not done");
+    expect(parsed.judgments[0]).not.toHaveProperty("wayOut");
+  });
+});
+
 describe("parseKeeperReport's plain words", () => {
   it("keeps a valid set as it is", () => {
     const plain = plainWords();

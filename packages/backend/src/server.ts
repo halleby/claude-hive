@@ -202,6 +202,9 @@ const lastRestart = takeRestartRecord(dirname(resolve(dbPath)), db, { commit: ru
 await hive.putBackAfterRestart();
 chats.recoverAfterRestart();
 hive.recoverAfterRestart();
+// The Dropped cards' branches go 30 days after the Drop: once now, then every 6 hours
+// (docs/specs/2026-12-16-way-out-for-stopped-cards.md, The branch sweep).
+hive.startBranchSweep();
 // A chat's pending retry with no hold standing after recovery runs now, as at a lift on its timer.
 chats.retryPendingIfNoHold();
 // The turns the gate held carry on once recovery is done: the cards', then the chats', oldest first.

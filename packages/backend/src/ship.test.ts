@@ -16,7 +16,7 @@ import type { Role, TurnOutcome, TurnUsage } from "./sessions/types";
 import type { Schedule } from "./usage/limitHold";
 import { COMMIT_SCHEMA } from "./spec/reports";
 import {
-  FakeProbe, FakeRunner, FakeTranscripts, type FakeTurn, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult } from "./testing";
+  FakeProbe, FakeRunner, FakeTranscripts, type FakeTurn, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -346,7 +346,7 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 60_000 : 30_000 
   it("stops on a failing test with Retry and Back to Build, putting the worktree back on its branch", async () => {
     const { id, worktree, branch } = await inShip({ test: "echo boom; exit 3" });
     await land(id);
-    await waitFor(() => hive.card(id).state === "needs-you" && shipChat(id).some((l) => l.startsWith("ERROR")));
+    await waitFor(() => waitsOnYou(hive.card(id)) && shipChat(id).some((l) => l.startsWith("ERROR")));
     expect(shipChat(id).at(-1)).toMatch(/^ERROR The tests failed on the squash\. It exited with 3\.\n\nboom \[retry,back-to-build\]$/);
     expect(sh(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(branch);
     expect(hive.card(id).lane).toBe("ship");
@@ -365,7 +365,7 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 60_000 : 30_000 
       return `if [ -f '${mark}' ]; then ${then}; else touch '${mark}'; ${first}; fi`;
     };
     const failedOnce = "The tests failed. It exited with 1. Running them once more on the same squash.";
-    const stopped = (id: string) => hive.card(id).state === "needs-you" && shipChat(id).some((l) => l.startsWith("ERROR"));
+    const stopped = (id: string) => waitsOnYou(hive.card(id)) && shipChat(id).some((l) => l.startsWith("ERROR"));
 
     it("lands when the second run passes, with a note naming the first run's failures", async () => {
       const { id } = await inShip({
@@ -652,7 +652,7 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 60_000 : 30_000 
       await lastOf("developer").end({ kind: "ok", report: built });
       await waitFor(() => turnsOf("reviewer").length === 2);
       await lastOf("reviewer").end({ kind: "ok", report: clean });
-      await waitFor(() => hive.card(id).lane === "ship" && hive.card(id).state === "needs-you");
+      await waitFor(() => hive.card(id).lane === "ship" && waitsOnYou(hive.card(id)));
       await settle();
       // The code changed since you tried it, so the second landing is your press.
       expect(turnsOf("committer")).toHaveLength(0);
@@ -846,7 +846,7 @@ describe("Ship's committer and Claude's API", { timeout: 30_000 }, () => {
     await waitFor(() => db.getCard(a.id)!.waiting !== null);
     await hive.stop(a.id);
     expect(shipChat(a.id).at(-1)).toBe("ERROR Landing was stopped while it waited for the 5-hour limit. Nothing reached main. [retry]");
-    expect(hive.card(a.id)).toMatchObject({ state: "needs-you", waiting: null });
+    expect(hive.card(a.id)).toMatchObject({ state: "stopped", waiting: null });
   });
 
   it("tries an overloaded committer again inside the landing, then stops with Retry and no fallback", async () => {
@@ -869,7 +869,7 @@ describe("Ship's committer and Claude's API", { timeout: 30_000 }, () => {
       vi.setSystemTime(Date.now() + waits[i]!);
       fire(waits[i]!);
     }
-    await waitFor(() => hive.card(a.id).state === "needs-you");
+    await waitFor(() => waitsOnYou(hive.card(a.id)));
     const chat = shipChat(a.id);
     expect(chat).toEqual(expect.arrayContaining([
       "Claude's API is overloaded. Trying the committer again in 30 s, retry 1 of 3.",
@@ -892,7 +892,7 @@ describe("Ship's committer and Claude's API", { timeout: 30_000 }, () => {
       kind: "error", message: "Not logged in · Please run /login",
       apiError: { kind: "other", error: "authentication_failed", text: "Not logged in · Please run /login" },
     });
-    await waitFor(() => hive.card(a.id).state === "needs-you");
+    await waitFor(() => waitsOnYou(hive.card(a.id)));
     expect(shipChat(a.id).at(-1)).toBe(
       "ERROR Landing didn't finish: the committer failed: Not logged in · Please run /login. Nothing reached main. [retry]");
     expect(originLog()).toEqual(["init"]);

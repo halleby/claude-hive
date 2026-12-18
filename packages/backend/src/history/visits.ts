@@ -60,7 +60,8 @@ export interface ParkEvent {
 }
 
 /** The event types a visit is built from. `setup` isn't one: setup runs beside the lanes, and no visit made it. */
-export const HISTORY_EVENTS = ["brief", "spec", "plan", "build", "check", "judged", "feedback", "accept", "landed"];
+// `narrow` says what you cut with Narrow the scope (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
+export const HISTORY_EVENTS = ["brief", "spec", "plan", "build", "check", "judged", "feedback", "accept", "landed", "narrow"];
 
 /** A Spec entry's spec read from git, by entry id; an entry with none is gone. */
 export type SpecReads = ReadonlyMap<string, { commit: string; at: string; text: string }>;
@@ -111,6 +112,8 @@ function eventLane(event: HistoryEvent): Lane | null {
     case "accept": return "tryit";
     case "landed": return "ship";
     case "judged": return event.data?.kind === "blocking" ? "build" : event.data?.kind === "send-back" ? "tryit" : "check";
+    // Narrow the scope's event belongs to the lane it left: Build or Check.
+    case "narrow": return event.data?.lane === "build" ? "build" : "check";
     default: return null;
   }
 }
@@ -299,7 +302,16 @@ function sessionsOf(slot: Slot, sessionById: Map<string, SessionRow>): VisitSess
 }
 
 /** What sent `slot` back, read from `prev`, the visit before it in a later lane. */
-function causeOf(prev: Slot, amendments: Map<string, AmendmentInfo>): VisitCause {
+function causeOf(prev: Slot, amendments: Map<string, AmendmentInfo>, lane: Lane): VisitCause {
+  // The ways out of a severe verdict (docs/specs/2026-12-16-way-out-for-stopped-cards.md): Refine after Build or Check is
+  // Back to Refine, and Spec after a visit whose lane has a `narrow` event is Narrow the scope.
+  if (prev.lane === "build" || prev.lane === "check") {
+    const line = chatIn(prev).at(-1) ?? null;
+    if (lane === "refine") return { from: prev.lane, kind: "other", short: `From ${laneName(prev.lane)}: a severe issue`, detail: { line } };
+    if (lane === "spec" && eventsIn(prev, "narrow").length > 0) {
+      return { from: prev.lane, kind: "other", short: `From ${laneName(prev.lane)}: narrow the scope`, detail: { line } };
+    }
+  }
   if (prev.lane === "check") {
     const last = eventsIn(prev, "check").at(-1);
     // The tester's failed bullets and an app that didn't come up are bugs too (docs/specs/2026-12-02-tester-in-check-for-web-apps.md).
@@ -415,7 +427,7 @@ export function visitHistory(input: VisitHistoryInput, reads: SpecReads = new Ma
   for (let i = 1; i < timed.length; i++) {
     const prev = timed[i - 1]!;
     const slot = timed[i]!;
-    if (laneIndex(prev.lane) > laneIndex(slot.lane)) causes.set(slot.id, causeOf(prev, amendments));
+    if (laneIndex(prev.lane) > laneIndex(slot.lane)) causes.set(slot.id, causeOf(prev, amendments, slot.lane));
   }
 
   const visits = slots.map((slot): VisitEntry => ({

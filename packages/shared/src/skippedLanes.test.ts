@@ -30,3 +30,21 @@ describe("skippedLanes, a route's left-out lanes (the one rule for the card page
     expect(skippedLanes({ lane: "refine", mockup: null, route })).toEqual([]);
   });
 });
+
+// docs/specs/2026-12-16-way-out-for-stopped-cards.md, How a Dropped card shows
+describe("skippedLanes, a Dropped card", () => {
+  it("strikes through every lane after the one it was dropped from, up to Done", () => {
+    expect(skippedLanes({ lane: "done", mockup, dropped: { from: "build" } })).toEqual(["check", "tryit", "ship"]);
+    expect(skippedLanes({ lane: "done", mockup, dropped: { from: "ship" } })).toEqual([]);
+  });
+
+  it("merges with Mockup and the route's lanes, in board order, once each", () => {
+    const route = { route: "spec" as const, reason: "Small.", skip: ["plan" as const, "tryit" as const] };
+    expect(skippedLanes({ lane: "done", mockup: null, route, dropped: { from: "spec" } })).toEqual(
+      ["mockup", "plan", "build", "check", "tryit", "ship"],
+    );
+    expect(skippedLanes({ lane: "done", mockup: null, dropped: { from: "refine" } })).toEqual(
+      ["mockup", "spec", "plan", "build", "check", "tryit", "ship"],
+    );
+  });
+});

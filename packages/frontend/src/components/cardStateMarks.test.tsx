@@ -300,6 +300,14 @@ describe("the slim bar, a phone's miniature track", () => {
       ),
     ).toContain("background: var(--color-text);");
   });
+
+  // docs/specs/2026-12-16-way-out-for-stopped-cards.md, The stopped state
+  it("lights a stopped card's own lane too", () => {
+    const steps = sheet("LaneSteps.module.css");
+    expect(rule(steps, '.strip[data-slim] > .segment[data-status="current"][data-state="stopped"]')).toContain(
+      "background: var(--state-lamp);",
+    );
+  });
 });
 
 describe("the Card state rules", () => {

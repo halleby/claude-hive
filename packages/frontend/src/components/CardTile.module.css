@@ -97,7 +97,8 @@ button.title {
 }
 
 /* A paused card's title steps back, as a landed card's does */
-.tile[data-state="paused"] button.title {
+.tile[data-state="paused"] button.title,
+.tile[data-state="dropped"] button.title {
   color: var(--color-text-secondary);
 }
 

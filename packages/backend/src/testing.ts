@@ -213,10 +213,16 @@ export function holdOnce<A extends unknown[]>() {
   };
 }
 
-/** Whether `events` told the page the card waits for you: ● needs you on the board, or turn.ended. */
+/**
+ * The card waits for you: ● needs you, or ■ stopped on an error line (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
+ * Tests wait on it where a turn's end leaves the card with you either way.
+ */
+export const waitsOnYou = (card: { state: string }): boolean => card.state === "needs-you" || card.state === "stopped";
+
+/** Whether `events` told the page the card waits for you: ● needs you or ■ stopped on the board, or turn.ended. */
 export const waitedForYou = (events: HiveEvent[], cardId: string): boolean =>
   events.some((e) => (e.type === "turn.ended" && e.cardId === cardId)
-    || (e.type === "card.updated" && e.card.id === cardId && e.card.state === "needs-you"));
+    || (e.type === "card.updated" && e.card.id === cardId && (e.card.state === "needs-you" || e.card.state === "stopped")));
 
 /**
  * The notification sender as a fake: records every note it's asked to send, and answers with `next` (default ok). The
@@ -394,6 +400,8 @@ export interface KeeperJudgmentInput {
    * test gets the look from before plain words.
    */
   plain?: PlainIssue | null | unknown;
+  /** A severe judgment's way out, sent as given (an invalid one too, for the parse). Left out by default. */
+  wayOut?: unknown;
 }
 
 /** A full set of plain words for a keeper judgment (docs/specs/2026-11-29-readable-spec-keeper-questions.md). */

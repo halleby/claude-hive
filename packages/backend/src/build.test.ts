@@ -10,7 +10,7 @@ import * as git from "./git";
 import { Hive, type GitService } from "./hive";
 import type { Role } from "./sessions/types";
 import { DEVELOPER_SCHEMA } from "./spec/reports";
-import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -76,7 +76,7 @@ describe("Build lane", () => {
   /** End a turn and wait for the hive to finish handling it, git included. */
   async function endTurn(turn: FakeTurn, outcome: Parameters<FakeTurn["end"]>[0], id: string) {
     await turn.end(outcome);
-    await waitFor(() => hive.card(id).state === "needs-you" || hive.card(id).lane !== "build");
+    await waitFor(() => waitsOnYou(hive.card(id)) || hive.card(id).lane !== "build");
   }
 
   /**
@@ -168,7 +168,7 @@ describe("Build lane", () => {
       brokenRoles.add("developer");
       await s.planner.end({ kind: "ok", report: plan });
       await waitFor(() => hive.card(s.id).chat.some((c) => c.kind === "error"));
-      expect(hive.card(s.id)).toMatchObject({ lane: "build", state: "needs-you", turnRunning: false });
+      expect(hive.card(s.id)).toMatchObject({ lane: "build", state: "stopped", turnRunning: false });
       expect(hive.card(s.id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["retry"] });
 
       brokenRoles.clear();
@@ -229,7 +229,7 @@ describe("Build lane", () => {
       db.updateCard(s.id, { worktreePath: null });
       await s.planner.end({ kind: "ok", report: plan });
       await waitFor(() => errors(s.id).length === 1);
-      expect(hive.card(s.id)).toMatchObject({ lane: "build", state: "needs-you", turnRunning: false });
+      expect(hive.card(s.id)).toMatchObject({ lane: "build", state: "stopped", turnRunning: false });
       expect(hive.card(s.id).chat.at(-1)).toMatchObject({ kind: "error", message: line, actions: ["retry"] });
 
       for (const press of [1, 2]) {
@@ -318,7 +318,7 @@ describe("Build lane", () => {
     it("offers Retry after Stop", async () => {
       const { id, developer } = await inBuild();
       await hive.stop(id);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(developer.interrupted).toBe(true);
       expect(hive.card(id).chat.at(-1)).toMatchObject({ message: "The developer was stopped.", actions: ["retry"] });
     });
@@ -450,7 +450,7 @@ describe("Build lane", () => {
       for (const press of [1, 2]) {
         await hive.retry(s.id);
         await waitFor(() => errors(s.id).length === 1 + press && !hive.card(s.id).turnRunning);
-        expect(hive.card(s.id)).toMatchObject({ lane: "build", state: "needs-you", turnRunning: false });
+        expect(hive.card(s.id)).toMatchObject({ lane: "build", state: "stopped", turnRunning: false });
         expect(hive.card(s.id).chat.at(-1)).toMatchObject({ kind: "error", message: line, actions: ["retry"] });
       }
       expect(gitCalls).toEqual([]);

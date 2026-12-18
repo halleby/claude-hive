@@ -17,8 +17,7 @@ import type { Role } from "./sessions/types";
 import { STEP_SCHEMA, VERIFY_SCHEMA } from "./spec/reports";
 import {
   FakeProbe, FakeRunner, FakeTranscripts, keeperReport, makeRepo, makeSpecFormat, RESULT_NONE, waitFor, withResult,
-  type FakeTurn, type TempRepo,
-} from "./testing";
+  type FakeTurn, type TempRepo, waitsOnYou} from "./testing";
 
 const brief = {
   title: "Review page", problem: "The page is stale.", whoItsFor: "Reviewers",
@@ -311,7 +310,7 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
       // A Build visit: a failed Send back's Back to Build, then the developer's report again.
       await hive.feedback(id, { text: "The draft's title is wrong." });
       await runner.last.end({ kind: "ok" });
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       await hive.backToBuild(id);
       await waitFor(() => buildTurns().length === 2);
       expect(buildTurns()[1]!.request.message).toContain("Prepare it on the branch, report where, and don't run it.");
@@ -367,7 +366,7 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
       const head = repo.git("rev-parse", "HEAD");
       writeFileSync(specFile, "# Review page\n\nThe section is gone.\n");
       await keeper.end({ kind: "ok", report: keeperReport(keeper.request.message, () => ({ verdict: "spec-wrong" })) });
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(db.chatFor(id, "check").at(-1)).toMatchObject({
         kind: "error",
         message: "The spec's `## The result` doesn't read: The spec has no `## The result` section.",
@@ -382,7 +381,7 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
       const { id, specFile, keeper } = await judging();
       writeFileSync(specFile, readFileSync(specFile, "utf8").replace("Waits for your yes.", "Runs in Build."));
       await keeper.end({ kind: "ok", report: keeperReport(keeper.request.message, () => ({ verdict: "spec-wrong" })) });
-      await waitFor(() => hive.card(id).state === "needs-you" && hive.card(id).pending !== null);
+      await waitFor(() => waitsOnYou(hive.card(id)) && hive.card(id).pending !== null);
       const q = hive.card(id).pending as Extract<PendingItem, { kind: "question" }>;
       expect(q.questions[0]!.question).toContain(`The spec keeper changed “${STEP_NAME}”`);
       expect(q.questions[0]!.options[0]!.label).toBe("Keep the yes (Recommended)");
@@ -398,7 +397,7 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
     // A failed Send back's Back to Build starts another Build visit.
     await hive.feedback(id, { text: "The draft needs a new title." });
     await runner.last.end({ kind: "ok" });
-    await waitFor(() => hive.card(id).state === "needs-you");
+    await waitFor(() => waitsOnYou(hive.card(id)));
     await hive.backToBuild(id);
     await waitFor(() => buildTurns().length === 2);
     writeFileSync(join(worktree, "drafts", "page.html"), "<h1>Round three, new title</h1>\n");

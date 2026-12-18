@@ -13,7 +13,7 @@ import {
   type Finding, findingsMessage, PLAN_SCHEMA, REVIEW_SCHEMA, SIGNOFF_LINE, withoutSignoffLine,
 } from "./spec/reports";
 import {
-  FakeProbe, FakeRunner, holdOnce, makeRepo, makeSpecFormat, settle, waitedForYou, waitFor, type TempRepo, withResult } from "./testing";
+  FakeProbe, FakeRunner, holdOnce, makeRepo, makeSpecFormat, settle, waitedForYou, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brokenRoles = new Set<string>();
 const role = (name: string) => {
@@ -297,7 +297,7 @@ describe("Spec and Plan lanes", () => {
         message: "The review's findings can't be sent to the spec writer: roles/spec-writer.md is broken",
         actions: ["review"],
       });
-      expect(hive.card(id)).toMatchObject({ state: "needs-you", turnRunning: false });
+      expect(hive.card(id)).toMatchObject({ state: "stopped", turnRunning: false });
       expect(hive.card(id).spec!.review).not.toBe("applying");
       expect(events.filter((e) => e.type === "chat.activity").at(-1)).toMatchObject({ text: null });
       expect(events.some((e) => e.type === "turn.started")).toBe(false);
@@ -729,13 +729,13 @@ describe("Spec and Plan lanes", () => {
       events.length = 0;
       await hive.reviewFromPage(id, { signoff: true });
       await reviewer().end(report([]));
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(hive.card(id).lane).toBe("spec");
       expect(hive.forYou().items.find((i) => i.card.id === id)).toMatchObject({
         kind: "stuck", text: "The card couldn't sign off by itself: index.lock exists. Press Sign off.",
       });
       const errorLine = events.findIndex((e) => e.type === "chat.message" && e.cardId === id && e.item.kind === "error");
-      const needsYou = events.findIndex((e) => e.type === "card.updated" && e.card.id === id && e.card.state === "needs-you");
+      const needsYou = events.findIndex((e) => e.type === "card.updated" && e.card.id === id && waitsOnYou(e.card));
       const ended = events.flatMap((e, i) => (e.type === "turn.ended" && e.cardId === id ? [i] : []));
       expect(errorLine).toBeGreaterThanOrEqual(0);
       expect(needsYou).toBeGreaterThan(errorLine);
@@ -1144,7 +1144,7 @@ describe("Spec and Plan lanes", () => {
       rmSync(join(format.dir, "format.md"));
       const restarted = newHive();
       expect(() => restarted.recoverAfterRestart()).not.toThrow();
-      expect(restarted.card(s.id)).toMatchObject({ state: "needs-you", turnRunning: false });
+      expect(restarted.card(s.id)).toMatchObject({ state: "stopped", turnRunning: false });
       expect(restarted.card(s.id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["retry"] });
       restarted.close();
     });

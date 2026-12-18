@@ -14,7 +14,7 @@ import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role, TurnOutcome } from "./sessions/types";
 import { LimitHold, type Schedule } from "./usage/limitHold";
-import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -492,7 +492,7 @@ describe("Park", { timeout: 30_000 }, () => {
       expect(result![0]).toBe(409);
       expect(result![1]).toMatch(/^Park didn't finish: Index\.lock exists\.?$/i);
       const card = hive.card(s.id);
-      expect(card).toMatchObject({ lane: "build", state: "needs-you", worktreePath: s.worktree, branch: s.branch, parkCount: 0 });
+      expect(card).toMatchObject({ lane: "build", state: "stopped", worktreePath: s.worktree, branch: s.branch, parkCount: 0 });
       expect(existsSync(s.worktree)).toBe(true);
       expect(lines(card.chat).slice(-2)).toEqual([
         expect.stringMatching(/^Park didn't finish: .*The card's work is still on its branch and in its worktree\.$/),
@@ -557,7 +557,7 @@ describe("Park", { timeout: 30_000 }, () => {
       await s.developer.end({ kind: "ok", report: { ...built, status: "blocked", blockedReason: "x" } });
       await waitFor(() => turnsOf("spec-writer").length === 2);
       await lastOf("spec-writer").end({ kind: "ok", report: keeperReport(lastOf("spec-writer").request.message) });
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       repo.git("worktree", "remove", "--force", s.worktree);
       expect(existsSync(s.worktree)).toBe(false);
       await hive.park(s.id);

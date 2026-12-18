@@ -3,6 +3,7 @@ import { LANES, deletedWith, type BoardResponse, type CardSummary, type Lane, ty
 import { AddIdea } from "./AddIdea";
 import { CardTile } from "./CardTile";
 import { isQuiet, splitIdeas } from "./boardPlacement";
+import { droppedCount, landedCount } from "./cardBadge";
 import { Button } from "./ui/Button";
 import { ProjectHeading } from "./ProjectHeading";
 import styles from "./ProjectRow.module.css";
@@ -77,6 +78,10 @@ export function ProjectRow({
   const stripId = useId();
   const ideasId = useId();
   const landed = cards.filter((card) => card.lane === "done");
+  // Dropped cards are in Done and in its list, but they landed nothing: the counts leave them out.
+  const landedNumber = landedCount(cards);
+  const droppedNumber = droppedCount(cards);
+  const droppedNote = droppedNumber > 0 ? `, ${droppedNumber} dropped` : "";
   const ideas = cards.filter((card) => card.lane === "ideas");
   const quiet = isQuiet(cards);
   // With no idea left there is no toggle to close the row with, so it is one line again.
@@ -153,12 +158,12 @@ export function ProjectRow({
                 <Button
                   size="sm"
                   className={styles.landedToggle}
-                  aria-label={`${landed.length} landed`}
+                  aria-label={`${landedNumber} landed${droppedNote}`}
                   aria-expanded={landedOpen}
                   aria-controls={stripId}
                   onClick={() => setLandedOpen((open) => !open)}
                 >
-                  <span className={styles.landedCount}>{landed.length}</span> landed
+                  <span className={styles.landedCount}>{landedNumber}</span> landed{droppedNote}
                 </Button>
               ) : null
             ) : lane.id === "done" ? (

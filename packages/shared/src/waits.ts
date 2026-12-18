@@ -2,7 +2,7 @@
 // docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, The list). What both sides read: the links as a
 // summary carries them, which of them still wait, Start's reason, the chain of ideas that wait for a card, directly or
 // through other ideas, and what Delete takes with a card.
-import type { Lane, ProjectSummary } from "./index";
+import type { CardDropInfo, Lane, ProjectSummary } from "./index";
 
 /** The project a card belongs to, as a wait shows it: its mark and its name. */
 export type WaitProject = Pick<ProjectSummary, "id" | "name" | "color" | "icon">;
@@ -104,12 +104,19 @@ export interface ChainCard {
    * Done does. Missing reads as false.
    */
   onMain?: boolean;
+  /**
+   * The card was dropped: it is in Done, and its commit isn't on main
+   * (docs/specs/2026-12-16-way-out-for-stopped-cards.md). A summary's `CardDropInfo` and a row's flag both fit; missing or
+   * null reads as false.
+   */
+  dropped?: boolean | CardDropInfo | null;
 }
 
 const waitsOn = (card: ChainCard, id: string): boolean =>
   card.waitsFor.some((link) => (typeof link === "string" ? link : link.id) === id);
 
-const isOnMain = (card: ChainCard | undefined): boolean => card?.lane === "done" || !!card?.onMain;
+// A Dropped card is in Done without being on main (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
+const isOnMain = (card: ChainCard | undefined): boolean => !card?.dropped && (card?.lane === "done" || !!card?.onMain);
 
 /** A `ChainEntry` maker: `project` is filled from `projects`, when the caller gives them. */
 function chainEntry(projects: readonly WaitProject[] | undefined) {

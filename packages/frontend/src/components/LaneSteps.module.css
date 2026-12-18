@@ -319,3 +319,8 @@
 .strip[data-slim] > .segment[data-status="current"][data-state="needs-you"] {
   background: var(--state-lamp);
 }
+
+/* A stopped card's own lane is lit too, in the stopped lamp (docs/specs/2026-12-16-way-out-for-stopped-cards.md) */
+.strip[data-slim] > .segment[data-status="current"][data-state="stopped"] {
+  background: var(--state-lamp);
+}

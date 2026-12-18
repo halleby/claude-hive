@@ -5,6 +5,7 @@ import {
   laneAfter, laneAfterAnswers, laneAfterBuild, laneAfterCheck, laneAfterCheckPasses, laneAfterJudging, type IssueFate,
 } from "./moves";
 import type { BulletResult, CheckRound, SetupReport, TesterRound, VerifyBullet } from "@hive/shared";
+import { LANES, canDrop } from "@hive/shared";
 import { laneAfterLanding, laneAfterOwed, roundBugs, seederPlan, testerPlan } from "./moves";
 
 describe("a route that leaves out lanes", () => {
@@ -240,6 +241,27 @@ describe("Park's move", () => {
 
   it("doesn't move a card in Ideas, Ship or Done", () => {
     for (const lane of ["ideas", "ship", "done"] as const) expect(laneAfter(lane, "park")).toBeNull();
+  });
+});
+
+// The ways out of a severe verdict (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
+describe("the ways out's moves", () => {
+  it("sends Back to Refine to Refine, and Narrow the scope to Spec, from Build and Check only", () => {
+    for (const lane of LANES.map((l) => l.id)) {
+      const severe = lane === "build" || lane === "check";
+      expect(laneAfter(lane, "back-to-refine"), lane).toBe(severe ? "refine" : null);
+      expect(laneAfter(lane, "narrow"), lane).toBe(severe ? "spec" : null);
+    }
+  });
+
+  it("drops a card to Done from Refine through Ship, and agrees with shared canDrop in every lane", () => {
+    for (const lane of LANES.map((l) => l.id)) {
+      expect(laneAfter(lane, "drop"), lane).toBe(canDrop(lane) ? "done" : null);
+      expect(laneAfter(lane, "drop", ["plan", "check", "tryit"]), lane).toBe(canDrop(lane) ? "done" : null);
+    }
+    expect(laneAfter("ship", "drop")).toBe("done");
+    expect(laneAfter("ideas", "drop")).toBeNull();
+    expect(laneAfter("done", "drop")).toBeNull();
   });
 });
 

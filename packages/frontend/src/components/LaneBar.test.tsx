@@ -647,3 +647,83 @@ describe("SpecStateLine", () => {
     expect(render(<SpecStateLine detail={detail("none", {}, null)} />).container).toBeEmptyDOMElement();
   });
 });
+
+describe("LaneBar, a severe verdict's ways out", () => {
+  const severe = (over: Partial<CardDetail> = {}): CardDetail =>
+    detail(
+      "fresh",
+      {
+        lane: "check",
+        state: "stopped",
+        title: "Printer font",
+        branch: "hive/printer-font",
+        chat: [
+          {
+            kind: "error", id: "e1", at: "t", message: "A severe issue was found.",
+            actions: ["back-to-spec", "back-to-refine", "narrow", "drop"], recommended: "narrow",
+          },
+        ],
+        ...over,
+      },
+      null,
+    );
+  const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+
+  it("puts the recommended way first, as the only main button, with (Recommended)", () => {
+    render(<PlainBar d={severe()} />);
+    const buttons = bar().getAllByRole("button");
+    expect(buttons[0]).toHaveTextContent("Narrow the scope (Recommended)");
+    expect(bar().getByRole("button", { name: "Back to Spec" })).toBeEnabled();
+    expect(bar().getByRole("button", { name: "Back to Refine" })).toBeEnabled();
+    expect(bar().getByRole("button", { name: "Drop" })).toBeEnabled();
+  });
+
+  it("calls Back to Refine with the card's id", async () => {
+    const back = vi.spyOn(api, "backToRefine").mockResolvedValue({} as never);
+    render(<PlainBar d={severe()} />);
+    await press("Back to Refine");
+    expect(back).toHaveBeenCalledExactlyOnceWith("c1");
+  });
+
+  it("opens Narrow's box with its send greyed while it is empty or only whitespace, then sends the text", async () => {
+    const narrow = vi.spyOn(api, "narrow").mockResolvedValue({} as never);
+    const onMoved = vi.fn();
+    render(<PlainBar d={severe()} onMoved={onMoved} />);
+    await press(/Narrow the scope/);
+    const send = screen.getAllByRole("button", { name: "Narrow the scope" }).at(-1)!;
+    expect(send).toBeDisabled();
+    const box = screen.getByRole("textbox", { name: "What to cut" });
+    await userEvent.type(box, "   ");
+    expect(send).toBeDisabled();
+    await userEvent.type(box, "the export part");
+    expect(send).toBeEnabled();
+    await userEvent.click(send);
+    expect(narrow).toHaveBeenCalledExactlyOnceWith("c1", "the export part");
+    expect(onMoved).toHaveBeenCalled();
+  });
+
+  it("closes Narrow's box on Cancel and sends nothing", async () => {
+    const narrow = vi.spyOn(api, "narrow").mockResolvedValue({} as never);
+    render(<PlainBar d={severe()} />);
+    await press(/Narrow the scope/);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("textbox", { name: "What to cut" })).toBeNull();
+    expect(narrow).not.toHaveBeenCalled();
+  });
+
+  it("asks Drop's question first, naming the ideas that go, and calls drop only on the confirm", async () => {
+    const drop = vi.fn().mockResolvedValue(undefined);
+    const d = severe({
+      deletedWith: { goes: [{ id: "i1", title: "Phase two" } as never], stays: [] },
+    });
+    render(<LaneBar cardId="c1" actions={laneActionsFor(d)} calls={{ drop }} onMoved={() => {}} />);
+    await press("Drop");
+    expect(drop).not.toHaveBeenCalled();
+    const row = screen.getByRole("group", { name: "Confirm Drop" });
+    expect(row).toHaveTextContent("Drop “Printer font”? It moves to Done as Dropped.");
+    expect(row).toHaveTextContent("hive/printer-font");
+    expect(row).toHaveTextContent("“Phase two”");
+    await userEvent.click(within(row).getByRole("button", { name: "Drop" }));
+    await waitFor(() => expect(drop).toHaveBeenCalledOnce());
+  });
+});

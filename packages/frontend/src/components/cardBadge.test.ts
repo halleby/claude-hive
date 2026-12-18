@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resetWords, type CardSummary } from "@hive/shared";
-import { boardSummary, byLane, cardBadge, inProgress, queueLabel, stubStateOf } from "./cardBadge";
+import { boardSummary, byLane, cardBadge, droppedCount, inProgress, landedCount, queueLabel, STATE_ICON, stubStateOf } from "./cardBadge";
 import { pausedLine } from "./waitWords";
 
 const card = (lane: CardSummary["lane"], state: CardSummary["state"] = "needs-you", id: string = lane): CardSummary => ({
@@ -160,5 +160,39 @@ describe("a paused card", () => {
   it("words the line from the time", () => {
     expect(pausedLine("2026-12-04T14:02:00")).toMatch(/^Paused since /);
     expect(pausedLine("2026-12-04T14:02:00")).toBe(`Paused since ${resetWords("2026-12-04T14:02:00")}`);
+  });
+});
+
+describe("cardBadge, stopped and dropped", () => {
+  it("reads a stopped card as Stopped, with the octagon on its tile", () => {
+    expect(cardBadge(card("build", "stopped"))).toEqual({ tone: "stopped", label: "Stopped" });
+    expect(STATE_ICON.stopped).toBe("badges.stopped");
+    expect(stubStateOf(card("build", "stopped"))).toBe("stopped");
+  });
+
+  it("counts a stopped card among the cards waiting for you", () => {
+    const cards = [card("build", "stopped", "a"), card("check", "needs-you", "b"), card("spec", "working", "c")];
+    expect(boardSummary(1, 1, cards, [])).toBe("1 project · 3 cards in progress · 2 waiting for you");
+    expect(boardSummary(2, 1, cards, [card("build", "stopped", "d")])).toContain("1 waiting in hidden projects");
+  });
+
+  it("lets paused and working win over stopped", () => {
+    expect(cardBadge(card("build", "paused"))?.tone).toBe("paused");
+    expect(cardBadge(card("build", "working"))?.tone).toBe("working");
+  });
+
+  it("gives a Dropped card in Done a grey Dropped pill and no lamp", () => {
+    const dropped = { ...card("done", "needs-you"), dropped: { at: "2026-12-16T10:00:00.000Z", from: "check" as const, branchesGone: null } };
+    expect(cardBadge(dropped)).toEqual({ tone: "dropped", label: "Dropped" });
+    expect(stubStateOf(dropped)).toBe("dropped");
+    expect(STATE_ICON.dropped).toBe("badges.dropped");
+    expect(cardBadge(card("done"))).toBeNull();
+  });
+
+  it("counts Dropped cards apart from landed ones", () => {
+    const dropped = { ...card("done", "needs-you", "x"), dropped: { at: "2026-12-16T10:00:00.000Z", from: "build" as const, branchesGone: null } };
+    const cards = [card("done", "needs-you", "y"), dropped, card("build")];
+    expect(landedCount(cards)).toBe(1);
+    expect(droppedCount(cards)).toBe(1);
   });
 });

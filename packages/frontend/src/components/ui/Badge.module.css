@@ -38,6 +38,12 @@
   color: var(--color-paused-text);
 }
 
+/* Dropped (docs/specs/2026-12-16-way-out-for-stopped-cards.md): grey from the neutral tokens, never a lamp */
+.badge[data-tone="dropped"] {
+  background: var(--color-dropped-bg);
+  color: var(--color-dropped-text);
+}
+
 .badge[data-tone="done"] {
   background: var(--color-done-bg);
   color: var(--color-done-text);

@@ -7,9 +7,6 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
 - **Roles are enforced only by their instructions** — every session runs with full access in auto mode, so a
   reviewer told not to edit, or a blind spec reviewer told what to read, can still do otherwise. A per-role
   permissions policy is parked. Surfaced by `2026-11-26-full-access-auto-mode`.
-- **Stopped cards have no way out** — Card Moves has no move out of ■ stopped (redesign, rethink, narrow, drop,
-  retry), a missing or blocked report has no kind of item waiting for you, and Drop isn't in Card Moves or the
-  data model. Surfaced by a design review of the docs.
 - **Backend tests still time out under more load than one other suite on Windows** — beside one other full suite
   every git-heavy group stays under its limit (`2026-12-16-tests-pass-under-load-on-windows`), but with several cards'
   suites at once `packages/backend/src/ship.test.ts`'s "Ship's committer and Claude's API" group took 36.8 s and

@@ -704,7 +704,7 @@ describe("Hive", () => {
       restarted.recoverAfterRestart();
       const after = restarted.card(card.id);
       expect(after.turnRunning).toBe(false);
-      expect(after.state).toBe("needs-you");
+      expect(after.state).toBe("stopped");
       expect(after.chat.at(-1)).toMatchObject({ kind: "error", actions: [] });
       expect(runner.turns).toHaveLength(1);
     });

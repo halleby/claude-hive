@@ -273,6 +273,15 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.post("/cards/:id/signoff", route((req) => hive.signoffFromPage(param(req, "id"), req.body ?? {})));
   r.put("/cards/:id/pause-before-planner", route((req) => hive.setPauseBeforePlanner(param(req, "id"), body(req).on)));
   r.post("/cards/:id/back-to-spec", route((req) => hive.backToSpec(param(req, "id"))));
+  // The ways out of a severe verdict (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
+  r.post("/cards/:id/back-to-refine", route((req) => hive.backToRefine(param(req, "id"))));
+  r.post("/cards/:id/narrow", route((req) => hive.narrow(param(req, "id"), req.body)));
+  // Drop: to Done as Dropped. `also` works as on DELETE: the ideas that go with it, as the question named them.
+  r.post("/cards/:id/drop", route((req) => {
+    const also = req.query.also;
+    if (also !== undefined && typeof also !== "string") throw new HttpError(400, "also must be card ids, comma-separated.");
+    return hive.drop(param(req, "id"), also ? also.split(",").filter(Boolean) : []);
+  }));
   r.post("/cards/:id/back-to-build", route((req) => hive.backToBuild(param(req, "id"))));
   r.post("/cards/:id/move-on", route((req) => hive.moveOn(param(req, "id"))));
   r.post("/cards/:id/feedback", route((req) => hive.feedback(param(req, "id"), req.body ?? {})));

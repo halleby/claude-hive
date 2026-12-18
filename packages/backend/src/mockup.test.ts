@@ -208,7 +208,7 @@ describe("the Mockup lane", () => {
       const restarted = newHive();
       restarted.recoverAfterRestart();
       const card = restarted.card(id);
-      expect(card).toMatchObject({ lane: "mockup", state: "needs-you", turnRunning: false });
+      expect(card).toMatchObject({ lane: "mockup", state: "stopped", turnRunning: false });
       expect(card.chat.at(-1)).toMatchObject({ kind: "error", message: expect.stringMatching(/cut off/), actions: [] });
       expect(turnsOf("designer")).toHaveLength(1);
       restarted.close();

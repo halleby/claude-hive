@@ -804,7 +804,7 @@ describe("project colors and removing a project", () => {
       expect(hive.isDeleting(two.id)).toBe(false);
       expect(db.sessionsFor(two.id).some((s) => s.turnRunning)).toBe(false);
       const detail = hive.card(two.id);
-      expect(detail.state).toBe("needs-you");
+      expect(detail.state).toBe("stopped");
       expect(detail.turnRunning).toBe(false);
       expect(detail.chat.at(-1)).toMatchObject({ kind: "error", actions: ["retry"] });
 

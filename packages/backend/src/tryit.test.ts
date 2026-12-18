@@ -12,7 +12,7 @@ import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
 import { SEND_BACK_SCHEMA, SETUP_SCHEMA } from "./spec/reports";
-import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -98,7 +98,7 @@ describe("worktree setup and Try it", () => {
     await waitFor(() => turnsOf("spec-writer").at(-1)?.request.message.includes("The developer is blocked") ?? false);
     const keeper = lastOf("spec-writer");
     await keeper.end({ kind: "ok", report: keeperReport(keeper.request.message) });
-    await waitFor(() => hive.card(id).state === "needs-you");
+    await waitFor(() => waitsOnYou(hive.card(id)));
   }
   const notes = (id: string) => hive.card(id).chat.flatMap((c) => (c.kind === "message" && c.from === "hive" ? [c.text] : []));
 
@@ -992,7 +992,7 @@ describe("worktree setup and Try it", () => {
       await developer.end({ kind: "ok", report: built });
       await waitFor(() => turnsOf("reviewer").length === 1);
       await lastOf("reviewer").end({ kind: "ok" });
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       expect(hive.card(s.id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["retry", "move-on"] });
       expect(hive.card(s.id).seed).toBeNull();
       return { ...s, developer };

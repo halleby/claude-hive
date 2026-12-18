@@ -12,7 +12,7 @@ import type { Role } from "./sessions/types";
 import { KEEPER_SCHEMA } from "./spec/reports";
 import {
   FakeProbe, FakeRunner, type FakeTurn, type KeeperJudgmentInput, keeperIssueIds, keeperReport, makeRepo, makeSpecFormat,
-  plainWords, waitFor, type TempRepo, withResult } from "./testing";
+  plainWords, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -71,7 +71,7 @@ describe("the spec keeper", () => {
 
   const turnsOf = (roleName: string) => runner.turns.filter((t) => t.request.role.name === roleName);
   const lastOf = (roleName: string) => turnsOf(roleName).at(-1)!;
-  const settledIn = async (id: string, lane: string) => waitFor(() => hive.card(id).lane !== lane || hive.card(id).state === "needs-you");
+  const settledIn = async (id: string, lane: string) => waitFor(() => hive.card(id).lane !== lane || waitsOnYou(hive.card(id)));
 
   /**
    * A card whose spec is signed off and whose developer is running. `beforePlan` runs on the worktree before the
@@ -127,7 +127,7 @@ describe("the spec keeper", () => {
   async function judge(id: string, keeper: FakeTurn, j: (i: number, issueId: string) => KeeperJudgmentInput = () => ({})) {
     const lane = hive.card(id).lane;
     await keeper.end({ kind: "ok", report: keeperReport(keeper.request.message, j) });
-    await waitFor(() => hive.card(id).lane !== lane || hive.card(id).state === "needs-you");
+    await waitFor(() => hive.card(id).lane !== lane || waitsOnYou(hive.card(id)));
   }
 
   const question = (id: string) => hive.card(id).pending as Extract<PendingItem, { kind: "question" }> | null;
@@ -357,7 +357,7 @@ describe("the spec keeper", () => {
       answer(id, ["Keep it as built"]);
       await waitFor(() => hive.card(id).chat.at(-1)?.kind === "error");
       expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["retry"] });
-      expect(hive.card(id)).toMatchObject({ lane: "check", state: "needs-you", turnRunning: false });
+      expect(hive.card(id)).toMatchObject({ lane: "check", state: "stopped", turnRunning: false });
       await expect(hive.moveOn(id)).rejects.toThrow();
 
       brokenRoles.clear();
@@ -490,10 +490,10 @@ describe("the spec keeper", () => {
     it("stops the card in Check with Back to Spec and Move on; Move on asks it in Check, and your answer moves the card", async () => {
       const { id, keeper } = await judging();
       await judge(id, keeper, () => ({ verdict: "code-wrong", level: "severe", reason: "Prefs are per user.", recommendation: "Rethink." }));
-      expect(hive.card(id)).toMatchObject({ lane: "check", state: "needs-you" });
+      expect(hive.card(id)).toMatchObject({ lane: "check", state: "stopped" });
       expect(hive.card(id).chat.at(-1)).toMatchObject({
         kind: "error", message: expect.stringMatching(/^The spec keeper found a severe issue in Design, Storage: Prefs are per user\. It recommends: Rethink\./),
-        actions: ["back-to-spec", "move-on"],
+        actions: ["back-to-spec", "back-to-refine", "narrow", "drop", "move-on"],
       });
       await hive.moveOn(id);
       expect(hive.card(id)).toMatchObject({ lane: "check", state: "needs-you" });
@@ -622,7 +622,7 @@ describe("the spec keeper", () => {
     it("stops on a severe block with Back to Spec", async () => {
       const { id, keeper } = await blocked();
       await judge(id, keeper, () => ({ level: "severe", reason: "Far bigger than the spec assumed." }));
-      expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["back-to-spec"] });
+      expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["back-to-spec", "back-to-refine", "narrow", "drop"] });
       await hive.backToSpec(id);
       expect(hive.card(id).lane).toBe("spec");
     });
@@ -668,6 +668,40 @@ describe("the spec keeper", () => {
         expect(mergeNotes(id)).toEqual([]);
         expect(sh(worktree, "status", "--porcelain", "--", hive.card(id).spec!.path)).toBe("");
       });
+    });
+  });
+
+  // docs/specs/2026-12-16-way-out-for-stopped-cards.md, The keeper's way out
+  describe("the keeper's way out", () => {
+    const WAYS = "Back to Spec revises the spec. Back to Refine reopens the brief. Narrow the scope cuts what you name. Drop ends the card.";
+
+    it("writes Check's severe line with the five ways and the keeper's recommended one", async () => {
+      const { id, keeper } = await judging();
+      await judge(id, keeper, () => ({ verdict: "code-wrong", level: "severe", reason: "Prefs are per user.", wayOut: "refine" }));
+      const line = hive.card(id).chat.at(-1);
+      expect(line).toMatchObject({
+        kind: "error", actions: ["back-to-spec", "back-to-refine", "narrow", "drop", "move-on"], recommended: "back-to-refine",
+      });
+      expect(line?.kind === "error" && line.message).toContain(
+        `${WAYS} Move on takes the card on as built, and the issues are put to you here first.`,
+      );
+      expect(hive.card(id).state).toBe("stopped");
+    });
+
+    it("writes Build's severe block with four ways, without Move on", async () => {
+      const s = await inBuild();
+      await s.developer.end({ kind: "ok", report: { ...built(), status: "blocked", blockedReason: "No settings table." } });
+      await waitFor(() => turnsOf("spec-writer").length === 2);
+      await judge(s.id, lastOf("spec-writer"), () => ({ level: "severe", reason: "Far bigger than assumed.", wayOut: "drop" }));
+      const line = hive.card(s.id).chat.at(-1);
+      expect(line).toMatchObject({ kind: "error", actions: ["back-to-spec", "back-to-refine", "narrow", "drop"], recommended: "drop" });
+      expect(line?.kind === "error" && line.message.endsWith(WAYS)).toBe(true);
+    });
+
+    it("reads a severe judgment with no valid way out as Back to Spec", async () => {
+      const { id, keeper } = await judging();
+      await judge(id, keeper, () => ({ verdict: "code-wrong", level: "severe", reason: "Prefs are per user.", wayOut: "elsewhere" }));
+      expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", recommended: "back-to-spec" });
     });
   });
   describe("plain words (docs/specs/2026-11-29-readable-spec-keeper-questions.md)", () => {
@@ -878,7 +912,7 @@ describe("the spec keeper", () => {
       const { id } = await waiting();
       await laterBatch(id, () => ({ verdict: "code-wrong", level: "severe", reason: "Prefs are per user." }));
       expect(hive.card(id).lane).toBe("check");
-      expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["back-to-spec", "move-on"] });
+      expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", actions: ["back-to-spec", "back-to-refine", "narrow", "drop", "move-on"] });
     });
 
     it("keeps a passing round in Check with only a waiting issue, and asks it", async () => {

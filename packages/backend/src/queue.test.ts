@@ -16,7 +16,7 @@ import { Hive, queuePlaces, type GitService } from "./hive";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
-import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo } from "./testing";
+import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, waitsOnYou } from "./testing";
 
 const sh = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" }).trim();
@@ -207,7 +207,7 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_
       const { a, b, c } = await threeQueued();
       writeFileSync(join(b.worktree, "notes.txt"), "scratch\n");
       await commit(0, "Land A");
-      await waitFor(() => hive.card(b.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(b.id)));
       expect(shipChat(b.id).at(-1)).toBe(
         "ERROR Landing didn't start: the card's worktree has uncommitted work that wouldn't land. Discard it, or send the card back. [retry]",
       );
@@ -225,7 +225,7 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_
       repo.git("add", "-A");
       repo.git("commit", "-q", "-m", "local only");
       await commit(0, "Land A");
-      await waitFor(() => hive.card(c.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(c.id)));
       const line = "ERROR Landing didn't start: your local main has 1 commit that isn't on origin. Push them first, then press Retry. [retry]";
       expect(shipChat(b.id).at(-1)).toBe(line);
       expect(shipChat(c.id).at(-1)).toBe(line);
@@ -237,14 +237,14 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_
       const { b, c } = await threeQueued();
       writeFileSync(join(repo.root, "app.txt"), "your edit\n");
       await commit(0, "Land A");
-      await waitFor(() => hive.card(b.id).state === "needs-you" && !!shipChat(b.id).at(-1)?.startsWith("ERROR"));
+      await waitFor(() => waitsOnYou(hive.card(b.id)) && !!shipChat(b.id).at(-1)?.startsWith("ERROR"));
       expect(shipChat(b.id).at(-1)).toBe(
         "ERROR Landing didn't start: your checkout has main checked out with uncommitted changes, and without a remote " +
         "main can only move through it. Commit or stash them, then press Retry. [retry]",
       );
       // The queue moves on to C, which stops on the same check. Its git runs in C's worktree under the test's folder, so
       // wait for it before the folder goes (EPERM on Windows, docs/changelog/2026-12-16-tests-pass-under-load-on-windows.md).
-      await waitFor(() => hive.card(c.id).state === "needs-you" && !!shipChat(c.id).at(-1)?.startsWith("ERROR"));
+      await waitFor(() => waitsOnYou(hive.card(c.id)) && !!shipChat(c.id).at(-1)?.startsWith("ERROR"));
     });
 
     it("turns a git error at the card's turn into its line, and the queue moves on", async () => {
@@ -261,7 +261,7 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_
       const { b, c } = await threeQueued();
       failFor = b.worktree;
       await commit(0, "Land A");
-      await waitFor(() => hive.card(b.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(b.id)));
       expect(shipChat(b.id).at(-1)).toBe("ERROR Landing didn't start: git status broke. [retry]");
       expect(db.getCard(b.id)!.queueTicket).toBeNull();
       await commit(1, "Land C");
@@ -493,7 +493,7 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_
       held.open();
       await waitFor(() => !!shipChat(a.id).at(-1)?.startsWith("ERROR"));
       expect(shipChat(a.id).at(-1)).toBe("ERROR Landing was cut off. Nothing reached main. [retry]");
-      expect(hive.card(a.id)).toMatchObject({ state: "needs-you", landing: false });
+      expect(hive.card(a.id)).toMatchObject({ state: "stopped", landing: false });
       await commit(0, "Land B");
       await waitFor(() => hive.card(b.id).lane === "done");
     });
@@ -504,7 +504,7 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_
       hive.close();
       hive = newHive();
       hive.recoverAfterRestart();
-      expect(hive.card(a.id).state).toBe("needs-you");
+      expect(hive.card(a.id).state).toBe("stopped");
       expect(shipChat(a.id).at(-1)).toBe("ERROR Landing was cut off. Nothing reached main. [retry]");
     });
 

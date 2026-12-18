@@ -16,7 +16,7 @@ import { setAside } from "./preview/localData";
 import { fakePorts } from "./preview/ports";
 import { RestartGate } from "./restart/gate";
 import type { Role, TurnOutcome } from "./sessions/types";
-import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 import { LimitHold, type Schedule } from "./usage/limitHold";
 
 const brief = {
@@ -202,7 +202,7 @@ describe("Check's tester", { timeout: 30_000 }, () => {
     const testers = turnsOf("tester").length;
     await reviewer.end(outcome);
     await waitFor(() =>
-      turnsOf("tester").length > testers || hive.card(id).checkRun === null || hive.card(id).state === "needs-you" ||
+      turnsOf("tester").length > testers || hive.card(id).checkRun === null || waitsOnYou(hive.card(id)) ||
       db.getCard(id)!.waiting !== null);
     const tester = turnsOf("tester").length > testers ? lastOf("tester") : null;
     tester?.handlers.onSessionCreated();
@@ -220,7 +220,7 @@ describe("Check's tester", { timeout: 30_000 }, () => {
   /** The tester's turn ends; waits until the hive has routed the card. */
   async function testerEnds(id: string, tester: FakeTurn, outcome: TurnOutcome) {
     await tester.end(outcome);
-    await waitFor(() => hive.card(id).lane !== "check" || hive.card(id).state === "needs-you" || db.getCard(id)!.waiting !== null);
+    await waitFor(() => hive.card(id).lane !== "check" || waitsOnYou(hive.card(id)) || db.getCard(id)!.waiting !== null);
   }
 
   describe("a passing card", () => {
@@ -370,7 +370,7 @@ describe("Check's tester", { timeout: 30_000 }, () => {
     it("starts a new reviewer on Retry after a stopped reviewer", async () => {
       const { id, reviewer } = await inCheck();
       await hive.stop(id);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(lastLine(id)).toMatchObject({ kind: "error", message: "The reviewer was stopped.", actions: ["retry"] });
       hive.retry(id);
       expect(turnsOf("reviewer")).toHaveLength(2);
@@ -381,7 +381,7 @@ describe("Check's tester", { timeout: 30_000 }, () => {
     it("starts a new tester for the same round on Retry after a stopped one, without the reviewer again", async () => {
       const { id, tester } = await testing();
       await hive.stop(id);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(lastLine(id)).toMatchObject({ kind: "error", message: "The tester was stopped.", actions: ["retry"] });
       expect(tester.interrupted).toBe(true);
       expect(hive.card(id).checkRun?.reviewer).not.toBeNull();
@@ -496,7 +496,7 @@ describe("Check's tester", { timeout: 30_000 }, () => {
     it("waits for a setup that's still running, and starts once it ends", async () => {
       const { id, reviewer } = await inCheck();
       await hive.stop(id);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       // Prepare it again while nothing runs in Check, then Retry: the reviewer runs beside the setup.
       hive.setupAgain(id);
       await waitFor(() => runner.setupTurns.length === 2);
@@ -518,7 +518,7 @@ describe("Check's tester", { timeout: 30_000 }, () => {
     async function testerWaitsForSetup() {
       const s = await inCheck();
       await hive.stop(s.id);
-      await waitFor(() => hive.card(s.id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(s.id)));
       hive.setupAgain(s.id);
       await waitFor(() => runner.setupTurns.length === 2);
       hive.retry(s.id);
@@ -533,7 +533,7 @@ describe("Check's tester", { timeout: 30_000 }, () => {
       const { id } = await testerWaitsForSetup();
       const setup = runner.setupTurns[1]!;
       await hive.stop(id);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(setup.interrupted).toBe(true);
       expect(lastLine(id)).toMatchObject({ kind: "error", message: "The tester was stopped.", actions: ["retry"] });
       // Nothing moved on and nothing landed: the round waits for its tester.
@@ -563,7 +563,7 @@ describe("Check's tester", { timeout: 30_000 }, () => {
       const { id } = await testerWaitsForSetup();
       const setup = runner.setupTurns[1]!;
       expect((await refusal(() => hive.park(id)))?.[0]).toBe(409);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(setup.interrupted).toBe(true);
       expect(lastLine(id)).toMatchObject({ kind: "error", message: "The tester was stopped.", actions: ["retry"] });
       // Nothing landed untested: the round waits for its tester, and Retry runs it.
@@ -714,7 +714,7 @@ describe("Check's tester", { timeout: 30_000 }, () => {
       expect(turnsOf("tester")).toHaveLength(0);
 
       await hive.stop(id);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(lastLine(id)).toMatchObject({ kind: "error", message: "The tester was stopped.", actions: ["retry"] });
       expect(turnsOf("tester")).toHaveLength(0);
       expect(apps.status(id)).toEqual([]);
@@ -744,7 +744,7 @@ describe("Check's tester", { timeout: 30_000 }, () => {
       expect(turnsOf("tester")).toHaveLength(0);
 
       expect((await refusal(() => hive.park(id)))?.[0]).toBe(409);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(lastLine(id)).toMatchObject({ kind: "error", message: "The tester was stopped.", actions: ["retry"] });
       expect(hive.card(id)).toMatchObject({ lane: "check", check: null, checkRun: expect.objectContaining({ round: 1 }) });
       expect(apps.status(id)).toEqual([]);

@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 import { titleFromIdea } from "./titleFromIdea";
 import { isProjectColor, isProjectIcon, nextProjectColor, nextProjectIcon } from "./projectColor";
 import type {
-  Brief, Bug, BuildReport, CardState, ChatItem, ChecklistItem, CheckRound, CheckRun, Decision, IssueAnswer, IssueJudgment,
+  Brief, Bug, BuildReport, CardDropInfo, CardState, ChatItem, ChecklistItem, CheckRound, CheckRun, Decision, IssueAnswer, IssueJudgment,
   IssueStatus, IdeaDraft, Landed, MockupPick, MockupRef, SeedRun, SetupReport, TesterRound, ErrorAction, Lane, PendingItem, Plan, ProjectColor, ProjectIcon,
   ProjectSummary, SendBackPoint,
   SpecIssue, TickMark, TurnStatus, PhoneApp, PhoneNotifyPatch, PhonePermission, CardSizeInfo, CardRoute, CardResult,
@@ -279,6 +279,9 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
   { table: "cards", column: "result", type: "TEXT" },
   { table: "cards", column: "step_runs", type: "TEXT" },
+  // A Dropped card: when, from which lane, and when the sweep deleted its branches, as JSON; null for any other card
+  // (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Stored data).
+  { table: "cards", column: "dropped", type: "TEXT" },
   { table: "issues", column: "status", type: "TEXT NOT NULL DEFAULT 'open'" },
   { table: "issues", column: "recommendation", type: "TEXT" },
   { table: "issues", column: "repeats", type: "TEXT" },
@@ -516,8 +519,11 @@ export interface CardRow {
   ideaTitle: string;
   ideaText: string;
   lane: Lane;
-  /** The stored state: never `paused`, which only `CardSummary` carries, built from `paused`. */
-  state: Exclude<CardState, "paused">;
+  /**
+   * The stored state: never `paused`, which only `CardSummary` carries, built from `paused`, and never `stopped`, which
+   * `cardSummary()` reads from the lane's newest chat line (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
+   */
+  state: Exclude<CardState, "paused" | "stopped">;
   branch: string | null;
   worktreePath: string | null;
   brief: Brief | null;
@@ -623,6 +629,11 @@ export interface CardRow {
    * The current start). Rows at or before it belong to an earlier start: see `CUT`.
    */
   parkedAt: string | null;
+  /**
+   * The card was dropped: it is in Done, and its commit isn't on main (docs/specs/2026-12-16-way-out-for-stopped-cards.md,
+   * Drop). Null for any other card, and for every row from before Drop.
+   */
+  dropped: CardDropInfo | null;
   /**
    * Pause before the planner (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md): set in Spec, read by
    * `Hive.signoff` at the move. Cleared here on any lane change, so the sign-off's move turns it off.
@@ -962,7 +973,8 @@ export class HiveDb {
 
   /**
    * The titles of a project's cards in Done, newest landing first: when each entered Done. A card with no Done visit,
-   * from before the hive kept visits, comes after them (docs/changelog/2026-12-12-next-suggests-missing-work.md).
+   * from before the hive kept visits, comes after them (docs/changelog/2026-12-12-next-suggests-missing-work.md). A
+   * Dropped card didn't land, so it's left out (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
    */
   landedTitles(projectId: string, limit: number): string[] {
     const rows = this.db.prepare(
@@ -971,7 +983,7 @@ export class HiveDb {
                   JOIN cards dc ON dc.id = lv.card_id AND dc.project_id = ? AND dc.lane = 'done'
                   WHERE lv.lane = 'done' GROUP BY lv.card_id) v
          ON v.card_id = c.id
-       WHERE c.project_id = ? AND c.lane = 'done'
+       WHERE c.project_id = ? AND c.lane = 'done' AND c.dropped IS NULL
        ORDER BY v.at IS NULL, v.at DESC, c.created_at DESC, c.rowid DESC
        LIMIT ?`,
     ).all(projectId, projectId, limit) as { title: string }[];
@@ -1259,7 +1271,7 @@ export class HiveDb {
       | "waitingSince" | "checklist" | "judging" | "keeperFixes" | "keeperRounds" | "blockJudged" | "mockup" | "sendBack"
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "onceActive" | "ticks"
       | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
-      | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns"
+      | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns" | "dropped"
     > & { chatId?: string | null; waitsFor?: string[] },
   ): void {
     const at = now();
@@ -1310,6 +1322,7 @@ export class HiveDb {
       ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits",
       size: "size", route: "route", paused: "paused", checkRun: "check_run", seed: "seed", smallBugsSent: "small_bugs_sent",
       parkedAt: "parked_at", pauseBeforePlanner: "pause_before_planner", result: "result", stepRuns: "step_runs",
+      dropped: "dropped",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -1319,7 +1332,7 @@ export class HiveDb {
       sets.push(`${col} = ?`);
       if (["brief", "plan", "build", "check", "setup", "landing", "landed", "checklist", "judging", "keeperFixes", "mockup",
         "sendBack", "ticks", "waiting", "turnStatus", "size", "route", "paused", "checkRun", "seed", "smallBugsSent", "result",
-        "stepRuns"].includes(key)) {
+        "stepRuns", "dropped"].includes(key)) {
         values.push(value ? JSON.stringify(value) : null);
       }
       else if (["reviewApplying", "appStopped", "shipAfterCheck", "blockJudged", "signoffAfterReview",
@@ -1458,6 +1471,20 @@ export class HiveDb {
         changed.push(card.id);
       }
     });
+    return changed;
+  }
+
+  /**
+   * Drop takes the card out of every card's list of waits, so no idea reads a Dropped card as on main
+   * (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Drop). Returns the ids of the cards it changed. The caller runs
+   * it inside Drop's transaction.
+   */
+  dropWaitsOn(cardId: string): string[] {
+    const changed: string[] = [];
+    for (const card of this.cardsWaitingFor(cardId)) {
+      this.updateCard(card.id, { waitsFor: card.waitsFor.filter((id) => id !== cardId) });
+      changed.push(card.id);
+    }
     return changed;
   }
 
@@ -1809,7 +1836,10 @@ export class HiveDb {
       const item: ChatItem =
         r.type === "chat"
           ? { kind: "message", id: r.id, at: r.at, from: d.from, text: d.text }
-          : { kind: "error", id: r.id, at: r.at, message: d.message, actions: errorActions(d), ...storedWait(d) };
+          : {
+            kind: "error", id: r.id, at: r.at, message: d.message, actions: errorActions(d), ...storedWait(d),
+            ...storedRecommended(d),
+          };
       (chats[lane] ??= []).push(item);
     }
     return chats;
@@ -1831,6 +1861,32 @@ export class HiveDb {
   /** The last item in a lane's chat, in the current start. */
   lastChatItem(cardId: string, lane: Lane): ChatItem | undefined {
     return this.chatFor(cardId, lane).at(-1);
+  }
+
+  /**
+   * The cards that read as stopped (docs/specs/2026-12-16-way-out-for-stopped-cards.md, The stopped state), in one query
+   * for the whole board: stored `needs-you`, not paused, in Refine through Ship, with no open question or permission, and
+   * the newest line of the current lane's chat an error that isn't a plan's wait. The newest line follows
+   * `lastChatItem`'s rules: the current start only, a row with no lane counting as Refine's, ordered by `at`, then rowid.
+   * A wait is a line whose `wait.missing` is text, as `storedWait` reads it.
+   */
+  stoppedCards(): Set<string> {
+    const rows = this.db.prepare(
+      `SELECT c.id FROM cards c
+       WHERE c.state = 'needs-you' AND c.paused IS NULL
+         AND c.lane IN ('refine', 'mockup', 'spec', 'plan', 'build', 'check', 'tryit', 'ship')
+         AND NOT EXISTS (SELECT 1 FROM pending_items p WHERE p.card_id = c.id AND p.answer IS NULL)
+         AND EXISTS (
+           SELECT 1 FROM events e
+           WHERE e.id = (
+             SELECT e2.id FROM events e2
+             WHERE e2.card_id = c.id AND e2.type IN ('chat', 'error')
+               AND COALESCE(json_extract(e2.data, '$.lane'), 'refine') = c.lane
+               AND e2.at > COALESCE(c.parked_at, '')
+             ORDER BY e2.at DESC, e2.rowid DESC LIMIT 1)
+           AND e.type = 'error' AND COALESCE(json_type(e.data, '$.wait.missing'), '') <> 'text')`,
+    ).all() as { id: string }[];
+    return new Set(rows.map((r) => r.id));
   }
 
   /**
@@ -2212,6 +2268,7 @@ function toCard(r: any): CardRow {
     waitsFor: r.waits ? JSON.parse(r.waits) : [], size: r.size ? JSON.parse(r.size) : null, route: r.route ? JSON.parse(r.route) : null,
     paused: r.paused ? JSON.parse(r.paused) : null,
     result: r.result ? JSON.parse(r.result) : null, stepRuns: readStepRuns(r.step_runs),
+    dropped: parseJson<CardDropInfo>(r.dropped) ?? null,
   };
 }
 
@@ -2264,6 +2321,12 @@ function storedWait(d: { wait?: { missing?: unknown; cardId?: unknown } }): Pick
   if (!wait || typeof wait.missing !== "string") return {};
   const cardId = typeof wait.cardId === "string" ? wait.cardId : null;
   return { wait: { missing: wait.missing, card: cardId ? { id: cardId, title: null, lane: null, project: null } : null } };
+}
+
+/** A severe line's recommended way out, kept only while the line still lists it. */
+function storedRecommended(d: { actions?: unknown; recommended?: unknown }): Pick<Extract<ChatItem, { kind: "error" }>, "recommended"> {
+  const listed = Array.isArray(d.actions) ? (d.actions as unknown[]) : [];
+  return typeof d.recommended === "string" && listed.includes(d.recommended) ? { recommended: d.recommended as ErrorAction } : {};
 }
 
 function errorActions(d: { actions?: ErrorAction[]; retryable?: boolean }): ErrorAction[] {

@@ -8,7 +8,7 @@ import * as git from "./git";
 import { Hive } from "./hive";
 import type { Role } from "./sessions/types";
 import { CHECK_SCHEMA } from "./spec/reports";
-import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
+import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -122,7 +122,7 @@ describe("Check lane", () => {
     const keepers = turnsOf("spec-writer").length;
     await reviewer.end(outcome);
     await waitFor(() =>
-      hive.card(id).lane !== "check" || hive.card(id).state === "needs-you" || turnsOf("spec-writer").length > keepers);
+      hive.card(id).lane !== "check" || waitsOnYou(hive.card(id)) || turnsOf("spec-writer").length > keepers);
   }
 
   /** The running spec keeper turn ends with `judge`'s judgments; waits until the card moves or stops. */
@@ -130,7 +130,7 @@ describe("Check lane", () => {
     const keeper = lastOf("spec-writer");
     const lane = hive.card(id).lane;
     await keeper.end({ kind: "ok", report: keeperReport(keeper.request.message, judge) });
-    await waitFor(() => hive.card(id).lane !== lane || hive.card(id).state === "needs-you");
+    await waitFor(() => hive.card(id).lane !== lane || waitsOnYou(hive.card(id)));
     return keeper;
   }
 
@@ -247,7 +247,7 @@ describe("Check lane", () => {
       const second = await developerReports(id, fixer);
       await reviewerEnds(id, second, { kind: "ok", report: review([defaultBug]) });
       const card = hive.card(id);
-      expect(card).toMatchObject({ lane: "check", state: "needs-you", check: { round: 2, bugs: [defaultBug] } });
+      expect(card).toMatchObject({ lane: "check", state: "stopped", check: { round: 2, bugs: [defaultBug] } });
       expect(card.chat.at(-1)).toMatchObject({
         kind: "error",
         message: expect.stringMatching(/^Round 2 still found 1 bug, and Check runs only 2 rounds without you/),
@@ -341,7 +341,7 @@ describe("Check lane", () => {
     it("offers only Retry when the reviewer is stopped or fails", async () => {
       const { id, reviewer } = await inCheck();
       await hive.stop(id);
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", message: "The reviewer was stopped.", actions: ["retry"] });
       expect(reviewer.interrupted).toBe(true);
 
@@ -366,7 +366,7 @@ describe("Check lane", () => {
       await waitFor(() => turnsOf("developer").length === 1);
       brokenRoles.add("reviewer");
       await lastOf("developer").end({ kind: "ok", report: built });
-      await waitFor(() => hive.card(s.id).lane === "check" && hive.card(s.id).state === "needs-you");
+      await waitFor(() => hive.card(s.id).lane === "check" && waitsOnYou(hive.card(s.id)));
       expect(hive.card(s.id).chat.at(-1)).toMatchObject({ kind: "error", message: expect.stringMatching(/^Check couldn't start: roles\/reviewer.md is broken/), actions: ["retry"] });
 
       brokenRoles.clear();
@@ -434,7 +434,7 @@ describe("Check lane", () => {
       const { id, reviewer } = await inCheck();
       // As for a card that reached Check before this slice: nothing running, and no line offering a way on.
       await reviewer.end({ kind: "ok", interrupted: true });
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       db.db.prepare("DELETE FROM events WHERE type = 'error'").run();
 
       const restarted = newHive();
@@ -567,7 +567,7 @@ describe("Check lane", () => {
       const developersNow = turnsOf("developer").length;
       const otherBug = { where: "src/fonts.ts:9", problem: "The default size is 11." };
       await next.end({ kind: "ok", report: review([otherBug]) });
-      await waitFor(() => hive.card(id).state === "needs-you");
+      await waitFor(() => waitsOnYou(hive.card(id)));
       await hive.backToBuild(id);
       await waitFor(() => turnsOf("developer").length === developersNow + 1);
       const again = lastOf("developer").request.message;

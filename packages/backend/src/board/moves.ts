@@ -3,7 +3,7 @@
 import type {
   Bug, CheckRound, IssueLevel, IssueVerdict, Lane, SendBackPoint, SetupReport, SkipLane, StartCommand, VerifyBullet,
 } from "@hive/shared";
-import { PARK_LANES } from "@hive/shared";
+import { DROP_LANES, PARK_LANES } from "@hive/shared";
 import { openStart } from "./forYou";
 
 /** Dragging a card on the board: only Ideas → Refine so far. */
@@ -14,7 +14,7 @@ export function canMove(from: Lane, to: Lane): boolean {
 /** What you did on the card page that moves a card. */
 export type CardAction =
   | "good" | "skip-mockup" | "signoff" | "back-to-spec" | "back-to-build" | "move-on" | "feedback" | "accept" | "back-to-tryit"
-  | "park";
+  | "park" | "back-to-refine" | "narrow" | "drop";
 
 /**
  * The lane a card goes to when you act on it, or null when that action doesn't move a card from this lane. `skip` is
@@ -57,6 +57,15 @@ export function laneAfter(from: Lane, action: CardAction, skip: readonly SkipLan
       // Park: back to Ideas from Refine through Try it, never from Ship (Back to Try it first) or Done
       // (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md). Shared's canPark reads the same list.
       return PARK_LANES.includes(from) ? "ideas" : null;
+    case "back-to-refine":
+      // A way out of a severe verdict: the brief is wrong (docs/specs/2026-12-16-way-out-for-stopped-cards.md)
+      return from === "build" || from === "check" ? "refine" : null;
+    case "narrow":
+      // A way out of a severe verdict: cut what you name, then revise the spec
+      return from === "build" || from === "check" ? "spec" : null;
+    case "drop":
+      // Drop: to Done as Dropped, from Refine through Ship. Shared's canDrop reads the same list.
+      return DROP_LANES.includes(from) ? "done" : null;
   }
 }
 

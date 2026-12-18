@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AmendmentInfo, CardDetail, ErrorAction, ForYouItem, PendingItem, ShipPlan } from "@hive/shared";
+import type { AmendmentInfo, CardDetail, ChatItem, ErrorAction, ForYouItem, PendingItem, ShipPlan } from "@hive/shared";
 import { NO_BRIEF } from "@hive/shared";
 import { api } from "../api/client";
 import type { CardLive } from "../components/cardState";
@@ -2315,5 +2315,127 @@ describe("the layouts that follow what a lane has to show", () => {
     expect(showsWorkingLayout({ ...check, history: { ...detail.history, checks: [{} as never] } })).toBe(false);
     expect(showsWorkingLayout({ ...check, check: {} as never })).toBe(false);
     expect(showsWorkingLayout({ ...check, lane: "build" })).toBe(false);
+  });
+});
+
+describe("a stopped card on the page", () => {
+  const error: Extract<ChatItem, { kind: "error" }> = { kind: "error", id: "e1", at: "t", message: "The turn failed.", actions: ["retry"] };
+  const stub = () => within(screen.getByRole("list", { name: "Lanes" })).getByText("Build").closest("li")!;
+  const buildCard = { ...specCard, lane: "build" as const, spec: { ...specCard.spec!, review: "fresh" as const } };
+
+  it("reads Stopped from the live newest line, and lights the stub as stopped", () => {
+    page({ ...buildCard, chat: [error] }, "/cards/c1");
+    expect(stub()).toHaveAttribute("data-state", "stopped");
+    expect(stub()).toHaveTextContent("Build, Stopped");
+  });
+
+  it("reads Needs you while a question is open, whatever the newest line", () => {
+    const pending = { id: "q1", kind: "question", questions: [] } as unknown as PendingItem;
+    page({ ...buildCard, chat: [error], pending }, "/cards/c1");
+    expect(stub()).toHaveAttribute("data-state", "needs-you");
+  });
+
+  it("keeps Needs you on a plan's wait line, which is no failure", () => {
+    const wait = { ...error, wait: { missing: "the export code", card: null } };
+    page({ ...buildCard, lane: "plan", chat: [wait] }, "/cards/c1");
+    expect(within(screen.getByRole("list", { name: "Lanes" })).getByText("Plan").closest("li")).toHaveAttribute("data-state", "needs-you");
+  });
+
+  it("goes back to Needs you when a note follows the error line", () => {
+    page({ ...buildCard, chat: [error, chat("spec-writer", "Carrying on.", "d2")] }, "/cards/c1");
+    expect(stub()).toHaveAttribute("data-state", "needs-you");
+  });
+});
+
+describe("Drop on the card page", () => {
+  const kept = { ...specCard, branch: "hive/bigger-font-1", worktreePath: "/repo/.claude/worktrees/bigger-font-1" };
+  const menuButtons = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Card menu" }));
+    return screen.queryAllByRole("button").map((b) => b.textContent ?? "");
+  };
+
+  it.each(["refine", "mockup", "spec", "plan", "build", "check", "tryit"] as const)("lists Drop between Park and Delete card in %s", (lane) => {
+    vi.spyOn(api, "tokens").mockResolvedValue({ lanes: [] });
+    page({ ...kept, lane }, "/cards/c1");
+    const buttons = menuButtons();
+    const drop = buttons.findIndex((t) => t.startsWith("Drop"));
+    expect(drop).toBeGreaterThan(buttons.findIndex((t) => t.startsWith("Park")));
+    expect(drop).toBeLessThan(buttons.findIndex((t) => t.startsWith("Delete card")));
+  });
+
+  it("lists Drop in Ship, but not on a card that landed", () => {
+    vi.spyOn(api, "shipPlan").mockResolvedValue({
+      base: "origin/main", uncommitted: [], unpushed: 0, tests: "npm test", noTestsReason: null, checkoutBlocks: false, wouldQueue: null,
+    });
+    page({ ...kept, lane: "ship", pastChats: {} }, "/cards/c1");
+    expect(menuButtons().some((t) => t.startsWith("Drop"))).toBe(true);
+    cleanup();
+    page({ ...kept, lane: "ship", pastChats: {}, onMain: true }, "/cards/c1");
+    expect(menuButtons().some((t) => t.startsWith("Drop"))).toBe(false);
+  });
+
+  it.each(["ideas", "done"] as const)("lists no Drop in %s", (lane) => {
+    page({ ...kept, lane, pastChats: {} }, "/cards/c1");
+    expect(menuButtons().some((t) => t.startsWith("Drop"))).toBe(false);
+  });
+
+  it("asks in the band, naming the branch and the idea that goes, and drops on confirm", async () => {
+    vi.spyOn(api, "tokens").mockResolvedValue({ lanes: [] });
+    const drop = vi.spyOn(api, "drop").mockResolvedValue({} as never);
+    page({ ...kept, lane: "build", deletedWith: { goes: [{ id: "i1", title: "Phase two" } as never], stays: [] } }, "/cards/c1");
+    menuButtons();
+    fireEvent.click(screen.getByRole("button", { name: /^Drop/ }));
+    const row = screen.getByRole("group", { name: "Confirm Drop" });
+    expect(row).toHaveTextContent("hive/bigger-font-1");
+    expect(row).toHaveTextContent("“Phase two”");
+    fireEvent.click(within(row).getByRole("button", { name: "Drop" }));
+    await waitFor(() => expect(drop).toHaveBeenCalledWith("c1", ["i1"]));
+  });
+});
+
+describe("a Dropped card in Done", () => {
+  const dropped = (over: Partial<NonNullable<CardDetail["dropped"]>> = {}): CardDetail => ({
+    ...specCard,
+    lane: "done",
+    state: "needs-you",
+    branch: "hive/bigger-font-1",
+    pastChats: {},
+    dropped: { at: "2026-12-16T10:00:00.000Z", from: "build", branchesGone: null, ...over },
+  });
+
+  it("says where it was dropped from and how long its branch is kept, and shows the spec", () => {
+    page(dropped(), "/cards/c1");
+    expect(screen.getByText(/^Dropped from Build on 16 Dec$/)).toBeInTheDocument();
+    expect(screen.getByText("Its branch hive/bigger-font-1 is kept until 15 Jan, then deleted.")).toBeInTheDocument();
+    expect(screen.getByText("The spec")).toBeInTheDocument();
+    expect(screen.queryByText(/Landed on main/)).toBeNull();
+  });
+
+  it("says when the sweep deleted its branches", () => {
+    page(dropped({ branchesGone: "2026-01-15T03:00:00.000Z" }), "/cards/c1");
+    expect(screen.getByText("Its branches were deleted on 15 Jan.")).toBeInTheDocument();
+    expect(screen.queryByText(/is kept until/)).toBeNull();
+  });
+
+  it("shows Drop's note when it couldn't remove the folder, and no session's words", () => {
+    const note = "Drop couldn't remove the folder C:/repo/.claude/worktrees/x. Remove it by hand once nothing uses it.";
+    page({ ...dropped(), chat: [chat("hive", note, "n1"), chat("spec-writer", "Here's the spec.", "s1")] }, "/cards/c1");
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(screen.queryByText("Here's the spec.")).toBeNull();
+  });
+
+  it("shows the brief when the card has no spec text", () => {
+    page({ ...dropped(), spec: null }, "/cards/c1");
+    expect(screen.getByText("Labels are too small to read.")).toBeInTheDocument();
+  });
+
+  it("draws the Done stub as Dropped, and strikes the lanes after the one it left", () => {
+    page(dropped(), "/cards/c1");
+    const list = screen.getByRole("list", { name: "Lanes" });
+    expect(within(list).getByText("Done").closest("li")).toHaveAttribute("data-state", "dropped");
+    expect(within(list).getByText("Done").closest("li")).toHaveTextContent("Done, Dropped");
+    expect(within(list).getByText("Check").closest("li")).toHaveAttribute("data-status", "skipped");
+    expect(within(list).getByText("Ship").closest("li")).toHaveAttribute("data-status", "skipped");
+    expect(within(list).getByText("Build").closest("li")).not.toHaveAttribute("data-status", "skipped");
   });
 });

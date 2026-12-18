@@ -169,3 +169,32 @@ describe("LaneSteps, paused", () => {
     expect(container.querySelector('li[data-state="paused"] svg')).not.toBeNull();
   });
 });
+
+describe("LaneSteps, stopped and dropped", () => {
+  it("names a stopped card's stub 'Build, Stopped' and lights it as the stopped lamp", () => {
+    strip({ current: "build", state: "stopped" });
+    const list = screen.getByRole("list", { name: "Lanes" });
+    const stub = within(list).getByText("Build").closest("li")!;
+    expect(stub).toHaveAttribute("data-state", "stopped");
+    expect(stub).toHaveAttribute("title", "Build · Stopped");
+    expect(stub).toHaveTextContent("Build, Stopped");
+    expect(css).toMatch(/data-state="stopped"\] \{\s+border-color: var\(--state-lamp\)/);
+  });
+
+  it("draws the miniature's stopped stub with the octagon", () => {
+    const { container } = render(<LaneSteps current="build" compact state="stopped" />);
+    expect(container.querySelector("ol")).toHaveAttribute("title", "Build · Stopped");
+    expect(container.querySelector('li[data-state="stopped"] svg')).not.toBeNull();
+  });
+
+  it("says Dropped on a Dropped card's Done stub, and never lights it", () => {
+    strip({ current: "done", state: "dropped", skipped: ["tryit", "ship"] });
+    const list = screen.getByRole("list", { name: "Lanes" });
+    const stub = within(list).getByText("Done").closest("li")!;
+    expect(stub).toHaveAttribute("data-state", "dropped");
+    expect(stub).toHaveAttribute("title", "Done · Dropped");
+    expect(stub).toHaveTextContent("Done, Dropped");
+    expect(css).not.toMatch(/data-state="dropped"/);
+    expect(within(list).getByText("Ship").closest("li")).toHaveAttribute("data-status", "skipped");
+  });
+});

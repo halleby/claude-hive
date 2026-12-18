@@ -268,8 +268,8 @@ export function ForYouEntry({
   const toggle = useRef<HTMLButtonElement>(null);
   const cardPath = `/cards/${item.card.id}`;
   const answered = item.kind === "question" || item.kind === "permission";
-  // Every entry waits for you, a stuck card too: until a stopped state exists it is needs-you, as its tile shows it.
-  const state = "needs-you";
+  // Every entry waits for you, and a stopped card's entry says so with its own state, as its tile shows it.
+  const state = item.card.state === "stopped" ? "stopped" : "needs-you";
   const main = mainAction(item);
   const leavesOut = item.card.lane === "refine" ? leavesOutLine(routeSkip(item.card.route)) : null;
   // The row keeps its main action when the entry opens, so the button never moves; the body's row has the others.

@@ -19,6 +19,11 @@ interface Props {
    * card in Refine through Try it (docs/specs/2026-12-03-park-moves-into-the-card-s-menu.md).
    */
   onPark?: () => void;
+  /**
+   * Drop was chosen; the menu has already closed. Listed only when this is given: the card page gives it for a card in
+   * Refine through Ship that isn't on main (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Drop).
+   */
+  onDrop?: () => void;
   /** Pause was chosen; the menu has already closed. Listed only when given: on a phone, where the lane bar has no Pause. */
   onPause?: () => void;
   /** Why Pause is greyed, or null while it can be pressed. */
@@ -36,7 +41,7 @@ interface Props {
  * an update, since background setup starts no turn on the card. History shows on every card; a card with no session
  * lists only History and Delete card (docs/specs/2026-12-01-a-card-s-lane-history-with-times.md).
  */
-export function CardMenu({ cardId, sessionCount, onDelete, onPark, onPause, pauseReason = null, busy = false }: Props) {
+export function CardMenu({ cardId, sessionCount, onDelete, onPark, onDrop, onPause, pauseReason = null, busy = false }: Props) {
   const listId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -184,6 +189,23 @@ export function CardMenu({ cardId, sessionCount, onDelete, onPark, onPause, paus
                 <Icon name="cardControls.park" className={styles.itemIcon} />
                 <span className={styles.itemName}>Park</span>
                 <span className={styles.itemNote}>Back to Ideas, its work kept on its branch</span>
+              </button>
+            </li>
+          ) : null}
+          {onDrop ? (
+            <li>
+              <button
+                type="button"
+                className={styles.item}
+                disabled={busy}
+                onClick={() => {
+                  setOpen(false);
+                  onDrop();
+                }}
+              >
+                <Icon name="cardControls.drop" className={styles.itemIcon} />
+                <span className={styles.itemName}>Drop</span>
+                <span className={styles.itemNote}>Done as Dropped, its branch kept for a while</span>
               </button>
             </li>
           ) : null}

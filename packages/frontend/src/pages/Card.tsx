@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, QUEUED_TO_LAND, canPark, landOwedQuestion, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, landOwedQuestion, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
@@ -18,6 +18,8 @@ import { CardMenu } from "../components/CardMenu";
 import { DeleteCard } from "../components/DeleteCard";
 import { cameFromForYou, homeOf, useBackToHome } from "../components/fromForYou";
 import { ParkCard } from "../components/ParkCard";
+import { DropCard } from "../components/DropCard";
+import { DroppedPanel } from "../components/DroppedPanel";
 import { PauseCard } from "../components/PauseCard";
 import { LaneActionDoneProvider, actionOf, laneActionsFor, type LaneActionCalls } from "../components/laneActions";
 import { LaneBar, SpecStateLine, TurnStatusLine, turnStatusText } from "../components/LaneBar";
@@ -389,6 +391,8 @@ function LaneBarSlot({
 function wayOnFirst(actions: LaneActionState[], detail: CardDetail): LaneActionState[] {
   const last = detail.chat.at(-1);
   if (last?.kind !== "error" || detail.paused) return actions;
+  // The keeper's recommended way out is already first and the only main button (shared laneActions).
+  if (last.recommended && actions.some((action) => action.id === last.recommended)) return actions;
   const lit = actions.find((action) => action.enabled && last.actions.some((id) => id === action.id));
   if (!lit) return actions;
   return actions.map((action) => ({ ...action, primary: action === lit }));
@@ -565,7 +569,7 @@ function ChatLane({
         <LaneBarSlot
           cardId={detail.id}
           actions={shown}
-          calls={calls}
+          calls={{ drop: () => api.drop(detail.id, detail.deletedWith?.goes.map((entry) => entry.id) ?? []), ...calls }}
           onMoved={onMoved}
           state={state}
           quiet={quietFor(detail)}
@@ -986,16 +990,24 @@ function ShipView({ live, onMoved }: ViewProps) {
 
 /** Done: the landed commit in the side column, then the spec and the folds. */
 function DoneView({ detail }: { detail: CardDetail }) {
+  const dropped = !!detail.dropped;
   return (
     <LaneColumns
       layout="side"
       chat={
         <div className={styles.chatArea}>
-          <DonePanel landed={detail.landed} result={detail.result} />
+          {dropped ? <DroppedPanel detail={detail} /> : <DonePanel landed={detail.landed} result={detail.result} />}
         </div>
       }
     >
-      {detail.spec ? (
+      {/* A Dropped card shows its spec, or its brief when it never got spec text. */}
+      {dropped && detail.spec?.text == null ? (
+        detail.brief ? (
+          <Panel title="Brief" data-focus="">
+            <BriefPanel brief={detail.brief} />
+          </Panel>
+        ) : null
+      ) : detail.spec ? (
         <Panel title="Spec" data-focus="">
           <SpecView spec={detail.spec} />
         </Panel>
@@ -1041,9 +1053,12 @@ export function LaneView({ live, onMoved }: ViewProps) {
  */
 function stubState(detail: CardDetail): StubState | null {
   if (detail.lane === "ideas") return null;
-  if (detail.lane === "done") return "done";
+  if (detail.lane === "done") return detail.dropped ? "dropped" : "done";
   if (detail.paused || detail.state === "paused") return "paused";
-  return detail.state === "working" ? "working" : "needs-you";
+  if (detail.state === "working") return "working";
+  // The card page doesn't wait for the server: the live newest line decides, and an open question wins over an error line.
+  if (detail.pending === null && stoppedBy(detail.chat.at(-1))) return "stopped";
+  return "needs-you";
 }
 
 export function Card() {
@@ -1053,13 +1068,15 @@ export function Card() {
   const phone = usePhoneWidth();
   // The question the card's ⋯ opened: Delete card's, Park's, or on a phone Pause's. The band asks one at a time, and while either call runs
   // ⋯ greys both, so the running question stays up (docs/specs/2026-12-03-park-moves-into-the-card-s-menu.md).
-  const [asking, setAsking] = useState<"delete" | "park" | "pause" | null>(null);
+  const [asking, setAsking] = useState<"delete" | "park" | "drop" | "pause" | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [parking, setParking] = useState(false);
-  const busy = deleting || parking;
+  const [dropping, setDropping] = useState(false);
+  const busy = deleting || parking || dropping;
   const closeDelete = useCallback(() => setAsking((now) => (now === "delete" ? null : now)), []);
   const closePause = useCallback(() => setAsking((now) => (now === "pause" ? null : now)), []);
   const closePark = useCallback(() => setAsking((now) => (now === "park" ? null : now)), []);
+  const closeDrop = useCallback(() => setAsking((now) => (now === "drop" ? null : now)), []);
   const fromForYou = cameFromForYou(location.state);
   const back = useBackToHome(live?.detail.id ?? null, fromForYou, homeOf(location.state));
   // A lane action the server accepted, reported by the component that pressed it. Opened from For you, anything but
@@ -1131,6 +1148,7 @@ export function Card() {
                   sessionCount={live.detail.sessionCount}
                   onDelete={() => { if (!busy) setAsking("delete"); }}
                   onPark={canPark(live.detail.lane) ? () => { if (!busy) setAsking("park"); } : undefined}
+                  onDrop={canDrop(live.detail.lane) && !live.detail.onMain ? () => { if (!busy) setAsking("drop"); } : undefined}
                   onPause={phone && pause ? () => { if (!busy) setAsking("pause"); } : undefined}
                   pauseReason={pause && !pause.enabled ? pause.reason : null}
                   busy={busy}
@@ -1151,6 +1169,10 @@ export function Card() {
                 <ParkCard
                   detail={live.detail} open={asking === "park"} onClose={closePark} onBusy={setParking}
                   reload={() => reload()} onParked={back}
+                />
+                <DropCard
+                  detail={live.detail} open={asking === "drop"} onClose={closeDrop} onBusy={setDropping}
+                  reload={() => reload()}
                 />
                 <LaneActionDoneProvider value={laneActionDone}>
                   <PauseCard detail={live.detail} asked={asking === "pause"} onClose={closePause} onMoved={() => void reload()} />

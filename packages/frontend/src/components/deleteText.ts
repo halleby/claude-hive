@@ -1,4 +1,4 @@
-import type { ChainEntry, Lane } from "@hive/shared";
+import type { CardDropInfo, ChainEntry, Lane } from "@hive/shared";
 
 /**
  * What Delete asks before it goes, naming what's lost (docs/specs/2026-11-27-delete-a-card.md). The tile has less room,
@@ -30,6 +30,8 @@ export function staysSentence(count: number): string {
 export interface CardWords {
   lane: Lane;
   onMain?: boolean;
+  /** A Dropped card: in Done, its commit not on main, its branches kept for a while (docs/specs/2026-12-16-way-out-for-stopped-cards.md). */
+  dropped?: CardDropInfo | boolean | null;
   branch?: string | null;
   parkCount?: number;
   parks?: readonly { branch: string }[];
@@ -54,6 +56,17 @@ function cardQuestion(card: CardWords, place: "page" | "tile"): string {
     if (old.length === 0) return "Delete this idea?";
     const branches = old.length === 1 ? `Its old branch ${old[0]} is` : `Its old branches ${joinNames(old)} are`;
     return `Delete this idea? ${branches} removed too. Work that isn't on main is lost.`;
+  }
+  if (card.lane === "done" && card.dropped) {
+    // The sweep deletes the branches after the keep days; until then Delete removes them with the card.
+    const gone = typeof card.dropped === "object" && card.dropped.branchesGone !== null;
+    const names = [...new Set([...(card.branch ? [card.branch] : []), ...kept])];
+    const branches = gone || names.length === 0
+      ? ""
+      : names.length === 1
+        ? ` Its kept branch ${names[0]} is removed too.`
+        : ` Its kept branches ${joinNames(names)} are removed too.`;
+    return `Delete this card's history?${branches} Work that isn't on main is lost.`;
   }
   if (card.lane === "done") return "Delete this card's history? Its commit on main stays.";
   // Landed with a step still owed: its branch is gone, and only the worktree kept for the step goes.

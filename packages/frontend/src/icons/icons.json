@@ -37,10 +37,14 @@
     "resume": "play",
     "park": "undo-2",
     "run-step": "play",
-    "mark-done": "circle-check"
+    "mark-done": "circle-check",
+    "back-to-refine": "undo-2",
+    "narrow": "list-minus",
+    "drop": "undo-2"
   },
   "cardControls": {
     "park": "undo-2",
+    "drop": "archive-x",
     "delete": "trash"
   },
   "navigation": {
@@ -74,6 +78,7 @@
     "working": "loader",
     "stopped": "octagon-x",
     "paused": "pause",
+    "dropped": "archive-x",
     "limit-wait": "hourglass",
     "waits-for": "link",
     "restart-wait": "hourglass",

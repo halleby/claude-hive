@@ -26,6 +26,7 @@ const STATUS_LABEL: Record<IssueStatus, string> = {
   kept: "You: Keep it as built",
   settled: "Settled in Spec",
   parked: "Settled by Park",
+  dropped: "Settled by Drop",
 };
 
 const STATUS_TONE: Record<IssueStatus, BadgeTone> = {
@@ -40,6 +41,7 @@ const STATUS_TONE: Record<IssueStatus, BadgeTone> = {
   held: "needs-you",
   kept: "done",
   parked: "neutral",
+  dropped: "neutral",
   settled: "neutral",
 };
 

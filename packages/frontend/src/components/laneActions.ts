@@ -56,6 +56,8 @@ export function laneActionsFor(detail: CardDetail, extras: LaneActionExtras = {}
     pausedAtSignoff: detail.paused?.signoff ?? false,
     step: detail.owed ? { ...detail.owed, landed: !!detail.onMain } : null,
     landed: !!detail.onMain,
+    title: detail.title,
+    deletedWith: detail.deletedWith ?? null,
   });
 }
 
@@ -115,8 +117,11 @@ export function landActions(plan: ShipPlan): LaneActionState[] {
   }).filter((action) => action.id === "land" || action.id === "discard-and-land");
 }
 
-/** The actions you press without filling anything in. Start and Send back keep their forms. */
-export type LaneActionCall = Exclude<LaneActionId, "start" | "send-back">;
+/**
+ * The actions you press without filling anything in. Start and Send back keep their forms, Narrow the scope needs your
+ * words, and Drop needs the ideas its question named, so the page gives those their own calls.
+ */
+export type LaneActionCall = Exclude<LaneActionId, "start" | "send-back" | "narrow" | "drop">;
 
 /** Each such action's api call, the same route on the card page and For you. Wrapped, so a test's spy on `api` holds. */
 export const LANE_ACTION_CALLS: Record<LaneActionCall, (cardId: string) => Promise<unknown>> = {
@@ -129,6 +134,7 @@ export const LANE_ACTION_CALLS: Record<LaneActionCall, (cardId: string) => Promi
   signoff: (id) => api.signoff(id),
   retry: (id) => api.retry(id),
   "back-to-spec": (id) => api.backToSpec(id),
+  "back-to-refine": (id) => api.backToRefine(id),
   "back-to-build": (id) => api.backToBuild(id),
   "move-on": (id) => api.moveOn(id),
   "accept-land": (id) => api.accept(id, { land: true }),
@@ -145,14 +151,14 @@ export const LANE_ACTION_CALLS: Record<LaneActionCall, (cardId: string) => Promi
   park: (id) => api.park(id),
 };
 
-/** A place's own calls for actions that need what you typed (Start, Send back), or that do more than their api call. */
+/** A place's own calls for actions that need what you typed (Start, Send back, Narrow the scope), or that do more than their api call. */
 export type LaneActionCalls = Partial<Record<LaneActionId, () => Promise<unknown>>>;
 
 /** The call behind an action: the place's own, or the shared one. Start and Send back have none of their own. */
 function callFor(id: LaneActionId, cardId: string, calls: LaneActionCalls | undefined): () => Promise<unknown> {
   const own = calls?.[id];
   if (own) return own;
-  if (id === "start" || id === "send-back") {
+  if (id === "start" || id === "send-back" || id === "narrow" || id === "drop") {
     return () => Promise.reject(new Error(`${id} needs its call from the page.`));
   }
   return () => LANE_ACTION_CALLS[id](cardId);

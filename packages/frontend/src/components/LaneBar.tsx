@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { routeSkip, turnStatusLine, versionCount, type CardDetail, type LaneActionState, type ReviewState } from "@hive/shared";
 import { ConfirmRow } from "./ConfirmRow";
+import { NarrowRow } from "./NarrowRow";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { LaneActionButtons } from "./LaneActionButtons";
@@ -53,7 +54,7 @@ function reviewText(detail: CardDetail): string | null {
  * pending, the card isn't yours to move, or the session said neither.
  */
 export function turnStatusText(detail: CardDetail): string | null {
-  if (detail.turnRunning || detail.pending !== null || detail.state !== "needs-you") return null;
+  if (detail.turnRunning || detail.pending !== null || (detail.state !== "needs-you" && detail.state !== "stopped")) return null;
   return turnStatusLine(detail.lane, detail.turnStatus, versionCount(detail.mockup));
 }
 
@@ -159,6 +160,21 @@ function useJustChanged(ids: string): () => boolean {
 export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false, paused = null, control, controlNote }: Props) {
   const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(cardId, { calls, onMoved });
   const asking = useStillAsking(actions, confirming, cancel);
+  // Narrow the scope asks for words, so it opens a box where the other actions open a confirm row. A live update that
+  // takes the action away closes the box.
+  const [narrowing, setNarrowing] = useState(false);
+  const narrowOffered = actions.some((action) => action.id === "narrow" && action.enabled);
+  const narrowOpen = narrowing && narrowOffered;
+  const closeNarrow = useCallback(() => setNarrowing(false), []);
+  const pressAction = (action: LaneActionState) => {
+    if (action.id === "narrow") {
+      cancel();
+      setNarrowing(true);
+      return undefined;
+    }
+    setNarrowing(false);
+    return press(action);
+  };
   const phone = usePhoneWidth();
   const [more, setMore] = useState(false);
   const pausedNote = paused ? pausedBarNote(paused) : null;
@@ -172,12 +188,12 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
   const shown = folds && !more ? [all.find((action) => action.id === "stop") ?? all[0]!] : all;
   return (
     <div className={styles.bar} role="group" aria-label="Lane actions" data-quiet={quiet || undefined}>
-      {shown.length > 0 || asking || error ? (
+      {shown.length > 0 || asking || narrowOpen || error ? (
         <div className={styles.dock}>
           <div className={styles.row}>
             <LaneActionButtons
               actions={shown}
-              press={(action) => (phone && justChanged() ? undefined : press(action))}
+              press={(action) => (phone && justChanged() ? undefined : pressAction(action))}
               busy={busy}
               compact
               quiet={quiet}
@@ -189,6 +205,7 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
             ) : null}
           </div>
           {phone && control && more ? <div className={styles.control}>{control}</div> : null}
+          {narrowOpen ? <NarrowRow cardId={cardId} onMoved={onMoved} onCancel={closeNarrow} /> : null}
           {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}
           {error ? (
             <p className={styles.error} role="alert">

@@ -367,7 +367,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
     // docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, When a talk turn hits the limit.
     it("keeps a Refine card on Home with the plain line and Retry, sets the hold quietly and leaves a pending retry", async () => {
       const { id, po } = await poHit();
-      expect(hive.card(id)).toMatchObject({ state: "needs-you", waiting: null });
+      expect(hive.card(id)).toMatchObject({ state: "stopped", waiting: null });
       expect(lastLine(id)).toMatchObject({
         kind: "error", actions: ["retry"],
         message: `The product owner hit the 5-hour limit. It resets ${resetWhen(RESET)}. Retry then, or after you switch account.`,
@@ -701,7 +701,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       expect(lastLine(id)).toMatchObject({
         kind: "error", message: "The reviewer failed 4 times in 8 min: Claude's API is overloaded.", actions: ["retry"],
       });
-      expect(hive.card(id)).toMatchObject({ state: "needs-you", waiting: null });
+      expect(hive.card(id)).toMatchObject({ state: "stopped", waiting: null });
       expect(hive.forYou().items.map((i) => i.card.id)).toContain(id);
     });
 
@@ -740,7 +740,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
         kind: "error", message: "The spec reviewer failed 4 times in 8 min: Claude's API is overloaded.", actions: ["review"],
       });
       expect(db.getCard(spec.id)).toMatchObject({ waiting: null, signoffAfterReview: false });
-      expect(hive.card(spec.id).state).toBe("needs-you");
+      expect(hive.card(spec.id).state).toBe("stopped");
     });
 
     it("treats a running retry as an ordinary running turn: your words reach it, and taking the amendment over ends its wait", async () => {
@@ -759,7 +759,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       await retried.end(overloaded);
       expect(stored(id)).toBeNull();
       expect(apiTimers.pending()).toHaveLength(0);
-      expect(hive.card(id).state).toBe("needs-you");
+      expect(hive.card(id).state).toBe("stopped");
     });
 
     it("lets the reply box answer a question a review's retried apply turn asks", async () => {
@@ -784,7 +784,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
         apiError: { kind: "other", error: "authentication_failed", text: "Not logged in · Please run /login" },
       });
       expect(lastLine(id)).toMatchObject({ kind: "error", message: "The reviewer failed: Not logged in · Please run /login" });
-      expect(hive.card(id)).toMatchObject({ state: "needs-you", waiting: null });
+      expect(hive.card(id)).toMatchObject({ state: "stopped", waiting: null });
     });
   });
 
@@ -819,7 +819,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       await reviewer.end(limitHit());
       await hive.stop(id);
       expect(lastLine(id)).toMatchObject({ kind: "error", message: "The reviewer was stopped.", actions: ["retry"] });
-      expect(hive.card(id)).toMatchObject({ state: "needs-you", waiting: null });
+      expect(hive.card(id)).toMatchObject({ state: "stopped", waiting: null });
       expect(usage.info().limit?.waiting).toBe(0);
       const reviewers = turnsOf("reviewer", id).length;
       await hive.retry(id);
@@ -843,7 +843,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       await hive.signoff(p.id);
       await hive.stop(p.id);
       expect(lastLine(p.id)).toMatchObject({ kind: "error", message: "The planner was stopped.", actions: ["retry"] });
-      expect(hive.card(p.id).state).toBe("needs-you");
+      expect(hive.card(p.id).state).toBe("stopped");
     });
   });
 
@@ -885,7 +885,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       hive = newHive();
       hive.recoverAfterRestart();
       expect(stored(id)).toBeNull();
-      expect(hive.card(id)).toMatchObject({ state: "needs-you", waiting: null });
+      expect(hive.card(id)).toMatchObject({ state: "stopped", waiting: null });
       expect(lastLine(id)).toMatchObject({ kind: "error", actions: ["retry"] });
       const writers = turnsOf("spec-writer", id).length;
       await hive.retry(id);
@@ -902,7 +902,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       hive = newHive();
       hive.recoverAfterRestart();
       expect(stored(id)).toBeNull();
-      expect(hive.card(id)).toMatchObject({ state: "needs-you", waiting: null });
+      expect(hive.card(id)).toMatchObject({ state: "stopped", waiting: null });
       expect(lastLine(id)).toMatchObject({ kind: "error", message: expect.stringContaining("The reviewer couldn't restart"), actions: ["retry"] });
     });
 
@@ -957,7 +957,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       hive.close();
       hive = newHive();
       hive.recoverAfterRestart();
-      expect(hive.card(id).state).toBe("needs-you");
+      expect(hive.card(id).state).toBe("stopped");
       expect(hive.card(id).chat).toHaveLength(lines);
       expect(lastLine(id)).toMatchObject({ kind: "error", actions: ["retry"] });
       expect(turnsOf("product-owner", id)).toHaveLength(before);
@@ -1134,7 +1134,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       const { id, sessionId } = await heldInRefine();
       await hive.stop(id);
       expect(lastLine(id)).toMatchObject({ kind: "error", message: "The product owner was stopped.", actions: ["retry"] });
-      expect(hive.card(id)).toMatchObject({ state: "needs-you", waiting: null });
+      expect(hive.card(id)).toMatchObject({ state: "stopped", waiting: null });
       const entry = hive.forYou().items.find((i) => i.card.id === id)!;
       for (const good of ["good", "skip-mockup"]) {
         expect(entry.actions.find((a) => a.id === good)).toMatchObject({ enabled: false, reason: NO_BRIEF });
@@ -1168,7 +1168,7 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
         kind: "error", actions: ["retry"],
         message: `The product owner hit the 5-hour limit. It resets ${resetWhen(RESET)}. Retry then, or after you switch account.`,
       });
-      expect(hive.card(id)).toMatchObject({ state: "needs-you", waiting: null });
+      expect(hive.card(id)).toMatchObject({ state: "stopped", waiting: null });
       expect(db.getSession(sessionId)!.retryOnLift).not.toBeNull();
       hive.retryAll();
       expect(turnsOf("product-owner", id)).toHaveLength(2);

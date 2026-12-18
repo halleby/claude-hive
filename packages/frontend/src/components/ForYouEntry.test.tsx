@@ -971,3 +971,23 @@ describe("ForYouEntry, a step still owed", () => {
     expect(runStep).toHaveBeenCalledWith("c1");
   });
 });
+
+describe("ForYouEntry, a stopped card", () => {
+  const stopped: ForYouItem = {
+    ...item,
+    card: { ...item.card, lane: "build", state: "stopped" },
+    kind: "stuck",
+  };
+
+  it("draws the stopped rail, pill and stub, as the card's tile does", () => {
+    render(
+      <MemoryRouter>
+        <ForYouEntry open onOpenChange={() => {}} item={stopped} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("article")).toHaveAttribute("data-state", "stopped");
+    expect(screen.getByText("Build · stuck")).toHaveAttribute("data-tone", "stopped");
+    expect(document.querySelector('li[data-state="stopped"]')).not.toBeNull();
+    expect(document.querySelector('svg[data-icon="badges.stopped"]')).not.toBeNull();
+  });
+});

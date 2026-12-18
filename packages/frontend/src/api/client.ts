@@ -279,6 +279,10 @@ export const api = {
   setPauseBeforePlanner: (id: string, on: boolean) =>
     request<CardSummary>("PUT", `/cards/${encodeURIComponent(id)}/pause-before-planner`, { on } satisfies PauseBeforePlannerBody),
   backToSpec: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-spec`),
+  // The ways out of a severe verdict (docs/specs/2026-12-16-way-out-for-stopped-cards.md): back to the brief, cut part of the spec.
+  backToRefine: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-refine`),
+  narrow: (id: string, text: string) =>
+    request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/narrow`, { text }),
   backToBuild: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-build`),
   moveOn: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/move-on`),
   // Try it: send your words to Build, accept into Ship, bring a Ship card back, and run the worktree setup.
@@ -293,6 +297,12 @@ export const api = {
     request<DeleteResult>(
       "DELETE",
       `/cards/${encodeURIComponent(id)}${also.length ? `?also=${also.map(encodeURIComponent).join(",")}` : ""}`,
+    ),
+  /** Drop moves the card to Done as Dropped; `also`: the ideas that wait for it, as the question named them, as Delete takes. */
+  drop: (id: string, also: string[] = []) =>
+    request<CardSummary>(
+      "POST",
+      `/cards/${encodeURIComponent(id)}/drop${also.length ? `?also=${also.map(encodeURIComponent).join(",")}` : ""}`,
     ),
   backToTryIt: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-tryit`),
   // Pause stops what runs and holds the card; Resume carries it on (docs/specs/2026-12-04-pause-a-card.md).

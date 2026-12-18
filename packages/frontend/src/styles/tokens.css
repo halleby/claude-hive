@@ -438,6 +438,10 @@
   --color-paused: var(--color-neutral);
   --color-paused-bg: var(--color-neutral-bg);
   --color-paused-text: var(--color-neutral-text);
+  /* Dropped (docs/specs/2026-12-16-way-out-for-stopped-cards.md): the paused grey, never a lamp */
+  --color-dropped: var(--color-paused);
+  --color-dropped-bg: var(--color-paused-bg);
+  --color-dropped-text: var(--color-paused-text);
   /* The accent chip ("Recommended"): its border, the accent at 45% */
   --color-accent-border: color-mix(in srgb, var(--accent) 45%, transparent);
   /* What needs you, lit (Andon's discipline): needs you and stopped as filled lamps with their own ink. Working

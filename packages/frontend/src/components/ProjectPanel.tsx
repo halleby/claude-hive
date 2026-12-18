@@ -2,7 +2,7 @@ import { useState } from "react";
 import { deletedWith, type BoardResponse, type CardSummary, type ProjectChatSummary, type ProjectSummary } from "@hive/shared";
 import { AddIdea } from "./AddIdea";
 import { CardTile } from "./CardTile";
-import { byLane, inProgress } from "./cardBadge";
+import { byLane, droppedCount, inProgress, landedCount } from "./cardBadge";
 import { ProjectHeading } from "./ProjectHeading";
 import { Button } from "./ui/Button";
 import styles from "./ProjectPanel.module.css";
@@ -40,7 +40,9 @@ export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoa
   // Array.prototype.sort is stable, so cards in one lane keep the board's order: oldest first.
   const going = byLane(cards.filter(inProgress));
   const ideas = cards.filter((card) => card.lane === "ideas");
+  // Done holds Dropped cards too: they show in the list, and a count of their own follows the landed one.
   const landed = cards.filter((card) => card.lane === "done");
+  const dropped = droppedCount(cards);
 
   return (
     <section className={styles.panel} aria-label={project.name}>
@@ -74,7 +76,8 @@ export function ProjectPanel({ project, cards, onOpen, onStart, onDeleted, onBoa
             aria-expanded={landedOpen}
             onClick={() => setLandedOpen((open) => !open)}
           >
-            <span className={styles.landedCount}>{landed.length}</span> landed
+            <span className={styles.landedCount}>{landedCount(cards)}</span> landed
+            {dropped > 0 ? `, ${dropped} dropped` : null}
           </Button>
           {landedOpen ? (
             <div className={styles.cards}>

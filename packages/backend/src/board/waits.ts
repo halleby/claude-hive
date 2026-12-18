@@ -9,6 +9,9 @@ export const GONE = "That card is gone.";
 export const ON_MAIN = "That card is on main already.";
 export const LOOP = "That would make the ideas wait for each other.";
 
+/** Why a Dropped card can't be waited for (docs/specs/2026-12-16-way-out-for-stopped-cards.md). */
+export const droppedPick = (title: string): string => `“${title}” was dropped.`;
+
 export interface PickContext {
   /** The idea that would wait; null for a new one, which nothing can wait for yet. */
   ideaId: string | null;
@@ -31,6 +34,7 @@ export interface ParkContext extends PickContext {
 export function waitPickRefusal(pickId: string, ctx: PickContext): string | null {
   const pick = ctx.cards.find((card) => card.id === pickId);
   if (!pick || ctx.deleting.has(pickId)) return GONE;
+  if (pick.dropped) return droppedPick(pick.title);
   // A card that landed with a step still owed is on main too (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
   if (pick.lane === "done" || pick.landed !== null) return ON_MAIN;
   if (ctx.ideaId === null) return null;
@@ -42,6 +46,7 @@ export function waitPickRefusal(pickId: string, ctx: PickContext): string | null
 export function chainCards(cards: readonly CardRow[]): ChainCard[] {
   return cards.map((c) => ({
     id: c.id, projectId: c.projectId, title: c.title, lane: c.lane, waitsFor: c.waitsFor, onMain: c.landed !== null,
+    dropped: !!c.dropped,
   }));
 }
 

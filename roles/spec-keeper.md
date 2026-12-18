@@ -24,6 +24,11 @@ For each issue, give:
     card stops.
 - **reason:** why, in a sentence or two.
 - **recommendation:** for `changes-signoff` and `severe`, what you would do. Empty for `minor`.
+- **wayOut:** for `severe`, the way out you recommend. Null for every other level. The person's buttons list it first.
+  - `spec`: redesign; the spec is wrong.
+  - `refine`: rethink; the brief is wrong.
+  - `narrow`: cut a part that can't work, and keep the rest.
+  - `drop`: the idea itself doesn't hold.
 - **repeats:** the id of an earlier issue on this card that this is the same problem as, from the list in your
   message, or null. A repeat goes to the person, whatever its verdict.
 - **plain:** the same judgment again, for the person, in six parts:

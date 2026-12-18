@@ -18,7 +18,7 @@ import { Hive } from "./hive";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
-import { FakeProbe, FakeRunner, keeperReport, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult } from "./testing";
+import { FakeProbe, FakeRunner, keeperReport, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const question: PendingItem = {
   id: "q1", kind: "question",
@@ -398,7 +398,7 @@ describe("what you get", () => {
   });
 });
 
-function cardRow(id: string, projectId: string, lane: Lane, state: Exclude<CardState, "paused">) {
+function cardRow(id: string, projectId: string, lane: Lane, state: Exclude<CardState, "paused" | "stopped">) {
   return {
     id, projectId, title: `Card ${id}`, ideaTitle: "x", ideaText: "x", lane, state, branch: null, worktreePath: null, brief: null,
     moveError: null, specPath: null, reviewedSpecHash: null, reviewApplying: false, plan: null, build: null,
@@ -786,7 +786,7 @@ describe("Hive.forYou", () => {
     await waitFor(() => runner.last.request.role.name === "spec-writer");
     const keeper = runner.last;
     await keeper.end({ kind: "ok", report: keeperReport(keeper.request.message) });
-    await waitFor(() => hive.card(id).state === "needs-you");
+    await waitFor(() => waitsOnYou(hive.card(id)));
 
     expect(hive.card(id).lane).toBe("build");
     expect(actionsOf(id)).toEqual([

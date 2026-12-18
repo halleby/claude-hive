@@ -4,7 +4,11 @@ import {
   CARD_SIZES,
   type BulletResult, type Bug, type CardSize, type Departure, type IssueJudgment, type OnceCommand, type Plan,
   type PlainIssue, type ReportedDecision, type ReportedIssue, type SendBackPoint, type SetupData, type VerifyBullet,
+  type WayOut,
 } from "@hive/shared";
+
+/** The spec keeper's ways out of a severe issue, as its report names them. */
+const WAY_OUTS: readonly WayOut[] = ["spec", "refine", "narrow", "drop"];
 
 const blockable = {
   status: { type: "string", enum: ["done", "blocked"] },
@@ -307,7 +311,7 @@ export const KEEPER_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["issueId", "verdict", "level", "reason", "recommendation", "repeats", "plain"],
+        required: ["issueId", "verdict", "level", "reason", "recommendation", "repeats", "plain", "wayOut"],
         properties: {
           issueId: { type: "string", description: "The id of the issue judged, as your message gives it" },
           verdict: {
@@ -326,6 +330,14 @@ export const KEEPER_SCHEMA = {
           repeats: {
             type: ["string", "null"],
             description: "The id of an earlier issue on this card that this is the same problem as, or null",
+          },
+          // docs/specs/2026-12-16-way-out-for-stopped-cards.md, The keeper's way out
+          wayOut: {
+            type: ["string", "null"],
+            enum: [...WAY_OUTS, null],
+            description: "For severe: the way out you recommend. spec: redesign, the spec is wrong; refine: rethink, " +
+              "the brief is wrong; narrow: cut a part that can't work and keep the rest; drop: the idea itself doesn't " +
+              "hold. Null for every other level",
           },
           plain: {
             type: "object",
@@ -985,6 +997,15 @@ const VERDICTS = ["spec-wrong", "code-wrong", "no-change"];
 const LEVELS = ["minor", "changes-signoff", "severe"];
 
 /**
+ * A severe judgment's way out: a valid one as given, else `spec`, the one way out before there were four. Every other
+ * level carries none, and leaves the field out (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
+ */
+function wayOutOf(level: unknown, raw: unknown): { wayOut: WayOut } | Record<string, never> {
+  if (level !== "severe") return {};
+  return { wayOut: (WAY_OUTS as readonly unknown[]).includes(raw) ? raw as WayOut : "spec" };
+}
+
+/**
  * The spec keeper's report, or null when there is none, it doesn't have the expected shape, or it doesn't judge each of
  * `issueIds` exactly once (a report that misses an issue doesn't count).
  */
@@ -1007,6 +1028,7 @@ export function parseKeeperReport(raw: unknown, issueIds: string[]): KeeperRepor
     judgments: raw.judgments.map((j: any) => ({
       issueId: j.issueId, verdict: j.verdict, level: j.level, reason: j.reason,
       recommendation: j.recommendation ?? "", repeats: j.repeats ? j.repeats : null, plain: plainWords(j.plain),
+      ...wayOutOf(j.level, j.wayOut),
     })),
   };
 }
