@@ -3778,6 +3778,8 @@ export class Hive {
     if (!CHAT_LANES.includes(card.lane)) throw new HttpError(409, "Nobody to chat with in this lane.");
     this.refuseWhileMoving(cardId);
     this.refuseWhileWaiting(card, { message: true });
+    // Before your line or any note is written: no session could take the message.
+    this.refuseWithoutWorktree(card);
     const session = this.requireLaneSession(cardId);
     const open = this.db.openPendingFor(cardId);
     const answersQuestion = open?.item.kind === "question";
@@ -4092,7 +4094,7 @@ export class Hive {
     if (card.lane === "build") {
       // A card with no worktree starts nothing: a re-sent developer turn would run in the hive's own folder
       // (docs/specs/2026-12-16-build-never-runs-git-without-a-worktree.md).
-      if (!card.worktreePath) return this.addError(cardId, "build", "Build couldn't start: the card has no worktree.", ["retry"]);
+      if (!this.hasWorktree(card)) return this.addError(cardId, "build", "Build couldn't start: the card has no worktree.", ["retry"]);
       // A stored report whose checkpoint failed: redo only the checkpoint and the move, not the build.
       if (card.build) {
         void this.oneMoveAtATime(cardId, () => this.finishBuild(cardId))
@@ -5967,6 +5969,19 @@ export class Hive {
     return this.summary(cardId);
   }
 
+  /**
+   * Every session runs in the card's worktree: without it, `cwd: null` starts one in the hive's own folder, and a folder
+   * that is gone starts none (docs/specs/2026-12-16-build-needs-a-worktree-check.md). Park is the way out.
+   */
+  private refuseWithoutWorktree(card: CardRow): void {
+    if (!this.hasWorktree(card)) throw new HttpError(409, "The card has no worktree. Park it to start it fresh.");
+  }
+
+  /** The card has a worktree, and its folder is there: the one test Build, Retry and every session's start use. */
+  private hasWorktree(card: CardRow): boolean {
+    return !!card.worktreePath && existsSync(card.worktreePath);
+  }
+
   /** Anything but Resume, Delete, the app's Stop, ticks and reads is refused on a paused card. */
   private refuseWhilePaused(card: CardRow): void {
     if (card.paused) throw new HttpError(409, "The card is paused. Resume it first.");
@@ -6728,9 +6743,10 @@ export class Hive {
       this.db.updateCard(cardId, { build: null, blockJudged: false, smallBugsSent: smallBugs.bugs });
       const existing = this.db.getSessionFor(cardId, "build", roleName);
       if (existing) this.db.updateSession(existing.id, { lastMessage: null });
-      // A card with no worktree runs no git: the fetch and the merge would run in the hive's own folder
-      // (docs/specs/2026-12-16-build-never-runs-git-without-a-worktree.md).
-      if (!entering.worktreePath) throw new Error("the card has no worktree.");
+      // A card with no worktree, or whose folder is gone, runs no git: the fetch and the merge would run in the hive's
+      // own folder. After the clear, so Retry comes back here
+      // (docs/specs/2026-12-16-build-never-runs-git-without-a-worktree.md, docs/specs/2026-12-16-build-needs-a-worktree-check.md).
+      if (!this.hasWorktree(entering)) throw new Error("the card has no worktree.");
 
       // Build waits for the worktree's setup: one still running, or the first one for a worktree that never had one.
       // While it waits, the setup counts as the card's running turn, so the badge shows working and Stop ends it.
@@ -9876,6 +9892,8 @@ export class Hive {
 
   private startTurn(cardId: string, sessionId: string, message: string, options: TurnOptions = {}): void {
     const card = this.requireCard(cardId);
+    // Refused before anything is stored or marked running.
+    this.refuseWithoutWorktree(card);
     const session = this.db.getSession(sessionId)!;
     const { background, origin = "hive", resumed, ...turnOptions } = options;
     // The spec reviewer's report and a background setup's working are for the hive, not for the chat.

@@ -1,13 +1,13 @@
 // The Build lane (docs/specs/2026-11-26-build-lane-developer.md), driven through a fake runner on a throwaway repo.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HiveEvent } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { Hive } from "./hive";
+import { Hive, type GitService } from "./hive";
 import type { Role } from "./sessions/types";
 import { DEVELOPER_SCHEMA } from "./spec/reports";
 import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
@@ -49,7 +49,7 @@ describe("Build lane", () => {
     if (brokenRoles.has(name)) throw new Error(`roles/${name}.md is broken`);
     return { name, model: "opus", kind: name === "spec-reviewer" ? "one-off" : "conversation", instructions: `Be the ${name}.` };
   };
-  const newHive = (service: typeof git = git) =>
+  const newHive = (service: GitService = git) =>
     new Hive({ db, hub, git: service, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir, today: () => "2026-11-26" });
 
   beforeEach(() => {
@@ -412,6 +412,86 @@ describe("Build lane", () => {
     it("is refused for a build that isn't blocked", async () => {
       const { id } = await inBuild();
       await expect(hive.backToSpec(id)).rejects.toThrow(/Wait for the developer/);
+    });
+  });
+
+  // A worktree folder that is gone counts as no worktree, and no session starts without one in any lane
+  // (docs/specs/2026-12-16-build-needs-a-worktree-check.md). The card with a null worktree in Build is the block
+  // above's.
+  describe("a worktree folder that is gone, and sessions in other lanes", () => {
+    const line = "Build couldn't start: the card has no worktree.";
+    const NO_WORKTREE = "The card has no worktree. Park it to start it fresh.";
+    let gitCalls: string[];
+
+    /** A hive whose git records each fetch and merge, so a test can say none ran. */
+    function watchGit() {
+      gitCalls = [];
+      const watched: GitService = {
+        ...git,
+        mainBase: (root) => { gitCalls.push(`mainBase ${root}`); return git.mainBase(root); },
+        mergeMain: (worktree, base) => { gitCalls.push(`mergeMain ${worktree}`); return git.mergeMain(worktree, base); },
+      };
+      hive.close();
+      hive = newHive(watched);
+    }
+
+    const errors = (id: string) => hive.card(id).chat.filter((c) => c.kind === "error");
+
+    it("keeps a Build card whose folder is gone in Build with the line and Retry, runs no git, and Park sends it to Ideas", async () => {
+      watchGit();
+      const s = await inPlan();
+      brokenRoles.add("developer");
+      await s.planner.end({ kind: "ok", report: plan });
+      await waitFor(() => errors(s.id).length === 1);
+      brokenRoles.clear();
+      rmSync(s.worktree, { recursive: true, force: true });
+      gitCalls.length = 0;
+
+      for (const press of [1, 2]) {
+        await hive.retry(s.id);
+        await waitFor(() => errors(s.id).length === 1 + press && !hive.card(s.id).turnRunning);
+        expect(hive.card(s.id)).toMatchObject({ lane: "build", state: "needs-you", turnRunning: false });
+        expect(hive.card(s.id).chat.at(-1)).toMatchObject({ kind: "error", message: line, actions: ["retry"] });
+      }
+      expect(gitCalls).toEqual([]);
+      expect(turnsOf("developer")).toHaveLength(0);
+
+      await hive.park(s.id);
+      expect(hive.card(s.id).lane).toBe("ideas");
+    });
+
+    it("refuses a restart's cut-off developer turn in startTurn, with the role's line and Retry", async () => {
+      const { id } = await inBuild();
+      db.updateCard(id, { worktreePath: null });
+      const turns = runner.turns.length;
+
+      const restarted = newHive();
+      restarted.recoverAfterRestart();
+      expect(runner.turns.length).toBe(turns);
+      expect(restarted.card(id)).toMatchObject({ lane: "build", turnRunning: false });
+      expect(restarted.card(id).chat.at(-1)).toMatchObject({
+        kind: "error", message: `The developer couldn't restart: ${NO_WORKTREE}`, actions: ["retry"],
+      });
+      restarted.close();
+    });
+
+    it("starts no session in any lane: a reply in Refine is refused with 409, before it reaches the chat", async () => {
+      await hive.addProject(repo.root);
+      const card = hive.createCard(hive.board().projects[0]!.id, "Font", "Make the printer font adjustable.");
+      await hive.moveCard(card.id, "refine");
+      await waitFor(() => hive.card(card.id).setup?.status === "done");
+      const po = runner.last;
+      po.handlers.onSessionCreated();
+      await po.end();
+      db.updateCard(card.id, { worktreePath: null });
+      const turns = runner.turns.length;
+      const chat = hive.card(card.id).chat.length;
+
+      expect(() => hive.sendMessage(card.id, "Per printer.")).toThrow(NO_WORKTREE);
+      expect(runner.turns.length).toBe(turns);
+      expect(hive.card(card.id).turnRunning).toBe(false);
+      // No "you" line that no session received.
+      expect(hive.card(card.id).chat).toHaveLength(chat);
     });
   });
 

@@ -21,6 +21,10 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   another phone's endpoint, handed in as this phone's own, on this phone's row alone": 2 sealed pushes, not 1), and
   `src/forYou.test.ts` at import, when `CAN_SYMLINK` in `src/testing.ts` got `EPERM` removing its
   `hive-symlink-probe-*` folder. Cards that run their tests while Ship runs its own load the machine too.
+  The landing of `2026-12-16-build-refuses-a-card-without-a-worktree` failed its first run on 3 tests in
+  `src/keeper.test.ts`, 3 in `src/tester.test.ts`, 1 in `src/queue.test.ts` and 1 in
+  `src/preview/windowsProcesses.test.ts`, at 27–75 s against the 20 s test timeout. Each passed alone in 6–17 s, and
+  the second run went past Ship's 20-minute limit.
   Each wants its root cause found and fixed. Surfaced by
   `2026-12-03-ship-runs-failing-tests-once-more`. `2026-12-08-ship-lands-when-no-test-file-fails-twice` moved
   `src/preview/apps.test.ts`, `ports.test.ts` and `windowsProcesses.test.ts` from fixed card-range ports to free ports

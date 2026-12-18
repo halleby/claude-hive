@@ -808,12 +808,14 @@ describe("project colors and removing a project", () => {
       expect(detail.turnRunning).toBe(false);
       expect(detail.chat.at(-1)).toMatchObject({ kind: "error", actions: ["retry"] });
 
-      // The card works again: Retry starts its turn, and Delete card isn't refused by a stale mark.
+      // Its worktree went before the failure, so Retry starts no turn in a folder that is gone
+      // (docs/specs/2026-12-16-build-needs-a-worktree-check.md), and Delete card isn't refused by a stale mark.
       vi.mocked(db.deleteCards).mockRestore();
+      expect(existsSync(detail.worktreePath!)).toBe(false);
       const before = runner.turns.length;
-      hive.retry(two.id);
-      expect(runner.turns.length).toBe(before + 1);
-      await runner.last.end();
+      expect(() => hive.retry(two.id)).toThrow("The card has no worktree. Park it to start it fresh.");
+      expect(runner.turns.length).toBe(before);
+      expect(hive.card(two.id).turnRunning).toBe(false);
       expect(await hive.deleteCard(two.id)).toEqual({ left: [] });
     });
   });

@@ -13,9 +13,15 @@ export class GitError extends Error {
   }
 }
 
-/** Refuses a call with no folder: git would run in the hive process's own folder. */
+/** Why a git runner refused a call with no folder: `execFile` would run git in the hive process's own folder. */
+export const NO_FOLDER = "git has no folder to run in";
+
+/**
+ * Refuses a call with no folder. Thrown, not returned: callers read a failed result as git's answer
+ * (docs/specs/2026-12-16-build-never-runs-git-without-a-worktree.md, docs/specs/2026-12-16-build-needs-a-worktree-check.md).
+ */
 export function needFolder(cwd: string | null | undefined): asserts cwd is string {
-  if (!cwd) throw new GitError("git has no folder to run in");
+  if (!cwd) throw new GitError(NO_FOLDER);
 }
 
 const WORKTREES_LINE = ".claude/worktrees/";

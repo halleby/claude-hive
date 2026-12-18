@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeRepo, removeTemp, type TempRepo } from "../testing";
+import { GitError, NO_FOLDER } from "./index";
 import { recordOnBranch, recordOnMain } from "./record";
 
 const sh = (cwd: string, ...args: string[]) =>
@@ -218,5 +219,15 @@ describe("recordOnMain", { timeout: 60_000 }, () => {
       await expect(recordOnMain(repo.root, PATH, LINE, "T", MESSAGE)).rejects.toThrow(/uncommitted changes.*press Retry/);
       expect(repo.git("rev-parse", "main")).toBe(before);
     });
+  });
+});
+
+// The one runner `2026-12-16-no-git-without-a-worktree` left without a test. Without the guard the first call is a
+// read-only `git status`, and `join(null, …)` then throws before anything is written.
+describe("recordOnBranch with no folder", () => {
+  it("throws GitError before git runs (docs/specs/2026-12-16-build-needs-a-worktree-check.md)", async () => {
+    const result = recordOnBranch(null as unknown as string, PATH, LINE, "T", "Record");
+    await expect(result).rejects.toBeInstanceOf(GitError);
+    await expect(result).rejects.toThrow(NO_FOLDER);
   });
 });
