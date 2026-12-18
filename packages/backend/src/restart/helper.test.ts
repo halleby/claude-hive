@@ -12,6 +12,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { HELPER_LIMITS, type HelperStep, type RestartRecord } from "@hive/shared";
+import { folderInside } from "../preview/ports";
+import { makeProcessReader, startedAt } from "../preview/windowsProcesses";
 import { acceptsConnections, makeRepo, removeTemp, waitForAsync, type TempRepo } from "../testing";
 
 // ---------- The helper's shape, as these tests use it ----------
@@ -540,6 +542,9 @@ describe("stopping the old hive", () => {
 
 describe("starting the hive", () => {
   const scratch: Context[] = [];
+  /** When each scratch hive was made: what it started is younger. */
+  const madeAt = new Map<Context, number>();
+  const readProcesses = makeProcessReader({ log: () => {} });
 
   // A test that times out never reaches its own finally: what it started still ends before its folders go.
   afterEach(async () => {
@@ -560,16 +565,35 @@ describe("starting the hive", () => {
     const deps = { ...helper.defaultDeps(), limits: { ...helper.LIMITS, ...limits } };
     const ctx = helper.createContext(recordPath, deps);
     scratch.push(ctx);
+    madeAt.set(ctx, Date.now());
     return { ctx, data };
   }
 
-  /** Ends what the helper started, and waits for its port and process to be gone, so its folders can be removed. */
+  /**
+   * Ends what the helper started, and waits for its port and process to be gone, so its folders can be removed. On
+   * Windows `taskkill /T` ends the tree as it reads it: a process npm starts meanwhile, such as `node server.cjs`, isn't
+   * in it and runs on in the scratch checkout, holding the folders (EPERM). So whatever still runs inside the checkout
+   * is ended by its own pid too, and gone before the folders go.
+   */
   async function stopStarted(ctx: Context): Promise<void> {
     const started = ctx.state.started;
     if (!started) return;
     ctx.state.started = null;
     await ctx.deps.killTree(started.pid);
     await waitForAsync(async () => !ctx.deps.alive(started.pid) && !(await acceptsConnections(ctx.record.port)));
+    if (process.platform !== "win32") return;
+    const left = await startedInside(ctx.record.checkout, madeAt.get(ctx) ?? 0);
+    for (const pid of left) await ctx.deps.killTree(pid);
+    await waitForAsync(async () => left.every((pid) => !ctx.deps.alive(pid)));
+  }
+
+  /** The processes that started since `since` and still run with their working folder inside `folder`. Windows only. */
+  async function startedInside(folder: string, since: number): Promise<number[]> {
+    const { processes } = await readProcesses([]);
+    const young = [...processes.values()].filter((p) => (startedAt(p) ?? 0) >= since - 1_000).map((p) => p.ProcessId);
+    if (young.length === 0) return [];
+    const { folders } = await readProcesses(young);
+    return young.filter((pid) => folderInside(folders.get(pid) ?? null, folder));
   }
 
   const answering = (port: number) =>

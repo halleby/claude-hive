@@ -686,36 +686,46 @@ describe("attacks on a paired phone's notifications", () => {
       expect(unhandled).toEqual([]);
     });
 
-    it("keeps another phone's endpoint, handed in as this phone's own, on this phone's row alone", async () => {
-      const a = await h.pairPhone(ANDROID);
-      const b = await h.pairSubscribedPhone();
-      const mine = fakeSubscription(b.sub.endpoint);
-      const before = h.db.phone(idOf(b.cookie))!;
-      expect((await h.phone("PUT", "/api/phone/push", { cookie: a.cookie, json: mine.json })).status).toBe(200);
-      // The push service turns away what isn't sealed for the endpoint's own phone.
-      h.pushService.answer = (request: PushRequest) => {
-        try {
-          b.sub.decrypt(request.body);
-          return 201;
-        } catch {
-          return 410;
-        }
-      };
-      expect((await h.phone("POST", "/api/phone/test", { cookie: a.cookie })).body).toMatchObject({ ok: false });
-      expect((await h.phone("GET", "/api/phone", { cookie: a.cookie })).body.subscribed).toBe(false);
-      expect((await h.phone("POST", "/api/phone/test", { cookie: b.cookie })).body).toEqual({ ok: true });
-      expect({ ...h.db.phone(idOf(b.cookie))!, lastSeenAt: "" }).toEqual({ ...before, lastSeenAt: "" });
-      // What was sealed for this phone's keys is nothing the other phone's keys open.
-      const sealedForA = h.pushService.requests.filter((r) => {
-        try {
-          mine.decrypt(r.body);
-          return true;
-        } catch {
-          return false;
-        }
+    describe("with no status push", () => {
+      // The count below is every push sealed for this phone's keys. With the group's 25 ms settle delay, a test that
+      // runs longer (a loaded machine) also sends this phone a status push, sealed for the same keys, before the test
+      // push: two, not one. A delay the test can't reach leaves the test push alone.
+      beforeEach(async () => {
+        await h.close();
+        h = await startHarness({ remoteOn: true, settleMs: 3_600_000 });
       });
-      expect(sealedForA).toHaveLength(1);
-      expect(() => b.sub.decrypt(sealedForA[0]!.body)).toThrow();
+
+      it("keeps another phone's endpoint, handed in as this phone's own, on this phone's row alone", async () => {
+        const a = await h.pairPhone(ANDROID);
+        const b = await h.pairSubscribedPhone();
+        const mine = fakeSubscription(b.sub.endpoint);
+        const before = h.db.phone(idOf(b.cookie))!;
+        expect((await h.phone("PUT", "/api/phone/push", { cookie: a.cookie, json: mine.json })).status).toBe(200);
+        // The push service turns away what isn't sealed for the endpoint's own phone.
+        h.pushService.answer = (request: PushRequest) => {
+          try {
+            b.sub.decrypt(request.body);
+            return 201;
+          } catch {
+            return 410;
+          }
+        };
+        expect((await h.phone("POST", "/api/phone/test", { cookie: a.cookie })).body).toMatchObject({ ok: false });
+        expect((await h.phone("GET", "/api/phone", { cookie: a.cookie })).body.subscribed).toBe(false);
+        expect((await h.phone("POST", "/api/phone/test", { cookie: b.cookie })).body).toEqual({ ok: true });
+        expect({ ...h.db.phone(idOf(b.cookie))!, lastSeenAt: "" }).toEqual({ ...before, lastSeenAt: "" });
+        // What was sealed for this phone's keys is nothing the other phone's keys open.
+        const sealedForA = h.pushService.requests.filter((r) => {
+          try {
+            mine.decrypt(r.body);
+            return true;
+          } catch {
+            return false;
+          }
+        });
+        expect(sealedForA).toHaveLength(1);
+        expect(() => b.sub.decrypt(sealedForA[0]!.body)).toThrow();
+      });
     });
 
     it("shows no phone, the desktop's page or the event stream another phone's subscription, secret or mockup key", async () => {

@@ -96,7 +96,8 @@ describe("PhoneHome by status", () => {
     });
     show();
     const needs = await screen.findByRole("region", { name: /Needs you/ });
-    expect(within(needs).getByRole("heading", { name: "Needs you 1" })).toBeTruthy();
+    // The section shows before its count does, as Working's does below: wait for the count.
+    await waitFor(() => expect(within(needs).getByRole("heading", { name: "Needs you 1" })).toBeTruthy());
     expect(within(needs).getByText("Text a")).toBeTruthy();
     const working = await screen.findByRole("region", { name: /Working/ });
     await waitFor(() => expect(within(working).getByRole("heading", { name: "Working 2" })).toBeTruthy());

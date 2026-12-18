@@ -30,9 +30,25 @@ describe.runIf(sh)("the scan for marked processes", () => {
   afterEach(() => {
     // A reader still waiting on a FIFO gets its end of file, so no job is left behind. Opened for reading and writing,
     // the FIFO doesn't wait for a reader that has gone.
-    for (const fifo of fifos) execFileSync(sh!, ["-c", ': <> "$1"', "hive", fifo], { stdio: "ignore", timeout: 10_000 });
+    for (const fifo of fifos) release(fifo);
     rmSync(root, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
   });
+
+  /**
+   * Opens a FIFO for reading and writing, which gives a reader still waiting on it its end of file. Under load Git
+   * Bash's open of the FIFO can fail (sh exits 1) while it hands the FIFO over from that reader, so it tries again, up
+   * to five times (docs/changelog/2026-12-16-tests-pass-under-load-on-windows.md).
+   */
+  const release = (fifo: string) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        execFileSync(sh!, ["-c", ': <> "$1"', "hive", fifo], { stdio: "ignore", timeout: 10_000 });
+        return;
+      } catch (error) {
+        if (attempt === 5) throw error;
+      }
+    }
+  };
 
   /** A process folder: its environ holds `env`, or is a FIFO with `env` null; its Windows id is the pid plus 1000. */
   const proc = (pid: number, env: string[] | null) => {

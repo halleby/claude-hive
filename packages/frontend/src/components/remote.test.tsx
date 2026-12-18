@@ -187,7 +187,8 @@ describe("RemoteGate", () => {
     status.mockResolvedValue(paired);
     show();
     await screen.findByText("app remote=true key=key1");
-    expect(streamOpen.size).toBe(1);
+    // The text shows before the effect that subscribes runs: wait for the subscription.
+    await waitFor(() => expect(streamOpen.size).toBe(1));
     const before = status.mock.calls.length;
     await act(async () => {
       for (const l of streamOpen) l();
@@ -215,7 +216,8 @@ describe("RemoteGate", () => {
     status.mockResolvedValue(paired);
     show();
     await screen.findByText("app remote=true key=key1");
-    expect(startPhoneApp).toHaveBeenCalledTimes(1);
+    // The text shows before the effect that starts the phone app runs: wait for the call.
+    await waitFor(() => expect(startPhoneApp).toHaveBeenCalledTimes(1));
     expect(startPhoneApp).toHaveBeenCalledWith(expect.any(Function));
   });
 

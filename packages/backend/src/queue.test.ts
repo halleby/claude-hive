@@ -69,6 +69,9 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_
     base = mkdtempSync(join(tmpdir(), "hive-queue-"));
     bare = join(base, "origin.git");
     sh(base, "init", "-q", "--bare", "-b", "main", bare);
+    // The same in origin: each push's receive-pack starts a detached maintenance there, which the env's maintenance.auto
+    // doesn't reach, as git clears it for receive-pack (docs/changelog/2026-12-16-tests-pass-under-load-on-windows.md).
+    sh(bare, "config", "maintenance.auto", "false");
     repo.git("remote", "add", "origin", bare);
     repo.git("push", "-q", "origin", "main");
     hive = newHive();
@@ -231,7 +234,7 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_
 
     it("stops a card when, without a remote, your checkout has main checked out with uncommitted changes", async () => {
       repo.git("remote", "remove", "origin");
-      const { b } = await threeQueued();
+      const { b, c } = await threeQueued();
       writeFileSync(join(repo.root, "app.txt"), "your edit\n");
       await commit(0, "Land A");
       await waitFor(() => hive.card(b.id).state === "needs-you" && !!shipChat(b.id).at(-1)?.startsWith("ERROR"));
@@ -239,6 +242,9 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_
         "ERROR Landing didn't start: your checkout has main checked out with uncommitted changes, and without a remote " +
         "main can only move through it. Commit or stash them, then press Retry. [retry]",
       );
+      // The queue moves on to C, which stops on the same check. Its git runs in C's worktree under the test's folder, so
+      // wait for it before the folder goes (EPERM on Windows, docs/changelog/2026-12-16-tests-pass-under-load-on-windows.md).
+      await waitFor(() => hive.card(c.id).state === "needs-you" && !!shipChat(c.id).at(-1)?.startsWith("ERROR"));
     });
 
     it("turns a git error at the card's turn into its line, and the queue moves on", async () => {

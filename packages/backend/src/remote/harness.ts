@@ -22,7 +22,8 @@ import { Hive } from "../hive";
 import { Notifier, PhoneNotifier, Presence } from "../notifications";
 import { createPushKeys, memoryPushKeyStore, loadPushKeys, type PushKeyState } from "../notifications/webPush";
 import {
-  FakeProbe, FakePushService, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, fakeSubscription, type FakeSubscription,
+  FakeProbe, FakePushService, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, fakeSubscription, freePorts,
+  type FakeSubscription,
 } from "../testing";
 import { UsageService } from "../usage";
 import { RemoteAccess } from "./access";
@@ -161,8 +162,9 @@ export async function startHarness(
   const usage = new UsageService({ source: new FakeUsageSource(), hub });
   const hive = new Hive({ db, hub, git, runner, probe: new FakeProbe(), role, specFormatDir: "/nonexistent", chats });
   const presence = new Presence();
-  const localPort = await freePort();
-  const remotePort = await freePort();
+  // Both at once, so they differ: two freePort() calls in a row can get the same port back on Windows, and the Meshnet
+  // listener then can't bind it (EADDRINUSE), so remote access isn't up (docs/changelog/2026-12-16-tests-pass-under-load-on-windows.md).
+  const [localPort, remotePort] = await freePorts(2);
   const pushService = new FakePushService();
   const phones = new PhoneNotifier({
     db, hub, keys: options.pushKeys ?? loadPushKeys(memoryPushKeyStore(createPushKeys())), fetch: pushService.fetch,

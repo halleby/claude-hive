@@ -69,7 +69,8 @@ describe("Tokens", () => {
     mount();
     expect(await screen.findByRole("heading", { name: "Tokens" })).toBeInTheDocument();
     const t = cardTotals(settled);
-    const total = screen.getByRole("region", { name: "This card" });
+    // The heading shows before the tokens load: wait for the card's total.
+    const total = await screen.findByRole("region", { name: "This card" });
     expect(within(total).getByText("This card")).toBeInTheDocument();
     expect(within(total).getByText(approxDollars(t.dollars))).toBeInTheDocument();
     expect(within(total).getByText(/2 sessions? ·|3 sessions ·/)).toHaveTextContent("3 sessions · 1 subagent");
@@ -170,6 +171,8 @@ describe("Tokens", () => {
     });
     const { container } = mount();
     await screen.findByRole("heading", { name: "Tokens" });
+    // The heading shows before the tokens load: wait for the rounds to render, then check every id.
+    await waitFor(() => expect(container.querySelector("#build-1")).not.toBeNull());
     for (const id of ["build-1", "build-2", "build-3", "ship-1", "refine-before"]) {
       expect(container.querySelector(`#${id}`)).not.toBeNull();
     }

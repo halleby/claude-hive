@@ -2,7 +2,7 @@
 // throwaway git repos in a temp folder (tests never touch a real project repo).
 import { execFileSync } from "node:child_process";
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { connect, createServer, type AddressInfo, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -436,7 +436,7 @@ export interface TempRepo {
 export function makeRepo(options: { branch?: string; claudeMd?: boolean } = {}): TempRepo {
   const base = mkdtempSync(join(tmpdir(), "hive-test-"));
   const root = join(base, "repo");
-  execFileSync("mkdir", ["-p", root]);
+  mkdirSync(root, { recursive: true });
   git(root, "init", "-q", "-b", options.branch ?? "main");
   // A local identity, so the hive's own commits (sign-off) work without the machine's global git config.
   git(root, "config", "user.name", "Test");
@@ -465,7 +465,9 @@ export function removeTemp(path: string): void {
 /**
  * Whether this machine lets a test create a symlink. Windows refuses (EPERM) unless Developer Mode is on or the process
  * is elevated. A test that needs one starts with `skip(!CAN_SYMLINK, NO_SYMLINKS)`, so it runs wherever symlinks work
- * and says why it was skipped where they don't.
+ * and says why it was skipped where they don't. The probe's folder is removed with retries, and a folder Windows still
+ * refuses is left in the temp folder: every file that imports this one runs the probe, so a failed cleanup here would
+ * fail that file at import (docs/changelog/2026-12-16-tests-pass-under-load-on-windows.md).
  */
 export const CAN_SYMLINK: boolean = (() => {
   const dir = mkdtempSync(join(tmpdir(), "hive-symlink-probe-"));
@@ -476,7 +478,11 @@ export const CAN_SYMLINK: boolean = (() => {
   } catch {
     return false;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    try {
+      removeTemp(dir);
+    } catch {
+      // a probe folder left behind costs nothing
+    }
   }
 })();
 export const NO_SYMLINKS = "this machine can't create symlinks (Windows without Developer Mode)";

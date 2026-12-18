@@ -531,7 +531,8 @@ describe("ProjectChat page remembers the chat Chat opens", () => {
     const fetch = vi.spyOn(api, "projectChat").mockResolvedValue(detail());
     renderAt("/projects/p1/chat/c1");
     expect(await screen.findByText("It matches orders.")).toBeInTheDocument();
-    expect(remembered()).toEqual({ p1: "c1" });
+    // The text shows before the effect that remembers the chat runs: wait for it.
+    await waitFor(() => expect(remembered()).toEqual({ p1: "c1" }));
 
     // Another tab opens c2.
     localStorage.setItem(LAST_CHAT_KEY, JSON.stringify({ p1: "c2" }));
@@ -545,6 +546,7 @@ describe("ProjectChat page remembers the chat Chat opens", () => {
 });
 
 describe("the reply box takes the cursor when you arrive (docs/specs/2026-12-01-cursor-in-the-reply-box-when-a-chat-open.md)", () => {
+  // The box gets the cursor from an effect, which runs after the text shows: each test waits for the cursor.
   const box = () => screen.getByLabelText("Your message");
   const emit = (event: HiveEvent) => act(() => listeners.forEach((l) => l(event)));
   const question: ProjectChatDetail["pending"] = {
@@ -563,13 +565,13 @@ describe("the reply box takes the cursor when you arrive (docs/specs/2026-12-01-
   it("puts the cursor in a new chat's box without a click", async () => {
     renderAt("/projects/p1/chat");
     expect(await screen.findByText("Ask about the project's code, docs or history.")).toBeInTheDocument();
-    expect(box()).toHaveFocus();
+    await waitFor(() => expect(box()).toHaveFocus());
   });
 
   it("puts the cursor in an open chat's box once it has loaded", async () => {
     open();
     expect(await screen.findByText("It matches orders.")).toBeInTheDocument();
-    expect(box()).toHaveFocus();
+    await waitFor(() => expect(box()).toHaveFocus());
   });
 
   it("puts the cursor in the box of a chat you pick in the list, once it loads", async () => {
@@ -578,7 +580,7 @@ describe("the reply box takes the cursor when you arrive (docs/specs/2026-12-01-
     expect(await screen.findByText("It matches orders.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: /Why is the sync slow/ }));
     expect(await screen.findByText("The sync waits on the lock.")).toBeInTheDocument();
-    expect(box()).toHaveFocus();
+    await waitFor(() => expect(box()).toHaveFocus());
   });
 
   it("puts the cursor in the new chat's box when you press New chat from a chat whose question waits", async () => {
@@ -588,7 +590,7 @@ describe("the reply box takes the cursor when you arrive (docs/specs/2026-12-01-
     await userEvent.click(screen.getByRole("button", { name: "New chat" }));
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/projects\/p1\/chat$/));
     expect(await screen.findByText("Ask about the project's code, docs or history.")).toBeInTheDocument();
-    expect(box()).toHaveFocus();
+    await waitFor(() => expect(box()).toHaveFocus());
   });
 
   it("puts the cursor in the made chat's box once its first Send has moved to its address and it loads", async () => {
@@ -606,7 +608,7 @@ describe("the reply box takes the cursor when you arrive (docs/specs/2026-12-01-
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/projects/p1/chat/c9"));
     expect(await screen.findByText("Where is auth?")).toBeInTheDocument();
-    expect(box()).toHaveFocus();
+    await waitFor(() => expect(box()).toHaveFocus());
   });
 
   it("leaves the box alone while a question waits, and when it's answered", async () => {
@@ -629,7 +631,8 @@ describe("the reply box takes the cursor when you arrive (docs/specs/2026-12-01-
     const fetch = vi.spyOn(api, "projectChat").mockResolvedValue(detail({ turnRunning: true, state: "working" }));
     renderAt("/projects/p1/chat/c1");
     expect(await screen.findByText("It matches orders.")).toBeInTheDocument();
-    expect(box()).toHaveFocus();
+    // The text shows before the effect that gives the box the cursor runs: wait for it.
+    await waitFor(() => expect(box()).toHaveFocus());
     const elsewhere = screen.getByRole("button", { name: "New chat" });
     act(() => elsewhere.focus());
     emit({ type: "projectChat.delta", chatId: "c1", text: "Prices are " });

@@ -1,7 +1,7 @@
 // The watcher against a fake adb server on a free port (docs/specs/2026-12-14-phone-connection-status-in-the-header.md,
 // The watcher). No test opens port 5037 or runs a real adb.
 import { mkdtempSync } from "node:fs";
-import type { Socket } from "node:net";
+import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -189,6 +189,12 @@ describe("AdbWatcher", () => {
     const w = watch({ port: fake.port });
     await vi.waitFor(() => expect(fake!.sockets.length).toBeGreaterThanOrEqual(2));
     w.stop();
+    // A connect the watcher began before stop() can still reach the fake after it. The fake takes connections in the
+    // order they came, so once it has this probe of the test's own, it has every connection the watcher made.
+    const probe = connect(fake.port, "127.0.0.1");
+    await new Promise((resolve) => probe.once("connect", resolve));
+    await vi.waitFor(() => expect(fake!.sockets.some((s) => s.remotePort === probe.localPort)).toBe(true));
+    probe.destroy();
     const count = fake.sockets.length;
     await delay(200);
     expect(fake.sockets).toHaveLength(count);
