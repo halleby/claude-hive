@@ -5085,6 +5085,10 @@ export class Hive {
       : { ...was, status: "failed", reason: end.reason };
     this.setSetup(cardId, setup);
     this.db.addEvent(cardId, "setup", setup, randomUUID());
+    // A start's `none` seed was the old setup's verdict: a setup that ends done asks seederPlan again
+    // (docs/specs/2026-12-19-test-data-comes-once-a-late-setup-finish.md).
+    const cleared = setup.status === "done" && card.seed?.state === "none";
+    if (cleared) this.setSeed(cardId, null);
     // A setup that hit the limit runs again by itself when it lifts, in the lanes its retry lasts through
     // (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md, The worktree's setup).
     const hitLimit = !("done" in end) && end.type !== undefined && SETUP_RETRY_LANES.includes(card.lane);
@@ -5101,7 +5105,7 @@ export class Hive {
       : `The worktree's setup didn't finish: ${setup.reason} The developer installs what it needs itself.`;
     this.addAside(cardId, card.lane, note);
     // In Try it, the app starts again with the new commands, unless you stopped it.
-    if (setup.status === "done") this.tryItAfterSetup(cardId, { once: true });
+    if (setup.status === "done") this.tryItAfterSetup(cardId, { once: true, cleared });
     else this.seederWaitsForSetup.delete(cardId);
     // Build waited for this setup: the developer starts now, whether it finished or not.
     const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
@@ -5115,13 +5119,14 @@ export class Hive {
   /**
    * In Try it, a setup's end starts the app again with its commands, unless you stopped it. A card that entered Try it
    * while this setup ran, with no seed made yet, opens Try it now instead: the seeder may be due
-   * (docs/specs/2026-12-03-test-data-for-try-it.md).
+   * (docs/specs/2026-12-03-test-data-for-try-it.md). So does a card whose `none` seed this setup's end just `cleared`
+   * (docs/specs/2026-12-19-test-data-comes-once-a-late-setup-finish.md).
    */
-  private tryItAfterSetup(cardId: string, { once }: { once: boolean }): void {
+  private tryItAfterSetup(cardId: string, { once, cleared = false }: { once: boolean; cleared?: boolean }): void {
     const waited = this.seederWaitsForSetup.delete(cardId);
     const card = this.db.getCard(cardId);
     if (!card || card.lane !== "tryit") return;
-    if (waited && !card.seed) {
+    if ((waited || cleared) && !card.seed) {
       void this.openTryIt(cardId).catch((error: unknown) => this.log(`Opening Try it for card ${cardId} failed: ${String(error)}`));
       return;
     }

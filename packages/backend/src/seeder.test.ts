@@ -164,15 +164,15 @@ describe("the seeder", { timeout: 30_000 }, () => {
 
   /**
    * A card through Build, its developer's done report in: in Check with its first reviewer running, or, with `skip`
-   * leaving out Check, on its way into Try it.
+   * leaving out Check, on its way into Try it. With `setupFails`, the worktree's first setup returns no report.
    */
-  async function built_(data: Data = IN_WORKTREE, skip: SkipLane[] = []) {
+  async function built_(data: Data = IN_WORKTREE, skip: SkipLane[] = [], setupFails = false) {
     await hive.addProject(repo.root);
     const project = hive.board().projects[0]!;
     const card = hive.createCard(project.id, "Font", "Make the printer font adjustable.");
     await hive.moveCard(card.id, "refine");
     await waitFor(() => runner.setupTurns.length === 1);
-    await runner.setupTurns[0]!.end({ kind: "ok", report: webSetup(hive.card(card.id).port!, data) });
+    await runner.setupTurns[0]!.end(setupFails ? { kind: "ok" } : { kind: "ok", report: webSetup(hive.card(card.id).port!, data) });
     await waitFor(() => hive.card(card.id).setup?.status !== "running");
     const worktree = hive.card(card.id).worktreePath!;
     const po = runner.last;
@@ -199,8 +199,8 @@ describe("the seeder", { timeout: 30_000 }, () => {
   }
 
   /** A card in Try it with no seed made yet: its route leaves out Check, so no tester and no seeder ran. */
-  async function inTryIt(data: Data = IN_WORKTREE) {
-    const s = await built_(data, ["check"]);
+  async function inTryIt(data: Data = IN_WORKTREE, setupFails = false) {
+    const s = await built_(data, ["check"], setupFails);
     await waitFor(() => hive.card(s.id).lane === "tryit");
     return s;
   }
@@ -537,6 +537,133 @@ describe("the seeder", { timeout: 30_000 }, () => {
       await hive.prepareTestData(id);
       expect(turnsOf("seeder")).toHaveLength(0);
       expect(hive.card(id).seed!.state).toBe("none");
+    });
+  });
+
+  // docs/specs/2026-12-19-test-data-comes-once-a-late-setup-finish.md
+  describe("a setup that ends done after a none seed", () => {
+    const SETUP_FAILED = "the worktree's setup didn't finish.";
+    const NO_DATA = "the app keeps no data.";
+
+    /** Prepare it again; its setup turn ends with `outcome`, and the setup is no longer running. */
+    async function prepareAgain(id: string, outcome: TurnOutcome) {
+      const setups = runner.setupTurns.length;
+      hive.setupAgain(id);
+      await waitFor(() => runner.setupTurns.length === setups + 1);
+      await runner.setupTurns.at(-1)!.end(outcome);
+      await waitFor(() => hive.card(id).setup?.status !== "running");
+    }
+
+    it("seeds at once in Try it when Prepare it again ends done after a failed setup, then starts the app", async () => {
+      const { id, port } = await inTryIt(IN_WORKTREE, true);
+      await waitFor(() => hive.card(id).seed?.state === "none");
+      expect(hive.card(id).seed).toMatchObject({ state: "none", lane: "tryit", reason: SETUP_FAILED });
+      expect(turnsOf("seeder")).toHaveLength(0);
+
+      await prepareAgain(id, { kind: "ok", report: webSetup(port) });
+      await waitFor(() => turnsOf("seeder").length === 1);
+      const seeder = lastOf("seeder");
+      seeder.handlers.onSessionCreated();
+      expect(hive.card(id).seed).toMatchObject({ state: "running", lane: "tryit" });
+      expect(hive.card(id).state).toBe("working");
+      expect(appUp(id)).toBe(false);
+      await seederEnds(id, seeder, { kind: "ok", report: seeded() });
+      expect(hive.card(id).seed).toMatchObject({ state: "ready", lane: "tryit", made: ["Two printers", "One printer at size 60"] });
+      await waitFor(() => appUp(id));
+    });
+
+    it("seeds before the next Check round's tester when the setup ends done while the card is in Build", async () => {
+      const { id, port } = await built_(IN_WORKTREE, [], true);
+      await waitFor(() => turnsOf("reviewer").length === 1);
+      const reviewer = lastOf("reviewer");
+      reviewer.handlers.onSessionCreated();
+      await reviewer.end({ kind: "ok", report: review });
+      await waitFor(() => hive.card(id).lane === "tryit");
+      await waitFor(() => hive.card(id).seed?.state === "none");
+      expect(hive.card(id).check!.tester!.outcome).toBe("setup-failed");
+      expect(turnsOf("seeder")).toHaveLength(0);
+
+      // Prepare it, then a Send back with a bug while the setup runs: Build waits for the setup.
+      hive.setupAgain(id);
+      await waitFor(() => runner.setupTurns.length === 2);
+      await hive.feedback(id, { text: "It crashes with no printers.", lane: "build" });
+      await waitFor(() => notes(id, ["build"]).includes("Build waits for the worktree's setup. Stop ends it, and Build goes ahead."));
+      expect(turnsOf("developer")).toHaveLength(1);
+      await runner.setupTurns[1]!.end({ kind: "ok", report: webSetup(port) });
+      await waitFor(() => turnsOf("developer").length === 2);
+      expect(hive.card(id).seed).toBeNull();
+
+      await lastOf("developer").end({ kind: "ok", report: built });
+      await waitFor(() => turnsOf("reviewer").length === 2);
+      const second = lastOf("reviewer");
+      second.handlers.onSessionCreated();
+      await second.end({ kind: "ok", report: review });
+      await waitFor(() => turnsOf("seeder").length === 1);
+      const seeder = lastOf("seeder");
+      seeder.handlers.onSessionCreated();
+      expect(hive.card(id).seed).toMatchObject({ state: "running", lane: "check" });
+      expect(turnsOf("tester")).toHaveLength(0);
+      await seeder.end({ kind: "ok", report: seeded() });
+      await waitFor(() => turnsOf("tester").length === 1);
+      expect(hive.card(id).checkRun).toMatchObject({ seeded: true });
+      expect(lastOf("tester").request.message).toContain("One printer at size 60");
+    });
+
+    it("keeps a seed the seeder made: Prepare it again starts the app on the same data, with no seeder", async () => {
+      const { id, seeder } = await seeding();
+      await seederEnds(id, seeder, { kind: "ok", report: seeded() });
+      await waitFor(() => appUp(id));
+      const seed = db.getCard(id)!.seed;
+      const starts = appStarts(id);
+      await prepareAgain(id, { kind: "ok", report: webSetup(hive.card(id).port!) });
+      await waitFor(() => appStarts(id) > starts);
+      expect(turnsOf("seeder")).toHaveLength(1);
+      expect(db.getCard(id)!.seed).toEqual(seed);
+    });
+
+    it("keeps a none seed, and runs no seeder, when Prepare it again fails", async () => {
+      // No earlier setup that worked: the setup ends failed.
+      const failed = await inTryIt(IN_WORKTREE, true);
+      await waitFor(() => hive.card(failed.id).seed?.state === "none");
+      const seed = db.getCard(failed.id)!.seed;
+      await prepareAgain(failed.id, { kind: "ok" });
+      expect(hive.card(failed.id).setup).toMatchObject({ status: "failed" });
+      expect(db.getCard(failed.id)!.seed).toEqual(seed);
+      expect(turnsOf("seeder")).toHaveLength(0);
+    });
+
+    it("keeps a none seed, and runs no seeder, when Prepare it again fails and the earlier setup stays", async () => {
+      const { id } = await inTryIt({ kind: "none", where: "" });
+      await waitFor(() => appUp(id));
+      const seed = db.getCard(id)!.seed;
+      expect(seed).toMatchObject({ state: "none", reason: NO_DATA });
+      await prepareAgain(id, { kind: "ok" });
+      await waitFor(() => notes(id, ["tryit"]).some((n) => n.startsWith("Preparing the worktree again didn't finish")));
+      expect(hive.card(id).setup).toMatchObject({ status: "done" });
+      expect(db.getCard(id)!.seed).toEqual(seed);
+      expect(turnsOf("seeder")).toHaveLength(0);
+    });
+
+    it("seeds a data-unknown card by itself once Prepare it again ends done with the data's place", async () => {
+      const { id, port } = await inTryIt(null);
+      await waitFor(() => appUp(id));
+      expect(hive.card(id).seed).toMatchObject({ state: "none" });
+      await prepareAgain(id, { kind: "ok", report: webSetup(port) });
+      await waitFor(() => turnsOf("seeder").length === 1);
+      expect(hive.card(id).seed).toMatchObject({ state: "running", lane: "tryit" });
+    });
+
+    it("stores a fresh none seed and repeats its note for an app with no data, and starts the app", async () => {
+      const { id, port } = await inTryIt({ kind: "none", where: "" });
+      await waitFor(() => appUp(id));
+      const first = db.getCard(id)!.seed!;
+      const starts = appStarts(id);
+      await prepareAgain(id, { kind: "ok", report: webSetup(port, { kind: "none", where: "" }) });
+      await waitFor(() => appStarts(id) > starts);
+      expect(turnsOf("seeder")).toHaveLength(0);
+      expect(hive.card(id).seed).toMatchObject({ state: "none", lane: "tryit", reason: NO_DATA });
+      expect(db.getCard(id)!.seed!.endedAt! >= first.endedAt!).toBe(true);
+      expect(notes(id, ["tryit"]).filter((n) => n === `No test data: ${NO_DATA}`)).toHaveLength(2);
     });
   });
 
