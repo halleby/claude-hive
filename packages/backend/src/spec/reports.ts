@@ -1107,11 +1107,16 @@ export function parseSetupReport(raw: unknown): SetupResult | null {
       ...(s.open !== undefined ? { open: s.open } : {}),
     })),
     once: isObject(once) ? { what: once.what as string, command: once.command as string, dir: once.dir as string } : null,
-    test: raw.test,
+    test: isEmptyCommand(raw.test) ? "" : raw.test,
     shared: raw.shared,
     notes: raw.notes,
     data: setupData(raw.data),
   };
+}
+
+/** True for a command that runs nothing: empty, or only straight quotes and white space, such as `""`. */
+export function isEmptyCommand(text: string): boolean {
+  return /^["'\s]*$/.test(text);
 }
 
 const DATA_KINDS = ["worktree", "outside", "none"];

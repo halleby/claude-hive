@@ -67,7 +67,7 @@ import { readSpec, reviewState, SpecWatch, specPathFor } from "./spec";
 import { MARKED_DONE_SAID, recordLine, verifierSaid } from "./spec/record";
 import {
   AMENDMENT_SCHEMA, CHECK_SCHEMA, COMMIT_SCHEMA, DEVELOPER_SCHEMA, findingsMessage, IDEA_DRAFT_SCHEMA, KEEPER_SCHEMA, PHASES_DRAFT_SCHEMA,
-  withoutSignoffLine,
+  isEmptyCommand, withoutSignoffLine,
   parseAmendmentReport, parseCheckReport, parseCommitReport, parseDeveloperReport, parseKeeperReport, parsePlanReport,
   parseReviewReport, parseSendBackReport, parseSetupReport, PLAN_SCHEMA, REVIEW_SCHEMA, SEND_BACK_SCHEMA, SETUP_SCHEMA,
   SEEDER_SCHEMA, TESTER_SCHEMA, joinBullets, parseSeederReport, parseTesterReport, unverified,
@@ -6534,7 +6534,7 @@ export class Hive {
   /** The test command that runs on the squash, or why none will. */
   private landingTests(card: CardRow): { command: string | null; why: string | null } {
     if (card.setup?.status !== "done") return { command: null, why: "the worktree has no finished setup" };
-    if (!card.setup.test.trim()) return { command: null, why: "the setup found no test command" };
+    if (isEmptyCommand(card.setup.test)) return { command: null, why: "the setup found no test command" };
     return { command: card.setup.test.trim(), why: null };
   }
 

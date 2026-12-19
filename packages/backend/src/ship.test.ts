@@ -356,6 +356,20 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 60_000 : 30_000 
     expect(hive.card(id)).toMatchObject({ lane: "build", feedback: expect.stringMatching(/^The tests failed on the squash/) });
   });
 
+  // docs/specs/2026-12-18-a-test-command-of-quotes-means-no-tests.md: a saved test command of only quotes and white
+  // space runs nothing, so Ship lands the card without tests and never sends it to Build.
+  for (const test of ['""', "''", '" "']) {
+    it(`lands with no tests for the saved test command ${test}`, async () => {
+      const { id } = await inShip({ test });
+      expect(await hive.shipPlan(id)).toMatchObject({ tests: null, noTestsReason: "the setup found no test command" });
+      await land(id);
+      await waitFor(() => hive.card(id).lane === "done");
+      expect(shipChat(id)).toContain("No tests ran: the setup found no test command.");
+      expect(shipChat(id).some((l) => l.startsWith("Running the tests on it"))).toBe(false);
+      expect(sh(bare, "show", "main:fonts.txt")).toBe("12 pt");
+    });
+  }
+
   // docs/changelog/2026-12-03-ship-runs-failing-tests-once-more.md: a run that exits failing goes once more on the same
   // squash, and the error line names the failures from the whole output.
   describe("a failing test run, once more", () => {

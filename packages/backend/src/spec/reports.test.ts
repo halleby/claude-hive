@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { plainWords } from "../testing";
 import { howToVerify } from "@hive/shared";
 import {
-  CHECK_SCHEMA, joinBullets, KEEPER_SCHEMA, NOT_REPORTED, parseCheckReport, parseKeeperReport, parsePhasesDraftReport,
-  parsePlanReport, parseSeederReport, parseSetupReport, parseTesterReport, PHASES_DRAFT_SCHEMA, PLAN_SCHEMA, SEEDER_SCHEMA,
-  SETUP_SCHEMA, TESTER_SCHEMA, unverified,
+  CHECK_SCHEMA, isEmptyCommand, joinBullets, KEEPER_SCHEMA, NOT_REPORTED, parseCheckReport, parseKeeperReport,
+  parsePhasesDraftReport, parsePlanReport, parseSeederReport, parseSetupReport, parseTesterReport, PHASES_DRAFT_SCHEMA,
+  PLAN_SCHEMA, SEEDER_SCHEMA, SETUP_SCHEMA, TESTER_SCHEMA, unverified,
 } from "./reports";
 
 const judgment = (extra: Record<string, unknown> = {}) => ({
@@ -137,6 +137,40 @@ describe("the setup report's once", () => {
     expect(parseSetupReport(setup({ once: { what: "Install", command: "x" } }))).toBeNull();
     expect(parseSetupReport(setup({ once: "make" }))).toBeNull();
     expect(parseSetupReport(setup({ once: { ...install, command: null } }))).toBeNull();
+  });
+});
+
+// A test command of quotes means no tests (docs/specs/2026-12-18-a-test-command-of-quotes-means-no-tests.md).
+describe("isEmptyCommand", () => {
+  it("is true for nothing, white space, and straight quotes with white space", () => {
+    for (const text of ["", "  ", "\t\n", '""', "''", '" "', "' '", ' "" ', `"'"`, '""""']) {
+      expect(isEmptyCommand(text), JSON.stringify(text)).toBe(true);
+    }
+  });
+
+  it("is false for a real command, and for words such as none, n/a or -", () => {
+    for (const text of ["npm test", "echo tests ok", '"npm test"', "none", "n/a", "-", "“”", "``"]) {
+      expect(isEmptyCommand(text), JSON.stringify(text)).toBe(false);
+    }
+  });
+});
+
+describe("the setup report's test", () => {
+  const setup = (test: string) => ({
+    status: "done", blockedReason: null, installed: "npm install", start: [], test, shared: [], notes: "", once: null,
+  });
+
+  it("is saved as empty when it is only quotes and white space, and the setup still ends done", () => {
+    for (const test of ['""', "''", '" "', "   "]) {
+      expect(parseSetupReport(setup(test)), JSON.stringify(test)).toMatchObject({ status: "done", test: "" });
+    }
+  });
+
+  it("is kept as the setup wrote it otherwise", () => {
+    expect(parseSetupReport(setup("npm test"))).toMatchObject({ test: "npm test" });
+    expect(parseSetupReport(setup(" npm test "))).toMatchObject({ test: " npm test " });
+    expect(parseSetupReport(setup("none"))).toMatchObject({ test: "none" });
+    expect(parseSetupReport(setup(""))).toMatchObject({ test: "" });
   });
 });
 
