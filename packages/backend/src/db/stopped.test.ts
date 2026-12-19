@@ -91,6 +91,64 @@ describe("stoppedCards", () => {
     expect([...stopped].sort()).toEqual(["answered", "error", "old", "tie"]);
     for (const row of db.listCards()) expect(stopped.has(row.id), row.id).toBe(readOne(row.id));
   });
+
+  // docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md, The way-on line
+  it("skips the hive's asides, and reads a row without the flag as a plain line", () => {
+    const aside = (cardId: string, lane: Lane, at: string) =>
+      db.addEvent(cardId, "chat", { lane, from: "hive", text: "The worktree is set up.", aside: true }, `a-${cardId}-${at}`, at);
+    // An aside after an error: still stopped.
+    db.insertCard(card("aside"));
+    error("aside", "build", T1);
+    aside("aside", "build", T2);
+    // Two asides after an error, at the same time as it: still stopped.
+    db.insertCard(card("asides"));
+    error("asides", "build", T1);
+    aside("asides", "build", T1);
+    aside("asides", "build", T3);
+    // A plain note after an error, then an aside: the note ended the stop.
+    db.insertCard(card("plain"));
+    error("plain", "build", T1);
+    note("plain", "build", T2);
+    aside("plain", "build", T3);
+    // A row stored before the flag, with the same words: a plain line, as today.
+    db.insertCard(card("before"));
+    error("before", "build", T1);
+    db.addEvent("before", "chat", { lane: "build", from: "hive", text: "The worktree is set up." }, "n-before", T2);
+    // An aside alone: nothing to stop on.
+    db.insertCard(card("alone"));
+    aside("alone", "build", T1);
+
+    const stopped = db.stoppedCards();
+    expect([...stopped].sort()).toEqual(["aside", "asides"]);
+    for (const id of ["aside", "asides", "plain", "before", "alone"]) expect(stopped.has(id), id).toBe(readOne(id));
+  });
+});
+
+describe("the hive's asides in the chat", () => {
+  let db: HiveDb;
+  beforeEach(() => {
+    db = new HiveDb(":memory:");
+    db.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
+    db.insertCard(card("c"));
+  });
+  afterEach(() => db.close());
+
+  it("lastChatItem returns the error behind an aside, and chatsByLane reads the aside back", () => {
+    db.addEvent("c", "error", { lane: "build", message: "It failed.", actions: ["retry"] }, "e1", T1);
+    db.addEvent("c", "chat", { lane: "build", from: "hive", text: "The worktree is set up.", aside: true }, "a1", T2);
+    expect(db.lastChatItem("c", "build")).toMatchObject({ kind: "error", id: "e1" });
+    expect(db.chatsByLane("c", ["build"]).build).toEqual([
+      { kind: "error", id: "e1", at: T1, message: "It failed.", actions: ["retry"] },
+      { kind: "message", id: "a1", at: T2, from: "hive", text: "The worktree is set up.", aside: true },
+    ]);
+  });
+
+  it("leaves the flag off a plain line, and lastChatItem is undefined for a chat of asides only", () => {
+    db.addEvent("c", "chat", { lane: "build", from: "hive", text: "Building." }, "n1", T1);
+    expect(db.chatFor("c", "build")[0]).not.toHaveProperty("aside");
+    db.addEvent("c", "chat", { lane: "check", from: "hive", text: "The worktree is set up.", aside: true }, "a1", T2);
+    expect(db.lastChatItem("c", "check")).toBeUndefined();
+  });
 });
 
 describe("the dropped column", () => {

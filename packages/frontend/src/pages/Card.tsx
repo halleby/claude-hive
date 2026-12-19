@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, landOwedQuestion, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, wayOnLine, landOwedQuestion, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
@@ -385,11 +385,12 @@ function LaneBarSlot({
 
 /**
  * A stopped card's way on, lit (the approved mockup, docs/mockups/too-much-text-in-cards-cbe883/, Stopped): while the
- * lane's newest chat line is an error, the first of its actions on offer and enabled is the bar's main button, and
- * nothing else is, now that the line has no buttons of its own. On the card page only: Home keeps shared PRIMARY.
+ * lane's way-on line, its newest chat line past the hive's asides (`wayOnLine`), is an error, the first of its actions
+ * on offer and enabled is the bar's main button, and nothing else is, now that the line has no buttons of its own. On
+ * the card page only: Home keeps shared PRIMARY.
  */
 function wayOnFirst(actions: LaneActionState[], detail: CardDetail): LaneActionState[] {
-  const last = detail.chat.at(-1);
+  const last = wayOnLine(detail.chat);
   if (last?.kind !== "error" || detail.paused) return actions;
   // The keeper's recommended way out is already first and the only main button (shared laneActions).
   if (last.recommended && actions.some((action) => action.id === last.recommended)) return actions;
@@ -425,13 +426,14 @@ type ChatRowState = ReturnType<typeof useChatRow>;
 
 /**
  * What waits for you, above the lane bar while the stacked page's chat row is closed: the open question card, greyed
- * while the card is paused, or with no question the last chat line while it's an error or wait line. So the question is
- * always first on the page. An error line behind a question stays at the log's end, one tap away. Drawn here and not
- * in the log, one place at a time (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked, below 60rem).
+ * while the card is paused, or with no question the way-on line while it's an error or wait line: the newest chat line
+ * past the hive's asides (`wayOnLine`). So the question is always first on the page. An error line behind a question
+ * stays at the log's end, one tap away. Drawn here and not in the log, one place at a time
+ * (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked, below 60rem).
  */
 function Lead({ detail }: { detail: CardDetail }) {
   const [error, setError] = useState<string | null>(null);
-  const last = detail.chat.at(-1);
+  const last = wayOnLine(detail.chat);
   const line = !detail.pending && last?.kind === "error" ? last : null;
   if (!line && !detail.pending) return null;
   return (
@@ -1056,8 +1058,9 @@ function stubState(detail: CardDetail): StubState | null {
   if (detail.lane === "done") return detail.dropped ? "dropped" : "done";
   if (detail.paused || detail.state === "paused") return "paused";
   if (detail.state === "working") return "working";
-  // The card page doesn't wait for the server: the live newest line decides, and an open question wins over an error line.
-  if (detail.pending === null && stoppedBy(detail.chat.at(-1))) return "stopped";
+  // The card page doesn't wait for the server: the live way-on line decides, past the hive's asides, and an open
+  // question wins over an error line.
+  if (detail.pending === null && stoppedBy(wayOnLine(detail.chat))) return "stopped";
   return "needs-you";
 }
 

@@ -84,6 +84,16 @@ describe("laneActionsFor", () => {
     expect(laneActionsFor(last).map((a) => a.id)).toEqual(["retry", "move-on", "pause"]);
   });
 
+  // docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md, The way-on line
+  it("reads past the hive's aside: the error line before it keeps its actions, enabled", () => {
+    const aside: ChatItem = { kind: "message", id: "a1", at: "t", from: "hive", text: "The worktree is set up.", aside: true };
+    const card = { ...detail, lane: "check" as const, chat: [error(["retry", "move-on"]), aside] };
+    expect(laneActionsFor(card).map((a) => [a.id, a.enabled])).toEqual([["retry", true], ["move-on", true], ["pause", true]]);
+    // A plain note after the error still ends its actions.
+    const plain: ChatItem = { kind: "message", id: "n1", at: "t", from: "hive", text: "Your feedback is back in the box." };
+    expect(laneActionsFor({ ...card, chat: [error(["retry", "move-on"]), plain, aside] }).map((a) => a.id)).toEqual(["pause"]);
+  });
+
   it("reads the running turn and the open question", () => {
     expect(actionOf(laneActionsFor(detail), "good")?.enabled).toBe(true);
     expect(actionOf(laneActionsFor({ ...detail, turnRunning: true }), "good")?.enabled).toBe(false);

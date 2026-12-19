@@ -3,7 +3,7 @@
 // a card-page component reports a pressed action through.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
-  laneActions, type CardDetail, type LaneActionId, type LaneActionState, type ShipPlan, type WaitLink,
+  laneActions, wayOnLine, type CardDetail, type LaneActionId, type LaneActionState, type ShipPlan, type WaitLink,
 } from "@hive/shared";
 import { api } from "../api/client";
 
@@ -36,7 +36,8 @@ export function laneActionsFor(detail: CardDetail, extras: LaneActionExtras = {}
     lane: detail.lane,
     turnRunning: detail.turnRunning,
     pending: detail.pending !== null,
-    lastChat: detail.chat.at(-1) ?? null,
+    // The lane's way-on line skips the hive's asides (docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md).
+    lastChat: wayOnLine(detail.chat),
     spec: detail.spec ? { review: detail.spec.review, hasText: detail.spec.text !== null } : null,
     landing: isLanding(detail),
     queuePlace: detail.queuePlace,

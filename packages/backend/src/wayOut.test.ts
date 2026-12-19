@@ -3,6 +3,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { wayOnLine } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -113,6 +114,73 @@ describe("the ways out of a severe verdict", { timeout: 60_000 }, () => {
     await waitFor(() => hive.card(s.id).state === "stopped");
     return s;
   }
+
+  /**
+   * A card the spec keeper stopped in Build on a severe block, recommending `wayOut`: the developer ends blocked, and
+   * the keeper judges the block at once.
+   */
+  async function stoppedInBuild(wayOut = "spec") {
+    const s = await inBuild();
+    const keepers = turnsOf("spec-writer").length;
+    await s.developer.end({ kind: "ok", report: { ...built, status: "blocked", blockedReason: "No settings table." } });
+    await waitFor(() => turnsOf("spec-writer").length === keepers + 1);
+    const keeper = lastOf("spec-writer");
+    await keeper.end({
+      kind: "ok",
+      report: keeperReport(keeper.request.message, () => ({ level: "severe", reason: "Far bigger than assumed.", wayOut })),
+    });
+    await waitFor(() => hive.card(s.id).state === "stopped");
+    return s;
+  }
+
+  // docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md
+  describe("with the hive's aside after a severe line", () => {
+    const tile = (id: string) => hive.board().cards.find((c) => c.id === id)!;
+    const setUp = (text: unknown) => typeof text === "string" && text.startsWith("The worktree is set up.");
+
+    /** A severe Build block, then setup's end lands its aside after the line. */
+    async function severeWithAside() {
+      const s = await stoppedInBuild();
+      const severe = hive.card(s.id).chat.at(-1);
+      expect(severe).toMatchObject({ kind: "error", recommended: "back-to-spec" });
+      hive.setupAgain(s.id);
+      await waitFor(() => {
+        const last = hive.card(s.id).chat.at(-1);
+        return last?.kind === "message" && setUp(last.text);
+      });
+      expect(hive.card(s.id).chat.at(-1)).toMatchObject({ kind: "message", from: "hive", aside: true });
+      return { ...s, severe: severe as Extract<typeof severe, { kind: "error" }> };
+    }
+
+    it("still reads Stopped, and Home offers the severe line's ways out with Back to Spec recommended", async () => {
+      const { id, severe } = await severeWithAside();
+      expect(hive.card(id).state).toBe("stopped");
+      expect(tile(id).state).toBe("stopped");
+      const entry = hive.forYou().items.find((i) => i.card.id === id)!;
+      expect(entry).toMatchObject({ kind: "stuck", text: severe.message });
+      expect(entry.actions[0]).toMatchObject({ id: "back-to-spec", label: "Back to Spec (Recommended)", primary: true, enabled: true });
+      // Home offers Back to Spec and Back to Refine, and leaves out Narrow the scope and Drop (docs/CONCEPT.md, Lane Actions).
+      expect(entry.actions.map((a) => a.id)).toEqual(["back-to-spec", "back-to-refine", "pause"]);
+      // The card page reads the same line from the card's chat, with all four ways out.
+      expect(wayOnLine(hive.card(id).chat)).toEqual(severe);
+      expect(severe.actions).toEqual(["back-to-spec", "back-to-refine", "narrow", "drop"]);
+    });
+
+    it("keeps the four ways out through Pause and Resume, with no cut-off line", async () => {
+      const { id, severe } = await severeWithAside();
+      const lines = hive.card(id).chat.length;
+      await hive.pause(id);
+      await hive.resume(id);
+      const chat = hive.card(id).chat;
+      expect(chat.some((i) => i.kind === "error" && i.message.startsWith("Build was cut off"))).toBe(false);
+      expect(chat).toHaveLength(lines);
+      expect(db.lastChatItem(id, "build")).toEqual(severe);
+      expect(db.lastChatItem(id, "build")).toMatchObject({
+        actions: ["back-to-spec", "back-to-refine", "narrow", "drop"], recommended: "back-to-spec",
+      });
+      expect(hive.card(id).state).toBe("stopped");
+    });
+  });
 
   describe("Back to Refine", () => {
     it("reopens the brief with the same product owner, settles the issues, and keeps worktree, branch and spec", async () => {

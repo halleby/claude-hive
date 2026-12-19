@@ -5063,7 +5063,9 @@ export class Hive {
     if (!("done" in end) && previous) {
       // Preparing it again didn't finish: the setup that worked stays, commands and all.
       this.setSetup(cardId, previous);
-      this.addNote(cardId, card.lane, `Preparing the worktree again didn't finish: ${end.reason} The earlier setup stays.`);
+      // A setup's end is an aside: it lands on the hive's clock, after any error line it mustn't hide
+      // (docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md).
+      this.addAside(cardId, card.lane, `Preparing the worktree again didn't finish: ${end.reason} The earlier setup stays.`);
       // The servers start again; the run-once waits for you to Run it (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
       this.tryItAfterSetup(cardId, { once: false });
       if (continueBuild && card.lane === "build" && !this.starting.has(cardId)) {
@@ -5097,7 +5099,7 @@ export class Hive {
           setup.data && setup.data.kind !== "none" && setup.data.where ? `The app's data: ${setup.data.where}.` : "",
         ].filter(Boolean).join(" ")
       : `The worktree's setup didn't finish: ${setup.reason} The developer installs what it needs itself.`;
-    this.addNote(cardId, card.lane, note);
+    this.addAside(cardId, card.lane, note);
     // In Try it, the app starts again with the new commands, unless you stopped it.
     if (setup.status === "done") this.tryItAfterSetup(cardId, { once: true });
     else this.seederWaitsForSetup.delete(cardId);
@@ -9414,13 +9416,15 @@ export class Hive {
         await this.ports.stopListeners(cardPorts(card.port), card.worktreePath)
           .catch((error: unknown) => this.log(`Clearing the ports of card ${id} failed: ${String(error)}`));
       }
+      // Both notes are asides: a restart writes them on the hive's clock
+      // (docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md).
       try {
         await putBack(card.worktreePath, folder);
         if (setAsideDone) {
-          this.addNote(id, card.lane, "The hive stopped while the tester's app ran. The worktree's local data is back as the build left it.");
+          this.addAside(id, card.lane, "The hive stopped while the tester's app ran. The worktree's local data is back as the build left it.");
         }
       } catch (error) {
-        this.addNote(id, card.lane,
+        this.addAside(id, card.lane,
           `Putting the local data back failed: ${sentence((error as Error).message)} The copy is kept at ${folder}.`);
       }
     }
@@ -9809,7 +9813,8 @@ export class Hive {
     if (!card || this.deleting.has(card.id)) return;
     if (session.role === SETUP) {
       if (!card.worktreePath || card.setup?.status === "running" || !SETUP_RETRY_LANES.includes(card.lane)) return;
-      this.addNote(card.id, card.lane, `${why} The worktree's setup runs again.`);
+      // An aside: the limit lifts on the hive's clock (docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md).
+      this.addAside(card.id, card.lane, `${why} The worktree's setup runs again.`);
       void this.startSetup(card.id)
         .catch((error: unknown) => this.log(`Setting up card ${card.id} again failed: ${String(error)}`));
       return;
@@ -11864,15 +11869,26 @@ export class Hive {
 
   // ---------- helpers ----------
 
-  private addChat(cardId: string, lane: Lane, from: ChatAuthor, text: string): void {
-    const item: ChatItem = { kind: "message", id: randomUUID(), at: new Date().toISOString(), from, text };
-    this.db.addEvent(cardId, "chat", { from, text, lane }, item.id, item.at);
+  private addChat(cardId: string, lane: Lane, from: ChatAuthor, text: string, { aside = false } = {}): void {
+    const flag = aside ? { aside: true as const } : {};
+    const item: ChatItem = { kind: "message", id: randomUUID(), at: new Date().toISOString(), from, text, ...flag };
+    this.db.addEvent(cardId, "chat", { from, text, lane, ...flag }, item.id, item.at);
     if (this.requireCard(cardId).lane === lane) this.deps.hub.emit({ type: "chat.message", cardId, item });
     this.emitLineState(cardId, lane);
   }
 
   private addNote(cardId: string, lane: Lane, text: string): void {
     this.addChat(cardId, lane, "hive", text);
+  }
+
+  /**
+   * A hive note written on the hive's own clock, such as a setup's end: an aside. It never counts as the lane's newest
+   * line, so an error line before it stays the card's way on
+   * (docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md, The asides). A note that follows your press, or
+   * starts, holds or carries on a turn, stays `addNote`: it ends the stop.
+   */
+  private addAside(cardId: string, lane: Lane, text: string): void {
+    this.addChat(cardId, lane, "hive", text, { aside: true });
   }
 
   /**
@@ -12000,8 +12016,9 @@ export class Hive {
   /**
    * The card reads as stopped (docs/specs/2026-12-16-way-out-for-stopped-cards.md, The stopped state): stored needs you,
    * not paused, in Refine through Ship, no open question or permission, and the newest line of its lane's chat an error
-   * that isn't a plan's wait. The chat is read only when the rest holds. `HiveDb.stoppedCards` is the same rule for the
-   * whole board in one query.
+   * that isn't a plan's wait. The newest line skips the hive's asides (`lastChatItem`,
+   * docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md). The chat is read only when the rest holds.
+   * `HiveDb.stoppedCards` is the same rule for the whole board in one query.
    */
   private readsStopped(card: CardRow): boolean {
     if (card.state !== "needs-you" || card.paused || !STOPPED_LANES.includes(card.lane)) return false;

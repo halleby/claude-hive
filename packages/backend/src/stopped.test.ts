@@ -146,6 +146,51 @@ describe("■ stopped", { timeout: 30_000 }, () => {
     expect(tile(id).state).toBe("needs-you");
   });
 
+  // docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md
+  describe("with the hive's aside after the error line", () => {
+    const setUp = (text: unknown) => typeof text === "string" && text.startsWith("The worktree is set up.");
+
+    /** Set up the worktree again, and wait for its end's note: an aside, after the error line. */
+    async function landSetupAside(id: string) {
+      hive.setupAgain(id);
+      await waitFor(() => {
+        const last = hive.card(id).chat.at(-1);
+        return last?.kind === "message" && setUp(last.text);
+      });
+    }
+
+    it("still reads Stopped in card(), board() and card.updated, and the aside's chat.message carries the flag", async () => {
+      const { id } = await inBuild();
+      await hive.stop(id);
+      await waitFor(() => hive.card(id).state === "stopped");
+      events.length = 0;
+      await landSetupAside(id);
+
+      expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "message", from: "hive", aside: true });
+      expect(db.lastChatItem(id, "build")).toMatchObject({ kind: "error", message: "The developer was stopped." });
+      expect(hive.card(id).state).toBe("stopped");
+      expect(tile(id).state).toBe("stopped");
+      const updates = events.filter((e) => e.type === "card.updated" && e.card.id === id);
+      expect(updates.length).toBeGreaterThan(0);
+      expect(updates.every((e) => e.type === "card.updated" && e.card.state === "stopped")).toBe(true);
+      const message = events.find((e) => e.type === "chat.message" && e.cardId === id && e.item.kind === "message" && setUp(e.item.text));
+      expect(message).toMatchObject({ item: { aside: true } });
+    });
+
+    it("lets Retry run the stopped turn again, with no 409", async () => {
+      const { id } = await inBuild();
+      await hive.stop(id);
+      await waitFor(() => hive.card(id).state === "stopped");
+      await landSetupAside(id);
+      // The developer has its message, so the setup's end didn't start it again.
+      expect(turnsOf("developer")).toHaveLength(1);
+
+      await expect(Promise.resolve(hive.retry(id))).resolves.toBeUndefined();
+      await waitFor(() => turnsOf("developer").length === 2);
+      expect(hive.card(id).state).toBe("working");
+    });
+  });
+
   it("leaves a paused card Paused, whatever its newest line", async () => {
     const { id } = await inBuild();
     await hive.stop(id);

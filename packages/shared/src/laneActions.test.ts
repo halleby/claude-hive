@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   LANE_ACTIONS, LANE_ACTION_LABEL, NO_BRIEF, PICK_FIRST, laneActions, markDoneQuestion, pickVersionReason,
-  runsAfterLandingReason, stoppedBy, turnStatusLine, versionCount,
+  runsAfterLandingReason, stoppedBy, turnStatusLine, versionCount, wayOnLine,
   type ChatItem, type ErrorAction, type LaneActionId, type LaneActionInput, type LaneActionState, type MockupInfo,
   type ReviewState, type ShipPlan, type WaitLink,
 } from "./index";
@@ -838,6 +838,33 @@ describe("stoppedBy", () => {
     expect(stoppedBy({ kind: "message", id: "m1", at: "2026-12-16T10:00:00Z", from: "hive", text: "Retrying." })).toBe(false);
     expect(stoppedBy(null)).toBe(false);
     expect(stoppedBy(undefined)).toBe(false);
+  });
+});
+
+// docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md, The way-on line
+describe("wayOnLine", () => {
+  const note = (text: string, aside?: true): ChatItem => ({
+    kind: "message", id: text, at: "2026-12-18T10:00:00Z", from: "hive", text, ...(aside ? { aside } : {}),
+  });
+  const setUp = note("The worktree is set up.", true);
+
+  it("is null for an empty chat and for a chat of asides only", () => {
+    expect(wayOnLine([])).toBeNull();
+    expect(wayOnLine([setUp, note("The worktree's setup runs again.", true)])).toBeNull();
+  });
+
+  it("returns the error line behind one or more asides", () => {
+    const failed = error(["retry", "back-to-spec"]);
+    expect(wayOnLine([failed, setUp])).toBe(failed);
+    expect(wayOnLine([note("Building."), failed, setUp, note("The worktree's setup runs again.", true)])).toBe(failed);
+    expect(stoppedBy(wayOnLine([failed, setUp]))).toBe(true);
+  });
+
+  it("returns a plain hive note that follows an error, so the note still ends the stop", () => {
+    const edited = note("Your feedback is back in the box.");
+    expect(wayOnLine([error(["retry"]), edited])).toBe(edited);
+    expect(wayOnLine([error(["retry"]), edited, setUp])).toBe(edited);
+    expect(stoppedBy(wayOnLine([error(["retry"]), edited, setUp]))).toBe(false);
   });
 });
 

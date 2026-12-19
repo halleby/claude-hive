@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { canPark, parkQuestion, parkWaitCard, type CardDetail } from "@hive/shared";
+import { canPark, parkQuestion, parkWaitCard, wayOnLine, type CardDetail } from "@hive/shared";
 import { api } from "../api/client";
 import { ConfirmRow } from "./ConfirmRow";
 import styles from "./ParkCard.module.css";
@@ -34,7 +34,7 @@ export function ParkCard({ detail, open, onClose, onBusy, reload, onParked }: Pr
   const parkable = canPark(detail.lane);
   const question = parkQuestion(
     detail.branch,
-    parkWaitCard({ lane: detail.lane, turnRunning: detail.turnRunning, lastChat: detail.chat.at(-1) ?? null }),
+    parkWaitCard({ lane: detail.lane, turnRunning: detail.turnRunning, lastChat: wayOnLine(detail.chat) }),
   );
   const stale = open && !parking && !parkable;
 

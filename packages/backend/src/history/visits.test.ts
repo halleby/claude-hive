@@ -282,6 +282,22 @@ describe("visitHistory: what sent a visit back", () => {
     expect(byLane(out, "tryit", 2).cause).toEqual({ from: "ship", kind: "other", short: "From Ship", detail: { line } });
   });
 
+  // docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md, The way-on line
+  it("reads Back to Refine from a severe Check line, past the hive's aside after it", () => {
+    const visits = [visit("ideas", 1, 0, 5), visit("refine", 1, 5, 10), visit("check", 1, 20, 30), visit("refine", 2, 30, null)];
+    const severe: ChatItem = {
+      kind: "error", id: "severe", at: t(27), message: "The spec keeper found a severe issue.",
+      actions: ["back-to-spec", "back-to-refine", "narrow", "drop"], recommended: "back-to-refine",
+    };
+    const aside: ChatItem = { kind: "message", id: "aside", at: t(28), from: "hive", text: "The worktree is set up.", aside: true };
+    const { visits: out } = visitHistory(input({ card: { lane: "refine" }, visits, chats: { check: [severe, aside] } }));
+    expect(byLane(out, "refine", 2).cause).toEqual({
+      from: "check", kind: "other", short: "From Check: a severe issue", detail: { line: severe },
+    });
+    // The visit's own chat still shows every line.
+    expect(byLane(out, "check").chat).toEqual([severe, aside]);
+  });
+
   it("never gives or gets a cause from an unrecorded entry", () => {
     const { visits: out } = visitHistory(input({
       card: { lane: "refine" },

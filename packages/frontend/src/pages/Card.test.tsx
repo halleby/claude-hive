@@ -241,6 +241,9 @@ describe("the live Build lane's right column", () => {
 const chat = (from: "you" | "product-owner" | "designer" | "spec-writer" | "hive", text: string, id: string) =>
   ({ kind: "message", id, at: "t", from, text }) as const;
 
+/** The hive's aside: a setup's end, on the hive's own clock (docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md). */
+const aside = { kind: "message", id: "a1", at: "t", from: "hive", text: "The worktree is set up.", aside: true } as const;
+
 const specCard: CardDetail = {
   ...detail,
   lane: "spec",
@@ -2231,6 +2234,20 @@ describe("the stacked page", () => {
     expect(log().contains(screen.getByText("The planner failed."))).toBe(true);
   });
 
+  // docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md, The way-on line: the lead reads past the aside.
+  it("leads with the error line while closed when the hive's aside follows it", async () => {
+    stackedWidth();
+    show({ ...detail, lane: "plan", chat: [{ kind: "error", id: "e1", at: "t", message: "The planner failed.", actions: ["retry"] }, aside] });
+    const line = screen.getByText("The planner failed.");
+    expect(log().contains(line)).toBe(false);
+    expect(before(line, screen.getByRole("group", { name: "Lane actions" }))).toBe(true);
+    // The aside stays in the log; opened, the log holds both, the error once.
+    expect(within(log()).getByText("The worktree is set up.")).toBeInTheDocument();
+    await userEvent.click(row("Planner"));
+    expect(screen.getAllByText("The planner failed.")).toHaveLength(1);
+    expect(log().contains(screen.getByText("The planner failed."))).toBe(true);
+  });
+
   it("draws Try it's feedback box after the Try it panel, with no box in the closed chat", () => {
     stackedWidth();
     show({ ...specCard, lane: "tryit", spec: { ...specCard.spec!, review: "fresh" }, chat: [], check: { round: 1, summary: "S", bugs: [] } });
@@ -2279,6 +2296,22 @@ describe("a stopped card's way on, lit in the bar", () => {
   it("keeps the lane's own main button when the newest line isn't an error", () => {
     show({ lane: "refine", chat: [error("retry"), chat("product-owner", "Back again.", "p2")] });
     expect(primaries()).toEqual(["Good · on to Mockup"]);
+  });
+
+  // docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md, How to verify 1
+  it("lights Retry alone when the hive's aside follows the error line", () => {
+    show({ lane: "build", chat: [error("retry", "back-to-spec"), aside] });
+    expect(primaries()).toEqual(["Retry"]);
+    expect(laneBar().getByRole("button", { name: "Back to Spec" })).toBeEnabled();
+  });
+
+  it("keeps a severe line's recommended way out as the one main button, with its other ways, past an aside", () => {
+    const severe = { ...error("back-to-spec", "back-to-refine", "narrow", "drop"), recommended: "back-to-spec" as const };
+    show({ lane: "build", chat: [severe, aside] });
+    expect(primaries()).toEqual(["Back to Spec (Recommended)"]);
+    for (const name of ["Back to Refine", "Narrow the scope", "Drop"]) {
+      expect(laneBar().getByRole("button", { name })).toBeEnabled();
+    }
   });
 });
 
@@ -2344,6 +2377,13 @@ describe("a stopped card on the page", () => {
   it("goes back to Needs you when a note follows the error line", () => {
     page({ ...buildCard, chat: [error, chat("spec-writer", "Carrying on.", "d2")] }, "/cards/c1");
     expect(stub()).toHaveAttribute("data-state", "needs-you");
+  });
+
+  // docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md, How to verify 1
+  it("stays Stopped when the hive's aside follows the error line", () => {
+    page({ ...buildCard, chat: [error, aside] }, "/cards/c1");
+    expect(stub()).toHaveAttribute("data-state", "stopped");
+    expect(stub()).toHaveTextContent("Build, Stopped");
   });
 });
 

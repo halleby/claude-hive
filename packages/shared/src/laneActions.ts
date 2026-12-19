@@ -221,6 +221,15 @@ export function stoppedBy(last: ChatItem | null | undefined): boolean {
   return last?.kind === "error" && !last.wait;
 }
 
+/**
+ * The lane's way-on line: its newest chat line that isn't the hive's aside. A note the hive writes on its own clock,
+ * such as setup's end, is an aside, so it never takes an error line's way on away
+ * (docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md, The way-on line). Null for a chat with no other line.
+ */
+export function wayOnLine(chat: readonly ChatItem[]): ChatItem | null {
+  return chat.findLast((item) => !(item.kind === "message" && item.aside)) ?? null;
+}
+
 /** The error actions a lane lists: what an error line written to lane `L` may carry. */
 export type LaneErrorAction<L extends Lane> = Extract<(typeof LANE_ACTIONS)[L][number], ErrorAction>;
 
@@ -233,7 +242,7 @@ export interface LaneActionInput {
   turnRunning: boolean;
   /** A question or permission is open on the card. */
   pending: boolean;
-  /** The last line of the current lane's chat. */
+  /** The current lane's way-on line: its newest chat line that isn't the hive's aside, as `wayOnLine` reads it. */
   lastChat: ChatItem | null;
   /** The spec's review state and whether it has text; null when there's no spec, which reads as no review and no text. */
   spec: { review: ReviewState; hasText: boolean } | null;

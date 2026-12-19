@@ -2,7 +2,7 @@
 // every visit with its times, what sent it back and what it produced. Pure, in the shape of tokensView(): the hive reads
 // the rows and resolves the git reads, and this arranges them. It reads no clock, database or disk.
 import {
-  LANES,
+  LANES, wayOnLine,
   type AmendmentInfo, type Brief, type BuildRound, type CardVisits, type ChatItem, type CheckRecord, type FileChange,
   type Landed, type Lane, type MockupInfo, type SpecIssue, type VisitArtifact, type VisitCause, type VisitEntry,
   type VisitJudgment, type VisitSession, type VisitSpec, type VisitTimes,
@@ -301,12 +301,15 @@ function sessionsOf(slot: Slot, sessionById: Map<string, SessionRow>): VisitSess
   return [...turnless, ...out.values()];
 }
 
-/** What sent `slot` back, read from `prev`, the visit before it in a later lane. */
+/**
+ * What sent `slot` back, read from `prev`, the visit before it in a later lane. Its line is `prev`'s way-on line, which
+ * skips the hive's asides (docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md).
+ */
 function causeOf(prev: Slot, amendments: Map<string, AmendmentInfo>, lane: Lane): VisitCause {
   // The ways out of a severe verdict (docs/specs/2026-12-16-way-out-for-stopped-cards.md): Refine after Build or Check is
   // Back to Refine, and Spec after a visit whose lane has a `narrow` event is Narrow the scope.
   if (prev.lane === "build" || prev.lane === "check") {
-    const line = chatIn(prev).at(-1) ?? null;
+    const line = wayOnLine(chatIn(prev));
     if (lane === "refine") return { from: prev.lane, kind: "other", short: `From ${laneName(prev.lane)}: a severe issue`, detail: { line } };
     if (lane === "spec" && eventsIn(prev, "narrow").length > 0) {
       return { from: prev.lane, kind: "other", short: `From ${laneName(prev.lane)}: narrow the scope`, detail: { line } };
@@ -333,7 +336,7 @@ function causeOf(prev: Slot, amendments: Map<string, AmendmentInfo>, lane: Lane)
       };
     }
   }
-  return { from: prev.lane, kind: "other", short: `From ${laneName(prev.lane)}`, detail: { line: chatIn(prev).at(-1) ?? null } };
+  return { from: prev.lane, kind: "other", short: `From ${laneName(prev.lane)}`, detail: { line: wayOnLine(chatIn(prev)) } };
 }
 
 function artifactOf(

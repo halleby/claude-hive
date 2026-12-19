@@ -232,7 +232,7 @@ A look-back at a finished lane keeps the even split and has no folds, with no la
   phone (the
   activity text while a turn runs, "Paused" while paused, else the first line of the session's last message, or of
   the chat's newest message when no session spoke, and "No messages yet" only with no message at all). It starts closed on every visit and lane change. While it's closed, the lead is the open question card, or, with no question, the
-  last chat line while it's an error or wait line, drawn above the bar. So a waiting question is always first, and an
+  last chat line past the hive's asides while it's an error or wait line, drawn above the bar. So a waiting question is always first, and an
   error line behind it stays at the chat's end. While it's open, there is no lead.
 
 - **The planner's wait line is a needs-you tint, never a lamp:** the coupon track's stub already lights the lane. The line says which card the idea will wait for, with its link. Park is the lane bar's first and main button.
@@ -250,7 +250,7 @@ A look-back at a finished lane keeps the even split and has no folds, with no la
   line. Each lane view calls `laneActionsFor` once and gives that list to the bar.
 - **An error line keeps its words only,** and a plan's wait line its words and link. Their actions are the bar's: Park
   is first and primary there, with its confirm row.
-- **A stopped card's way on is lit:** while the lane's newest chat line is an error, the first of its actions on offer
+- **A stopped card's way on is lit:** while the lane's newest chat line is an error, past the hive's asides (`wayOnLine`), the first of its actions on offer
   and enabled is the bar's main button, and nothing else is. A severe line's recommended way out comes first (Retry, else Move on or Back to Build, elsewhere). On the card page
   only: Home keeps the shared main action.
 - **Try it:** Run the step is the bar's lit main button while it is enabled, and Accept & land on main is, greyed or not, once

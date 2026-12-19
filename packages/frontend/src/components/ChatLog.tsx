@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
-  LANES, planWaitWords, type CardDetail, type CardWaiting, type ChatAuthor, type ChatItem, type PendingItem,
+  LANES, planWaitWords, wayOnLine, type CardDetail, type CardWaiting, type ChatAuthor, type ChatItem, type PendingItem,
 } from "@hive/shared";
 import { apiWaitLine, limitWaitLine, pausedChatLines, restartWaitLine } from "./waitWords";
 import { ActivityLine } from "./ActivityLine";
@@ -140,7 +140,7 @@ interface Props {
   /**
    * The page draws what waits for you above the lane bar, so the log leaves it out
    * (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked): the question card while one waits, else
-   * the last error or wait line. With a question waiting, the error line stays at the log's end.
+   * the way-on error or wait line (`wayOnLine`). With a question waiting, the error line stays at the log's end.
    */
   leadOutside?: boolean;
   /** The question card alone is drawn outside the log: over the lane's work, in a lane whose chat is a side column. */
@@ -185,7 +185,10 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
   const isPaused = !!paused?.paused;
   const line = isPaused ? null : waitLine ?? activity ?? (turnRunning && !streaming && !pending ? WORKING : null);
   const last = items[items.length - 1];
-  const shown = leadOutside && !pending && last?.kind === "error" ? items.slice(0, -1) : items;
+  // The lead is the way-on line, past the hive's asides, as the page's Lead reads it
+  // (docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md): an aside after it stays in the log.
+  const lead = wayOnLine(items);
+  const shown = leadOutside && !pending && lead?.kind === "error" ? items.filter((item) => item !== lead) : items;
   const drawnPending = leadOutside || questionOutside ? null : pending;
   const [unseen, setUnseen] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);

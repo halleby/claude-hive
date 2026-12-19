@@ -1350,6 +1350,12 @@ export type ChatItem =
        * note as a link to /cards/:cardId (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md, Amendments).
        */
       cardId?: string;
+      /**
+       * Set on a hive note written on the hive's own clock, such as setup's "The worktree is set up.": an aside. It never
+       * counts as the lane's newest line, so an error line before it stays the card's way on (`wayOnLine`,
+       * docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md). Missing reads as a plain line.
+       */
+      aside?: true;
     }
   | {
       kind: "error"; id: string; at: string; message: string; actions: ErrorAction[];

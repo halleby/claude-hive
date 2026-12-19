@@ -88,4 +88,14 @@ describe("ParkCard", () => {
     await userEvent.click(screen.getByRole("button", { name: "Park" }));
     expect(screen.getByText(parkQuestion("hive/printer-font-c1"))).toBeInTheDocument();
   });
+
+  // docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md, The way-on line
+  it("still names the wait's card when the hive's aside follows the wait line", async () => {
+    const named = { id: "w1", title: "Phase 1", lane: "build" as const, project: null };
+    const aside = { kind: "message", id: "a1", at: "t", from: "hive", text: "The worktree is set up.", aside: true };
+    const d = { ...detail, lane: "plan", chat: [planWaitLine(named), aside], turnRunning: false } as unknown as CardDetail;
+    render(<Harness d={d} />);
+    await userEvent.click(screen.getByRole("button", { name: "Park" }));
+    expect(screen.getByText(parkQuestion("hive/printer-font-c1", named))).toBeInTheDocument();
+  });
 });

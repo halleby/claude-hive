@@ -481,6 +481,23 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
     expect(runOf(id)).toMatchObject({ ran: null, reason: "it was stopped." });
   });
 
+  // docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md, Not asides: Mark it done's note follows your
+  // press, so it still ends the stop.
+  it("reads Stopped after a failed read-back, and no longer once Mark it done adds its note", async () => {
+    const { id } = await inTryIt();
+    await runStep(id, false);
+    expect(hive.card(id).chat.at(-1)).toMatchObject({ kind: "error", message: expect.stringMatching(/^The read-back failed: /) });
+    expect(hive.card(id).state).toBe("stopped");
+    const failedAt = hive.card(id).chat.length - 1;
+    await hive.markDone(id);
+    const after = hive.card(id).chat.slice(failedAt + 1);
+    const marked = after.find((i) => i.kind === "message" && i.text === `You marked “${STEP_NAME}” done. No read-back ran.`);
+    expect(marked).toMatchObject({ from: "hive" });
+    expect(marked).not.toHaveProperty("aside");
+    expect(hive.card(id).state).not.toBe("stopped");
+    expect(hive.board().cards.find((c) => c.id === id)!.state).not.toBe("stopped");
+  });
+
   // docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md: the line each done step records in the repo.
   describe("the line a done step records in the repo", () => {
     const RECORDED_IN = "docs/changelog/x.md";

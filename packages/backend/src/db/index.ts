@@ -12,6 +12,7 @@ import type {
   SpecIssue, TickMark, TurnStatus, PhoneApp, PhoneNotifyPatch, PhonePermission, CardSizeInfo, CardRoute, CardResult,
   StepRun,
 } from "@hive/shared";
+import { wayOnLine } from "@hive/shared";
 import type { TurnUsage } from "../sessions/types";
 
 const SCHEMA = `
@@ -1835,7 +1836,7 @@ export class HiveDb {
       if (!wanted.has(lane)) continue;
       const item: ChatItem =
         r.type === "chat"
-          ? { kind: "message", id: r.id, at: r.at, from: d.from, text: d.text }
+          ? { kind: "message", id: r.id, at: r.at, from: d.from, text: d.text, ...(d.aside === true ? { aside: true } : {}) }
           : {
             kind: "error", id: r.id, at: r.at, message: d.message, actions: errorActions(d), ...storedWait(d),
             ...storedRecommended(d),
@@ -1858,17 +1859,22 @@ export class HiveDb {
     return rows.map((r) => ({ type: r.type, at: r.at, data: JSON.parse(r.data) }));
   }
 
-  /** The last item in a lane's chat, in the current start. */
+  /**
+   * The lane's way-on line, in the current start: its newest chat item that isn't the hive's aside
+   * (`wayOnLine`, docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md). Undefined when there's none.
+   */
   lastChatItem(cardId: string, lane: Lane): ChatItem | undefined {
-    return this.chatFor(cardId, lane).at(-1);
+    return wayOnLine(this.chatFor(cardId, lane)) ?? undefined;
   }
 
   /**
    * The cards that read as stopped (docs/specs/2026-12-16-way-out-for-stopped-cards.md, The stopped state), in one query
    * for the whole board: stored `needs-you`, not paused, in Refine through Ship, with no open question or permission, and
    * the newest line of the current lane's chat an error that isn't a plan's wait. The newest line follows
-   * `lastChatItem`'s rules: the current start only, a row with no lane counting as Refine's, ordered by `at`, then rowid.
-   * A wait is a line whose `wait.missing` is text, as `storedWait` reads it.
+   * `lastChatItem`'s rules: the current start only, a row with no lane counting as Refine's, ordered by `at`, then rowid,
+   * and the hive's asides skipped (docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md). SQLite reads a
+   * stored `aside: true` as 1, and a row without the flag as a plain line. A wait is a line whose `wait.missing` is text,
+   * as `storedWait` reads it.
    */
   stoppedCards(): Set<string> {
     const rows = this.db.prepare(
@@ -1883,6 +1889,7 @@ export class HiveDb {
              WHERE e2.card_id = c.id AND e2.type IN ('chat', 'error')
                AND COALESCE(json_extract(e2.data, '$.lane'), 'refine') = c.lane
                AND e2.at > COALESCE(c.parked_at, '')
+               AND COALESCE(json_extract(e2.data, '$.aside'), 0) = 0
              ORDER BY e2.at DESC, e2.rowid DESC LIMIT 1)
            AND e.type = 'error' AND COALESCE(json_type(e.data, '$.wait.missing'), '') <> 'text')`,
     ).all() as { id: string }[];
