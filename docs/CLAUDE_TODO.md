@@ -15,9 +15,3 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   `src/preview/windowsProcesses.test.ts` "keeps a command line's “ ” and ø in Constrained Language Mode, in both
   calls" failed at 2.1 s in the first test run of the landing of `2026-12-16-build-refuses-a-card-without-a-worktree`,
   and passed 10 runs of 10 beside two suites; its cause is unknown.
-- **The restart helper's kill can miss what npm starts meanwhile, on Windows** — `endStarted` in
-  `scripts/restart-hive.mjs` ends the launcher with `taskkill /F /T`, which ends the tree as it reads it: a
-  `node server.cjs` that npm starts after the read runs on, holding the checkout and the port. Found by reading, and
-  by `src/restart/helper.test.ts` "fails as health when what it started never answers", which failed with `EPERM` on
-  its temp folder on 2026-12-03; not reproduced in 4 suites under load. The test now ends what still runs inside its
-  checkout. `2026-12-17-stop-ends-what-starts-during-the-kill` fixed the same race in `preview/shell.ts` only.

@@ -141,6 +141,153 @@ export function installCommands(platform) {
     : [shellCommand(platform, "npm ci", "npm ci")];
 }
 
+// ---------- Ending a tree on Windows ----------
+//
+// One `taskkill /T` reads the tree once, and a process the tree starts after that read runs on: a `node server.cjs`
+// npm starts meanwhile, or a node a Git Bash loop forks. So the helper ends a tree with the hive's tree ender, one
+// PowerShell call that lists the processes and ends the tree's members in rounds until none is alive
+// (docs/changelog/2026-12-20-restart-helper-ends-what-npm-starts.md). The master copy is
+// packages/backend/src/preview/shell.ts: `ENDER_ROUNDS`, `TREE_ENDER`, `ENDER_MS`, `rootIds` and `treeEnderScript` are
+// copied from it literally, and a test keeps the two `treeEnderScript` outputs equal. The helper can't import it: it
+// runs as a copy beside hive.db, with Node's built-ins only.
+
+/** How many times the tree ender ends what it finds, before it gives up with `left`. */
+const ENDER_ROUNDS = 5;
+
+/**
+ * Run by PowerShell after a first line that sets `$roots`: ends the tree under those processes in rounds, also what
+ * the tree starts while it ends. A member is an id and a start time together, so a new process with an ended member's
+ * id still joins when its own parent is a member. See `TREE_ENDER` in packages/backend/src/preview/shell.ts for how it
+ * finds the members. It prints `ending` before its first taskkill, then `done` when no member is alive, or `left` with
+ * the ids still alive after `ENDER_ROUNDS` taskkills. A process list that fails ends the script with an error, never
+ * with `done`.
+ */
+const TREE_ENDER = `$ProgressPreference = 'SilentlyContinue'
+$members = @{}
+$seen = @{}
+$said = $false
+$result = $null
+for ($round = 0; $null -eq $result; $round++) {
+  $list = @(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate -ErrorAction Stop)
+  foreach ($p in $list) {
+    $id = [int]$p.ProcessId
+    $at = $p.CreationDate
+    if ($null -eq $at) { continue }
+    if (-not $seen.ContainsKey($id)) { $seen[$id] = @() }
+    if ($seen[$id] -notcontains $at) { $seen[$id] += $at }
+    if ($round -eq 0 -and $roots -contains $id) { $members["$id@$($at.Ticks)"] = $true }
+  }
+  do {
+    $grew = $false
+    foreach ($p in $list) {
+      $id = [int]$p.ProcessId
+      $parent = [int]$p.ParentProcessId
+      $at = $p.CreationDate
+      if ($null -eq $at -or $id -eq $parent -or $members.ContainsKey("$id@$($at.Ticks)") -or -not $seen.ContainsKey($parent)) { continue }
+      $before = $null
+      foreach ($t in $seen[$parent]) { if ($t -le $at -and ($null -eq $before -or $t -gt $before)) { $before = $t } }
+      if ($null -eq $before -or -not $members.ContainsKey("$parent@$($before.Ticks)")) { continue }
+      $members["$id@$($at.Ticks)"] = $true
+      $grew = $true
+    }
+  } while ($grew)
+  $live = @(foreach ($p in $list) {
+    $at = $p.CreationDate
+    if ($null -ne $at -and $members.ContainsKey("$([int]$p.ProcessId)@$($at.Ticks)")) { [int]$p.ProcessId }
+  })
+  if ($live.Count -eq 0) { $result = 'done'; continue }
+  if ($round -ge ${ENDER_ROUNDS}) { $result = "left $($live -join ' ')"; continue }
+  if (-not $said) { 'ending'; $said = $true }
+  $kill = @('/F')
+  foreach ($id in $live) { $kill += '/PID'; $kill += "$id" }
+  $null = & taskkill.exe $kill 2>&1
+  Wait-Process -Id $live -Timeout 2 -ErrorAction SilentlyContinue
+}
+$result
+`;
+
+/** The tree ender's limit. A PowerShell start alone took 1.9 s on a quiet machine. */
+const ENDER_MS = 20_000;
+
+/** The ids a script or taskkill may take as roots: positive whole numbers, once each, never the helper's own. */
+function rootIds(roots) {
+  return [...new Set(roots.filter((pid) => Number.isSafeInteger(pid) && pid > 0 && pid !== process.pid))];
+}
+
+/** The tree ender for these roots. Only positive whole numbers reach the script's text; anything else is dropped. */
+export function treeEnderScript(roots) {
+  return `$roots = @(${rootIds(roots).join(",")})\n${TREE_ENDER}`;
+}
+
+/** `execFile` as a promise of its text, as `realExec` in preview/windowsProcesses.ts: a failure keeps what it printed. */
+function execText(file, args, options) {
+  return new Promise((done, fail) => {
+    execFile(file, args, { ...options, encoding: "utf8" }, (error, stdout, stderr) => {
+      if (error) fail(Object.assign(error, { stdout, stderr }));
+      else done({ stdout, stderr });
+    });
+  });
+}
+
+/**
+ * Why the tree ender's PowerShell call failed, in one line with no full stop, as `callFailure` and `asClause` in
+ * preview/windowsProcesses.ts say it: the exit code or signal, and the first line PowerShell wrote as its error.
+ */
+function enderFailure(error) {
+  const e = error ?? {};
+  let stderr = typeof e.stderr === "string" ? e.stderr : "";
+  if (stderr.startsWith("#< CLIXML")) {
+    stderr = [...stderr.matchAll(/<S S="Error">([\s\S]*?)<\/S>/g)].map((m) => m[1] ?? "").join("")
+      .replace(/_x000D_|_x000A_/g, "\n")
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  }
+  const said = (stderr.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "").slice(0, 300);
+  const text = typeof e.message === "string" ? e.message.split("\n")[0].trim() : "";
+  const reason = typeof e.code === "number" ? `PowerShell exited with code ${e.code}${said ? `: ${said}` : ""}`
+    : typeof e.signal === "string" && e.signal ? `PowerShell was ended by ${e.signal}`
+    : text && !text.startsWith("Command failed") ? `the PowerShell call failed: ${text}`
+    : "the PowerShell call failed";
+  return reason.replace(/\s+/g, " ").trim().replace(/[\s.]+$/, "");
+}
+
+/**
+ * Makes what ends the trees under these roots on Windows: one PowerShell call of the tree ender, as `makeTreeEnder` in
+ * preview/shell.ts. It resolves with the text the caller logs, empty when the script ended with `done`, and never
+ * rejects. When the call fails before the script's `ending` line, it hasn't ended anything, and `taskkill /F /T` ends
+ * each root's tree as before the ender. After `ending` nothing more runs: the roots may have ended up to `ENDER_MS`
+ * before, and Windows may have given their ids to other programs. Every fallback says why, since one restart calls
+ * the ender at most three times.
+ */
+export function makeTreeEnder({ exec = execText } = {}) {
+  return async (roots) => {
+    const ids = rootIds(roots);
+    if (!ids.length) return "";
+    let stdout = "";
+    let failure = null;
+    try {
+      const script = Buffer.from(treeEnderScript(ids), "utf16le").toString("base64");
+      const args = ["-NoProfile", "-NonInteractive", "-EncodedCommand", script];
+      stdout = (await exec("powershell", args, { windowsHide: true, timeout: ENDER_MS })).stdout;
+    } catch (error) {
+      // what the script printed before it failed or ran out of time still says whether it began to end the tree
+      const partial = error && error.stdout;
+      stdout = typeof partial === "string" ? partial : "";
+      failure = enderFailure(error);
+    }
+    const lines = String(stdout ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const last = lines.at(-1) ?? "";
+    if (failure === null && last === "done") return "";
+    if (failure === null && /^left\b/.test(last)) {
+      return `Processes ${last.slice(4).trim()} still ran after ${ENDER_ROUNDS} taskkills.`;
+    }
+    const reason = failure ?? "PowerShell's output didn't end with done or left";
+    if (lines.includes("ending")) return `The tree ender stopped after it began: ${reason}. The helper ends nothing more.`;
+    const said = [`The Windows tree ender didn't run: ${reason}. The helper ended the tree with taskkill only.`];
+    for (const id of ids) said.push(await taskkill(["/F", "/T", "/PID", String(id)], exec));
+    return said.filter(Boolean).join("\n");
+  };
+}
+
 // ---------- What the helper does to the machine, injectable for tests ----------
 
 function pidAlive(pid) {
@@ -153,12 +300,14 @@ function pidAlive(pid) {
   }
 }
 
-function taskkill(args) {
-  return new Promise((done) => {
-    execFile("taskkill", args, { windowsHide: true, encoding: "utf8" }, (error, stdout, stderr) => {
-      done(`${stdout ?? ""}${stderr ?? ""}`.trim() || (error ? message(error) : ""));
-    });
-  });
+/** Runs taskkill and resolves with what it said, or why it couldn't run. Never rejects. */
+async function taskkill(args, exec = execText) {
+  try {
+    const { stdout, stderr } = await exec("taskkill", args, { windowsHide: true });
+    return `${stdout ?? ""}${stderr ?? ""}`.trim();
+  } catch (error) {
+    return `${(error && error.stdout) ?? ""}${(error && error.stderr) ?? ""}`.trim() || message(error);
+  }
 }
 
 function signal(pid, name) {
@@ -197,9 +346,10 @@ function health(port) {
 
 /**
  * Runs a command to its end, its output passed on as it comes: `{ code, timedOut, error }`. A command that runs past
- * `timeoutMs` is ended with everything it started.
+ * `timeoutMs` is ended with everything it started. On Windows `endTree` (from `makeTreeEnder`) ends its tree, the
+ * command finishes only once that has settled, and what it says goes to `log`. Elsewhere its process group is signalled.
  */
-function runCommand(command, { cwd, timeoutMs, onOutput, env }, windows) {
+export function runCommand(command, { cwd, timeoutMs, onOutput, env, log = () => {} }, windows, endTree) {
   return new Promise((done) => {
     let child;
     try {
@@ -215,6 +365,9 @@ function runCommand(command, { cwd, timeoutMs, onOutput, env }, windows) {
     }
     let finished = false;
     let timedOut = false;
+    /** The tree ender runs: an end that comes meanwhile is held until it settles. */
+    let ending = false;
+    let held = null;
     let grace;
     const finish = (result) => {
       if (finished) return;
@@ -223,19 +376,33 @@ function runCommand(command, { cwd, timeoutMs, onOutput, env }, windows) {
       clearTimeout(grace);
       done(result);
     };
+    const end = (result) => {
+      if (ending) held ??= result;
+      else finish(result);
+    };
+    // Output pipes a stray grandchild still holds must not keep the helper waiting.
+    const startGrace = () => {
+      grace = setTimeout(() => finish({ code: null, timedOut: true }), 10_000);
+    };
     const timer = setTimeout(() => {
       timedOut = true;
-      if (child.pid) {
-        if (windows) void taskkill(["/F", "/T", "/PID", String(child.pid)]);
-        else signal(-child.pid, "SIGKILL");
+      if (child.pid && windows && child.exitCode === null && child.signalCode === null) {
+        ending = true;
+        void endTree([child.pid]).then((said) => {
+          if (said) log(said);
+          ending = false;
+          if (held) finish(held);
+          else startGrace();
+        });
+        return;
       }
-      // Output pipes a stray grandchild still holds must not keep the helper waiting.
-      grace = setTimeout(() => finish({ code: null, timedOut: true }), 10_000);
+      if (child.pid && !windows) signal(-child.pid, "SIGKILL");
+      startGrace();
     }, timeoutMs);
     child.stdout.on("data", (chunk) => onOutput(chunk.toString()));
     child.stderr.on("data", (chunk) => onOutput(chunk.toString()));
-    child.once("error", (error) => finish({ code: null, timedOut, error: message(error) }));
-    child.once("close", (code) => finish({ code, timedOut }));
+    child.once("error", (error) => end({ code: null, timedOut, error: message(error) }));
+    child.once("close", (code) => end({ code, timedOut }));
   });
 }
 
@@ -327,6 +494,7 @@ async function startPosix({ checkout, outFile, errFile, env }) {
  */
 export function defaultDeps(platform = process.platform) {
   const windows = platform === "win32";
+  const endTree = makeTreeEnder();
   return {
     platform,
     limits: LIMITS,
@@ -336,13 +504,22 @@ export function defaultDeps(platform = process.platform) {
     alive: pidAlive,
     /** Ends the old hive's pid alone: never with /T, which would end this helper too, the old hive's child. */
     killPid: (pid) => (windows ? taskkill(["/F", "/PID", String(pid)]) : Promise.resolve(signal(pid, "SIGKILL"))),
-    /** Ends a process this helper started and everything under it. */
-    killTree: (pid) =>
-      windows ? taskkill(["/F", "/T", "/PID", String(pid)]) : Promise.resolve(signal(-pid, "SIGKILL")),
+    /**
+     * Ends a process this helper started and everything under it, and says what to log. On Windows the tree ender ends
+     * it, unless it has `ended`: its id may then belong to another program. Elsewhere its process group is signalled,
+     * which can outlive its leader, so `ended` doesn't count there.
+     */
+    killTree: (pid, ended = false) => {
+      if (!windows) return Promise.resolve(signal(-pid, "SIGKILL"));
+      if (ended) {
+        return Promise.resolve(`Process ${pid} has ended already, so the helper ends nothing: Windows may have given its id to another program.`);
+      }
+      return endTree([pid]);
+    },
     portFree,
     health,
     /** Runs a command to its end: `{ code, timedOut, error }`. */
-    run: (command, options) => runCommand(command, options, windows),
+    run: (command, options) => runCommand(command, options, windows, endTree),
     /** Starts the hive, detached and hidden: `{ pid, exited() }`, `exited()` null while it runs. */
     start: (options) => (windows ? startWindows(options) : startPosix(options)),
     rename: renameSync,
@@ -473,7 +650,8 @@ async function runStep(ctx, step, command, cwd, timeoutMs) {
     pending = parts.pop() ?? "";
     for (const part of parts) take(part);
   };
-  const result = await ctx.deps.run(command, { cwd, timeoutMs, onOutput, env: ctx.deps.env });
+  // The tree ender's words go to the log only, never into the step's lines, which become the outcome the page shows.
+  const result = await ctx.deps.run(command, { cwd, timeoutMs, onOutput, env: ctx.deps.env, log: ctx.log });
   if (pending) take(pending);
   if (result.timedOut) throw new StepFailure(step, withLine(lines, `${command.display} didn't finish within ${duration(timeoutMs)}.`));
   if (result.error) throw new StepFailure(step, withLine(lines, `${command.display} couldn't run: ${result.error}`));
@@ -825,7 +1003,7 @@ async function endStarted(ctx) {
   if (!started) return;
   ctx.state.started = null;
   ctx.log(`Ending process ${started.pid}, which the helper started, and everything under it.`);
-  const said = await ctx.deps.killTree(started.pid);
+  const said = await ctx.deps.killTree(started.pid, started.exited() !== null);
   if (said) ctx.log(`  | ${said}`);
   if (!(await waitUntil(ctx, () => ctx.deps.portFree(ctx.record.port), ctx.limits.portWaitMs))) {
     ctx.log(`Port ${ctx.record.port} is still taken.`);

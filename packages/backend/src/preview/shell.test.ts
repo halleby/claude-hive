@@ -216,6 +216,46 @@ const exited = (child: ChildProcess, ms: number) => new Promise<boolean>((resolv
   });
 });
 
+// The tree ender's rounds on a process list a fake Get-CimInstance gives, one list per round
+// (docs/changelog/2026-12-20-restart-helper-ends-what-npm-starts.md). The fake taskkill.exe writes what it was told.
+describe("the tree ender's rounds", () => {
+  /** The real script for `roots`, with Get-CimInstance, taskkill.exe and Wait-Process faked, and these lists. */
+  const withLists = (roots: number[], lists: string[]) => treeEnderScript(roots).replace("\n", `
+function P($id, $parent, $s) {
+  [pscustomobject]@{ ProcessId = $id; ParentProcessId = $parent; CreationDate = ([datetime]'2026-12-20T12:00:00').AddSeconds($s) }
+}
+$fakeLists = @(${lists.map((list) => `@(${list})`).join(", ")})
+$fakeList = 0
+function Get-CimInstance { $l = $fakeLists[[Math]::Min($script:fakeList, $fakeLists.Count - 1)]; $script:fakeList++; $l }
+function taskkill.exe { Write-Host "taskkill $(@($args | ForEach-Object { $_ }) -join ' ')" }
+function Wait-Process { }
+`);
+
+  it("ends a new process that has an ended member's id, and its child, but not a stranger's child", async ({ skip }) => {
+    skip(NOT_WINDOWS, "runs PowerShell");
+    const script = withLists([100], [
+      // the root 100, its server 200 and a member 300
+      "(P 100 1 1), (P 200 100 2), (P 300 200 3)",
+      // the server started 400 before it ended; 400 started a bash that got 300's id; a stranger got 200's id, and
+      // started 700
+      "(P 400 200 4), (P 300 400 5), (P 200 1 6), (P 700 200 7)",
+      // the bash forked 500 before it ended
+      "(P 500 300 8), (P 200 1 6), (P 700 200 7)",
+      "(P 200 1 6), (P 700 200 7)",
+    ]);
+    const { stdout } = await run("powershell", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encodeCommand(script)], {
+      windowsHide: true, encoding: "utf8",
+    });
+    expect(stdout.split(/\r?\n/).filter(Boolean)).toEqual([
+      "ending",
+      "taskkill /F /PID 100 /PID 200 /PID 300",
+      "taskkill /F /PID 400 /PID 300",
+      "taskkill /F /PID 500",
+      "done",
+    ]);
+  }, limit(30_000));
+});
+
 // killTree on real Windows process trees (docs/specs/2026-12-16-stop-ends-a-windows-app-that-s-still-sta.md). Every
 // node a test starts carries this run's mark in its command line, so the teardown finds each one left over.
 describe("killTree on Windows", () => {

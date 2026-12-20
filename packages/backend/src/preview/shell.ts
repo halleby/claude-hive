@@ -58,14 +58,20 @@ const ENDER_ROUNDS = 5;
 
 /**
  * Run by PowerShell after a first line that sets `$roots`: ends the tree under those processes in rounds, also what
- * the tree starts while it ends. Each round lists every process and finds the members. A root joins from the first
- * list only, with its start time from there; any later process joins when its parent is a member and it started no
- * earlier than that member. An id listed with another start time than its member's belongs to a new process: it isn't
- * a member, and neither are its children that started after it. The members are kept across rounds, so a child whose
- * parent has ended still joins. When no member is alive, the script prints `done`: an ended process starts nothing, so
- * nothing more can come. Otherwise one `taskkill /F` ends every live member, and `Wait-Process` waits up to 2 s for
- * them. `ending` comes before the first taskkill; after `ENDER_ROUNDS` taskkills the script prints `left` with the ids
- * still alive. A process list that fails ends the script with an error, never with `done`.
+ * the tree starts while it ends. Each round lists every process and finds the members. A member is a process, an id
+ * and a start time together, since Windows gives an ended process's id to a new one, often at once. `$seen` keeps every
+ * start time listed for each id. A root joins from the first list only, with its start time from there. Any later
+ * process joins when its parent is a member: the latest process with its parent's id that started no later than it.
+ * So a new process with an ended member's id joins when its own parent is a member, and a child of a non-member that
+ * took a member's id doesn't. The members are kept across rounds, so a child whose parent has ended still joins. When
+ * no member is alive, the script prints `done`: an ended process starts nothing, so nothing more can come. Otherwise
+ * one `taskkill /F` ends every live member, and `Wait-Process` waits up to 2 s for them. `ending` comes before the
+ * first taskkill; after `ENDER_ROUNDS` taskkills the script prints `left` with the ids still alive. A process list that
+ * fails ends the script with an error, never with `done`.
+ *
+ * Keyed by id alone, a new process with an ended member's id was skipped, and its children with it, while the script
+ * printed `done`: the restart helper's looping repro left the loop's bash running in 3 of 55 starts under load
+ * (docs/changelog/2026-12-20-restart-helper-ends-what-npm-starts.md).
  *
  * taskkill gets no `/T`: it would also end a child that started after the list, which no list then shows, and a
  * process that child started just before it ended would run on with an unknown parent. In 8 Stops of a command that
@@ -78,20 +84,18 @@ const ENDER_ROUNDS = 5;
  */
 const TREE_ENDER = `$ProgressPreference = 'SilentlyContinue'
 $members = @{}
-$others = @{}
+$seen = @{}
 $said = $false
 $result = $null
 for ($round = 0; $null -eq $result; $round++) {
   $list = @(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate -ErrorAction Stop)
-  if ($round -eq 0) {
-    foreach ($p in $list) {
-      $id = [int]$p.ProcessId
-      if ($roots -contains $id -and $null -ne $p.CreationDate) { $members[$id] = $p.CreationDate }
-    }
-  }
   foreach ($p in $list) {
     $id = [int]$p.ProcessId
-    if ($members.ContainsKey($id) -and $members[$id] -ne $p.CreationDate) { $others[$id] = $p.CreationDate }
+    $at = $p.CreationDate
+    if ($null -eq $at) { continue }
+    if (-not $seen.ContainsKey($id)) { $seen[$id] = @() }
+    if ($seen[$id] -notcontains $at) { $seen[$id] += $at }
+    if ($round -eq 0 -and $roots -contains $id) { $members["$id@$($at.Ticks)"] = $true }
   }
   do {
     $grew = $false
@@ -99,16 +103,17 @@ for ($round = 0; $null -eq $result; $round++) {
       $id = [int]$p.ProcessId
       $parent = [int]$p.ParentProcessId
       $at = $p.CreationDate
-      if ($null -eq $at -or $id -eq $parent -or $members.ContainsKey($id) -or -not $members.ContainsKey($parent)) { continue }
-      if ($at -lt $members[$parent]) { continue }
-      if ($others.ContainsKey($parent) -and $at -ge $others[$parent]) { continue }
-      $members[$id] = $at
+      if ($null -eq $at -or $id -eq $parent -or $members.ContainsKey("$id@$($at.Ticks)") -or -not $seen.ContainsKey($parent)) { continue }
+      $before = $null
+      foreach ($t in $seen[$parent]) { if ($t -le $at -and ($null -eq $before -or $t -gt $before)) { $before = $t } }
+      if ($null -eq $before -or -not $members.ContainsKey("$parent@$($before.Ticks)")) { continue }
+      $members["$id@$($at.Ticks)"] = $true
       $grew = $true
     }
   } while ($grew)
   $live = @(foreach ($p in $list) {
-    $id = [int]$p.ProcessId
-    if ($members.ContainsKey($id) -and $members[$id] -eq $p.CreationDate) { $id }
+    $at = $p.CreationDate
+    if ($null -ne $at -and $members.ContainsKey("$([int]$p.ProcessId)@$($at.Ticks)")) { [int]$p.ProcessId }
   })
   if ($live.Count -eq 0) { $result = 'done'; continue }
   if ($round -ge ${ENDER_ROUNDS}) { $result = "left $($live -join ' ')"; continue }

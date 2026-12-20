@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { HELPER_LIMITS, type HelperStep, type RestartRecord } from "@hive/shared";
 import { folderInside } from "../preview/ports";
+import { findWindowsSh, treeEnderScript } from "../preview/shell";
 import { makeProcessReader, startedAt } from "../preview/windowsProcesses";
 import { acceptsConnections, makeRepo, removeTemp, waitForAsync, type TempRepo } from "../testing";
 
@@ -33,6 +34,7 @@ interface RunOptions {
   timeoutMs: number;
   onOutput: (text: string) => void;
   env: NodeJS.ProcessEnv;
+  log?: (line: string) => void;
 }
 
 interface RunResult {
@@ -60,7 +62,7 @@ interface Deps {
   sleep(ms: number): Promise<void>;
   alive(pid: number): boolean;
   killPid(pid: number): Promise<string>;
-  killTree(pid: number): Promise<string>;
+  killTree(pid: number, ended?: boolean): Promise<string>;
   portFree(port: number): Promise<boolean>;
   health(port: number): Promise<boolean>;
   run(command: Command, options: RunOptions): Promise<RunResult>;
@@ -75,10 +77,20 @@ interface Context {
   state: { started: Started | null };
 }
 
+/** The tree ender's `exec`: `execFile` as a promise of its text. */
+type Exec = (
+  file: string, args: string[], options: { windowsHide?: boolean; timeout?: number },
+) => Promise<{ stdout: string; stderr?: string }>;
+
+type EndTree = (roots: number[]) => Promise<string>;
+
 interface Helper {
   LIMITS: Limits;
   OUTPUT_LINES: number;
   EXIT: { started: number; rolledBack: number; down: number };
+  treeEnderScript(roots: number[]): string;
+  makeTreeEnder(options?: { exec?: Exec }): EndTree;
+  runCommand(command: Command, options: RunOptions, windows: boolean, endTree: EndTree): Promise<RunResult>;
   defaultDeps(platform?: NodeJS.Platform): Deps;
   createContext(recordPath: string, deps?: Deps): Context;
   stopOld(ctx: Context): Promise<void>;
@@ -247,6 +259,116 @@ describe("the restart helper's contract", () => {
 
   it("names its logs as the hive launcher does", () => {
     expect(helper.launcherStamp(new Date(2026, 11, 2, 9, 5, 7))).toBe("20261202-090507");
+  });
+
+  it("copies preview/shell.ts's tree ender literally", () => {
+    expect(helper.treeEnderScript([12, 34])).toBe(treeEnderScript([12, 34]));
+  });
+});
+
+// ---------- Ending a tree on Windows, with the calls faked ----------
+
+describe("the helper's tree ender", () => {
+  /** An ender whose PowerShell call answers as `powershell` does, and whose taskkill says which root it ended. */
+  const fake = (powershell: () => Promise<{ stdout: string }>) => {
+    const calls: { file: string; args: string[]; options: { timeout?: number } }[] = [];
+    const exec: Exec = async (file, args, options) => {
+      calls.push({ file, args, options });
+      return file === "powershell" ? powershell() : { stdout: `SUCCESS: ${args.at(-1)}\r\n`, stderr: "" };
+    };
+    return { calls, endTree: helper.makeTreeEnder({ exec }) };
+  };
+  /** A failed call as `execFile` rejects it, with what the script printed before it ended. */
+  const failed = (stdout: string, props: Record<string, unknown>) => () =>
+    Promise.reject(Object.assign(new Error("Command failed: powershell"), { stdout, stderr: "" }, props));
+
+  it("runs the script once on the roots, and says nothing when it ends with done", async () => {
+    const { calls, endTree } = fake(async () => ({ stdout: "ending\r\ndone\r\n" }));
+    expect(await endTree([12, 34])).toBe("");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.file).toBe("powershell");
+    expect(calls[0]!.args).toEqual([
+      "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(treeEnderScript([12, 34]), "utf16le").toString("base64"),
+    ]);
+    expect(calls[0]!.options.timeout).toBe(20_000);
+  });
+
+  it("runs nothing more after ending, and says what happened", async () => {
+    const cases: [() => Promise<{ stdout: string }>, string][] = [
+      [async () => ({ stdout: "ending\r\nleft 56 78\r\n" }), "Processes 56 78 still ran after 5 taskkills."],
+      [
+        failed("ending\r\n", { killed: true, signal: "SIGTERM" }),
+        "The tree ender stopped after it began: PowerShell was ended by SIGTERM. The helper ends nothing more.",
+      ],
+    ];
+    for (const [powershell, said] of cases) {
+      const { calls, endTree } = fake(powershell);
+      expect(await endTree([12])).toBe(said);
+      expect(calls.map((call) => call.file)).toEqual(["powershell"]);
+    }
+  });
+
+  it("falls back on taskkill /F /T for each root when the call fails before ending, and says why", async () => {
+    const { calls, endTree } = fake(failed("", { code: 1 }));
+    expect(await endTree([12, 34])).toBe([
+      "The Windows tree ender didn't run: PowerShell exited with code 1. The helper ended the tree with taskkill only.",
+      "SUCCESS: 12",
+      "SUCCESS: 34",
+    ].join("\n"));
+    expect(calls.slice(1).map((call) => [call.file, ...call.args])).toEqual([
+      ["taskkill", "/F", "/T", "/PID", "12"],
+      ["taskkill", "/F", "/T", "/PID", "34"],
+    ]);
+  });
+});
+
+describe("a command past its limit", () => {
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  it("finishes only after the tree ender settles, with what the ender said in the log", async () => {
+    const logged: string[] = [];
+    const roots: number[][] = [];
+    let release = () => {};
+    const released = new Promise<void>((done) => (release = done));
+    let childGone = () => {};
+    const gone = new Promise<void>((done) => (childGone = done));
+    // The fake ends the child itself, then settles only once the test releases it.
+    const endTree: EndTree = async (ids) => {
+      roots.push(ids);
+      process.kill(ids[0]!);
+      await waitForAsync(async () => !alive(ids[0]!));
+      childGone();
+      await released;
+      return "The fake ender ended the tree.";
+    };
+    let finished = false;
+    const command: Command = {
+      name: "node", display: "node", file: process.execPath, args: ["-e", "setInterval(() => {}, 1000)"],
+    };
+    const options: RunOptions = {
+      cwd: tmpdir(), timeoutMs: 200, onOutput: () => {}, env: process.env, log: (line) => logged.push(line),
+    };
+    const running = helper.runCommand(command, options, true, endTree).then((result) => {
+      finished = true;
+      return result;
+    });
+
+    await gone;
+    // The child's close comes meanwhile, and is held while the ender runs.
+    await new Promise((done) => setTimeout(done, 500));
+    expect(finished).toBe(false);
+    release();
+    expect(await running).toMatchObject({ timedOut: true });
+    expect(roots).toHaveLength(1);
+    expect(roots[0]).toEqual([expect.any(Number)]);
+    expect(logged).toEqual(["The fake ender ended the tree."]);
   });
 });
 
@@ -572,21 +694,16 @@ describe("starting the hive", { timeout: process.platform === "win32" ? 50_000 :
   }
 
   /**
-   * Ends what the helper started, and waits for its port and process to be gone, so its folders can be removed. On
-   * Windows `taskkill /T` ends the tree as it reads it: a process npm starts meanwhile, such as `node server.cjs`, isn't
-   * in it and runs on in the scratch checkout, holding the folders (EPERM). So whatever still runs inside the checkout
-   * is ended by its own pid too, and gone before the folders go.
+   * Ends what the helper started, as the helper's own rollback does, and waits for its port and process to be gone.
+   * Returns what `killTree` said: empty when the tree ender ended the tree with `done`.
    */
-  async function stopStarted(ctx: Context): Promise<void> {
+  async function stopStarted(ctx: Context): Promise<string> {
     const started = ctx.state.started;
-    if (!started) return;
+    if (!started) return "";
     ctx.state.started = null;
-    await ctx.deps.killTree(started.pid);
+    const said = await ctx.deps.killTree(started.pid, started.exited() !== null);
     await waitForAsync(async () => !ctx.deps.alive(started.pid) && !(await acceptsConnections(ctx.record.port)));
-    if (process.platform !== "win32") return;
-    const left = await startedInside(ctx.record.checkout, madeAt.get(ctx) ?? 0);
-    for (const pid of left) await ctx.deps.killTree(pid);
-    await waitForAsync(async () => left.every((pid) => !ctx.deps.alive(pid)));
+    return said;
   }
 
   /** The processes that started since `since` and still run with their working folder inside `folder`. Windows only. */
@@ -642,4 +759,48 @@ describe("starting the hive", { timeout: process.platform === "win32" ? 50_000 :
       await stopStarted(ctx);
     }
   });
+
+  /**
+   * A server that never answers and runs `shell.test.ts`'s Git Bash loop through `sh`: a node every 50 ms, each in the
+   * server's own folder for 60 s. The loop's bash forks a child before each node, and a fork made after taskkill's read
+   * runs on with its node. A server that calls Node's `spawn` every 50 ms left no node in 20 starts on `taskkill /T`.
+   */
+  const looping = (sh: string, tag: string) => {
+    const node = process.execPath.replace(/\\/g, "/");
+    const loop = `while :; do "${node}" -e 'setTimeout(()=>{},60000)' ${tag} & sleep 0.05; done`;
+    return `require("child_process").spawn(${JSON.stringify(sh)}, ["-c", ${JSON.stringify(loop)}], { stdio: "ignore", windowsHide: true });
+      setInterval(() => {}, 1000);`;
+  };
+
+  it("ends what npm and the server start while it ends the tree, five starts out of five", async ({ skip }) => {
+    skip(process.platform !== "win32", "ends real Windows processes");
+    const sh = findWindowsSh();
+    expect(sh).not.toBeNull();
+    const said: string[] = [];
+    const left: number[][] = [];
+    for (let i = 0; i < 5; i++) {
+      const port = await freePort();
+      // It fails as health while the server starts its nodes, or while npm still starts the server.
+      const { ctx } = scratchHive(looping(sh!, `hive-restart-loop-${i}`), port, { healthMs: 2_500 });
+      await expect(helper.startAndWait(ctx, "new")).rejects.toMatchObject({ step: "health" satisfies HelperStep });
+      said.push(await stopStarted(ctx));
+      let inside = await startedInside(ctx.record.checkout, madeAt.get(ctx) ?? 0);
+      left.push(inside);
+      // A loop that ran on can fork between the list and the kill, so the test lists again until nothing is left.
+      for (let pass = 0; inside.length > 0 && pass < 5; pass++) {
+        for (const pid of inside) {
+          try {
+            process.kill(pid);
+          } catch {
+            // gone already
+          }
+        }
+        const ended = inside;
+        await waitForAsync(async () => ended.every((pid) => !ctx.deps.alive(pid)));
+        inside = await startedInside(ctx.record.checkout, madeAt.get(ctx) ?? 0);
+      }
+    }
+    // Empty text: the tree ender ended with done, and no fallback to taskkill ran.
+    expect({ said, left }).toEqual({ said: ["", "", "", "", ""], left: [[], [], [], [], []] });
+  }, 240_000);
 });
