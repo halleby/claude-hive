@@ -42,6 +42,7 @@ function detail(over: Partial<CardDetail> = {}): CardDetail {
     build: null,
     check: null,
     setup: null,
+    setupPlace: null,
     port: null,
     feedback: null,
     shipAfterCheck: false,
@@ -99,6 +100,15 @@ describe("TryItPanel setup", () => {
     render(<TryItPanel detail={detail({ setup: { ...doneSetup, status: "running" } })} />);
     expect(screen.getByText("Preparing…")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Prepare it/ })).toBeNull();
+  });
+
+  it("shows the setup's place while it waits its turn, and Preparing… once it runs", () => {
+    const { rerender } = render(<TryItPanel detail={detail({ setup: { ...doneSetup, status: "running" }, setupPlace: 1 })} />);
+    expect(screen.getByText("Waits its turn · 1st")).toBeInTheDocument();
+    expect(screen.queryByText("Preparing…")).toBeNull();
+    rerender(<TryItPanel detail={detail({ setup: { ...doneSetup, status: "running" }, setupPlace: null })} />);
+    expect(screen.getByText("Preparing…")).toBeInTheDocument();
+    expect(screen.queryByText(/Waits its turn/)).toBeNull();
   });
 
   it("folds the folder, commands, address, tests and what's shared into Worktree when done, with Prepare it again", async () => {

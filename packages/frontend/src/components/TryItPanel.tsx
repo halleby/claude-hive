@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { CardDetail, OnceProcess } from "@hive/shared";
+import { ordinal, type CardDetail, type OnceProcess } from "@hive/shared";
 import { api } from "../api/client";
 import { ResultView } from "./ResultParts";
 import { outcomeSection } from "./outcome";
@@ -190,7 +190,11 @@ function TheApp({
         </div>
       ) : null}
       {setup?.status === "running" ? (
-        <p className={styles.muted}>Preparing…</p>
+        // While the setup waits its turn in the hive's one setup queue, its place
+        // (docs/specs/2026-12-18-worktree-setups-take-turns.md, What you see).
+        <p className={styles.muted}>
+          {detail.setupPlace !== null ? `Waits its turn · ${ordinal(detail.setupPlace)}` : "Preparing…"}
+        </p>
       ) : null}
       {setupDone && !hasServers && !once && !hasResult ? (
         <p>Nothing to run: you try this card yourself.</p>

@@ -42,6 +42,7 @@ const detail: CardDetail = {
   build: null,
   check: null,
   setup: null,
+  setupPlace: null,
   port: null,
   feedback: null,
   shipAfterCheck: false,

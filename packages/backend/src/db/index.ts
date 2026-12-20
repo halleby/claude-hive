@@ -243,6 +243,9 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // No foreign key: deleting the chat sets it to null, and the card keeps its copy of the chat.
   { table: "cards", column: "chat_id", type: "TEXT" },
   { table: "cards", column: "queue_ticket", type: "INTEGER" },
+  // The card's ticket in the hive's one setup queue, while its setup waits its turn
+  // (docs/specs/2026-12-18-worktree-setups-take-turns.md).
+  { table: "cards", column: "setup_ticket", type: "INTEGER" },
   // The run-once waits or runs, so a hive restart runs it again; and the How to verify ticks of this Try it visit
   // (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
   { table: "cards", column: "once_active", type: "INTEGER NOT NULL DEFAULT 0" },
@@ -605,6 +608,11 @@ export interface CardRow {
    * lands. Lower lands first (docs/specs/2026-11-29-queue-land-on-main.md).
    */
   queueTicket: number | null;
+  /**
+   * The card's ticket in the hive's one setup queue: held while its setup waits its turn, cleared as the setup starts.
+   * Lower starts first, after the cards in Build, Check and Try it (docs/specs/2026-12-18-worktree-setups-take-turns.md).
+   */
+  setupTicket: number | null;
   /** The card waits for Claude's API; null otherwise. */
   waiting: CardWait | null;
   /** The card is paused; null otherwise (docs/specs/2026-12-04-pause-a-card.md). */
@@ -837,6 +845,11 @@ export class HiveDb {
    * (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, Closing on a lane change).
    */
   onQuestionsClosed?: QuestionsClosed;
+  /**
+   * Called with the card's row after a patch that changed its lane, once the move's transaction is written. The hive
+   * sets it, so the setup queue's places follow every move (docs/specs/2026-12-18-worktree-setups-take-turns.md).
+   */
+  onLaneChanged?: (card: CardRow) => void;
 
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -1257,6 +1270,12 @@ export class HiveDb {
     return r.n;
   }
 
+  /** One more than the highest setup ticket any card holds: joining order across the whole hive. */
+  nextSetupTicket(): number {
+    const r = this.db.prepare("SELECT COALESCE(MAX(setup_ticket), 0) + 1 AS n FROM cards").get() as { n: number };
+    return r.n;
+  }
+
   getCard(id: string): CardRow | undefined {
     const r = this.db.prepare("SELECT * FROM cards WHERE id = ?").get(id);
     return r ? toCard(r) : undefined;
@@ -1270,7 +1289,8 @@ export class HiveDb {
     c: Omit<
       CardRow,
       | "waitingSince" | "checklist" | "judging" | "keeperFixes" | "keeperRounds" | "blockJudged" | "mockup" | "sendBack"
-      | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "onceActive" | "ticks"
+      | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "setupTicket" | "onceActive"
+      | "ticks"
       | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
       | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns" | "dropped"
     > & { chatId?: string | null; waitsFor?: string[] },
@@ -1319,7 +1339,8 @@ export class HiveDb {
       landing: "landing", landed: "landed", shipAfterCheck: "ship_after_check", checklist: "checklist",
       judging: "judging", keeperFixes: "keeper_fixes", keeperRounds: "keeper_rounds", blockJudged: "block_judged",
       mockup: "mockup", sendBack: "send_back", amendment: "amendment", signoffAfterReview: "signoff_after_review",
-      signoffAfterAnswers: "signoff_after_answers", queueTicket: "queue_ticket", onceActive: "once_active",
+      signoffAfterAnswers: "signoff_after_answers", queueTicket: "queue_ticket", setupTicket: "setup_ticket",
+      onceActive: "once_active",
       ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits",
       size: "size", route: "route", paused: "paused", checkRun: "check_run", seed: "seed", smallBugsSent: "small_bugs_sent",
       parkedAt: "parked_at", pauseBeforePlanner: "pause_before_planner", result: "result", stepRuns: "step_runs",
@@ -1429,6 +1450,12 @@ export class HiveDb {
       // Last, so nothing of this move can fail after the hive has heard of the closed items.
       if (closed.length > 0) this.onQuestionsClosed?.(id, laneLeft!, closed, at);
     });
+    // After the transaction, so the hook reads the move as written. A caller's own outer transaction may still roll
+    // it back; the hook only sends places, which the next change sends again.
+    if (this.onLaneChanged) {
+      const card = this.getCard(id);
+      if (card) this.onLaneChanged(card);
+    }
   }
 
   /**
@@ -2271,6 +2298,7 @@ function toCard(r: any): CardRow {
     keeperRounds: r.keeper_rounds ?? 0, blockJudged: !!r.block_judged, mockup: r.mockup ? JSON.parse(r.mockup) : null,
     sendBack: r.send_back ? JSON.parse(r.send_back) : null, amendment: r.amendment ?? null,
     chatId: r.chat_id ?? null, waitingSince: r.waiting_since ?? r.created_at, queueTicket: r.queue_ticket ?? null,
+    setupTicket: r.setup_ticket ?? null,
     waiting: r.waiting ? JSON.parse(r.waiting) : null, turnStatus: r.turn_status ? JSON.parse(r.turn_status) : null,
     waitsFor: r.waits ? JSON.parse(r.waits) : [], size: r.size ? JSON.parse(r.size) : null, route: r.route ? JSON.parse(r.route) : null,
     paused: r.paused ? JSON.parse(r.paused) : null,

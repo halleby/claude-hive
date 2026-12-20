@@ -248,10 +248,14 @@ describe("worktree setup and Try it", () => {
       setupLimitMs = 50;
       hive.close();
       hive = newHive();
-      const { id, setup } = await inRefine();
-      await waitFor(() => setup.interrupted);
-      await waitFor(() => hive.card(id).setup?.status === "failed");
-      expect(hive.card(id).setup!.reason).toBe("It ran longer than 10 minutes and was stopped.");
+      // The limit starts with the setup's run, so it may fall in the git steps before the session or in its turn
+      // (docs/specs/2026-12-18-worktree-setups-take-turns.md, The pump).
+      await hive.addProject(repo.root);
+      const card = hive.createCard(hive.board().projects[0]!.id, "Font", "Make the printer font adjustable.");
+      await hive.moveCard(card.id, "refine");
+      await waitFor(() => hive.card(card.id).setup?.status === "failed");
+      expect(hive.card(card.id).setup!.reason).toBe("It ran longer than 10 minutes and was stopped.");
+      expect(runner.setupTurns.every((t) => t.interrupted)).toBe(true);
     });
 
     it("fails when no block of ports is free", async () => {
@@ -275,7 +279,7 @@ describe("worktree setup and Try it", () => {
       expect(runner.setupTurns).toHaveLength(0);
     });
 
-    it("gives two cards whose setups start together different blocks of ports", async () => {
+    it("gives two cards whose setups join together different blocks of ports", async () => {
       ports.assign = async (taken) => {
         await new Promise((r) => setTimeout(r, 20)); // lsof takes a while
         return [5200, 5210].find((p) => !taken.includes(p)) ?? null;
@@ -285,6 +289,9 @@ describe("worktree setup and Try it", () => {
       const a = hive.createCard(project.id, "Font", "First idea.");
       const b = hive.createCard(project.id, "Font", "Second idea.");
       await Promise.all([hive.moveCard(a.id, "refine"), hive.moveCard(b.id, "refine")]);
+      // One setup runs at a time across the hive (docs/specs/2026-12-18-worktree-setups-take-turns.md).
+      await waitFor(() => runner.setupTurns.length === 1);
+      await lastSetup().end({ kind: "ok", report: setupDone });
       await waitFor(() => runner.setupTurns.length === 2);
       expect(new Set([hive.card(a.id).port, hive.card(b.id).port])).toEqual(new Set([5200, 5210]));
     });

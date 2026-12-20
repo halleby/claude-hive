@@ -1056,7 +1056,8 @@ describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
       limit.hit({ type: "five_hour", resetsAt: RESET, cardId: null, notice: "none" });
       const card = hive.createCard(projectId, title, opening);
       await hive.moveCard(card.id, "refine");
-      await waitFor(() => hive.card(card.id).setup?.status === "done");
+      // The setup queue waits for the hold, so the setup waits, 1st (docs/specs/2026-12-18-worktree-setups-take-turns.md).
+      expect(hive.card(card.id)).toMatchObject({ setup: { status: "running" }, setupPlace: 1 });
       return { id: card.id, sessionId: db.getSessionFor(card.id, "refine", "product-owner")!.id };
     }
 

@@ -86,6 +86,9 @@ export function applyCardEvent(state: CardLive, event: HiveEvent): CardLive {
     case "setup.updated":
       if (event.cardId !== id) return state;
       return { ...state, detail: { ...state.detail, setup: event.setup, port: event.port } };
+    case "setup.place":
+      if (event.cardId !== id) return state;
+      return { ...state, detail: { ...state.detail, setupPlace: event.place } };
     case "app.updated":
       if (event.cardId !== id) return state;
       return {

@@ -31,6 +31,7 @@ const detail: CardDetail = {
   build: null,
   check: null,
   setup: null,
+  setupPlace: null,
   port: null,
   feedback: null,
   shipAfterCheck: false,
@@ -85,6 +86,13 @@ describe("applyCardEvent", () => {
     expect(s.detail.setup).toEqual(setup);
     expect(s.detail.port).toBe(5300);
     expect(applyCardEvent(start, { type: "setup.updated", cardId: "other", setup, port: 1 })).toBe(start);
+  });
+
+  it("applies setup.place to the card's place in the setup queue, and ignores other cards", () => {
+    const s = applyCardEvent(start, { type: "setup.place", cardId: "c1", place: 3 });
+    expect(s.detail.setupPlace).toBe(3);
+    expect(applyCardEvent(s, { type: "setup.place", cardId: "c1", place: null }).detail.setupPlace).toBeNull();
+    expect(applyCardEvent(start, { type: "setup.place", cardId: "other", place: 1 })).toBe(start);
   });
 
   it("applies app.updated to the card's apps and appStopped, and ignores other cards", () => {

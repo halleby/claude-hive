@@ -30,6 +30,7 @@ function detail(review: ReviewState, over: Partial<CardDetail> = {}, text: strin
     build: null,
     check: null,
     setup: null,
+    setupPlace: null,
     port: null,
     feedback: null,
     shipAfterCheck: false,

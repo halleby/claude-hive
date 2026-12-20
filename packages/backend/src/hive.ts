@@ -37,6 +37,7 @@ import {
 } from "./board/moves";
 import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, waitsForYou, whatItWants } from "./board/forYou";
 import { LOOP, chainCards, parkWaitTarget, planWaitCard, waitLink, waitLinks, waitPickRefusal } from "./board/waits";
+import { setupOrder, setupPlaces } from "./board/setupQueue";
 import {
   buildStepsLines, droppedYes, failingBuildSteps, owedCount, owedOf, readBackSteps, resultView, stepBugs, STEP_ASK_AFTER,
   STEP_WHERE,
@@ -1162,6 +1163,13 @@ export class Hive {
   private previousSetup = new Map<string, SetupReport>(); // card id → its last finished setup, while it's prepared again
   private portQueue: Promise<unknown> = Promise.resolve(); // port blocks are handed out one card at a time
   private setupStopped = new Set<string>(); // card ids whose setup you stopped in Build before its turn started
+  // The hive's one setup queue (docs/specs/2026-12-18-worktree-setups-take-turns.md).
+  private setupsRunning = new Set<string>(); // card ids whose setup holds the slot: started by the pump, or a setup turn
+  private setupRun = new Map<string, object>(); // card id → the token of the run the pump started, until it's released
+  private setupRunTimers = new Map<string, ReturnType<typeof setTimeout>>(); // card id → its run's 10 minutes
+  private setupFailedRun = new Map<string, string[]>(); // card id → the failed run-once's lines for its waiting setup
+  private setupPlacesSent = new Map<string, number>(); // card id → the place its page last heard
+  private recovering = false; // recoverAfterRestart runs: the pump starts nothing until it ends
   private deleting = new Set<string>(); // card ids being deleted: late callbacks for them stand down
   private deletingTurns = new Map<string, Set<string>>(); // card id → its interrupted turns that haven't ended yet
   private removingProjects = new Set<string>(); // project ids being removed: gone to every request about them
@@ -1235,7 +1243,13 @@ export class Hive {
       }
     });
     deps.db.onQuestionsClosed = this.questionsClosed;
+    deps.db.onLaneChanged = this.laneChanged;
   }
+
+  /** A card changed lane: a card that waits for its setup may move ahead, or back, in the queue. */
+  private laneChanged = (card: CardRow): void => {
+    if (card.setupTicket !== null) this.sendSetupPlaces();
+  };
 
   /**
    * The card left the lane where these items were asked, and `HiveDb` closed them, inside the move's transaction: one
@@ -1278,8 +1292,11 @@ export class Hive {
   close(): void {
     // Tests build a second hive on the same database: only this hive's hook goes.
     if (this.db.onQuestionsClosed === this.questionsClosed) this.db.onQuestionsClosed = undefined;
+    if (this.db.onLaneChanged === this.laneChanged) this.db.onLaneChanged = undefined;
     this.watch.closeAll();
-    for (const timer of [...this.appTimers.values(), ...this.setupTimers.values()]) clearTimeout(timer);
+    for (const timer of [...this.appTimers.values(), ...this.setupTimers.values(), ...this.setupRunTimers.values()]) {
+      clearTimeout(timer);
+    }
     for (const cancel of this.apiTimers.values()) cancel();
     this.apiTimers.clear();
     this.hold.stop();
@@ -1342,6 +1359,7 @@ export class Hive {
       smallBugsSent: card.smallBugsSent,
       seed: this.seedDetail(card),
       setup: card.setup,
+      setupPlace: card.setupTicket === null ? null : (setupPlaces(this.db.listCards()).get(card.id) ?? null),
       port: card.port,
       feedback: card.feedback,
       shipAfterCheck: card.shipAfterCheck,
@@ -3611,6 +3629,9 @@ export class Hive {
     for (const [itemId] of [...this.waiters]) {
       if (!this.db.getPending(itemId)) this.waiters.delete(itemId);
     }
+    // The row took its ticket with it: the card's place in the setup queue goes quietly, and the next setup starts.
+    for (const id of [cardId, ...chain]) this.setupPlacesSent.delete(id);
+    this.releaseSetup(cardId);
     if (!this.deletingTurns.has(cardId)) this.deleting.delete(cardId);
     for (const id of chain) this.deleting.delete(id);
     for (const id of [cardId, ...chain]) this.deps.hub.emit({ type: "card.deleted", cardId: id });
@@ -3735,7 +3756,7 @@ export class Hive {
         this.db.addEvent(cardId, "park", parked, randomUUID(), at);
         this.db.setIssueStatus(this.db.issuesFor(cardId).filter((i) => UNSETTLED.includes(i.status)).map((i) => i.id), "parked");
         this.db.updateCard(cardId, {
-          lane: "ideas", state: "needs-you", title: card.ideaTitle, parkedAt: at,
+          lane: "ideas", state: "needs-you", title: card.ideaTitle, parkedAt: at, setupTicket: null,
           branch: null, worktreePath: null, brief: null, mockup: null, port: null, setup: null, specPath: null,
           reviewedSpecHash: null, plan: null, build: null, check: null, judging: null, keeperFixes: null, checklist: null,
           feedback: null, sendBack: null, amendment: null, waiting: null, moveError: null,
@@ -3889,6 +3910,8 @@ export class Hive {
       ]) {
         set.delete(cardId);
       }
+      // Its place in the setup queue goes, waiting or running, and the next setup starts.
+      this.releaseSetup(cardId);
       for (const item of closed) this.waiters.delete(item.id);
       for (const sessionId of marked) {
         this.parkWaiters.delete(sessionId);
@@ -3981,7 +4004,7 @@ export class Hive {
         this.db.setIssueStatus(this.db.issuesFor(cardId).filter((i) => UNSETTLED.includes(i.status)).map((i) => i.id), "dropped");
         this.db.updateCard(cardId, {
           lane: "done", state: "needs-you", dropped: { at, from: lane, branchesGone: null },
-          worktreePath: null, port: null, waiting: null, paused: null, queueTicket: null, judging: null,
+          worktreePath: null, port: null, waiting: null, paused: null, queueTicket: null, setupTicket: null, judging: null,
         });
         // The ideas that wait for it go with it; every other card stops waiting for it, so none reads it as on main.
         const changed = chain.length > 0 ? this.db.deleteCards(chain) : [];
@@ -4428,10 +4451,16 @@ export class Hive {
       const seeder = this.db.getSessionFor(cardId, card.lane, SEEDER);
       if (!seeder || !this.turns.has(seeder.id)) this.seederStopped.add(cardId);
     }
-    // Build waits for a setup that is still listing files, before its turn starts: it ends as soon as it gets there.
+    // Build waits for a setup that is still listing files, before its turn starts: it ends as soon as it gets there. One
+    // that still waits its turn in the queue ends at once, so Build goes ahead and the waiting tester ends stopped
+    // (docs/specs/2026-12-18-worktree-setups-take-turns.md, Leaving the queue).
     if ((card.lane === "build" || testerWaits) && card.setup?.status === "running") {
-      const setup = this.db.getSessionFor(cardId, "refine", SETUP);
-      if (!setup || !this.turns.has(setup.id)) this.setupStopped.add(cardId);
+      if (card.setupTicket !== null) {
+        this.endSetup(cardId, { reason: "It was stopped." });
+      } else {
+        const setup = this.db.getSessionFor(cardId, "refine", SETUP);
+        if (!setup || !this.turns.has(setup.id)) this.setupStopped.add(cardId);
+      }
     }
     for (const session of this.cardSessions(cardId)) {
       const running = this.turns.get(session.id);
@@ -4898,15 +4927,16 @@ export class Hive {
   // ---------- the worktree's setup ----------
 
   /**
-   * A setup run for the card's worktree, in the background: the card's ports, the checkout's local files to choose
-   * from, and a new setup session (docs/specs/2026-11-27-worktree-setup-and-try-it.md, Setup).
+   * The card's setup joins the hive's one setup queue (docs/specs/2026-12-18-worktree-setups-take-turns.md, Joining):
+   * marked running at once, Try it's app stopped, then a ticket, and the pump starts it when its turn comes. Every
+   * caller joins through here: the Refine and Build entries, Prepare it again and a retry when the limit lifts.
    */
   private async startSetup(cardId: string): Promise<void> {
     if (this.gone(cardId)) return;
     const card = this.requireCard(cardId);
     if (!card.worktreePath || card.setup?.status === "running") return;
-    // A setup that was listing files when Park came stands down: during the Park, it's noted so a Park that fails ends
-    // it as stopped; after it, the worktree it started for is gone, and a start again has its own
+    // A setup that was stopping Try it's app when Park came stands down: during the Park, it's noted so a Park that
+    // fails ends it as stopped; after it, the worktree it started for is gone, and a start again has its own
     // (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md, Nothing new starts while Park runs).
     const standsDown = (): boolean => {
       if (this.parking.has(cardId)) {
@@ -4919,36 +4949,84 @@ export class Hive {
     for (const s of this.db.sessionsFor(cardId)) {
       if (s.role === SETUP && s.retryOnLift) this.db.updateSession(s.id, { retryOnLift: null });
     }
-    const project = this.db.getProject(card.projectId)!;
     // A re-run that fails keeps the setup that worked before it.
     if (card.setup?.status === "done") this.previousSetup.set(cardId, card.setup);
     else this.previousSetup.delete(cardId);
-    // Marked running at once, so a second start (Build entry, a button) waits for this one instead of racing it.
+    // Marked running at once, so a second start (Build entry, a button) waits for this one instead of racing it. It
+    // reads as running while it waits its turn too, so everything that waits for a setup waits for a queued one.
     this.setSetup(cardId, noSetup());
     this.setupStopped.delete(cardId);
     // What failed when the hive last ran the run-once, read before anything is stopped, for the new session to fix.
     const failed = card.lane === "tryit" ? this.apps.onceStatus(cardId) : null;
-    const failedRun = failed?.state === "failed"
-      ? [
-          "",
-          "The command that runs once failed when the hive ran it in Try it:",
-          `- Command: ${failed.command}`,
-          `- How it ended: ${failed.reason ?? "no reason given"}`,
-          "- Its last output lines:",
-          "```",
-          ...(failed.output.length ? failed.output : ["(no output)"]),
-          "```",
-          "Fix the command from them.",
-        ]
-      : [];
+    if (failed?.state === "failed") {
+      this.setupFailedRun.set(cardId, [
+        "",
+        "The command that runs once failed when the hive ran it in Try it:",
+        `- Command: ${failed.command}`,
+        `- How it ended: ${failed.reason ?? "no reason given"}`,
+        "- Its last output lines:",
+        "```",
+        ...(failed.output.length ? failed.output : ["(no output)"]),
+        "```",
+        "Fix the command from them.",
+      ]);
+    } else {
+      this.setupFailedRun.delete(cardId);
+    }
     try {
       // The setup checks its commands on the card's ports, where the app would be running. The run-once is left not
-      // run: the new setup's end starts it again if it ends done.
+      // run: the new setup's end starts it again if it ends done. Stopped before the ticket, so the pump never starts
+      // a setup beside Try it's app.
       if (card.lane === "tryit") {
         await this.apps.stopOnce(cardId, { idle: true });
         if (this.requireCard(cardId).onceActive) this.db.updateCard(cardId, { onceActive: false });
         await this.apps.stop(cardId);
       }
+    } catch (error) {
+      if (standsDown()) return;
+      return this.endSetup(cardId, { reason: sentence((error as Error).message) });
+    }
+    if (standsDown()) return;
+    this.db.updateCard(cardId, { setupTicket: this.db.nextSetupTicket() });
+    this.pumpSetups();
+    // Still waiting: the one note it adds, in the card's current lane. A setup that starts at once adds none. An
+    // aside, as the setup's other notes are: it never hides an error line's way on
+    // (docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md).
+    const now = this.db.getCard(cardId);
+    if (now?.setupTicket == null) return;
+    const place = setupPlaces(this.db.listCards()).get(cardId);
+    if (place === undefined) return;
+    this.addAside(cardId, now.lane,
+      `The worktree's setup waits its turn, ${ordinal(place)} in the queue. One setup runs at a time across the hive.`);
+  }
+
+  /**
+   * The setup's own run, which only the pump starts: the card's ports, the checkout's local files to choose from, and a
+   * new setup session (docs/specs/2026-11-27-worktree-setup-and-try-it.md, Setup). Its 10 minutes start here, so they
+   * also cover the steps before the session (docs/specs/2026-12-18-worktree-setups-take-turns.md, The pump). `run` is
+   * this run's token: a run the 10 minutes, Park or a Delete have moved past stands down at its next step.
+   */
+  private async runSetup(cardId: string, run: object): Promise<void> {
+    const timer = setTimeout(() => this.setupRanOut(cardId, run), this.deps.setupLimitMs ?? 10 * 60_000);
+    timer.unref?.();
+    this.setupRunTimers.set(cardId, timer);
+    const card = this.requireCard(cardId);
+    // Stands down for a Park (noted, so a Park that fails ends it as stopped), a card that's gone or got another
+    // worktree, or a newer run. Only a run that still holds the slot frees it.
+    const standsDown = (): boolean => {
+      if (this.setupRun.get(cardId) !== run) return true;
+      let down = false;
+      if (this.parking.has(cardId)) {
+        this.setupStoodDown.add(cardId);
+        down = true;
+      } else {
+        down = this.gone(cardId) || this.db.getCard(cardId)?.worktreePath !== card.worktreePath;
+      }
+      if (down) this.releaseSetup(cardId);
+      return down;
+    };
+    const project = this.db.getProject(card.projectId)!;
+    try {
       if (standsDown()) return;
       const role = this.deps.role(SETUP);
       if (card.port === null) {
@@ -4958,7 +5036,7 @@ export class Hive {
       }
       // Where setup points the app's own data: git-ignored by its own .gitignore, so it never lands
       // (docs/specs/2026-12-03-test-data-for-try-it.md, The data folder and setup).
-      const dataFolder = await this.deps.git.ensureDataFolder(card.worktreePath);
+      const dataFolder = await this.deps.git.ensureDataFolder(card.worktreePath!);
       if (standsDown()) return;
       const local = await this.deps.git.listLocalFiles(project.path);
       if (standsDown()) return;
@@ -4986,13 +5064,100 @@ export class Hive {
         list(local.candidates.map((c) => `${c.path} (${human(c.bytes)})`)),
         "",
         junk.length ? `Left out already as junk: ${some(junk)}.` : "Nothing was left out as junk.",
-        ...failedRun,
+        ...(this.setupFailedRun.get(cardId) ?? []),
         "",
         "End with your report.",
       ].join("\n"), this.turnOptions(SETUP));
     } catch (error) {
       if (standsDown()) return;
       this.endSetup(cardId, { reason: sentence((error as Error).message) });
+    }
+  }
+
+  /**
+   * A setup's 10 minutes are up. A running turn is interrupted, and ends with the limit's reason; a held turn keeps the
+   * slot and gets its own 10 minutes as it starts; a setup still in a step before its session ends at once, and the
+   * step stands down when it returns.
+   */
+  private setupRanOut(cardId: string, run: object): void {
+    if (this.setupRun.get(cardId) !== run) return;
+    const session = this.db.getSessionFor(cardId, "refine", SETUP);
+    const turn = session ? this.turns.get(session.id) : undefined;
+    if (session && turn) {
+      this.timedOut.add(session.id);
+      void turn.interrupt();
+      return;
+    }
+    if (session && this.db.heldForSession(session.id)) {
+      this.setupRunTimers.delete(cardId);
+      return;
+    }
+    if (this.db.getCard(cardId)?.setup?.status !== "running") return this.releaseSetup(cardId);
+    this.endSetup(cardId, { reason: "It ran longer than 10 minutes and was stopped." });
+  }
+
+  /**
+   * Starts the next waiting setup, while no setup runs and neither the restart's gate nor the plan's limit holds
+   * (docs/specs/2026-12-18-worktree-setups-take-turns.md, The pump). Safe to call from anywhere. The places go out
+   * either way, so a setup that joins while the gate or the hold stands shows its place at once.
+   */
+  private pumpSetups(): void {
+    if (!this.recovering && !this.deps.gate?.up && !this.hold.standing()) this.startNextSetup();
+    this.sendSetupPlaces();
+  }
+
+  /** The pump's start: the next setup in `setupOrder()`, while no setup holds the slot. */
+  private startNextSetup(): void {
+    // A missed release can't hold the queue for good: a card that's gone, lost its worktree or no longer sets up.
+    for (const id of [...this.setupsRunning]) {
+      const card = this.db.getCard(id);
+      if (card?.worktreePath && card.setup?.status === "running") continue;
+      this.setupsRunning.delete(id);
+      this.setupRun.delete(id);
+      clearTimeout(this.setupRunTimers.get(id));
+      this.setupRunTimers.delete(id);
+    }
+    if (this.setupsRunning.size === 0) {
+      for (const card of setupOrder(this.db.listCards())) {
+        this.db.updateCard(card.id, { setupTicket: null });
+        // A card that lost its worktree while its setup waited, as one that landed after Prepare it again, or whose
+        // setup no longer waits.
+        if (!card.worktreePath || card.setup?.status !== "running") continue;
+        const run = {};
+        this.setupsRunning.add(card.id);
+        this.setupRun.set(card.id, run);
+        void this.runSetup(card.id, run).catch((error: unknown) => this.log(`Setting up card ${card.id} failed: ${String(error)}`));
+        break;
+      }
+    }
+  }
+
+  /**
+   * A setup ended, or left the queue: its slot and its ticket go, the other cards hear their new places, and the next
+   * setup starts. Safe on a card whose row is gone.
+   */
+  private releaseSetup(cardId: string): void {
+    this.setupsRunning.delete(cardId);
+    this.setupRun.delete(cardId);
+    clearTimeout(this.setupRunTimers.get(cardId));
+    this.setupRunTimers.delete(cardId);
+    this.setupFailedRun.delete(cardId);
+    if (this.db.getCard(cardId)?.setupTicket != null) this.db.updateCard(cardId, { setupTicket: null });
+    this.pumpSetups();
+  }
+
+  /** `setup.place` to each card whose place in the queue changed, and a null place to each card that left it. */
+  private sendSetupPlaces(): void {
+    const places = setupPlaces(this.db.listCards());
+    for (const [cardId, place] of places) {
+      if (this.setupPlacesSent.get(cardId) === place) continue;
+      this.setupPlacesSent.set(cardId, place);
+      this.deps.hub.emit({ type: "setup.place", cardId, place });
+    }
+    for (const cardId of [...this.setupPlacesSent.keys()]) {
+      if (places.has(cardId)) continue;
+      this.setupPlacesSent.delete(cardId);
+      this.deps.hub.emit({ type: "setup.place", cardId, place: null });
     }
   }
 
@@ -5051,11 +5216,26 @@ export class Hive {
     this.endSetup(cardId, { done: { ...report, start: report.start.map((s) => ({ ...s, url: openableUrl(s.url) })) } });
   }
 
-  /** A setup ends done or failed: stored, noted in the card's current lane, and Build goes on if it was waiting. */
+  /**
+   * A setup ends done or failed: stored, noted in the card's current lane, and Build goes on if it was waiting. Last,
+   * however it ends, its place in the setup queue frees and the next setup starts.
+   */
   private endSetup(
     cardId: string,
     end: { reason: string; type?: string } | { done: Extract<ReturnType<typeof parseSetupReport>, { status: "done" }> },
-    { continueBuild = true } = {},
+    options: { continueBuild?: boolean } = {},
+  ): void {
+    try {
+      this.endSetupNow(cardId, end, options);
+    } finally {
+      this.releaseSetup(cardId);
+    }
+  }
+
+  private endSetupNow(
+    cardId: string,
+    end: { reason: string; type?: string } | { done: Extract<ReturnType<typeof parseSetupReport>, { status: "done" }> },
+    { continueBuild = true }: { continueBuild?: boolean },
   ): void {
     const card = this.requireCard(cardId);
     const previous = this.previousSetup.get(cardId);
@@ -5156,6 +5336,14 @@ export class Hive {
         card.seed?.state === "running") {
         throw new HttpError(409, "Check's round is under way. Prepare it again once it's done.");
       }
+    }
+    // While the plan's limit holds, the setup would wait in the queue with Try it's app stopped until the reset: it's
+    // refused, and the app keeps running on the earlier setup (docs/specs/2026-12-18-worktree-setups-take-turns.md, The
+    // limit and the restart gate).
+    const hold = this.hold.standing();
+    if (hold) {
+      throw new HttpError(409, `The plan's ${limitWords(hold.type)} holds. ` +
+        (hold.resetsAt ? `Prepare it again after it resets ${resetWhen(hold.resetsAt)}.` : "Prepare it again once it lifts."));
     }
     void this.startSetup(cardId).catch((error: unknown) => this.log(`Setting up card ${cardId} failed: ${String(error)}`));
   }
@@ -9143,8 +9331,20 @@ export class Hive {
    * is resumed once, as for any hands-off lane. A cut-off review, or review turn, gets its own way to start again.
    * A card in Build or Check that nothing is resuming gets a line with Retry, so it's never stuck without a way on;
    * nothing starts a build or a review by itself, since that would spend a long Opus turn without anyone asking.
+   * The setup queue starts nothing until every setup that carries on holds its place, then its pump runs once
+   * (docs/specs/2026-12-18-worktree-setups-take-turns.md, Restart).
    */
   recoverAfterRestart(): void {
+    this.recovering = true;
+    try {
+      this.recoverNow();
+    } finally {
+      this.recovering = false;
+    }
+    this.pumpSetups();
+  }
+
+  private recoverNow(): void {
     // A question or permission belongs to the lane it was asked in: one whose card has left that lane closes now, with
     // its line in that lane's chat, paused cards included, so no resumed turn meets a stale row. Then a Check card with
     // issues waiting for you and no keeper question gets it asked, as the 0a0bce69 bug left one
@@ -9262,8 +9462,13 @@ export class Hive {
       // on once this recovery is done (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, After the
       // restart), so every sweep below passes it by, as it passes a waiting card.
       const held = this.db.heldForCard(card.id).length > 0;
-      if (card.setup?.status === "running" && !(setup && (this.turns.has(setup.id) || this.db.heldForSession(setup.id)))) {
-        this.endSetup(card.id, { reason: "The hive stopped before it finished." }, { continueBuild: false });
+      // A setup that waits its turn in the queue stays there, and starts in its turn. A held setup turn holds the
+      // queue's slot until it starts after this recovery and ends, so the pump starts no second setup beside it.
+      if (card.setup?.status === "running" && card.setupTicket === null) {
+        if (setup && this.db.heldForSession(setup.id)) this.setupsRunning.add(card.id);
+        else if (!(setup && this.turns.has(setup.id))) {
+          this.endSetup(card.id, { reason: "The hive stopped before it finished." }, { continueBuild: false });
+        }
       }
       // A paused card is passed by in every sweep below, as a waiting or held card is: no cut-off line, no sign-off, no
       // way-on line and no app. Resume starts what it needs (docs/specs/2026-12-04-pause-a-card.md, Restarts).
@@ -9776,6 +9981,8 @@ export class Hive {
     entries.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
     this.runEntries(entries);
     this.hold.countChanged();
+    // The setup queue waited for the hold: its next setup starts now.
+    this.pumpSetups();
   }
 
   /** Runs each entry in turn; one that throws is logged and the rest still run. */
@@ -10203,7 +10410,7 @@ export class Hive {
         this.log(`Ending session ${sessionId}'s process failed: ${String(error)}`);
       }
     }
-    for (const timer of this.setupTimers.values()) clearTimeout(timer);
+    for (const timer of [...this.setupTimers.values(), ...this.setupRunTimers.values()]) clearTimeout(timer);
     return killed;
   }
 
@@ -10227,6 +10434,11 @@ export class Hive {
         continue;
       }
       const session = row.sessionId ? this.db.getSession(row.sessionId) : undefined;
+      // A setup's row (the one background turn) ends its setup instead, so the setup queue's slot frees.
+      if (!session && row.background && card.setup?.status === "running") {
+        this.endSetup(card.id, { reason: "The turn that waited for the restart is gone." });
+        continue;
+      }
       if (!session) {
         this.addError(card.id, card.lane, "The turn that waited for the restart is gone. Retry starts it again.", ["retry"]);
         this.settle(card.id);
@@ -10269,6 +10481,15 @@ export class Hive {
       const step = session.role === LANE_ROLE.build ? this.runningStepOf(this.requireCard(card.id)) : null;
       if (keeper) this.keeperFailed(card.id, line);
       else if (step) this.stepFailed(card.id, step, `it couldn't start: ${sentence((error as Error).message)}`);
+      // A held setup turn holds the setup queue's slot: it ends as a setup that couldn't start, so the slot frees and
+      // Build goes ahead (docs/specs/2026-12-18-worktree-setups-take-turns.md, The pump).
+      else if (session.role === SETUP) {
+        if (this.requireCard(card.id).setup?.status === "running") {
+          this.endSetup(card.id, { reason: `It couldn't start: ${sentence((error as Error).message)}` });
+        } else {
+          this.releaseSetup(card.id);
+        }
+      }
       else this.addError(card.id, lane, line, ["retry"]);
       this.settle(card.id);
     }
@@ -10292,6 +10513,8 @@ export class Hive {
         this.log(`Starting the next landing of project ${projectId} failed: ${String(error)}`);
       }
     }
+    // The setup queue waited for the gate too. After the held turns, so a held setup turn takes the slot first.
+    this.pumpSetups();
     return started;
   }
 
@@ -10470,7 +10693,11 @@ export class Hive {
     // A turn on the session is moving on from a turn that hit the limit: its pending retry goes.
     if (this.db.getSession(sessionId)?.retryOnLift) this.db.updateSession(sessionId, { retryOnLift: null });
     if (session.lane === "spec") this.refreshSpec(cardId);
-    if (session.role === SETUP || session.role === SEEDER) {
+    // Every setup turn holds the setup queue's slot: one the pump started, one resumed after a restart, and a held one
+    // that starts after the gate goes down (docs/specs/2026-12-18-worktree-setups-take-turns.md, The pump).
+    if (session.role === SETUP) this.setupsRunning.add(cardId);
+    // A setup the pump started has its 10 minutes from runSetup already; any other setup turn gets its own here.
+    if (session.role === SEEDER || (session.role === SETUP && !this.setupRunTimers.has(cardId))) {
       // An install prompt or a server that never returns mustn't hang setup, and Build with it; nor the seeder, and the
       // tester or Try it with it. They share the limit (docs/specs/2026-12-03-test-data-for-try-it.md, The seeder's turn).
       const timer = setTimeout(() => {

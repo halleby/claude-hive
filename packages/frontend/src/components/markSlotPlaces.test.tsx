@@ -121,7 +121,7 @@ describe("the mark slot in each place", () => {
       id: "c1", projectId: "p1", projectName: "flux", projectColor: "blue", projectIcon: "anchor", title: "Adjustable font",
       ideaTitle: "i", ideaText: "i", lane: "refine", state: "needs-you", moveError: null, queuePlace: null, waiting: null,
       turnStatus: null, waitsFor: [], branch: null, worktreePath: null, brief: null, mockup: null, spec: null, specPath: null,
-      plan: null, build: null, check: null, setup: null, port: null, feedback: null, shipAfterCheck: false, checklist: null,
+      plan: null, build: null, check: null, setup: null, setupPlace: null, port: null, feedback: null, shipAfterCheck: false, checklist: null,
       apps: [], appStopped: false, once: null, ticks: {}, issues: [], decisions: [], chat: [], pastChats: {},
       history: { plans: [], builds: [], checks: [], tryit: [] }, pending: null, turnRunning: false, landed: null, landing: false,
       sendBack: null, amendment: null, fromChat: null, sessionCount: 0, waitedBy: [],

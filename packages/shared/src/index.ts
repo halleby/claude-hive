@@ -1460,6 +1460,12 @@ export interface CardDetail extends CardSummary {
   check: CheckRound | null;
   /** The worktree's setup, once one has started. */
   setup: SetupReport | null;
+  /**
+   * The card's place in the hive's one setup queue, 1 starting next, while its setup waits its turn; null when it has
+   * no ticket, as once its setup has started. Worked out from the tickets, never stored
+   * (docs/specs/2026-12-18-worktree-setups-take-turns.md).
+   */
+  setupPlace: number | null;
   /** The first of the card's CARD_PORTS ports, once it has them. */
   port: number | null;
   /** Your Try it feedback, or Ship's reason for sending the card back, while the developer works on it. */
@@ -2193,6 +2199,11 @@ export type HiveEvent =
   /** The spec keeper judged issues, or your answers changed them, while the card stays in its lane. */
   | { type: "issues.updated"; cardId: string; issues: SpecIssue[] }
   | { type: "setup.updated"; cardId: string; setup: SetupReport; port: number | null }
+  /**
+   * The card's place in the setup queue changed: `CardDetail.setupPlace` as it is now, null once it left the queue.
+   * Sent only to cards whose place changed. Home doesn't listen to it, so a moving queue never reloads Home.
+   */
+  | { type: "setup.place"; cardId: string; place: number | null }
   | { type: "app.updated"; cardId: string; apps: AppProcess[]; appStopped: boolean; once: OnceProcess | null }
   /** A How to verify tick was set or cleared: the card's ticks as now stored. Never reloads Home. */
   | { type: "ticks.updated"; cardId: string; ticks: Record<string, TickMark> }

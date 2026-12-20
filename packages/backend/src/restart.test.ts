@@ -274,23 +274,25 @@ describe("the restart's gate", { timeout: 30_000 }, () => {
       expect(db.amendmentsFor(id).at(-1)!.step).toBe("amending");
     });
 
-    it("holds two rows for a card entering Refine: setup quietly, and the product owner with a note", async () => {
+    it("holds the product owner with a note for a card entering Refine, and its setup waits in the queue", async () => {
       const card = hive.createCard(projectId, "New", "Make it adjustable.");
       gate.raise();
       const setups = runner.setupTurns.length;
       await hive.moveCard(card.id, "refine");
-      await waitFor(() => heldOf(card.id).length === 2);
+      await waitFor(() => heldOf(card.id).length === 1);
       expect(runner.setupTurns).toHaveLength(setups);
       expect(turnsOf("product-owner", card.id)).toHaveLength(0);
+      // The setup queue waits for the gate: a ticket, and no held row (docs/specs/2026-12-18-worktree-setups-take-turns.md).
       const rows = heldOf(card.id);
-      expect(rows.map((r) => r.background).sort()).toEqual([false, true]);
+      expect(rows.map((r) => r.background)).toEqual([false]);
+      expect(db.getCard(card.id)!.setupTicket).not.toBeNull();
       expect(hive.card(card.id)).toMatchObject({ lane: "refine", state: "working", waiting: { kind: "restart" } });
       expect(notes(card.id).filter((n) => n.includes("restart"))).toEqual([
         "The hive is about to restart, so the product owner starts after it.",
       ]);
       await waitFor(() => gate.inFlight === 0);
       gate.lower();
-      expect(hive.afterGateDown("cancel")).toBe(2);
+      expect(hive.afterGateDown("cancel")).toBe(1);
       await waitFor(() => hive.card(card.id).setup?.status === "done");
       expect(turnsOf("product-owner", card.id)).toHaveLength(1);
       expect(runner.setupTurns).toHaveLength(setups + 1);
@@ -590,7 +592,7 @@ describe("the restart's gate", { timeout: 30_000 }, () => {
       expect(lastOf("product-owner", id).request.message).toBe("Per printer.");
     });
 
-    it("holds a setup's retry as a background held row", async () => {
+    it("joins a setup's retry to the setup queue, which starts it once the gate comes down", async () => {
       runner.holdSetup = true;
       const card = hive.createCard(projectId, "Setup", "Set it up.");
       await hive.moveCard(card.id, "refine");
@@ -601,9 +603,16 @@ describe("the restart's gate", { timeout: 30_000 }, () => {
       expect(db.getSession(setup.request.sessionId)!.retryOnLift).not.toBeNull();
       gate.raise();
       hive.retryAll();
-      await waitFor(() => heldOf(card.id).some((h) => h.background));
+      // The setup queue waits for the gate: a ticket, and no held row (docs/specs/2026-12-18-worktree-setups-take-turns.md).
+      await waitFor(() => db.getCard(card.id)!.setupTicket !== null);
+      expect(heldOf(card.id).filter((h) => h.background)).toEqual([]);
       expect(runner.setupTurns).toHaveLength(1);
       expect(db.getSession(setup.request.sessionId)!.retryOnLift).toBeNull();
+      await waitFor(() => gate.inFlight === 0);
+      gate.lower();
+      hive.afterGateDown("cancel");
+      await waitFor(() => runner.setupTurns.length === 2);
+      expect(db.getCard(card.id)!.setupTicket).toBeNull();
     });
 
     it("holds a project chat's retry in the chat's held row", async () => {

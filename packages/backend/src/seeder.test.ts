@@ -109,7 +109,11 @@ describe("the seeder", { timeout: 30_000 }, () => {
     apiTimers = captured();
     return new Hive({
       db, hub, git, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir, today: () => "2026-12-05",
-      apps, ports, dataDir, limit, timer: apiTimers.timer, ...(setupLimitMs ? { setupLimitMs } : {}),
+      apps, ports, dataDir, limit, timer: apiTimers.timer,
+      // Read as each setup's run or seeder turn starts, so a test can set it between the two.
+      get setupLimitMs() {
+        return setupLimitMs;
+      },
       rulebooks: {
         get: () => (rules.length ? { path: "docs/hive/rulebook.md", blob: "b", groups: rules, unread: 0, changed: null } : null),
         refresh: async () => undefined,
@@ -380,9 +384,11 @@ describe("the seeder", { timeout: 30_000 }, () => {
     }
 
     it("stops a seeder that runs longer than the setup's limit", async () => {
-      setupLimitMs = 50;
-      hive.close();
-      hive = newHive();
+      // The setup's run starts with the default limit, and the seeder with 50 ms: the limit is set once the setup is
+      // done, since the setup's 10 minutes also cover its git steps (docs/specs/2026-12-18-worktree-setups-take-turns.md).
+      hub.subscribe((e) => {
+        if (e.type === "setup.updated" && e.setup.status === "done") setupLimitMs = 50;
+      });
       const { id, seeder } = await seeding();
       await waitFor(() => seeder.interrupted);
       await waitFor(() => waitsOnYou(hive.card(id)));

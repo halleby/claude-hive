@@ -104,6 +104,21 @@ describe("ForYouProvider", () => {
     expect(spy.mock.calls.length).toBeGreaterThan(1);
   });
 
+  it("doesn't reload on setup.place: a moving setup queue never reloads Home", () => {
+    const spy = vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    render(
+      <ForYouProvider>
+        <Probe />
+      </ForYouProvider>,
+    );
+    expect(spy).toHaveBeenCalledTimes(1);
+    act(() => {
+      listeners.forEach((l) => l({ type: "setup.place", cardId: "a", place: 2 }));
+      listeners.forEach((l) => l({ type: "setup.place", cardId: "a", place: null }));
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
   it("reloads on mockup.updated, so a Mockup entry links to the designer's newest mockup", () => {
     const spy = vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
     render(
