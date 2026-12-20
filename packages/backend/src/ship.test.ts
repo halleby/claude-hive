@@ -16,7 +16,7 @@ import type { Role, TurnOutcome, TurnUsage } from "./sessions/types";
 import type { Schedule } from "./usage/limitHold";
 import { COMMIT_SCHEMA } from "./spec/reports";
 import {
-  FakeProbe, FakeRunner, FakeTranscripts, type FakeTurn, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
+  FakeProbe, FakeRunner, FakeTranscripts, type FakeTurn, makeBareRemote, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -69,7 +69,7 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 60_000 : 30_000 
     const base = mkdtempSync(join(tmpdir(), "hive-origin-"));
     bare = join(base, "origin.git");
     other = join(base, "other");
-    sh(base, "init", "-q", "--bare", "-b", "main", bare);
+    makeBareRemote(bare);
     repo.git("remote", "add", "origin", bare);
     repo.git("push", "-q", "origin", "main");
     hive = newHive();
@@ -89,8 +89,9 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 60_000 : 30_000 
 
   /** Someone else pushes to origin/main. */
   function pushFromElsewhere(file: string, content: string) {
+    // A fresh clone is already up to date: only a clone from an earlier push pulls.
     if (!existsSync(other)) sh(join(bare, ".."), "clone", "-q", bare, other);
-    sh(other, "pull", "-q", "origin", "main");
+    else sh(other, "pull", "-q", "origin", "main");
     writeFileSync(join(other, file), content);
     sh(other, "add", "-A");
     sh(other, "commit", "-q", "-m", `elsewhere: ${file}`);
@@ -730,7 +731,9 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 60_000 : 30_000 
 
 // docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md, Ship's committer. Cards go straight into Ship on a
 // branch of their own, as in queue.test.ts; the hive's own waits run on a captured timer, fired by hand.
-describe("Ship's committer and Claude's API", { timeout: 30_000 }, () => {
+// Windows: two landings took up to 31.4 s beside two other full suites, so 2× that, rounded up
+// (docs/changelog/2026-12-19-backend-tests-beside-two-suites.md).
+describe("Ship's committer and Claude's API", { timeout: process.platform === "win32" ? 70_000 : 30_000 }, () => {
   let db: HiveDb;
   let hub: EventHub;
   let runner: FakeRunner;
@@ -779,7 +782,7 @@ describe("Ship's committer and Claude's API", { timeout: 30_000 }, () => {
     repo.git("config", "gc.auto", "0");
     base = mkdtempSync(join(tmpdir(), "hive-limit-ship-"));
     bare = join(base, "origin.git");
-    sh(base, "init", "-q", "--bare", "-b", "main", bare);
+    makeBareRemote(bare);
     repo.git("remote", "add", "origin", bare);
     repo.git("push", "-q", "origin", "main");
     timers = [];

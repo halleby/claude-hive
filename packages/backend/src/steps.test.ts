@@ -16,8 +16,8 @@ import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
 import { STEP_SCHEMA, VERIFY_SCHEMA } from "./spec/reports";
 import {
-  FakeProbe, FakeRunner, FakeTranscripts, keeperReport, makeRepo, makeSpecFormat, RESULT_NONE, waitFor, withResult,
-  type FakeTurn, type TempRepo, waitsOnYou} from "./testing";
+  FakeProbe, FakeRunner, FakeTranscripts, keeperReport, makeBareRemote, makeRepo, makeSpecFormat, RESULT_NONE, waitFor,
+  withResult, type FakeTurn, type TempRepo, waitsOnYou} from "./testing";
 
 const brief = {
   title: "Review page", problem: "The page is stale.", whoItsFor: "Reviewers",
@@ -73,7 +73,7 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
     repo = makeRepo();
     const base = mkdtempSync(join(tmpdir(), "hive-origin-"));
     bare = join(base, "origin.git");
-    sh(base, "init", "-q", "--bare", "-b", "main", bare);
+    makeBareRemote(bare);
     repo.git("remote", "add", "origin", bare);
     repo.git("push", "-q", "origin", "main");
     hive = newHive();

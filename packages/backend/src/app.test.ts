@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -14,7 +13,8 @@ import { Hive } from "./hive";
 import { Notifier, Presence } from "./notifications";
 import { Rulebooks } from "./rulebook";
 import {
-  CAN_SYMLINK, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, okUsageRead, type TempRepo,
+  CAN_SYMLINK, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeBareRemote, makeRepo, okUsageRead,
+  type TempRepo,
 } from "./testing";
 import { UsageService } from "./usage";
 import { subscriptionId } from "./usage/subscription";
@@ -808,14 +808,11 @@ describe("a project's rulebook (docs/specs/2026-11-30-project-rulebook-with-rule
   /** Holds Save at its fetch while set, so a second Save meets the first one running. */
   let gate: Promise<void> | null;
 
-  const sh = (cwd: string, ...args: string[]) =>
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
-
   beforeEach(async () => {
     repo = makeRepo();
     originDir = mkdtempSync(join(tmpdir(), "hive-rulebook-route-"));
     bare = join(originDir, "origin.git");
-    sh(originDir, "init", "-q", "--bare", "-b", "main", bare);
+    makeBareRemote(bare);
     repo.git("remote", "add", "origin", bare);
     repo.git("push", "-q", "origin", "main");
     repo.git("fetch", "-q", "origin");

@@ -17,7 +17,8 @@ import type { Role } from "./sessions/types";
 import { STEP_SCHEMA } from "./spec/reports";
 import { MARKED_DONE_SAID, recordLine } from "./spec/record";
 import {
-  FakeProbe, FakeRunner, FakeTranscripts, makeRepo, makeSpecFormat, waitFor, withResult, type FakeTurn, type TempRepo,
+  FakeProbe, FakeRunner, FakeTranscripts, makeBareRemote, makeRepo, makeSpecFormat, waitFor, withResult, type FakeTurn,
+  type TempRepo,
 } from "./testing";
 
 const brief = {
@@ -81,7 +82,7 @@ describe("a step only you can fix", { timeout: process.platform === "win32" ? 18
     repo = makeRepo();
     const base = mkdtempSync(join(tmpdir(), "hive-origin-"));
     bare = join(base, "origin.git");
-    sh(base, "init", "-q", "--bare", "-b", "main", bare);
+    makeBareRemote(bare);
     repo.git("remote", "add", "origin", bare);
     repo.git("push", "-q", "origin", "main");
     hive = newHive();

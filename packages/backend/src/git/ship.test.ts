@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeRepo, type TempRepo } from "../testing";
+import { makeBareRemote, makeRepo, type TempRepo } from "../testing";
 import { createCardWorktree, ensureWorktreesExcluded } from "./index";
 import {
   commitTree, discardChanges, knownBase, mainBase, mainCheckout, moveLocalMain, pushMain, removeCardWorktree, squashTree,
@@ -26,7 +26,7 @@ describe("Ship's git", () => {
     const base = mkdtempSync(join(tmpdir(), "hive-origin-"));
     bare = join(base, "origin.git");
     other = join(base, "other");
-    sh(base, "init", "-q", "--bare", "-b", "main", bare);
+    makeBareRemote(bare);
     repo.git("remote", "add", "origin", bare);
     repo.git("push", "-q", "origin", "main");
     await ensureWorktreesExcluded(repo.root);

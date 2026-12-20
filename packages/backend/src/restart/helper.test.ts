@@ -540,7 +540,9 @@ describe("stopping the old hive", () => {
   });
 });
 
-describe("starting the hive", () => {
+// Windows: a scratch hive's npm start took up to 22.4 s beside two other full suites, so 2× that, rounded up; elsewhere
+// the config's default (docs/changelog/2026-12-19-backend-tests-beside-two-suites.md).
+describe("starting the hive", { timeout: process.platform === "win32" ? 50_000 : 5_000 }, () => {
   const scratch: Context[] = [];
   /** When each scratch hive was made: what it started is younger. */
   const madeAt = new Map<Context, number>();

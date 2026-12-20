@@ -7,17 +7,14 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
 - **Roles are enforced only by their instructions** — every session runs with full access in auto mode, so a
   reviewer told not to edit, or a blind spec reviewer told what to read, can still do otherwise. A per-role
   permissions policy is parked. Surfaced by `2026-11-26-full-access-auto-mode`.
-- **Backend tests still time out under more load than one other suite on Windows** — beside one other full suite
-  every git-heavy group stays under its limit (`2026-12-16-tests-pass-under-load-on-windows`), but with several cards'
-  suites at once `packages/backend/src/ship.test.ts`'s "Ship's committer and Claude's API" group took 36.8 s and
-  40.0 s against its 30 s, and `src/rulebook/index.test.ts` "refuses a rulebook that changed on main since Edit, then
-  Save over it replaces it" 37.0 s against 30 s. Each git process takes 110–350 ms to start on that PC, and a
-  landing runs tens of them. `git receive-pack` still starts a detached `git maintenance run --auto` for each push into
-  a test's bare remote (54 in one `ship.test.ts` run), since git clears `GIT_CONFIG_COUNT` for it. Ship's two test
-  runs (`2026-12-08-ship-lands-when-no-test-file-fails-twice`) still hide these from a landing. The landing of
-  `2026-12-16-build-refuses-a-card-without-a-worktree` failed its first run on 3 tests in `src/keeper.test.ts`, 3 in
-  `src/tester.test.ts`, 1 in `src/queue.test.ts` and 1 in `src/preview/windowsProcesses.test.ts`, at 27–75 s against
-  the 20 s test timeout. Each passed alone in 6–17 s, and the second run went past Ship's 20-minute limit.
+- **A full test run beside other suites outruns Ship's 20-minute limit on Windows** — beside two other full suites,
+  root `npm test` passes but takes 1733–1767 s, against `LANDING_TEST_LIMIT_MS` (1200 s) in
+  `packages/backend/src/hive.ts`, so a landing beside two other cards' suites fails on time
+  (`2026-12-19-backend-tests-beside-two-suites`). Beside a third suite, `src/rulebook/index.test.ts` "refuses a
+  rulebook that changed on main since Edit, then Save over it replaces it" took 37.0 s against its 30 s. Also open:
+  `src/preview/windowsProcesses.test.ts` "keeps a command line's “ ” and ø in Constrained Language Mode, in both
+  calls" failed at 2.1 s in the first test run of the landing of `2026-12-16-build-refuses-a-card-without-a-worktree`,
+  and passed 10 runs of 10 beside two suites; its cause is unknown.
 - **The restart helper's kill can miss what npm starts meanwhile, on Windows** — `endStarted` in
   `scripts/restart-hive.mjs` ends the launcher with `taskkill /F /T`, which ends the tree as it reads it: a
   `node server.cjs` that npm starts after the read runs on, holding the checkout and the port. Found by reading, and

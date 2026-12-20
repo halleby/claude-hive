@@ -2,10 +2,10 @@
 // throwaway git repos in a temp folder (tests never touch a real project repo).
 import { execFileSync } from "node:child_process";
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { connect, createServer, type AddressInfo, type Server } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { SDKUsageReport } from "@anthropic-ai/claude-agent-sdk";
 import type {
   HiveEvent, NotifyPlatform, NotifyStatus, PlainIssue, PlaySoundResult, TestNotificationResult,
@@ -446,17 +446,30 @@ export function makeRepo(options: { branch?: string; claudeMd?: boolean } = {}):
   const root = join(base, "repo");
   mkdirSync(root, { recursive: true });
   git(root, "init", "-q", "-b", options.branch ?? "main");
-  // A local identity, so the hive's own commits (sign-off) work without the machine's global git config.
-  git(root, "config", "user.name", "Test");
-  git(root, "config", "user.email", "test@example.com");
-  // Files come out of git as written, whatever the machine's core.autocrlf: on Windows it's often true, and the
-  // repo's worktrees would then check out "card\r\n" where a test wrote "card\n".
-  git(root, "config", "core.autocrlf", "false");
+  // One write instead of a `git config` process per key, as each git process takes 110-350 ms to start on Windows
+  // (docs/changelog/2026-12-19-backend-tests-beside-two-suites.md). A local identity, so the hive's own commits
+  // (sign-off) work without the machine's global git config. And files come out of git as written, whatever the
+  // machine's core.autocrlf: on Windows it's often true, and the repo's worktrees would then check out "card\r\n" where
+  // a test wrote "card\n". Git reads a second [core] section as part of the first.
+  appendFileSync(join(root, ".git", "config"),
+    "[user]\n\tname = Test\n\temail = test@example.com\n[core]\n\tautocrlf = false\n");
   writeFileSync(join(root, "app.txt"), "hello\n");
   if (options.claudeMd) writeFileSync(join(root, "CLAUDE.md"), "# Test project\n");
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", "init");
   return { root, git: (...args) => git(root, ...args), cleanup: () => removeTemp(base) };
+}
+
+/**
+ * A bare repo on `main` at `path`, for a test's origin, with `maintenance.auto` off in its own config. Each push into it
+ * runs `receive-pack` there, which starts a `git maintenance run --auto` child that the push waits for. The env's
+ * `maintenance.auto` in vitest.config.ts doesn't reach it: `receive-pack` reads the bare's config, and git unsets
+ * `GIT_CONFIG_COUNT` for it (docs/changelog/2026-12-16-tests-pass-under-load-on-windows.md,
+ * docs/changelog/2026-12-19-backend-tests-beside-two-suites.md).
+ */
+export function makeBareRemote(path: string): void {
+  git(dirname(path), "init", "-q", "--bare", "-b", "main", path);
+  appendFileSync(join(path, "config"), "[maintenance]\n\tauto = false\n");
 }
 
 /**

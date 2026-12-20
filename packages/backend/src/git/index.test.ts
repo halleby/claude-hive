@@ -26,7 +26,7 @@ import {
   repoAt,
   worktreeStatus,
 } from "./index.js";
-import { removeTemp } from "../testing.js";
+import { makeBareRemote, removeTemp } from "../testing.js";
 
 const dirs: string[] = [];
 function tmp(): string {
@@ -96,7 +96,7 @@ describe("repoAt", () => {
   it("names the bare repo, not the worktree, for a worktree of a bare repo, and says it isn't a work tree", async () => {
     const d = tmp();
     const bare = join(d, "bare.git");
-    git(d, "init", "-q", "--bare", "-b", "main", bare);
+    makeBareRemote(bare);
     const emptyTree = git(bare, "hash-object", "-t", "tree", "-w", "/dev/null").trim();
     const commit = git(bare, "commit-tree", "-m", "init", emptyTree).trim();
     git(bare, "update-ref", "refs/heads/main", commit);

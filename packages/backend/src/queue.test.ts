@@ -16,7 +16,9 @@ import { Hive, queuePlaces, type GitService } from "./hive";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
-import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, waitsOnYou } from "./testing";
+import {
+  FakeProbe, FakeRunner, makeBareRemote, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, waitsOnYou,
+} from "./testing";
 
 const sh = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" }).trim();
@@ -68,10 +70,7 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_
     repo.git("config", "gc.auto", "0");
     base = mkdtempSync(join(tmpdir(), "hive-queue-"));
     bare = join(base, "origin.git");
-    sh(base, "init", "-q", "--bare", "-b", "main", bare);
-    // The same in origin: each push's receive-pack starts a detached maintenance there, which the env's maintenance.auto
-    // doesn't reach, as git clears it for receive-pack (docs/changelog/2026-12-16-tests-pass-under-load-on-windows.md).
-    sh(bare, "config", "maintenance.auto", "false");
+    makeBareRemote(bare);
     repo.git("remote", "add", "origin", bare);
     repo.git("push", "-q", "origin", "main");
     hive = newHive();

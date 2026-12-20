@@ -1,6 +1,5 @@
 // A project's rulebook reaching its sessions (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md, What a
 // session gets): a real Rulebooks on a throwaway repo with a bare origin, and the fake runner's requests.
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +14,9 @@ import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import { Rulebooks } from "./rulebook";
 import type { Role, TurnRequest } from "./sessions/types";
-import { FakeProbe, FakeRunner, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult } from "./testing";
+import {
+  FakeProbe, FakeRunner, keeperReport, makeBareRemote, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult,
+} from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -43,9 +44,6 @@ const RIDER_HEAD = "This project's rulebook adds these rules for this job:";
 const FORMAT_MD = "# What a spec contains\nWrite a spec.\n";
 const ORDER = ["product-owner", "setup", "designer", "spec-writer", "spec-reviewer", "planner", "developer", "reviewer", "committer"];
 
-const sh = (cwd: string, ...args: string[]) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
-
 describe("the project rulebook in sessions", { timeout: 60_000 }, () => {
   let db: HiveDb;
   let hub: EventHub;
@@ -72,7 +70,7 @@ describe("the project rulebook in sessions", { timeout: 60_000 }, () => {
     repo = makeRepo();
     originDir = mkdtempSync(join(tmpdir(), "hive-rulebook-origin-"));
     const bare = join(originDir, "origin.git");
-    sh(originDir, "init", "-q", "--bare", "-b", "main", bare);
+    makeBareRemote(bare);
     repo.git("remote", "add", "origin", bare);
     repo.git("push", "-q", "origin", "main");
     repo.git("fetch", "-q", "origin");

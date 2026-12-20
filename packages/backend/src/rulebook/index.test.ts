@@ -1,7 +1,7 @@
 // The Rulebooks cache and Save, on throwaway repos with a bare origin
 // (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md, The cache and Save).
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -10,7 +10,7 @@ import type { ProjectRow } from "../db";
 import { EventHub } from "../events";
 import * as git from "../git";
 import { HttpError } from "../hive";
-import { makeRepo, type TempRepo } from "../testing";
+import { makeBareRemote, makeRepo, type TempRepo } from "../testing";
 import { parseRulebook, writeRulebook } from "./format";
 import { Rulebooks } from "./index";
 
@@ -36,7 +36,7 @@ describe("Rulebooks", { timeout: 30_000 }, () => {
     bare = join(originDir, "origin.git");
     other = join(originDir, "other");
     if (withOrigin) {
-      sh(originDir, "init", "-q", "--bare", "-b", "main", bare);
+      makeBareRemote(bare);
       repo.git("remote", "add", "origin", bare);
       repo.git("push", "-q", "origin", "main");
       repo.git("fetch", "-q", "origin");
@@ -66,9 +66,10 @@ describe("Rulebooks", { timeout: 30_000 }, () => {
 
   /** Someone else pushes to origin/main from a clone. */
   function pushFromElsewhere(file: string, content: string) {
+    // A fresh clone is already up to date: only a clone from an earlier push pulls.
     if (!existsSync(other)) sh(originDir, "clone", "-q", bare, other);
-    sh(other, "pull", "-q", "origin", "main");
-    execFileSync("mkdir", ["-p", join(other, file, "..")]);
+    else sh(other, "pull", "-q", "origin", "main");
+    mkdirSync(join(other, file, ".."), { recursive: true });
     writeFileSync(join(other, file), content);
     sh(other, "add", "-A");
     sh(other, "commit", "-q", "-m", `elsewhere: ${file}`);

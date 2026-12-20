@@ -1,10 +1,9 @@
 // The rulebook's git on throwaway repos (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md, Save).
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeRepo, type TempRepo } from "../testing";
+import { makeBareRemote, makeRepo, type TempRepo } from "../testing";
 import { blobAt, commitFileOnBase, lastChange, readBlob } from "./rulebook";
 
 const PATH = "docs/hive/rulebook.md";
@@ -33,7 +32,7 @@ describe("the rulebook's git", () => {
   function withOrigin(): string {
     const base = mkdtempSync(join(tmpdir(), "hive-origin-"));
     const bare = join(base, "origin.git");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare]);
+    makeBareRemote(bare);
     g("remote", "add", "origin", bare);
     g("push", "-q", "origin", "main");
     g("fetch", "-q", "origin", "main");

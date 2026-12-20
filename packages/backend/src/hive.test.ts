@@ -8,7 +8,7 @@ import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
 import { answerAsMessage, chatAsMessage, chatResult, Hive, HttpError, sayWaiting } from "./hive";
-import { FakeProbe, FakeRunner, makeRepo, settle, type TempRepo, waitFor } from "./testing";
+import { FakeProbe, FakeRunner, makeBareRemote, makeRepo, settle, type TempRepo, waitFor } from "./testing";
 
 const brokenRoles = new Set<string>();
 const role = (name: string) => {
@@ -155,7 +155,7 @@ describe("Hive", () => {
     it("names the bare repo or separate git dir for their worktrees, without telling you to add it", async () => {
       const d = temp();
       const bare = join(d, "bare.git");
-      gitIn(d, "init", "-q", "--bare", "-b", "main", bare);
+      makeBareRemote(bare);
       const emptyTree = gitIn(bare, "hash-object", "-t", "tree", "-w", "/dev/null");
       gitIn(bare, "update-ref", "refs/heads/main", gitIn(bare, "commit-tree", "-m", "init", emptyTree));
       gitIn(bare, "worktree", "add", "-q", join(d, "bare-wt"), "main");
