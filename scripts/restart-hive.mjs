@@ -250,18 +250,21 @@ function enderFailure(error) {
   return reason.replace(/\s+/g, " ").trim().replace(/[\s.]+$/, "");
 }
 
+/** The fallback taskkill's limit, as `TASKKILL_MS` in preview/shell.ts: one that hangs mustn't hold the helper. */
+const TASKKILL_MS = 10_000;
+
 /**
  * Makes what ends the trees under these roots on Windows: one PowerShell call of the tree ender, as `makeTreeEnder` in
- * preview/shell.ts. It resolves with the text the caller logs, empty when the script ended with `done`, and never
- * rejects. When the call fails before the script's `ending` line, it hasn't ended anything, and `taskkill /F /T` ends
- * each root's tree as before the ender. After `ending` nothing more runs: the roots may have ended up to `ENDER_MS`
- * before, and Windows may have given their ids to other programs. Every fallback says why, since one restart calls
- * the ender at most three times.
+ * preview/shell.ts. It resolves with one line for the log, which says how the tree ended, and never rejects. When the
+ * call fails before the script's `ending` line, it hasn't ended anything, and `taskkill /F /T` ends each root's tree as
+ * before the ender, within `TASKKILL_MS`. After `ending` nothing more runs: the roots may have ended up to `ENDER_MS`
+ * before, and Windows may have given their ids to other programs. Every kill says how it went, not only the first
+ * fallback, since one restart calls the ender at most three times and its log is the only record of the run.
  */
 export function makeTreeEnder({ exec = execText } = {}) {
   return async (roots) => {
     const ids = rootIds(roots);
-    if (!ids.length) return "";
+    if (!ids.length) return "No process id to end.";
     let stdout = "";
     let failure = null;
     try {
@@ -276,15 +279,20 @@ export function makeTreeEnder({ exec = execText } = {}) {
     }
     const lines = String(stdout ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
     const last = lines.at(-1) ?? "";
-    if (failure === null && last === "done") return "";
+    const began = lines.includes("ending");
+    if (failure === null && last === "done") {
+      return began ? "Ended it and everything under it, in rounds." : "Nothing of it still ran.";
+    }
     if (failure === null && /^left\b/.test(last)) {
-      return `Processes ${last.slice(4).trim()} still ran after ${ENDER_ROUNDS} taskkills.`;
+      return `Processes ${last.slice(4).trim()} still run after ${ENDER_ROUNDS} rounds.`;
     }
     const reason = failure ?? "PowerShell's output didn't end with done or left";
-    if (lines.includes("ending")) return `The tree ender stopped after it began: ${reason}. The helper ends nothing more.`;
-    const said = [`The Windows tree ender didn't run: ${reason}. The helper ended the tree with taskkill only.`];
-    for (const id of ids) said.push(await taskkill(["/F", "/T", "/PID", String(id)], exec));
-    return said.filter(Boolean).join("\n");
+    if (began) return `The tree ender stopped after it began: ${reason}.`;
+    const said = [];
+    for (const id of ids) said.push(await taskkill(["/F", "/T", "/PID", String(id)], exec, TASKKILL_MS));
+    // one line, so the log's `  | ` stays in front of all of it
+    const output = said.join(" ").replace(/\s+/g, " ").trim() || "nothing";
+    return `The Windows tree ender didn't run: ${reason}. taskkill said: ${output}`;
   };
 }
 
@@ -300,10 +308,10 @@ function pidAlive(pid) {
   }
 }
 
-/** Runs taskkill and resolves with what it said, or why it couldn't run. Never rejects. */
-async function taskkill(args, exec = execText) {
+/** Runs taskkill and resolves with what it said, or why it couldn't run, within `timeout` when given. Never rejects. */
+async function taskkill(args, exec = execText, timeout) {
   try {
-    const { stdout, stderr } = await exec("taskkill", args, { windowsHide: true });
+    const { stdout, stderr } = await exec("taskkill", args, timeout ? { windowsHide: true, timeout } : { windowsHide: true });
     return `${stdout ?? ""}${stderr ?? ""}`.trim();
   } catch (error) {
     return `${(error && error.stdout) ?? ""}${(error && error.stderr) ?? ""}`.trim() || message(error);
@@ -651,7 +659,8 @@ async function runStep(ctx, step, command, cwd, timeoutMs) {
     for (const part of parts) take(part);
   };
   // The tree ender's words go to the log only, never into the step's lines, which become the outcome the page shows.
-  const result = await ctx.deps.run(command, { cwd, timeoutMs, onOutput, env: ctx.deps.env, log: ctx.log });
+  const log = (line) => ctx.log(`  | ${line}`);
+  const result = await ctx.deps.run(command, { cwd, timeoutMs, onOutput, env: ctx.deps.env, log });
   if (pending) take(pending);
   if (result.timedOut) throw new StepFailure(step, withLine(lines, `${command.display} didn't finish within ${duration(timeoutMs)}.`));
   if (result.error) throw new StepFailure(step, withLine(lines, `${command.display} couldn't run: ${result.error}`));
@@ -998,7 +1007,7 @@ export async function startAndWait(ctx, which) {
 }
 
 /** Ends what the helper started, with everything under it, and waits for the port to be free again. */
-async function endStarted(ctx) {
+export async function endStarted(ctx) {
   const started = ctx.state.started;
   if (!started) return;
   ctx.state.started = null;

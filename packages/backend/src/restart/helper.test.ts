@@ -95,6 +95,7 @@ interface Helper {
   createContext(recordPath: string, deps?: Deps): Context;
   stopOld(ctx: Context): Promise<void>;
   startAndWait(ctx: Context, which: string): Promise<void>;
+  endStarted(ctx: Context): Promise<void>;
   runHelper(recordPath: string, deps?: Deps): Promise<number>;
   launcherStamp(date: Date): string;
 }
@@ -261,8 +262,11 @@ describe("the restart helper's contract", () => {
     expect(helper.launcherStamp(new Date(2026, 11, 2, 9, 5, 7))).toBe("20261202-090507");
   });
 
-  it("copies preview/shell.ts's tree ender literally", () => {
-    expect(helper.treeEnderScript([12, 34])).toBe(treeEnderScript([12, 34]));
+  it("copies the tree ender literally", () => {
+    // the script, ENDER_ROUNDS in it, and the root filter: once each, no negative id, never the process's own
+    const roots = [12, 34, 12, -1, process.pid, 56];
+    expect(helper.treeEnderScript(roots)).toBe(treeEnderScript(roots));
+    expect(helper.treeEnderScript(roots).split("\n")[0]).toBe("$roots = @(12,34,56)");
   });
 });
 
@@ -282,9 +286,9 @@ describe("the helper's tree ender", () => {
   const failed = (stdout: string, props: Record<string, unknown>) => () =>
     Promise.reject(Object.assign(new Error("Command failed: powershell"), { stdout, stderr: "" }, props));
 
-  it("runs the script once on the roots, and says nothing when it ends with done", async () => {
+  it("runs the script once on the roots, within 20 s", async () => {
     const { calls, endTree } = fake(async () => ({ stdout: "ending\r\ndone\r\n" }));
-    expect(await endTree([12, 34])).toBe("");
+    await endTree([12, 34]);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.file).toBe("powershell");
     expect(calls[0]!.args).toEqual([
@@ -293,12 +297,33 @@ describe("the helper's tree ender", () => {
     expect(calls[0]!.options.timeout).toBe(20_000);
   });
 
-  it("runs nothing more after ending, and says what happened", async () => {
+  it("says nothing of it still ran when the script ends with done and no ending", async () => {
+    const { calls, endTree } = fake(async () => ({ stdout: "done\r\n" }));
+    expect(await endTree([12])).toBe("Nothing of it still ran.");
+    expect(calls.map((call) => call.file)).toEqual(["powershell"]);
+  });
+
+  it("says it ended the tree in rounds when the script ends with ending, then done", async () => {
+    const { calls, endTree } = fake(async () => ({ stdout: "ending\r\ndone\r\n" }));
+    expect(await endTree([12])).toBe("Ended it and everything under it, in rounds.");
+    expect(calls.map((call) => call.file)).toEqual(["powershell"]);
+  });
+
+  it("names the ids still alive when the script ends with left, and runs nothing more", async () => {
+    const { calls, endTree } = fake(async () => ({ stdout: "ending\r\nleft 56 78\r\n" }));
+    expect(await endTree([12])).toBe("Processes 56 78 still run after 5 rounds.");
+    expect(calls.map((call) => call.file)).toEqual(["powershell"]);
+  });
+
+  it("runs nothing more when the call fails after ending, or ends without done or left", async () => {
     const cases: [() => Promise<{ stdout: string }>, string][] = [
-      [async () => ({ stdout: "ending\r\nleft 56 78\r\n" }), "Processes 56 78 still ran after 5 taskkills."],
       [
         failed("ending\r\n", { killed: true, signal: "SIGTERM" }),
-        "The tree ender stopped after it began: PowerShell was ended by SIGTERM. The helper ends nothing more.",
+        "The tree ender stopped after it began: PowerShell was ended by SIGTERM.",
+      ],
+      [
+        async () => ({ stdout: "ending\r\n" }),
+        "The tree ender stopped after it began: PowerShell's output didn't end with done or left.",
       ],
     ];
     for (const [powershell, said] of cases) {
@@ -308,17 +333,17 @@ describe("the helper's tree ender", () => {
     }
   });
 
-  it("falls back on taskkill /F /T for each root when the call fails before ending, and says why", async () => {
-    const { calls, endTree } = fake(failed("", { code: 1 }));
-    expect(await endTree([12, 34])).toBe([
-      "The Windows tree ender didn't run: PowerShell exited with code 1. The helper ended the tree with taskkill only.",
-      "SUCCESS: 12",
-      "SUCCESS: 34",
-    ].join("\n"));
-    expect(calls.slice(1).map((call) => [call.file, ...call.args])).toEqual([
-      ["taskkill", "/F", "/T", "/PID", "12"],
-      ["taskkill", "/F", "/T", "/PID", "34"],
-    ]);
+  it("falls back on taskkill /F /T within 10 s when the call fails before ending, and says why", async () => {
+    const cases: [() => Promise<{ stdout: string }>, string][] = [
+      [failed("", { code: 1 }), "PowerShell exited with code 1"],
+      [async () => ({ stdout: "" }), "PowerShell's output didn't end with done or left"],
+    ];
+    for (const [powershell, reason] of cases) {
+      const { calls, endTree } = fake(powershell);
+      expect(await endTree([12])).toBe(`The Windows tree ender didn't run: ${reason}. taskkill said: SUCCESS: 12`);
+      expect(calls.slice(1).map((call) => [call.file, ...call.args])).toEqual([["taskkill", "/F", "/T", "/PID", "12"]]);
+      expect(calls[1]!.options.timeout).toBe(10_000);
+    }
   });
 });
 
@@ -462,6 +487,26 @@ describe("a restart", () => {
     expect(existsSync(join(world.checkout, "node_modules", "half.txt"))).toBe(false);
     expect(read(join(world.checkout, "packages", "x", "node_modules", "marker.txt"))).toBe("old x");
     expect(existsSync(join(world.checkout, "node_modules-prev"))).toBe(false);
+  });
+
+  it("logs how a step past its limit was ended, and keeps it out of the step's output", async () => {
+    const world = makeWorld({ lockChanged: true, oldLockHash: null });
+    const { deps } = fakeDeps({
+      run: (command, run) => {
+        if (command.name !== "typecheck") return undefined;
+        run.onOutput("checking\n");
+        run.log?.("Ended it and everything under it, in rounds.");
+        return { code: null, timedOut: true };
+      },
+    });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.rolledBack);
+
+    const outcome = readRecord(world.recordPath).outcome;
+    expect(outcome).toMatchObject({ result: "rolled-back", failedStep: "typecheck" });
+    expect(outcome?.output).toEqual(["checking", expect.stringMatching(/ didn't finish within 5 minutes\.$/)]);
+    // each log line starts with its time
+    expect(readFileSync(world.record.log, "utf8")).toMatch(/^\S+ {3}\| Ended it and everything under it, in rounds\.$/m);
   });
 
   it("rolls back a new version that doesn't start: the database, the page, node_modules, main and the stamp", async () => {
@@ -694,16 +739,19 @@ describe("starting the hive", { timeout: process.platform === "win32" ? 50_000 :
   }
 
   /**
-   * Ends what the helper started, as the helper's own rollback does, and waits for its port and process to be gone.
-   * Returns what `killTree` said: empty when the tree ender ended the tree with `done`.
+   * Ends what the helper started through the helper's own `endStarted`, as its rollback does, and waits for its port
+   * and process to be gone. No sweep follows: a process that runs on in the checkout fails the test when its folders
+   * go. Returns the line `endStarted` logged after "Ending process …", which says how the tree ended.
    */
   async function stopStarted(ctx: Context): Promise<string> {
     const started = ctx.state.started;
     if (!started) return "";
-    ctx.state.started = null;
-    const said = await ctx.deps.killTree(started.pid, started.exited() !== null);
+    await helper.endStarted(ctx);
     await waitForAsync(async () => !ctx.deps.alive(started.pid) && !(await acceptsConnections(ctx.record.port)));
-    return said;
+    // each log line starts with its time
+    const lines = readFileSync(ctx.logPath, "utf8").split(/\r?\n/).map((line) => line.replace(/^\S+ /, ""));
+    const at = lines.findLastIndex((line) => line.startsWith(`Ending process ${started.pid},`));
+    return at < 0 ? "" : (lines[at + 1] ?? "").replace(/^ {2}\| /, "");
   }
 
   /** The processes that started since `since` and still run with their working folder inside `folder`. Windows only. */
@@ -800,7 +848,8 @@ describe("starting the hive", { timeout: process.platform === "win32" ? 50_000 :
         inside = await startedInside(ctx.record.checkout, madeAt.get(ctx) ?? 0);
       }
     }
-    // Empty text: the tree ender ended with done, and no fallback to taskkill ran.
-    expect({ said, left }).toEqual({ said: ["", "", "", "", ""], left: [[], [], [], [], []] });
+    // The tree ender ended each tree in rounds, with done, and no fallback to taskkill ran.
+    const rounds = "Ended it and everything under it, in rounds.";
+    expect({ said, left }).toEqual({ said: [rounds, rounds, rounds, rounds, rounds], left: [[], [], [], [], []] });
   }, 240_000);
 });

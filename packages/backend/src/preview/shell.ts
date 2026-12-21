@@ -81,6 +81,9 @@ const ENDER_ROUNDS = 5;
  * It runs in Constrained Language Mode: plain hashtables, arrays and `[int]` casts, and no `Add-Type`,
  * `[pscustomobject]` or `[Console]`. The ids are `[int]` everywhere, since a hashtable tells a `UInt32` key from an
  * `Int32` one.
+ *
+ * `scripts/restart-hive.mjs` copies it literally, with `ENDER_ROUNDS`, `ENDER_MS` and `rootIds`, and a test keeps the
+ * two `treeEnderScript` outputs equal.
  */
 const TREE_ENDER = `$ProgressPreference = 'SilentlyContinue'
 $members = @{}

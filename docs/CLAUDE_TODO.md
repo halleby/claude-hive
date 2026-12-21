@@ -19,3 +19,12 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   (`LANDING_ONLY` in `restart/controller.ts`), and its gate starts no new turn in any project. The project's Land on
   main queue waits too. A hung test command holds the card for `LANDING_TEST_LIMIT_MS`, 60 minutes, and only ending
   the hive's process gets out sooner (`2026-12-20-landing-test-limit-60-minutes`).
+- **The tree ender misses what a Node process's child starts just before the kill** — when `TREE_ENDER` ends npm, or
+  any Node process, Node's job object ends that process's own children at once. A child that started after the
+  round's list is never listed, so its own child runs on with an unknown parent, and the ender prints `done`. Under
+  load this fails `src/restart/helper.test.ts` "ends what npm and the server start while it ends the tree, five
+  starts out of five" in about 1 of 25 starts: npm's `cmd /d /s /c node server.cjs` dies unlisted, and the server and
+  its loop run on. "fails as health when what it started never answers" fails the same way, with `EPERM` on its
+  folder. The same script runs Stop in `preview/shell.ts`. `taskkill /T`, with its output read for the ids it
+  ended and their parents, narrows the window to taskkill's own read. Surfaced by
+  `2026-12-20-restart-helper-ends-the-whole-tree`.
