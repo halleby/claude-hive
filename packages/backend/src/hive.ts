@@ -166,11 +166,11 @@ const RELATIVE_PATH = "Give a full path, starting with / or ~.";
 const NETWORK_PATH = "A project can't be on a network share. Give a folder on this computer.";
 
 /**
- * How long Ship lets the setup's tests run on a squash. The hive's own `npm test` takes 8 to 10 minutes on a Windows
- * machine with nothing else running, and more while other cards' sessions run, so 10 minutes failed landings that
- * would have passed (docs/changelog/2026-12-02-backend-suite-passes-on-windows.md).
+ * How long Ship lets the setup's tests run on a squash, per run. Beside two other cards' full suites, the hive's own
+ * `npm test` passes but takes 1733 to 1767 s on Windows, so 20 minutes failed landings that would have passed. 60
+ * minutes is about 2× the worst loaded run (docs/changelog/2026-12-19-backend-tests-beside-two-suites.md).
  */
-const LANDING_TEST_LIMIT_MS = 20 * 60_000;
+const LANDING_TEST_LIMIT_MS = 60 * 60_000;
 
 /** `addable` is false for a bare repo or a common git dir named in place of a checkout: adding it would be refused. */
 const insideRepo = (path: string, repo: string, addable = true) =>
