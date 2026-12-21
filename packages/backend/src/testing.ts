@@ -473,6 +473,22 @@ export function makeBareRemote(path: string): void {
 }
 
 /**
+ * Gives the repo at `root` an `origin`: a bare clone of it at `bare`, as `makeBareRemote` and a push of `main` would
+ * leave them. The bare's `main` is the repo's, the repo knows `origin/main`, and `maintenance.auto` is off in the
+ * bare's config. It starts 3 git processes (the clone, its `upload-pack`, `update-ref`) where `init`, `remote add`,
+ * `push` and `fetch` started 8 to 11; the remote's lines are written as `git remote add` writes them, backslashes
+ * doubled. `--no-hardlinks` keeps each repo's files its own, so Windows can delete one while git reads the other
+ * (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+ */
+export function addOrigin(root: string, bare: string): void {
+  git(dirname(bare), "clone", "-q", "--bare", "--no-hardlinks", root, bare);
+  appendFileSync(join(bare, "config"), "[maintenance]\n\tauto = false\n");
+  appendFileSync(join(root, ".git", "config"),
+    `[remote "origin"]\n\turl = ${bare.replace(/\\/g, "\\\\")}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`);
+  git(root, "update-ref", "refs/remotes/origin/main", "main");
+}
+
+/**
  * Removes a throwaway folder, trying again for a few seconds while Windows refuses it (EPERM, EBUSY): a folder can't be
  * deleted there while a process still runs in it, and the hive's own background git (a worktree setup's
  * `listLocalFiles`, the post-turn `mergeInProgress`) may still be finishing when a test ends. Elsewhere the first try

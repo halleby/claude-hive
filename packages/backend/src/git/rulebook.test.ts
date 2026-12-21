@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeBareRemote, makeRepo, type TempRepo } from "../testing";
+import { addOrigin, makeRepo, type TempRepo } from "../testing";
 import { blobAt, commitFileOnBase, lastChange, readBlob } from "./rulebook";
 
 const PATH = "docs/hive/rulebook.md";
@@ -32,10 +32,7 @@ describe("the rulebook's git", () => {
   function withOrigin(): string {
     const base = mkdtempSync(join(tmpdir(), "hive-origin-"));
     const bare = join(base, "origin.git");
-    makeBareRemote(bare);
-    g("remote", "add", "origin", bare);
-    g("push", "-q", "origin", "main");
-    g("fetch", "-q", "origin", "main");
+    addOrigin(repo.root, bare);
     return base;
   }
 

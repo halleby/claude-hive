@@ -16,7 +16,7 @@ import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
 import { STEP_SCHEMA, VERIFY_SCHEMA } from "./spec/reports";
 import {
-  FakeProbe, FakeRunner, FakeTranscripts, keeperReport, makeBareRemote, makeRepo, makeSpecFormat, RESULT_NONE, waitFor,
+  addOrigin, FakeProbe, FakeRunner, FakeTranscripts, keeperReport, makeRepo, makeSpecFormat, RESULT_NONE, waitFor,
   withResult, type FakeTurn, type TempRepo, waitsOnYou} from "./testing";
 
 const brief = {
@@ -73,9 +73,7 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
     repo = makeRepo();
     const base = mkdtempSync(join(tmpdir(), "hive-origin-"));
     bare = join(base, "origin.git");
-    makeBareRemote(bare);
-    repo.git("remote", "add", "origin", bare);
-    repo.git("push", "-q", "origin", "main");
+    addOrigin(repo.root, bare);
     hive = newHive();
   });
   afterEach(() => {

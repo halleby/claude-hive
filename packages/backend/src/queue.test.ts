@@ -17,7 +17,7 @@ import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
 import type { Role } from "./sessions/types";
 import {
-  FakeProbe, FakeRunner, makeBareRemote, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, waitsOnYou,
+  addOrigin, FakeProbe, FakeRunner, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, waitsOnYou,
 } from "./testing";
 
 const sh = (cwd: string, ...args: string[]) =>
@@ -38,9 +38,9 @@ function gate() {
 
 // Several landings in a row, each fetching, squashing and pushing with real git, outrun vitest's default 5 seconds on a
 // busy machine.
-// Windows: three cards landing in a row took 35-37 s in a full run
-// (docs/changelog/2026-12-13-longer-test-waits-on-windows.md).
-describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_000 : 30_000 }, () => {
+// Windows: a card queued behind another took up to 70.8 s beside three other full suites, so 2× that, rounded up
+// (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+describe("the Land on main queue", { timeout: process.platform === "win32" ? 150_000 : 30_000 }, () => {
   let db: HiveDb;
   let runner: FakeRunner;
   let hive: Hive;
@@ -70,9 +70,7 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 60_
     repo.git("config", "gc.auto", "0");
     base = mkdtempSync(join(tmpdir(), "hive-queue-"));
     bare = join(base, "origin.git");
-    makeBareRemote(bare);
-    repo.git("remote", "add", "origin", bare);
-    repo.git("push", "-q", "origin", "main");
+    addOrigin(repo.root, bare);
     hive = newHive();
     await hive.addProject(repo.root);
     projectId = hive.board().projects[0]!.id;

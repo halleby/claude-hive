@@ -7,12 +7,21 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
 - **Roles are enforced only by their instructions** — every session runs with full access in auto mode, so a
   reviewer told not to edit, or a blind spec reviewer told what to read, can still do otherwise. A per-role
   permissions policy is parked. Surfaced by `2026-11-26-full-access-auto-mode`.
-- **Two backend tests can still fail under load on Windows** — beside a third suite, `src/rulebook/index.test.ts`
-  "refuses a rulebook that changed on main since Edit, then Save over it replaces it" took 37.0 s against its 30 s
-  (`2026-12-19-backend-tests-beside-two-suites`). Also open: `src/preview/windowsProcesses.test.ts` "keeps a command
+- **A backend test can still fail under load on Windows** — `src/preview/windowsProcesses.test.ts` "keeps a command
   line's “ ” and ø in Constrained Language Mode, in both calls" failed at 2.1 s in the first test run of the landing
-  of `2026-12-16-build-refuses-a-card-without-a-worktree`, and passed 10 runs of 10 beside two suites; its cause is
-  unknown.
+  of `2026-12-16-build-refuses-a-card-without-a-worktree`. It passed 10 runs of 10 beside two suites
+  (`2026-12-19-backend-tests-beside-two-suites`), and in every run beside three
+  (`2026-12-20-backend-tests-beside-three-suites`); its cause is unknown.
+- **Beside three other full suites, some tests fail for a cause no test limit fixes** — mostly the hive's Windows
+  process ending, which is too slow or misses processes there (`2026-12-20-backend-tests-beside-three-suites`).
+  `src/restart/helper.test.ts` "ends what npm and the server start while it ends the tree, five starts out of five":
+  the tree ender says `done` while processes still run in the checkout, in most of the card's own runs and in some
+  loads. "fails as health when what it started never answers" once failed with `EPERM` on its folder, which such a
+  process holds. `src/preview/apps.test.ts` "is stopped by Stop within the grace, …": Stop took 18.1–21.4 s against
+  the 18 s its `expect` allows. Seen once: `src/push.attack.test.ts` "posts an oddly spelled endpoint only to the
+  push service's own host, …" with `connect EACCES 127.0.0.1:60438`. Seen twice, in the frontend:
+  `src/components/projectFilterContext.test.tsx` "clears a filter whose only shown project went while the page was
+  closed", with `['B', 'C']` stored where `[]` was expected.
 - **A landing's test run has no Stop** — while Ship runs a landing's tests, `rule("stop")` in
   `packages/shared/src/laneActions.ts` needs a running turn, and `Hive.stop` never ends a `runToEnd` run. Pause is
   greyed, and Delete card, Back to Build and Back to Try it answer 409. Restart and update waits with Restart greyed

@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeBareRemote, makeRepo, removeTemp, type TempRepo } from "../testing";
+import { addOrigin, makeRepo, removeTemp, type TempRepo } from "../testing";
 import { GitError, NO_FOLDER } from "./index";
 import { recordOnBranch, recordOnMain } from "./record";
 
@@ -104,10 +104,7 @@ describe("recordOnMain", { timeout: 60_000 }, () => {
     bare = join(originDir, "origin.git");
     other = join(originDir, "other");
     if (withOrigin) {
-      makeBareRemote(bare);
-      repo.git("remote", "add", "origin", bare);
-      repo.git("push", "-q", "origin", "main");
-      repo.git("fetch", "-q", "origin");
+      addOrigin(repo.root, bare);
     }
   }
 

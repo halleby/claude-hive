@@ -44,10 +44,12 @@ export async function hasOrigin(root: string): Promise<boolean> {
 
 /**
  * With an `origin`, a freshly fetched `origin/main`; without one, local `main`. A failed fetch falls back to the last
- * fetched `origin/main`, and says why (docs/specs/2026-11-27-ship-lane.md, Key decisions: one base).
+ * fetched `origin/main`, and says why (docs/specs/2026-11-27-ship-lane.md, Key decisions: one base). `origin` is the
+ * caller's own `hasOrigin` answer, when it has one, so git isn't asked again
+ * (docs/specs/2026-12-20-backend-tests-under-many-suites.md).
  */
-export async function mainBase(root: string): Promise<MainBase> {
-  if (!(await hasOrigin(root))) return { ref: "main" };
+export async function mainBase(root: string, origin?: boolean): Promise<MainBase> {
+  if (!(origin ?? (await hasOrigin(root)))) return { ref: "main" };
   const fetch = await git(root, ["fetch", "-q", "origin", "main"], 60_000);
   const known = (await git(root, ["rev-parse", "-q", "--verify", "refs/remotes/origin/main"])).ok;
   if (fetch.ok && known) return { ref: "origin/main" };
@@ -65,6 +67,17 @@ export async function knownBase(root: string): Promise<"origin/main" | "main"> {
   return known ? "origin/main" : "main";
 }
 
+/**
+ * A ref's commit and that commit's tree, from one `git log`. `--no-show-signature` keeps a `log.showSignature` setting
+ * from writing lines before them. Throws git's reason when the ref isn't a commit.
+ */
+export async function commitAndTree(root: string, ref: string): Promise<[commit: string, tree: string]> {
+  const r = await git(root, ["log", "-1", "--no-show-signature", "--format=%H%x00%T", ref, "--"]);
+  const [commit, tree] = r.stdout.trim().split("\0");
+  if (!r.ok || !commit || !tree) throw new Error(r.ok ? `${ref} isn't a known commit` : reason(r.stderr));
+  return [commit, tree];
+}
+
 /** What the card's branch squashed onto the base gives. */
 export type SquashResult =
   | { kind: "tree"; tree: string; base: string }
@@ -76,9 +89,7 @@ export type SquashResult =
  * changes, and a conflict is found before anything does. `same` means the branch adds nothing to the base.
  */
 export async function squashTree(root: string, baseRef: string, branch: string): Promise<SquashResult> {
-  const base = await git(root, ["rev-parse", `${baseRef}^{commit}`]);
-  if (!base.ok) throw new Error(reason(base.stderr));
-  const baseCommit = base.stdout.trim();
+  const [baseCommit, baseTree] = await commitAndTree(root, baseRef);
   const merged = await git(root, ["merge-tree", "--write-tree", "--name-only", baseCommit, branch]);
   if (merged.code === 1) {
     // The tree, then the conflicted files, then a blank line and git's messages.
@@ -89,7 +100,6 @@ export async function squashTree(root: string, baseRef: string, branch: string):
   }
   if (!merged.ok) throw new Error(reason(merged.stderr));
   const tree = merged.stdout.split("\n")[0]!.trim();
-  const baseTree = (await git(root, ["rev-parse", `${baseCommit}^{tree}`])).stdout.trim();
   return tree === baseTree ? { kind: "same", base: baseCommit } : { kind: "tree", tree, base: baseCommit };
 }
 
@@ -124,27 +134,36 @@ export async function pushMain(root: string, commit: string): Promise<PushResult
   return { kind: "failed", reason: reason(r.stderr) };
 }
 
-/** Commits on local main that origin/main lacks; 0 without an origin. */
-export async function unpushedCount(root: string): Promise<number> {
-  if (!(await hasOrigin(root))) return 0;
+/** Commits on local main that origin/main lacks; 0 without an origin. `origin` is the caller's `hasOrigin` answer. */
+export async function unpushedCount(root: string, origin?: boolean): Promise<number> {
+  if (!(origin ?? (await hasOrigin(root)))) return 0;
   const r = await git(root, ["rev-list", "--count", "origin/main..main"]);
   return r.ok ? Number(r.stdout.trim()) || 0 : 0;
 }
 
-/** Where main is checked out (a checkout or worktree folder), and whether it has uncommitted tracked changes. */
-export async function mainCheckout(root: string): Promise<{ path: string; dirty: boolean } | null> {
+/** The folder that has main checked out, and its `HEAD` there (main's commit), from `git worktree list`. */
+async function mainWorktree(root: string): Promise<{ path: string; head: string } | null> {
   const list = await git(root, ["worktree", "list", "--porcelain"]);
-  let path: string | null = null;
   for (const block of list.stdout.split("\n\n")) {
     const lines = block.split("\n");
     if (lines.includes("branch refs/heads/main")) {
-      path = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length) ?? null;
-      break;
+      const path = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+      if (!path) return null;
+      return { path, head: lines.find((l) => l.startsWith("HEAD "))?.slice("HEAD ".length) ?? "" };
     }
   }
-  if (!path) return null;
+  return null;
+}
+
+async function isDirty(path: string): Promise<boolean> {
   const status = await git(path, ["status", "--porcelain", "--untracked-files=no"]);
-  return { path, dirty: status.stdout.trim() !== "" };
+  return status.stdout.trim() !== "";
+}
+
+/** Where main is checked out (a checkout or worktree folder), and whether it has uncommitted tracked changes. */
+export async function mainCheckout(root: string): Promise<{ path: string; dirty: boolean } | null> {
+  const where = await mainWorktree(root);
+  return where ? { path: where.path, dirty: await isDirty(where.path) } : null;
 }
 
 /** Whether a commit is already on the base ref (`merge-base --is-ancestor`). */
@@ -157,17 +176,18 @@ export async function isOn(root: string, commit: string, ref: string): Promise<b
  * out anywhere, or with `git merge --ff-only` in a clean checkout. Returns "updated", or why not.
  */
 export async function moveLocalMain(root: string, commit: string): Promise<string> {
-  const current = (await git(root, ["rev-parse", "refs/heads/main"])).stdout.trim();
+  // Where main is checked out, the worktree list's HEAD line is main's commit, so no `rev-parse` runs for it.
+  const where = await mainWorktree(root);
+  const current = where ? where.head : (await git(root, ["rev-parse", "refs/heads/main"])).stdout.trim();
   if (current === commit) return "updated";
   if (current && !(await isOn(root, current, commit))) {
     return "it has commits that aren't in the landed one, so it can't be moved forward";
   }
-  const where = await mainCheckout(root);
   if (!where) {
     const r = await git(root, ["update-ref", "refs/heads/main", commit, current]);
     return r.ok ? "updated" : reason(r.stderr);
   }
-  if (where.dirty) return "it has main checked out with uncommitted changes";
+  if (await isDirty(where.path)) return "it has main checked out with uncommitted changes";
   const r = await git(where.path, ["merge", "--ff-only", "-q", commit]);
   return r.ok ? "updated" : reason(r.stderr);
 }

@@ -15,7 +15,7 @@ import { fakePorts } from "./preview/ports";
 import { Rulebooks } from "./rulebook";
 import type { Role, TurnRequest } from "./sessions/types";
 import {
-  FakeProbe, FakeRunner, keeperReport, makeBareRemote, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult,
+  addOrigin, FakeProbe, FakeRunner, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult,
 } from "./testing";
 
 const brief = {
@@ -70,10 +70,7 @@ describe("the project rulebook in sessions", { timeout: 60_000 }, () => {
     repo = makeRepo();
     originDir = mkdtempSync(join(tmpdir(), "hive-rulebook-origin-"));
     const bare = join(originDir, "origin.git");
-    makeBareRemote(bare);
-    repo.git("remote", "add", "origin", bare);
-    repo.git("push", "-q", "origin", "main");
-    repo.git("fetch", "-q", "origin");
+    addOrigin(repo.root, bare);
     rulebooks = new Rulebooks({ db, hub, git, roleOrder: () => ORDER, log: () => {} });
     chats = new ProjectChats({ db, hub, runner, role, log: () => {}, rulebook: (id) => rulebooks.get(id) });
     hive = new Hive({

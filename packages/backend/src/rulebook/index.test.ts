@@ -10,7 +10,7 @@ import type { ProjectRow } from "../db";
 import { EventHub } from "../events";
 import * as git from "../git";
 import { HttpError } from "../hive";
-import { makeBareRemote, makeRepo, type TempRepo } from "../testing";
+import { addOrigin, makeRepo, type TempRepo } from "../testing";
 import { parseRulebook, writeRulebook } from "./format";
 import { Rulebooks } from "./index";
 
@@ -20,7 +20,9 @@ const sh = (cwd: string, ...args: string[]) =>
 const ORDER = ["product-owner", "designer", "spec-writer", "planner", "developer"];
 const DESIGNER_RULE = "Put test data in every mockup, so each screen opens in the state I need to judge";
 
-describe("Rulebooks", { timeout: 30_000 }, () => {
+// Windows: a Save over a rulebook that changed on main took up to 30.7 s beside three other full suites, so 2× that,
+// rounded up (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+describe("Rulebooks", { timeout: process.platform === "win32" ? 70_000 : 30_000 }, () => {
   let repo: TempRepo;
   let originDir: string;
   let bare: string;
@@ -36,10 +38,7 @@ describe("Rulebooks", { timeout: 30_000 }, () => {
     bare = join(originDir, "origin.git");
     other = join(originDir, "other");
     if (withOrigin) {
-      makeBareRemote(bare);
-      repo.git("remote", "add", "origin", bare);
-      repo.git("push", "-q", "origin", "main");
-      repo.git("fetch", "-q", "origin");
+      addOrigin(repo.root, bare);
     }
     project = { id: "p1", name: "flux", path: repo.root, trustWarning: false, color: "blue", icon: "anchor", notify: true };
     const hub = new EventHub();
@@ -310,7 +309,7 @@ describe("Rulebooks", { timeout: 30_000 }, () => {
 
     it("refresh reads local main", async () => {
       writeFileSync(join(repo.root, "app.txt"), "hello\n");
-      execFileSync("mkdir", ["-p", join(repo.root, "docs", "hive")]);
+      mkdirSync(join(repo.root, "docs", "hive"), { recursive: true });
       writeFileSync(join(repo.root, RULEBOOK_PATH), "## designer\n\n- D.\n");
       repo.git("add", "-A");
       repo.git("commit", "-q", "-m", "rulebook by hand");

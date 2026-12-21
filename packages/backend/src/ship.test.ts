@@ -1,7 +1,7 @@
 // The Ship lane (docs/specs/2026-11-27-ship-lane.md), driven through a fake runner on a throwaway repo with a bare repo as
 // its origin.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +16,7 @@ import type { Role, TurnOutcome, TurnUsage } from "./sessions/types";
 import type { Schedule } from "./usage/limitHold";
 import { COMMIT_SCHEMA } from "./spec/reports";
 import {
-  FakeProbe, FakeRunner, FakeTranscripts, type FakeTurn, makeBareRemote, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
+  addOrigin, FakeProbe, FakeRunner, FakeTranscripts, type FakeTurn, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -37,9 +37,9 @@ const sh = (cwd: string, ...args: string[]) =>
 
 // Each landing fetches, squashes, tests and pushes with real git, which outruns vitest's default 5 seconds on a busy
 // machine, such as when Ship runs this suite on a squash (the same limit as queue.test.ts).
-// Windows: a conflict's trip to Build and back took 23 s alone and 33-36 s in a full run
-// (docs/changelog/2026-12-13-longer-test-waits-on-windows.md).
-describe("Ship lane", { timeout: process.platform === "win32" ? 60_000 : 30_000 }, () => {
+// Windows: a conflict's trip to Build and back took up to 70.7 s beside three other full suites, so 2× that, rounded up
+// (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+describe("Ship lane", { timeout: process.platform === "win32" ? 150_000 : 30_000 }, () => {
   let db: HiveDb;
   let runner: FakeRunner;
   let hive: Hive;
@@ -69,9 +69,7 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 60_000 : 30_000 
     const base = mkdtempSync(join(tmpdir(), "hive-origin-"));
     bare = join(base, "origin.git");
     other = join(base, "other");
-    makeBareRemote(bare);
-    repo.git("remote", "add", "origin", bare);
-    repo.git("push", "-q", "origin", "main");
+    addOrigin(repo.root, bare);
     hive = newHive();
   });
   afterEach(() => {
@@ -778,13 +776,10 @@ describe("Ship's committer and Claude's API", { timeout: process.platform === "w
     runner = new FakeRunner();
     format = makeSpecFormat();
     repo = makeRepo();
-    repo.git("config", "maintenance.auto", "false");
-    repo.git("config", "gc.auto", "0");
+    appendFileSync(join(repo.root, ".git", "config"), "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n");
     base = mkdtempSync(join(tmpdir(), "hive-limit-ship-"));
     bare = join(base, "origin.git");
-    makeBareRemote(bare);
-    repo.git("remote", "add", "origin", bare);
-    repo.git("push", "-q", "origin", "main");
+    addOrigin(repo.root, bare);
     timers = [];
     hive = new Hive({
       db, hub: (hub = new EventHub()), git, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir,

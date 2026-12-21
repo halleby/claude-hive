@@ -36,7 +36,9 @@ const review = (bugs: { where: string; problem: string }[], issues: { where: str
 const clampBug = { where: "src/fonts.ts:4", problem: "Sizes above 48 aren't clamped." };
 const defaultBug = { where: "src/ui.ts:10", problem: "The default isn't 12." };
 
-describe("Check lane", () => {
+// Windows: a second round after Back to Build took up to 27.2 s beside three other full suites, so 2× that, rounded up;
+// elsewhere the config's default (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+describe("Check lane", { timeout: process.platform === "win32" ? 60_000 : 5_000 }, () => {
   let db: HiveDb;
   let runner: FakeRunner;
   let hive: Hive;

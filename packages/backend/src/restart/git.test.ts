@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeBareRemote, makeRepo, removeTemp, type TempRepo } from "../testing";
+import { addOrigin, makeRepo, removeTemp, type TempRepo } from "../testing";
 import {
   commitOf, commitsBetween, currentBranch, fastForward, fetchMain, hasOrigin, lockChanged, lockHash, ownCheckout, refusal,
   resetKeep, showFile,
@@ -41,10 +41,7 @@ describe("the restart's git", { timeout: 60_000 }, () => {
     repo.git("config", "maintenance.auto", "false");
     base = mkdtempSync(join(tmpdir(), "hive-restart-git-"));
     bare = join(base, "origin.git");
-    makeBareRemote(bare);
-    repo.git("remote", "add", "origin", bare);
-    repo.git("push", "-q", "origin", "main");
-    repo.git("fetch", "-q", "origin");
+    addOrigin(repo.root, bare);
     other = join(base, "other");
     sh(base, "clone", "-q", bare, other);
     sh(other, "config", "core.autocrlf", "false");

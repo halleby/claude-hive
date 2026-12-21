@@ -14,7 +14,7 @@ import { changedGroupNames, parseRulebook, roleSlug, writeRulebook } from "./for
 export interface RulebookGit {
   hasOrigin(root: string): Promise<boolean>;
   knownBase(root: string): Promise<"origin/main" | "main">;
-  mainBase(root: string): Promise<MainBase>;
+  mainBase(root: string, origin?: boolean): Promise<MainBase>;
   mainCheckout(root: string): Promise<{ path: string; dirty: boolean } | null>;
   pushMain(root: string, commit: string): Promise<PushResult>;
   moveLocalMain(root: string, commit: string): Promise<string>;
@@ -190,7 +190,7 @@ export class Rulebooks {
     if (!origin && (await git.mainCheckout(root))?.dirty) throw new HttpError(409, DIRTY_NO_REMOTE);
     const content = writeRulebook(body.groups, this.deps.roleOrder());
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-      const base = await git.mainBase(root);
+      const base = await git.mainBase(root, origin);
       if (origin && base.fetchFailed) {
         throw new HttpError(409, `Couldn't fetch origin: ${base.fetchFailed}`);
       }

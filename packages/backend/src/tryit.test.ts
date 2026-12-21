@@ -35,7 +35,9 @@ const setupDone = {
   test: "npm test", shared: ["the Postgres database in .env"], notes: "",
 };
 
-describe("worktree setup and Try it", () => {
+// Windows: a bug sent back from Try it took up to 26.3 s beside three other full suites, so 2× that, rounded up;
+// elsewhere the config's default (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+describe("worktree setup and Try it", { timeout: process.platform === "win32" ? 60_000 : 5_000 }, () => {
   let db: HiveDb;
   let runner: FakeRunner;
   let hive: Hive;

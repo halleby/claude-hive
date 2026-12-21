@@ -79,7 +79,9 @@ function captured() {
   return { timer, fire };
 }
 
-describe("Check's tester", { timeout: 30_000 }, () => {
+// Windows: a Try it card's app after a restart took up to 48.0 s beside three other full suites, so 2× that, rounded up
+// (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+describe("Check's tester", { timeout: process.platform === "win32" ? 100_000 : 30_000 }, () => {
   let db: HiveDb;
   let runner: FakeRunner;
   let hive: Hive;

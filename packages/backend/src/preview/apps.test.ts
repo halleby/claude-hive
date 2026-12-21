@@ -88,6 +88,8 @@ describe("the app runner", () => {
     expect(runner.status("card")[0]!.state).toBe("running");
   }, limit(20000));
 
+  // Windows: the test took up to 27.4 s beside three other full suites, and ran out of its 30 s there, so 2× that,
+  // rounded up (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
   it("settles once a process that doesn't come up has stopped", async () => {
     make({ readyMs: 600 });
     const [silent, broken] = await freePorts(2);
@@ -98,7 +100,7 @@ describe("the app runner", () => {
     await runner.settled("card");
     expect(runner.status("card").map((p) => p.state)).toEqual(["stopped", "stopped"]);
     expect(runner.status("card")[0]!.reason).toMatch(/^Didn't come up in/);
-  }, limit(15000));
+  }, process.platform === "win32" ? 60_000 : 15000);
 
   it("starts each process in its folder, shows it running once its port listens, and stops the whole group", async () => {
     make();
@@ -138,9 +140,11 @@ describe("the app runner", () => {
     make({ readyMs: 600 });
     const [port] = await freePorts(1);
     runner.start("card", [{ what: "silent", command: "sleep 30", dir: ".", port, url: null }], worktree, () => {});
-    await waitFor(() => runner.status("card")[0]!.state === "stopped", limit(8000));
+    // Windows: the test took up to 35.6 s beside three other full suites, its wait for the stop over 16 s, so both get
+    // 2× the test's time, rounded up (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+    await waitFor(() => runner.status("card")[0]!.state === "stopped", process.platform === "win32" ? 80_000 : 8000);
     expect(runner.status("card")[0]!.reason).toMatch(/^Didn't come up in/);
-  }, limit(15000));
+  }, process.platform === "win32" ? 80_000 : 15000);
 
   it("doesn't start a refused entry, and starts only what isn't running", async () => {
     make();

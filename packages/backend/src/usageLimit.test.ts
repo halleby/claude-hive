@@ -53,7 +53,9 @@ function captured() {
   return { timer, pending, fire };
 }
 
-describe("Turns that hit the plan's usage limit", { timeout: 30_000 }, () => {
+// Windows: a waiting card and a pending retry took up to 39.1 s beside three other full suites, so 2× that, rounded up
+// (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+describe("Turns that hit the plan's usage limit", { timeout: process.platform === "win32" ? 80_000 : 30_000 }, () => {
   let db: HiveDb;
   let runner: FakeRunner;
   let hive: Hive;

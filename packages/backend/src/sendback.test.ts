@@ -39,7 +39,9 @@ const amended = (review: boolean) => ({
 });
 const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-describe("Send back and amendments", () => {
+// Windows: an amendment that signs off on its own took up to 30.5 s beside three other full suites, so 2× that, rounded
+// up; elsewhere the config's default (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+describe("Send back and amendments", { timeout: process.platform === "win32" ? 70_000 : 5_000 }, () => {
   let db: HiveDb;
   let hub: EventHub;
   let events: HiveEvent[];

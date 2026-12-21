@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { needFolder } from "./index";
-import { commitTree } from "./ship";
+import { commitAndTree, commitTree } from "./ship";
 
 const run = promisify(execFile);
 
@@ -17,12 +17,20 @@ interface GitResult {
   stderr: string;
 }
 
-async function git(cwd: string, args: string[], env?: Record<string, string>): Promise<GitResult> {
+async function git(
+  cwd: string, args: string[], opts: { env?: Record<string, string>; input?: string } = {},
+): Promise<GitResult> {
   needFolder(cwd);
   try {
-    const { stdout, stderr } = await run("git", args, {
-      cwd, maxBuffer: 16 * 1024 * 1024, env: env ? { ...process.env, ...env } : process.env,
+    const pending = run("git", args, {
+      cwd, maxBuffer: 16 * 1024 * 1024, env: opts.env ? { ...process.env, ...opts.env } : process.env,
     });
+    if (opts.input !== undefined) {
+      // execFile has no `input`: the child's stdin takes it and ends. A git that exits first fails on its own.
+      pending.child.stdin?.on("error", () => {});
+      pending.child.stdin?.end(opts.input);
+    }
+    const { stdout, stderr } = await pending;
     return { ok: true, stdout, stderr };
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; message: string };
@@ -32,17 +40,18 @@ async function git(cwd: string, args: string[], env?: Record<string, string>): P
 
 const reason = (stderr: string) => stderr.replace(/^(fatal|error|hint): /gm, "").trim() || "git failed";
 
-async function resolveCommit(root: string, ref: string): Promise<string> {
-  const r = await git(root, ["rev-parse", "-q", "--verify", `${ref}^{commit}`]);
-  if (!r.ok || !r.stdout.trim()) throw new Error(r.stderr ? reason(r.stderr) : `${ref} isn't a known commit`);
-  return r.stdout.trim();
-}
-
-/** The blob id of `path` at `ref`, or null when the file isn't there. Throws when `ref` isn't a commit. */
+/**
+ * The blob id of `path` at `ref`, or null when the file isn't there. Throws when `ref` isn't a commit. One
+ * `git cat-file --batch-check` answers both: a line per name, `<id> <type> <size>`, or the name and `missing`
+ * (docs/specs/2026-12-20-backend-tests-under-many-suites.md).
+ */
 export async function blobAt(root: string, ref: string, path: string): Promise<string | null> {
-  await resolveCommit(root, ref);
-  const r = await git(root, ["rev-parse", "-q", "--verify", `${ref}:${path}`]);
-  return r.ok && r.stdout.trim() ? r.stdout.trim() : null;
+  const r = await git(root, ["cat-file", "--batch-check"], { input: `${ref}^{commit}\n${ref}:${path}\n` });
+  if (!r.ok) throw new Error(reason(r.stderr));
+  const [commit = "", file = ""] = r.stdout.split("\n").map((line) => line.trim());
+  const unknown = (line: string) => !line || / (missing|ambiguous)$/.test(line);
+  if (unknown(commit)) throw new Error(`${ref} isn't a known commit`);
+  return unknown(file) ? null : file.split(" ")[0]!;
 }
 
 /** A blob's content, exactly. */
@@ -69,12 +78,12 @@ export type FileCommit = { kind: "commit"; commit: string; base: string; blob: s
 export async function commitFileOnBase(
   root: string, baseRef: string, path: string, content: string | null, message: string,
 ): Promise<FileCommit> {
-  const base = await resolveCommit(root, baseRef);
+  const [base, baseTree] = await commitAndTree(root, baseRef);
   const dir = await mkdtemp(join(tmpdir(), "hive-rulebook-index-"));
   try {
     const env = { GIT_INDEX_FILE: join(dir, "index") };
     const step = async (args: string[]) => {
-      const r = await git(root, args, env);
+      const r = await git(root, args, { env });
       if (!r.ok) throw new Error(reason(r.stderr));
       return r.stdout.trim();
     };
@@ -89,7 +98,6 @@ export async function commitFileOnBase(
       await step(["update-index", "--add", "--cacheinfo", `100644,${blob},${path}`]);
     }
     const tree = await step(["write-tree"]);
-    const baseTree = await step(["rev-parse", `${base}^{tree}`]);
     if (tree === baseTree) return { kind: "same", base };
     const commit = await commitTree(root, tree, base, message);
     return { kind: "commit", commit, base, blob };

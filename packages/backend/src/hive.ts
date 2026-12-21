@@ -109,7 +109,7 @@ export interface GitService {
   /** Makes the worktree's `.hive-data/`, git-ignored by its own `.gitignore`; keeps what's there. Its absolute path. */
   ensureDataFolder(worktree: string): Promise<string>;
   copyLocalFiles(root: string, worktree: string, paths: string[]): Promise<CopyOutcome[]>;
-  mainBase(root: string): Promise<MainBase>;
+  mainBase(root: string, origin?: boolean): Promise<MainBase>;
   /** The base as last fetched, never fetching: for the removal preview's count. */
   knownBase(root: string): Promise<"origin/main" | "main">;
   hasOrigin(root: string): Promise<boolean>;
@@ -118,7 +118,7 @@ export interface GitService {
   diffStat(root: string, base: string, tree: string): Promise<string>;
   recentMessages(root: string, baseRef: string, count?: number): Promise<string[]>;
   pushMain(root: string, commit: string): Promise<PushResult>;
-  unpushedCount(root: string): Promise<number>;
+  unpushedCount(root: string, origin?: boolean): Promise<number>;
   mainCheckout(root: string): Promise<{ path: string; dirty: boolean } | null>;
   isOn(root: string, commit: string, ref: string): Promise<boolean>;
   moveLocalMain(root: string, commit: string): Promise<string>;
@@ -6753,7 +6753,7 @@ export class Hive {
     return {
       base: origin ? "origin/main" : "main",
       uncommitted: card.worktreePath ? await this.deps.git.worktreeStatus(card.worktreePath) : [],
-      unpushed: origin ? await this.deps.git.unpushedCount(root) : 0,
+      unpushed: origin ? await this.deps.git.unpushedCount(root, origin) : 0,
       tests: test.command,
       noTestsReason: test.why,
       checkoutBlocks: !!where?.dirty,
@@ -6881,7 +6881,7 @@ export class Hive {
     const uncommitted = await this.deps.git.worktreeStatus(worktree);
     if (uncommitted.length > 0 && !opts.allowUncommitted) return { kind: "uncommitted" };
     const origin = await this.deps.git.hasOrigin(root);
-    const unpushed = origin ? await this.deps.git.unpushedCount(root) : 0;
+    const unpushed = origin ? await this.deps.git.unpushedCount(root, origin) : 0;
     if (unpushed > 0) return { kind: "unpushed", unpushed };
     if (!origin && (await this.deps.git.mainCheckout(root))?.dirty) return { kind: "checkout" };
     return { kind: "ok", origin };
@@ -7002,7 +7002,7 @@ export class Hive {
       }
       let message: string | null = null;
       for (let attempt = 1; ; attempt++) {
-        const base = await this.deps.git.mainBase(root);
+        const base = await this.deps.git.mainBase(root, opts.origin);
         if (opts.origin && base.fetchFailed) {
           return await stop(`Couldn't fetch origin: ${sentence(base.fetchFailed)} Nothing reached main.`);
         }
@@ -7335,7 +7335,7 @@ export class Hive {
     const landing = card.landing!;
     const root = this.db.getProject(card.projectId)!.path;
     const origin = await this.deps.git.hasOrigin(root);
-    if (origin && (await this.deps.git.mainBase(root)).fetchFailed) {
+    if (origin && (await this.deps.git.mainBase(root, origin)).fetchFailed) {
       this.addError(cardId, "ship", "Landing was cut off, and the hive couldn't reach origin to see how far it got.", ["retry"]);
       return;
     }

@@ -33,7 +33,9 @@ const built = (issues = [storage]) => ({
 const passing = { status: "done", blockedReason: null, summary: "Looks right.", bugs: [], issues: [] };
 const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-describe("the spec keeper", () => {
+// Windows: a repeat named by its section took up to 33.6 s beside three other full suites, so 2× that, rounded up;
+// elsewhere the config's default (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+describe("the spec keeper", { timeout: process.platform === "win32" ? 70_000 : 5_000 }, () => {
   let db: HiveDb;
   let runner: FakeRunner;
   let hive: Hive;

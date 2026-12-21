@@ -13,7 +13,7 @@ import { Hive } from "./hive";
 import { Notifier, Presence } from "./notifications";
 import { Rulebooks } from "./rulebook";
 import {
-  CAN_SYMLINK, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeBareRemote, makeRepo, okUsageRead,
+  addOrigin, CAN_SYMLINK, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, okUsageRead,
   type TempRepo,
 } from "./testing";
 import { UsageService } from "./usage";
@@ -812,10 +812,7 @@ describe("a project's rulebook (docs/specs/2026-11-30-project-rulebook-with-rule
     repo = makeRepo();
     originDir = mkdtempSync(join(tmpdir(), "hive-rulebook-route-"));
     bare = join(originDir, "origin.git");
-    makeBareRemote(bare);
-    repo.git("remote", "add", "origin", bare);
-    repo.git("push", "-q", "origin", "main");
-    repo.git("fetch", "-q", "origin");
+    addOrigin(repo.root, bare);
     gate = null;
     db = new HiveDb(":memory:");
     db.insertProject({ id: "p1", name: "flux", path: repo.root, trustWarning: false, color: "blue", icon: "anchor", notify: true });
@@ -824,7 +821,7 @@ describe("a project's rulebook (docs/specs/2026-11-30-project-rulebook-with-rule
     const role = (name: string) => ({ name, model: "opus", kind: "conversation", instructions: "" });
     const rulebooks = new Rulebooks({
       db, hub, roleOrder: () => ["designer"], log: () => {},
-      git: { ...git, mainBase: async (root: string) => { await gate; return git.mainBase(root); } },
+      git: { ...git, mainBase: async (root: string, origin?: boolean) => { await gate; return git.mainBase(root, origin); } },
     });
     const chats = new ProjectChats({ db, hub, runner, role });
     const usage = new UsageService({ source: new FakeUsageSource(), hub });

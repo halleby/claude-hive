@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeBareRemote, makeRepo, type TempRepo } from "../testing";
+import { addOrigin, makeRepo, type TempRepo } from "../testing";
 import { createCardWorktree, ensureWorktreesExcluded } from "./index";
 import {
   commitTree, discardChanges, knownBase, mainBase, mainCheckout, moveLocalMain, pushMain, removeCardWorktree, squashTree,
@@ -14,7 +14,9 @@ import {
 const sh = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" }).trim();
 
-describe("Ship's git", () => {
+// Windows: a push that meets a moved main took up to 23.5 s beside three other full suites, so 2× that, rounded up;
+// elsewhere the config's default (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+describe("Ship's git", { timeout: process.platform === "win32" ? 50_000 : 5_000 }, () => {
   let repo: TempRepo;
   let bare: string;
   let other: string;
@@ -26,9 +28,7 @@ describe("Ship's git", () => {
     const base = mkdtempSync(join(tmpdir(), "hive-origin-"));
     bare = join(base, "origin.git");
     other = join(base, "other");
-    makeBareRemote(bare);
-    repo.git("remote", "add", "origin", bare);
-    repo.git("push", "-q", "origin", "main");
+    addOrigin(repo.root, bare);
     await ensureWorktreesExcluded(repo.root);
     wt = (await createCardWorktree(repo.root, "c-1")).worktreePath;
     writeFileSync(join(wt, "feature.txt"), "the card's work\n");
@@ -65,7 +65,7 @@ describe("Ship's git", () => {
   });
 
   it("knows the base without fetching: origin/main once fetched, main without a remote", async () => {
-    // The remote exists and origin/main was fetched by the push in beforeEach.
+    // The remote exists and origin/main was set by addOrigin in beforeEach.
     expect(await knownBase(repo.root)).toBe("origin/main");
     // Someone pushes; knownBase doesn't fetch, so origin/main stays where it was.
     const before = repo.git("rev-parse", "origin/main");

@@ -700,7 +700,12 @@ describe("the seeder", { timeout: 30_000 }, () => {
     });
 
     it("stops the paused seeder's 10 minutes, and Resume's turn gets a fresh limit of its own", async () => {
-      setupLimitMs = 600;
+      // The seeder's 600 ms limit is set once the setup is done, as in "stops a seeder that runs longer than the
+      // setup's limit": set at the start, it also covered the setup's run with its git steps, which outran it beside
+      // three other full suites, and no seeder started (docs/changelog/2026-12-20-backend-tests-beside-three-suites.md).
+      hub.subscribe((e) => {
+        if (e.type === "setup.updated" && e.setup.status === "done") setupLimitMs = 600;
+      });
       hive.close();
       hive = newHive();
       const { id, seeder } = await seeding();
