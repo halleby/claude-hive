@@ -4,6 +4,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { needFolder } from "./index";
+import { removeWorktreeFolder } from "./worktreeRemoval";
 
 const run = promisify(execFile);
 
@@ -195,10 +196,20 @@ export async function switchWorktree(worktree: string, target: { commit: string 
   if (!r.ok) throw new Error(reason(r.stderr));
 }
 
-/** After landing: the card's worktree and branch go. */
+/**
+ * After landing: the card's worktree and branch go. The branch delete runs even when the folder stays; when both fail,
+ * the error gives both reasons (docs/specs/2026-12-20-landed-cards-leave-no-worktree-folder-on.md).
+ */
 export async function removeCardWorktree(root: string, worktree: string, branch: string): Promise<void> {
-  const remove = await git(root, ["worktree", "remove", "--force", worktree]);
-  if (!remove.ok) throw new Error(reason(remove.stderr));
+  let removal: Error | null = null;
+  try {
+    await removeWorktreeFolder(root, worktree);
+  } catch (error) {
+    removal = error as Error;
+  }
   const del = await git(root, ["branch", "-D", branch]);
+  const end = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+  if (removal && !del.ok) throw new Error(`The worktree: ${end(removal.message)} The branch: ${end(reason(del.stderr))}`);
+  if (removal) throw removal;
   if (!del.ok) throw new Error(reason(del.stderr));
 }

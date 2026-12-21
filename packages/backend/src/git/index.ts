@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { appendFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { removeWorktreeFolder } from "./worktreeRemoval";
 
 const run = promisify(execFile);
 
@@ -336,10 +337,12 @@ export async function changedFiles(worktree: string): Promise<{ path: string; ad
     });
 }
 
-/** Deleting a card: `git worktree remove --force` (docs/specs/2026-11-27-delete-a-card.md). */
+/**
+ * Deleting, parking or dropping a card, and a landed card's last owed step (docs/specs/2026-11-27-delete-a-card.md):
+ * the one removal that leaves no folder (docs/specs/2026-12-20-landed-cards-leave-no-worktree-folder-on.md).
+ */
 export async function removeWorktree(root: string, worktree: string): Promise<void> {
-  const r = await git(root, ["worktree", "remove", "--force", worktree]);
-  if (!r.ok) throw new GitError(reason(r.stderr));
+  await removeWorktreeFolder(root, worktree);
 }
 
 /** Forgets worktrees whose folder is already gone, so their branch can be deleted. */
@@ -389,3 +392,4 @@ export * from "./localFiles";
 export * from "./ship";
 export * from "./rulebook";
 export * from "./record";
+export * from "./worktreeRemoval";

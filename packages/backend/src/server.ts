@@ -197,6 +197,9 @@ const remote = new RemoteAccess({
 });
 // What the last restart did, from the helper's record, before anything resumes: Home's line until you close it.
 const lastRestart = takeRestartRecord(dirname(resolve(dbPath)), db, { commit: runningCommit, version: APP_VERSION });
+// Before anything resumes, the folders a removal left in each project's .claude/worktrees/ go, within 30 s, so the sweep
+// meets no turn, setup or request (docs/specs/2026-12-20-landed-cards-leave-no-worktree-folder-on.md, The sweep).
+await hive.sweepWorktreeFolders();
 // Local data the tester's run set aside goes back first, before any turn resumes on it, paused cards included
 // (docs/specs/2026-12-05-bring-in-martin-s-check-tester-test-data.md, Pause, the restart gate and the limit).
 await hive.putBackAfterRestart();

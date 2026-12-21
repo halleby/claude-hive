@@ -134,6 +134,8 @@ export interface GitService {
   changedSince(worktree: string, commit: string, except: string): Promise<string[]>;
   removeCardWorktree(root: string, worktree: string, branch: string): Promise<void>;
   removeWorktree(root: string, worktree: string): Promise<void>;
+  /** The folders in `<root>/.claude/worktrees/` that neither git's worktree list nor a `keep` path holds. */
+  leftoverWorktreeFolders(root: string, keep: string[]): Promise<string[]>;
   pruneWorktrees(root: string): Promise<void>;
   deleteBranch(root: string, branch: string): Promise<void>;
   cardSlug(title: string, id: string): string;
@@ -1045,6 +1047,13 @@ const PARK_WAIT_MS = 30_000;
 
 /** How often the branch sweep runs after its first run at startup (docs/specs/2026-12-16-way-out-for-stopped-cards.md). */
 const SWEEP_EVERY_MS = 6 * 60 * 60_000;
+
+/**
+ * How long the worktree sweep at a start may run before it starts no new folder. Restart and update rolls an update
+ * back when `/api/health` doesn't answer in 90 s (`scripts/restart-hive.mjs`, `healthMs`), and the sweep runs before
+ * the hive listens (docs/specs/2026-12-20-landed-cards-leave-no-worktree-folder-on.md, The sweep).
+ */
+export const WORKTREE_SWEEP_LIMIT_MS = 30_000;
 const DAY_MS = 24 * 60 * 60_000;
 
 /** The lane statuses of an issue nobody has settled yet: Back to Spec settles them, and Park parks them. */
@@ -4042,6 +4051,43 @@ export class Hive {
     if (this.branchSweep) clearInterval(this.branchSweep);
     this.branchSweep = setInterval(sweep, SWEEP_EVERY_MS);
     this.branchSweep.unref?.();
+  }
+
+  /**
+   * The worktree sweep (docs/specs/2026-12-20-landed-cards-leave-no-worktree-folder-on.md, The sweep): once per start,
+   * awaited before `putBackAfterRestart()`, so before any turn, setup or request. In each project it removes the folders
+   * in `.claude/worktrees/` that git doesn't list and no card's `worktreePath` names, one at a time, with the one
+   * removal. It has no timer: on one it could meet a worktree `git worktree add` made but the card hasn't stored yet.
+   * Past WORKTREE_SWEEP_LIMIT_MS it starts no new folder, and the next start removes the rest. It writes to the log
+   * only, and a failure never stops the start.
+   */
+  async sweepWorktreeFolders(clock: () => number = Date.now): Promise<void> {
+    const started = clock();
+    const pastLimit = () => {
+      if (clock() - started < WORKTREE_SWEEP_LIMIT_MS) return false;
+      this.log(`The worktree sweep stopped at its ${WORKTREE_SWEEP_LIMIT_MS / 1000} s limit. The next start removes the rest.`);
+      return true;
+    };
+    const keep = this.db.listCards().flatMap((card) => (card.worktreePath ? [card.worktreePath] : []));
+    for (const project of this.db.listProjects()) {
+      if (pastLimit()) return;
+      let folders: string[];
+      try {
+        folders = await this.deps.git.leftoverWorktreeFolders(project.path, keep);
+      } catch (error) {
+        this.log(`The worktree sweep skipped ${project.name}: ${sentence((error as Error).message)}`);
+        continue;
+      }
+      for (const folder of folders) {
+        if (pastLimit()) return;
+        try {
+          await this.deps.git.removeWorktree(project.path, folder);
+          this.log(`Removed the leftover folder ${folder}.`);
+        } catch (error) {
+          this.log(`Couldn't remove the leftover folder ${folder}: ${sentence((error as Error).message)}`);
+        }
+      }
+    }
   }
 
   /**
@@ -7191,7 +7237,7 @@ export class Hive {
       try {
         await this.deps.git.removeCardWorktree(root, card.worktreePath, card.branch);
       } catch (error) {
-        this.addNote(cardId, "ship", `The card's worktree and branch couldn't be removed: ${sentence((error as Error).message)}`);
+        this.addNote(cardId, "ship", `The card's worktree or branch couldn't be removed: ${sentence((error as Error).message)}`);
       }
     }
     // Every branch an earlier start was parked on goes too, as Delete removes them: no branch is left behind
