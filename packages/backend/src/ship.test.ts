@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SetupReport } from "@hive/shared";
+import { LAND_UNTESTED_QUESTION, type SetupReport } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -392,6 +392,57 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 150_000 : 30_000
     });
   }
 
+  // docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md: with no finished setup the landing runs no tests,
+  // so Land on main asks first, and the server refuses without your yes.
+  describe("Land on main with no finished setup", () => {
+    const failed = (id: string): SetupReport => ({
+      ...hive.card(id).setup!, status: "failed", reason: "It ran longer than 20 minutes and was stopped.", endedIn: "build",
+    });
+    const stopsWithRetry = (id: string) => waitsOnYou(hive.card(id)) && shipChat(id).some((l) => l.startsWith("ERROR"));
+
+    it.each(["none", "failed"])("refuses Land on main with the question for a setup that is %s, and lands on your yes with no tests", async (kind) => {
+      const { id } = await inShip();
+      db.updateCard(id, { setup: kind === "none" ? null : failed(id) });
+      expect(await hive.shipPlan(id)).toMatchObject({ untested: true, tests: null, noTestsReason: "the worktree has no finished setup" });
+      await expect(hive.land(id, {})).rejects.toMatchObject({ status: 409, message: LAND_UNTESTED_QUESTION });
+      expect(hive.card(id)).toMatchObject({ lane: "ship", landing: false, queuePlace: null });
+      expect(turnsOf("committer")).toHaveLength(0);
+
+      await hive.land(id, { untested: true });
+      await waitFor(() => turnsOf("committer").length === 1);
+      await lastOf("committer").end({ kind: "ok", report: message });
+      await waitFor(() => hive.card(id).lane === "done");
+      expect(shipChat(id)).toContain("No tests ran: the worktree has no finished setup.");
+      expect(shipChat(id).some((l) => l.startsWith("Running the tests on it"))).toBe(false);
+      expect(sh(bare, "show", "main:fonts.txt")).toBe("12 pt");
+    });
+
+    it("plans a done setup as tested, and lands it with no question, running its tests on the squash", async () => {
+      const { id } = await inShip();
+      expect(await hive.shipPlan(id)).toMatchObject({ untested: false, tests: "echo tests ok", noTestsReason: null });
+      await land(id);
+      await waitFor(() => hive.card(id).lane === "done");
+      expect(shipChat(id)).toEqual(expect.arrayContaining(["Running the tests on it: echo tests ok", "The tests passed."]));
+    });
+
+    it("lands again on Retry after a failed landing, with no question", async () => {
+      const { id } = await inShip();
+      db.updateCard(id, { setup: null });
+      await hive.land(id, { untested: true });
+      await waitFor(() => turnsOf("committer").length === 1);
+      await lastOf("committer").end({
+        kind: "error", message: "Not logged in · Please run /login",
+        apiError: { kind: "other", error: "authentication_failed", text: "Not logged in · Please run /login" },
+      });
+      await waitFor(() => stopsWithRetry(id));
+      await hive.retry(id);
+      await waitFor(() => turnsOf("committer").length === 2);
+      await lastOf("committer").end({ kind: "ok", report: message });
+      await waitFor(() => hive.card(id).lane === "done");
+      expect(shipChat(id)).toContain("No tests ran: the worktree has no finished setup.");
+    });
+  });
+
   // docs/changelog/2026-12-03-ship-runs-failing-tests-once-more.md: a run that exits failing goes once more on the same
   // squash, and the error line names the failures from the whole output.
   describe("a failing test run, once more", () => {
@@ -633,6 +684,19 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 150_000 : 30_000
       await lastOf("committer").end({ kind: "ok", report: message });
       await waitFor(() => hive.card(id).lane === "done");
       expect(hive.card(id).landed).toMatchObject({ base: "main", remote: false });
+    });
+
+    // docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md: Accept & land on main asks what Land on main asks.
+    it("is refused at the press with no finished setup, and lands on your yes with no tests", async () => {
+      const { id } = await inShip({ accept: false });
+      db.updateCard(id, { setup: null });
+      await refusedInTryIt(id, LAND_UNTESTED_QUESTION);
+      const summary = await hive.accept(id, { land: true, untested: true });
+      expect(summary).toMatchObject({ lane: "ship", state: "working" });
+      await waitFor(() => turnsOf("committer").length === 1);
+      await lastOf("committer").end({ kind: "ok", report: message });
+      await waitFor(() => hive.card(id).lane === "done");
+      expect(shipChat(id)).toContain("No tests ran: the worktree has no finished setup.");
     });
 
     it("refuses a land that isn't true or false with 400", async () => {

@@ -40,12 +40,12 @@ export function ShipPlanView({ plan, keepsWorktree = false }: { plan: ShipPlan; 
 /**
  * Only what is unusual about this landing: no tests to run, and what blocks or delays it. Home's question before Land on
  * main shows this without the steps, which are the same every time
- * (docs/changelog/2026-12-11-short-question-before-landing.md).
+ * (docs/changelog/2026-12-11-short-question-before-landing.md). `leaveOutNoTests`: the question above already says it.
  */
-export function ShipPlanWarnings({ plan }: { plan: ShipPlan }) {
+export function ShipPlanWarnings({ plan, leaveOutNoTests = false }: { plan: ShipPlan; leaveOutNoTests?: boolean }) {
   return (
     <>
-      {plan.tests ? null : <p className={styles.warning}>No tests will run: {plan.noTestsReason}</p>}
+      {plan.tests || leaveOutNoTests ? null : <p className={styles.warning}>No tests will run: {plan.noTestsReason}</p>}
       <PlanBlocks plan={plan} />
     </>
   );

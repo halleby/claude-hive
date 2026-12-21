@@ -162,6 +162,23 @@ export function landOwedQuestion(name: string): string {
 }
 
 /**
+ * What Land on main asks first while the card has no finished setup (`setupUnfinished`): the landing would run no tests.
+ * The server refuses with it (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
+ */
+export const LAND_UNTESTED_QUESTION = "Land with no tests? The setup didn't finish.";
+
+/**
+ * What Land on main and Accept & land on main ask first: the owed step's question, then the untested one, joined by one
+ * space, or null when neither applies. `owedName` is the owed step's name, null when no step that runs before the
+ * landing is owed.
+ */
+export function landQuestion(owedName: string | null, untested: boolean): string | null {
+  const parts = [owedName != null ? landOwedQuestion(owedName) : null, untested ? LAND_UNTESTED_QUESTION : null];
+  const asked = parts.filter((part): part is string => part != null);
+  return asked.length > 0 ? asked.join(" ") : null;
+}
+
+/**
  * Why Accept & land on main is refused while the card's worktree has uncommitted work: in Try it there is nothing to
  * discard it with, so the words name the way. Home's confirm row greys its button with them.
  */
@@ -187,8 +204,13 @@ function confirmLine(id: LaneActionId, input: LaneActionInput): string | null {
     return dropQuestion(input.title ?? "this card", input.branch ?? null, chain?.goes ?? [], chain?.stays ?? []);
   }
   if (id === "mark-done" && input.step) return markDoneQuestion(input.step.name);
-  // Accept & land on main asks what Land on main asks: a step that doesn't run after the landing is still owed.
-  if (id === "accept-land" && input.step && input.step.when !== "after") return landOwedQuestion(input.step.name);
+  // Accept & land on main asks what Land on main asks: a step that doesn't run after the landing is still owed, or the
+  // card has no finished setup.
+  if (id === "accept-land") {
+    const owedName = input.step && input.step.when !== "after" ? input.step.name : null;
+    const question = landQuestion(owedName, !!input.untested);
+    if (question) return question;
+  }
   if (id === "pause") return input.queuePlace != null ? PAUSE_LEAVES_QUEUE : null;
   const status = input.turnStatus;
   const session = TALK_SESSION[input.lane];
@@ -316,6 +338,12 @@ export interface LaneActionInput {
   title?: string;
   /** What Drop does to the ideas that wait for the card, which its question names. Missing or null reads as none. */
   deletedWith?: DeletedWith | null;
+  /**
+   * The card has no finished setup (`setupUnfinished(CardDetail.setup)`): Accept & land on main asks
+   * `LAND_UNTESTED_QUESTION` first (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md). Missing reads
+   * as false.
+   */
+  untested?: boolean;
 }
 
 /** A step or its read-back runs now. */

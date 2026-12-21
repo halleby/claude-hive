@@ -314,11 +314,14 @@ export const api = {
   seed: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/seed`),
   leaveQueue: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/leave-queue`),
   shipPlan: (id: string) => request<ShipPlan>("GET", `/cards/${encodeURIComponent(id)}/ship`),
-  land: (id: string, discard?: boolean, owed?: boolean) =>
+  // `untested`: you confirmed landing with no finished setup, so no tests run.
+  land: (id: string, discard?: boolean, owed?: boolean, untested?: boolean) =>
     request<{ ok: true }>(
       "POST",
       `/cards/${encodeURIComponent(id)}/land`,
-      discard || owed ? { ...(discard ? { discard: true } : {}), ...(owed ? { owed: true } : {}) } : undefined,
+      discard || owed || untested
+        ? { ...(discard ? { discard: true } : {}), ...(owed ? { owed: true } : {}), ...(untested ? { untested: true } : {}) }
+        : undefined,
     ),
   // A step outside the repo: Run the step resumes the developer, Mark it done skips the read-back
   // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).

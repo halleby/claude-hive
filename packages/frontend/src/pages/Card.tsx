@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, wayOnLine, landOwedQuestion, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, wayOnLine, landQuestion, setupUnfinished, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
@@ -877,6 +877,8 @@ function TryItView({ live, onMoved }: ViewProps) {
   );
   const removeLine = useCallback((line: string) => setText((typed) => removeFailLine(typed, line)), []);
   const reading = detail.turnRunning && detail.sendBack !== null;
+  const owedStep = !!detail.owed && detail.owed.when !== "after";
+  const untested = setupUnfinished(detail.setup);
   // Accept & land on main is the main button here, greyed or not, and Send back plain: on the card page only, so the
   // shared rules and Home keep theirs (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Accept is Try it's
   // main button). With words in the box it's greyed, and the bar's reason line says why.
@@ -899,8 +901,11 @@ function TryItView({ live, onMoved }: ViewProps) {
       setText("");
     },
     // Its question, asked first in the bar's confirm row, was the yes to landing with a step still owed.
-    ...(detail.owed && detail.owed.when !== "after"
-      ? { "accept-land": () => api.accept(detail.id, { land: true, owed: true }) }
+    ...(owedStep || untested
+      ? {
+          "accept-land": () =>
+            api.accept(detail.id, { land: true, ...(owedStep ? { owed: true } : {}), ...(untested ? { untested: true } : {}) }),
+        }
       : {}),
   };
   const row = useChatRow(detail.lane);
@@ -954,6 +959,8 @@ function ShipView({ live, onMoved }: ViewProps) {
   const { plan, error } = useShipPlan(detail);
   // Land on main with a step still owed that doesn't run after the landing asks first, and sends `owed`.
   const owedName = detail.owed && detail.owed.when !== "after" ? detail.owed.name : null;
+  const untested = setupUnfinished(detail.setup);
+  const question = landQuestion(owedName, untested);
   // A card waiting its turn to land: Leave the queue is the live button and the bar's main one, and the place is said once,
   // in the line under the bar, not again by the title or by a greyed button's reason.
   const queued = queueLabel(detail);
@@ -966,13 +973,17 @@ function ShipView({ live, onMoved }: ViewProps) {
         reason: action.reason === QUEUED_TO_LAND ? null : action.reason,
       };
     }
-    return owedName !== null && (action.id === "land" || action.id === "discard-and-land")
-      ? { ...action, confirm: landOwedQuestion(owedName) }
+    return question !== null && (action.id === "land" || action.id === "discard-and-land")
+      ? { ...action, confirm: question }
       : action;
   });
   const calls: LaneActionCalls | undefined =
-    owedName !== null
-      ? { land: () => api.land(detail.id, false, true), "discard-and-land": () => api.land(detail.id, true, true) }
+    question !== null
+      ? {
+          land: () => (untested ? api.land(detail.id, false, owedName !== null, true) : api.land(detail.id, false, true)),
+          "discard-and-land": () =>
+            untested ? api.land(detail.id, true, owedName !== null, true) : api.land(detail.id, true, true),
+        }
       : undefined;
   return (
     <ChatLane

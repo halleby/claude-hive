@@ -3,7 +3,7 @@
 // The hive's own waits run on a captured timer, fired by hand.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ChatItem } from "@hive/shared";
+import type { ChatItem, SetupReport } from "@hive/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DRAFT_BEFORE_RESTART, ProjectChats } from "./chats";
 import { HiveDb } from "./db";
@@ -30,6 +30,11 @@ const built = { status: "done", blockedReason: null, summary: "Added a font size
 const review = (issues: { where: string; problem: string; guess: string }[] = []) =>
   ({ status: "done", blockedReason: null, summary: "Looks right.", bugs: [], issues });
 const noFindings = { status: "done", blockedReason: null, summary: "", findings: [] };
+/** A finished setup with no test command: Land on main lands it with no question
+ * (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md). */
+const setupDone: SetupReport = {
+  status: "done", reason: null, copied: [], leftOut: [], installed: "", start: [], test: "", shared: [], notes: "",
+};
 const overloaded: TurnOutcome = {
   kind: "error", message: "API Error: Overloaded", apiError: { kind: "passing", error: "overloaded", text: "API Error: Overloaded" },
 };
@@ -325,7 +330,7 @@ describe("the restart's gate", { timeout: 30_000 }, () => {
       writeFileSync(join(worktree, "ship.txt"), "ship\n");
       repo.git("-C", worktree, "add", "-A");
       repo.git("-C", worktree, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "ship");
-      db.updateCard(card.id, { lane: "ship", state: "needs-you", worktreePath: worktree, branch: "hive/ship" });
+      db.updateCard(card.id, { lane: "ship", state: "needs-you", worktreePath: worktree, branch: "hive/ship", setup: setupDone });
       gate.raise();
       await hive.land(card.id, {});
       const committers = () => runner.turns.filter((t) => t.request.role.name === "committer");
@@ -351,7 +356,7 @@ describe("the restart's gate", { timeout: 30_000 }, () => {
       repo.git("worktree", "add", "-q", "-b", "hive/late", worktree, "main");
       // Uncommitted work: the press's own check would refuse it, so a queue here shows the check didn't run.
       writeFileSync(join(worktree, "late.txt"), "late\n");
-      db.updateCard(card.id, { lane: "ship", state: "needs-you", worktreePath: worktree, branch: "hive/late" });
+      db.updateCard(card.id, { lane: "ship", state: "needs-you", worktreePath: worktree, branch: "hive/late", setup: setupDone });
       gate.raise();
       gate.close();
       await hive.land(card.id, {});

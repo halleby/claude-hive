@@ -178,6 +178,9 @@ describe("the seeder", { timeout: 30_000 }, () => {
     await waitFor(() => runner.setupTurns.length === 1);
     await runner.setupTurns[0]!.end(setupFails ? { kind: "ok" } : { kind: "ok", report: webSetup(hive.card(card.id).port!, data) });
     await waitFor(() => hive.card(card.id).setup?.status !== "running");
+    // A failed setup reads as one that failed in Build, so Build doesn't run it once more
+    // (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
+    if (setupFails) db.updateCard(card.id, { setup: { ...hive.card(card.id).setup!, endedIn: "build" } });
     const worktree = hive.card(card.id).worktreePath!;
     const po = runner.last;
     await po.request.hiveTools!.writeBrief!(brief);

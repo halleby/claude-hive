@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  LANE_ACTION_LABEL, landOwedQuestion, UNCOMMITTED_IN_TRY_IT, type LaneActionState, type OwedStep, type ShipPlan,
+  LANE_ACTION_LABEL, landQuestion, UNCOMMITTED_IN_TRY_IT, type LaneActionState, type OwedStep, type ShipPlan,
 } from "@hive/shared";
 import { api } from "../api/client";
 import { landActions } from "./laneActions";
@@ -37,6 +37,8 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
   const [plan, setPlan] = useState<ShipPlan | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const owedName = card.owed && card.owed.when !== "after" ? card.owed.name : null;
+  const untested = !!plan?.untested;
+  const question = landQuestion(owedName, untested);
   const [landing, setLanding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,7 +66,11 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
     setLanding(true);
     setError(null);
     try {
-      if (accepting) await api.accept(card.id, owedName !== null ? { land: true, owed: true } : { land: true });
+      if (accepting) {
+        await api.accept(card.id, {
+          land: true, ...(owedName !== null ? { owed: true } : {}), ...(untested ? { untested: true } : {}),
+        });
+      } else if (untested) await api.land(card.id, discard, owedName !== null, true);
       else if (owedName !== null) await api.land(card.id, discard, true);
       else await (discard ? api.land(card.id, true) : api.land(card.id));
       onLanded();
@@ -104,9 +110,9 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
       <p className={styles.heading}>
         {accepting ? "Accept" : "Land"} <em>{card.title}</em> {accepting ? "and land it on main?" : "on main?"}
       </p>
-      {owedName !== null ? (
+      {question !== null ? (
         <p className={styles.owedLine} role="note">
-          {landOwedQuestion(owedName)}
+          {question}
         </p>
       ) : null}
       {planError ? (
@@ -114,7 +120,7 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
           {planError}
         </p>
       ) : plan ? (
-        <ShipPlanWarnings plan={plan} />
+        <ShipPlanWarnings plan={plan} leaveOutNoTests={untested} />
       ) : null}
       {card.owed && owedName === null ? (
         <p className={styles.muted}>The card stays in Ship, on Home, until “{card.owed.name}” is done.</p>

@@ -455,7 +455,7 @@ describe("the setup queue", { timeout: 60_000 }, () => {
     setupLimitMs = 10 * 60_000;
     const b = await refine("B");
     await waitFor(() => hive.card(a).setup?.status === "failed");
-    expect(hive.card(a).setup!.reason).toBe("It ran longer than 10 minutes and was stopped.");
+    expect(hive.card(a).setup!.reason).toBe("It ran longer than 20 minutes and was stopped.");
     await waitFor(() => !!setupOf(b));
     release();
     await new Promise((r) => setTimeout(r, 50));
@@ -479,7 +479,7 @@ describe("the setup queue", { timeout: 60_000 }, () => {
     const b = await refine("B");
     await waitFor(() => setupOf(a)!.interrupted);
     await waitFor(() => hive.card(a).setup?.status === "failed");
-    expect(hive.card(a).setup!.reason).toBe("It ran longer than 10 minutes and was stopped.");
+    expect(hive.card(a).setup!.reason).toBe("It ran longer than 20 minutes and was stopped.");
     await waitFor(() => !!setupOf(b));
     expect(runningSetups()).toBe(1);
   });

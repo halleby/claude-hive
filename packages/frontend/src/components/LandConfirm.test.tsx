@@ -352,3 +352,85 @@ describe("LandConfirm in Accept & land on main mode", () => {
     await waitFor(() => expect(accept).toHaveBeenCalledWith("c1", { land: true, owed: true }));
   });
 });
+
+describe("LandConfirm when the setup didn't finish", () => {
+  const QUESTION = "Land with no tests? The setup didn't finish.";
+  const untestedPlan = () =>
+    plan({ untested: true, tests: null, noTestsReason: "the worktree has no finished setup" });
+  const tryItItem: ForYouItem = {
+    ...item,
+    card: { ...item.card, lane: "tryit" },
+    kind: "try-it",
+    actions: [{ id: "accept-land", label: "Accept & land on main", primary: true, enabled: true, reason: null }],
+  };
+  const render_ = (shown: ForYouItem) =>
+    render(
+      <MemoryRouter>
+        <ForYouProvider>
+          <ForYouEntry open onOpenChange={() => {}} item={shown} nowMs={Date.now()} />
+        </ForYouProvider>
+      </MemoryRouter>,
+    );
+
+  it("asks once, leaves out the no-tests line, and sends untested with Land on main", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "shipPlan").mockResolvedValue(untestedPlan());
+    const land = vi.spyOn(api, "land").mockResolvedValue({ ok: true });
+    show();
+    const row = await open();
+    await ready(row);
+    expect(within(row).getByRole("note")).toHaveTextContent(QUESTION);
+    expect(screen.queryByText(/No tests will run: the worktree has no finished setup/)).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Land on main" }));
+    await waitFor(() => expect(land).toHaveBeenCalledWith("c1", false, false, true));
+  });
+
+  it("sends untested with Discard them and land", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "shipPlan").mockResolvedValue({ ...untestedPlan(), uncommitted: ["M src/a.ts"] });
+    const land = vi.spyOn(api, "land").mockResolvedValue({ ok: true });
+    show();
+    const row = await open();
+    await ready(row, "Discard them and land");
+    fireEvent.click(within(row).getByRole("button", { name: "Discard them and land" }));
+    await waitFor(() => expect(land).toHaveBeenCalledWith("c1", true, false, true));
+  });
+
+  it("sends land and untested with Accept & land on main", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "shipPlan").mockResolvedValue(untestedPlan());
+    const accept = vi.spyOn(api, "accept").mockResolvedValue({} as never);
+    render_(tryItItem);
+    fireEvent.click(screen.getByRole("button", { name: "Accept & land on main" }));
+    const row = await screen.findByRole("group", { name: "Accept Fix fonts and land it on main" });
+    await ready(row, "Accept & land on main");
+    expect(within(row).getByRole("note")).toHaveTextContent(QUESTION);
+    fireEvent.click(within(row).getByRole("button", { name: "Accept & land on main" }));
+    await waitFor(() => expect(accept).toHaveBeenCalledWith("c1", { land: true, untested: true }));
+  });
+
+  it("calls nothing on Cancel", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "shipPlan").mockResolvedValue(untestedPlan());
+    const land = vi.spyOn(api, "land");
+    const accept = vi.spyOn(api, "accept");
+    show();
+    const row = await open();
+    await ready(row);
+    fireEvent.click(within(row).getByRole("button", { name: "Cancel" }));
+    expect(land).not.toHaveBeenCalled();
+    expect(accept).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing and sends nothing extra when the setup is done", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "shipPlan").mockResolvedValue(plan({ untested: false }));
+    const land = vi.spyOn(api, "land").mockResolvedValue({ ok: true });
+    show();
+    const row = await open();
+    await ready(row);
+    expect(within(row).queryByRole("note")).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Land on main" }));
+    await waitFor(() => expect(land).toHaveBeenCalledWith("c1"));
+  });
+});

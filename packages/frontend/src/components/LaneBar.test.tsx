@@ -611,7 +611,11 @@ describe("LaneBar on a phone", () => {
     phone();
     const accept = vi.spyOn(api, "accept").mockResolvedValue({} as never);
     const now = vi.spyOn(Date, "now").mockReturnValue(10_000);
-    const accepts = laneActionsFor(detail("none", { lane: "tryit", spec: null })).filter((action) => action.id !== "send-back");
+    // A finished setup, so Accept & land on main asks nothing first (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
+    const setup: CardDetail["setup"] = {
+      status: "done", reason: null, copied: [], leftOut: [], installed: "", start: [], test: "npm test", shared: [], notes: "",
+    };
+    const accepts = laneActionsFor(detail("none", { lane: "tryit", spec: null, setup })).filter((action) => action.id !== "send-back");
     const stop = laneActionsFor(detail("fresh", { turnRunning: true })).filter((action) => action.id === "stop");
     const { rerender } = render(<LaneBar cardId="c1" actions={stop} onMoved={() => {}} />);
     expect(names()).toEqual(["Stop"]);

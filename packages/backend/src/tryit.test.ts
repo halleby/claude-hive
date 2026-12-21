@@ -256,7 +256,7 @@ describe("worktree setup and Try it", { timeout: process.platform === "win32" ? 
       const card = hive.createCard(hive.board().projects[0]!.id, "Font", "Make the printer font adjustable.");
       await hive.moveCard(card.id, "refine");
       await waitFor(() => hive.card(card.id).setup?.status === "failed");
-      expect(hive.card(card.id).setup!.reason).toBe("It ran longer than 10 minutes and was stopped.");
+      expect(hive.card(card.id).setup!.reason).toBe("It ran longer than 20 minutes and was stopped.");
       expect(runner.setupTurns.every((t) => t.interrupted)).toBe(true);
     });
 
@@ -397,6 +397,84 @@ describe("worktree setup and Try it", { timeout: process.platform === "win32" ? 
       await waitFor(() => turnsOf("developer").length === 1);
       expect(hive.card(id).setup).toMatchObject({ status: "failed", reason: "It was stopped." });
       expect(runner.setupTurns).toHaveLength(1);
+    });
+
+    // A setup that failed before Build runs once more as the card enters Build
+    // (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
+    const again = "The worktree's setup didn't finish before Build. Build runs it once more and waits for it. Stop ends it, and Build goes ahead.";
+    const blocked = { ...setupDone, status: "blocked", blockedReason: "The install hung." };
+    const bug = { status: "done", blockedReason: null, summary: "Found a bug.", bugs: [{ where: "a.ts:1", problem: "No clamp." }], issues: [] };
+
+    it("runs a setup that failed in Plan once more as the card enters Build, and starts the developer after it", async () => {
+      const { id, planner, setup } = await inPlan({ finishSetup: false });
+      await setup.end({ kind: "ok", report: blocked });
+      expect(hive.card(id).setup).toMatchObject({ status: "failed", reason: "The install hung.", endedIn: "plan" });
+      await planner.end({ kind: "ok", report: plan });
+      await waitFor(() => notes(id).includes(again));
+      await waitFor(() => runner.setupTurns.length === 2);
+      expect(turnsOf("developer")).toHaveLength(0);
+      expect(hive.card(id)).toMatchObject({ lane: "build", state: "working", turnRunning: true });
+
+      await lastSetup().end({ kind: "ok", report: setupDone });
+      await waitFor(() => turnsOf("developer").length === 1);
+      expect(hive.card(id).setup).toMatchObject({ status: "done", test: "npm test", endedIn: "build" });
+      const message = lastOf("developer").request.message;
+      expect(message).toContain("- Start the app: `PORT=5200 npm run dev` (http://localhost:5200)");
+      expect(message).toContain("- Tests: npm test");
+    });
+
+    it("runs a failed setup stored before endedIn once more on the card's Build entry", async () => {
+      const { id, planner, setup } = await inPlan({ finishSetup: false });
+      await setup.end({ kind: "ok", report: blocked });
+      const { endedIn: _, ...stored } = hive.card(id).setup!;
+      db.updateCard(id, { setup: stored }); // as for a setup that failed before the field existed
+      expect(hive.card(id).setup!.endedIn).toBeUndefined();
+      await planner.end({ kind: "ok", report: plan });
+      await waitFor(() => runner.setupTurns.length === 2);
+      expect(notes(id)).toContain(again);
+      expect(turnsOf("developer")).toHaveLength(0);
+      await lastSetup().end({ kind: "ok", report: setupDone });
+      await waitFor(() => turnsOf("developer").length === 1);
+    });
+
+    it("lets Stop end the second setup, starts the developer at once, and runs no setup on a later Build visit", async () => {
+      const { id, planner, setup } = await inPlan({ finishSetup: false });
+      await setup.end({ kind: "ok", report: blocked });
+      await planner.end({ kind: "ok", report: plan });
+      await waitFor(() => runner.setupTurns.length === 2);
+      await hive.stop(id);
+      expect(lastSetup().interrupted).toBe(true);
+      await waitFor(() => turnsOf("developer").length === 1);
+      expect(hive.card(id).setup).toMatchObject({ status: "failed", reason: "It was stopped.", endedIn: "build" });
+      // The developer installs what it needs itself.
+      expect(lastOf("developer").request.message).not.toContain("- Start ");
+
+      // Check's bugs send the card back to Build: the setup that failed in Build doesn't run a third time.
+      lastOf("developer").handlers.onSessionCreated();
+      await lastOf("developer").end({ kind: "ok", report: built });
+      await waitFor(() => turnsOf("reviewer").length === 1);
+      await lastOf("reviewer").end({ kind: "ok", report: bug });
+      await waitFor(() => turnsOf("developer").length === 2);
+      expect(hive.card(id).lane).toBe("build");
+      expect(runner.setupTurns).toHaveLength(2);
+      expect(notes(id).filter((n) => n === again)).toHaveLength(1);
+    });
+
+    it("runs no setup in Build for a setup that failed after Prepare it again in Try it", async () => {
+      const { id } = await inTryIt();
+      // Its earlier setup failed in Build, so Prepare it again keeps no setup that worked.
+      db.updateCard(id, { setup: { ...hive.card(id).setup!, status: "failed", reason: "It was stopped.", endedIn: "build" } });
+      hive.setupAgain(id);
+      await waitFor(() => runner.setupTurns.length === 2);
+      await lastSetup().end({ kind: "ok", report: blocked });
+      await waitFor(() => hive.card(id).setup?.status === "failed");
+      expect(hive.card(id).setup).toMatchObject({ reason: "The install hung.", endedIn: "tryit" });
+
+      await hive.feedback(id, { text: "It crashes with no printers.", lane: "build" });
+      await waitFor(() => turnsOf("developer").length === 2);
+      expect(hive.card(id).lane).toBe("build");
+      expect(runner.setupTurns).toHaveLength(2);
+      expect(notes(id)).not.toContain(again);
     });
 
     it("gives the reviewer the card's ports and commands too", async () => {

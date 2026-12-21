@@ -449,3 +449,21 @@ describe("stillAsking", () => {
     expect(stillAsking([], asks)).toBeNull();
   });
 });
+
+describe("laneActionsFor: Accept & land on main with an unfinished setup", () => {
+  const tryit = { ...detail, lane: "tryit" as const };
+  const withSetup = (status: "done" | "failed" | "running") =>
+    ({
+      ...tryit,
+      setup: {
+        status, reason: null, copied: [], leftOut: [], installed: "npm ci", start: [], test: "npm test", shared: [], notes: "",
+      },
+    }) as CardDetail;
+  it("asks the untested question with no setup or a failed one, and nothing with a done one", () => {
+    expect(actionOf(laneActionsFor(tryit), "accept-land")?.confirm).toBe("Land with no tests? The setup didn't finish.");
+    expect(actionOf(laneActionsFor(withSetup("failed")), "accept-land")?.confirm).toBe(
+      "Land with no tests? The setup didn't finish.",
+    );
+    expect(actionOf(laneActionsFor(withSetup("done")), "accept-land")?.confirm).toBeUndefined();
+  });
+});

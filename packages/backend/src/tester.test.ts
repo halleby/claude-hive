@@ -170,6 +170,10 @@ describe("Check's tester", { timeout: process.platform === "win32" ? 100_000 : 3
     await waitFor(() => runner.setupTurns.length === 1);
     await runner.setupTurns[0]!.end({ kind: "ok", report: setup(hive.card(card.id).port!) });
     await waitFor(() => hive.card(card.id).setup?.status !== "running");
+    // A failed setup reads as one that failed in Build, so Build doesn't run it once more
+    // (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
+    const ended = hive.card(card.id).setup!;
+    if (ended.status === "failed") db.updateCard(card.id, { setup: { ...ended, endedIn: "build" } });
     const worktree = hive.card(card.id).worktreePath!;
     mkdirSync(join(worktree, "data"), { recursive: true });
     writeFileSync(join(worktree, "data", "dev.db"), options.localDb ?? "as the build left it");

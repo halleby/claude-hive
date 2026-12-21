@@ -733,6 +733,11 @@ describe("back to For you after a lane action", () => {
     ({ kind: "error", id: "e1", at: "t", message: "The turn failed.", actions }) as const;
   const refineCard: CardDetail = { ...detail, lane: "refine", brief: specCard.brief, chat: [chat("product-owner", "Ready when you are.", "p1")] };
   const tryItCard: CardDetail = { ...specCard, lane: "tryit", spec: { ...specCard.spec!, review: "fresh" }, chat: [] };
+  // A finished setup, so Land on main and Accept & land on main ask nothing first
+  // (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
+  const finishedSetup: CardDetail["setup"] = {
+    status: "done", reason: null, copied: [], leftOut: [], installed: "", start: [], test: "npm test", shared: [], notes: "",
+  };
 
   let go: (to: string) => void = () => {};
   function Nav() {
@@ -846,16 +851,45 @@ describe("back to For you after a lane action", () => {
   it("accepts and lands at once from the lane bar, with no confirm, and goes back to Home", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
     const accept = vi.spyOn(api, "accept").mockResolvedValue({} as never);
-    open(tryItCard);
+    open({ ...tryItCard, setup: finishedSetup });
     await act(async () => fireEvent.click(laneBar().getByRole("button", { name: "Accept & land on main" })));
     expect(accept).toHaveBeenCalledWith("c1", { land: true });
     await waitFor(() => expect(where()).toBe("/"));
   });
 
+  it("asks Land with no tests? on a Ship card with no finished setup, and sends untested on confirm", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "shipPlan").mockResolvedValue(cleanPlan);
+    const land = vi.spyOn(api, "land").mockResolvedValue({ ok: true });
+    open({ ...detail, lane: "ship", setup: null });
+    await waitFor(() => expect(laneBar().getByRole("button", { name: "Land on main" })).toBeEnabled());
+    await act(async () => fireEvent.click(laneBar().getByRole("button", { name: "Land on main" })));
+    const row = await screen.findByRole("group", { name: "Confirm Land on main" });
+    expect(row).toHaveTextContent("Land with no tests? The setup didn't finish.");
+    expect(land).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(within(row).getByRole("button", { name: "Land on main" })));
+    expect(land).toHaveBeenCalledWith("c1", false, false, true);
+  });
+
+  it("asks on Accept & land on main with no finished setup and sends land and untested; Cancel calls nothing", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    const accept = vi.spyOn(api, "accept").mockResolvedValue({} as never);
+    open({ ...tryItCard, setup: null });
+    await act(async () => fireEvent.click(laneBar().getByRole("button", { name: "Accept & land on main" })));
+    const row = await screen.findByRole("group", { name: "Confirm Accept & land on main" });
+    expect(row).toHaveTextContent("Land with no tests? The setup didn't finish.");
+    await act(async () => fireEvent.click(within(row).getByRole("button", { name: "Cancel" })));
+    expect(accept).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(laneBar().getByRole("button", { name: "Accept & land on main" })));
+    const again = await screen.findByRole("group", { name: "Confirm Accept & land on main" });
+    await act(async () => fireEvent.click(within(again).getByRole("button", { name: "Accept & land on main" })));
+    expect(accept).toHaveBeenCalledWith("c1", { land: true, untested: true });
+  });
+
   it("stays on the card with the refusal when Accept & land on main is refused", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
     vi.spyOn(api, "accept").mockRejectedValue(new Error("Your local main has 1 commit that isn't on origin."));
-    open(tryItCard);
+    open({ ...tryItCard, setup: finishedSetup });
     await act(async () => fireEvent.click(laneBar().getByRole("button", { name: "Accept & land on main" })));
     expect(await laneBar().findByRole("alert")).toHaveTextContent("isn't on origin");
     expect(where()).toBe("/cards/c1");
@@ -867,7 +901,7 @@ describe("back to For you after a lane action", () => {
     const land = vi
       .spyOn(api, "land")
       .mockRejectedValue(new Error("The card's worktree has uncommitted work. Commit it, or discard it and land."));
-    open({ ...detail, lane: "ship" });
+    open({ ...detail, lane: "ship", setup: finishedSetup });
     const button = await laneBar().findByRole("button", { name: "Land on main" });
     await waitFor(() => expect(button).toBeEnabled());
     await act(async () => fireEvent.click(button));
@@ -910,7 +944,7 @@ describe("back to For you after a lane action", () => {
         fireEvent.change(screen.getByRole("textbox", { name: "What you found" }), { target: { value: "The label overlaps." } }),
     },
     { action: "Retry", card: { ...tryItCard, chat: [errorLine("retry")] }, call: "retry", args: ["c1"] },
-    { action: "Land on main", card: { ...detail, lane: "ship" }, call: "land", args: ["c1"] },
+    { action: "Land on main", card: { ...detail, lane: "ship", setup: finishedSetup }, call: "land", args: ["c1"] },
     { action: "Back to Try it", card: { ...detail, lane: "ship" }, call: "backToTryIt", args: ["c1"] },
     { action: "Retry", card: { ...detail, lane: "plan", chat: [errorLine("retry", "back-to-spec")] }, call: "retry", args: ["c1"] },
     { action: "Back to Spec", card: { ...detail, lane: "build", chat: [errorLine("retry", "back-to-spec")] }, call: "backToSpec", args: ["c1"] },
@@ -939,7 +973,7 @@ describe("back to For you after a lane action", () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
     vi.spyOn(api, "shipPlan").mockResolvedValue({ ...cleanPlan, uncommitted: ["?? notes.txt"] });
     const land = vi.spyOn(api, "land").mockResolvedValue({ ok: true });
-    open({ ...detail, lane: "ship" });
+    open({ ...detail, lane: "ship", setup: finishedSetup });
     const button = await laneBar().findByRole("button", { name: "Discard them and land" });
     await waitFor(() => expect(button).toBeEnabled());
     await act(async () => fireEvent.click(button));

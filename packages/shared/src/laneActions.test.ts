@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  LANE_ACTIONS, LANE_ACTION_LABEL, NO_BRIEF, PICK_FIRST, laneActions, markDoneQuestion, pickVersionReason,
-  runsAfterLandingReason, stoppedBy, turnStatusLine, versionCount, wayOnLine,
+  LANE_ACTIONS, LANE_ACTION_LABEL, LAND_UNTESTED_QUESTION, NO_BRIEF, PICK_FIRST, landOwedQuestion, landQuestion, laneActions,
+  markDoneQuestion, pickVersionReason, runsAfterLandingReason, setupUnfinished, stoppedBy, turnStatusLine, versionCount, wayOnLine,
   type ChatItem, type ErrorAction, type LaneActionId, type LaneActionInput, type LaneActionState, type MockupInfo,
   type ReviewState, type ShipPlan, type WaitLink,
 } from "./index";
@@ -417,6 +417,15 @@ describe("laneActions", () => {
       const after = one("accept-land", tryit({ step: step({ when: "after" }) }));
       expect(after).toMatchObject({ primary: true, enabled: true });
       expect(after?.confirm).toBeUndefined();
+    });
+
+    it("asks Land on main's untested question with no finished setup, after the owed step's", () => {
+      expect(one("accept-land", tryit({ untested: true }))?.confirm).toBe(LAND_UNTESTED_QUESTION);
+      expect(one("accept-land", tryit({ untested: false }))?.confirm).toBeUndefined();
+      expect(one("accept-land", tryit({ untested: true, step: step() }))?.confirm).toBe(
+        `${landOwedQuestion("Publish the draft")} ${LAND_UNTESTED_QUESTION}`,
+      );
+      expect(one("accept-land", tryit({ untested: true, step: step({ when: "after" }) }))?.confirm).toBe(LAND_UNTESTED_QUESTION);
     });
   });
 
@@ -952,5 +961,31 @@ describe("the ways out of a severe verdict", () => {
     );
     expect(one("back-to-refine", { lane: "build", lastChat: severe(["back-to-refine"]) })?.confirm).toBeUndefined();
     expect(one("narrow", { lane: "build", lastChat: severe(["narrow"]) })?.confirm).toBeUndefined();
+  });
+});
+
+describe("setupUnfinished", () => {
+  const setup = (status: "running" | "done" | "failed") => ({
+    status, reason: null, copied: [], leftOut: [], installed: "", start: [], test: "", shared: [], notes: "",
+  });
+
+  it("is true with no setup, a running one or a failed one, and false for a done one", () => {
+    expect(setupUnfinished(null)).toBe(true);
+    expect(setupUnfinished(undefined)).toBe(true);
+    expect(setupUnfinished(setup("running"))).toBe(true);
+    expect(setupUnfinished(setup("failed"))).toBe(true);
+    expect(setupUnfinished(setup("done"))).toBe(false);
+  });
+});
+
+describe("landQuestion", () => {
+  it("asks nothing with neither, one question alone, and both with the owed step's first", () => {
+    expect(landQuestion(null, false)).toBeNull();
+    expect(landQuestion("Publish the draft", false)).toBe(landOwedQuestion("Publish the draft"));
+    expect(landQuestion(null, true)).toBe("Land with no tests? The setup didn't finish.");
+    expect(landQuestion(null, true)).toBe(LAND_UNTESTED_QUESTION);
+    expect(landQuestion("Publish the draft", true)).toBe(
+      `${landOwedQuestion("Publish the draft")} ${LAND_UNTESTED_QUESTION}`,
+    );
   });
 });

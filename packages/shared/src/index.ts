@@ -644,6 +644,21 @@ export interface SetupReport {
    * for a setup from before the field, or a report whose field was missing or malformed.
    */
   data?: SetupData | null;
+  /**
+   * The lane the card was in when the setup ended, done or failed
+   * (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md). Build runs a setup that failed in Refine,
+   * Mockup, Spec or Plan once more. Null or missing for a running setup, or one stored before the field.
+   */
+  endedIn?: Lane | null;
+}
+
+/**
+ * No finished setup: none, one still running, or one that failed. The landing then runs no tests, so Land on main and
+ * Accept & land on main ask first, and the server refuses without your yes
+ * (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
+ */
+export function setupUnfinished(setup: SetupReport | null | undefined): boolean {
+  return setup?.status !== "done";
 }
 
 /**
@@ -729,6 +744,11 @@ export interface ShipPlan {
    * or null when it would land at once. Never a reason to grey Land on main.
    */
   wouldQueue: number | null;
+  /**
+   * The card has no finished setup (`setupUnfinished`), so the landing runs no tests: Land on main asks first. Missing
+   * reads as false.
+   */
+  untested?: boolean;
 }
 
 // ---------- Board ----------
@@ -1834,6 +1854,8 @@ export interface AcceptBody {
   land?: boolean;
   /** As `LandBody.owed`: you confirmed landing with a step still owed that doesn't run after the landing. */
   owed?: boolean;
+  /** As `LandBody.untested`: you confirmed landing with no finished setup. */
+  untested?: boolean;
 }
 
 /** Land on main (POST /api/cards/:id/land). `discard` throws away the worktree's uncommitted work first. */
@@ -1844,6 +1866,11 @@ export interface LandBody {
    * Ship until it's done (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Ship).
    */
   owed?: boolean;
+  /**
+   * You confirmed landing with no finished setup, so no tests run on the squash
+   * (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
+   */
+  untested?: boolean;
 }
 
 /** Try it feedback (POST /api/cards/:id/feedback). Only `build` is accepted as the lane for now. */

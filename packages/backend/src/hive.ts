@@ -27,7 +27,7 @@ import {
   deletedWith, startWaitReason, waitingChain, waitProject, waitsLeft, waitsOver, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
   howToVerify, whatYouGet, PROJECT_ICONS, fillSlots, NO_BRIEF, resultOf, goesToPath, nextStep, owedSteps,
-  runsAfterLandingReason, landOwedQuestion, UNCOMMITTED_IN_TRY_IT, STEP_FLAG, PICK_FIRST, versionCount, stoppedBy,
+  runsAfterLandingReason, landOwedQuestion, LAND_UNTESTED_QUESTION, setupUnfinished, UNCOMMITTED_IN_TRY_IT, STEP_FLAG, PICK_FIRST, versionCount, stoppedBy,
   DROP_KEEP_DAYS,
 } from "@hive/shared";
 import {
@@ -232,7 +232,10 @@ export interface HiveDeps {
   today?: () => string;
   /** Each card's ports. server.ts passes the real one; without it, blocks are handed out without checking the machine. */
   ports?: PortService;
-  /** How long a setup turn may run before it's stopped. Ten minutes unless a test says otherwise. */
+  /**
+   * How long a setup or a seeder turn may run before it's stopped. Twenty minutes for a setup and ten for the seeder,
+   * unless a test says otherwise.
+   */
   setupLimitMs?: number;
   /** Runs the card's app in Try it. server.ts passes the real one; without it, every app runs at once on paper. */
   apps?: AppRunner;
@@ -770,6 +773,24 @@ const noSetup = (): SetupReport => ({
 });
 
 /**
+ * How long a worktree setup may run before the hive stops it, and how long the seeder may: they had one limit until
+ * docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md. `HiveDeps.setupLimitMs` overrides both in tests.
+ */
+const SETUP_LIMIT_MS = 20 * 60_000;
+const SEEDER_LIMIT_MS = 10 * 60_000;
+
+/** A setup's limit, in the words its failed line says. */
+const SETUP_RAN_OUT = `It ran longer than ${SETUP_LIMIT_MS / 60_000} minutes and was stopped.`;
+
+/**
+ * The lanes before Build: a setup that failed in one of them, or before `SetupReport.endedIn` was stored, runs once
+ * more as the card enters Build (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
+ */
+const SETUP_AGAIN_FROM: readonly Lane[] = ["refine", "mockup", "spec", "plan"];
+const setupFailedBeforeBuild = (setup: SetupReport | null): boolean =>
+  setup?.status === "failed" && (setup.endedIn == null || SETUP_AGAIN_FROM.includes(setup.endedIn));
+
+/**
  * The setup's start entries as the hive will run them, each checked: its port is one of the card's, its folder is
  * inside the worktree, and no two share a port. A setup made before entries had a port gives it through its URL
  * (docs/specs/2026-11-27-try-it-runs-the-app.md, The setup's report).
@@ -1184,7 +1205,7 @@ export class Hive {
   // The hive's one setup queue (docs/specs/2026-12-18-worktree-setups-take-turns.md).
   private setupsRunning = new Set<string>(); // card ids whose setup holds the slot: started by the pump, or a setup turn
   private setupRun = new Map<string, object>(); // card id → the token of the run the pump started, until it's released
-  private setupRunTimers = new Map<string, ReturnType<typeof setTimeout>>(); // card id → its run's 10 minutes
+  private setupRunTimers = new Map<string, ReturnType<typeof setTimeout>>(); // card id → its run's 20 minutes
   private setupFailedRun = new Map<string, string[]>(); // card id → the failed run-once's lines for its waiting setup
   private setupPlacesSent = new Map<string, number>(); // card id → the place its page last heard
   private recovering = false; // recoverAfterRestart runs: the pump starts nothing until it ends
@@ -4592,7 +4613,7 @@ export class Hive {
     // again, in the spec's order, and a landed card with nothing owed goes to Done.
     if ((card.lane === "tryit" || card.lane === "ship") && last.message.startsWith(RECORD_LINE)) {
       if (this.handingOff.has(cardId)) throw new HttpError(409, "Wait for the running turn to finish.");
-      if (card.lane === "ship" && card.landed === null) return this.land(cardId, { owed: true });
+      if (card.lane === "ship" && card.landed === null) return this.land(cardId, { owed: true, untested: true });
       const first = this.failedRecords(cardId)[0];
       if (!first) throw new HttpError(409, "There is no record to retry.");
       // recordStep writes the first failed line, then each one after it.
@@ -4602,9 +4623,9 @@ export class Hive {
       });
       return;
     }
-    // Every Retry in Ship starts the landing over (docs/specs/2026-11-27-ship-lane.md). You confirmed a step still owed
-    // when you pressed Land on main.
-    if (card.lane === "ship") return this.land(cardId, { owed: true });
+    // Every Retry in Ship starts the landing over (docs/specs/2026-11-27-ship-lane.md). You confirmed a step still owed,
+    // and a landing with no finished setup, when you pressed Land on main.
+    if (card.lane === "ship") return this.land(cardId, { owed: true, untested: true });
     // An amendment turn that failed: the same message again, with the amendment report (or built again, when it
     // couldn't be built the first time).
     const amendment = this.amending(card);
@@ -5072,12 +5093,12 @@ export class Hive {
 
   /**
    * The setup's own run, which only the pump starts: the card's ports, the checkout's local files to choose from, and a
-   * new setup session (docs/specs/2026-11-27-worktree-setup-and-try-it.md, Setup). Its 10 minutes start here, so they
+   * new setup session (docs/specs/2026-11-27-worktree-setup-and-try-it.md, Setup). Its 20 minutes start here, so they
    * also cover the steps before the session (docs/specs/2026-12-18-worktree-setups-take-turns.md, The pump). `run` is
-   * this run's token: a run the 10 minutes, Park or a Delete have moved past stands down at its next step.
+   * this run's token: a run the 20 minutes, Park or a Delete have moved past stands down at its next step.
    */
   private async runSetup(cardId: string, run: object): Promise<void> {
-    const timer = setTimeout(() => this.setupRanOut(cardId, run), this.deps.setupLimitMs ?? 10 * 60_000);
+    const timer = setTimeout(() => this.setupRanOut(cardId, run), this.deps.setupLimitMs ?? SETUP_LIMIT_MS);
     timer.unref?.();
     this.setupRunTimers.set(cardId, timer);
     const card = this.requireCard(cardId);
@@ -5145,8 +5166,8 @@ export class Hive {
   }
 
   /**
-   * A setup's 10 minutes are up. A running turn is interrupted, and ends with the limit's reason; a held turn keeps the
-   * slot and gets its own 10 minutes as it starts; a setup still in a step before its session ends at once, and the
+   * A setup's 20 minutes are up. A running turn is interrupted, and ends with the limit's reason; a held turn keeps the
+   * slot and gets its own 20 minutes as it starts; a setup still in a step before its session ends at once, and the
    * step stands down when it returns.
    */
   private setupRanOut(cardId: string, run: object): void {
@@ -5163,7 +5184,7 @@ export class Hive {
       return;
     }
     if (this.db.getCard(cardId)?.setup?.status !== "running") return this.releaseSetup(cardId);
-    this.endSetup(cardId, { reason: "It ran longer than 10 minutes and was stopped." });
+    this.endSetup(cardId, { reason: SETUP_RAN_OUT });
   }
 
   /**
@@ -5274,7 +5295,7 @@ export class Hive {
     clearTimeout(this.setupTimers.get(sessionId));
     this.setupTimers.delete(sessionId);
     const timedOut = this.timedOut.delete(sessionId);
-    if (timedOut) return this.endSetup(cardId, { reason: "It ran longer than 10 minutes and was stopped." });
+    if (timedOut) return this.endSetup(cardId, { reason: SETUP_RAN_OUT });
     if (stopped || (outcome.kind === "ok" && outcome.interrupted)) return this.endSetup(cardId, { reason: "It was stopped." });
     if (outcome.kind === "error") {
       const limit = outcome.apiError?.kind === "limit" ? { type: outcome.apiError.limit?.type ?? "unknown" } : {};
@@ -5330,9 +5351,11 @@ export class Hive {
       return;
     }
     const was = card.setup ?? noSetup();
+    // The lane it ended in: Build runs a setup that failed before Build once more, and never one that failed in Build or
+    // after it (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
     const setup: SetupReport = "done" in end
-      ? { ...was, ...end.done, status: "done", reason: null }
-      : { ...was, status: "failed", reason: end.reason };
+      ? { ...was, ...end.done, status: "done", reason: null, endedIn: card.lane }
+      : { ...was, status: "failed", reason: end.reason, endedIn: card.lane };
     this.setSetup(cardId, setup);
     this.db.addEvent(cardId, "setup", setup, randomUUID());
     // A start's `none` seed was the old setup's verdict: a setup that ends done asks seederPlan again
@@ -6430,6 +6453,7 @@ export class Hive {
     if (land) {
       if (!worktree || !card.branch) throw new HttpError(409, "Only a card with a worktree can land on main.");
       this.refuseLandingOwed(card, body.owed);
+      this.refuseLandingUntested(card, body.untested);
     }
     return this.oneMoveAtATime(cardId, async () => {
       if (land) {
@@ -6782,6 +6806,7 @@ export class Hive {
       noTestsReason: test.why,
       checkoutBlocks: !!where?.dirty,
       wouldQueue: this.wouldQueue(this.requireCard(cardId)),
+      untested: setupUnfinished(card.setup),
     };
   }
 
@@ -6798,7 +6823,7 @@ export class Hive {
 
   /** The test command that runs on the squash, or why none will. */
   private landingTests(card: CardRow): { command: string | null; why: string | null } {
-    if (card.setup?.status !== "done") return { command: null, why: "the worktree has no finished setup" };
+    if (!card.setup || setupUnfinished(card.setup)) return { command: null, why: "the worktree has no finished setup" };
     if (isEmptyCommand(card.setup.test)) return { command: null, why: "the setup found no test command" };
     return { command: card.setup.test.trim(), why: null };
   }
@@ -6823,6 +6848,7 @@ export class Hive {
     if (card.queueTicket !== null) throw new HttpError(409, "The card is already queued to land.");
     this.refuseWhilePressing(cardId);
     this.refuseLandingOwed(card, body?.owed);
+    this.refuseLandingUntested(card, body?.untested);
     // While the restart hands over, nothing may start git the exit would cut off: a landing that waited for the limit
     // and carries on now queues without its checks, which run again when its turn comes after the restart
     // (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md).
@@ -6863,6 +6889,15 @@ export class Hive {
   private refuseLandingOwed(card: CardRow, owed: boolean | undefined): void {
     const step = owedSteps(card.result, card.stepRuns, this.checkLeftOut(card)).find((s) => s.when !== "after");
     if (step && owed !== true) throw new HttpError(409, landOwedQuestion(step.name));
+  }
+
+  /**
+   * No finished setup, so the landing would run no tests: Land on main and Accept & land on main ask first, and send
+   * `untested` once you said yes (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md). Called after
+   * `refuseLandingOwed`, so the owed step's question comes first.
+   */
+  private refuseLandingUntested(card: CardRow, untested: boolean | undefined): void {
+    if (setupUnfinished(card.setup) && untested !== true) throw new HttpError(409, LAND_UNTESTED_QUESTION);
   }
 
   /**
@@ -7532,12 +7567,17 @@ export class Hive {
       // (docs/specs/2026-12-16-build-never-runs-git-without-a-worktree.md, docs/specs/2026-12-16-build-needs-a-worktree-check.md).
       if (!this.hasWorktree(entering)) throw new Error("the card has no worktree.");
 
-      // Build waits for the worktree's setup: one still running, or the first one for a worktree that never had one.
-      // While it waits, the setup counts as the card's running turn, so the badge shows working and Stop ends it.
-      if (entering.worktreePath && (entering.setup === null || entering.setup.status === "running")) {
-        this.addNote(cardId, "build", "Build waits for the worktree's setup. Stop ends it, and Build goes ahead.");
+      // Build waits for the worktree's setup: one still running, the first one for a worktree that never had one, or one
+      // more run of a setup that failed before Build (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
+      // While it waits, the setup counts as the card's running turn, so the badge shows working and Stop ends it. The
+      // setup's end starts the developer (endSetupNow), and its `endedIn` is then Build, so it never runs a third time.
+      const setupAgain = setupFailedBeforeBuild(entering.setup);
+      if (entering.worktreePath && (entering.setup === null || entering.setup.status === "running" || setupAgain)) {
+        this.addNote(cardId, "build", setupAgain
+          ? "The worktree's setup didn't finish before Build. Build runs it once more and waits for it. Stop ends it, and Build goes ahead."
+          : "Build waits for the worktree's setup. Stop ends it, and Build goes ahead.");
         this.deps.hub.emit({ type: "turn.started", cardId });
-        if (entering.setup === null) {
+        if (entering.setup === null || setupAgain) {
           void this.startSetup(cardId).catch((error: unknown) => this.log(`Setting up card ${cardId} failed: ${String(error)}`));
         }
         return;
@@ -10217,7 +10257,7 @@ export class Hive {
       this.db.updateCard(cardId, { waiting: null });
       this.addNote(cardId, "ship", `${why} Landing carries on.`);
       // A press runs its checks before it claims the project's lock: one at a time, the oldest wait first.
-      this.landingCarryOn = this.landingCarryOn.then(() => this.land(cardId, { owed: true }).catch((error: unknown) => {
+      this.landingCarryOn = this.landingCarryOn.then(() => this.land(cardId, { owed: true, untested: true }).catch((error: unknown) => {
         if (this.gone(cardId)) return;
         this.addError(cardId, "ship", `Landing couldn't carry on: ${sentence((error as Error).message)}`, ["retry"]);
         this.settle(cardId);
@@ -10847,15 +10887,16 @@ export class Hive {
     // Every setup turn holds the setup queue's slot: one the pump started, one resumed after a restart, and a held one
     // that starts after the gate goes down (docs/specs/2026-12-18-worktree-setups-take-turns.md, The pump).
     if (session.role === SETUP) this.setupsRunning.add(cardId);
-    // A setup the pump started has its 10 minutes from runSetup already; any other setup turn gets its own here.
+    // A setup the pump started has its 20 minutes from runSetup already; any other setup turn gets its own here.
     if (session.role === SEEDER || (session.role === SETUP && !this.setupRunTimers.has(cardId))) {
       // An install prompt or a server that never returns mustn't hang setup, and Build with it; nor the seeder, and the
-      // tester or Try it with it. They share the limit (docs/specs/2026-12-03-test-data-for-try-it.md, The seeder's turn).
+      // tester or Try it with it. A setup gets 20 minutes and the seeder 10
+      // (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md, The setup's limit).
       const timer = setTimeout(() => {
         if (this.turns.get(sessionId) !== turn) return;
         this.timedOut.add(sessionId);
         void turn.interrupt();
-      }, this.deps.setupLimitMs ?? 10 * 60_000);
+      }, this.deps.setupLimitMs ?? (session.role === SEEDER ? SEEDER_LIMIT_MS : SETUP_LIMIT_MS));
       timer.unref?.();
       this.setupTimers.set(sessionId, timer);
     }

@@ -3,7 +3,7 @@
 // a card-page component reports a pressed action through.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
-  laneActions, wayOnLine, type CardDetail, type LaneActionId, type LaneActionState, type ShipPlan, type WaitLink,
+  laneActions, setupUnfinished, wayOnLine, type CardDetail, type LaneActionId, type LaneActionState, type ShipPlan, type WaitLink,
 } from "@hive/shared";
 import { api } from "../api/client";
 
@@ -60,6 +60,7 @@ export function laneActionsFor(detail: CardDetail, extras: LaneActionExtras = {}
     pausedAtSignoff: detail.paused?.signoff ?? false,
     step: detail.owed ? { ...detail.owed, landed: !!detail.onMain } : null,
     landed: !!detail.onMain,
+    untested: setupUnfinished(detail.setup),
     title: detail.title,
     deletedWith: detail.deletedWith ?? null,
   });

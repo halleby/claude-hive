@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { laneActions, stillWaits, type PendingItem } from "@hive/shared";
+import { LAND_UNTESTED_QUESTION, laneActions, stillWaits, type PendingItem } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -203,6 +203,22 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
     await expect(hive.land(id, {})).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/still owed/) });
     expect(hive.card(id).lane).toBe("ship");
     expect(turnsOf("committer")).toHaveLength(0);
+  });
+
+  // docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md: the owed step's question comes first.
+  it("asks the owed step's question before the untested one, and lands with both yeses", async () => {
+    const { id } = await inTryIt();
+    await hive.accept(id);
+    db.updateCard(id, { setup: null });
+    await expect(hive.land(id, {})).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/still owed/) });
+    await expect(hive.land(id, { untested: true })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/still owed/) });
+    await expect(hive.land(id, { owed: true })).rejects.toMatchObject({ status: 409, message: LAND_UNTESTED_QUESTION });
+    expect(turnsOf("committer")).toHaveLength(0);
+    await hive.land(id, { owed: true, untested: true });
+    await waitFor(() => turnsOf("committer").length === 1);
+    await turnsOf("committer")[0]!.end({ kind: "ok", report: message });
+    await waitFor(() => hive.card(id).landed !== null);
+    expect(hive.card(id)).toMatchObject({ lane: "ship", onMain: true });
   });
 
   // docs/changelog/2026-12-10-upstream-through-013e445.md, Accept & land on main
