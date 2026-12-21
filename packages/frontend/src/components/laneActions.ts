@@ -21,12 +21,14 @@ export interface LaneActionExtras {
 }
 
 /**
- * Whether the card is landing now. `landing` comes only with a full load; the live card.updated event carries `state`,
- * which is working in Ship while it lands, while it waits in the queue (it has a `queuePlace` then), and while its
- * landing waits for Claude's API or the restart (it has a `waiting` then: nothing lands, and Pause stays open).
+ * Whether the card is landing now. `landing` is on the summary, so every card.updated event carries it and a Stop
+ * clears it with no reload (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md). A working Ship card still reads
+ * as landing too: `state` is working in Ship while it lands, while it waits in the queue (it has a `queuePlace` then),
+ * and while its landing waits for Claude's API or the restart (it has a `waiting` then: nothing lands, and Pause stays
+ * open). A stopped landing leaves the card needs you, so neither holds Stop on the bar after it.
  */
 export function isLanding(detail: CardDetail): boolean {
-  return detail.landing ||
+  return !!detail.landing ||
     (detail.lane === "ship" && detail.state === "working" && detail.queuePlace == null && detail.waiting == null);
 }
 
@@ -40,6 +42,7 @@ export function laneActionsFor(detail: CardDetail, extras: LaneActionExtras = {}
     lastChat: wayOnLine(detail.chat),
     spec: detail.spec ? { review: detail.spec.review, hasText: detail.spec.text !== null } : null,
     landing: isLanding(detail),
+    pushing: !!detail.pushing,
     queuePlace: detail.queuePlace,
     shipPlan: extras.shipPlan ?? null,
     hasFeedback: extras.hasFeedback ?? false,

@@ -174,6 +174,9 @@ const NETWORK_PATH = "A project can't be on a network share. Give a folder on th
  */
 const LANDING_TEST_LIMIT_MS = 60 * 60_000;
 
+/** The line a landing that Stop ended writes, with Retry and Back to Build (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md). */
+const LANDING_STOPPED = "Landing was stopped. Nothing reached main.";
+
 /** `addable` is false for a bare repo or a common git dir named in place of a checkout: adding it would be refused. */
 const insideRepo = (path: string, repo: string, addable = true) =>
   addable
@@ -1168,6 +1171,12 @@ export class Hive {
   private timedOut = new Set<string>(); // setup session ids stopped by their time limit
   private appTimers = new Map<string, ReturnType<typeof setTimeout>>(); // card id → a pending app.updated for output
   private landingProjects = new Map<string, string>(); // project id → the card landing on its main, one at a time
+  // card id → its running landing's controller, and the landing's end, which Stop aborts and awaits
+  // (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md). A landing a restart cut off has none.
+  private landingRuns = new Map<string, { abort: AbortController; done: Promise<void> }>();
+  // card ids whose landing's push has started: Stop is no longer offered, from the push's start until it says main
+  // moved, or else to the landing's end
+  private landingPushes = new Set<string>();
   private pressing = new Set<string>(); // card ids whose Land on main press is still running its checks
   private previousSetup = new Map<string, SetupReport>(); // card id → its last finished setup, while it's prepared again
   private portQueue: Promise<unknown> = Promise.resolve(); // port blocks are handed out one card at a time
@@ -1380,7 +1389,6 @@ export class Hive {
       once: card.lane === "tryit" ? this.apps.onceStatus(card.id) : null,
       ticks: card.ticks,
       landed: card.landed,
-      landing: this.landingProjects.get(card.projectId) === card.id,
       issues: this.db.issuesFor(card.id),
       decisions: this.db.decisionsFor(card.id),
       chat: this.resolveWaits(card, this.db.chatFor(card.id, card.lane)),
@@ -2485,6 +2493,7 @@ export class Hive {
           lastChat,
           spec: spec ? { review: spec.review, hasText: spec.text !== null } : null,
           landing: this.landingProjects.get(card.projectId) === card.id,
+          pushing: this.landingPushes.has(card.id),
           shipPlan: null,
           queuePlace: this.summaryOf(card).queuePlace,
           hasFeedback: false,
@@ -4474,6 +4483,8 @@ export class Hive {
     if (this.parking.has(cardId)) return;
     // A paused card has nothing to stop but a setup, which Pause leaves to finish (docs/specs/2026-12-04-pause-a-card.md).
     this.refuseWhilePaused(card);
+    // A card that holds its project's landing lock: Stop ends the landing (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md).
+    if (this.landingProjects.get(card.projectId) === cardId) return this.stopLanding(cardId);
     if (this.starting.has(cardId)) throw new HttpError(409, "Build is bringing in main. Stop once the developer runs.");
     // A card that holds turns for the restart drops them, and each role's stopped handling runs, as for a waiting card
     // (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, No new turn starts).
@@ -4514,6 +4525,19 @@ export class Hive {
       this.stopping.add(session.id);
       await running.interrupt();
     }
+  }
+
+  /**
+   * Stop on a landing card: its controller aborts, and the press returns once the landing has ended, as a failed
+   * landing ends (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md, The server's Stop). A second press awaits the
+   * same end. Once the push has started the landing finishes, and a landing a restart cut off has no controller.
+   */
+  private async stopLanding(cardId: string): Promise<void> {
+    if (this.landingPushes.has(cardId)) throw new HttpError(409, "The push has started, so the landing finishes.");
+    const run = this.landingRuns.get(cardId);
+    if (!run) throw new HttpError(409, "The hive is finishing a landing a restart cut off. Wait for it.");
+    run.abort.abort();
+    await run.done;
   }
 
   retry(cardId: string): void | Promise<void> {
@@ -6895,17 +6919,25 @@ export class Hive {
   private async runLanding(cardId: string): Promise<void> {
     let projectId: string | undefined;
     let started = false;
+    // Set before the first await, so a Stop pressed at once finds it (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md).
+    const abort = new AbortController();
+    let ended!: () => void;
+    this.landingRuns.set(cardId, { abort, done: new Promise<void>((resolve) => (ended = resolve)) });
     try {
       const card = this.requireCard(cardId);
       projectId = card.projectId;
       const root = this.db.getProject(card.projectId)!.path;
       const check = await this.landingCheck(card.worktreePath!, root, { allowUncommitted: false });
+      if (abort.signal.aborted) {
+        this.addError(cardId, "ship", LANDING_STOPPED, ["retry", "back-to-build"]);
+        return;
+      }
       if (check.kind !== "ok") {
         this.addError(cardId, "ship", turnRefusal(check), ["retry"]);
         return;
       }
       started = true;
-      await this.landFlow(cardId, { origin: check.origin });
+      await this.landFlow(cardId, { origin: check.origin, signal: abort.signal });
     } catch (error) {
       if (started) this.log(`Landing card ${cardId} failed: ${String(error)}`);
       else {
@@ -6918,10 +6950,16 @@ export class Hive {
     } finally {
       try {
         if (projectId && this.landingProjects.get(projectId) === cardId) this.landingProjects.delete(projectId);
+        this.landingPushes.delete(cardId);
+        this.landingRuns.delete(cardId);
         // A card sent back to Build has its developer starting, and one waiting for the plan's limit stays ▶ working;
         // anything else waits for you.
         const after = this.db.getCard(cardId);
         if (after && !after.waiting && !this.anyTurnRunning(cardId)) this.setState(cardId, "needs-you");
+        // The lock is released, so the page hears `landing` false with no reload, also when no state is set here: a
+        // landing that waits for the limit emitted while it still held the lock
+        // (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md).
+        else if (after && !this.deleting.has(cardId)) this.emitCard(cardId);
         if (projectId) this.landNext(projectId);
         // A landing fetched origin and may have moved your main: the restart's count of new commits is read again.
         const root = projectId ? this.db.getProject(projectId)?.path : undefined;
@@ -6929,6 +6967,9 @@ export class Hive {
       } catch (error) {
         // the database closed under a test
         this.log(`Ending the landing of card ${cardId} failed: ${String(error)}`);
+      } finally {
+        // A Stop waits for this: the lock is released, the card's state set and the next queued card started.
+        ended();
       }
     }
   }
@@ -6955,7 +6996,13 @@ export class Hive {
     }
   }
 
-  private async landFlow(cardId: string, opts: { origin: boolean }): Promise<void> {
+  /**
+   * Lands the card. `signal` is its landing's Stop: it is read after each await before the push, and an abort wins over
+   * the step's result, so the landing ends with `LANDING_STOPPED` (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md,
+   * The landing). Right after its last read before a push the card joins `landingPushes`, in the same synchronous step.
+   */
+  private async landFlow(cardId: string, opts: { origin: boolean; signal: AbortSignal }): Promise<void> {
+    const { signal } = opts;
     const card = this.requireCard(cardId);
     const root = this.db.getProject(card.projectId)!.path;
     const worktree = card.worktreePath!;
@@ -6968,6 +7015,16 @@ export class Hive {
       if (switched) await this.deps.git.switchWorktree(worktree, { branch }).catch(() => undefined);
       this.db.updateCard(cardId, { landing: null });
       this.addError(cardId, "ship", message, actions);
+    };
+    const stopped = () => stop(LANDING_STOPPED, ["retry", "back-to-build"]);
+    // From here no Stop is offered, until a push says main moved (`unpush`) or the landing ends.
+    const pushing = () => {
+      this.landingPushes.add(cardId);
+      this.emitCard(cardId);
+    };
+    const unpush = () => {
+      this.landingPushes.delete(cardId);
+      this.emitCard(cardId);
     };
     // The plan's limit: the landing stops the same way, with no error line, and waits to carry on by itself
     // (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md, Ship's committer). `hit` is the committer's own
@@ -6995,25 +7052,36 @@ export class Hive {
         if (switched) {
           await this.deps.git.switchWorktree(worktree, { branch });
           switched = false;
+          if (signal.aborted) return await stopped();
         }
         const written = await this.writeRecord(cardId, key);
         if (written.kind === "left") return;
+        // A line already written stays on the branch, and Retry doesn't write it again.
+        if (signal.aborted) return await stopped();
         if (written.kind === "failed") return await stop(written.line);
       }
       let message: string | null = null;
       for (let attempt = 1; ; attempt++) {
         const base = await this.deps.git.mainBase(root, opts.origin);
+        if (signal.aborted) return await stopped();
         if (opts.origin && base.fetchFailed) {
           return await stop(`Couldn't fetch origin: ${sentence(base.fetchFailed)} Nothing reached main.`);
         }
         const squash = await this.deps.git.squashTree(root, base.ref, branch);
+        if (signal.aborted) return await stopped();
         if (squash.kind === "conflict") {
-          if (switched) await this.deps.git.switchWorktree(worktree, { branch });
+          if (switched) {
+            await this.deps.git.switchWorktree(worktree, { branch });
+            switched = false;
+            if (signal.aborted) return await stopped();
+          }
           return this.shipToBuild(cardId,
             `Landing on main stopped on conflicts with ${base.ref} in ${squash.files.join(", ")}. Bring ${base.ref} in and resolve them.`);
         }
         if (squash.kind === "same") {
           note(`The card's changes are already on ${base.ref}.`);
+          // Nothing is left to stop: a Stop now gets the push's 409, not a 200 for a card that goes to Done.
+          pushing();
           const checkout = opts.origin ? await this.deps.git.moveLocalMain(root, squash.base) : "updated";
           return await this.finishLanding(cardId, {
             commit: squash.base, subject: "(already on main)", base: base.ref, remote: opts.origin, checkout,
@@ -7021,12 +7089,14 @@ export class Hive {
         }
         if (message === null) {
           if (this.hold.standing()) return await waitForLimit(null);
-          const written = await this.commitMessage(this.requireCard(cardId), root, base.ref, squash.tree);
+          const written = await this.commitMessage(this.requireCard(cardId), root, base.ref, squash.tree, signal);
+          if (signal.aborted || written.kind === "stopped") return await stopped();
           if (written.kind === "limit") return await waitForLimit(written.apiError);
           if (written.kind === "failed") return await stop(written.line);
           message = written.text;
         }
         const commit = await this.deps.git.commitTree(root, squash.tree, squash.base, message);
+        if (signal.aborted) return await stopped();
         this.db.updateCard(cardId, { landing: { base: base.ref, commit, pushed: false } });
         note(`Squashed onto ${base.ref} as ${commit.slice(0, 7)}.`);
 
@@ -7034,8 +7104,11 @@ export class Hive {
         if (test.command) {
           await this.deps.git.switchWorktree(worktree, { commit });
           switched = true;
+          if (signal.aborted) return await stopped();
           note(`Running the tests on it: ${test.command}`);
-          let result: RunResult = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS);
+          let result: RunResult = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS, signal);
+          // A stopped run starts no second one, and a run that passed as Stop was pressed doesn't push.
+          if (signal.aborted) return await stopped();
           // A run that exited failing goes once more on the same squash, each with the whole limit: some tests fail
           // only under load (docs/changelog/2026-12-03-ship-runs-failing-tests-once-more.md). A run that ran too long
           // or couldn't start doesn't. A second run that fails still lands when no test file failed in both runs
@@ -7044,7 +7117,8 @@ export class Hive {
           if (!result.ok && result.code !== null) {
             first = result;
             note(`The tests failed. ${result.reason} Running them once more on the same squash.`);
-            result = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS);
+            result = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS, signal);
+            if (signal.aborted) return await stopped();
           }
           if (result.ok) note(first ? passedOnSecondRun(first) : "The tests passed.");
           else if (first && noFileFailedTwice(first, result)) note(failedInOtherFiles(first, result));
@@ -7053,9 +7127,14 @@ export class Hive {
           note(`No tests ran: ${test.why}.`);
         }
 
+        // The last read before the push, and the mark, in one synchronous step: no Stop comes between them.
+        if (signal.aborted) return await stopped();
+        pushing();
         if (opts.origin) {
           const push = await this.deps.git.pushMain(root, commit);
           if (push.kind === "moved") {
+            // Nothing reached main: Stop comes back for the next squash and its test runs.
+            unpush();
             if (attempt >= 3) return await stop("Main kept moving: the push was refused 3 times. Nothing reached main.");
             note("Main moved on meanwhile. Squashing again.");
             continue;
@@ -7080,6 +7159,7 @@ export class Hive {
         this.log(`Finishing the landing of card ${cardId} failed: ${String(error)}`);
         return;
       }
+      if (signal.aborted) return await stopped();
       await stop(`Landing stopped: ${sentence((error as Error).message)} Nothing reached main.`);
     }
   }
@@ -7092,8 +7172,11 @@ export class Hive {
    * landing, and anything else, or a fourth passing failure, comes back as `failed` with the landing's line.
    */
   private async commitMessage(
-    card: CardRow, root: string, baseRef: string, tree: string,
-  ): Promise<{ kind: "message"; text: string } | { kind: "limit"; apiError: ApiError } | { kind: "failed"; line: string }> {
+    card: CardRow, root: string, baseRef: string, tree: string, signal?: AbortSignal,
+  ): Promise<
+    | { kind: "message"; text: string } | { kind: "limit"; apiError: ApiError } | { kind: "failed"; line: string }
+    | { kind: "stopped" }
+  > {
     const trailers = `${card.specPath ? `Spec: ${card.specPath}\n` : ""}Hive-Card: ${card.id}`;
     const fallback = (why: string) => {
       this.addNote(card.id, "ship", `The commit message was written from the card: ${why}`);
@@ -7130,7 +7213,11 @@ export class Hive {
     const cardId = card.id;
     const firstAt = Date.now();
     for (let attempt = 1; ; attempt++) {
-      const outcome = await this.runCommitter(card, role, message);
+      // The landing's Stop interrupts the committer, and wins over any message, so no fallback note is written
+      // (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md, The committer).
+      if (signal?.aborted) return { kind: "stopped" };
+      const outcome = await this.runCommitter(card, role, message, signal);
+      if (signal?.aborted) return { kind: "stopped" };
       const apiError = outcome.kind === "error" ? outcome.apiError : undefined;
       if (apiError?.kind === "limit") return { kind: "limit", apiError };
       if (apiError?.kind === "other") {
@@ -7151,8 +7238,21 @@ export class Hive {
           ? `${words.cause}. Trying the committer again in ${delayWords(delay)}, retry 1 of ${API_RETRY_MS.length}.`
           : `${words.still}. Trying again in ${delayWords(delay)}, retry ${attempt} of ${API_RETRY_MS.length}.`);
         this.deps.hub.emit({ type: "chat.activity", cardId, text: `Trying the committer again in ${delayWords(delay)}`, wait: true });
-        await new Promise<void>((resolve) => this.schedule(delay, resolve));
+        await new Promise<void>((resolve) => {
+          // The wait ends on the landing's Stop too.
+          const ended = () => {
+            cancel();
+            resolve();
+          };
+          const cancel = this.schedule(delay, () => {
+            signal?.removeEventListener("abort", ended);
+            resolve();
+          });
+          if (signal?.aborted) ended();
+          else signal?.addEventListener("abort", ended, { once: true });
+        });
         this.deps.hub.emit({ type: "chat.activity", cardId, text: null });
+        if (signal?.aborted) return { kind: "stopped" };
         if (this.gone(cardId)) return { kind: "failed", line: "Landing stopped: the card is gone. Nothing reached main." };
         continue;
       }
@@ -7163,11 +7263,12 @@ export class Hive {
     }
   }
 
-  /** One committer turn, with its session and turn rows; ends after 3 minutes. */
-  private async runCommitter(card: CardRow, role: Role, message: string): Promise<TurnOutcome> {
+  /** One committer turn, with its session and turn rows; ends after 3 minutes, or when `signal` aborts. */
+  private async runCommitter(card: CardRow, role: Role, message: string, signal?: AbortSignal): Promise<TurnOutcome> {
     // Kept on disk with a session row and a turn row, so the card's Sessions page lists it with its feed. It stays
-    // one-off: never resumed, and not one of the card's running turns, so Stop and Retry in Ship are as they were
-    // (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md, What the hive records).
+    // one-off: never resumed, and not one of the card's running turns
+    // (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md, What the hive records). The landing's Stop reaches it
+    // through `signal` instead (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md, The committer).
     const sessionId = randomUUID();
     const cardId = card.id;
     this.db.insertSession({ id: sessionId, cardId, lane: "ship", role: COMMITTER, kind: role.kind });
@@ -7203,6 +7304,9 @@ export class Hive {
     }
     const timer = setTimeout(() => void turn.interrupt(), 3 * 60_000);
     timer.unref?.();
+    const onAbort = () => void turn.interrupt();
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener("abort", onAbort, { once: true });
     let outcome: TurnOutcome = { kind: "error", message: "The turn ended without a result." };
     try {
       outcome = await turn.done;
@@ -7210,6 +7314,7 @@ export class Hive {
       outcome = { kind: "error", message: (error as Error).message };
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
       // However the turn ended, its rows say so.
       this.endTurnRow(cardId, turnRow.id, turnOutcomeLine(outcome, false, true), outcome.usage ?? null);
       this.db.updateSession(sessionId, { turnRunning: false });
@@ -12285,10 +12390,16 @@ export class Hive {
     const place = card.queueTicket === null ? null : queuePlaces(this.queuedCards(card.projectId)).get(card.id) ?? null;
     const visited = this.visitedForSkip(card);
     const landedAt = card.lane === "done" ? this.db.doneTime(card.id) : null;
-    return withHeld(
-      cardSummary(card, place, limit, links, visited, this.db.parkCount(card.id), landedAt, this.readsStopped(card)),
-      this.db.heldForCard(card.id).length > 0,
-    );
+    return {
+      ...withHeld(
+        cardSummary(card, place, limit, links, visited, this.db.parkCount(card.id), landedAt, this.readsStopped(card)),
+        this.db.heldForCard(card.id).length > 0,
+      ),
+      // In memory, never stored: each card.updated carries both, so Stop leaves the bar at the push and the bar is back
+      // to normal when the landing ends (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md).
+      landing: this.landingProjects.get(card.projectId) === card.id,
+      pushing: this.landingPushes.has(card.id),
+    };
   }
 
   /**

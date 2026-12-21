@@ -22,12 +22,10 @@ is not a record of anything; `docs/changelog/` is. A line you add here is read a
   push service's own host, …" with `connect EACCES 127.0.0.1:60438`. Seen twice, in the frontend:
   `src/components/projectFilterContext.test.tsx` "clears a filter whose only shown project went while the page was
   closed", with `['B', 'C']` stored where `[]` was expected.
-- **A landing's test run has no Stop** — while Ship runs a landing's tests, `rule("stop")` in
-  `packages/shared/src/laneActions.ts` needs a running turn, and `Hive.stop` never ends a `runToEnd` run. Pause is
-  greyed, and Delete card, Back to Build and Back to Try it answer 409. Restart and update waits with Restart greyed
-  (`LANDING_ONLY` in `restart/controller.ts`), and its gate starts no new turn in any project. The project's Land on
-  main queue waits too. A hung test command holds the card for `LANDING_TEST_LIMIT_MS`, 60 minutes, and only ending
-  the hive's process gets out sooner (`2026-12-20-landing-test-limit-60-minutes`).
+- **Stop under load can leave a forked grandchild running on Windows** — beside another full suite, a landing's Stop
+  twice left a `sleep 600` running that bash forked inside an `if` (`if …; then sleep 600; fi`), in `queue.test.ts`.
+  Alone, `killTree` ended every form, plain or forked, in about 10 s. The time limit and the app's Stop use the same
+  `killTree`, so a real test command's workers can run on too. Surfaced by `2026-12-21-stop-ends-a-landing`.
 - **The tree ender misses what a Node process's child starts just before the kill** — when `TREE_ENDER` ends npm, or
   any Node process, Node's job object ends that process's own children at once. A child that started after the
   round's list is never listed, so its own child runs on with an unknown parent, and the ender prints `done`. Under

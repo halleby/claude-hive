@@ -968,6 +968,17 @@ export interface CardSummary {
    */
   queuePlace: number | null;
   /**
+   * Land on main is running for this card: it holds its project's landing lock. Read from memory each time a summary
+   * is built, never stored, so each `card.updated` carries it (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md).
+   * The server always sets it; missing reads as false.
+   */
+  landing?: boolean;
+  /**
+   * The landing's push has started, so Stop is no longer offered: from a push's start until it finds that main moved,
+   * or else to the landing's end. In memory only, as `landing` is. The server always sets it; missing reads as false.
+   */
+  pushing?: boolean;
+  /**
    * The card waits for Claude's API (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md): `limit` while it
    * waits for the plan's usage limit to lift, named by `limitWords` and reset at `resetsAt` (null when unknown); `api`
    * while a passing API failure is tried again at `at`. Null otherwise, and while the retried turn runs.
@@ -1491,8 +1502,6 @@ export interface CardDetail extends CardSummary {
   ticks: Record<string, TickMark>;
   /** Where the card landed, once it has. */
   landed: Landed | null;
-  /** Land on main is running for this card. */
-  landing: boolean;
   /** Spec issues found so far, waiting for the spec keeper. */
   issues: SpecIssue[];
   /** Decisions made without you. */

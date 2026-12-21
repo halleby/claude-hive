@@ -248,6 +248,11 @@ export interface LaneActionInput {
   spec: { review: ReviewState; hasText: boolean } | null;
   /** Land on main is running for the card. */
   landing: boolean;
+  /**
+   * The landing's push has started, and Stop is no longer offered: a commit on main stays on main
+   * (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md). Missing reads as false.
+   */
+  pushing?: boolean;
   /** What Land on main would do now; null until it's read. */
   shipPlan: ShipPlan | null;
   /** The card's place in its project's Land on main queue. Missing or null reads as not queued. */
@@ -470,6 +475,11 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
       // Try it card offers none unless a step's turn waits (docs/specs/2026-12-03-test-data-for-try-it.md, While it runs).
       if (input.lane === "tryit") {
         return { offered: (!!input.seeding && !input.waiting) || stepRunning(input), enabled: true, reason: null };
+      }
+      // Ship's Stop also ends a landing, from its start until its push starts
+      // (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md, The rule).
+      if (input.lane === "ship") {
+        return { offered: input.turnRunning || !!input.waiting || (input.landing && !input.pushing), enabled: true, reason: null };
       }
       return { offered: input.turnRunning || !!input.waiting, enabled: true, reason: null };
     case "pause":

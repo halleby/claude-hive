@@ -747,19 +747,31 @@ export function killRunsToEnd(): void {
   }
 }
 
+/** Why a run `runToEnd` was given an aborted signal for ended (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md). */
+export const RUN_STOPPED = "It was stopped.";
+
 /**
  * Runs a command to its end in a folder, as Ship runs the tests on the squash: whether it passed, why not, its last
  * 2,000 lines of output, and for a failed run the lines that name its failures, wherever they were. Past the time limit its
- * whole process group is killed, and that counts as a failure.
+ * whole process group is killed, and that counts as a failure. An abort of `signal` ends the tree the same way, at
+ * once, and the run ends as `RUN_STOPPED` with no exit code, whatever the code it exited with.
  */
-export function runToEnd(command: string, cwd: string, timeoutMs: number): Promise<RunResult> {
+export function runToEnd(command: string, cwd: string, timeoutMs: number, signal?: AbortSignal): Promise<RunResult> {
   return new Promise((resolve) => {
     const output: string[] = [];
     const failures: string[] = [];
     const files: string[] = [];
+    const stoppedRun = (): FailedRun => ({ ok: false, reason: RUN_STOPPED, output, code: null, failures, files });
+    if (signal?.aborted) {
+      resolve(stoppedRun());
+      return;
+    }
     // Each stream's unfinished last line, kept apart so a line from one isn't glued onto the other's.
     const partials = { stdout: "", stderr: "" };
     let timedOut = false;
+    // Set by an abort of `signal`, as `timedOut` is by the time limit: on Windows a tree taskkill ended can exit with
+    // a code, so this decides, not the code.
+    let stopped = false;
     let child: ChildProcess;
     try {
       child = spawnShell(command, cwd);
@@ -795,39 +807,53 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number): Promi
       return { ok: false, reason, output, code: null, failures, files };
     };
     let lingering: NodeJS.Timeout | undefined;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      // `close` waits for the output pipes, and a process the kill didn't reach can hold them open for good.
-      // The answer is the same either way, so it isn't waited for longer than this. The wait counts from when the
-      // kill has run: on Windows its scan can take longer than LINGER_MS, and a run that answered before then would
-      // leave its tree running beside the next one.
+    // `close` waits for the output pipes, and a process the kill didn't reach can hold them open for good. The answer
+    // is the same either way, so it isn't waited for longer than this. The wait counts from when the kill has run: on
+    // Windows its scan can take longer than LINGER_MS, and a run that answered before then would leave its tree
+    // running beside the next one.
+    const end = (answer: () => FailedRun) => {
       void killTree(child, "SIGKILL").then(() => {
         if (closed) return;
         lingering = setTimeout(() => {
           child.stdout?.destroy();
           child.stderr?.destroy();
-          resolve(tooLong());
+          resolve(answer());
         }, LINGER_MS);
       });
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      end(tooLong);
     }, timeoutMs);
+    const onAbort = () => {
+      if (closed || timedOut || stopped) return;
+      stopped = true;
+      clearTimeout(timer);
+      end(stoppedRun);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
     let closed = false;
     child.on("error", (error) => {
       closed = true;
       runs.delete(child);
       clearTimeout(timer);
       clearTimeout(lingering);
-      resolve({ ok: false, reason: `It couldn't start: ${error.message}`, output, code: null, failures, files });
+      signal?.removeEventListener("abort", onAbort);
+      if (stopped) resolve(stoppedRun());
+      else resolve({ ok: false, reason: `It couldn't start: ${error.message}`, output, code: null, failures, files });
     });
-    child.on("close", (code, signal) => {
+    child.on("close", (code, killedBy) => {
       closed = true;
       runs.delete(child);
       clearTimeout(timer);
       clearTimeout(lingering);
+      signal?.removeEventListener("abort", onAbort);
       for (const rest of [partials.stdout, partials.stderr]) if (rest) keep([rest]);
-      if (timedOut) resolve(tooLong());
+      if (stopped) resolve(stoppedRun());
+      else if (timedOut) resolve(tooLong());
       else if (code === 0) resolve({ ok: true, reason: null, output });
       else {
-        const reason = code !== null ? `It exited with ${code}.` : `It was stopped by ${signal}.`;
+        const reason = code !== null ? `It exited with ${code}.` : `It was stopped by ${killedBy}.`;
         resolve({ ok: false, reason, output, code, failures, files });
       }
     });

@@ -441,6 +441,195 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 150
     expect((await hive.shipPlan(b.id)).wouldQueue).toBeNull();
   });
 
+  // docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md: Stop ends a landing up to its push, as a failed landing
+  // ends: one line, the worktree back on its branch, the lock released and the next queued card started.
+  describe("Stop while a card lands", () => {
+    const STOPPED = "ERROR Landing was stopped. Nothing reached main. [retry,back-to-build]";
+    const branchOf = (id: string) => db.getCard(id)!.branch!;
+    const onBranch = (worktree: string) => sh(worktree, "branch", "--show-current");
+    const testing = (id: string) => shipChat(id).filter((l) => l.startsWith("Running the tests on it:")).length;
+    /** A test command that runs `first` the first time and `then` every time after, by a mark beside the worktrees. */
+    const firstThen = (first: string, then: string) => {
+      const mark = join(base, `tests-ran-${n}`).replace(/\\/g, "/");
+      return `if [ -f '${mark}' ]; then ${then}; else touch '${mark}'; ${first}; fi`;
+    };
+    const withTest = (id: string, test: string) => db.updateCard(id, { setup: { ...setup, test } });
+    // The hung tests sleep 120 s, not 600: beside other full suites on Windows the tree ender has missed a sleep that
+    // bash forked inside an `if`, and a missed one then ends by itself soon. Stop ends each run far sooner.
+
+    it("ends a landing in its check, and the queued card's turn comes", async () => {
+      const held = gate();
+      const calls = new Map<string, number>();
+      let holdFor: string | null = null;
+      const slow: GitService = {
+        ...git,
+        worktreeStatus: async (worktree: string) => {
+          const call = (calls.get(worktree) ?? 0) + 1;
+          calls.set(worktree, call);
+          // The press's check passes; the landing's own check, at the card's turn, waits.
+          if (worktree === holdFor && call === 2) await held.promise;
+          return git.worktreeStatus(worktree);
+        },
+      };
+      hive.close();
+      hive = newHive(slow);
+      const a = inShip("a.txt", "a\n");
+      const b = inShip("b.txt", "b\n");
+      holdFor = a.worktree;
+      await hive.land(a.id, {});
+      await hive.land(b.id, {});
+      expect(hive.card(a.id)).toMatchObject({ state: "working", landing: true, pushing: false });
+      const stopping = hive.stop(a.id);
+      held.open();
+      await stopping;
+      expect(shipChat(a.id).at(-1)).toBe(STOPPED);
+      expect(hive.card(a.id)).toMatchObject({ lane: "ship", state: "stopped", landing: false, pushing: false });
+      expect(shipChat(b.id)).toContain("Its turn came: landing now.");
+      await commit(0, "Land B");
+      await waitFor(() => hive.card(b.id).lane === "done");
+      expect(db.getSession(committers()[0]!.request.sessionId)!.cardId).toBe(b.id);
+      expect(originLog()).toEqual(["Land B", "init"]);
+      // Delete card works once the Stop has ended the landing.
+      await hive.deleteCard(a.id);
+      expect(db.getCard(a.id)).toBeFalsy();
+    });
+
+    it("ends a landing once its git step ends, before the committer starts, and Retry lands it", async () => {
+      const held = gate();
+      let entered = false;
+      const slow: GitService = {
+        ...git,
+        squashTree: async (...args: Parameters<typeof git.squashTree>) => {
+          entered = true;
+          await held.promise;
+          return git.squashTree(...args);
+        },
+      };
+      hive.close();
+      hive = newHive(slow);
+      const a = inShip("a.txt", "a\n");
+      await hive.land(a.id, {});
+      await waitFor(() => entered);
+      const stopping = hive.stop(a.id);
+      // A second press waits for the same end.
+      const again = hive.stop(a.id);
+      held.open();
+      await Promise.all([stopping, again]);
+      expect(shipChat(a.id).at(-1)).toBe(STOPPED);
+      expect(committers()).toHaveLength(0);
+      expect(onBranch(a.worktree)).toBe(branchOf(a.id));
+      expect(db.getCard(a.id)!.landing).toBeNull();
+
+      await hive.retry(a.id);
+      await commit(0, "Land A");
+      await waitFor(() => hive.card(a.id).lane === "done");
+      expect(originLog()).toEqual(["Land A", "init"]);
+    });
+
+    it("interrupts the committer, writes no message from the card, and Pause works after", async () => {
+      const a = inShip("a.txt", "a\n");
+      await hive.land(a.id, {});
+      await waitFor(() => committers().length === 1);
+      await hive.stop(a.id);
+      expect(committers()[0]!.interrupted).toBe(true);
+      expect(shipChat(a.id).at(-1)).toBe(STOPPED);
+      expect(shipChat(a.id).some((l) => l.startsWith("The commit message was written from the card"))).toBe(false);
+      const row = db.sessionsFor(a.id).find((s) => s.role === "committer")!;
+      expect(db.getSession(row.id)!.turnRunning).toBe(false);
+      expect(originLog()).toEqual(["init"]);
+      await hive.pause(a.id);
+      expect(hive.card(a.id).paused).not.toBeNull();
+    });
+
+    it("ends the first test run at once, and runs no second one", async () => {
+      const a = inShip("a.txt", "a\n");
+      withTest(a.id, "sleep 120");
+      await hive.land(a.id, {});
+      await commit(0, "Land A");
+      await waitFor(() => testing(a.id) === 1);
+      await hive.stop(a.id);
+      const chat = shipChat(a.id);
+      expect(chat.at(-1)).toBe(STOPPED);
+      expect(chat.some((l) => l.startsWith("The tests failed."))).toBe(false);
+      expect(onBranch(a.worktree)).toBe(branchOf(a.id));
+      expect(originLog()).toEqual(["init"]);
+    });
+
+    it("ends the second test run before its judgment", async () => {
+      const a = inShip("a.txt", "a\n");
+      withTest(a.id, firstThen("exit 1", "sleep 120"));
+      await hive.land(a.id, {});
+      await commit(0, "Land A");
+      await waitFor(() => shipChat(a.id).includes("The tests failed. It exited with 1. Running them once more on the same squash."));
+      await hive.stop(a.id);
+      expect(shipChat(a.id).at(-1)).toBe(STOPPED);
+      expect(shipChat(a.id).filter((l) => l.startsWith("ERROR"))).toEqual([STOPPED]);
+      expect(onBranch(a.worktree)).toBe(branchOf(a.id));
+      expect(originLog()).toEqual(["init"]);
+    });
+
+    it("refuses Stop once the push has started, and the card lands", async () => {
+      const held = gate();
+      let entered = false;
+      const slow: GitService = {
+        ...git,
+        pushMain: async (...args: Parameters<typeof git.pushMain>) => {
+          entered = true;
+          await held.promise;
+          return git.pushMain(...args);
+        },
+      };
+      hive.close();
+      hive = newHive(slow);
+      const a = inShip("a.txt", "a\n");
+      await hive.land(a.id, {});
+      await commit(0, "Land A");
+      await waitFor(() => entered);
+      expect(hive.card(a.id)).toMatchObject({ landing: true, pushing: true });
+      await expect(hive.stop(a.id)).rejects.toMatchObject({ status: 409, message: "The push has started, so the landing finishes." });
+      held.open();
+      await waitFor(() => hive.card(a.id).lane === "done");
+      expect(hive.card(a.id)).toMatchObject({ landing: false, pushing: false });
+      expect(originLog()).toEqual(["Land A", "init"]);
+    });
+
+    it("offers Stop again once the push finds that main moved, and ends the next squash's test run", async () => {
+      const hub = new EventHub();
+      let pushes = 0;
+      const moving: GitService = {
+        ...git,
+        pushMain: async (...args: Parameters<typeof git.pushMain>) => {
+          pushes++;
+          return pushes === 1 ? { kind: "moved" } : git.pushMain(...args);
+        },
+      };
+      hive.close();
+      hive = new Hive({
+        db, hub, git: moving, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir,
+        today: () => "2026-11-29", ports: fakePorts(), apps: fakeApps(),
+      });
+      const a = inShip("a.txt", "a\n");
+      withTest(a.id, firstThen("echo ok", "sleep 120"));
+      const pushing: boolean[] = [];
+      hub.subscribe((e) => {
+        if (e.type === "card.updated" && e.card.id === a.id) pushing.push(!!e.card.pushing);
+      });
+      await hive.land(a.id, {});
+      await commit(0, "Land A");
+      await waitFor(() => testing(a.id) === 2);
+      expect(shipChat(a.id)).toContain("Main moved on meanwhile. Squashing again.");
+      // The push marked it, and the moved push cleared it, each with a card.updated.
+      expect(pushing.indexOf(true)).toBeGreaterThan(-1);
+      expect(pushing.lastIndexOf(false)).toBeGreaterThan(pushing.indexOf(true));
+      expect(hive.card(a.id)).toMatchObject({ landing: true, pushing: false });
+      await hive.stop(a.id);
+      expect(shipChat(a.id).at(-1)).toBe(STOPPED);
+      expect(pushes).toBe(1);
+      expect(onBranch(a.worktree)).toBe(branchOf(a.id));
+      expect(originLog()).toEqual(["init"]);
+    });
+  });
+
   describe("after a restart", () => {
     /** A git service whose `isOn` (recovery's look at main) waits for the test. */
     function heldRecovery() {
@@ -473,6 +662,23 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 150
       await commit(0, "Land B");
       await waitFor(() => hive.card(b.id).lane === "done");
       expect(originLog()[0]).toBe("Land B");
+    });
+
+    // docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md, The server's Stop
+    it("refuses Stop while it finishes a landing a restart cut off", async () => {
+      const a = inShip("a.txt", "a\n");
+      db.updateCard(a.id, { state: "working", landing: { base: "origin/main", commit: repo.git("rev-parse", "main"), pushed: false } });
+      const { held, gitDep } = heldRecovery();
+      hive.close();
+      hive = newHive(gitDep);
+      hive.recoverAfterRestart();
+      await settle();
+      expect(hive.card(a.id)).toMatchObject({ landing: true, pushing: false });
+      await expect(hive.stop(a.id)).rejects.toMatchObject({
+        status: 409, message: "The hive is finishing a landing a restart cut off. Wait for it.",
+      });
+      held.open();
+      await waitFor(() => hive.card(a.id).lane === "done");
     });
 
     it("undoes a cut-off landing that never reached main, then lands the queued card", async () => {

@@ -156,6 +156,18 @@ describe("laneActionsFor", () => {
     // Only a Ship card reads a working state as landing.
     expect(actionOf(laneActionsFor({ ...detail, lane: "tryit", state: "working" }), "accept")?.enabled).toBe(true);
   });
+
+  // docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md, The rule
+  it("offers Stop while the card lands, drops it at the push, and the bar is back to normal once a Stop ended it", () => {
+    const landing = { ...detail, lane: "ship" as const, state: "working" as const, landing: true, pushing: false };
+    expect(actionOf(laneActionsFor(landing, { shipPlan: plan }), "stop")).toMatchObject({ enabled: true });
+    expect(actionOf(laneActionsFor({ ...landing, pushing: true }, { shipPlan: plan }), "stop")).toBeUndefined();
+    // The card.updated after the Stop: not landing, and waiting for you.
+    const stopped = laneActionsFor({ ...landing, landing: false, state: "needs-you" }, { shipPlan: plan });
+    expect(actionOf(stopped, "stop")).toBeUndefined();
+    expect(actionOf(stopped, "back-to-tryit")?.enabled).toBe(true);
+    expect(actionOf(stopped, "pause")?.enabled).toBe(true);
+  });
 });
 
 describe("a queued Ship card", () => {

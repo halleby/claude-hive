@@ -355,6 +355,29 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 150_000 : 30_000
     expect(hive.card(id)).toMatchObject({ lane: "build", feedback: expect.stringMatching(/^The tests failed on the squash/) });
   });
 
+  // docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md, How to verify: Stop ends a hung test run at once.
+  it("ends a hung test run with Stop, puts the worktree back on its branch, and Back to Try it works", async () => {
+    const { id, worktree, branch } = await inShip({ test: "sleep 600" });
+    const seen: { landing?: boolean; pushing?: boolean; state: string }[] = [];
+    hub.subscribe((e) => {
+      if (e.type === "card.updated" && e.card.id === id) seen.push({ landing: e.card.landing, pushing: e.card.pushing, state: e.card.state });
+    });
+    await land(id);
+    await waitFor(() => shipChat(id).includes("Running the tests on it: sleep 600"));
+    expect(hive.card(id)).toMatchObject({ landing: true, pushing: false });
+    await hive.stop(id);
+    expect(shipChat(id).at(-1)).toBe("ERROR Landing was stopped. Nothing reached main. [retry,back-to-build]");
+    expect(shipChat(id).some((l) => l.startsWith("The tests failed."))).toBe(false);
+    expect(sh(worktree, "branch", "--show-current")).toBe(branch);
+    expect(hive.card(id)).toMatchObject({ lane: "ship", state: "stopped", landing: false, pushing: false });
+    // The page hears the end of the landing, with no reload.
+    expect(seen.at(-1)).toMatchObject({ landing: false, pushing: false, state: "stopped" });
+    expect(sh(bare, "rev-list", "--count", "main")).toBe("1");
+
+    await hive.backToTryIt(id);
+    expect(hive.card(id).lane).toBe("tryit");
+  });
+
   // docs/specs/2026-12-18-a-test-command-of-quotes-means-no-tests.md: a saved test command of only quotes and white
   // space runs nothing, so Ship lands the card without tests and never sends it to Build.
   for (const test of ['""', "''", '" "']) {
@@ -859,6 +882,30 @@ describe("Ship's committer and Claude's API", { timeout: process.platform === "w
     await hive.stop(a.id);
     expect(shipChat(a.id).at(-1)).toBe("ERROR Landing was stopped while it waited for the 5-hour limit. Nothing reached main. [retry]");
     expect(hive.card(a.id)).toMatchObject({ state: "stopped", waiting: null });
+  });
+
+  // docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md: the bar is back to normal when the landing ends, with no
+  // reload. A landing that waits for the limit emits while it still holds the lock, so its end must emit again.
+  it("tells the page the landing ended when it waits for the limit, so Pause and Back to Try it aren't greyed", async () => {
+    const seen = new Map<string, { landing?: boolean; waiting: unknown }[]>();
+    hub.subscribe((e) => {
+      if (e.type === "card.updated") seen.set(e.card.id, [...(seen.get(e.card.id) ?? []), { landing: e.card.landing, waiting: e.card.waiting }]);
+    });
+    const a = inShipQuick("a.txt");
+    await hive.land(a.id, {});
+    await waitFor(() => committers().length === 1);
+    await committers()[0]!.end(limitHit);
+    await waitFor(() => db.getCard(a.id)!.waiting !== null && hive.card(a.id).landing === false);
+    await settle();
+    expect(seen.get(a.id)!.at(-1)).toMatchObject({ landing: false, waiting: { kind: "limit" } });
+
+    // Land on main pressed while the limit holds waits without its committer, and the page hears that too.
+    const b = inShipQuick("b.txt");
+    await hive.land(b.id, {});
+    await waitFor(() => db.getCard(b.id)!.waiting !== null && hive.card(b.id).landing === false);
+    await settle();
+    expect(committers()).toHaveLength(1);
+    expect(seen.get(b.id)!.at(-1)).toMatchObject({ landing: false, waiting: { kind: "limit" } });
   });
 
   it("tries an overloaded committer again inside the landing, then stops with Retry and no fallback", async () => {

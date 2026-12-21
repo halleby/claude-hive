@@ -31,7 +31,7 @@ POST   /api/cards/:id/move-on             Move a card Check stopped, couldn't re
 POST   /api/cards/:id/versions/:v/pick    Pick a mockup version; `:v` is the version's folder name. No turn starts
 POST   /api/cards/:id/feedback            Send back { text, lane? }: without a lane the keeper reads it and the card goes to Build or Spec; text is required
 DELETE /api/cards/:id/send-back           Edit: clear your stored Send back words after a failed pick
-POST   /api/cards/:id/stop                Stop the running turn, or end a wait for Claude's API as a stopped turn
+POST   /api/cards/:id/stop                Stop the running turn, end a wait for Claude's API as a stopped turn, or end a landing before its push
 POST   /api/cards/:id/pause               Pause the card: its turns stop, it keeps its place and starts nothing until resumed; answers the card's summary
 POST   /api/cards/:id/resume              Resume a paused card: the stored turn runs again, and in Try it the app starts; answers the card's summary
 POST   /api/cards/:id/park                Park the card: back to Ideas, its work kept on its branch; answers the card's summary; 409 in Ship, Done and Ideas, while Build brings in main, while a Pause or Resume runs, and while the card holds turns for the restart

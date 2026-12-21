@@ -285,6 +285,22 @@ describe("laneActions", () => {
     expect(one("stop", { lane: "ideas", turnRunning: true })).toBeUndefined();
   });
 
+  // docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md, The rule
+  it("offers Stop in Ship while the card lands, until its push starts", () => {
+    const landing = { lane: "ship" as const, landing: true, shipPlan: plan };
+    expect(one("stop", landing)).toEqual({ id: "stop", label: "Stop", primary: false, enabled: true, reason: null });
+    expect(one("stop", { ...landing, pushing: false })).toMatchObject({ enabled: true });
+    expect(one("stop", { ...landing, pushing: true })).toBeUndefined();
+    // Not landing: a Ship card waiting for Land on main, or queued, has none.
+    expect(one("stop", { lane: "ship", shipPlan: plan })).toBeUndefined();
+    expect(one("stop", { lane: "ship", shipPlan: plan, queuePlace: 1 })).toBeUndefined();
+    // A turn or a wait in Ship keeps its Stop.
+    expect(one("stop", { lane: "ship", turnRunning: true, pushing: true })).toMatchObject({ enabled: true });
+    expect(one("stop", { lane: "ship", waiting: true })).toMatchObject({ enabled: true });
+    // Only Ship reads a landing.
+    expect(one("stop", { lane: "build", landing: true })).toBeUndefined();
+  });
+
   it("offers only Stop while the card waits for Claude's API, and nothing in Try it", () => {
     const stuck = { lastChat: error(["retry", "back-to-spec", "move-on", "back-to-build"]), waiting: true };
     const ids = (input: Partial<LaneActionInput>) => actions({ ...stuck, ...input }).map((a) => a.id);

@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  fileInFailure, killRunsToEnd, openableUrl, processApps, runToEnd, type AppEntry, type AppRunner, type OnceChange,
-  type OnceEntry,
+  fileInFailure, killRunsToEnd, openableUrl, processApps, RUN_STOPPED, runToEnd, type AppEntry, type AppRunner,
+  type OnceChange, type OnceEntry,
 } from "./apps";
 import { acceptsConnections, freePorts, waitFor } from "../testing";
 
@@ -260,6 +260,36 @@ describe("the app runner", () => {
       }
     });
     killRunsToEnd();
+  }, limit(30000));
+
+  // docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md, The test run: Stop ends the tree, and the run says so with
+  // no exit code, so Ship's second-run rule never fires.
+  it("ends the tree of a run whose signal aborts, with no exit code, and runs nothing for a signal aborted already", async () => {
+    make();
+    const cwd = join(worktree, "app");
+    const before = new AbortController();
+    before.abort();
+    expect(await runToEnd("echo ran > ran", cwd, 5000, before.signal)).toMatchObject({ ok: false, reason: RUN_STOPPED, code: null });
+    expect(existsSync(join(cwd, "ran"))).toBe(false);
+    const stop = new AbortController();
+    const running = runToEnd('echo start; sleep 29 & p=$!; (cat /proc/$p/winpid 2>/dev/null || echo $p) > pid; wait', cwd, 60_000, stop.signal);
+    await waitFor(() => existsSync(join(cwd, "pid")) && readFileSync(join(cwd, "pid"), "utf8").trim() !== "");
+    const pid = Number(readFileSync(join(cwd, "pid"), "utf8").trim());
+    expect(() => process.kill(pid, 0)).not.toThrow();
+    stop.abort();
+    expect(await running).toMatchObject({ ok: false, reason: RUN_STOPPED, code: null, output: ["start"] });
+    await waitFor(() => {
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    // A signal that aborts after the run ended changes nothing.
+    const after = new AbortController();
+    expect(await runToEnd("echo ok", cwd, 5000, after.signal)).toEqual({ ok: true, reason: null, output: ["ok"] });
+    after.abort();
   }, limit(30000));
 });
 
