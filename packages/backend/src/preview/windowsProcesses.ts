@@ -117,6 +117,16 @@ public static class HiveFolderReader {
 const ASCII_JSON = String.raw`$done = @{}; foreach ($m in [regex]::Matches($json, '[^\x00-\x7F]')) { $code = [int][char]$m.Value; if (-not $done.ContainsKey($code)) { $done[$code] = $true; $json = $json.Replace($m.Value, ('\u{0:x4}' -f $code)) } }; $json`;
 
 /**
+ * The process-list read, in both scripts. A read that fails or comes back short under load writes an error to
+ * stderr and still lets PowerShell exit 0, so each script reads the list again, up to 3 times, while a read reports an
+ * error, and keeps the last read (docs/changelog/2026-12-21-tests-beside-three-suites.md). The error still goes to
+ * stderr, and a PC whose read always reports one keeps today's list. Constrained Language Mode allows `foreach`,
+ * `break` and `-ErrorVariable`. It holds no double quote, for `PLAIN_SCRIPT`.
+ */
+const READ_LIST = "Get-CimInstance Win32_Process -ErrorVariable listError"
+  + " | Select-Object ProcessId,ParentProcessId,CommandLine,ExecutablePath,CreationDate";
+
+/**
  * The script, after a first line that sets `$ids`. It reads the process list first, as today's call does, then
  * compiles and runs the reader inside a `try`, so a PowerShell that can't (Constrained Language Mode, a policy that
  * refuses `Add-Type`, a 32-bit one) still returns the list, with a reason and no folders. The result is a plain
@@ -124,7 +134,7 @@ const ASCII_JSON = String.raw`$done = @{}; foreach ($m in [regex]::Matches($json
  * so a folder's `ø` or a command line's “ ” parses in every language mode and code page.
  */
 export const PROCESS_SCRIPT = `$ProgressPreference = 'SilentlyContinue'
-$processes = @(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,ExecutablePath,CreationDate)
+foreach ($read in 1..3) { $processes = @(${READ_LIST}); if (-not $listError) { break } }
 $folders = @{}
 foreach ($id in $ids) { $folders["$id"] = $null }
 $reader = $null
@@ -197,8 +207,8 @@ export function parseProcessReport(stdout: string): ProcessReport | null {
  * Today's plain process-list call, with no folders: what the sweep falls back on when the combined call fails. Its
  * output is ASCII-only JSON too. It holds no double quote, so `-Command` passes it unchanged. Exported for its test.
  */
-export const PLAIN_SCRIPT = "$json = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,ExecutablePath,CreationDate"
-  + ` | ConvertTo-Json -Compress; ${ASCII_JSON}`;
+export const PLAIN_SCRIPT = `foreach ($read in 1..3) { $rows = ${READ_LIST}; if (-not $listError) { break } }`
+  + `; $json = $rows | ConvertTo-Json -Compress; ${ASCII_JSON}`;
 
 /** Runs a program and gives its output; rejects when it can't start or exits other than 0, as `execFile` does. */
 export type Exec = (file: string, args: string[], options: ExecFileOptions) => Promise<{ stdout: string }>;
@@ -208,8 +218,11 @@ export const realExec: Exec = (file, args, options) => execText(file, args, { ..
 
 const OPTIONS: ExecFileOptions = { windowsHide: true, maxBuffer: 64 * 1024 * 1024 };
 
-/** What PowerShell wrote as its error: the text of a CLIXML error stream, or the first line it wrote. */
-function firstError(stderr: string): string {
+/**
+ * What PowerShell wrote as its error: the text of a CLIXML error stream, or the first line it wrote. Exported for the
+ * Constrained Language Mode tests' messages.
+ */
+export function firstError(stderr: string): string {
   if (stderr.startsWith("#< CLIXML")) {
     const said = [...stderr.matchAll(/<S S="Error">([\s\S]*?)<\/S>/g)].map((m) => m[1] ?? "").join("")
       .replace(/_x000D_|_x000A_/g, "\n")
