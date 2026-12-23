@@ -60,6 +60,7 @@ export const LINK_MISS = "This pairing link has been used, or it's more than 10 
 export const PASSPHRASE_MISS =
   "That passphrase doesn't match, or it's more than 10 minutes old. Press Pair a phone on your desktop for a new one.";
 export const NOT_PAIRED = "This phone isn't paired with the hive.";
+export const PHONE_GONE = "That phone is already signed out.";
 export const NO_MESHNET = "Pair a phone: Meshnet isn't up.";
 
 type Interfaces = NodeJS.Dict<NetworkInterfaceInfo[]>;
@@ -92,7 +93,7 @@ export interface RemoteAccessDeps {
    */
   caStore?: CaStore;
   /**
-   * Told the rows about to go, before Sign out all phones or Remote access off deletes them, so each phone with its
+   * Told the rows about to go, before Sign out, Sign out all phones or Remote access off deletes them, so each phone with its
    * status line on gets one last status (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md).
    */
   signedOut?: (rows: PhoneRow[]) => void;
@@ -289,15 +290,33 @@ export class RemoteAccess {
     return this.info();
   }
 
-  /** Every phone's row goes, its push subscription with it; the phones' notifier hears of them first. */
+  /**
+   * Sign out one phone: its row goes with its push subscription, and its requests under way end, its event stream
+   * included, at once. The other phones stay as they are, and so does an open offer, which may be for another phone.
+   */
+  signOut(id: string): RemoteInfo {
+    const phone = this.deps.db.phone(id);
+    if (!phone) throw new HttpError(404, PHONE_GONE);
+    this.tellSignedOut([phone]);
+    this.deps.db.deletePhone(id);
+    this.endRequests(id);
+    this.changed();
+    return this.info();
+  }
+
+  /** Every phone's row goes, its push subscription with it. */
   private deletePhones(): void {
-    const rows = this.deps.db.listPhones();
+    this.tellSignedOut(this.deps.db.listPhones());
+    this.deps.db.deletePhones();
+  }
+
+  /** The phones' notifier hears of the rows before they go. */
+  private tellSignedOut(rows: PhoneRow[]): void {
     try {
       if (rows.length) this.deps.signedOut?.(rows);
     } catch (error) {
       this.log(`Remote access: the phones' last status wasn't sent: ${error instanceof Error ? error.message : String(error)}`);
     }
-    this.deps.db.deletePhones();
   }
 
   /**

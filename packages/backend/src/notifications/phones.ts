@@ -292,7 +292,7 @@ export class PhoneNotifier {
   }
 
   /**
-   * The rows Remote access is about to delete (Sign out all phones, Remote access off): each phone with the line on
+   * The rows Remote access is about to delete (Sign out, Sign out all phones, Remote access off): each phone with the line on
    * gets one last status, then the hive forgets everything it held for them.
    */
   signedOut(rows: PhoneRow[]): void {

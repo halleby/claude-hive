@@ -107,8 +107,8 @@ export function Pair({ signedOut = false, expired = false, linkError = null, pai
             ✓ Paired with the hive on your desktop.
           </p>
           <p className={styles.text}>
-            It stays signed in while you use it, and has to pair again after 90 days without use. To sign it out, press Sign
-            out all phones, or turn Remote access off, in Settings on your desktop.
+            It stays signed in while you use it, and has to pair again after 90 days without use. You can sign it out in
+            Settings on your desktop.
           </p>
           <Button variant="primary" className={styles.wide} onClick={onHome}>
             Go to Home

@@ -63,6 +63,32 @@ function when(iso: string, now: number): string {
   return `${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${time}`;
 }
 
+/** Sign out asks first. It takes the focus, since the button that opened it is gone. */
+function SignOutConfirm({ label, question, action, busy, onConfirm, onCancel }: {
+  label: string;
+  question: string;
+  action: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus(), []);
+  return (
+    <div ref={box} className={styles.confirm} role="group" aria-label={label} tabIndex={-1}>
+      <p>{question}</p>
+      <div className={styles.actions}>
+        <Button compact variant="primary" disabled={busy} onClick={onConfirm}>
+          {action}
+        </Button>
+        <Button compact disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function DesktopPanel({ className }: { className?: string }) {
   const [info, setInfo] = useState<RemoteInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -70,7 +96,8 @@ function DesktopPanel({ className }: { className?: string }) {
   // The switch you just flipped shows its new state while the save runs.
   const [pendingOn, setPendingOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  // What Sign out asks about: one phone, by its id, or all of them.
+  const [confirming, setConfirming] = useState<{ phone: string } | "all" | null>(null);
   const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -131,7 +158,7 @@ function DesktopPanel({ className }: { className?: string }) {
 
   async function toggle(on: boolean) {
     setPendingOn(on);
-    setConfirming(false);
+    setConfirming(null);
     await run(() => api.patchRemote(on));
     setPendingOn(null);
   }
@@ -192,6 +219,7 @@ function DesktopPanel({ className }: { className?: string }) {
   const up = info.address !== null;
   const pairing = info.pairing;
   const phones = info.phones;
+  const isConfirming = (id: string) => confirming !== null && confirming !== "all" && confirming.phone === id;
 
   return (
     <Panel title="Remote access" className={className}>
@@ -301,17 +329,6 @@ function DesktopPanel({ className }: { className?: string }) {
                     <Chip>Expired</Chip>
                   </span>
                   <span className={styles.phoneWhen}>Not used for 90 days.</span>
-                  <Button
-                    compact
-                    aria-label={`Pair again: ${phone.name}`}
-                    disabled={!up || busy}
-                    onClick={() => {
-                      setShowPairing(true);
-                      if (!pairing) void run(() => api.openPairing());
-                    }}
-                  >
-                    Pair again
-                  </Button>
                 </>
               ) : (
                 <>
@@ -328,6 +345,43 @@ function DesktopPanel({ className }: { className?: string }) {
                   ) : null}
                 </>
               )}
+              {isConfirming(phone.id) ? (
+                <SignOutConfirm
+                  label={`Sign out ${phone.name}`}
+                  question={`Sign out ${phone.name}, paired ${when(phone.pairedAt, now)}? It has to pair again before it gets back in, and gets no more notifications.${phones.length > 1 ? " Your other phones stay signed in." : ""}`}
+                  action="Sign out"
+                  busy={busy}
+                  onConfirm={() => {
+                    setConfirming(null);
+                    void run(() => api.signOutPhone(phone.id));
+                  }}
+                  onCancel={() => setConfirming(null)}
+                />
+              ) : (
+                <span className={styles.phoneActions}>
+                  {phone.expired ? (
+                    <Button
+                      compact
+                      aria-label={`Pair again: ${phone.name}`}
+                      disabled={!up || busy}
+                      onClick={() => {
+                        setShowPairing(true);
+                        if (!pairing) void run(() => api.openPairing());
+                      }}
+                    >
+                      Pair again
+                    </Button>
+                  ) : null}
+                  <Button
+                    compact
+                    aria-label={`Sign out ${phone.name}`}
+                    disabled={busy}
+                    onClick={() => setConfirming({ phone: phone.id })}
+                  >
+                    Sign out
+                  </Button>
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -338,30 +392,22 @@ function DesktopPanel({ className }: { className?: string }) {
         Notifications reach a phone through Google's push service, encrypted so Google can't read them. The phone still
         reaches the hive only over Meshnet.
       </p>
-      {confirming ? (
-        <div className={styles.confirm} role="group" aria-label="Sign out all phones">
-          <p>Sign out all phones? Each one has to pair again before it gets back in, and gets no more notifications.</p>
-          <div className={styles.actions}>
-            <Button
-              compact
-              variant="primary"
-              disabled={busy}
-              onClick={() => {
-                setConfirming(false);
-                void run(() => api.signOutPhones());
-              }}
-            >
-              Sign out all phones
-            </Button>
-            <Button compact disabled={busy} onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
+      {confirming === "all" ? (
+        <SignOutConfirm
+          label="Sign out all phones"
+          question="Sign out all phones? Each one has to pair again before it gets back in, and gets no more notifications."
+          action="Sign out all phones"
+          busy={busy}
+          onConfirm={() => {
+            setConfirming(null);
+            void run(() => api.signOutPhones());
+          }}
+          onCancel={() => setConfirming(null)}
+        />
       ) : (
         <>
           <div className={styles.actions}>
-            <Button compact disabled={phones.length === 0 || busy} onClick={() => setConfirming(true)}>
+            <Button compact disabled={phones.length === 0 || busy} onClick={() => setConfirming("all")}>
               Sign out all phones
             </Button>
           </div>

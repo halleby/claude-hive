@@ -98,6 +98,7 @@ PATCH  /api/remote                        Turn it on or off { on }; off closes t
 POST   /api/remote/check                  Read the Meshnet address now (Check again)
 POST   /api/remote/pairing · DELETE       Open a pairing offer (refused while Meshnet isn't up), or cancel it
 DELETE /api/remote/phones                 Sign out all phones: their rows go, and their open connections end
+DELETE /api/remote/phones/:id             Sign out one phone: its row goes with its push subscription, and its open requests end; 404 when it's gone already
 GET    /api/phone                         A paired phone's own settings: { publicKey, subscribed, notify, problem }; loopback gets 404
 PATCH  /api/phone                         The phone's switches, app and permission { notify?, app?, permission? }; notify.projects is accepted and stored, but nothing reads it
 PUT    /api/phone/push · DELETE           Store or drop its push subscription (refused unless a push service the hive sends to)

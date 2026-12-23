@@ -370,6 +370,7 @@ export const api = {
   checkRemote: () => request<RemoteInfo>("POST", "/remote/check"),
   openPairing: () => request<RemoteInfo>("POST", "/remote/pairing"),
   cancelPairing: () => request<RemoteInfo>("DELETE", "/remote/pairing"),
+  signOutPhone: (id: string) => request<RemoteInfo>("DELETE", `/remote/phones/${encodeURIComponent(id)}`),
   signOutPhones: () => request<RemoteInfo>("DELETE", "/remote/phones"),
   // The phone's way in: whether this browser is paired, and pairing it with the link's code or the passphrase.
   // `timeoutMs`: the gate's first read and Try again give up after it, so an app opened without Meshnet shows Can't
