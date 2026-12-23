@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { canChatAbout, type AnswerBody, type PendingItem } from "@hive/shared";
+import { canChatAbout, isTalking, type AnswerBody, type PendingItem } from "@hive/shared";
 import { api } from "../api/client";
 import { buildAnswers, isComplete, pickOption, typeOwnWords, type QuestionInput } from "./answers";
 import { usePhoneWidth } from "./phone";
 import { IssueParts, IssueWriteUp } from "./IssueParts";
+import { Lamp } from "./PendingLamp";
+import { TalkBox } from "./TalkBox";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { Icon } from "./ui/Icon";
 import { Markdown, markdownToPlain } from "./ui/Markdown";
-import { TextBox } from "./ui/TextBox";
 import styles from "./PendingCard.module.css";
 import { TextField } from "./ui/TextField";
 
@@ -22,19 +23,6 @@ export type AnswerFn = (itemId: string, body: AnswerBody) => Promise<unknown>;
 
 /** Where the card sits: in a chat, or inside a Home entry, where it drops its own lit frame and lamp. */
 export type PendingPlacement = "chat" | "entry";
-
-/**
- * The lamp in front of what waits for you, in a chat: the hand on the needs-you lamp, the one lit thing on the card page
- * while a question waits. Decorative: the question's own words say what it is. A Home entry has its own.
- */
-function Lamp({ placement }: { placement: PendingPlacement }) {
-  if (placement !== "chat") return null;
-  return (
-    <span className={styles.lamp} aria-hidden="true">
-      <Icon name="badges.needs-you" />
-    </span>
-  );
-}
 
 interface CardProps<T> {
   item: T;
@@ -52,16 +40,15 @@ function PausedNote() {
   return <p className={styles.pausedNote}>{PAUSED_QUESTION_NOTE}</p>;
 }
 
-function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = false }: CardProps<QuestionItem>) {
+function QuestionCard({
+  item, onError, answer: sendAnswer, placement, paused = false, onTalk,
+}: CardProps<QuestionItem> & { onTalk?: () => void }) {
   const [input, setInput] = useState<QuestionInput>({ picks: {}, free: {} });
   const [sending, setSending] = useState(false);
-  const [chatting, setChatting] = useState(false);
-  const [message, setMessage] = useState("");
   // On a phone each option is a full-width button with its description in it.
   const phone = usePhoneWidth();
   const answers = buildAnswers(item.questions, input);
   const complete = isComplete(item.questions, answers);
-  const canSendChat = message.trim() !== "" && !sending && !paused;
   // The spec keeper's questions are the hive's own words, `1. <headline>` and plain words, so they stay plain text.
   // Every other question is a session's, written in Markdown.
   const plain = item.issueIds !== undefined;
@@ -76,14 +63,14 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = f
     }
   }
 
-  async function sendChat() {
-    const text = message.trim();
-    if (!text || sending) return;
+  /** Chat about this: the press closes the question. The cursor goes first, inside the press, so a phone's keyboard rises. */
+  async function talk() {
+    onTalk?.();
     setSending(true);
     try {
-      await sendAnswer(item.id, { chat: text });
+      await sendAnswer(item.id, { talk: true });
     } catch (err) {
-      onError(err instanceof Error ? err.message : "Could not send the message.");
+      onError(err instanceof Error ? err.message : "Could not close the question.");
       setSending(false);
     }
   }
@@ -142,15 +129,6 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = f
             </span>
           </>
         );
-        // Chat about this swaps only the body, so the question you're talking about stays in view. A div, since the
-        // question's Markdown may hold blocks a <p> can't.
-        if (chatting) {
-          return (
-            <div key={q.question} className={styles.question}>
-              <div className={styles.legend}>{legend}</div>
-            </div>
-          );
-        }
         return (
           <fieldset key={q.question} className={styles.question}>
             <legend className={styles.legend}>{legend}</legend>
@@ -197,63 +175,41 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = f
         );
       })}
       {paused ? <PausedNote /> : null}
-      {chatting ? (
-        <>
-          <label className={styles.messageLabel} htmlFor={`chat-about-${item.id}`}>
-            Your message
-          </label>
-          <TextBox
-            id={`chat-about-${item.id}`}
-            className={styles.message}
-            rows={3}
-            autoFocus
-            value={message}
-            onSend={() => void sendChat()}
-            canSend={canSendChat}
-            onChange={(event) => setMessage(event.target.value)}
-          />
-          <div className={styles.options}>
-            <Button variant="primary" disabled={!canSendChat} onClick={() => void sendChat()}>
+      <div className={styles.options}>
+        {item.offersSignoff ? (
+          <div className={styles.sendRow}>
+            <Button
+              variant="secondary"
+              disabled={!complete || sending || paused}
+              title="Send your answers. Once the review is applied, you press Sign off."
+              onClick={() => void send(false)}
+            >
               Send
             </Button>
-            <Button disabled={sending} onClick={() => setChatting(false)}>
-              Back to the question
+            <Button
+              variant="secondary"
+              disabled={!complete || sending || paused}
+              title="Send your answers. Once the review is applied, the card signs off and goes to Plan."
+              onClick={() => void send(true)}
+            >
+              Send & sign off
             </Button>
           </div>
-        </>
-      ) : (
-        <div className={styles.options}>
-          {item.offersSignoff ? (
-            <div className={styles.sendRow}>
-              <Button
-                variant="secondary"
-                disabled={!complete || sending || paused}
-                title="Send your answers. Once the review is applied, you press Sign off."
-                onClick={() => void send(false)}
-              >
-                Send
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={!complete || sending || paused}
-                title="Send your answers. Once the review is applied, the card signs off and goes to Plan."
-                onClick={() => void send(true)}
-              >
-                Send & sign off
-              </Button>
-            </div>
-          ) : (
-            <Button variant="primary" disabled={!complete || sending || paused} onClick={() => void send(false)}>
-              Send
-            </Button>
-          )}
-          {canChatAbout(item) ? (
-            <Button disabled={sending || paused} onClick={() => setChatting(true)}>
-              Chat about this
-            </Button>
-          ) : null}
-        </div>
-      )}
+        ) : (
+          <Button variant="primary" disabled={!complete || sending || paused} onClick={() => void send(false)}>
+            Send
+          </Button>
+        )}
+        {canChatAbout(item) ? (
+          <Button
+            disabled={sending || paused}
+            title="Closes the question unanswered, so you can talk it over."
+            onClick={() => void talk()}
+          >
+            Chat about this
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -299,6 +255,7 @@ export function PendingCard({
   answer = api.answer,
   placement = "chat",
   paused = false,
+  onTalk,
 }: {
   item: PendingItem;
   onError: (message: string) => void;
@@ -307,10 +264,15 @@ export function PendingCard({
   placement?: PendingPlacement;
   /** The card is paused: quiet, nothing to answer until you resume. */
   paused?: boolean;
+  /** Chat about this: puts the cursor in the chat's own reply box, where it has one. */
+  onTalk?: () => void;
 }) {
+  if (item.kind === "question" && isTalking(item)) {
+    return <TalkBox key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} />;
+  }
   // Keyed by id so a new item starts with fresh picks.
   return item.kind === "question" ? (
-    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} />
+    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} onTalk={onTalk} />
   ) : (
     <PermissionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} />
   );

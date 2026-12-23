@@ -380,9 +380,8 @@ describe("ProjectChat page", () => {
     const log = within(await screen.findByRole("log"));
     expect(screen.getByLabelText("Your message")).toHaveAttribute("placeholder", "Talk it over: the question closes unanswered");
     await userEvent.click(log.getByRole("button", { name: "Chat about this" }));
-    await userEvent.type(log.getByLabelText("Your message"), "tell me more");
-    await userEvent.click(log.getByRole("button", { name: "Send" }));
-    expect(answer).toHaveBeenCalledWith("c1", { itemId: "q1", chat: "tell me more" });
+    expect(answer).toHaveBeenCalledExactlyOnceWith("c1", { itemId: "q1", talk: true });
+    expect(screen.getByLabelText("Your message")).toHaveFocus();
   });
 
   it("shows Add, Add & start and Cancel; Add & start posts with start and refetches", async () => {

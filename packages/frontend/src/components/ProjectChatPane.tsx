@@ -5,7 +5,7 @@ import { IdeaDraftForm } from "./IdeaDraftForm";
 import { PhaseListForm } from "./PhaseListForm";
 import { ChatLog, type ChatLogHandle } from "./ChatLog";
 import { comesBack, rememberSent, useEscToStop, usePutBack } from "./escToStop";
-import { useFocusOnArrival } from "./focusOnArrival";
+import { focusAtEnd, useFocusOnArrival } from "./focusOnArrival";
 import type { AnswerFn } from "./PendingCard";
 import type { ProjectChatLive } from "./projectChatState";
 import { Button } from "./ui/Button";
@@ -112,6 +112,7 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
     if (!chatId) return Promise.reject(new Error("A chat asks only questions."));
     if ("answers" in body) return api.answerChat(chatId, { itemId, answers: body.answers });
     if ("chat" in body) return api.answerChat(chatId, { itemId, chat: body.chat });
+    if ("talk" in body) return api.answerChat(chatId, { itemId, talk: true });
     return Promise.reject(new Error("A chat asks only questions."));
   };
 
@@ -129,6 +130,7 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
         pending={detail?.pending ?? null}
         onError={setError}
         answer={answer}
+        onTalk={() => focusAtEnd(replyRef.current)}
         emptyText="Ask about the project's code, docs or history."
       />
       {/* A start-failed draft is always the idea form's, whatever list it came from. */}

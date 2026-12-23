@@ -137,6 +137,8 @@ interface Props {
   onError: (message: string) => void;
   /** Where a pending item's answer goes; the card's own endpoint when left out. */
   answer?: AnswerFn;
+  /** Chat about this, pressed: puts the cursor in the chat's reply box. */
+  onTalk?: () => void;
   /**
    * The page draws what waits for you above the lane bar, so the log leaves it out
    * (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked): the question card while one waits, else
@@ -173,7 +175,7 @@ function useSecondClock(active: boolean): number {
  * you're there, and flags what arrived while you were scrolled up.
  */
 export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
-  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, leadOutside = false, questionOutside = false, framed, emptyText },
+  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, onTalk, leadOutside = false, questionOutside = false, framed, emptyText },
   ref,
 ) {
   const now = useSecondClock(waiting?.kind === "api");
@@ -299,7 +301,7 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
         ))}
         {drawnPending ? (
           <div ref={questionRef}>
-            <PendingCard item={drawnPending} onError={onError} answer={answer} paused={isPaused} />
+            <PendingCard item={drawnPending} onError={onError} answer={answer} paused={isPaused} onTalk={onTalk} />
           </div>
         ) : null}
         {empty && emptyText ? <p className={styles.empty}>{emptyText}</p> : null}

@@ -249,6 +249,8 @@ describe("Pause a card", { timeout: 30_000 }, () => {
         .toEqual([409, "The card is paused. Resume it first."]);
       expect(await refusal(() => hive.answer(itemId, { chat: "What would per printer mean?" })))
         .toEqual([409, "The card is paused. Resume it first."]);
+      expect(await refusal(() => hive.answer(itemId, { talk: true })))
+        .toEqual([409, "The card is paused. Resume it first."]);
       expect(await refusal(() => hive.sendMessage(id, "Per printer.")))
         .toEqual([409, "The card is paused. Resume it first."]);
       expect(hive.card(id).pending).toMatchObject({ id: itemId });

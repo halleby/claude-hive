@@ -64,6 +64,18 @@ describe("a pending item's lane", () => {
     expect(db.openKeeperPendingFor("c")).toBeUndefined();
   });
 
+  it("shows the question you talk over before a newer one, and a keeper item before both", () => {
+    db.insertPending({ item: question("q1"), cardId: "c", sessionId: "dev" });
+    db.insertPending({ item: question("q2"), cardId: "c", sessionId: "dev" });
+    db.db.prepare("UPDATE pending_items SET created_at = ? WHERE id = ?").run("2026-12-06T10:00:00.000Z", "q1");
+    db.db.prepare("UPDATE pending_items SET created_at = ? WHERE id = ?").run("2026-12-06T11:00:00.000Z", "q2");
+    expect(db.openPendingFor("c")!.id).toBe("q2");
+    db.setPendingTalking("q1");
+    expect(db.openPendingFor("c")!.item).toEqual({ ...question("q1"), talking: true });
+    db.insertPending({ item: keeperQuestion("k1"), cardId: "c", sessionId: "writer" });
+    expect(db.openPendingFor("c")!.id).toBe("k1");
+  });
+
   it("lists one session's open items, oldest first", () => {
     db.insertPending({ item: question("q1"), cardId: "c", sessionId: "dev" });
     db.insertPending({ item: question("q2"), cardId: "c", sessionId: "dev" });

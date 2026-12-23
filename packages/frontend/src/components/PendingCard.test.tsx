@@ -231,13 +231,62 @@ describe("PendingCard", () => {
   });
 
   describe("Chat about this", () => {
-    const open = async (answer = vi.fn().mockResolvedValue(undefined), onError = vi.fn()) => {
-      render(<PendingCard item={question} onError={onError} answer={answer} />);
+    // docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md
+    it("closes the question at the press, and puts the cursor in the chat's box, with no box of its own", async () => {
+      const answer = vi.fn().mockResolvedValue(undefined);
+      const onTalk = vi.fn();
+      render(<PendingCard item={question} onError={() => {}} answer={answer} onTalk={onTalk} />);
       await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
+      expect(answer).toHaveBeenCalledExactlyOnceWith("q1", { talk: true });
+      expect(onTalk).toHaveBeenCalledOnce();
+      expect(screen.queryByLabelText("Your message")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Back to the question" })).not.toBeInTheDocument();
+    });
+
+    it("keeps your pick and says why when the press is refused", async () => {
+      const onError = vi.fn();
+      render(<PendingCard item={question} onError={onError} answer={vi.fn().mockRejectedValue(new Error("nope"))} />);
+      await userEvent.click(screen.getByRole("button", { name: "B" }));
+      await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
+      expect(onError).toHaveBeenCalledWith("nope");
+      expect(screen.getByRole("button", { name: "B" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Chat about this" })).toBeEnabled();
+    });
+
+    it("is not offered on a keeper question, a question during a review, or a permission", () => {
+      for (const extra of [{ issueIds: ["i1"] }, { duringReview: true }]) {
+        const { unmount } = render(<PendingCard item={{ ...question, ...extra } as PendingItem} onError={() => {}} />);
+        expect(screen.queryByRole("button", { name: "Chat about this" })).not.toBeInTheDocument();
+        unmount();
+      }
+      const permission: PendingItem = { id: "p1", kind: "permission", toolName: "Bash", detail: "ls" };
+      render(<PendingCard item={permission} onError={() => {}} />);
+      expect(screen.queryByRole("button", { name: "Chat about this" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("the talk box, in place of a question you talk over", () => {
+    const talking = { ...question, talking: true } as PendingItem;
+    const open = async (answer = vi.fn().mockResolvedValue(undefined), onError = vi.fn()) => {
+      render(<PendingCard item={talking} onError={onError} answer={answer} />);
       return { answer, onError };
     };
 
-    it("swaps the options for a message box, and sends on a click or Enter but not Shift+Enter", async () => {
+    it("takes the cursor in a chat, not in a Home entry", () => {
+      const { unmount } = render(<PendingCard item={talking} onError={() => {}} answer={vi.fn()} />);
+      expect(screen.getByLabelText("Your message")).toHaveFocus();
+      unmount();
+      render(<PendingCard item={talking} onError={() => {}} answer={vi.fn()} placement="entry" />);
+      expect(screen.getByLabelText("Your message")).not.toHaveFocus();
+    });
+
+    it("is greyed while the card is paused, and says what it waits for", () => {
+      render(<PendingCard item={talking} onError={() => {}} answer={vi.fn()} paused />);
+      expect(screen.getByLabelText("Your message")).toBeDisabled();
+      expect(screen.getByText("You can write once you resume the card.")).toBeInTheDocument();
+    });
+
+    it("has no options, and sends on a click or Enter but not Shift+Enter", async () => {
       const { answer } = await open();
       expect(screen.queryByRole("button", { name: "A" })).not.toBeInTheDocument();
       expect(screen.queryByLabelText("Your own words for: Which one?")).not.toBeInTheDocument();
@@ -281,27 +330,19 @@ describe("PendingCard", () => {
       const two: PendingItem = {
         id: "q2",
         kind: "question",
+        talking: true,
         questions: [
           { question: "Which one?", header: "Pick", multiSelect: false, options: [{ label: "A", description: "First" }] },
           { question: "How many?", header: "Count", multiSelect: true, options: [{ label: "1", description: "" }] },
         ],
       };
       render(<PendingCard item={two} onError={() => {}} answer={vi.fn()} />);
-      await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
       for (const text of ["Pick", "Which one?", "Count", "How many?"]) expect(screen.getByText(text)).toBeInTheDocument();
       expect(screen.queryByText("First")).not.toBeInTheDocument();
       expect(screen.queryByText("Pick any that apply.")).not.toBeInTheDocument();
       expect(screen.getByLabelText("Your message")).toBeInTheDocument();
     });
 
-    it("Back to the question restores the options with the pick as left", async () => {
-      render(<PendingCard item={question} onError={() => {}} answer={vi.fn()} />);
-      await userEvent.click(screen.getByRole("button", { name: "B" }));
-      await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
-      await userEvent.click(screen.getByRole("button", { name: "Back to the question" }));
-      expect(screen.getByRole("button", { name: "B" })).toHaveAttribute("aria-pressed", "true");
-      expect(screen.getByRole("button", { name: "A" })).toHaveAttribute("aria-pressed", "false");
-    });
 
     it("reports a failed send, keeps the text and re-enables Send", async () => {
       const { onError } = await open(vi.fn().mockRejectedValue(new Error("nope")));
@@ -311,17 +352,6 @@ describe("PendingCard", () => {
       expect(onError).toHaveBeenCalledWith("nope");
       expect(box).toHaveValue("hello");
       expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
-    });
-
-    it("is not offered on a keeper question, a question during a review, or a permission", () => {
-      for (const extra of [{ issueIds: ["i1"] }, { duringReview: true }]) {
-        const { unmount } = render(<PendingCard item={{ ...question, ...extra } as PendingItem} onError={() => {}} />);
-        expect(screen.queryByRole("button", { name: "Chat about this" })).not.toBeInTheDocument();
-        unmount();
-      }
-      const permission: PendingItem = { id: "p1", kind: "permission", toolName: "Bash", detail: "ls" };
-      render(<PendingCard item={permission} onError={() => {}} />);
-      expect(screen.queryByRole("button", { name: "Chat about this" })).not.toBeInTheDocument();
     });
   });
 
@@ -554,10 +584,10 @@ describe("PendingCard", () => {
       const errors = vi.spyOn(console, "error").mockImplementation(() => {});
       const blocks: PendingItem = {
         ...rich,
+        talking: true,
         questions: [{ ...rich.questions[0]!, question: "Which **one**?\n\n- first\n- second" }],
       } as PendingItem;
       const { container } = render(<PendingCard item={blocks} onError={() => {}} answer={vi.fn()} />);
-      await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
       expect(container.querySelector("legend")).toBeNull();
       const strong = container.querySelector("strong")!;
       expect(strong).toHaveTextContent("one");

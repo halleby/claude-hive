@@ -83,6 +83,10 @@ export function questionLine(questions: Question[]): string {
 /** What a waiting card wants: the first match of the spec's table wins. */
 export function whatItWants(input: WaitInput): { kind: ForYouKind; text: string } {
   const { lane, pending, lastChat, review, turnStatus } = input;
+  // A question you talk over stays open where its turn waits for your words, so its line says what it waits for.
+  if (pending?.kind === "question" && pending.talking) {
+    return { kind: "question", text: `Not answered, to talk it over: ${questionLine(pending.questions)}` };
+  }
   if (pending?.kind === "question") return { kind: "question", text: questionLine(pending.questions) };
   if (pending?.kind === "permission") return { kind: "permission", text: `Allow ${pending.toolName}?` };
   // A plan that has to wait says so in its own words, ahead of a plain stuck line, as they read now: a card it names that

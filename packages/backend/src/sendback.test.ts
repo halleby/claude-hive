@@ -484,6 +484,29 @@ describe("Send back and amendments", { timeout: process.platform === "win32" ? 7
       expect(amendmentOf(s.id).signedOff).toBe("auto");
     });
 
+    // docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md: an amendment's turn must end with its report.
+    it("keeps an amendment's question waiting after Chat about this's press, and the reply box reaches it", async () => {
+      const s = await amending();
+      const asking = s.amender.handlers.canUseTool(
+        "AskUserQuestion", { questions: [{ question: "Cap at 32 for every printer?", header: "Cap", options: [{ label: "Yes" }, { label: "No" }], multiSelect: false }] },
+        new AbortController().signal,
+      );
+      await waitFor(() => hive.card(s.id).pending !== null);
+      hive.answer(hive.card(s.id).pending!.id, { talk: true });
+      expect(hive.card(s.id).pending).toMatchObject({ talking: true });
+      hive.sendMessage(s.id, "Does the label printer even go to 32?");
+      const result = await asking;
+      expect((result as { message: string }).message).toContain("Don't end your turn to wait for them.");
+      expect(s.amender.pushed).toEqual([]);
+      expect(hive.card(s.id).chat.slice(-2)).toMatchObject([
+        { from: "hive", text: "Not answered, to talk it over:\nCap at 32 for every printer?" },
+        { from: "you", text: "Does the label printer even go to 32?" },
+      ]);
+      expect(amendmentOf(s.id).takenOver).toBe(false);
+      await signedOffOnItsOwn(s.id, s.amender);
+      expect(amendmentOf(s.id).signedOff).toBe("auto");
+    });
+
     it("typing in the reply box while the spec writer's question waits talks it over, without taking the amendment over", async () => {
       const s = await amending();
       const asking = s.amender.handlers.canUseTool(

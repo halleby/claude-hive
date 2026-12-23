@@ -49,12 +49,12 @@ PATCH  /api/cards/:id/route               Change the lanes the route leaves out 
 PUT    /api/cards/:id/ticks               Set or clear one How to verify tick in Try it { bullet, mark: pass | fail | null }
 GET    /api/for-you                       Everything waiting for you, each with its lane actions and, in Try it, its app, and in Mockup, its mockup, and in Refine and Spec, what you get
 GET    /api/roles                         Every role: its own text, the shared files it gets, and what its sessions get beyond them; with `shared`, the files in roles/shared/
-POST   /api/for-you/:itemId               Answer { answers, signoff? }, allow { allow }, decide, or chat about { chat }
+POST   /api/for-you/:itemId               Answer { answers, signoff? }, allow { allow }, decide, press Chat about this { talk: true }, or talk it over { chat }; 409 for answers, or a second press, on a question you talk over
 GET    /api/projects/:id/chats            The project's chats, newest first
 POST   /api/projects/:id/chats            New chat with its first message { text }
 GET    /api/chats/:id                     One chat, with its messages, question and draft
 POST   /api/chats/:id/messages            Chat { text }
-POST   /api/chats/:id/answer              Answer the chat's question { itemId, answers }, or chat about it { itemId, chat }
+POST   /api/chats/:id/answer              Answer the chat's question { itemId, answers }, press Chat about this { itemId, talk: true }, or talk it over { itemId, chat }
 POST   /api/chats/:id/stop                Stop the chat's turn
 POST   /api/chats/:id/read                The chat is in front of you: its new reply is read. Sends projectChat.updated only when it was unread
 POST   /api/chats/:id/draft               Make it an idea, or Make it phases with { kind: "phases" }: start the draft turn

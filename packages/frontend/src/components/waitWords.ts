@@ -1,4 +1,4 @@
-import { resetWords, type CardDetail, type CardWaiting } from "@hive/shared";
+import { isTalking, resetWords, type CardDetail, type CardWaiting } from "@hive/shared";
 
 /**
  * "Waiting for the limit · resets 15:50", or without the reset when it isn't known. Null unless the wait is a limit.
@@ -57,6 +57,7 @@ export function pausedChatLines(detail: Pick<CardDetail, "paused" | "lane" | "ap
 export function pausedBarNote(detail: Pick<CardDetail, "paused" | "lane" | "appStopped" | "pending">): string | null {
   const paused = detail.paused;
   if (!paused) return null;
+  if (isTalking(detail.pending)) return "Its session waits for your words once you resume.";
   if (detail.pending) return "Its question asks you again when you resume.";
   if (detail.lane === "tryit" && !detail.appStopped) return "Its app is stopped. Resume starts it again.";
   if (paused.leftQueue) return "It left the Land on main queue.";

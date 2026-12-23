@@ -10,7 +10,7 @@ import { ProjectChats } from "./chats";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { answerAsMessage, chatAsMessage, chatResult, Hive, resetWhen } from "./hive";
+import { answerAsMessage, chatAsMessage, chatResult, Hive, resetWhen, talkResult } from "./hive";
 import { HIVE_TOOLS } from "./sessions/hiveTools";
 import type { TurnOutcome } from "./sessions/types";
 import { LimitHold, type Schedule } from "./usage/limitHold";
@@ -310,6 +310,38 @@ describe("project chats", () => {
         { from: "hive", text: "Not answered, to talk it over:\nWhich part should I explain?" },
         { from: "you", text: "What's the difference?" },
       ]);
+    });
+
+    // docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md
+    it("closes the question at Chat about this's press, and tells the turn to say it listens and end", async () => {
+      const { id } = chats.create(projectId, "Explain something.");
+      const first = runner.last;
+      const decision = first.handlers.canUseTool("AskUserQuestion", question, signal());
+      await settle();
+      const itemId = chats.detail(id).pending!.id;
+      expect(() => chats.answer(id, { itemId: "stale", talk: true })).toThrow(expect.objectContaining({ status: 404 }));
+      chats.answer(id, { itemId, talk: true });
+      await expect(decision).resolves.toEqual({ behavior: "deny", message: talkResult() });
+      expect(talkResult()).not.toContain("set_status"); // a project chat has none
+      expect(chats.detail(id).pending).toBeNull();
+      expect(chats.detail(id).chat.at(-1)).toMatchObject({ from: "hive", text: "Not answered, to talk it over:\nWhich part should I explain?" });
+      expect(first.pushed).toEqual([]);
+      await first.end();
+      await settle();
+      chats.send(id, "The sessions, please.");
+      expect(runner.turns).toHaveLength(2);
+      expect(runner.last.request.message).toBe("The sessions, please.");
+    });
+
+    it("closes a question whose turn is gone at the press, and starts no turn", async () => {
+      const { id } = chats.create(projectId, "Explain something.");
+      void runner.last.handlers.canUseTool("AskUserQuestion", question, signal());
+      await settle();
+      const after = new ProjectChats({ db, hub, runner, role, log: () => {} });
+      after.recoverAfterRestart();
+      after.answer(id, { itemId: after.detail(id).pending!.id, talk: true });
+      expect(after.detail(id).pending).toBeNull();
+      expect(runner.turns).toHaveLength(1);
     });
 
     it("talks a question over when you send a message while it waits", async () => {

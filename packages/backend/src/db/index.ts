@@ -1733,15 +1733,17 @@ export class HiveDb {
   }
 
   /**
-   * The card's unanswered item, if any: an open spec keeper item first, then the newest
+   * The card's unanswered item, if any: an open spec keeper item first, then a question you talk over, then the newest
    * (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, The spec keeper's question). Home, the card page
-   * and the lane guards read this, so all of them show and route to the keeper's question while issues wait.
+   * and the lane guards read this, so all of them show and route to the keeper's question while issues wait. The one you
+   * talk over goes before a newer one, so a question asked beside it doesn't take the box you're writing in.
    */
   openPendingFor(cardId: string): PendingRow | undefined {
     const r = this.db
       .prepare(
         `SELECT * FROM pending_items WHERE card_id = ? AND answer IS NULL
-         ORDER BY json_extract(payload, '$.issueIds') IS NOT NULL DESC, created_at DESC, rowid DESC LIMIT 1`,
+         ORDER BY json_extract(payload, '$.issueIds') IS NOT NULL DESC, json_extract(payload, '$.talking') IS NOT NULL DESC,
+           created_at DESC, rowid DESC LIMIT 1`,
       )
       .get(cardId);
     return r ? toPending(r) : undefined;
@@ -1811,6 +1813,11 @@ export class HiveDb {
       }
     });
     return closed;
+  }
+
+  /** Chat about this on a question whose turn waits for your words: the row stays open, and its item says `talking`. */
+  setPendingTalking(id: string): void {
+    this.db.prepare("UPDATE pending_items SET payload = json_set(payload, '$.talking', json('true')) WHERE id = ?").run(id);
   }
 
   setPendingAnswer(id: string, answer: unknown): void {

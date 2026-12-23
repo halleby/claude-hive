@@ -23,7 +23,7 @@ import type {
   StepWhen, WayOut,
 } from "@hive/shared";
 import {
-  CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
+  CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, isTalk, isTalking, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
   deletedWith, startWaitReason, waitingChain, waitProject, waitsLeft, waitsOver, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
   howToVerify, whatYouGet, PROJECT_ICONS, fillSlots, NO_BRIEF, resultOf, goesToPath, nextStep, owedSteps,
@@ -4516,7 +4516,10 @@ export class Hive {
     }
     // A paused card's question waits until you resume it, Chat about this included.
     this.refuseWhilePaused(card);
+    if (isTalk(body)) return this.talkAbout(pending);
     if (isChat(body)) return this.chatAbout(pending, body.chat, opts);
+    // A page that hasn't seen the press yet may still show the options: there's no way back to them.
+    if (isTalking(pending.item)) throw new HttpError(409, "You chose to talk this over. Write to the session instead.");
     if (pending.item.kind === "question" && !isAnswers(body)) throw new HttpError(400, "Send answers.");
     if (pending.item.kind === "permission" && !("allow" in body)) throw new HttpError(400, "Send allow.");
     // A spec keeper question is asked in the lane the card is in, and plain code routes its answers.
@@ -4590,9 +4593,37 @@ export class Hive {
   }
 
   /**
-   * Chat about this (docs/specs/2026-11-29-chat-about-this.md): the question closes unanswered, the chat notes it and
-   * shows your words, and the session gets them as the question's result, or as a new turn when the turn that asked
-   * is gone. Only on a question `canChatAbout` allows: never the keeper's, one asked during a review, or a permission.
+   * Chat about this's press (docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md): the chat notes the
+   * question as not answered at once. Where the session can wait for you, the question closes and its turn is told to
+   * end; your next message is an ordinary one. Where the turn must end with its report, the question is marked
+   * `talking` and its turn goes on waiting, for your words through `chatAbout`. With no turn waiting (a restart), a
+   * closed question tells the session nothing: your next message follows it in the transcript.
+   */
+  private talkAbout(pending: PendingRow): void {
+    this.refuseWhileMoving(pending.cardId);
+    if (pending.item.kind !== "question" || !canChatAbout(pending.item)) {
+      throw new HttpError(400, "You can't chat about this. Answer it instead.");
+    }
+    if (pending.item.talking) throw new HttpError(409, "You're already talking this over.");
+    const lane = this.db.getSession(pending.sessionId)?.lane ?? this.requireCard(pending.cardId).lane;
+    const waits = this.chatWording(pending.cardId, lane) === "ask-again";
+    if (waits) this.db.setPendingTalking(pending.id);
+    else this.db.setPendingAnswer(pending.id, { talk: true });
+    this.emitNextPending(pending.cardId);
+    this.addNote(pending.cardId, lane, chatNote(pending.item.questions));
+    if (waits) return;
+    const waiter = this.waiters.get(pending.id);
+    if (!waiter) return;
+    this.waiters.delete(pending.id);
+    this.setState(pending.cardId, this.stillAsked(pending.cardId) ? "needs-you" : "working");
+    waiter.resolve({ talk: true });
+  }
+
+  /**
+   * Your words about a question (docs/specs/2026-11-29-chat-about-this.md), from the reply box or the talk box: it closes
+   * unanswered, the chat notes it and shows your words, and the session gets them as the question's result, or as a new
+   * turn when the turn that asked is gone. Only on a question `canChatAbout` allows: never the keeper's, one asked
+   * during a review, or a permission.
    */
   private chatAbout(pending: PendingRow, chat: unknown, opts: { alreadyInChat?: boolean }): void {
     this.refuseWhileMoving(pending.cardId);
@@ -4605,7 +4636,8 @@ export class Hive {
     const lane = this.db.getSession(pending.sessionId)?.lane ?? this.requireCard(pending.cardId).lane;
     this.db.setPendingAnswer(pending.id, { chat: text });
     this.emitNextPending(pending.cardId);
-    this.addNote(pending.cardId, lane, chatNote(questions));
+    // Chat about this's press noted it already.
+    if (!pending.item.talking) this.addNote(pending.cardId, lane, chatNote(questions));
     if (!opts.alreadyInChat) this.addChat(pending.cardId, lane, "you", text);
 
     const waiter = this.waiters.get(pending.id);
@@ -11628,7 +11660,9 @@ export class Hive {
       return { behavior: "deny", message: "The question was withdrawn.", interrupt: true };
     }
 
-    // Chat about this: the question closes unanswered, and your words come back as its result. No interrupt, so the
+    // Chat about this's press where the session can wait: the turn says it's listening and ends, with nothing interrupted.
+    if (item.kind === "question" && isTalk(answer)) return { behavior: "deny", message: talkResult() + sayListening() };
+    // Your words about the question: it closes unanswered, and they come back as its result. No interrupt, so the
     // turn carries on: a hands-off session doesn't end without its report, and a chat lane's turn replies to you.
     if (item.kind === "question" && isChat(answer)) {
       const wording = this.chatWording(cardId, session.lane);
@@ -13415,7 +13449,26 @@ export function chatResult(text: string, wording: ChatWording): string {
     "Don't end your turn to wait for them.";
 }
 
-/** Chat about this on a question whose turn is gone: sent as a new turn with the question and options it asked. */
+/**
+ * The deny message for Chat about this's press, before you've written a word: the session says it's listening, ends its
+ * turn, and asks again only once the talk has settled things. A project chat gets it as it is; a card's talk lane adds
+ * `sayListening`.
+ */
+export function talkResult(): string {
+  return "The person chose to talk these questions over, so they didn't answer them. They'll write in the chat. Write " +
+    "one short line that says you're listening, and end your turn to wait for them. Prose is right here: your " +
+    "instructions to ask questions only with AskUserQuestion are about asking. Don't use AskUserQuestion until the talk " +
+    "has settled things. Then reformulate the questions if appropriate and ask again with AskUserQuestion, leaving out " +
+    "what is already decided.";
+}
+
+/** What a card's talk lane adds to `talkResult`, as `sayWaiting` does to the talk wording. */
+export function sayListening(): string {
+  return " Before that line, call set_status with waiting and, in waitingFor, what you want to talk over: the line " +
+    "comes last in the turn, since what you write before a tool call can reach them only as a short summary.";
+}
+
+/** Your words about a question whose turn is gone: sent as a new turn with the question and options it asked. */
 export function chatAsMessage(questions: Question[], text: string, wording: ChatWording): string {
   const parts = questions.map((q) => `${q.question}\n${q.options.map((o) => `- ${o.label}`).join("\n")}`);
   return `Earlier you asked this, but your turn ended before the person answered, and they haven't answered yet:\n\n` +

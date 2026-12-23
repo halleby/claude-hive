@@ -3,7 +3,7 @@
 // mirroring Hive.startTurn and deliver: nothing here knows about lanes, cards' sessions or For you.
 import { randomUUID } from "node:crypto";
 import {
-  IDEA_DRAFTING, PHASES_DRAFTING, ideaDraftBlock, type CardSummary, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
+  IDEA_DRAFTING, PHASES_DRAFTING, ideaDraftBlock, isTalk, type CardSummary, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
   type ProjectChatList, type ProjectChatSummary, type RestartHeld, type RestartRunning, type Rulebook,
 } from "@hive/shared";
 import type { ChatRow, HiveDb } from "../db";
@@ -11,7 +11,7 @@ import { titleFromIdea } from "../db/titleFromIdea";
 import type { EventHub } from "../events";
 import {
   answerAsMessage, chatAsMessage, chatNote, chatResult, heldMessageLine, HttpError, liftWhy, ROLE_TURNS, summarizeAnswers,
-  toQuestions, type HeldWhy,
+  talkResult, toQuestions, type HeldWhy,
 } from "../hive";
 import type { RestartGate } from "../restart/gate";
 import type { LimitHold } from "../usage/limitHold";
@@ -74,8 +74,8 @@ interface ChatTurn {
   startedAt: string;
 }
 
-/** What a waiting question gets: your answers, or your words to talk it over (Chat about this). */
-type QuestionReply = { answers: Record<string, string> } | { chat: string };
+/** What a waiting question gets: your answers, your words to talk it over, or Chat about this's press, with none. */
+type QuestionReply = { answers: Record<string, string> } | { chat: string } | { talk: true };
 
 /** A live turn waiting on the chat's question. */
 interface Waiter {
@@ -185,13 +185,18 @@ export class ProjectChats {
   }
 
   /**
-   * Your answer to the chat's question, `{ itemId, answers }`, or Chat about this, `{ itemId, chat }`. A turn that's
-   * gone (a restart) gets it as a message.
+   * Your answer to the chat's question, `{ itemId, answers }`, your words to talk it over, `{ itemId, chat }`, or Chat
+   * about this's press, `{ itemId, talk: true }`. A turn that's gone (a restart) gets an answer or words as a message,
+   * and nothing for a press: your next message follows the question in the transcript.
    */
   answer(chatId: string, body: unknown): void {
     const row = this.requireChat(chatId);
     const { itemId, answers, chat } = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
     if (!row.pending || row.pending.id !== itemId) throw new HttpError(404, "Nothing is waiting with that id.");
+    if (isTalk(body)) {
+      this.answerQuestion(row, row.pending.id, { talk: true });
+      return;
+    }
     if (body !== null && typeof body === "object" && "chat" in body) {
       const text = typeof chat === "string" ? chat.trim() : "";
       if (!text) throw new HttpError(400, "Write a message first.");
@@ -208,17 +213,17 @@ export class ProjectChats {
     const pending = row.pending as Extract<PendingItem, { kind: "question" }>;
     this.db.updateChat(chatId, { pending: null, readAt: new Date().toISOString() });
     this.deps.hub.emit({ type: "projectChat.pending", chatId, pending: null });
-    if ("chat" in reply) {
-      this.addChat(chatId, "hive", chatNote(pending.questions));
-      this.addChat(chatId, "you", reply.chat);
-    } else {
+    if ("answers" in reply) {
       this.addChat(chatId, "you", summarizeAnswers(reply.answers));
+    } else {
+      this.addChat(chatId, "hive", chatNote(pending.questions));
+      if ("chat" in reply) this.addChat(chatId, "you", reply.chat);
     }
     const waiter = this.waiters.get(chatId);
     if (waiter && waiter.itemId === itemId) {
       this.waiters.delete(chatId);
       waiter.resolve(reply);
-    } else {
+    } else if (!("talk" in reply)) {
       this.deliver(chatId, "chat" in reply
         ? chatAsMessage(pending.questions, reply.chat, "talk")
         : answerAsMessage(pending.questions, reply.answers));
@@ -766,7 +771,8 @@ export class ProjectChats {
       if (this.waiters.get(chatId)?.itemId === item.id) this.waiters.delete(chatId);
       return { behavior: "deny", message: "The question was withdrawn.", interrupt: true };
     }
-    // Chat about this: no interrupt, so the turn carries on and replies to your words.
+    // Chat about this, pressed or in words: no interrupt, so the turn says it's listening, or replies to your words.
+    if ("talk" in reply) return { behavior: "deny", message: talkResult() };
     if ("chat" in reply) return { behavior: "deny", message: chatResult(reply.chat, "talk") };
     return { behavior: "allow", updatedInput: { ...input, answers: reply.answers } };
   }

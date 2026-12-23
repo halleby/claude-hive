@@ -103,6 +103,12 @@ describe("what a waiting card wants", () => {
     expect(wants("refine", { lastChat: error("The last reply was cut off.") }).kind).toBe("stuck");
   });
 
+  // docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md
+  it("says a question you talk over isn't answered", () => {
+    expect(wants("build", { pending: { ...question, talking: true } as PendingItem }))
+      .toEqual({ kind: "question", text: "Not answered, to talk it over: Per printer or all?" });
+  });
+
   it("counts the other questions and names a permission's tool", () => {
     const two: PendingItem = { ...question, questions: [...(question as any).questions, (question as any).questions[0]] };
     expect(wants("plan", { pending: two }).text).toBe("Per printer or all? (and 1 more)");
