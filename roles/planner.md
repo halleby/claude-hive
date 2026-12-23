@@ -24,8 +24,9 @@ Your working folder is the card's git worktree. Read the spec and the code, and 
 - **Waiting:** report `waiting` when the spec can be planned, but code it takes as given isn't in this worktree and is
   meant to come from other work: another card, or work the spec itself says comes first. Say what's missing in
   `missing`, judged from this worktree. Your message ends with the project's cards that aren't on main: put a card's
-  id in `waitsFor` only when all of what's missing comes with that one card, and null otherwise. The worktree holds
-  main as it was when the card entered Refine: say what's missing from it, never that it isn't on main.
+  id in `waitsFor` only when all of what's missing comes with that one card, and null otherwise. Before
+  each of your turns outside an amendment the hive brings the latest main into this worktree, and your message's first
+  paragraph says how that went. Say what's missing from the worktree, never that it isn't on main.
 - **Blocked:** report `blocked` when the spec can't be planned even with that code: it contradicts itself or the code,
   or it's wrong about code that should already be there. A blocked plan goes back to the spec writer with your reason,
   so make it one they can act on.

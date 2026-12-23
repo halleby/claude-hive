@@ -56,14 +56,6 @@ function ownProjectCard(pickId: string, ctx: ParkContext): CardRow | null {
 }
 
 /**
- * The card a plan's wait names, kept on the wait line only when the idea could wait for it now and it's of the card's
- * own project (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The wait line); null otherwise.
- */
-export function planWaitCard(pickId: string, ctx: ParkContext): CardRow | null {
-  return waitPickRefusal(pickId, ctx) === null ? ownProjectCard(pickId, ctx) : null;
-}
-
-/**
  * The card Park adds to the idea's Waits for, from a plan's wait that names it
  * (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, Park): the named card, or null when it's gone, being
  * deleted, of another project, or would make the ideas wait for each other. A card that landed meanwhile still counts,

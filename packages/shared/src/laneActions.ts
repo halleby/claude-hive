@@ -5,7 +5,7 @@ import type { ChatItem, Lane, MockupInfo, ReviewState, ShipPlan, TurnStatus } fr
 import { dropQuestion } from "./drop";
 import { parkQuestion, parkWaitCard } from "./park";
 import type { StepState, StepWhen } from "./result";
-import { startWaitReason, waitsLeft, type DeletedWith, type WaitLink } from "./waits";
+import { startWaitReason, stillWaits, waitsLeft, type DeletedWith, type WaitLink } from "./waits";
 
 export type LaneActionId =
   | "start" | "good" | "skip-mockup" | "keep" | "dont-keep" | "review" | "review-signoff" | "signoff" | "retry" | "back-to-spec" | "back-to-build" | "move-on"
@@ -546,8 +546,9 @@ export const RECOMMENDED_SUFFIX = " (Recommended)";
 /**
  * The actions on offer for a card, in LANE_ACTIONS order, each with its label, whether it's enabled, and why not. In
  * Refine with a route, the recommended Good comes first and is the primary button, and the other Good isn't. On a
- * plan's wait, Park comes first and is the main button: the line, the lane bar and Home all read this one order
- * (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The actions). In Try it the main button is Send back
+ * plan's wait, Park comes first and is the main button, or Retry is once the card the wait names is on main: the line,
+ * the lane bar and Home all read this one order (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The
+ * actions). In Try it the main button is Send back
  * while the feedback box has text, else Accept & land on main, beside Run the step only while what's owed runs after
  * the landing; plain Accept never is. On an error line that names a `recommended` way out, that action comes first and
  * is the only main button (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Lane actions).
@@ -565,6 +566,10 @@ export function laneActions(input: LaneActionInput): LaneActionState[] {
       : landedShip
         ? all.filter((id) => LANDED_SHIP.has(id))
         : all;
+  // A plan's wait whose named card is on main now: Retry plans it, since every planner turn first brings in the latest
+  // main (docs/changelog/2026-12-23-planner-brings-in-the-latest-main.md).
+  const waitedCard = last?.kind === "error" ? last.wait?.card : null;
+  const waitLanded = !!waitedCard && waitedCard.title !== null && !stillWaits(waitedCard);
   const routed = input.lane === "refine" && input.route ? ROUTE_ACTION[input.route] : null;
   // The keeper's way out, on the severe line that lists it.
   const wayOut = last?.kind === "error" && last.recommended && last.actions.includes(last.recommended)
@@ -580,8 +585,9 @@ export function laneActions(input: LaneActionInput): LaneActionState[] {
       ? id === wayOut
       : recommended && (id === "good" || id === "skip-mockup")
         ? id === recommended
-        // Park is the main button on a plan's wait, the one line that carries it.
-        : PRIMARY.has(id) || (id === "park" && last?.kind === "error" && !!last.wait)
+        // Park is the main button on a plan's wait, the one line that carries it, until the card it names is on main.
+        : PRIMARY.has(id) || (id === "park" && last?.kind === "error" && !!last.wait && !waitLanded)
+          || (id === "retry" && waitLanded)
           // Run the step is the main action in Try it, and in Ship once the card has landed; before that, Land on main is.
           || (id === "run-step" && (input.lane === "tryit" || !!input.step?.landed))
           || (id === "send-back" && input.hasFeedback)

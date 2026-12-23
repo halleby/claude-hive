@@ -708,7 +708,8 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       expect(summary).toMatchObject({ lane: "plan", state: "working", paused: null });
       expect(turnsOf("planner", id)).toHaveLength(1);
       expect(lastOf("planner", id).request.message).toContain(`The spec for this card is signed off: ${hive.card(id).spec!.path}`);
-      expect(notes(id).at(-1)).toBe("You resumed the card. The planner starts.");
+      // Then main comes in, as at any planner start (docs/changelog/2026-12-23-planner-brings-in-the-latest-main.md).
+      expect(notes(id).slice(-2)).toEqual(["You resumed the card. The planner starts.", "Main was already in."]);
       expect(db.pausedSpansFor(id).every((s) => s.toAt !== null)).toBe(true);
     });
 
@@ -835,7 +836,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       db.updateCard(id, { reviewedSpecHash: null });
       hive.review(id, undefined, { signoff: true });
       await lastOf("spec-reviewer", id).end({ kind: "ok", report: noFindings });
-      await waitFor(() => hive.card(id).lane === "plan");
+      await waitFor(() => hive.card(id).lane === "plan" && turnsOf("planner", id).length > 0);
       expect(db.getCard(id)!.paused).toBeNull();
       expect(turnsOf("planner", id)).toHaveLength(1);
     });

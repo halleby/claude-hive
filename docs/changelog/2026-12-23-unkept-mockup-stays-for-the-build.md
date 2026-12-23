@@ -9,8 +9,11 @@ from Martin's `8569d28`.
 - **Revisits `2026-11-28-mockup-lane-and-designer-role`,** which deleted the folder so Build's checkpoint
   (`git add -A`) couldn't commit it. Sign-off now writes a `.gitignore` of `*` into the folder, after the lines of one
   the designer made. A failed write refuses sign-off. Discard them and land leaves ignored files alone.
-- **Sign-off unstages the folder first:** a Keep that a commit hook refused leaves it staged, and `.gitignore` doesn't
-  touch staged files.
+- **Sign-off takes the folder out of git first** (`untrack`), since `.gitignore` doesn't touch what git tracks: a Keep
+  that a commit hook refused left it staged, and a Keep before a Back to Refine left it committed. The committed one goes
+  in a commit of its own, "Mockup not kept: <title>". Martin's change only unstages.
+- **The hive writes only a plain `.gitignore`, in a folder that is really inside the worktree.** A link in either place
+  refuses sign-off, so a session can't aim the write elsewhere.
 - **Keep it after all** takes the hive's lines out of that `.gitignore` before it commits, so it works after Back to
   Spec too.
 - **The spec writer** is told the files stay, and that the spec names one only as a build source. The planner, developer

@@ -191,12 +191,22 @@ export async function commitFile(
 }
 
 /**
- * Takes a path's staged changes out of the index, leaving the files as they are: `git reset -q -- <path>`. A
- * `commitFile` that git or a hook refused leaves its path staged, and `.gitignore` doesn't touch what's staged.
+ * Takes a path out of git and leaves its files where they are, so a `.gitignore` can then keep them out: git goes on
+ * tracking what's in the index whatever `.gitignore` says. What a refused `commitFile` left staged is unstaged. What an
+ * earlier commit on the branch holds is removed in a commit of its own, past the repo's hooks as `commitAll`'s
+ * checkpoints are; everything is unstaged before that, so nothing else goes into it.
  */
-export async function unstage(worktree: string, path: string): Promise<void> {
-  const r = await git(worktree, ["reset", "-q", "--", path]);
-  if (!r.ok) throw new GitError(reason(r.stderr));
+export async function untrack(worktree: string, path: string, message: string): Promise<void> {
+  const run = async (args: string[]) => {
+    const r = await git(worktree, args);
+    if (!r.ok) throw new GitError(reason(r.stderr || r.stdout));
+    return r.stdout;
+  };
+  await run(["reset", "-q", "--", path]);
+  if ((await run(["ls-files", "--", path])).trim() === "") return;
+  await run(["reset", "-q"]);
+  await run(["rm", "-r", "--cached", "-q", "--", path]);
+  await run(["commit", "-q", "--no-verify", "-m", message]);
 }
 
 /** A file's text at a commit: `git show <commit>:<path>`, `path` relative to the repo's root. */

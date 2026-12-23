@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
-  LANES, planWaitWords, wayOnLine, type CardDetail, type CardWaiting, type ChatAuthor, type ChatItem, type PendingItem,
+  LANES, planWaitWords, stillWaits, wayOnLine, type CardDetail, type CardWaiting, type ChatAuthor, type ChatItem, type PendingItem,
 } from "@hive/shared";
 import { apiWaitLine, limitWaitLine, pausedChatLines, restartWaitLine } from "./waitWords";
 import { ActivityLine } from "./ActivityLine";
@@ -105,7 +105,7 @@ export function ChatItems({ items }: { items: ChatItem[] }) {
 function WaitText({ message, wait }: { message: string; wait: NonNullable<Extract<ChatItem, { kind: "error" }>["wait"]> }) {
   const card = wait.card;
   if (!card || card.title === null) return <p role="status">{message}</p>;
-  const words = planWaitWords({ missing: wait.missing, title: card.title });
+  const words = planWaitWords({ missing: wait.missing, title: card.title, landed: !stillWaits(card) });
   const lane = card.lane ? (LANES.find((l) => l.id === card.lane)?.name ?? card.lane) : null;
   return (
     <p role="status">

@@ -1,6 +1,6 @@
 // For you: which cards wait for you, and what each one wants (docs/specs/2026-11-27-for-you.md). Plain code from what
 // the card already stores; the one line is the hive's own sentence, never a reading of a session's prose.
-import { laneActions, runStepQuestion, turnStatusLine, waitedOnMain, waitsOver, whatYouGet } from "@hive/shared";
+import { laneActions, planWaitNow, runStepQuestion, turnStatusLine, waitedOnMain, waitsOver, whatYouGet } from "@hive/shared";
 import type {
   AppProcess, Brief, CardState, ChatItem, ForYouApp, ForYouKind, ForYouWhatYouGet, Lane, LaneActionId, LaneActionInput,
   LaneActionState, OnceProcess, OwedStep, PendingItem, Question, ReviewState, SetupReport, StartCommand, TurnStatus, WaitLink,
@@ -85,9 +85,9 @@ export function whatItWants(input: WaitInput): { kind: ForYouKind; text: string 
   const { lane, pending, lastChat, review, turnStatus } = input;
   if (pending?.kind === "question") return { kind: "question", text: questionLine(pending.questions) };
   if (pending?.kind === "permission") return { kind: "permission", text: `Allow ${pending.toolName}?` };
-  // A plan that has to wait says so in its own words, ahead of a plain stuck line
-  // (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, On Home).
-  if (lastChat?.kind === "error" && lastChat.wait) return { kind: "plan-waits", text: lastChat.message };
+  // A plan that has to wait says so in its own words, ahead of a plain stuck line, as they read now: a card it names that
+  // landed since reads as on main (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, On Home).
+  if (lastChat?.kind === "error" && lastChat.wait) return { kind: "plan-waits", text: planWaitNow(lastChat.message, lastChat.wait) };
   if (lastChat?.kind === "error") return { kind: "stuck", text: lastChat.message };
   switch (lane) {
     case "refine":

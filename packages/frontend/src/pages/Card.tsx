@@ -392,6 +392,8 @@ function LaneBarSlot({
 function wayOnFirst(actions: LaneActionState[], detail: CardDetail): LaneActionState[] {
   const last = wayOnLine(detail.chat);
   if (last?.kind !== "error" || detail.paused) return actions;
+  // A plan's wait has its main button already: Park, or Retry once the card it names is on main (shared laneActions).
+  if (last.wait) return actions;
   // The keeper's recommended way out is already first and the only main button (shared laneActions).
   if (last.recommended && actions.some((action) => action.id === last.recommended)) return actions;
   const lit = actions.find((action) => action.enabled && last.actions.some((id) => id === action.id));

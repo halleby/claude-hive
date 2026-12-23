@@ -235,7 +235,7 @@ A look-back at a finished lane keeps the even split and has no folds, with no la
   last chat line past the hive's asides while it's an error or wait line, drawn above the bar. So a waiting question is always first, and an
   error line behind it stays at the chat's end. While it's open, there is no lead.
 
-- **The planner's wait line is a needs-you tint, never a lamp:** the coupon track's stub already lights the lane. The line says which card the idea will wait for, with its link. Park is the lane bar's first and main button.
+- **The planner's wait line is a needs-you tint, never a lamp:** the coupon track's stub already lights the lane. The line says which card the idea will wait for, with its link. Park is the lane bar's first and main button, and Retry is once that card is on main.
 - **A lane the card's route left out has no panel:** no Plan panel, and no Check panel unless the card has a Check round to show. The lane strip strikes it through, a coming one too.
 
 **Where lane actions show: once, in the lane bar, at every width.**

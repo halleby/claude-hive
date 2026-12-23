@@ -640,6 +640,41 @@ describe("the Mockup lane", () => {
       expect(existsSync(join(dir, "index.html"))).toBe(true);
     });
 
+    // Back to Refine keeps the mockup's commit on the branch, and the next Good can say Don't keep.
+    it("takes a mockup an earlier Keep committed off the branch at sign-off, and leaves its files", async () => {
+      const { id, worktree, folder, dir } = await withPages();
+      await hive.good(id, { keep: true });
+      expect(run(worktree, "ls-files", "--", folder).trim()).not.toBe("");
+      db.updateCard(id, { mockup: { ...db.getCard(id)!.mockup!, kept: false } });
+      writeFileSync(join(worktree, "staged.txt"), "someone's\n");
+      run(worktree, "add", "staged.txt");
+      await signOff(id);
+      expect(run(worktree, "ls-files", "--", folder).trim()).toBe("");
+      expect(run(worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", folder).trim()).toBe("");
+      expect(commits(worktree)).toContain("Mockup not kept: Printer font size");
+      // Nothing else went into that commit, and the files are still there for the build.
+      expect(run(worktree, "status", "--porcelain").trim()).toBe("?? staged.txt");
+      expect(existsSync(join(dir, "index.html"))).toBe(true);
+    });
+
+    it("refuses sign-off when the folder's .gitignore isn't a plain file, and writes nothing", async () => {
+      const { id, dir } = await withPages();
+      await hive.good(id, { keep: false });
+      mkdirSync(join(dir, ".gitignore"));
+      await expect(signOff(id)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/isn't a plain file/) });
+      expect(hive.card(id).lane).toBe("spec");
+    });
+
+    it.skipIf(!CAN_SYMLINK)(`never writes through a link: a linked folder or .gitignore refuses sign-off${NO_SYMLINKS}`, async () => {
+      const { id, dir } = await withPages();
+      await hive.good(id, { keep: false });
+      const outside = join(repo.root, "outside.txt");
+      writeFileSync(outside, "mine\n");
+      symlinkSync(outside, join(dir, ".gitignore"));
+      await expect(signOff(id)).rejects.toMatchObject({ status: 409 });
+      expect(readFileSync(outside, "utf8")).toBe("mine\n");
+    });
+
     it("tells the planner nothing about a mockup you kept", async () => {
       const kept = await withPages();
       await hive.good(kept.id, { keep: true });
