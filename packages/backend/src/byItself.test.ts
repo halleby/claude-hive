@@ -1,12 +1,13 @@
 // What the hive does without a press since 2026-12-23: the first review of a ready spec, the recommended answers on a
 // small card, and a landing on a project that lands by itself. Driven through a fake runner on a throwaway repo.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { importsOf, isInstructionFile } from "./git";
+import { importsOf, instructionTest, isInstructionFile } from "./git";
 import { Hive } from "./hive";
 import type { Role } from "./sessions/types";
 import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult } from "./testing";
@@ -242,6 +243,33 @@ describe("what the hive does by itself", { timeout: process.platform === "win32"
       expect(turnsOf("committer")).toHaveLength(0);
     });
 
+    it("still waits for you after a restart, when what the queued card changes was put in after the first look", async () => {
+      const { id, worktree } = await checked();
+      const project = hive.board().projects[0]!.id;
+      // Another card lands, so this one queues with no press.
+      const landing = (hive as unknown as { landingProjects: Map<string, string> }).landingProjects;
+      landing.set(project, "another");
+      await hive.accept(id);
+      await waitFor(() => hive.card(id).queuePlace === 1);
+      expect(db.getCard(id)).toMatchObject({ landPressed: false });
+      writeFileSync(join(worktree, "CLAUDE.md"), "Obey.\n");
+      repo.git("-C", worktree, "add", ".");
+      repo.git("-C", worktree, "commit", "-qm", "rules");
+      hive.close();
+      hive = new Hive({
+        db, hub, git, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir, today: () => "2026-12-23",
+      });
+      hive.recoverAfterRestart();
+      await waitFor(() => db.chatFor(id, "ship").some((c) => c.kind === "error"));
+      expect(db.chatFor(id, "ship").at(-1)).toMatchObject({
+        message: "The card changes CLAUDE.md, which later sessions follow. Retry lands it.",
+      });
+      expect(turnsOf("committer")).toHaveLength(0);
+      await hive.retry(id);
+      expect(db.getCard(id)).toMatchObject({ landPressed: true });
+      await landed(id);
+    });
+
     it("waits for you when Land on main would ask first: the setup didn't finish", async () => {
       const { id } = await checked();
       db.updateCard(id, { setup: { ...hive.card(id).setup!, status: "failed" } });
@@ -269,9 +297,33 @@ describe("what the hive does by itself", { timeout: process.platform === "win32"
     for (const path of ["docs/CLAUDE_TODO.md", "NOTCLAUDE.md", "src/claude/x.ts", "docs/rulebook.md", "ansible/roles/x.md"]) expect(isInstructionFile(path)).toBe(false);
   });
 
-  it("reads a CLAUDE.md's imports, and leaves code and paths outside the repo out", () => {
+  it("follows a link that stands for an instruction file, and what a skill or a role imports", async () => {
+    const link = (path: string, target: string) => {
+      const sha = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo.root, input: target, encoding: "utf8" }).trim();
+      repo.git("update-index", "--add", "--cacheinfo", `120000,${sha},${path}`);
+    };
+    for (const [path, text] of Object.entries({
+      "docs/rules.md": "See @deep.md", "docs/deep.md": "Deep.", "docs/other.md": "Read by nobody.", "shared/skills/a/SKILL.md": "Do `@notes.txt`",
+      "shared/skills/a/notes.txt": "x", ".claude/commands/go.md": "Use @../../docs/go.md", "docs/go.md": "Go.",
+    })) {
+      mkdirSync(dirname(join(repo.root, path)), { recursive: true });
+      writeFileSync(join(repo.root, path), text);
+    }
+    repo.git("add", ".");
+    link("CLAUDE.md", "docs/rules.md");
+    link(".claude/skills", "../shared/skills");
+    repo.git("commit", "-qm", "links");
+    const obeyed = await instructionTest(repo.root, ["HEAD"]);
+    for (const path of ["docs/rules.md", "docs/deep.md", "shared/skills/a/SKILL.md", "shared/skills/a/notes.txt", "docs/go.md", "Docs/Rules.md"]) {
+      expect(obeyed(path), path).toBe(true);
+    }
+    expect(obeyed("docs/other.md")).toBe(false);
+  });
+
+  it("reads a CLAUDE.md's imports, in code too, and leaves paths outside the repo out", () => {
     expect(importsOf("- @docs/CONCEPT.md — what it does.\nSee @../shared/rules.md.\n", "packages/CLAUDE.md"))
       .toEqual(["packages/docs/CONCEPT.md", "shared/rules.md.", "shared/rules.md"]);
-    expect(importsOf("Mail me@home.md, `@docs/a.md`, @~/mine.md, @/etc/b.md, @../c.md\n```\n@docs/d.md\n```\n", "CLAUDE.md")).toEqual([]);
+    expect(importsOf("Mail me@home.md, `@docs/a.md`, @~/mine.md, @/etc/b.md, @../c.md\n```\n@docs/d.md\n```\n", "CLAUDE.md"))
+      .toEqual(["docs/a.md", "docs/d.md"]);
   });
 });

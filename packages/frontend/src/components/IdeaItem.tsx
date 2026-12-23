@@ -3,6 +3,8 @@ import { Link } from "react-router";
 import { type CardSummary, type ProjectIdea, type ProjectSummary, type WaitLink } from "@hive/shared";
 import { api } from "../api/client";
 import { cardBadge, STATE_ICON } from "./cardBadge";
+import { showBinned } from "./binned";
+import { backFromBin } from "./binText";
 import { deleteQuestion } from "./deleteText";
 import { ideaChanged, ideaFilled } from "./IdeaPanel";
 import { pickedStartReason, sameWaits, waitIds } from "./waitPicks";
@@ -101,7 +103,8 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted }: 
     setDeleting(true);
     setDeleteError(null);
     try {
-      await api.deleteCard(card.id, deletedWith.goes.map((entry) => entry.id));
+      const { entry } = await api.deleteCard(card.id, deletedWith.goes.map((idea) => idea.id));
+      showBinned(entry);
       onDeleted(card.id);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Could not delete the idea.");
@@ -199,6 +202,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted }: 
             <div className={styles.confirm} role="group" aria-label="Delete this idea">
               <p className={styles.question}>{deleteQuestion(card, "tile", deletedWith.goes)}</p>
               <ChainList deletedWith={deletedWith} ownProjectId={project.id} />
+              <p className={styles.question}>{backFromBin(deletedWith.goes.length)}</p>
               <div className={styles.actions}>
                 <Button compact variant="danger" disabled={deleting} onClick={() => void remove()}>
                   {deleting ? "Deleting…" : "Delete"}

@@ -15,12 +15,6 @@
   gap: var(--space-3);
 }
 
-.left {
-  margin: 0;
-  padding-left: var(--space-6);
-  overflow-wrap: anywhere;
-}
-
 .error {
   color: var(--color-stopped-text);
   font-weight: var(--weight-semibold);

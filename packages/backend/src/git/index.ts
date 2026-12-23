@@ -291,12 +291,15 @@ export async function changedSince(worktree: string, commit: string, except: str
  * The files changed by hand on the branch since a commit: those of its own commits, and in a merge only those that differ
  * from what git merges by itself, so a resolved conflict counts and what main brought in doesn't
  * (`git log --first-parent --remerge-diff`, git 2.35). Null when that can't be told: the commit isn't behind the branch any
- * more, such as after a rebase, or a merge brought in commits that aren't on `base`, which a merge's own diff doesn't show
+ * more, such as after a rebase, the worktree has something else checked out than `branch`, or a merge brought in commits that aren't on `base`, which a merge's own diff doesn't show
  * (docs/changelog/2026-12-23-a-docs-conflict-skips-check.md).
  */
-export async function changedByHand(worktree: string, commit: string, base: string): Promise<string[] | null> {
-  if (!(await git(worktree, ["merge-base", "--is-ancestor", commit, "HEAD"])).ok) return null;
-  const merges = await git(worktree, ["log", "--first-parent", "--merges", "--format=%P", `${commit}..HEAD`, "--"]);
+export async function changedByHand(worktree: string, commit: string, base: string, branch: string): Promise<string[] | null> {
+  // The branch is what lands, so it is what's read, and work left on another commit isn't passed over.
+  const head = `refs/heads/${branch}`;
+  if ((await git(worktree, ["symbolic-ref", "-q", "HEAD"])).stdout.trim() !== head) return null;
+  if (!(await git(worktree, ["merge-base", "--is-ancestor", commit, head])).ok) return null;
+  const merges = await git(worktree, ["log", "--first-parent", "--merges", "--format=%P", `${commit}..${head}`, "--"]);
   if (!merges.ok) throw new GitError(reason(merges.stderr));
   for (const line of merges.stdout.split("\n").filter(Boolean)) {
     for (const parent of line.trim().split(" ").slice(1)) {
@@ -304,7 +307,7 @@ export async function changedByHand(worktree: string, commit: string, base: stri
     }
   }
   const r = await git(worktree, [
-    "log", "--first-parent", "--remerge-diff", "--no-renames", "--name-only", "--format=", "-z", `${commit}..HEAD`, "--",
+    "log", "--first-parent", "--remerge-diff", "--no-renames", "--name-only", "--format=", "-z", `${commit}..${head}`, "--",
   ]);
   if (!r.ok) throw new GitError(reason(r.stderr));
   return [...new Set(r.stdout.split(/[\0\n]/).filter(Boolean))];

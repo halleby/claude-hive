@@ -28,17 +28,17 @@ export function isDocFile(path: string): boolean {
 }
 
 /**
- * The files a text imports with `@path`, as paths from the repo's top. A path in code isn't an import, and neither is one
- * outside the repo.
+ * The files a text imports with `@path`, as paths from the repo's top. Claude Code leaves out a path in code, and this
+ * doesn't: telling code from prose needs a Markdown reader that agrees with Claude Code's on every page, and one path too
+ * many only asks for a press. A path outside the repo is left out.
  */
 export function importsOf(text: string, from: string): string[] {
-  const prose = text.replace(/^(```|~~~)[\s\S]*?^\1/gm, "").replace(/`[^`\n]*`/g, "");
   const found = new Set<string>();
-  for (const [, path] of prose.matchAll(/(?:^|[\s(])@((?:\\ |[^\s])+)/gm)) {
+  for (const [, path] of text.matchAll(/(?:^|[^\w@])@((?:\\ |[^\s`])+)/gm)) {
     const bare = path!.replace(/\\ /g, " ").replace(/#.*$/, "");
     if (/^(~|\/|[a-z]:)/i.test(bare)) continue;
     // The end of a sentence isn't part of the path, but the file may be named either way.
-    for (const name of [bare, bare.replace(/[.,;:!?)]+$/, "")]) {
+    for (const name of [bare, bare.replace(/[.,;:!?)\]"'*_]+$/, "")]) {
       const inRepo = posix.normalize(posix.join(posix.dirname(from), name));
       if (name && !inRepo.startsWith("../") && inRepo !== "..") found.add(inRepo);
     }
@@ -46,30 +46,77 @@ export function importsOf(text: string, from: string): string[] {
   return [...found];
 }
 
-/** Every file the CLAUDE.md files of a commit import, directly or through each other, in lower case. */
-export async function importedInstructions(root: string, commit: string): Promise<Set<string>> {
-  const tree = await git(root, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", commit]);
+/** How many symbolic links in a row are followed, so two that point at each other end. */
+const LINK_DEPTH = 10;
+
+/** A commit's files, with a symbolic link's own target. */
+async function treeOf(root: string, commit: string): Promise<{ files: string[]; links: Map<string, string> }> {
+  const tree = await git(root, ["ls-tree", "-r", "-z", "--full-tree", commit]);
   if (!tree.ok) throw new Error(tree.stderr.trim() || `${commit} couldn't be read`);
-  const files = tree.stdout.split("\0").filter(Boolean);
-  // By its lower case, since the file system of a Mac or a Windows PC finds a file whatever its case.
-  const byName = new Map(files.map((path) => [path.toLowerCase(), path]));
+  const files: string[] = [];
+  const links = new Map<string, string>();
+  for (const entry of tree.stdout.split("\0").filter(Boolean)) {
+    const [, mode, sha, path] = /^(\d+) \w+ (\w+)\t([\s\S]*)$/.exec(entry)!;
+    files.push(path!);
+    if (mode !== "120000") continue;
+    const target = await git(root, ["cat-file", "blob", sha!]);
+    if (!target.ok) throw new Error(target.stderr.trim() || `${path} couldn't be read`);
+    links.set(path!.toLowerCase(), posix.normalize(posix.join(posix.dirname(path!), target.stdout.trim().replace(/\\/g, "/"))));
+  }
+  return { files, links };
+}
+
+/**
+ * Every file of a commit that later sessions read without its own path saying so, in lower case: what an instruction file
+ * imports with `@path`, directly or through another file, and what a symbolic link in their place points at.
+ */
+export async function importedInstructions(root: string, commit: string): Promise<Set<string>> {
+  const { files, links } = await treeOf(root, commit);
   const imported = new Set<string>();
-  let next = files.filter((path) => /(^|\/)CLAUDE(\.local)?\.md$/i.test(path));
+  /** The files a path names: itself, or through a link in it, and every file under it when it is a linked folder. */
+  const reach = (named: string): string[] => {
+    // By its lower case, since the file system of a Mac or a Windows PC finds a file whatever its case.
+    let path = named.toLowerCase();
+    const found: string[] = [];
+    for (let i = 0; i < LINK_DEPTH; i++) {
+      found.push(...files.filter((file) => file.toLowerCase() === path || (i > 0 && file.toLowerCase().startsWith(`${path}/`))));
+      const link = [...links.keys()].find((at) => path === at || path.startsWith(`${at}/`));
+      if (link === undefined) break;
+      path = posix.normalize(links.get(link)! + path.slice(link.length)).toLowerCase();
+    }
+    const fresh = [...new Set(found)].filter((file) => !imported.has(file.toLowerCase()));
+    for (const file of fresh) imported.add(file.toLowerCase());
+    return fresh;
+  };
+  const obeyed = files.filter((path) => isInstructionFile(path) && !links.has(path.toLowerCase()) && /\.mdx?$/i.test(path));
+  // A link where a file or a folder of instructions stands: CLAUDE.md, `.claude` itself or one of its skills.
+  const linked = files.filter((path) => links.has(path.toLowerCase()) && (isInstructionFile(path) || isInstructionFile(`${path}/x.md`)));
+  let next = [...obeyed, ...linked.flatMap(reach)];
   for (let depth = 0; depth < IMPORT_DEPTH && next.length > 0; depth++) {
-    const texts = await Promise.all(next.map((path) => git(root, ["show", `${commit}:${path}`])));
     const reached: string[] = [];
-    texts.forEach((text, i) => {
-      if (!text.ok) throw new Error(text.stderr.trim() || `${next[i]} couldn't be read`);
-      for (const path of importsOf(text.stdout, next[i]!)) {
-        const real = byName.get(path.toLowerCase());
-        if (!real || imported.has(real.toLowerCase())) continue;
-        imported.add(real.toLowerCase());
-        reached.push(real);
-      }
-    });
+    for (const [from, line] of await linesWithAt(root, commit, next)) {
+      for (const path of importsOf(line, from)) reached.push(...reach(path));
+    }
     next = reached;
   }
   return imported;
+}
+
+/** Each line with an `@` in the given files of a commit, with its file. One git call for a hundred files. */
+async function linesWithAt(root: string, commit: string, paths: readonly string[]): Promise<[string, string][]> {
+  const lines: [string, string][] = [];
+  for (let i = 0; i < paths.length; i += 100) {
+    const found = await git(root, [
+      "grep", "--no-color", "--full-name", "-a", "-z", "-F", "-e", "@", commit, "--", ...paths.slice(i, i + 100),
+    ]);
+    // No match at all ends with an error code and no words.
+    if (!found.ok && !/^Command failed/.test(found.stderr)) throw new Error(found.stderr);
+    for (const line of found.stdout.split("\n").filter(Boolean)) {
+      const at = line.indexOf("\0");
+      lines.push([line.slice(commit.length + 1, at), line.slice(at + 1)]);
+    }
+  }
+  return lines;
 }
 
 /**

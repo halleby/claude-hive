@@ -40,7 +40,10 @@ import type {
   SkipLane,
   UpdateIdeaBody,
   WaitOptions,
+  BinCardResult,
+  BinEntry,
   DeleteResult,
+  RestoreResult,
   AcceptBody,
   GoodBody,
   ReviewBody,
@@ -299,12 +302,17 @@ export const api = {
   editSendBack: (id: string) => request<CardSummary>("DELETE", `/cards/${encodeURIComponent(id)}/send-back`),
   // `land`: Accept & land on main. `owed`: you confirmed landing with a step still owed.
   accept: (id: string, body?: AcceptBody) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/accept`, body),
-  /** `also`: the ideas that wait for the card, as the question named them; the server refuses a chain that changed. */
+  /** To the bin. `also`: the ideas that wait for the card, as the question named them; the server refuses a chain that changed. */
   deleteCard: (id: string, also: string[] = []) =>
-    request<DeleteResult>(
+    request<BinCardResult>(
       "DELETE",
       `/cards/${encodeURIComponent(id)}${also.length ? `?also=${also.map(encodeURIComponent).join(",")}` : ""}`,
     ),
+  // The bin (docs/changelog/2026-12-24-deleted-cards-go-to-a-bin.md).
+  bin: () => request<BinEntry[]>("GET", "/bin"),
+  restoreFromBin: (id: string) => request<RestoreResult>("POST", `/bin/${encodeURIComponent(id)}/restore`),
+  deleteFromBin: (id: string) => request<DeleteResult>("DELETE", `/bin/${encodeURIComponent(id)}`),
+  emptyBin: () => request<DeleteResult>("DELETE", "/bin"),
   /** Drop moves the card to Done as Dropped; `also`: the ideas that wait for it, as the question named them, as Delete takes. */
   drop: (id: string, also: string[] = []) =>
     request<CardSummary>(

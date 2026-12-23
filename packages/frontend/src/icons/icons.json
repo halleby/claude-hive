@@ -61,6 +61,7 @@
     "adb": "smartphone",
     "role-prompts": "bot",
     "stats": "chart-bar",
+    "bin": "trash",
     "sessions": "terminal",
     "tokens": "coins",
     "chat": "message-circle",

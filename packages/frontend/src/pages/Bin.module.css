@@ -1,0 +1,123 @@
+.count {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--tile-padding-block) + var(--space-2));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One deleted card: the frame an idea has on the Ideas page. Its state is gone with it, so nothing is lit. */
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: calc(2 * var(--tile-gap));
+  padding: calc(var(--tile-padding-block) + var(--space-2)) calc(var(--tile-padding-inline) + var(--space-2));
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.project {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.line {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.figure {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.names {
+  margin: 0;
+  padding-left: var(--space-6);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* At the far right, away from Restore: red only in the row that asks. */
+.forGood {
+  margin-left: auto;
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-stopped-bg);
+  border: var(--border-width) solid var(--color-stopped-border);
+  border-radius: var(--radius-md);
+}
+
+.question {
+  color: var(--color-stopped-text);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* What a press did: the look of Ideas' own line after Start. */
+.status {
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.status a {
+  color: var(--color-link);
+  font-weight: var(--weight-medium);
+  text-decoration-line: var(--decoration-link);
+}
+
+.empty {
+  color: var(--color-text-muted);
+}
+
+.error {
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--color-stopped-border);
+  border-radius: var(--radius-md);
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+}
+
+/* A phone: Restore fills the row, and the other keeps its own width. */
+@media (max-width: 40rem) {
+  .actions > * {
+    flex: 1;
+  }
+
+  .actions > .forGood {
+    flex: none;
+  }
+}

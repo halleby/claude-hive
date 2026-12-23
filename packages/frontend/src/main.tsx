@@ -10,6 +10,7 @@ import { RemoteGate } from "./components/remote";
 import { RestartProvider } from "./components/restart";
 import { ThemeProvider } from "./components/theme";
 import { UsageProvider } from "./components/usage";
+import { Bin } from "./pages/Bin";
 import { Board } from "./pages/Board";
 import { Card } from "./pages/Card";
 import { ForYou } from "./pages/ForYou";
@@ -59,6 +60,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/usage" element={<Usage />} />
                 <Route path="/stats" element={<Stats />} />
+                <Route path="/bin" element={<Bin />} />
                 <Route path="/roles" element={<RolePrompts />} />
                 <Route path="/roles/:name" element={<RolePrompts />} />
                 <Route path="/roles/shared/:shared" element={<RolePrompts />} />

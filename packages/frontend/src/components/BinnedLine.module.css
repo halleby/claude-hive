@@ -1,0 +1,45 @@
+/* Where a deleted card is, with Undo: the look of Ideas' own line after Start. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.words {
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.link {
+  color: var(--color-link);
+  font-weight: var(--weight-medium);
+  text-decoration-line: var(--decoration-link);
+}
+
+.close {
+  margin-left: auto;
+}
+
+.error {
+  flex-basis: 100%;
+  color: var(--color-stopped-text);
+}

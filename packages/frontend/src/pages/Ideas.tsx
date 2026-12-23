@@ -4,6 +4,7 @@ import { type CardSummary, ProjectIdea, ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
 import { AddIdea } from "../components/AddIdea";
+import { BinnedLine } from "../components/BinnedLine";
 import { IdeaItem, type IdeaMode } from "../components/IdeaItem";
 import { PageFrame, PageHead } from "../components/PageFrame";
 import { MarkSlot } from "../components/ui/MarkSlot";
@@ -99,6 +100,7 @@ export function Ideas() {
         ) : null}
       </PageHead>
       {project ? <AddIdea project={project} /> : null}
+      <BinnedLine />
       {started ? (
         <p className={styles.started} role="status">
           “{started.title}” is in Refine now. <Link to={`/cards/${started.id}`}>Open the card</Link>

@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary } from "@hive/shared";
 import { api } from "../api/client";
+import { binned } from "./binFixtures";
 import { CardTile } from "./CardTile";
 import { waitProject } from "./waitFixtures";
 
@@ -176,7 +177,7 @@ describe("CardTile", () => {
     afterEach(() => vi.restoreAllMocks());
 
     it("asks first, naming what goes, then deletes", async () => {
-      const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+      const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
       const onDeleted = vi.fn();
       render(<CardTile card={{ ...base, lane: "build" }} onDeleted={onDeleted} />);
       await userEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -247,7 +248,7 @@ describe("CardTile, compact", () => {
   it("still starts and deletes an idea, and shows its move error", async () => {
     const onStart = vi.fn().mockResolvedValue(undefined);
     const onDeleted = vi.fn();
-    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue(undefined as never);
+    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
     render(<CardTile compact card={{ ...base, moveError: "no worktree" }} onStart={onStart} onDeleted={onDeleted} />);
     expect(screen.getByRole("alert")).toHaveTextContent("no worktree");
     await userEvent.click(screen.getByRole("button", { name: "Start" }));
@@ -311,7 +312,7 @@ describe("CardTile, opening from anywhere on the tile", () => {
   it("leaves Start, Delete and the delete question alone", async () => {
     const onOpen = vi.fn();
     const onStart = vi.fn().mockResolvedValue(undefined);
-    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
     render(<CardTile card={base} onOpen={onOpen} onStart={onStart} />);
     await userEvent.click(screen.getByRole("button", { name: "Start" }));
     expect(onStart).toHaveBeenCalled();
@@ -472,7 +473,7 @@ describe("CardTile, an idea that waits for another card", () => {
     });
 
     it("names the ideas that go and the ones that stay in the delete question, and sends only the first", async () => {
-      const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+      const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
       const deletedWith = {
         goes: [{ id: "i2", title: "Phase 2", through: null, project: flux }],
         stays: [{ id: "o1", title: "Claurity goes live", through: null, project: kit }],
@@ -487,7 +488,7 @@ describe("CardTile, an idea that waits for another card", () => {
   });
 
   it("lists a chain of two in the delete question, marks the one that waits through another, and sends their ids", async () => {
-    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
     const chain = [
       { id: "i2", title: "Phase 2", through: null },
       { id: "i3", title: "Phase 3", through: { id: "i2", title: "Phase 2" } },

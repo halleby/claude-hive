@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary, ProjectIdea, ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
+import { binned } from "./binFixtures";
 import { IdeaItem, type IdeaMode } from "./IdeaItem";
 
 afterEach(() => vi.restoreAllMocks());
@@ -107,7 +108,7 @@ describe("IdeaItem", () => {
     });
 
     it("lists the chain in the delete question and sends its ids", async () => {
-      const del = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+      const del = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
       const chain = [
         { id: "c2", title: "Two", through: null },
         { id: "c3", title: "Three", through: { id: "c2", title: "Two" } },
@@ -245,7 +246,7 @@ describe("IdeaItem", () => {
   describe("Delete", () => {
     it("asks, then deletes with Deleting… while it runs", async () => {
       let finish = () => {};
-      const del = vi.spyOn(api, "deleteCard").mockImplementation(() => new Promise((resolve) => (finish = () => resolve({ left: [] }))));
+      const del = vi.spyOn(api, "deleteCard").mockImplementation(() => new Promise((resolve) => (finish = () => resolve(binned()))));
       const onDeleted = vi.fn();
       render(<Harness value={idea()} onDeleted={onDeleted} />);
       await userEvent.click(screen.getByRole("button", { name: "Delete" }));

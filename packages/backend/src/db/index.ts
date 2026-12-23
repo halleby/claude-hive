@@ -284,6 +284,9 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   { table: "cards", column: "parked_at", type: "TEXT" },
   // Pause before the planner: the next sign-off pauses the card (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
   { table: "cards", column: "pause_before_planner", type: "INTEGER NOT NULL DEFAULT 0" },
+  // You pressed Land on main, or Retry, for this landing; 0 for a project that lands by itself
+  // (docs/changelog/2026-12-23-a-landing-names-changed-instructions.md).
+  { table: "cards", column: "land_pressed", type: "INTEGER NOT NULL DEFAULT 0" },
   // The spec's `## The result` as stored at sign-off, and each step's run by the step's key, as JSON
   // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
   { table: "cards", column: "result", type: "TEXT" },
@@ -688,6 +691,8 @@ export interface CardRow {
    * `Hive.signoff` at the move. Cleared here on any lane change, so the sign-off's move turns it off.
    */
   pauseBeforePlanner: boolean;
+  /** Your press started this landing. A landing without one doesn't change what later sessions follow. Cleared on a lane change. */
+  landPressed: boolean;
   /**
    * What the talk lane's session said through `set_status` as its last turn ended. Cleared when the role's next turn
    * starts, when a question opens, when a turn fails or stops, and here whenever the lane changes.
@@ -1398,7 +1403,7 @@ export class HiveDb {
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "setupTicket" | "onceActive"
       | "ticks"
       | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
-      | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns" | "dropped" | "docsConflict" | "binned"
+      | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns" | "dropped" | "docsConflict" | "binned" | "landPressed"
     > & { chatId?: string | null; waitsFor?: string[] },
   ): void {
     const at = now();
@@ -1450,7 +1455,7 @@ export class HiveDb {
       ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits",
       size: "size", route: "route", paused: "paused", checkRun: "check_run", seed: "seed", smallBugsSent: "small_bugs_sent",
       parkedAt: "parked_at", pauseBeforePlanner: "pause_before_planner", result: "result", stepRuns: "step_runs",
-      dropped: "dropped", docsConflict: "docs_conflict",
+      dropped: "dropped", docsConflict: "docs_conflict", landPressed: "land_pressed",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -1464,7 +1469,7 @@ export class HiveDb {
         values.push(value ? JSON.stringify(value) : null);
       }
       else if (["reviewApplying", "appStopped", "shipAfterCheck", "blockJudged", "signoffAfterReview",
-        "signoffAfterAnswers", "onceActive", "pauseBeforePlanner"].includes(key)) {
+        "signoffAfterAnswers", "onceActive", "pauseBeforePlanner", "landPressed"].includes(key)) {
         values.push(value ? 1 : 0);
       }
       // Always a list, never NULL, which the next open would fill from `waits_for`.
@@ -1516,6 +1521,7 @@ export class HiveDb {
       if (laneChanged && !("checkRun" in patch)) sets.push("check_run = NULL");
       // Pause before the planner lasts one Spec visit at most (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
       if (laneChanged && !("pauseBeforePlanner" in patch)) sets.push("pause_before_planner = 0");
+      if (laneChanged && !("landPressed" in patch)) sets.push("land_pressed = 0");
     }
     const spans = () => {
       if (spanOpens) this.openSpan(id, at);
@@ -2458,7 +2464,7 @@ function toCard(r: any): CardRow {
     // A seed from before SeedRun.lane and SeedRun.changed ran in Try it.
     seed: r.seed ? { lane: "tryit", changed: [], ...JSON.parse(r.seed) } : null,
     smallBugsSent: r.small_bugs_sent ? JSON.parse(r.small_bugs_sent) : [], parkedAt: r.parked_at ?? null,
-    pauseBeforePlanner: !!r.pause_before_planner, docsConflict: r.docs_conflict ?? null,
+    pauseBeforePlanner: !!r.pause_before_planner, landPressed: !!r.land_pressed, docsConflict: r.docs_conflict ?? null,
     binned: r.binned ? JSON.parse(r.binned) : null,
     setup: r.setup ? JSON.parse(r.setup) : null, port: r.port ?? null, feedback: r.feedback ?? null,
     appStopped: !!r.app_stopped, onceActive: !!r.once_active, ticks: readTicks(r.tryit_ticks),

@@ -145,7 +145,7 @@ export interface GitService {
   diffFile(worktree: string, commit: string, path: string): Promise<string>;
   changedSince(worktree: string, commit: string, except: string): Promise<string[]>;
   /** The files the branch's own commits changed since a commit, leaving out what a merge brought in by itself. */
-  changedByHand(worktree: string, commit: string, base: string): Promise<string[] | null>;
+  changedByHand(worktree: string, commit: string, base: string, branch: string): Promise<string[] | null>;
   removeCardWorktree(root: string, worktree: string, branch: string): Promise<void>;
   removeWorktree(root: string, worktree: string): Promise<void>;
   /** The folders in `<root>/.claude/worktrees/` that neither git's worktree list nor a `keep` path holds. */
@@ -1363,7 +1363,6 @@ export class Hive {
   private pressing = new Set<string>(); // card ids whose Land on main press is still running its checks
   private previousSetup = new Map<string, SetupReport>(); // card id → its last finished setup, while it's prepared again
   private portQueue: Promise<unknown> = Promise.resolve(); // port blocks are handed out one card at a time
-  private landsUnpressed = new Set<string>(); // card ids landing because their project lands by itself
   private binTimers = new Map<string, ReturnType<typeof setTimeout>>(); // card id → the end of its hour in the bin
   private setupStopped = new Set<string>(); // card ids whose setup you stopped in Build before its turn started
   // The hive's one setup queue (docs/specs/2026-12-18-worktree-setups-take-turns.md).
@@ -7106,14 +7105,13 @@ export class Hive {
       if (discard) await this.deps.git.discardChanges(worktree!);
       // A card that lands enters Ship ▶ working, so no event shows it waiting there for a press it won't need.
       const byItself = !land && this.landsByItself(card);
-      this.db.updateCard(cardId, { lane: to, appStopped: false, ...(land || byItself ? { state: "working" as const } : {}) });
+      this.db.updateCard(cardId, { lane: to, appStopped: false, landPressed: land, ...(land || byItself ? { state: "working" as const } : {}) });
       this.db.addEvent(cardId, "accept", {}, randomUUID());
       this.emitCard(cardId);
       if (land) {
         // No await since the lane changed, so the decision is one synchronous step, as Land on main's is.
         this.addNote(cardId, "ship", "Accepted in Try it with Accept & land on main.");
         if (discard) this.addNote(cardId, "ship", "Discarded the uncommitted work in the card's worktree.");
-        this.landsUnpressed.delete(cardId);
         this.startOrQueueLanding(cardId, card.projectId);
       } else if (byItself) this.landSoon(cardId);
       return this.summary(cardId);
@@ -7147,11 +7145,9 @@ export class Hive {
       const changed = await this.instructionChanges(this.requireCard(cardId));
       if (!waits(this.db.getCard(cardId))) return;
       if (changed.length > 0) throw new Error(`It changes ${changed.join(", ")}, which later sessions follow.`);
-      this.landsUnpressed.add(cardId);
-      await this.land(cardId, {}, { byItself: true });
+      await this.land(cardId, {}, "itself");
       this.addNote(cardId, "ship", "The project lands by itself, so nobody pressed Land on main.");
     } catch (error) {
-      this.landsUnpressed.delete(cardId);
       if (!waits(this.db.getCard(cardId))) return;
       this.addNote(cardId, "ship",
         `The project lands by itself, but this card waits for you. ${sentence((error as Error).message)} Press Land on main.`);
@@ -7557,8 +7553,11 @@ export class Hive {
    * discards the uncommitted work you chose to throw away, and then lands the card at once or puts it in the project's
    * queue (docs/specs/2026-11-29-queue-land-on-main.md, Pressing Land on main). The landing itself runs in the
    * background, step by step in Ship's history (docs/specs/2026-11-27-ship-lane.md).
+   *
+   * `by` is who asked: your press, the project that lands by itself, or a landing that waited for the limit, which stays
+   * whichever of the two it was. The card keeps the press (`landPressed`), so a restart can't take one for the other.
    */
-  async land(cardId: string, body: LandBody, opts: { byItself?: boolean } = {}): Promise<void> {
+  async land(cardId: string, body: LandBody, by: "press" | "itself" | "carry-on" = "press"): Promise<void> {
     const card = this.requireCard(cardId);
     if (card.lane === "ship" && card.landed !== null) throw new HttpError(409, "The card is on main already.");
     if (card.lane !== "ship" || !card.worktreePath || !card.branch) {
@@ -7567,13 +7566,14 @@ export class Hive {
     this.refuseWhileMoving(cardId);
     // A done step's line going onto the branch: the squash mustn't start without it. A project that lands by itself lands
     // as a hand-off of its own.
-    if (this.anyTurnRunning(cardId) || (this.handingOff.has(cardId) && !opts.byItself)) throw new HttpError(409, "Wait for the running turn to finish.");
+    if (this.anyTurnRunning(cardId) || (this.handingOff.has(cardId) && by !== "itself")) throw new HttpError(409, "Wait for the running turn to finish.");
     this.refuseWhileWaiting(card);
     if (this.landingProjects.get(card.projectId) === cardId) throw new HttpError(409, "The card is landing.");
     if (card.queueTicket !== null) throw new HttpError(409, "The card is already queued to land.");
     this.refuseWhilePressing(cardId);
     this.refuseLandingOwed(card, body?.owed);
     this.refuseLandingUntested(card, body?.untested);
+    if (by !== "carry-on") this.db.updateCard(cardId, { landPressed: by === "press" });
     // While the restart hands over, nothing may start git the exit would cut off: a landing that waited for the limit
     // and carries on now queues without its checks, which run again when its turn comes after the restart
     // (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md).
@@ -7587,7 +7587,6 @@ export class Hive {
     // Marked in the same tick as the refusals, so a second press, a Delete or Back to Try it can't slip in while the
     // checks below await git. The project's lock stays free, so another card's landing can end meanwhile.
     this.pressing.add(cardId);
-    if (!opts.byItself) this.landsUnpressed.delete(cardId);
     const endWork = this.inFlight();
     try {
       const root = this.db.getProject(card.projectId)!.path;
@@ -7834,14 +7833,13 @@ export class Hive {
         if (squash.kind === "conflict") {
           return this.shipToBuild(cardId,
             `Landing on main stopped on conflicts with ${base.ref} in ${squash.files.join(", ")}. Bring ${base.ref} in and resolve them.`,
-            squash.files.length > 0 && await this.allDocs(card, squash.files) ? await this.deps.git.objectAt(worktree, "HEAD") : null);
+            squash.files.length > 0 && await this.allDocs(card, squash.files) ? await this.deps.git.objectAt(worktree, `refs/heads/${branch}`) : null);
         }
-        // Nobody pressed Land on main: the branch may have moved while the card was queued, so what lands is read again.
-        if (this.landsUnpressed.has(cardId)) {
+        // No press of Land on main is on the card: the branch may have moved while it was queued, so what lands is read again.
+        if (!this.requireCard(cardId).landPressed) {
           const changed = await this.instructionChanges(card);
           if (signal.aborted) return await stopped();
           if (changed.length > 0) {
-            this.landsUnpressed.delete(cardId);
             return await stop(`The card changes ${changed.join(", ")}, which later sessions follow. Retry lands it.`);
           }
         }
@@ -8794,7 +8792,7 @@ export class Hive {
     // A step that runs in Build is read back by Check's reviewer.
     if (card.result?.steps.some((step) => step.when === "build")) return false;
     const base = await this.deps.git.knownBase(this.db.getProject(card.projectId)!.path);
-    const changed = await this.deps.git.changedByHand(card.worktreePath!, card.docsConflict, base).catch(() => null);
+    const changed = await this.deps.git.changedByHand(card.worktreePath!, card.docsConflict, base, card.branch!).catch(() => null);
     return changed !== null && this.allDocs(card, changed);
   }
 
@@ -11202,7 +11200,7 @@ export class Hive {
       this.db.updateCard(cardId, { waiting: null });
       this.addNote(cardId, "ship", `${why} Landing carries on.`);
       // A press runs its checks before it claims the project's lock: one at a time, the oldest wait first.
-      this.landingCarryOn = this.landingCarryOn.then(() => this.land(cardId, { owed: true, untested: true }).catch((error: unknown) => {
+      this.landingCarryOn = this.landingCarryOn.then(() => this.land(cardId, { owed: true, untested: true }, "carry-on").catch((error: unknown) => {
         if (this.gone(cardId)) return;
         this.addError(cardId, "ship", `Landing couldn't carry on: ${sentence((error as Error).message)}`, ["retry"]);
         this.settle(cardId);
