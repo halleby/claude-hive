@@ -15,6 +15,7 @@ import type {
   CardSummary,
   ForYouResponse,
   UsageHistory,
+  StatsView,
   UsageInfo,
   NotificationSettingsPatch,
   PlaySoundBody,
@@ -194,6 +195,7 @@ export const api = {
   board: () => request<BoardResponse>("GET", "/board"),
   forYou: () => request<ForYouResponse>("GET", "/for-you"),
   usage: () => request<UsageInfo>("GET", "/usage"),
+  stats: () => request<StatsView>("GET", "/stats"),
   // The phone on adb, in the desktop header (docs/specs/2026-12-14-phone-connection-status-in-the-header.md).
   adb: () => request<AdbStatus>("GET", "/adb"),
   // Next (docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to start next and the work it suggests,
@@ -373,6 +375,7 @@ export const api = {
   checkRemote: () => request<RemoteInfo>("POST", "/remote/check"),
   openPairing: () => request<RemoteInfo>("POST", "/remote/pairing"),
   cancelPairing: () => request<RemoteInfo>("DELETE", "/remote/pairing"),
+  signOutPhone: (id: string) => request<RemoteInfo>("DELETE", `/remote/phones/${encodeURIComponent(id)}`),
   signOutPhones: () => request<RemoteInfo>("DELETE", "/remote/phones"),
   // The phone's way in: whether this browser is paired, and pairing it with the link's code or the passphrase.
   // `timeoutMs`: the gate's first read and Try again give up after it, so an app opened without Meshnet shows Can't

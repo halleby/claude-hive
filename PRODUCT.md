@@ -56,7 +56,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
   Claude ranks, which Auto mode can start by itself, and work the repos list that no idea covers yet, which becomes an
   idea only when the owner adds it), the card page (the chat beside what the lane produces), Ideas, project chats, History, Sessions, Tokens, Usage (the plan's
   windows and their pace, the last known usage of every subscription, and a history of every Claude Code session on
-  this PC), Projects with their colour, icon and rulebook, Role
+  this PC), Stats (what every role costs, and what the check roles catch), Projects with their colour, icon and rulebook, Role
   prompts and Settings. CONCEPT.md's The Page describes each.
 - The UI's own words, defined in CONCEPT.md: card, lane, lane action, project chat, brief, mockup, spec, sign-off,
   amendment, spec keeper, Try it, Send back, Land on main, decided for you, needs you.

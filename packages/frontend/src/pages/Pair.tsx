@@ -14,6 +14,8 @@ import { TextField } from "../components/ui/TextField";
 interface Props {
   /** The phone's cookie named a phone that was signed out on the desktop. */
   signedOut?: boolean;
+  /** The phone's cookie is right, but it wasn't used for 90 days (docs/changelog/2026-12-23-unused-phones-expire.md). */
+  expired?: boolean;
   /** Why the link's code didn't pair, shown above the passphrase field. */
   linkError?: string | null;
   /** This phone just paired, by the link or the passphrase. */
@@ -90,7 +92,7 @@ export function CantReach({ onRetry }: { onRetry?: () => void }) {
   );
 }
 
-export function Pair({ signedOut = false, linkError = null, paired = false, onPaired, onHome }: Props) {
+export function Pair({ signedOut = false, expired = false, linkError = null, paired = false, onPaired, onHome }: Props) {
   const [passphrase, setPassphrase] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +107,8 @@ export function Pair({ signedOut = false, linkError = null, paired = false, onPa
             ✓ Paired with the hive on your desktop.
           </p>
           <p className={styles.text}>
-            It stays signed in until you press Sign out all phones, or turn Remote access off, in Settings on your desktop.
+            It stays signed in while you use it, and has to pair again after 90 days without use. You can sign it out in
+            Settings on your desktop.
           </p>
           <Button variant="primary" className={styles.wide} onClick={onHome}>
             Go to Home
@@ -144,10 +147,12 @@ export function Pair({ signedOut = false, linkError = null, paired = false, onPa
                 shows here.
               </p>
             </>
-          ) : signedOut ? (
+          ) : expired || signedOut ? (
             <>
               <p className={styles.error} role="alert">
-                This phone was signed out on your desktop.
+                {expired
+                  ? "This phone wasn't used for 90 days, so the hive signed it out."
+                  : "This phone was signed out on your desktop."}
               </p>
               <p className={styles.text}>
                 Pair it again to get back in: press <strong>Pair a phone</strong> in Settings on your desktop, then scan

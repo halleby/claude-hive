@@ -142,6 +142,8 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   });
   r.get("/board", route(() => hive.board()));
   r.get("/roles", route(() => hive.roles()));
+  // The Stats page's cells, worked out on every GET (docs/changelog/2026-12-23-stats-page.md).
+  r.get("/stats", route(() => hive.stats()));
   // What landed cards of each size took (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Expected figures).
   r.get("/sizes", route(() => hive.sizeStats()));
   // The held plan usage, at once: opening the Usage page starts no read (docs/specs/2026-11-29-usage-status.md).

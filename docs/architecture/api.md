@@ -76,6 +76,7 @@ GET    /api/projects/:id/wait-options?for= The cards an idea may wait for: every
 DELETE /api/projects/:id                  Remove it: each card deleted as Delete card does, then its chats, then the project; { left }
 GET    /api/folders?path=                 The folder names that complete a typed path, as whole field values
 GET    /api/sizes                         What landed cards of each size took: `SizeStats { sizes: { size, cards, stayed, worked, waited, tokens }[] }`, from `Hive.sizeStats()`. Counts Done cards in every project that have a size and all their time recorded, under their final size. The times are those of the one counted card with the median stay (the lower middle on an even count), so they add up; tokens, as `cardTotals(tokensView(…)).tokens`, are their own median. Each Done card's figures are kept in memory (`sizeFigures`) and dropped when the card is deleted. Nothing is stored
+GET    /api/stats                         What every role cost and what the check roles caught: `StatsView { weeks, cells, starts }`, one cell per project and week (Monday to Sunday, the hive's local time), from `Hive.stats()`. Worked out on every GET from the sessions, turns, `check` and `feedback` events, issues, amendments and Spec notes: no table, no cache, no event
 GET    /api/usage                         Plan usage: every window and the tips, as last read, with `windowsLive` (the windows come from an `ok` read since the hive started) and a window's `stale` (a row only a full read over 30 minutes old had), the signed-in subscription (`account`: `{ id, name, plan }`, never an email), every other stored one (`others`, with its windows and `readAt`), `fixedFrom` on a test hive, and the limit hold with how many cards wait; starts no read
 POST   /api/usage/refresh                 A quick read started after the press, waiting first for one in flight; answers once it's applied, a failed read's state included
 DELETE /api/usage/subscriptions/:id       Forget a stored subscription; 404 "No such subscription."; 409 while the usage is fixed from a file, which the page lists instead
@@ -98,11 +99,12 @@ PATCH  /api/remote                        Turn it on or off { on }; off closes t
 POST   /api/remote/check                  Read the Meshnet address now (Check again)
 POST   /api/remote/pairing · DELETE       Open a pairing offer (refused while Meshnet isn't up), or cancel it
 DELETE /api/remote/phones                 Sign out all phones: their rows go, and their open connections end
+DELETE /api/remote/phones/:id             Sign out one phone: its row goes with its push subscription, and its open requests end; 404 when it's gone already
 GET    /api/phone                         A paired phone's own settings: { publicKey, subscribed, notify, problem }; loopback gets 404
 PATCH  /api/phone                         The phone's switches, app and permission { notify?, app?, permission? }; notify.projects is accepted and stored, but nothing reads it
 PUT    /api/phone/push · DELETE           Store or drop its push subscription (refused unless a push service the hive sends to)
 POST   /api/phone/test                    One test push to this phone
-GET    /api/pair                          On Meshnet { remote: true, paired, signedOut, mockupKey? }; on loopback { remote: false, … }
+GET    /api/pair                          On Meshnet { remote: true, paired, signedOut, expired?, mockupKey? }; on loopback { remote: false, … }
 POST   /api/pair                          Pair this phone { code } or { passphrase }, from the Meshnet listener only: sets its cookie
 GET    /api/m/:key/cards/:id/mockup/<path> A file of the card's mockup folder under a paired phone's key, as the mockup route serves it
 GET    /api/m/:key/cards/:id/result/<path> A file of the card's result under a paired phone's key, as the result route serves it
@@ -116,5 +118,7 @@ GET    /api/adb                           The phone on adb, for the header's adb
 ```
 
 The mockup route and the result route are the exceptions to the local-only guard: a sandboxed mockup page, or a sandboxed prepared `.html` output, runs in an opaque origin, so its own module scripts, fonts and `fetch()` calls arrive with `Origin: null`. Only `GET` and `HEAD` of a mockup file or a result file are let through with it, and only those routes send `Access-Control-Allow-Origin: *`. The result route serves only the paths in `Hive.resultPaths` (the card's stored `prepared` paths and a Goes to file), resolved inside the worktree, so another page can't read the card's git-ignored local files through it. Every other route still refuses any Origin that isn't the hive's own, and on loopback any API request whose `Sec-Fetch-Site` is `cross-site` or `same-site`, since another site's image or redirect carries no Origin. Over Meshnet the same holds for the keyed routes, `/api/m/<key>/cards/:id/mockup/…` and `/api/m/<key>/cards/:id/result/…`: the sandboxed page's own files are cross-site requests that never carry the phone's `SameSite=Strict` cookie, so the phone's key in the path lets them through, and `mockupHref` builds that path once the page knows the key.
+
+A paired phone whose last use was 90 days ago or more has expired: its cookie gets 401 `{ paired: false, expired: true }`, `GET /api/pair` says the same, and its mockup key opens nothing (`docs/changelog/2026-12-23-unused-phones-expire.md`). Only the cookie's right secret learns that.
 
 `/api/remote*`, `/api/restart*` and `/api/adb*` are the desktop's alone: the guard answers 403 to every request from the Meshnet listener, paired or not, before any cookie is read, and the routes refuse a remote request too. For `/api/adb*` the words are "The phone's adb status is on your desktop.", so no serial or model reaches a phone.

@@ -149,7 +149,11 @@ export function localOnly(ports: number[], remote?: RemoteAccess) {
       } catch {
         key = null;
       }
-      if (key !== null && remote.phoneByMockupKey(key)) return next();
+      const phone = key === null ? undefined : remote.phoneByMockupKey(key);
+      if (phone) {
+        remote.holdRequest(phone.id, req, res);
+        return next();
+      }
     }
     // `Origin: null` is let through only on a mockup read under a paired phone's key.
     if (origin === "null") {
@@ -158,11 +162,14 @@ export function localOnly(ports: number[], remote?: RemoteAccess) {
     }
     const check = remote.checkPhone(req);
     if (!check.phone) {
-      res.status(401).json({ error: NOT_PAIRED, paired: false, signedOut: check.signedOut });
+      res.status(401).json({
+        error: NOT_PAIRED, paired: false, signedOut: check.signedOut, ...(check.expired ? { expired: true } : {}),
+      });
       return;
     }
     phones.set(req, check.phone);
     remote.renew(check, res);
+    remote.holdRequest(check.phone.id, req, res);
     jsonOnly(req, res, next);
   };
 

@@ -13,12 +13,14 @@ claude-hive/
 │   │                          #   waits.ts: what an idea waits for, Start's reason, and the chain that waits for a card
 │   │                          #   sizes.ts: the card sizes, SIZE_GUIDE, the time and stats types, the past-figures words
 │   │                          #   words.ts: minutesText and tokenCount, shared so the backend can word figures
+│   │                          #   stats.ts: the Stats view's types and its pure sums
 │   │                          #   skippedLanes.ts: the lanes a card skipped (Mockup, and the lanes its route leaves out), for the card page and the tiles
 │   ├── backend/
 │   │   ├── assets/            # hive-icon.png: the notification image, public/favicon.svg rendered at 256 × 256; windows-toast.ps1: the script every Windows toast call runs
 │   │   └── src/
 │   │       ├── server.ts      # Express app: REST, SSE, serves the built page
 │   │       ├── routes/
+│   │       ├── pagePolicy.ts  # The page's Content-Security-Policy, with the hash of its inline script
 │   │       ├── board/         # Lanes, moves, round limits, loop guard; waits.ts: the Waits for pick check
 │   │       ├── sessions/      # Session runner, role loading, canUseTool, transcript reader, feed builder
 │   │       ├── questions/     # Question router and manager ladder
@@ -27,6 +29,7 @@ claude-hive/
 │   │       ├── git/           # Worktrees, setup, checkpoints, ship
 │   │       ├── look/          # `npm run look`: a hive on fake sessions, shot and measured in every skin
 │   │       ├── preview/       # Ports, running apps, the local data set aside for the tester
+│   │       ├── stats/         # The Stats page's view: what every role cost and what the check roles caught, by project and week
 │   │       ├── history/       # Event log, lane diffs, archive; visits.ts: a card's lane history, built from its rows; time.ts: pure, how long a card worked and waited for you
 │   │       ├── usage/         # Plan usage: usageProcess.ts: the one kept Claude Code process for the quick read (the SDK's usage request) and the full /usage read; the tips parser, the service and its timers, the limit hold; history.ts: the transcript scan and the history read; project.ts: which project a message counts under; account.ts: the signed-in account
 │   │       ├── remote/        # Remote access over Meshnet: the address, the second listener, pairing, the word list
@@ -39,8 +42,8 @@ claude-hive/
 │       ├── public/            # Served at the page's root: favicon.svg, the hive's icon on its tile; fonts/: the skins' woff2 files, a folder per family with its OFL.txt; manifest.webmanifest, sw.js, the hive-icon PNGs and hive-badge-96.png for the phone app (loaded only on Meshnet)
 │       └── src/
 │           ├── styles/        # tokens.css in three layers: the primitives with Andon's values, hive's role names that point at them, then the other skins; global.css
-│           ├── pages/         # Home, Board, Card, Ideas, Next, History, Sessions, Tokens, Lane, Projects, Role prompts, Usage, Settings
-│           ├── icons/         # The icon sets' master copy: svg/ (57 line icons), icons.json (hive's ids for them), projects/ (124 two-tone project icons, one per id of shared PROJECT_ICONS), LICENSE-ICONS, icons.ts (IconName, iconMarkup, projectIconMarkup), README.md
+│           ├── pages/         # Home, Board, Card, Ideas, Next, History, Sessions, Tokens, Lane, Projects, Role prompts, Usage, Stats, Settings
+│           ├── icons/         # The icon sets' master copy: svg/ (58 line icons), icons.json (hive's ids for them), projects/ (124 two-tone project icons, one per id of shared PROJECT_ICONS), LICENSE-ICONS, icons.ts (IconName, iconMarkup, projectIconMarkup), README.md
 │           ├── components/
 │           │   ├── ui/        # Button, icon button, icon, segmented control, badge (the status pill), panel, chip, switch, chat bubble, text box, text field (TextField, the one-line twin of TextBox; both carry noPasswordManagers.ts's ignore attributes)
 │           │   └── ...        # Card tile, spec view with comments, mockup frame, version list

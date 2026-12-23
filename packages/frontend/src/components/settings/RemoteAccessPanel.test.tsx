@@ -206,6 +206,50 @@ describe("RemoteAccessPanel", () => {
     expect(await screen.findByText("No phone is paired yet.")).toBeTruthy();
   });
 
+  it("an expired phone says so, and Pair again opens the code and moves to it", async () => {
+    const old = phone({ name: "Android · Chrome", app: "installed", expired: true });
+    show({ ...base, phones: [old, phone({ id: "ph2" })] });
+    const row = (await screen.findByText("Android · Chrome")).closest("li")!;
+    expect(within(row).getByText("Expired")).toBeTruthy();
+    expect(within(row).getByText("Not used for 90 days.")).toBeTruthy();
+    expect(within(row).queryByText("Installed")).toBeNull();
+    expect(screen.getAllByText("Expired")).toHaveLength(1);
+    const pairing = { link: `${ADDRESS}/pair/abc`, passphrase: "one two three four", expiresAt: new Date(Date.now() + 600_000).toISOString() };
+    const open = vi.spyOn(api, "openPairing").mockResolvedValue({ ...base, pairing, phones: [old] });
+    await userEvent.click(within(row).getByRole("button", { name: "Pair again: Android · Chrome" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("group", { name: "Pair a phone" })));
+  });
+
+  it("Sign out on one phone asks first, names it, and signs out that one", async () => {
+    const other = phone({ id: "ph2", name: "Android · Chrome" });
+    show({ ...base, phones: [phone(), other] });
+    const out = vi.spyOn(api, "signOutPhone").mockResolvedValue({ ...base, phones: [other] });
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out iPhone · Safari" }));
+    expect(out).not.toHaveBeenCalled();
+    const confirm = screen.getByRole("group", { name: "Sign out iPhone · Safari" });
+    expect(document.activeElement).toBe(confirm);
+    expect(confirm.closest("li")!.textContent).toContain("iPhone · Safari");
+    expect(within(confirm).getByText(/^Sign out iPhone · Safari, paired .+\? It has to pair again .+ Your other phones stay signed in\.$/)).toBeTruthy();
+    await userEvent.click(within(confirm).getByRole("button", { name: "Sign out" }));
+    expect(out).toHaveBeenCalledExactlyOnceWith("ph1");
+    await waitFor(() => expect(screen.queryByText("iPhone · Safari")).toBeNull());
+    expect(screen.getByText("Android · Chrome")).toBeTruthy();
+  });
+
+  it("asks about one thing at a time, and Cancel leaves the phone", async () => {
+    show({ ...base, phones: [phone(), phone({ id: "ph2", name: "Android · Chrome", expired: true })] });
+    const out = vi.spyOn(api, "signOutPhone");
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out Android · Chrome" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sign out all phones" }));
+    expect(screen.queryByRole("group", { name: "Sign out Android · Chrome" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Sign out Android · Chrome" }));
+    expect(screen.queryByRole("group", { name: "Sign out all phones" })).toBeNull();
+    await userEvent.click(within(screen.getByRole("group", { name: "Sign out Android · Chrome" })).getByRole("button", { name: "Cancel" }));
+    expect(out).not.toHaveBeenCalled();
+    expect(screen.getByText("Android · Chrome")).toBeTruthy();
+  });
+
   it("Cancel on the confirm leaves the phones", async () => {
     show({ ...base, phones: [phone()] });
     const out = vi.spyOn(api, "signOutPhones");

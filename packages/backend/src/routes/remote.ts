@@ -49,4 +49,8 @@ export function remoteRoutes(r: Router, remote: RemoteAccess | undefined): void 
     desktopOnly(req);
     return remote.signOutAll();
   }));
+  r.delete("/remote/phones/:id", route((req) => {
+    desktopOnly(req);
+    return remote.signOut(String(req.params.id));
+  }));
 }

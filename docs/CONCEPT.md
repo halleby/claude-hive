@@ -393,7 +393,7 @@ It also shows every judgment, manager action and "decided for you", the time spe
 
 ## The Page
 
-In `docs/concept/the-page.md`: every view of the page and what it shows: Home, the Board in both layouts, Next, Ideas, the Projects filter, the card page and its ⋯ menu, History, Sessions, Tokens, Lane, Project chat, Usage, Phone, Projects, Role prompts, Settings, Restart and update, and the ways to start an idea.
+In `docs/concept/the-page.md`: every view of the page and what it shows: Home, the Board in both layouts, Next, Ideas, the Projects filter, the card page and its ⋯ menu, History, Sessions, Tokens, Lane, Project chat, Usage, Stats, Phone, Projects, Role prompts, Settings, Restart and update, and the ways to start an idea.
 
 ## A Card's Journey
 
