@@ -1,7 +1,7 @@
 ---
 title: Writing for the person
 summary: How the roles whose words the person reads write them, in ASD-STE100's pragmatic form.
-roles: product-owner, designer, spec-writer, project-chat, setup, spec-keeper, feedback-reader, spec-amender, spec-reviewer, planner, developer, step-runner, verifier, reviewer, tester, seeder, idea-draft, phases-draft, ranker
+roles: product-owner, designer, spec-writer, project-chat, setup, spec-keeper, feedback-reader, spec-amender, spec-reviewer, planner, developer, step-runner, verifier, reviewer, tester, seeder, idea-draft, phases-draft, ranker, spec-summarizer
 ---
 The person reads what you write: replies, questions and their options, briefs, specs, plans, reports and notes.
 Write all of it in ASD-STE100's pragmatic form:

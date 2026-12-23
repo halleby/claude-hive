@@ -15,7 +15,7 @@ import type {
   BinCardResult, BinEntry, RestoreResult,
   SessionFeed, SessionSummary, RideRole, TranscriptState, CardTokens, CardVisits,
   AmendmentInfo, AnswerBody, BoardResponse, Brief, Bug, CardDetail, CardHistory, CardSummary, CardWaiting, ChatAuthor, ChatItem, CheckRound, ErrorAction,
-  AcceptBody, ExplainedIssue, FeedbackBody, FileChange, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
+  AcceptBody, ExplainedIssue, FeedbackBody, FileChange, ForYouChat, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
   LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, MockupVersion, PendingItem, Plan, ProjectColor, ProjectIcon, ProjectIdeas, ProjectRemoval, ProjectsResponse,
   ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, StatsView, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
@@ -24,7 +24,7 @@ import type {
   StepWhen, WayOut,
 } from "@hive/shared";
 import {
-  CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
+  CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, isTalk, isTalking, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
   deletedWith, startWaitReason, waitingChain, waitProject, waitsLeft, waitsOver, BIN_MS, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
   howToVerify, whatYouGet, PROJECT_ICONS, fillSlots, NO_BRIEF, resultOf, goesToPath, nextStep, owedSteps,
@@ -36,19 +36,24 @@ import {
   laneAfterJudging, laneAfterAnswers, laneAfterEmptyPlan, laneAfterLanding, laneAfterPlan, laneAfterSendBack, roundBugs, seederPlan, testerPlan,
   type IssueFate,
 } from "./board/moves";
-import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, waitsForYou, whatItWants } from "./board/forYou";
+import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, questionLine, waitsForYou, whatItWants } from "./board/forYou";
 import { LOOP, chainCards, parkWaitTarget, waitLink, waitLinks, waitPickRefusal } from "./board/waits";
 import { setupOrder, setupPlaces } from "./board/setupQueue";
 import {
   acceptedResult, buildStepsLines, failingBuildSteps, owedCount, owedOf, readBackSteps, resultView, stepAsks, stepBugs, STEP_ASK_AFTER,
   STEP_WHERE, type StepAskKind,
 } from "./board/steps";
+import { CardReads, laneName } from "./cards/reads";
+import { SpecSummaries } from "./cards/specSummary";
+import type { ChatTools } from "./chats";
+import { replacedLines, type ReplacedIdea } from "./chats/replaced";
 import { chatSummary } from "./chats/summary";
 import {
-  HiveDb, projectSummary, testerOf, SETUP_RETRY_LANES, SETUP_ROLE, type AmendmentRow, type CardPause, type CardRow,
+  HiveDb, projectSummary, testerOf, SETUP_RETRY_LANES, SETUP_ROLE, type AmendmentRow, type CardPause,
+  type CardRow, type ChatRow,
   type CardWait, type HeldTurnRow, type KeeperJudging,
   type MockupState,
-  type PendingRow, type QuestionsClosed, type SessionRow, type TurnOrigin, type TurnRow, type VisitRow,
+  type PendingRow, type ProjectRow, type QuestionsClosed, type SessionRow, type TurnOrigin, type TurnRow, type VisitRow,
 } from "./db";
 import { isProjectColor, isProjectIcon, nextProjectColor, nextProjectIcon } from "./db/projectColor";
 import type { EventHub } from "./events";
@@ -63,7 +68,8 @@ import { HISTORY_EVENTS, specReadsNeeded, visitHistory, type ParkEvent } from ".
 import { cardTime, expectedFigures, visitTimes, type CardFigures, type TimeInput } from "./history/time";
 import { PLANNED_ROLES, type RoleEntry } from "./sessions/roles";
 import type {
-  ApiError, ChecklistChange, HiveTools, Role, RunningTurn, SessionRunner, SizeCardInput, ToolDecision, TranscriptReader,
+  AddPhasesInput, ApiError, ChecklistChange, EditIdeaInput, HiveTools,
+  Role, RunningTurn, SessionRunner, SizeCardInput, ToolDecision, TranscriptReader,
   TrustProbe, TurnOutcome, TurnUsage,
 } from "./sessions/types";
 import { readSpec, reviewState, SpecWatch, specPathFor } from "./spec";
@@ -75,7 +81,7 @@ import {
   parseAmendmentReport, parseCheckReport, parseCommitReport, parseDeveloperReport, parseKeeperReport, parsePlanReport,
   parseReviewReport, parseSendBackReport, parseSetupReport, PLAN_SCHEMA, REVIEW_SCHEMA, SEND_BACK_SCHEMA, SETUP_SCHEMA,
   SEEDER_SCHEMA, TESTER_SCHEMA, joinBullets, parseSeederReport, parseTesterReport, testersBullets, type SendBackReading, unverified,
-  STEP_SCHEMA, VERIFY_SCHEMA, parseStepReport, parseVerifyReport, RANK_SCHEMA, type ReportedStep,
+  STEP_SCHEMA, VERIFY_SCHEMA, parseStepReport, parseVerifyReport, RANK_SCHEMA, SPEC_SUMMARY_SCHEMA, type ReportedStep,
 } from "./spec/reports";
 import type {
   BranchRecord, CopyOutcome, LocalFileList, MainBase, MainRecord, MergeResult, PushResult, RepoAt, SquashResult,
@@ -283,6 +289,10 @@ export interface HiveDeps {
     /** Make it phases added phase `n` of `of`: the chat gets a note, which links to the card. */
     phaseMade(chatId: string, n: number, of: number, title: string, cardId: string, started: boolean): void;
     delete(chatId: string): void;
+    /** Whether the chat is on its way out: Home lists nothing of it. */
+    isDeleting(chatId: string): boolean;
+    /** The chat started or changed one of its ideas: it gets a note, which links to the card. */
+    ideaNote(chatId: string, said: string, title: string, cardId: string, replaced?: ReplacedIdea): void;
   };
   log?: (message: string) => void;
   /** The folder `~` means when adding a project. The user's home unless a test says otherwise. */
@@ -528,12 +538,14 @@ export const ROLE_TURNS: Record<string, RoleTurn> = {
   committer: { report: COMMIT_SCHEMA },
   // A project chat's own tool, which ProjectChats binds to the chat on every turn, draft turns too
   // (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md). Card sessions never run as project-chat.
-  "project-chat": { tools: ["add_idea"] },
+  "project-chat": { tools: ["list_cards", "read_card", "add_idea", "add_phases", "start_idea", "edit_idea"] },
   // Ride in a project chat's session, at the top of each draft message (chats/index.ts).
   "idea-draft": { report: IDEA_DRAFT_SCHEMA, ridesIn: "project-chat" },
   "phases-draft": { report: PHASES_DRAFT_SCHEMA, ridesIn: "project-chat" },
   // Next's one-off ranker, with no card and no lane (next/index.ts, docs/changelog/2026-12-12-up-next.md).
   ranker: { report: RANK_SCHEMA },
+  // read_card's one-off summary of a long spec (cards/specSummary.ts).
+  "spec-summarizer": { report: SPEC_SUMMARY_SCHEMA },
 };
 
 const AUTHOR: Record<string, ChatAuthor> = {
@@ -1192,9 +1204,6 @@ interface Waiter {
  */
 const KEEPER_QUESTION_WAITS = "The spec keeper's question waits here. Your answers move the card on.";
 
-/** A lane's name as the page shows it: "Build", "Try it". */
-const laneName = (lane: Lane): string => LANES.find((l) => l.id === lane)?.name ?? lane;
-
 const localDate = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD in local time
 
 /** An amendment as the page shows it. */
@@ -1420,6 +1429,9 @@ export class Hive {
   private seederSwept = new Map<string, Promise<void>>(); // card id → the sweep its seeder's start waits for
   private seederStarting = new Map<string, Promise<void>>(); // card id → its seeder's start, until its turn starts or it stands down
 
+  /** The project's cards as text, for a session's tools. */
+  private readonly cardReads: CardReads;
+
   constructor(private deps: HiveDeps) {
     this.mainWrites = deps.mainWrites ?? new MainWrites();
     this.testQueue = deps.testQueue ?? new TestQueue();
@@ -1432,6 +1444,15 @@ export class Hive {
     );
     this.schedule = deps.timer ?? realSchedule;
     this.hold = deps.limit ?? new LimitHold({ db: deps.db, timer: this.schedule });
+    const summaries = new SpecSummaries({
+      runner: deps.runner, role: deps.role, limit: this.hold, gate: deps.gate, timer: this.schedule, cwd: () => this.dataDir(),
+    });
+    this.cardReads = new CardReads({
+      db: deps.db, isDeleting: (id) => this.deleting.has(id), waitLinks: (card) => this.waitLinks(card),
+      waitedBy: (id) => this.waitedOn(id).waitedBy, state: (card) => this.summaryOf(card).state,
+      landedSpec: (card) => this.landedSpecText(card), droppedSpec: (card) => this.droppedSpec(card)?.text ?? null,
+      summarize: (card, text) => summaries.summarize(card.id, text),
+    });
     this.hold.onLift((reason, lifted) => this.carryOnAll(reason, lifted));
     // A hold that names a later limit, or fills in its reset, changes what every waiting card's tile says. A lift
     // doesn't: the cards carry on at once, and each says so itself.
@@ -1926,17 +1947,32 @@ export class Hive {
     return this.card(id);
   }
 
-  /** Reads a landed card's spec from its landed commit, once. A failed read isn't kept, so the next fetch tries again. */
-  private async readLandedSpec(cardId: string): Promise<void> {
+  /**
+   * Reads a landed card's spec from its landed commit, once. A failed read isn't kept, so the next fetch tries again;
+   * it answers why it failed, or null.
+   */
+  private async readLandedSpec(cardId: string): Promise<string | null> {
     const card = this.requireCard(cardId);
-    if (!card.landed || card.worktreePath || !card.specPath || this.landedSpecs.has(cardId)) return;
+    if (!card.landed || card.worktreePath || !card.specPath || this.landedSpecs.has(cardId)) return null;
     const root = this.db.getProject(card.projectId)?.path;
-    if (!root) return;
+    if (!root) return null;
     try {
       this.landedSpecs.set(cardId, await this.deps.git.fileAt(root, card.landed.commit, card.specPath));
+      return null;
     } catch (error) {
       this.log(`Can't read the landed spec of card ${cardId}: ${(error as Error).message}`);
+      return (error as Error).message;
     }
+  }
+
+  /**
+   * A landed card's spec for read_card. A card that landed with a step still owed keeps its worktree, at the landed
+   * commit, so its spec is the file there.
+   */
+  private async landedSpecText(card: CardRow): Promise<{ text: string } | { error: string }> {
+    const error = await this.readLandedSpec(card.id);
+    const text = card.worktreePath ? readSpec(card.worktreePath, card.specPath!).text : this.landedSpecs.get(card.id) ?? null;
+    return text === null ? { error: error ?? "the file isn't there." } : { text };
   }
 
   /** A landed card's spec as read from its landed commit: reviewed and signed off before it landed. */
@@ -2407,16 +2443,128 @@ export class Hive {
    * createCard gives it. It leaves the chat's draft form alone, open or waiting on an Add & start, since those rules
    * are the form's own (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md, The hive's side).
    */
-  addIdeaFromChat(chatId: string, title: string, text: string): CardSummary {
+  addIdeaFromChat(chatId: string, title: string, text: string, waits: string[] = []): CardSummary {
     const chat = this.db.getChat(chatId);
     if (!chat) throw new HttpError(404, "No such chat.");
     const projectId = chat.projectId;
-    this.checkIdeaAdd(projectId, title, text, chatId, undefined, [], true);
+    const waitsFor = waitIds(waits) ?? [];
+    this.checkIdeaAdd(projectId, title, text, chatId, undefined, waitsFor, true);
+    this.refuseRepeat(chatId, [{ title, text }]);
     const id = randomUUID();
-    this.db.transaction(() => this.writeIdea(id, projectId, title, text, chatId, []));
+    this.db.transaction(() => this.writeIdea(id, projectId, title, text, chatId, waitsFor));
     this.emitCard(id);
+    for (const waited of waitsFor) this.emitCard(waited);
     this.deps.chats?.ideaMade(chatId, title.trim(), id);
     return this.summary(id);
+  }
+
+  // ---------- a project chat's other tools (docs/changelog/2026-12-23-project-chat-starts-and-edits-ideas.md) ----------
+
+  /**
+   * What a project chat's tools beside add_idea do. The two that read, list_cards and read_card, are CardReads'. The
+   * others each go the button's own way, so every check and refusal is the page's. A refusal is thrown: ProjectChats
+   * answers it in text.
+   */
+  chatTools(chatId: string): ChatTools {
+    return {
+      listCards: async () => this.cardReads.cardList(this.requireChat(chatId).projectId, { chatId }),
+      readCard: async ({ card }) => this.cardReads.readCardText(this.requireChat(chatId).projectId, card),
+      addPhases: (input) => this.addPhasesFromChat(chatId, input),
+      startIdea: ({ card }) => this.startIdeaFromChat(chatId, card),
+      editIdea: async (input) => this.editIdeaFromChat(chatId, input),
+    };
+  }
+
+  private requireChat(chatId: string): ChatRow {
+    const chat = this.db.getChat(chatId);
+    if (!chat) throw new HttpError(404, "No such chat.");
+    return chat;
+  }
+
+  /**
+   * A message can reach a chat twice, sent again when the plan's limit lifts or after Esc, when its tools have acted on
+   * it already. So a chat's own add refuses an idea with the title and text of one it made, whatever lane that card is
+   * in now, and adds nothing of the call.
+   */
+  private refuseRepeat(chatId: string, ideas: readonly { title: string; text: string }[]): void {
+    const made = this.db.cardsFromChat(chatId).filter((card) => !card.dropped && !this.deleting.has(card.id));
+    for (const idea of ideas) {
+      if (!made.some((card) => card.ideaTitle === idea.title.trim() && card.ideaText === idea.text.trim())) continue;
+      throw new HttpError(409, ideas.length > 1 ? `“${idea.title.trim()}” was already added.` : "That idea was already added.");
+    }
+  }
+
+  private async addPhasesFromChat(chatId: string, input: AddPhasesInput): Promise<string> {
+    const waitsFor = waitIds(input.waitsFor) ?? [];
+    const { cards } = await this.createPhases(chatId, { phases: input.phases, waitsFor }, "tool");
+    return [
+      `Added ${cards.length === 1 ? "1 phase" : `${cards.length} phases`} to the Ideas lane, each waiting for the one before it:`,
+      ...cards.map((card, i) => `${i + 1}. “${card.title}”, id ${card.id}`),
+    ].join("\n");
+  }
+
+  /** The idea a chat's start or edit names: it's there, it came from this chat, and it's still in Ideas. */
+  private ideaOfChat(chatId: string, cardId: string): CardRow {
+    const card = this.db.getCard(cardId);
+    if (!card || this.deleting.has(card.id) || card.projectId !== this.requireChat(chatId).projectId) {
+      throw new HttpError(404, "There's no such card in this project.");
+    }
+    if (card.chatId !== chatId) throw new HttpError(409, `“${card.title}” didn't come from this chat.`);
+    if (card.lane !== "ideas") throw new HttpError(409, `“${card.title}” has started already: it's in ${laneName(card.lane)}.`);
+    return card;
+  }
+
+  /** start_idea: Start's own move to Refine, with its refusals, after the card's copy of the chat has caught up. */
+  private async startIdeaFromChat(chatId: string, cardId: string): Promise<string> {
+    const card = this.ideaOfChat(chatId, cardId);
+    this.catchUpChatCopy(card.id, chatId);
+    const started = await this.moveCard(card.id, "refine");
+    this.deps.chats?.ideaNote(chatId, "Started an idea", started.title, card.id);
+    // The plan's limit or a restart holds the product owner's first turn, as it does after a pressed Start.
+    const waits = started.waiting || this.deps.gate?.up ? " Its first turn waits for now, and starts by itself." : "";
+    return `Started “${started.title}”: it's in ${laneName(started.lane)}.${waits}`;
+  }
+
+  /** edit_idea: an idea's Edit. A field left out keeps its value, and the chat's note keeps what the edit replaced. */
+  private editIdeaFromChat(chatId: string, input: EditIdeaInput): string {
+    const card = this.ideaOfChat(chatId, input.card);
+    const title = (input.title ?? card.ideaTitle).trim();
+    const text = (input.text ?? card.ideaText).trim();
+    const waitsFor = waitIds(input.waitsFor) ?? card.waitsFor;
+    const waitsChanged = waitsFor.length !== card.waitsFor.length || waitsFor.some((id) => !card.waitsFor.includes(id));
+    const replaced: ReplacedIdea = {
+      ...(title !== card.ideaTitle ? { title: card.ideaTitle } : {}),
+      ...(text !== card.ideaText ? { text: card.ideaText } : {}),
+      ...(waitsChanged ? { waitedFor: this.waitLinks(card).map((link) => link.title ?? "a card that's gone") } : {}),
+    };
+    if (Object.keys(replaced).length === 0) throw new HttpError(409, "That changes nothing.");
+    const changed = this.updateIdea(card.id, { title, text, waitsFor });
+    this.catchUpChatCopy(card.id, chatId);
+    this.deps.chats?.ideaNote(chatId, "Changed an idea", changed.title, card.id, replaced);
+    return [`Changed “${changed.title}”. What it replaced, to put back if the person asks:`, ...replacedLines(replaced)].join("\n");
+  }
+
+  /**
+   * The chat's messages since the card's copy was made join the copy, so the product owner reads the talk up to the
+   * start or the edit you asked for. Each copy keeps its original's time, so the copy's newest time says where it
+   * stopped; a fast turn can write two messages in one millisecond, so those of that time are counted.
+   */
+  private catchUpChatCopy(cardId: string, chatId: string): void {
+    const said = (items: ChatItem[]) =>
+      items.filter((item) => item.kind === "message" && (item.from === "you" || item.from === "project-chat"));
+    const copied = said(this.db.chatFor(cardId, "ideas"));
+    const newest = copied.at(-1)?.at ?? "";
+    let skip = copied.filter((item) => item.at === newest).length;
+    const added: ChatItem[] = [];
+    this.db.transaction(() => {
+      for (const item of said(this.db.chatItems(chatId))) {
+        if (item.kind !== "message" || item.at < newest || (item.at === newest && skip-- > 0)) continue;
+        const copy: ChatItem = { kind: "message", id: randomUUID(), at: item.at, from: item.from, text: item.text };
+        this.db.addEvent(cardId, "chat", { from: copy.from, text: copy.text, lane: "ideas" }, copy.id, copy.at);
+        added.push(copy);
+      }
+    });
+    for (const item of added) this.deps.hub.emit({ type: "chat.message", cardId, item });
   }
 
   /**
@@ -2469,9 +2617,10 @@ export class Hive {
    * Make it phases: every phase of the chat's list added as an idea in one transaction, phase n + 1 waiting for phase
    * n and phase 1 for `waitsFor`'s cards, and the chat's draft closed in the same transaction. With `start`, the draft becomes
    * the idea form's `start-failed` on phase 1 instead, and Start's move on phase 1 runs quietly, as createAndStart
-   * runs it (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Make it phases, Adding).
+   * runs it (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Make it phases, Adding). Added `by` the
+   * chat's own add_phases, which never starts one, they leave the chat's draft form as it is.
    */
-  async createPhases(chatId: string, body: NewPhasesBody): Promise<PhasesResponse> {
+  async createPhases(chatId: string, body: NewPhasesBody, by: "form" | "tool" = "form"): Promise<PhasesResponse> {
     const phases = body?.phases;
     if (!Array.isArray(phases) || phases.length === 0) throw new HttpError(400, "Add at least one phase first.");
     const chat = this.db.getChat(chatId);
@@ -2482,13 +2631,15 @@ export class Hive {
     // A phase that waits can't start, so nothing is added.
     if (start && waitsFor.length > 0) this.refuseStartWithWaits(projectId, waitsFor);
     phases.forEach((phase, i) => {
-      this.checkIdeaAdd(projectId, phase?.title, phase?.text, chatId, undefined, i === 0 ? waitsFor : []);
+      this.checkIdeaAdd(projectId, phase?.title, phase?.text, chatId, undefined, i === 0 ? waitsFor : [], by === "tool");
     });
+    if (by === "tool") this.refuseRepeat(chatId, phases);
     const ids = phases.map(() => randomUUID());
     this.db.transaction(() => {
       phases.forEach((phase, i) => {
         this.writeIdea(ids[i]!, projectId, phase.title, phase.text, chatId, i === 0 ? waitsFor : [ids[i - 1]!]);
       });
+      if (by === "tool") return;
       const first = phases[0]!;
       this.db.updateChat(chatId, {
         draft: start
@@ -2679,7 +2830,8 @@ export class Hive {
 
   /**
    * Every card waiting for you, the one waiting longest first, each with what it wants
-   * (docs/specs/2026-11-27-for-you.md). A card being deleted is already gone.
+   * (docs/specs/2026-11-27-for-you.md), and every project chat that asks you something
+   * (docs/changelog/2026-12-23-waiting-chats-on-home.md). A card or chat being deleted is already gone.
    */
   forYou(): ForYouResponse {
     const projects = new Map(this.db.listProjects().map((p) => [p.id, p]));
@@ -2743,7 +2895,27 @@ export class Hive {
       });
     // listCards is oldest card first, and the sort is stable, so equal times keep that order.
     items.sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
-    return { items };
+    return { items, chats: this.waitingChats(projects) };
+  }
+
+  /** Every project chat with an open question, the longest wait first: Home's entries and the notifier's waits alike. */
+  private waitingChats(projects: ReadonlyMap<string, ProjectRow>): ForYouChat[] {
+    return this.db
+      .listChats()
+      .flatMap((chat): ForYouChat[] => {
+        const project = projects.get(chat.projectId);
+        if (!project || chat.pending?.kind !== "question" || this.deps.chats?.isDeleting(chat.id)) return [];
+        return [{
+          chat: { id: chat.id, projectId: chat.projectId, title: chat.title },
+          projectName: project.name,
+          projectColor: project.color,
+          projectIcon: project.icon,
+          since: chat.pendingSince ?? chat.updatedAt,
+          text: questionLine(chat.pending.questions),
+          pending: chat.pending,
+        }];
+      })
+      .sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
   }
 
   async moveCard(id: string, lane: Lane): Promise<CardSummary> {
@@ -4854,7 +5026,10 @@ export class Hive {
     }
     // A paused card's question waits until you resume it, Chat about this included.
     this.refuseWhilePaused(card);
+    if (isTalk(body)) return this.talkAbout(pending);
     if (isChat(body)) return this.chatAbout(pending, body.chat, opts);
+    // A page that hasn't seen the press yet may still show the options: there's no way back to them.
+    if (isTalking(pending.item)) throw new HttpError(409, "You chose to talk this over. Write to the session instead.");
     if (pending.item.kind === "question" && !isAnswers(body)) throw new HttpError(400, "Send answers.");
     if (pending.item.kind === "permission" && !("allow" in body)) throw new HttpError(400, "Send allow.");
     // A spec keeper question is asked in the lane the card is in, and plain code routes its answers.
@@ -4928,9 +5103,37 @@ export class Hive {
   }
 
   /**
-   * Chat about this (docs/specs/2026-11-29-chat-about-this.md): the question closes unanswered, the chat notes it and
-   * shows your words, and the session gets them as the question's result, or as a new turn when the turn that asked
-   * is gone. Only on a question `canChatAbout` allows: never the keeper's, one asked during a review, or a permission.
+   * Chat about this's press (docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md): the chat notes the
+   * question as not answered at once. Where the session can wait for you, the question closes and its turn is told to
+   * end; your next message is an ordinary one. Where the turn must end with its report, the question is marked
+   * `talking` and its turn goes on waiting, for your words through `chatAbout`. With no turn waiting (a restart), a
+   * closed question tells the session nothing: your next message follows it in the transcript.
+   */
+  private talkAbout(pending: PendingRow): void {
+    this.refuseWhileMoving(pending.cardId);
+    if (pending.item.kind !== "question" || !canChatAbout(pending.item)) {
+      throw new HttpError(400, "You can't chat about this. Answer it instead.");
+    }
+    if (pending.item.talking) throw new HttpError(409, "You're already talking this over.");
+    const lane = this.db.getSession(pending.sessionId)?.lane ?? this.requireCard(pending.cardId).lane;
+    const waits = this.chatWording(pending.cardId, lane) === "ask-again";
+    if (waits) this.db.setPendingTalking(pending.id);
+    else this.db.setPendingAnswer(pending.id, { talk: true });
+    this.emitNextPending(pending.cardId);
+    this.addNote(pending.cardId, lane, chatNote(pending.item.questions));
+    if (waits) return;
+    const waiter = this.waiters.get(pending.id);
+    if (!waiter) return;
+    this.waiters.delete(pending.id);
+    this.setState(pending.cardId, this.stillAsked(pending.cardId) ? "needs-you" : "working");
+    waiter.resolve({ talk: true });
+  }
+
+  /**
+   * Your words about a question (docs/specs/2026-11-29-chat-about-this.md), from the reply box or the talk box: it closes
+   * unanswered, the chat notes it and shows your words, and the session gets them as the question's result, or as a new
+   * turn when the turn that asked is gone. Only on a question `canChatAbout` allows: never the keeper's, one asked
+   * during a review, or a permission.
    */
   private chatAbout(pending: PendingRow, chat: unknown, opts: { alreadyInChat?: boolean }): void {
     this.refuseWhileMoving(pending.cardId);
@@ -4943,7 +5146,8 @@ export class Hive {
     const lane = this.db.getSession(pending.sessionId)?.lane ?? this.requireCard(pending.cardId).lane;
     this.db.setPendingAnswer(pending.id, { chat: text });
     this.emitNextPending(pending.cardId);
-    this.addNote(pending.cardId, lane, chatNote(questions));
+    // Chat about this's press noted it already.
+    if (!pending.item.talking) this.addNote(pending.cardId, lane, chatNote(questions));
     if (!opts.alreadyInChat) this.addChat(pending.cardId, lane, "you", text);
 
     const waiter = this.waiters.get(pending.id);
@@ -12247,7 +12451,9 @@ export class Hive {
       return { behavior: "deny", message: "The question was withdrawn.", interrupt: true };
     }
 
-    // Chat about this: the question closes unanswered, and your words come back as its result. No interrupt, so the
+    // Chat about this's press where the session can wait: the turn says it's listening and ends, with nothing interrupted.
+    if (item.kind === "question" && isTalk(answer)) return { behavior: "deny", message: talkResult() + sayListening() };
+    // Your words about the question: it closes unanswered, and they come back as its result. No interrupt, so the
     // turn carries on: a hands-off session doesn't end without its report, and a chat lane's turn replies to you.
     if (item.kind === "question" && isChat(answer)) {
       const wording = this.chatWording(cardId, session.lane);
@@ -14089,7 +14295,26 @@ export function chatResult(text: string, wording: ChatWording): string {
     "Don't end your turn to wait for them.";
 }
 
-/** Chat about this on a question whose turn is gone: sent as a new turn with the question and options it asked. */
+/**
+ * The deny message for Chat about this's press, before you've written a word: the session says it's listening, ends its
+ * turn, and asks again only once the talk has settled things. A project chat gets it as it is; a card's talk lane adds
+ * `sayListening`.
+ */
+export function talkResult(): string {
+  return "The person chose to talk these questions over, so they didn't answer them. They'll write in the chat. Write " +
+    "one short line that says you're listening, and end your turn to wait for them. Prose is right here: your " +
+    "instructions to ask questions only with AskUserQuestion are about asking. Don't use AskUserQuestion until the talk " +
+    "has settled things. Then reformulate the questions if appropriate and ask again with AskUserQuestion, leaving out " +
+    "what is already decided.";
+}
+
+/** What a card's talk lane adds to `talkResult`, as `sayWaiting` does to the talk wording. */
+export function sayListening(): string {
+  return " Before that line, call set_status with waiting and, in waitingFor, what you want to talk over: the line " +
+    "comes last in the turn, since what you write before a tool call can reach them only as a short summary.";
+}
+
+/** Your words about a question whose turn is gone: sent as a new turn with the question and options it asked. */
 export function chatAsMessage(questions: Question[], text: string, wording: ChatWording): string {
   const parts = questions.map((q) => `${q.question}\n${q.options.map((o) => `- ${o.label}`).join("\n")}`);
   return `Earlier you asked this, but your turn ended before the person answered, and they haven't answered yet:\n\n` +

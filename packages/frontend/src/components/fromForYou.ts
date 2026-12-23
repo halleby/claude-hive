@@ -22,6 +22,11 @@ export function homeOf(state: unknown): string {
   return typeof home === "string" && home.startsWith("/") && !home.startsWith("//") ? home : "/";
 }
 
+/** Whether Chat about this on Home opened the card page: a stacked page then opens its chat row, where you write. */
+export function cameToTalk(state: unknown): boolean {
+  return typeof state === "object" && state !== null && (state as { talk?: unknown }).talk === true;
+}
+
 /** True only for a location state that says it came from For you; anything else, including no state, is false. */
 export function cameFromForYou(state: unknown): boolean {
   return typeof state === "object" && state !== null && (state as { from?: unknown }).from === FROM_FOR_YOU.from;

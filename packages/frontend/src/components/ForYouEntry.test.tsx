@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import css from "./ForYouEntry.module.css?raw";
 import { laneActions, whatYouGet, type ForYouItem, type MockupInfo } from "@hive/shared";
@@ -180,25 +180,48 @@ describe("ForYouEntry", () => {
     backToBuild.mockRestore();
   });
 
-  it("offers Chat about this on a question, and sends it through api.answer", async () => {
-    const answer = vi.spyOn(api, "answer").mockResolvedValue(undefined);
-    const asking: ForYouItem = {
-      ...item,
-      lane: undefined,
+  const asking = {
+    ...item,
+    lane: undefined,
+    kind: "question",
+    pending: {
+      id: "q1",
       kind: "question",
-      pending: {
-        id: "q1",
-        kind: "question",
-        questions: [{ question: "Which?", header: "H", multiSelect: false, options: [{ label: "A", description: "" }] }],
-      },
-    } as ForYouItem;
+      questions: [{ question: "Which?", header: "H", multiSelect: false, options: [{ label: "A", description: "" }] }],
+    },
+  } as unknown as ForYouItem;
+
+  // docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md
+  it("closes the question at Chat about this, and opens the card page to write", async () => {
+    const answer = vi.spyOn(api, "answer").mockResolvedValue(undefined);
+    function Where() {
+      const location = useLocation();
+      return <p data-testid="where">{`${location.pathname} ${JSON.stringify(location.state)}`}</p>;
+    }
     render(
       <MemoryRouter>
         <ForYouEntry open onOpenChange={() => {}} item={asking} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+        <Where />
       </MemoryRouter>,
     );
     await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
-    expect(screen.getByText("Which?")).toBeInTheDocument(); // the entry's question stays in view
+    expect(answer).toHaveBeenCalledExactlyOnceWith("q1", { talk: true });
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent('/cards/c1 {"from":"for-you","home":"/","talk":true}'));
+    answer.mockRestore();
+  });
+
+  it("holds the talk box for a question you talk over, behind Reply", async () => {
+    const answer = vi.spyOn(api, "answer").mockResolvedValue(undefined);
+    const talking = { ...asking, text: "Not answered, to talk it over: Which?", pending: { ...asking.pending, talking: true } } as ForYouItem;
+    const entry = (open: boolean) => (
+      <MemoryRouter>
+        <ForYouEntry open={open} onOpenChange={() => {}} item={talking} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(entry(false));
+    expect(screen.getByRole("button", { name: "Reply “Seed it”" })).toBeInTheDocument();
+    rerender(entry(true));
+    expect(screen.queryByRole("button", { name: "A" })).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Your message"), "wait{Enter}");
     expect(answer).toHaveBeenCalledWith("q1", { chat: "wait" });
     answer.mockRestore();

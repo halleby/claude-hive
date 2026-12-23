@@ -16,7 +16,7 @@ import { CardSize } from "../components/CardSize";
 import { CardTitle } from "../components/CardTitle";
 import { CardMenu } from "../components/CardMenu";
 import { DeleteCard } from "../components/DeleteCard";
-import { cameFromForYou, homeOf, useBackToHome } from "../components/fromForYou";
+import { cameFromForYou, cameToTalk, homeOf, useBackToHome } from "../components/fromForYou";
 import { ParkCard } from "../components/ParkCard";
 import { DropCard } from "../components/DropCard";
 import { DroppedPanel } from "../components/DroppedPanel";
@@ -29,7 +29,7 @@ import { PendingCard } from "../components/PendingCard";
 import { FoldPanel } from "../components/ui/FoldPanel";
 import { briefSummary, buildSummary, checkFound, checkSummary, planSummary } from "../components/foldSummaries";
 import { queueLabel } from "../components/cardBadge";
-import { Chat, PastChat } from "../components/Chat";
+import { Chat, hasReplyBox, PastChat } from "../components/Chat";
 import { Header } from "../components/Header";
 import { IdeaPanel, ideaChanged, ideaFilled, waitsForChanged } from "../components/IdeaPanel";
 import { waitIds } from "../components/waitPicks";
@@ -415,13 +415,23 @@ const quietFor = (detail: CardDetail) => detail.pending !== null && !detail.paus
  */
 function useChatRow(lane: Lane) {
   const stacked = useStackedWidth();
-  const [openLane, setOpenLane] = useState<Lane | null>(null);
+  // Chat about this on Home brought you here to write: the row with the reply box is open.
+  const toTalk = cameToTalk(useLocation().state);
+  const [openLane, setOpenLane] = useState<Lane | null>(toTalk && hasReplyBox(lane) ? lane : null);
+  const [talks, setTalks] = useState(0);
   const open = openLane === lane;
   return {
     stacked,
     open: stacked && open,
     collapsed: stacked && !open,
     toggle: () => setOpenLane(open ? null : lane),
+    talks,
+    /** Chat about this on the question over the closed row: the row opens, and its reply box takes the cursor. */
+    talk: () => {
+      if (!hasReplyBox(lane)) return;
+      setOpenLane(lane);
+      setTalks((n) => n + 1);
+    },
   };
 }
 
@@ -434,14 +444,25 @@ type ChatRowState = ReturnType<typeof useChatRow>;
  * stays at the log's end, one tap away. Drawn here and not in the log, one place at a time
  * (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked, below 60rem).
  */
-function Lead({ detail }: { detail: CardDetail }) {
+function Lead({ detail, onTalk }: { detail: CardDetail; onTalk: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const last = wayOnLine(detail.chat);
   const line = !detail.pending && last?.kind === "error" ? last : null;
   if (!line && !detail.pending) return null;
   return (
     <div className={styles.lead}>
-      {detail.pending ? <PendingCard item={detail.pending} onError={setError} paused={detail.paused != null} /> : null}
+      {detail.pending ? (
+        <PendingCard
+          item={detail.pending}
+          onError={setError}
+          paused={detail.paused != null}
+          // The row opens once the question is closed: opening it takes this away, and a refusal's words with it.
+          answer={async (id, body) => {
+            await api.answer(id, body);
+            if ("talk" in body) onTalk();
+          }}
+        />
+      ) : null}
       {line ? <ChatLine item={line} /> : null}
       {error ? (
         <p className={styles.error} role="alert">
@@ -522,6 +543,7 @@ function LaneChat({
         actions={actions}
         collapsed={row.collapsed}
         questionOutside={questionOutside}
+        talks={row.talks}
         footer={footer}
       />
     </Panel>
@@ -569,7 +591,7 @@ function ChatLane({
   return (
     <LaneColumns
       layout={layout}
-      lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} /> : null}
+      lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} onTalk={row.talk} /> : null}
       bar={
         <LaneBarSlot
           cardId={detail.id}
@@ -954,7 +976,7 @@ function TryItView({ live, onMoved }: ViewProps) {
   return (
     <LaneColumns
       layout="side"
-      lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} /> : null}
+      lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} onTalk={row.talk} /> : null}
       bar={<LaneBarSlot cardId={detail.id} actions={barActions} calls={calls} onMoved={onMoved} quiet={quietFor(detail)} paused={detail} />}
       chat={<LaneChat live={live} title={PAST_CHAT_TITLE.tryit ?? "Your call"} actions={actions} row={row} footer={row.stacked ? undefined : feedback} questionOutside={!row.stacked} />}
     >

@@ -11,6 +11,11 @@
   min-height: var(--chat-log-min-height);
 }
 
+/* What a project chat's edit replaced, under the note's link: its line breaks kept, so the old words copy back whole */
+.replaced {
+  white-space: pre-wrap;
+}
+
 /* What you read all day: the reading size, at about 1.5 */
 .log {
   display: flex;

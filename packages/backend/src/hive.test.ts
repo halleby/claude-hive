@@ -7,7 +7,7 @@ import type { HiveEvent } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { answerAsMessage, chatAsMessage, chatResult, Hive, HttpError, sayWaiting } from "./hive";
+import { answerAsMessage, chatAsMessage, chatResult, Hive, HttpError, sayListening, sayWaiting, talkResult } from "./hive";
 import { FakeProbe, FakeRunner, makeBareRemote, makeRepo, settle, type TempRepo, waitFor } from "./testing";
 
 const brokenRoles = new Set<string>();
@@ -659,6 +659,66 @@ describe("Hive", () => {
       expect(request.message).toContain("Per printer means each one keeps its own size.");
       expect(request.message).not.toContain("The person wants to clarify");
       expect(hive.card(card.id).pending).toBeNull();
+    });
+
+    // docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md
+    it("closes the question at Chat about this's press, and tells the turn to say it listens and end", async () => {
+      const { card, turn } = await inRefine();
+      const decision = turn.handlers.canUseTool("AskUserQuestion", { questions }, new AbortController().signal);
+      await settle();
+      hive.answer(hive.card(card.id).pending!.id, { talk: true });
+      await expect(decision).resolves.toEqual({ behavior: "deny", message: talkResult() + sayListening() });
+      const after = hive.card(card.id);
+      expect(after).toMatchObject({ pending: null, state: "working" });
+      expect(after.chat.at(-1)).toMatchObject({ from: "hive", text: "Not answered, to talk it over:\nPer printer or all?" });
+      expect(turn.pushed).toEqual([]);
+
+      await turn.end();
+      hive.sendMessage(card.id, "Per printer means each one keeps its own size.");
+      expect(runner.turns).toHaveLength(2);
+      expect(runner.last.request.message).toBe("Per printer means each one keeps its own size.");
+      expect(hive.card(card.id).chat.filter((c) => c.kind === "message" && c.text.startsWith("Not answered"))).toHaveLength(1);
+    });
+
+    it("shows the other of two questions after the press, and waits for you until both are done", async () => {
+      const { card, turn } = await inRefine();
+      const ask = (question: string) => turn.handlers.canUseTool(
+        "AskUserQuestion", { questions: [{ question, header: "Q", options: [], multiSelect: false }] }, new AbortController().signal);
+      const first = ask("One?");
+      const second = ask("Two?");
+      await settle();
+      const shown = hive.card(card.id).pending as { id: string; questions: { question: string }[] };
+      const two = shown.questions[0]!.question === "Two?";
+      hive.answer(shown.id, { talk: true });
+      await expect(two ? second : first).resolves.toMatchObject({ behavior: "deny" });
+      expect(hive.card(card.id)).toMatchObject({ state: "needs-you", pending: { questions: [{ question: two ? "One?" : "Two?" }] } });
+      hive.answer(hive.card(card.id).pending!.id, { talk: true });
+      await expect(two ? first : second).resolves.toMatchObject({ behavior: "deny" });
+      expect(hive.card(card.id)).toMatchObject({ state: "working", pending: null });
+    });
+
+    it("closes the question at the press with no turn waiting, and starts none", async () => {
+      const { card, turn } = await inRefine();
+      void turn.handlers.canUseTool("AskUserQuestion", { questions }, new AbortController().signal);
+      await settle();
+      const pendingId = hive.card(card.id).pending!.id;
+      const restarted = newHive();
+      restarted.recoverAfterRestart();
+      restarted.answer(pendingId, { talk: true });
+      expect(runner.turns).toHaveLength(1);
+      expect(restarted.card(card.id).pending).toBeNull();
+      expect(restarted.card(card.id).chat.at(-1)).toMatchObject({ from: "hive", text: "Not answered, to talk it over:\nPer printer or all?" });
+      restarted.sendMessage(card.id, "Why not both?");
+      expect(runner.last.request).toMatchObject({ sessionId: turn.request.sessionId, message: "Why not both?" });
+    });
+
+    it("refuses the press on a permission, which stays", async () => {
+      const { card, turn } = await inRefine();
+      void turn.handlers.canUseTool("Bash", { command: "rm -rf build" }, new AbortController().signal);
+      await settle();
+      const permission = hive.card(card.id).pending!;
+      expect(() => hive.answer(permission.id, { talk: true })).toThrow(expect.objectContaining({ status: 400 }));
+      expect(hive.card(card.id).pending?.id).toBe(permission.id);
     });
 
     it("talks a question over when you type in the reply box while it waits", async () => {

@@ -1,7 +1,8 @@
 import { useRef } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useFocusOnArrival } from "./focusOnArrival";
+import type { PendingItem } from "@hive/shared";
+import { noOpenQuestion, useFocusOnArrival } from "./focusOnArrival";
 import { TextBox } from "./ui/TextBox";
 
 /** A chat's reply box beside other fields, as on a page: a one-line field, a picker and a button. */
@@ -99,6 +100,14 @@ describe("useFocusOnArrival", () => {
     act(() => screen.getByRole("button", { name: "Press" }).focus());
     rerender(<Harness arrival="chat-2" allowed />);
     expect(box()).toHaveFocus();
+  });
+
+  it("counts a question you talk over as nothing to answer, but not an open one or a permission", () => {
+    const question: Extract<PendingItem, { kind: "question" }> = { id: "q1", kind: "question", questions: [] };
+    expect(noOpenQuestion(null)).toBe(true);
+    expect(noOpenQuestion({ ...question, talking: true })).toBe(true);
+    expect(noOpenQuestion(question)).toBe(false);
+    expect(noOpenQuestion({ id: "p1", kind: "permission", toolName: "Bash", detail: "ls" })).toBe(false);
   });
 
   it("does nothing, and doesn't throw, without a box", () => {

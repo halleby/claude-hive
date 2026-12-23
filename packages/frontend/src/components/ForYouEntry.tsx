@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type MouseEvent } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import {
-  LANES, leavesOutLine, pickVersionReason, routeSkip, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
+  LANES, isTalking, leavesOutLine, pickVersionReason, routeSkip, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
 } from "@hive/shared";
 import { api, resultHref } from "../api/client";
 import { ResultWhat } from "./ResultParts";
@@ -156,10 +156,12 @@ function TheIdea({ text }: { text: string | null }) {
 const NO_MAIN_ACTION: ReadonlySet<ForYouKind> = new Set<ForYouKind>(["question", "permission", "stuck", "waiting"]);
 
 /**
- * What the row's one button says for those kinds: "Answer" for a question or a permission, "See why" for a card that
- * stopped. It opens the entry, where the question or the reason is; it isn't a lane action.
+ * What the row's one button says for those kinds: "Answer" for a question or a permission, "Reply" for a question you
+ * talk over, "See why" for a card that stopped. It opens the entry, where the question, the talk box or the reason is; it
+ * isn't a lane action.
  */
-export function openLabel(item: ForYouItem): "Answer" | "See why" | null {
+export function openLabel(item: ForYouItem): "Answer" | "Reply" | "See why" | null {
+  if (item.kind === "question" && isTalking(item.pending)) return "Reply";
   if (item.kind === "question" || item.kind === "permission") return "Answer";
   if (item.kind === "stuck" || item.kind === "waiting") return "See why";
   return null;
@@ -182,6 +184,16 @@ export function mainAction(item: ForYouItem): LaneActionState | null {
 /** What a click inside these doesn't open or close the entry for: they do something of their own. */
 const OWN_CLICK = "a, button, input, textarea, select, label";
 
+/**
+ * Whether a click on an entry's head opens or closes it: anywhere on it, but not one meant for a link or a button in it,
+ * and not the end of a text selection.
+ */
+export function opensEntry(event: MouseEvent<HTMLDivElement>): boolean {
+  if (event.target instanceof Element && event.target.closest(OWN_CLICK)) return false;
+  const selection = window.getSelection();
+  return !(selection && !selection.isCollapsed && selection.toString() !== "");
+}
+
 export function ForYouEntry({
   item,
   nowMs,
@@ -199,6 +211,7 @@ export function ForYouEntry({
 }) {
   const phone = usePhoneWidth();
   const location = useLocation();
+  const navigate = useNavigate();
   // The card page reads this, and takes you back to this Home address, folder and all, after a lane action.
   const fromHere = fromHome(location.pathname + location.search);
   const bodyId = useId();
@@ -260,15 +273,6 @@ export function ForYouEntry({
     } finally {
       setBusy(false);
     }
-  }
-
-  // A click anywhere on the head opens or closes the entry, but not one meant for a link or a button in it, and not
-  // the end of a text selection.
-  function headClick(event: MouseEvent<HTMLDivElement>) {
-    if (event.target instanceof Element && event.target.closest(OWN_CLICK)) return;
-    const selection = window.getSelection();
-    if (selection && !selection.isCollapsed && selection.toString() !== "") return;
-    onOpenChange(!open);
   }
 
   const toggle = useRef<HTMLButtonElement>(null);
@@ -389,7 +393,7 @@ export function ForYouEntry({
       />
       {/* What a collapsed entry shows, and the top of an open one. Every card-state mark sits here, so each mix of Card
           state marks draws as before in both states. */}
-      <div className={styles.head} onClick={headClick}>
+      <div className={styles.head} onClick={(event) => (opensEntry(event) ? onOpenChange(!open) : undefined)}>
         {phone && showProject ? (
           <span className={styles.project}>
             {projectMark}
@@ -449,7 +453,16 @@ export function ForYouEntry({
       <div id={bodyId} className={styles.body} hidden={!open}>
         {/* The form asks the question itself, so the line would only repeat it. */}
         {answered && item.pending ? (
-          <PendingCard item={item.pending} onError={setError} placement="entry" />
+          <PendingCard
+            item={item.pending}
+            onError={setError}
+            placement="entry"
+            // Chat about this closes the question, and the card page opens on the box you write in.
+            answer={async (id, body) => {
+              await api.answer(id, body);
+              if ("talk" in body) void navigate(cardPath, { state: { ...fromHere, talk: true } });
+            }}
+          />
         ) : (
           lineInHead && open ? null : <p className={styles.text}>{item.text}</p>
         )}

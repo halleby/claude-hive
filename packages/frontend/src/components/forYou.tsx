@@ -1,11 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ForYouItem } from "@hive/shared";
+import type { ForYouChat, ForYouItem, ForYouResponse } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
 import { useProjectFilter } from "./projectFilterContext";
 
+/** One of Home's entries: a card that waits for you, or a project chat that asks you something. */
+export type HomeEntryOf = { kind: "card"; item: ForYouItem } | { kind: "chat"; chat: ForYouChat };
+
+/** An entry's key in Home's list and among its open entries: the card's id, or the chat's with a mark of its own. */
+export const entryKey = (entry: HomeEntryOf): string => (entry.kind === "card" ? entry.item.card.id : `chat:${entry.chat.chat.id}`);
+
+/** The project an entry belongs to. */
+export const entryProject = (entry: HomeEntryOf): string =>
+  entry.kind === "card" ? entry.item.card.projectId : entry.chat.chat.projectId;
+
+const entrySince = (entry: HomeEntryOf): string => (entry.kind === "card" ? entry.item.since : entry.chat.since);
+
 export interface ForYouValue {
+  /** The cards that wait for you. */
   items: ForYouItem[];
+  /** What Home lists and the header counts: those cards and the project chats that ask, the longest wait first. */
+  entries: HomeEntryOf[];
   loaded: boolean;
   error: string | null;
   /**
@@ -16,7 +31,7 @@ export interface ForYouValue {
   reload: () => Promise<void>;
 }
 
-const EMPTY: ForYouValue = { items: [], loaded: false, error: null, reload: async () => {} };
+const EMPTY: ForYouValue = { items: [], entries: [], loaded: false, error: null, reload: async () => {} };
 const ForYouContext = createContext<ForYouValue>(EMPTY);
 
 /**
@@ -28,7 +43,7 @@ export function useForYou(): ForYouValue {
 }
 
 export function ForYouProvider({ children }: { children: ReactNode }) {
-  const [allItems, setAllItems] = useState<ForYouItem[]>([]);
+  const [all, setAll] = useState<ForYouResponse>({ items: [] });
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const counter = useRef(0);
@@ -41,7 +56,7 @@ export function ForYouProvider({ children }: { children: ReactNode }) {
       try {
         const response = await api.forYou();
         if (mine !== counter.current) return latest.current;
-        setAllItems(response.items);
+        setAll(response);
         setError(null);
       } catch (err) {
         if (mine !== counter.current) return latest.current;
@@ -86,6 +101,9 @@ export function ForYouProvider({ children }: { children: ReactNode }) {
       event.type === "spec.updated" ||
       // A Mockup entry's link follows the designer's set_mockup, Good and Keep it after all, which can come with no card.updated.
       event.type === "mockup.updated" ||
+      // A project chat's question comes and goes with projectChat.pending, and with its chat.
+      event.type === "projectChat.pending" ||
+      event.type === "projectChat.deleted" ||
       // An error line can arrive on a card that already needs you, with no card.updated: it's the entry's new line.
       (event.type === "chat.message" && event.item.kind === "error")
     )
@@ -94,8 +112,17 @@ export function ForYouProvider({ children }: { children: ReactNode }) {
 
   // Hidden means hidden: the count and the list both cover the shown projects only.
   const { isShown } = useProjectFilter();
-  const items = useMemo(() => allItems.filter((item) => isShown(item.card.projectId)), [allItems, isShown]);
+  const items = useMemo(() => all.items.filter((item) => isShown(item.card.projectId)), [all, isShown]);
+  // The sort is stable, so a chat that asked at the same moment as a card comes after it.
+  const entries = useMemo(
+    () =>
+      [
+        ...items.map((item): HomeEntryOf => ({ kind: "card", item })),
+        ...(all.chats ?? []).filter((c) => isShown(c.chat.projectId)).map((chat): HomeEntryOf => ({ kind: "chat", chat })),
+      ].sort((a, b) => Date.parse(entrySince(a)) - Date.parse(entrySince(b))),
+    [items, all, isShown],
+  );
 
-  const value = useMemo(() => ({ items, loaded, error, reload: load }), [items, loaded, error, load]);
+  const value = useMemo(() => ({ items, entries, loaded, error, reload: load }), [items, entries, loaded, error, load]);
   return <ForYouContext.Provider value={value}>{children}</ForYouContext.Provider>;
 }

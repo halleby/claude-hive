@@ -24,9 +24,9 @@ import styles from "./Header.module.css";
  * a reopened stream waits.
  */
 export function Header() {
-  const { items } = useForYou();
+  const { entries } = useForYou();
   const { remote } = useRemote();
-  const waiting = items.length;
+  const waiting = entries.length;
   const { pathname } = useLocation();
   const phone = usePhoneWidth();
   // ☰'s open state lives here, so the phone's red limit note can open it.

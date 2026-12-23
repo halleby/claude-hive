@@ -296,6 +296,20 @@ describe("notifications on paired phones", () => {
     await waitFor(() => statuses(sub).at(-1) === "2 working · 1 needs you", GAP * 10);
   });
 
+  // docs/changelog/2026-12-23-waiting-chats-on-home.md
+  it("counts a project chat that asks as needs you in the shade, and no longer once it's answered", async () => {
+    const p = await project();
+    const sub = addPhone({ kinds: { "chat-questions": false, "your-turn": false } });
+    start();
+    await waitFor(() => statuses(sub).includes("Idle"));
+    const { id } = chats.create(p.id, "Explain the board to me.");
+    const question = { questions: [{ question: "Which part?", header: "Part", multiSelect: false, options: [{ label: "Moves", description: "" }] }] };
+    void runner.last.handlers.canUseTool("AskUserQuestion", question, new AbortController().signal);
+    await waitFor(() => statuses(sub).at(-1) === "1 needs you", GAP * 10);
+    chats.answer(id, { itemId: chats.detail(id).pending!.id, answers: { "Which part?": "Moves" } });
+    await waitFor(() => statuses(sub).at(-1) === "Idle", GAP * 10);
+  });
+
   it("gives each phone the status once after a restart, and nothing for the waits seeded then", async () => {
     const p = await project();
     await waiting(p.id);

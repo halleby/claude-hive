@@ -1285,9 +1285,26 @@ export type ForYouWhatYouGet =
   | { from: "brief"; bullets: string[] }
   | { line: string };
 
-/** GET /api/for-you: every card waiting for you, the one waiting longest first. */
+/** A project chat that asks you something, as Home lists it (docs/changelog/2026-12-23-waiting-chats-on-home.md). */
+export interface ForYouChat {
+  chat: { id: string; projectId: string; title: string };
+  projectName: string;
+  projectColor: ProjectColor;
+  projectIcon: ProjectIcon;
+  /** When the question was asked (ISO time). */
+  since: string;
+  /** The question on one line, as a card's entry and a notification say it. */
+  text: string;
+  pending: Extract<PendingItem, { kind: "question" }>;
+}
+
+/**
+ * GET /api/for-you: every card waiting for you, and every project chat whose question waits, each list the one waiting
+ * longest first. Missing `chats` read as none.
+ */
 export interface ForYouResponse {
   items: ForYouItem[];
+  chats?: ForYouChat[];
 }
 
 // ---------- Role prompts ----------
@@ -1463,6 +1480,12 @@ export type PendingItem =
        * applied (docs/specs/2026-11-29-send-sign-off-on-the-review-s-questions.md).
        */
       offersSignoff?: boolean;
+      /**
+       * Set by Chat about this where the turn must end with its report (Plan, Build, Check, an amendment's own turn):
+       * the question stays open, its turn waits for your words, and the page shows a talk box in its place
+       * (docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md).
+       */
+      talking?: true;
     }
   | { id: string; kind: "permission"; toolName: string; detail: string };
 
@@ -1473,6 +1496,11 @@ export type PendingItem =
  */
 export function canChatAbout(item: PendingItem | null | undefined): boolean {
   return !!item && item.kind === "question" && !item.issueIds && !item.duringReview;
+}
+
+/** Whether you chose to talk the open question over where its turn waits for your words: it has no answers any more. */
+export function isTalking(item: PendingItem | null | undefined): boolean {
+  return !!item && item.kind === "question" && item.talking === true;
 }
 
 export interface CardDetail extends CardSummary {
@@ -1933,8 +1961,11 @@ export interface MessageBody {
 /**
  * Answer to a PendingItem (POST /api/for-you/:itemId).
  * question: `answers` maps each question's text to the picked label, comma-separated labels, or your own words.
- * question: `chat` closes it unanswered and gives the session your words to talk it over (Chat about this), only where
- * `canChatAbout` says so.
+ * question: `chat` closes it unanswered and gives the session your words to talk it over, only where `canChatAbout` says
+ * so: typed in the reply box while it waits, or in the talk box once it's `talking`.
+ * question: `talk: true` is Chat about this, with no words, only where `canChatAbout` says so. Where the session can
+ * wait for you, it closes the question and the turn ends. Where the turn must end with its report, it marks the question
+ * `talking`, and the turn waits for your `chat` (docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md).
  * question: `signoff: true` is Send & sign off, only on an item with `offersSignoff` while its review is applied: once
  * the review is applied, the card signs off by itself. Without it, the answer leaves Sign off to you
  * (docs/specs/2026-11-29-send-sign-off-on-the-review-s-questions.md).
@@ -1943,13 +1974,22 @@ export interface MessageBody {
 export type AnswerBody =
   | { answers: Record<string, string>; signoff?: boolean }
   | { allow: boolean }
-  | { chat: string };
+  | { chat: string }
+  | { talk: true };
+
+/** Whether an answer's body is Chat about this's press, `{ talk: true }`. */
+export function isTalk(body: unknown): body is { talk: true } {
+  return typeof body === "object" && body !== null && (body as { talk?: unknown }).talk === true;
+}
 
 /**
- * Answer to a project chat's question (POST /api/chats/:id/answer), or Chat about this with `chat`. A chat asks only
- * questions, never permissions.
+ * Answer to a project chat's question (POST /api/chats/:id/answer), your words to talk it over with `chat`, or Chat
+ * about this's press with `talk: true`, which closes the question. A chat asks only questions, never permissions.
  */
-export type ChatAnswerBody = { itemId: string; answers: Record<string, string> } | { itemId: string; chat: string };
+export type ChatAnswerBody =
+  | { itemId: string; answers: Record<string, string> }
+  | { itemId: string; chat: string }
+  | { itemId: string; talk: true };
 
 export interface ApiError {
   error: string;
