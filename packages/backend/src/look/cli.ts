@@ -70,7 +70,7 @@ async function shoot(look: Look): Promise<boolean> {
             for (const line of [...errors.splice(0), ...contrast.map((c) => `${skin} ${theme} contrast: ${c}`), ...targets.map((t) => `small: ${t}`), ...structure]) {
               said.add(`${name} at ${width}: ${line}`);
             }
-            await tab.screenshot({ path: join(out, `${name}-${width}-${skin}-${theme}.png`), fullPage: width < 640, animations: "disabled" });
+            await tab.screenshot({ path: join(out, `${name}-${width}-${skin}-${theme}.png`), fullPage: width < 640, caret: "initial" });
           }
         }
       }

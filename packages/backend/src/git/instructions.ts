@@ -27,23 +27,27 @@ export function isDocFile(path: string): boolean {
   return /^(?:.*\/)?docs\/.+\.(?:mdx?|txt|rst|adoc)$/i.test(path) || /^[^/]+\.md$/i.test(path);
 }
 
+/** A path from the repo's top, as git names it: no `./`, no `//` and no slash at its end. `.` is the top itself. */
+const inRepo = (path: string): string => posix.normalize(path).replace(/(?<=.)\/+$/, "");
+
 /**
- * The files a text imports with `@path`, as paths from the repo's top. Claude Code leaves out a path in code, and this
- * doesn't: telling code from prose needs a Markdown reader that agrees with Claude Code's on every page, and one path too
- * many only asks for a press. A path outside the repo is left out.
+ * Every path a text may import with `@path`, from the repo's top. Where a path ends isn't certain: Claude Code reads
+ * Markdown, so a heading's name, a code span, bold or a sentence's own marks may end it, and a file may hold any of them
+ * in its name. So each place it could end gives a path, and only the ones that name a file count. A path in code counts
+ * too, though Claude Code leaves it out: one path too many only asks for a press. A path outside the repo is left out.
  */
 export function importsOf(text: string, from: string): string[] {
   const found = new Set<string>();
   // Looked ahead, so a second `@` inside the first one's word, as in `@a.md`/`@b.md`, is found too.
-  for (const [, word] of text.matchAll(/(?<![\w@])@(?=((?:\\ |\S)+))/g)) {
-    const path = word!.replace(/\\ /g, " ").replace(/\\/g, "/");
-    if (/^(~|\/|[a-z]:)/i.test(path)) continue;
-    // Where the path ends isn't certain: at the word's end, at a code span's, before a heading's name, or before the
-    // sentence's own marks. A file may be named any of these ways, so each is one.
-    const ends = [path, path.replace(/`.*$/, ""), path.replace(/#.*$/, ""), path.replace(/[`#].*$/, "")];
-    for (const name of ends.flatMap((end) => [end, end.replace(/[.,;:!?)\]"'*_`]+$/, "")])) {
-      const inRepo = posix.normalize(posix.join(posix.dirname(from), name));
-      if (name && !inRepo.startsWith("../") && inRepo !== "..") found.add(inRepo);
+  for (const [, word] of text.matchAll(/(?<![A-Za-z0-9])@(?=((?:\\ |\S)+))/g)) {
+    for (let end = 1; end <= word!.length; end++) {
+      if (end < word!.length && /[A-Za-z0-9]/.test(word![end]!)) continue;
+      const path = word!.slice(0, end);
+      for (const name of [path.replace(/\\ /g, " "), path.replace(/\\ /g, " ").replace(/\\/g, "/"), path.replace(/\\(?=[^A-Za-z0-9])/g, "")]) {
+        if (/^(~|\/|[a-z]:)/i.test(name)) continue;
+        const at = inRepo(posix.join(posix.dirname(from), name));
+        if (at !== ".." && !at.startsWith("../")) found.add(at);
+      }
     }
   }
   return [...found];
@@ -64,7 +68,7 @@ async function treeOf(root: string, commit: string): Promise<{ files: string[]; 
     if (mode !== "120000") continue;
     const target = await git(root, ["cat-file", "blob", sha!]);
     if (!target.ok) throw new Error(target.stderr.trim() || `${path} couldn't be read`);
-    links.set(path!.toLowerCase(), posix.normalize(posix.join(posix.dirname(path!), target.stdout.trim().replace(/\\/g, "/"))));
+    links.set(path!.toLowerCase(), inRepo(posix.join(posix.dirname(path!), target.stdout.trim().replace(/\\/g, "/"))));
   }
   return { files, links };
 }
@@ -76,20 +80,21 @@ async function treeOf(root: string, commit: string): Promise<{ files: string[]; 
 export async function importedInstructions(root: string, commit: string): Promise<Set<string>> {
   const { files, links } = await treeOf(root, commit);
   const imported = new Set<string>();
+  // By its lower case, since the file system of a Mac or a Windows PC finds a file whatever its case.
+  const named = new Set(files.map((file) => file.toLowerCase()));
   /**
    * The files a path names: itself, or through a link in it, and every file under it when it is a linked folder, through
    * the links in that folder too.
    */
-  const reach = (named: string): string[] => {
+  const reach = (first: string): string[] => {
     const fresh: string[] = [];
-    // By its lower case, since the file system of a Mac or a Windows PC finds a file whatever its case.
-    const queue: [path: string, linksBefore: number][] = [[named.toLowerCase(), 0]];
+    const queue: [path: string, linksBefore: number][] = [[first.toLowerCase(), 0]];
     const seen = new Set<string>();
     for (let next = queue.shift(); next; next = queue.shift()) {
       const [path, before] = next;
       if (seen.has(path) || before > LINK_DEPTH) continue;
       seen.add(path);
-      for (const file of files) {
+      for (const file of before > 0 || named.has(path) ? files : []) {
         const at = file.toLowerCase();
         if (at !== path && !(before > 0 && (path === "." || at.startsWith(`${path}/`)))) continue;
         if (!imported.has(at)) fresh.push(file);
@@ -97,7 +102,7 @@ export async function importedInstructions(root: string, commit: string): Promis
         if (at !== path && links.has(at)) queue.push([at, before]);
       }
       const link = [...links.keys()].find((at) => path === at || path.startsWith(`${at}/`));
-      if (link !== undefined) queue.push([posix.normalize(links.get(link)! + path.slice(link.length)).toLowerCase(), before + 1]);
+      if (link !== undefined) queue.push([inRepo(links.get(link)! + path.slice(link.length)).toLowerCase(), before + 1]);
     }
     return fresh;
   };

@@ -288,7 +288,8 @@ export async function startLook({ port, pageDir, log = () => {} }: {
   // ---------- the board ----------
 
   const pages: Record<string, string> = {
-    home: "/", board: "/board", next: "/next", projects: "/projects", settings: "/settings", usage: "/usage", roles: "/roles/developer",
+    home: "/", board: "/board", next: "/next", projects: "/projects", settings: "/settings", usage: "/usage", stats: "/stats",
+    bin: "/bin", roles: "/roles/developer",
   };
   const cards: Record<string, string> = {};
   const card = async (name: string, make: () => Promise<string> | string) => {
@@ -379,10 +380,28 @@ export async function startLook({ port, pageDir, log = () => {} }: {
       "| Zebra | ZPL, in `src/zpl.ts` |\n| Brother | Raster |",
   );
   await talk.end();
+  const asking = chats.create(press, "Should the header show ink levels?").id;
+  await settle();
+  const asks = runner.turns.at(-1)!;
+  asks.handlers.onSessionCreated();
+  await ask(asks, "Which printers should show their ink?", "Ink", [
+    { label: "All of them", description: "Two printers don't report it, and would show a dash." },
+    { label: "Only those that report it (Recommended)", description: "Three of five do." },
+  ]);
+
+  // The bin: a card whose developer Delete stopped, an idea with one that waits for it, and one that was on its own.
+  const binned = async (id: string, also: string[] = []) => {
+    await hive.binCard(id, also);
+    await settle();
+  };
+  await binned(await building(notes, "Share a note by link"));
+  const first = hive.createCard(flux, "Printer groups", "Group printers by room.").id;
+  const second = hive.createCard(flux, "Print to a whole group", "Send one label to every printer of a group.", null, undefined, [first]).id;
+  await binned(first, [second]);
   clearInterval(byItself);
 
   Object.assign(pages, {
-    ideas: `/projects/${flux}/ideas`, chat: `/projects/${flux}/chat/${chat}`,
+    ideas: `/projects/${flux}/ideas`, chat: `/projects/${flux}/chat/${chat}`, chatAsk: `/projects/${press}/chat/${asking}`,
     history: `/cards/${cards.tryit}/history`, sessions: `/cards/${cards.tryit}/sessions`, tokens: `/cards/${cards.tryit}/tokens`,
   });
   db.setSetting(ORDER_SETTING, {

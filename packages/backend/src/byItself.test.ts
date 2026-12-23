@@ -330,8 +330,8 @@ describe("what the hive does by itself", { timeout: process.platform === "win32"
       writeFileSync(join(repo.root, path), "x");
     }
     repo.git("add", ".");
-    link(".claude/skills", "../shared/skills");
-    link("shared/skills/a", "../../real/a"); // a folder, inside the linked folder
+    link(".claude/skills", "../shared/skills/"); // a slash at a target's end changes nothing
+    link("shared/skills/a", "../../real/a/"); // a folder, inside the linked folder
     link("shared/skills/b.md", "../hop.md"); // a file, two links away
     link("shared/hop.md", "../real/b.md");
     link("shared/skills/loop", "../round");
@@ -345,7 +345,7 @@ describe("what the hive does by itself", { timeout: process.platform === "win32"
 
   it("reads a CLAUDE.md's imports, in code too, and leaves paths outside the repo out", () => {
     expect(importsOf("- @docs/CONCEPT.md — what it does.\nSee @../shared/rules.md.\n", "packages/CLAUDE.md"))
-      .toEqual(["packages/docs/CONCEPT.md", "shared/rules.md.", "shared/rules.md"]);
+      .toEqual(expect.arrayContaining(["packages/docs/CONCEPT.md", "shared/rules.md"]));
     const found = importsOf("Mail me@home.md, `@docs/a.md`, @~/mine.md, @/etc/b.md, @../c.md\n```\n@docs/d.md\n```\n", "CLAUDE.md");
     expect(found).toEqual(expect.arrayContaining(["docs/a.md", "docs/d.md"]));
     expect(found.filter((path) => /home|mine|etc|c\.md/.test(path))).toEqual([]);
@@ -357,5 +357,8 @@ describe("what the hive does by itself", { timeout: process.platform === "win32"
     expect(names("`@a.md`/`@b.md`")).toEqual(expect.arrayContaining(["a.md", "b.md"]));
     expect(names("@a.md#rules")).toEqual(expect.arrayContaining(["a.md", "a.md#rules"]));
     expect(names("@my\\ rules.md")).toContain("my rules.md");
+    for (const text of ["**@a.md**!", "_@a.md_", "(@a.md)[x]", "@a.md&nbsp;x", "@a.md<br>", "@a\\.md", "@./a.md\\"]) {
+      expect(names(text), text).toContain("a.md");
+    }
   });
 });

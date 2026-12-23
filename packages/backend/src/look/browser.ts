@@ -37,7 +37,12 @@ export async function openTab(browser: Browser, width: number): Promise<{ tab: P
 export async function openPage(tab: Page, look: Look, name: string): Promise<void> {
   await tab.goto(look.url + look.pages[name], { waitUntil: "load", timeout: 60_000 });
   await tab.evaluate(IN_PAGE);
-  await tab.evaluate(`document.head.append(Object.assign(document.createElement("style"), { textContent: ${JSON.stringify(STILL)} }))`);
+  // A sheet made in code, since the page's policy refuses a style element, as it should (pagePolicy.ts).
+  await tab.evaluate(`(() => {
+    const still = new CSSStyleSheet();
+    still.replaceSync(${JSON.stringify(STILL)});
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+  })()`);
   // Drawn once the text has stood still for 250 ms: every page fills in from one or two reads.
   await tab.evaluate(`new Promise((done) => {
     let last = "", since = performance.now(); const start = since;
