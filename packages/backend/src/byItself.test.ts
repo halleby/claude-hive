@@ -320,10 +320,42 @@ describe("what the hive does by itself", { timeout: process.platform === "win32"
     expect(obeyed("docs/other.md")).toBe(false);
   });
 
+  it("follows links inside a linked folder, and ends on links that point at each other", async () => {
+    const link = (path: string, target: string) => {
+      const sha = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo.root, input: target, encoding: "utf8" }).trim();
+      repo.git("update-index", "--add", "--cacheinfo", `120000,${sha},${path}`);
+    };
+    for (const path of ["real/a/SKILL.md", "real/b.md", "real/unread.md"]) {
+      mkdirSync(dirname(join(repo.root, path)), { recursive: true });
+      writeFileSync(join(repo.root, path), "x");
+    }
+    repo.git("add", ".");
+    link(".claude/skills", "../shared/skills");
+    link("shared/skills/a", "../../real/a"); // a folder, inside the linked folder
+    link("shared/skills/b.md", "../hop.md"); // a file, two links away
+    link("shared/hop.md", "../real/b.md");
+    link("shared/skills/loop", "../round");
+    link("shared/round", "skills/loop");
+    link("shared/skills/deep", "deep/deep");
+    repo.git("commit", "-qm", "nested links");
+    const obeyed = await instructionTest(repo.root, ["HEAD"]);
+    for (const path of ["real/a/SKILL.md", "real/b.md", "shared/hop.md"]) expect(obeyed(path), path).toBe(true);
+    expect(obeyed("real/unread.md")).toBe(false);
+  });
+
   it("reads a CLAUDE.md's imports, in code too, and leaves paths outside the repo out", () => {
     expect(importsOf("- @docs/CONCEPT.md — what it does.\nSee @../shared/rules.md.\n", "packages/CLAUDE.md"))
       .toEqual(["packages/docs/CONCEPT.md", "shared/rules.md.", "shared/rules.md"]);
-    expect(importsOf("Mail me@home.md, `@docs/a.md`, @~/mine.md, @/etc/b.md, @../c.md\n```\n@docs/d.md\n```\n", "CLAUDE.md"))
-      .toEqual(["docs/a.md", "docs/d.md"]);
+    const found = importsOf("Mail me@home.md, `@docs/a.md`, @~/mine.md, @/etc/b.md, @../c.md\n```\n@docs/d.md\n```\n", "CLAUDE.md");
+    expect(found).toEqual(expect.arrayContaining(["docs/a.md", "docs/d.md"]));
+    expect(found.filter((path) => /home|mine|etc|c\.md/.test(path))).toEqual([]);
+  });
+
+  it("finds an import however its file is named, and two in one word", () => {
+    const names = (text: string) => importsOf(text, "CLAUDE.md");
+    expect(names("@docs/a`b.md")).toContain("docs/a`b.md");
+    expect(names("`@a.md`/`@b.md`")).toEqual(expect.arrayContaining(["a.md", "b.md"]));
+    expect(names("@a.md#rules")).toEqual(expect.arrayContaining(["a.md", "a.md#rules"]));
+    expect(names("@my\\ rules.md")).toContain("my rules.md");
   });
 });

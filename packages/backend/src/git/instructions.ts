@@ -34,11 +34,14 @@ export function isDocFile(path: string): boolean {
  */
 export function importsOf(text: string, from: string): string[] {
   const found = new Set<string>();
-  for (const [, path] of text.matchAll(/(?:^|[^\w@])@((?:\\ |[^\s`])+)/gm)) {
-    const bare = path!.replace(/\\ /g, " ").replace(/#.*$/, "");
-    if (/^(~|\/|[a-z]:)/i.test(bare)) continue;
-    // The end of a sentence isn't part of the path, but the file may be named either way.
-    for (const name of [bare, bare.replace(/[.,;:!?)\]"'*_]+$/, "")]) {
+  // Looked ahead, so a second `@` inside the first one's word, as in `@a.md`/`@b.md`, is found too.
+  for (const [, word] of text.matchAll(/(?<![\w@])@(?=((?:\\ |\S)+))/g)) {
+    const path = word!.replace(/\\ /g, " ").replace(/\\/g, "/");
+    if (/^(~|\/|[a-z]:)/i.test(path)) continue;
+    // Where the path ends isn't certain: at the word's end, at a code span's, before a heading's name, or before the
+    // sentence's own marks. A file may be named any of these ways, so each is one.
+    const ends = [path, path.replace(/`.*$/, ""), path.replace(/#.*$/, ""), path.replace(/[`#].*$/, "")];
+    for (const name of ends.flatMap((end) => [end, end.replace(/[.,;:!?)\]"'*_`]+$/, "")])) {
       const inRepo = posix.normalize(posix.join(posix.dirname(from), name));
       if (name && !inRepo.startsWith("../") && inRepo !== "..") found.add(inRepo);
     }
@@ -46,8 +49,8 @@ export function importsOf(text: string, from: string): string[] {
   return [...found];
 }
 
-/** How many symbolic links in a row are followed, so two that point at each other end. */
-const LINK_DEPTH = 10;
+/** How many symbolic links in a row are followed: more than any system opens (Windows 63, Linux 40), so a loop ends. */
+const LINK_DEPTH = 64;
 
 /** A commit's files, with a symbolic link's own target. */
 async function treeOf(root: string, commit: string): Promise<{ files: string[]; links: Map<string, string> }> {
@@ -73,19 +76,29 @@ async function treeOf(root: string, commit: string): Promise<{ files: string[]; 
 export async function importedInstructions(root: string, commit: string): Promise<Set<string>> {
   const { files, links } = await treeOf(root, commit);
   const imported = new Set<string>();
-  /** The files a path names: itself, or through a link in it, and every file under it when it is a linked folder. */
+  /**
+   * The files a path names: itself, or through a link in it, and every file under it when it is a linked folder, through
+   * the links in that folder too.
+   */
   const reach = (named: string): string[] => {
+    const fresh: string[] = [];
     // By its lower case, since the file system of a Mac or a Windows PC finds a file whatever its case.
-    let path = named.toLowerCase();
-    const found: string[] = [];
-    for (let i = 0; i < LINK_DEPTH; i++) {
-      found.push(...files.filter((file) => file.toLowerCase() === path || (i > 0 && file.toLowerCase().startsWith(`${path}/`))));
+    const queue: [path: string, linksBefore: number][] = [[named.toLowerCase(), 0]];
+    const seen = new Set<string>();
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const [path, before] = next;
+      if (seen.has(path) || before > LINK_DEPTH) continue;
+      seen.add(path);
+      for (const file of files) {
+        const at = file.toLowerCase();
+        if (at !== path && !(before > 0 && (path === "." || at.startsWith(`${path}/`)))) continue;
+        if (!imported.has(at)) fresh.push(file);
+        imported.add(at);
+        if (at !== path && links.has(at)) queue.push([at, before]);
+      }
       const link = [...links.keys()].find((at) => path === at || path.startsWith(`${at}/`));
-      if (link === undefined) break;
-      path = posix.normalize(links.get(link)! + path.slice(link.length)).toLowerCase();
+      if (link !== undefined) queue.push([posix.normalize(links.get(link)! + path.slice(link.length)).toLowerCase(), before + 1]);
     }
-    const fresh = [...new Set(found)].filter((file) => !imported.has(file.toLowerCase()));
-    for (const file of fresh) imported.add(file.toLowerCase());
     return fresh;
   };
   const obeyed = files.filter((path) => isInstructionFile(path) && !links.has(path.toLowerCase()) && /\.mdx?$/i.test(path));

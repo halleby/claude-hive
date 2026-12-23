@@ -7,7 +7,8 @@ A card could change those before and you'd see only a file count.
 ## Detail
 
 - `isInstructionFile` holds the list by path, and `instructionTest` adds what each of those files imports with `@path`, up
-  to six deep, and what a symbolic link in their place points at, on main and on the branch. A card can't take a doc out of `CLAUDE.md` and change it unseen.
+  to six deep, and what a symbolic link in their place points at, links inside a linked folder too, on main and on the
+  branch. Where a path ends isn't certain, as in `@docs/a.md#rules`, so each way to read it counts. A card can't take a doc out of `CLAUDE.md` and change it unseen.
 - It is a warning and stops no press. Only a project that lands by itself waits for you. In this repo that is most cards,
   since `CLAUDE.md` imports `docs/CONCEPT.md`, `docs/ARCHITECTURE.md` and `docs/DESIGN-PRINCIPLES.md`.
 - The files are read from the card's branch, not from the worktree's `HEAD`: the branch is what lands. A landing nobody
