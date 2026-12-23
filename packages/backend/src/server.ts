@@ -150,7 +150,9 @@ const rulebooks = new Rulebooks({
 // (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md, Wiring).
 const chats = new ProjectChats({
   db, hub, runner, role, rulebook: (projectId) => rulebooks.get(projectId), gate, limit,
-  addIdea: (chatId: string, title: string, text: string): CardSummary => hive.addIdeaFromChat(chatId, title, text),
+  addIdea: (chatId: string, title: string, text: string, waitsFor?: string[]): CardSummary =>
+    hive.addIdeaFromChat(chatId, title, text, waitsFor),
+  tools: (chatId) => hive.chatTools(chatId),
 });
 const hive = new Hive({
   db, hub, git, runner, probe: new SdkTrustProbe(), role,

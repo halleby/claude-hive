@@ -42,9 +42,13 @@ import {
   buildStepsLines, failingBuildSteps, owedCount, owedOf, readBackSteps, resultView, stepAsks, stepBugs, STEP_ASK_AFTER,
   STEP_WHERE, type StepAskKind,
 } from "./board/steps";
+import { CardReads, laneName } from "./cards/reads";
+import type { ChatTools } from "./chats";
+import { replacedLines, type ReplacedIdea } from "./chats/replaced";
 import { chatSummary } from "./chats/summary";
 import {
-  HiveDb, projectSummary, testerOf, SETUP_RETRY_LANES, SETUP_ROLE, type AmendmentRow, type CardPause, type CardRow,
+  HiveDb, projectSummary, testerOf, SETUP_RETRY_LANES, SETUP_ROLE, type AmendmentRow, type CardPause,
+  type CardRow, type ChatRow,
   type CardWait, type HeldTurnRow, type KeeperJudging,
   type MockupState,
   type PendingRow, type ProjectRow, type QuestionsClosed, type SessionRow, type TurnOrigin, type TurnRow, type VisitRow,
@@ -61,7 +65,8 @@ import { HISTORY_EVENTS, specReadsNeeded, visitHistory, type ParkEvent } from ".
 import { cardTime, expectedFigures, visitTimes, type CardFigures, type TimeInput } from "./history/time";
 import { PLANNED_ROLES, type RoleEntry } from "./sessions/roles";
 import type {
-  ApiError, ChecklistChange, HiveTools, Role, RunningTurn, SessionRunner, SizeCardInput, ToolDecision, TranscriptReader,
+  AddPhasesInput, ApiError, ChecklistChange, EditIdeaInput, HiveTools,
+  Role, RunningTurn, SessionRunner, SizeCardInput, ToolDecision, TranscriptReader,
   TrustProbe, TurnOutcome, TurnUsage,
 } from "./sessions/types";
 import { readSpec, reviewState, SpecWatch, specPathFor } from "./spec";
@@ -258,6 +263,8 @@ export interface HiveDeps {
     delete(chatId: string): void;
     /** Whether the chat is on its way out: Home lists nothing of it. */
     isDeleting(chatId: string): boolean;
+    /** The chat started or changed one of its ideas: it gets a note, which links to the card. */
+    ideaNote(chatId: string, said: string, title: string, cardId: string, replaced?: ReplacedIdea): void;
   };
   log?: (message: string) => void;
   /** The folder `~` means when adding a project. The user's home unless a test says otherwise. */
@@ -493,7 +500,7 @@ export const ROLE_TURNS: Record<string, RoleTurn> = {
   committer: { report: COMMIT_SCHEMA },
   // A project chat's own tool, which ProjectChats binds to the chat on every turn, draft turns too
   // (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md). Card sessions never run as project-chat.
-  "project-chat": { tools: ["add_idea"] },
+  "project-chat": { tools: ["list_cards", "add_idea", "add_phases", "start_idea", "edit_idea"] },
   // Ride in a project chat's session, at the top of each draft message (chats/index.ts).
   "idea-draft": { report: IDEA_DRAFT_SCHEMA, ridesIn: "project-chat" },
   "phases-draft": { report: PHASES_DRAFT_SCHEMA, ridesIn: "project-chat" },
@@ -1146,9 +1153,6 @@ interface Waiter {
  */
 const KEEPER_QUESTION_WAITS = "The spec keeper's question waits here. Your answers move the card on.";
 
-/** A lane's name as the page shows it: "Build", "Try it". */
-const laneName = (lane: Lane): string => LANES.find((l) => l.id === lane)?.name ?? lane;
-
 const localDate = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD in local time
 
 /** An amendment as the page shows it. */
@@ -1368,7 +1372,13 @@ export class Hive {
   private seederSwept = new Map<string, Promise<void>>(); // card id → the sweep its seeder's start waits for
   private seederStarting = new Map<string, Promise<void>>(); // card id → its seeder's start, until its turn starts or it stands down
 
+  /** The project's cards as text, for a session's tools. */
+  private readonly cardReads: CardReads;
+
   constructor(private deps: HiveDeps) {
+    this.cardReads = new CardReads({
+      db: deps.db, isDeleting: (id) => this.deleting.has(id), waitLinks: (card) => this.waitLinks(card),
+    });
     this.ports = deps.ports ?? fakePorts();
     this.apps = deps.apps ?? fakeApps();
     this.pulse = new SessionPulse(
@@ -2326,16 +2336,126 @@ export class Hive {
    * createCard gives it. It leaves the chat's draft form alone, open or waiting on an Add & start, since those rules
    * are the form's own (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md, The hive's side).
    */
-  addIdeaFromChat(chatId: string, title: string, text: string): CardSummary {
+  addIdeaFromChat(chatId: string, title: string, text: string, waits: string[] = []): CardSummary {
     const chat = this.db.getChat(chatId);
     if (!chat) throw new HttpError(404, "No such chat.");
     const projectId = chat.projectId;
-    this.checkIdeaAdd(projectId, title, text, chatId, undefined, [], true);
+    const waitsFor = waitIds(waits) ?? [];
+    this.checkIdeaAdd(projectId, title, text, chatId, undefined, waitsFor, true);
+    this.refuseRepeat(chatId, [{ title, text }]);
     const id = randomUUID();
-    this.db.transaction(() => this.writeIdea(id, projectId, title, text, chatId, []));
+    this.db.transaction(() => this.writeIdea(id, projectId, title, text, chatId, waitsFor));
     this.emitCard(id);
+    for (const waited of waitsFor) this.emitCard(waited);
     this.deps.chats?.ideaMade(chatId, title.trim(), id);
     return this.summary(id);
+  }
+
+  // ---------- a project chat's other tools (docs/changelog/2026-12-23-project-chat-starts-and-edits-ideas.md) ----------
+
+  /**
+   * What a project chat's list_cards, add_phases, start_idea and edit_idea do, beside add_idea. Each goes the button's
+   * own way, so every check and refusal is the page's, and throws its refusal: ProjectChats answers it in text.
+   */
+  chatTools(chatId: string): ChatTools {
+    return {
+      listCards: async () => this.cardReads.cardList(this.requireChat(chatId).projectId, { chatId }),
+      addPhases: (input) => this.addPhasesFromChat(chatId, input),
+      startIdea: ({ card }) => this.startIdeaFromChat(chatId, card),
+      editIdea: async (input) => this.editIdeaFromChat(chatId, input),
+    };
+  }
+
+  private requireChat(chatId: string): ChatRow {
+    const chat = this.db.getChat(chatId);
+    if (!chat) throw new HttpError(404, "No such chat.");
+    return chat;
+  }
+
+  /**
+   * A message can reach a chat twice, sent again when the plan's limit lifts or after Esc, when its tools have acted on
+   * it already. So a chat's own add refuses an idea with the title and text of one it made, whatever lane that card is
+   * in now, and adds nothing of the call.
+   */
+  private refuseRepeat(chatId: string, ideas: readonly { title: string; text: string }[]): void {
+    const made = this.db.cardsFromChat(chatId).filter((card) => !card.dropped && !this.deleting.has(card.id));
+    for (const idea of ideas) {
+      if (!made.some((card) => card.ideaTitle === idea.title.trim() && card.ideaText === idea.text.trim())) continue;
+      throw new HttpError(409, ideas.length > 1 ? `“${idea.title.trim()}” was already added.` : "That idea was already added.");
+    }
+  }
+
+  private async addPhasesFromChat(chatId: string, input: AddPhasesInput): Promise<string> {
+    const waitsFor = waitIds(input.waitsFor) ?? [];
+    const { cards } = await this.createPhases(chatId, { phases: input.phases, waitsFor }, "tool");
+    return [
+      `Added ${cards.length === 1 ? "1 phase" : `${cards.length} phases`} to the Ideas lane, each waiting for the one before it:`,
+      ...cards.map((card, i) => `${i + 1}. “${card.title}”, id ${card.id}`),
+    ].join("\n");
+  }
+
+  /** The idea a chat's start or edit names: it's there, it came from this chat, and it's still in Ideas. */
+  private ideaOfChat(chatId: string, cardId: string): CardRow {
+    const card = this.db.getCard(cardId);
+    if (!card || this.deleting.has(card.id) || card.projectId !== this.requireChat(chatId).projectId) {
+      throw new HttpError(404, "There's no such card in this project.");
+    }
+    if (card.chatId !== chatId) throw new HttpError(409, `“${card.title}” didn't come from this chat.`);
+    if (card.lane !== "ideas") throw new HttpError(409, `“${card.title}” has started already: it's in ${laneName(card.lane)}.`);
+    return card;
+  }
+
+  /** start_idea: Start's own move to Refine, with its refusals, after the card's copy of the chat has caught up. */
+  private async startIdeaFromChat(chatId: string, cardId: string): Promise<string> {
+    const card = this.ideaOfChat(chatId, cardId);
+    this.catchUpChatCopy(card.id, chatId);
+    const started = await this.moveCard(card.id, "refine");
+    this.deps.chats?.ideaNote(chatId, "Started an idea", started.title, card.id);
+    // The plan's limit or a restart holds the product owner's first turn, as it does after a pressed Start.
+    const waits = started.waiting || this.deps.gate?.up ? " Its first turn waits for now, and starts by itself." : "";
+    return `Started “${started.title}”: it's in ${laneName(started.lane)}.${waits}`;
+  }
+
+  /** edit_idea: an idea's Edit. A field left out keeps its value, and the chat's note keeps what the edit replaced. */
+  private editIdeaFromChat(chatId: string, input: EditIdeaInput): string {
+    const card = this.ideaOfChat(chatId, input.card);
+    const title = (input.title ?? card.ideaTitle).trim();
+    const text = (input.text ?? card.ideaText).trim();
+    const waitsFor = waitIds(input.waitsFor) ?? card.waitsFor;
+    const waitsChanged = waitsFor.length !== card.waitsFor.length || waitsFor.some((id) => !card.waitsFor.includes(id));
+    const replaced: ReplacedIdea = {
+      ...(title !== card.ideaTitle ? { title: card.ideaTitle } : {}),
+      ...(text !== card.ideaText ? { text: card.ideaText } : {}),
+      ...(waitsChanged ? { waitedFor: this.waitLinks(card).map((link) => link.title ?? "a card that's gone") } : {}),
+    };
+    if (Object.keys(replaced).length === 0) throw new HttpError(409, "That changes nothing.");
+    const changed = this.updateIdea(card.id, { title, text, waitsFor });
+    this.catchUpChatCopy(card.id, chatId);
+    this.deps.chats?.ideaNote(chatId, "Changed an idea", changed.title, card.id, replaced);
+    return [`Changed “${changed.title}”. What it replaced, to put back if the person asks:`, ...replacedLines(replaced)].join("\n");
+  }
+
+  /**
+   * The chat's messages since the card's copy was made join the copy, so the product owner reads the talk up to the
+   * start or the edit you asked for. Each copy keeps its original's time, so the copy's newest time says where it
+   * stopped; a fast turn can write two messages in one millisecond, so those of that time are counted.
+   */
+  private catchUpChatCopy(cardId: string, chatId: string): void {
+    const said = (items: ChatItem[]) =>
+      items.filter((item) => item.kind === "message" && (item.from === "you" || item.from === "project-chat"));
+    const copied = said(this.db.chatFor(cardId, "ideas"));
+    const newest = copied.at(-1)?.at ?? "";
+    let skip = copied.filter((item) => item.at === newest).length;
+    const added: ChatItem[] = [];
+    this.db.transaction(() => {
+      for (const item of said(this.db.chatItems(chatId))) {
+        if (item.kind !== "message" || item.at < newest || (item.at === newest && skip-- > 0)) continue;
+        const copy: ChatItem = { kind: "message", id: randomUUID(), at: item.at, from: item.from, text: item.text };
+        this.db.addEvent(cardId, "chat", { from: copy.from, text: copy.text, lane: "ideas" }, copy.id, copy.at);
+        added.push(copy);
+      }
+    });
+    for (const item of added) this.deps.hub.emit({ type: "chat.message", cardId, item });
   }
 
   /**
@@ -2388,9 +2508,10 @@ export class Hive {
    * Make it phases: every phase of the chat's list added as an idea in one transaction, phase n + 1 waiting for phase
    * n and phase 1 for `waitsFor`'s cards, and the chat's draft closed in the same transaction. With `start`, the draft becomes
    * the idea form's `start-failed` on phase 1 instead, and Start's move on phase 1 runs quietly, as createAndStart
-   * runs it (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Make it phases, Adding).
+   * runs it (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md, Make it phases, Adding). Added `by` the
+   * chat's own add_phases, which never starts one, they leave the chat's draft form as it is.
    */
-  async createPhases(chatId: string, body: NewPhasesBody): Promise<PhasesResponse> {
+  async createPhases(chatId: string, body: NewPhasesBody, by: "form" | "tool" = "form"): Promise<PhasesResponse> {
     const phases = body?.phases;
     if (!Array.isArray(phases) || phases.length === 0) throw new HttpError(400, "Add at least one phase first.");
     const chat = this.db.getChat(chatId);
@@ -2401,13 +2522,15 @@ export class Hive {
     // A phase that waits can't start, so nothing is added.
     if (start && waitsFor.length > 0) this.refuseStartWithWaits(projectId, waitsFor);
     phases.forEach((phase, i) => {
-      this.checkIdeaAdd(projectId, phase?.title, phase?.text, chatId, undefined, i === 0 ? waitsFor : []);
+      this.checkIdeaAdd(projectId, phase?.title, phase?.text, chatId, undefined, i === 0 ? waitsFor : [], by === "tool");
     });
+    if (by === "tool") this.refuseRepeat(chatId, phases);
     const ids = phases.map(() => randomUUID());
     this.db.transaction(() => {
       phases.forEach((phase, i) => {
         this.writeIdea(ids[i]!, projectId, phase.title, phase.text, chatId, i === 0 ? waitsFor : [ids[i - 1]!]);
       });
+      if (by === "tool") return;
       const first = phases[0]!;
       this.db.updateChat(chatId, {
         draft: start

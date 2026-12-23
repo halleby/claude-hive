@@ -76,7 +76,7 @@ function ErrorText({ message }: { message: string }) {
 
 /**
  * A chat's messages and error lines. A session's message and your own render as Markdown; the hive's notes stay plain,
- * and a message with a `cardId` links to that card. A message that directly follows one from the same author is a
+ * and a note with a `cardId` links to that card by its first line. A message that directly follows one from the same author is a
  * continued one: its name is kept for screen readers only. A Hive note or an error line ends a run.
  */
 export function ChatItems({ items }: { items: ChatItem[] }) {
@@ -87,7 +87,7 @@ export function ChatItems({ items }: { items: ChatItem[] }) {
     return (
       <ChatBubble key={item.id} from={item.from} continued={continued}>
         {item.cardId ? (
-          <Link to={`/cards/${item.cardId}`}>{item.text}</Link>
+          <CardNote text={item.text} cardId={item.cardId} />
         ) : item.from === "hive" ? (
           item.text
         ) : (
@@ -96,6 +96,18 @@ export function ChatItems({ items }: { items: ChatItem[] }) {
       </ChatBubble>
     );
   });
+}
+
+/** A note about a card: its first line is the link, and what a chat's edit replaced follows as plain text to copy back. */
+function CardNote({ text, cardId }: { text: string; cardId: string }) {
+  const cut = text.indexOf("\n");
+  if (cut === -1) return <Link to={`/cards/${cardId}`}>{text}</Link>;
+  return (
+    <>
+      <Link to={`/cards/${cardId}`}>{text.slice(0, cut)}</Link>
+      <span className={styles.replaced}>{text.slice(cut)}</span>
+    </>
+  );
 }
 
 /**

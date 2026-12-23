@@ -77,6 +77,12 @@ describe("ChatItems", () => {
     expect(container.querySelector('[data-variant="chat"]')).toBeNull();
   });
 
+  it("links only the first line of a note about a card, and keeps what an edit replaced as plain text after it", () => {
+    const container = items([message("n1", "hive", "Changed an idea: T.\nText was: one\ntwo", "c9")]);
+    expect(screen.getByRole("link")).toHaveTextContent(/^Changed an idea: T\.$/);
+    expect(container.querySelector('p[data-from="hive"]')!.textContent).toContain("T.\nText was: one\ntwo");
+  });
+
   it("keeps an error line plain text, with no buttons", () => {
     const container = items([{ kind: "error", id: "e1", at: "t", message: "Failed: **x**", actions: ["retry"] }]);
     const bubble = container.querySelector('[data-from="error"]')! as HTMLElement;
