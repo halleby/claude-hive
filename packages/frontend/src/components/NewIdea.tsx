@@ -488,6 +488,9 @@ export function NewIdea() {
                     keep="new-idea:text"
                     ref={textRef}
                     className={styles.control}
+                    // Main's files, where the card's worktree will start; none until a project is chosen, though the
+                    // wrapper is there from the start, so choosing one doesn't mount the box again.
+                    files={{ source: projectId ? { projectId, from: "base" } : null, place: "below" }}
                     rows={3}
                     placeholder="Two sentences is enough."
                     value={text}

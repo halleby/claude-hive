@@ -12,6 +12,7 @@ claude-hive/
 │   │                          #   specChapters.ts: a spec's chapters and its What you get
 │   │                          #   waits.ts: what an idea waits for, Start's reason, and the chain that waits for a card
 │   │                          #   images.ts: a pasted image's marker line, `[[image:<id>]]`, what joins and splits it, and the limits
+│   │                          #   files.ts: what a box's @ list asks for and gets
 │   │                          #   sizes.ts: the card sizes, SIZE_GUIDE, the time and stats types, the past-figures words
 │   │                          #   words.ts: minutesText and tokenCount, shared so the backend can word figures
 │   │                          #   skippedLanes.ts: the lanes a card skipped (Mockup, and the lanes its route leaves out), for the card page and the tiles
@@ -24,6 +25,7 @@ claude-hive/
 │   │       ├── sessions/      # Session runner, role loading, canUseTool, transcript reader, feed builder
 │   │       │                  #   userContent.ts: a message's image markers as image blocks, capped per message
 │   │       ├── images/        # Pasted images: ImageStore, the files and their rows; add, claim, cloneInto, read, the sweep
+│   │       ├── projects/      # folders.ts: Add project's folder completion; files.ts: a box's @ list, `ProjectFiles` (git's list of a folder or of main, kept 10 s) and `searchFiles`
 │   │       ├── questions/     # Question router and manager ladder
 │   │       ├── chats/         # Project chats: their turn loop, questions and drafts
 │   │       ├── spec/          # Spec keeper, review gate, spec-format loading

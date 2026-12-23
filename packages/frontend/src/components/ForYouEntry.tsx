@@ -452,7 +452,7 @@ export function ForYouEntry({
       <div id={bodyId} className={styles.body} hidden={!open}>
         {/* The form asks the question itself, so the line would only repeat it. */}
         {answered && item.pending ? (
-          <PendingCard item={item.pending} onError={setError} placement="entry" />
+          <PendingCard item={item.pending} onError={setError} placement="entry" files={{ cardId: item.card.id }} />
         ) : (
           lineInHead && open ? null : <p className={styles.text}>{item.text}</p>
         )}

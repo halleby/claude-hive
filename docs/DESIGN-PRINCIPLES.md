@@ -126,6 +126,9 @@ How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
   `YourWords`, which draws their images and opens them in `ui/ImageViewer`; where only a line of them shows, use
   `imagesAsWords`.
 - **While an input method (IME) is picking a word,** Enter only picks the word.
+- **A box's @ list takes its keys first** (`TextBox`'s `files`, `docs/changelog/2026-12-23-file-list-with-at.md`). While
+  it's open, Enter and Tab pick, ↑ and ↓ move, and Esc closes the list only. While it's still looking, Enter and Tab do
+  nothing. Shift+Enter and Cmd/Ctrl+Enter keep their meaning.
 - **One-line fields keep the browser's own Enter,** except Waits for's search, where Enter does nothing: it would save
   the idea around it.
 - **A chat's reply box takes the cursor when you arrive,** or when Esc puts your message back in it (below): you open
@@ -138,7 +141,7 @@ How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
   reply was answering the message you last sent from the reply box, and the box is empty, that message comes back
   into it, with the cursor at its end. A chat screen gets this from `useEscToStop` (`components/escToStop.ts`).
 - **Whatever closes on Esc takes it first.** While it's open, its root carries `data-takes-escape`, and Esc stops
-  nothing. Menus, confirm rows, New idea, Waits for's list, Delete questions and every dialog do this.
+  nothing. Menus, confirm rows, New idea, Waits for's list, a box's @ list, Delete questions and every dialog do this.
 
 ## Phone width
 

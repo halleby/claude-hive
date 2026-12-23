@@ -141,6 +141,7 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
         pending={detail?.pending ?? null}
         onError={setError}
         answer={answer}
+        files={{ projectId, from: "checkout" }}
         emptyText="Ask about the project's code, docs or history."
       />
       {/* A start-failed draft is always the idea form's, whatever list it came from. */}
@@ -178,6 +179,7 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
             ref={replyRef}
             id="chat-reply"
             className={chatStyles.input}
+            files={{ source: { projectId, from: "checkout" }, place: "above", className: chatStyles.slot }}
             rows={3}
             value={text}
             placeholder={canChatAbout(detail?.pending) ? TALK_IT_OVER : undefined}

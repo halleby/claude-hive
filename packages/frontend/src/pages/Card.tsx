@@ -451,7 +451,7 @@ function Lead({ detail }: { detail: CardDetail }) {
   if (!line && !detail.pending) return null;
   return (
     <div className={styles.lead}>
-      {detail.pending ? <PendingCard item={detail.pending} onError={setError} paused={detail.paused != null} /> : null}
+      {detail.pending ? <PendingCard item={detail.pending} onError={setError} files={{ cardId: detail.id }} paused={detail.paused != null} /> : null}
       {line ? <ChatLine item={line} /> : null}
       {error ? (
         <p className={styles.error} role="alert">
@@ -472,7 +472,7 @@ function WideQuestion({ detail }: { detail: CardDetail }) {
   if (!detail.pending) return null;
   return (
     <div className={styles.lead}>
-      <PendingCard item={detail.pending} onError={setError} paused={detail.paused != null} />
+      <PendingCard item={detail.pending} onError={setError} files={{ cardId: detail.id }} paused={detail.paused != null} />
       {error ? (
         <p className={styles.error} role="alert">
           {error}

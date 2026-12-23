@@ -658,3 +658,27 @@ describe("PendingCard, paused", () => {
     expect(screen.getByRole("button", { name: "Deny" })).toBeDisabled();
   });
 });
+
+// docs/changelog/2026-12-23-file-list-with-at.md: Chat about this lists the files it's given.
+describe("PendingCard's Chat about this @ list", () => {
+  it.each([
+    ["a card's", { cardId: "c1" }],
+    ["a project chat's", { projectId: "p1", from: "checkout" }],
+  ] as const)("passes on %s source", async (_name, source) => {
+    const files = vi.spyOn(api, "files").mockResolvedValue({ entries: [{ path: "docs/CONCEPT.md", folder: false, hit: [0, 4] }], more: 0, from: "worktree", projectName: "flux" });
+    render(<PendingCard item={question} files={source} onError={() => {}} answer={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
+    await userEvent.type(screen.getByLabelText("Your message"), "@conc");
+    expect(files).toHaveBeenLastCalledWith(source, "conc");
+    const list = await screen.findByRole("listbox");
+    expect(list.closest("[data-place]")).toHaveAttribute("data-place", "below");
+  });
+
+  it("lists nothing without a source", async () => {
+    const files = vi.spyOn(api, "files").mockResolvedValue({ entries: [{ path: "docs/CONCEPT.md", folder: false, hit: [0, 4] }], more: 0, from: "worktree", projectName: "flux" });
+    render(<PendingCard item={question} onError={() => {}} answer={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
+    await userEvent.type(screen.getByLabelText("Your message"), "@conc");
+    expect(files).not.toHaveBeenCalled();
+  });
+});

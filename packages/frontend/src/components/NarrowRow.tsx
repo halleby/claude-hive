@@ -60,6 +60,7 @@ export function NarrowRow({ cardId, onMoved, onCancel }: Props) {
         <TextBox
           id={id}
           className={styles.control}
+          files={{ source: { cardId }, place: "below" }}
           rows={3}
           value={text}
           disabled={busy}

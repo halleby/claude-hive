@@ -98,6 +98,7 @@ export function TryItFeedback({ detail, text, setText, tray, boxRef, actions, ca
           <TextBox
             ref={boxRef}
             className={styles.feedback}
+            files={{ source: { cardId: detail.id }, place: "above", className: styles.feedbackSlot }}
             aria-label="What you found"
             placeholder="What you found, if anything"
             value={text}

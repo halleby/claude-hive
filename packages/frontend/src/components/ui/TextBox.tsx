@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, type ComponentPropsWithRef, type KeyboardEvent } from "react";
 import { registerUnsent, setFieldValue, takeUnsent } from "../unsentText";
+import { useFileMentions, type TextBoxFiles } from "./FileMentions";
+import mentionStyles from "./FileMentions.module.css";
 import { NO_PASSWORD_MANAGERS } from "./noPasswordManagers";
 
 interface Props extends ComponentPropsWithRef<"textarea"> {
@@ -12,6 +14,11 @@ interface Props extends ComponentPropsWithRef<"textarea"> {
    * label, name or placeholder. `false` keeps nothing: for a box whose owner keeps its words another way.
    */
   keep?: string | false;
+  /**
+   * Turns on the @ list of the repo's files (docs/changelog/2026-12-23-file-list-with-at.md): which files, where the
+   * list opens, and the class of the wrapper that then holds the textarea. Without it the box is a bare textarea.
+   */
+  files?: TextBoxFiles;
 }
 
 /**
@@ -20,8 +27,11 @@ interface Props extends ComponentPropsWithRef<"textarea"> {
  * input method is picking a word, its Enter only picks the word. It adds no class: each box keeps its own look.
  * It also registers its words for a reload (components/unsentText.ts), and takes its saved words back once, in place of
  * the words it started with. A box you haven't changed registers nothing, so its old words never cover newer ones.
+ *
+ * With `files`, its @ list's keys come first: while the list is open, Enter and Tab pick, and while it's still looking
+ * they do nothing, so Enter never sends then; Esc closes the list before anything else takes it.
  */
-export function TextBox({ onSend, canSend, onKeyDown, keep, ref, ...rest }: Props) {
+export function TextBox({ onSend, canSend, onKeyDown, keep, files, ref, ...rest }: Props) {
   const own = useRef<HTMLTextAreaElement | null>(null);
   // What the box held as it appeared: an idea's saved text, or a line for each failed check.
   const start = useRef<string | null>(null);
@@ -49,7 +59,10 @@ export function TextBox({ onSend, canSend, onKeyDown, keep, ref, ...rest }: Prop
     return off;
   }, [base]);
 
+  const mentions = useFileMentions(files, !!rest.disabled, rest.value, own);
+
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (mentions.keyDown(event)) return;
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
     if (event.key !== "Enter" || event.shiftKey) return; // Shift+Enter: the browser's new line
@@ -59,5 +72,43 @@ export function TextBox({ onSend, canSend, onKeyDown, keep, ref, ...rest }: Prop
     if (canSend) onSend();
   }
 
-  return <textarea {...rest} {...NO_PASSWORD_MANAGERS} ref={setRef} onKeyDown={keyDown} />;
+  if (!files) return <textarea {...rest} {...NO_PASSWORD_MANAGERS} ref={setRef} onKeyDown={keyDown} />;
+
+  const { onChange, onSelect, onFocus, onBlur, onKeyUp } = rest;
+  return (
+    <div
+      className={[mentionStyles.wrap, files.className].filter(Boolean).join(" ")}
+      data-takes-escape={mentions.open || undefined}
+    >
+      <textarea
+        {...rest}
+        {...mentions.boxAria}
+        {...NO_PASSWORD_MANAGERS}
+        ref={setRef}
+        onKeyDown={keyDown}
+        onChange={(event) => {
+          onChange?.(event);
+          mentions.readCaret();
+        }}
+        onSelect={(event) => {
+          onSelect?.(event);
+          mentions.readCaret();
+        }}
+        onFocus={(event) => {
+          onFocus?.(event);
+          mentions.setFocused(true);
+          mentions.readCaret();
+        }}
+        onBlur={(event) => {
+          onBlur?.(event);
+          mentions.setFocused(false);
+        }}
+        onKeyUp={(event) => {
+          onKeyUp?.(event);
+          mentions.readCaret();
+        }}
+      />
+      {mentions.list}
+    </div>
+  );
 }

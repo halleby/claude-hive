@@ -261,6 +261,10 @@ An amendment stays open until the card is back in Try it, and a Back to Spec on 
 
 You can paste an image, or drop one, into every box where you write to the hive: New idea and an idea's Edit, Make it an idea and Make it phases, a card's chat, a project chat, a question's own words, Chat about this, Narrow the scope and Send back. On a phone, **Add a photo** picks one. A message can be images alone. The session that gets your words sees the images themselves, and so does every later role that gets those words: the product owner sees the idea's sketch, and the spec writer the Refine chat's screenshots. A message carries at most its newest 20 images, and a line says when earlier ones were left out. Sent images show as thumbnails above your words wherever your words show, and open full size with a click. They stay in the hive with their card or chat, and go when it's deleted; a card made from a chat has copies of its own. They never land on main: the spec writer puts what matters in them into the spec in words.
 
+### Files with @
+
+Typing `@` in those same boxes, but not in a question's own words, lists the repo's files and folders that match what you type after it, best first. Enter, Tab or a click picks one: a file's path goes into your words in backticks, and the session reads the file itself; a folder opens in the list. A card lists its worktree's files, a project chat your checkout's, and an idea the files on main. A file git ignores, such as an ignored `.env`, is never listed.
+
 ### Rulebook
 
 What the hive knows about how you want things, in short rules in plain words.

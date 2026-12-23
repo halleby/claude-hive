@@ -999,3 +999,30 @@ describe("ForYouEntry, a stopped card", () => {
     expect(document.querySelector('svg[data-icon="badges.stopped"]')).not.toBeNull();
   });
 });
+
+// docs/changelog/2026-12-23-file-list-with-at.md: Chat about this on Home lists the card's files.
+describe("ForYouEntry's Chat about this @ list", () => {
+  it("lists the entry's card's files", async () => {
+    const files = vi.spyOn(api, "files").mockResolvedValue({ entries: [{ path: "docs/CONCEPT.md", folder: false, hit: [0, 4] }], more: 0, from: "worktree", projectName: "flux" });
+    const asking = {
+      ...item,
+      kind: "question",
+      pending: {
+        id: "q1",
+        kind: "question",
+        questions: [{ question: "Which?", header: "H", multiSelect: false, options: [{ label: "A", description: "" }] }],
+      },
+    } as ForYouItem;
+    render(
+      <MemoryRouter>
+        <ForYouEntry item={asking} nowMs={Date.parse("2026-11-27T11:00:00Z")} open onOpenChange={() => {}} />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
+    await userEvent.type(screen.getByLabelText("Your message"), "@conc");
+    expect(files).toHaveBeenLastCalledWith({ cardId: "c1" }, "conc");
+    const list = await screen.findByRole("listbox");
+    expect(list.closest("[data-place]")).toHaveAttribute("data-place", "below");
+    files.mockRestore();
+  });
+});

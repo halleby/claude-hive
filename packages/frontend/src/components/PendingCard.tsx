@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { canChatAbout, joinImages, splitImages, type AnswerBody, type PendingItem } from "@hive/shared";
+import { canChatAbout, joinImages, splitImages, type AnswerBody, type FileSource, type PendingItem } from "@hive/shared";
 import { api } from "../api/client";
 import { buildAnswers, isComplete, pickOption, typeOwnWords, type QuestionInput } from "./answers";
 import { ImageField } from "./ImageTray";
@@ -89,6 +89,8 @@ interface CardProps<T> {
   onError: (message: string) => void;
   answer: AnswerFn;
   placement: PendingPlacement;
+  /** The files Chat about this lists after @; left out, its box lists none. */
+  files?: FileSource;
   /** The card is paused: the question stays, quiet, its options greyed, until you resume. */
   paused?: boolean;
 }
@@ -100,7 +102,7 @@ function PausedNote() {
   return <p className={styles.pausedNote}>{PAUSED_QUESTION_NOTE}</p>;
 }
 
-function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = false }: CardProps<QuestionItem>) {
+function QuestionCard({ item, onError, answer: sendAnswer, placement, files, paused = false }: CardProps<QuestionItem>) {
   const [input, setInput] = useState<QuestionInput>({ picks: {}, free: {} });
   const [sending, setSending] = useState(false);
   const [chatting, setChatting] = useState(false);
@@ -265,6 +267,8 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, paused = f
             <TextBox
               id={`chat-about-${item.id}`}
               className={styles.message}
+              // The question sits in a chat log's own scroll box, which would cut a list above it off at its top edge.
+              files={files && { source: files, place: "below" }}
               rows={3}
               autoFocus
               value={message}
@@ -361,6 +365,7 @@ export function PendingCard({
   onError,
   answer = api.answer,
   placement = "chat",
+  files,
   paused = false,
 }: {
   item: PendingItem;
@@ -368,12 +373,14 @@ export function PendingCard({
   answer?: AnswerFn;
   /** `entry` inside a Home entry: the card sits on surface-2 with a hairline and no rail of its own. */
   placement?: PendingPlacement;
+  /** The files Chat about this lists after @; left out, its box lists none. */
+  files?: FileSource;
   /** The card is paused: quiet, nothing to answer until you resume. */
   paused?: boolean;
 }) {
   // Keyed by id so a new item starts with fresh picks.
   return item.kind === "question" ? (
-    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} />
+    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} files={files} paused={paused} />
   ) : (
     <PermissionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} />
   );

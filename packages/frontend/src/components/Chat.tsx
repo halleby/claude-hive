@@ -171,6 +171,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
         activity={activity}
         activityWait={activityWait}
         turnRunning={detail.turnRunning}
+        files={{ cardId: detail.id }}
         pending={detail.pending}
         paused={detail.paused ? detail : null}
         onError={setError}
@@ -208,6 +209,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
               ref={replyRef}
               id="reply"
               className={styles.input}
+              files={{ source: { cardId: detail.id }, place: "above", className: styles.slot }}
               rows={3}
               value={text}
               placeholder={canChatAbout(detail.pending) ? "Talk it over: the question closes unanswered" : undefined}

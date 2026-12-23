@@ -14,7 +14,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type {
   SessionFeed, SessionSummary, RideRole, TranscriptState, CardTokens, CardVisits,
   AmendmentInfo, AnswerBody, BoardResponse, Brief, Bug, CardDetail, CardHistory, CardSummary, CardWaiting, ChatAuthor, ChatItem, CheckRound, ErrorAction,
-  AcceptBody, ExplainedIssue, FeedbackBody, FileChange, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
+  AcceptBody, ExplainedIssue, FeedbackBody, FileChange, FileMatches, FileSource, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
   LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, MockupVersion, PendingItem, Plan, ProjectColor, ProjectIcon, ProjectIdeas, ProjectRemoval, ProjectsResponse,
   ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
@@ -23,7 +23,7 @@ import type {
   StepWhen, WayOut,
 } from "@hive/shared";
 import {
-  CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
+  CARD_PORTS, FILE_MATCH_LIMIT, LANES, START_OR_CLOSE, canChatAbout, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
   imageMarker, imagesAsWords, splitImages,
   deletedWith, startWaitReason, waitingChain, waitProject, waitsLeft, waitsOver, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
@@ -53,6 +53,7 @@ import {
 import { isProjectColor, isProjectIcon, nextProjectColor, nextProjectIcon } from "./db/projectColor";
 import type { EventHub } from "./events";
 import { classifyFolder, type FolderClass } from "./projects/folders";
+import { prepareFiles, ProjectFiles, searchFiles } from "./projects/files";
 import { applyChecklistChange } from "./sessions/checklist";
 import { describeHiveTool, type HiveToolName } from "./sessions/hiveTools";
 import { buildFeed, newestModel } from "./sessions/feed";
@@ -116,6 +117,10 @@ export interface GitService {
   mainBase(root: string, origin?: boolean): Promise<MainBase>;
   /** The base as last fetched, never fetching: for the removal preview's count. */
   knownBase(root: string): Promise<"origin/main" | "main">;
+  /** The files git doesn't ignore in a folder; a folder's path ends in "/". Never throws. */
+  listFiles(dir: string): Promise<{ path: string; folder: boolean }[]>;
+  /** The files committed at a ref of the repo at `root`. Never throws. */
+  listTreeFiles(root: string, ref: string): Promise<{ path: string; folder: boolean }[]>;
   hasOrigin(root: string): Promise<boolean>;
   squashTree(root: string, baseRef: string, branch: string): Promise<SquashResult>;
   commitTree(root: string, tree: string, parent: string, message: string): Promise<string>;
@@ -1359,6 +1364,7 @@ export class Hive {
   private testerStopWaits = new Set<string>(); // card ids whose waiting tester you stopped: the setup's end stops it
   private appFailures = new Map<string, TesterRound["app"]>(); // card id → the processes that didn't come up for the tester
   private tempDataDir: string | null = null; // the data folder a hive without `dataDir` made
+  private projectFiles: ProjectFiles; // the @ list's files, kept a few seconds
   private ownImages: ImageStore | null = null; // the image store a hive without `images` made
   // Park (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md)
   private parking = new Set<string>(); // card ids being parked: the hive's own starters stand down for them
@@ -1375,6 +1381,7 @@ export class Hive {
   private seederStarting = new Map<string, Promise<void>>(); // card id → its seeder's start, until its turn starts or it stands down
 
   constructor(private deps: HiveDeps) {
+    this.projectFiles = new ProjectFiles(deps.git);
     this.ports = deps.ports ?? fakePorts();
     this.apps = deps.apps ?? fakeApps();
     this.pulse = new SessionPulse(
@@ -2092,6 +2099,32 @@ export class Hive {
     const summary = projectSummary(next);
     this.deps.hub.emit({ type: "project.updated", project: summary });
     return summary;
+  }
+
+  /**
+   * The files an @ list searches (docs/changelog/2026-12-23-file-list-with-at.md): a card's worktree
+   * while it has one, else its project's main (an idea, a parked or a landed card); a project's checkout or its main.
+   * A git that can't answer gives an empty list, never an error.
+   */
+  async filesFor(source: FileSource, query: string): Promise<FileMatches> {
+    let projectId: string;
+    let from: FileMatches["from"];
+    let worktree: string | null = null;
+    if ("cardId" in source) {
+      const card = this.db.getCard(source.cardId);
+      if (!card || this.deleting.has(card.id)) throw new HttpError(404, "No such card.");
+      projectId = card.projectId;
+      worktree = card.worktreePath || null;
+      from = worktree ? "worktree" : "base";
+    } else {
+      projectId = source.projectId;
+      from = source.from;
+    }
+    const project = this.db.getProject(projectId);
+    if (!project || this.removingProjects.has(projectId)) throw new HttpError(404, "No such project.");
+    const dir = worktree ?? (from === "checkout" ? project.path : null);
+    const list = await (dir ? this.projectFiles.worktree(dir) : this.projectFiles.base(project.path)).catch(() => prepareFiles([]));
+    return { ...searchFiles(list, query, FILE_MATCH_LIMIT), from, projectName: project.name };
   }
 
   /**

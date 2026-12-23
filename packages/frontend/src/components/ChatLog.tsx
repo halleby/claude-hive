@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
+  type FileSource,
   LANES, planWaitWords, stillWaits, wayOnLine, type CardDetail, type CardWaiting, type ChatAuthor, type ChatItem, type PendingItem,
 } from "@hive/shared";
 import { apiWaitLine, limitWaitLine, pausedChatLines, restartWaitLine } from "./waitWords";
@@ -146,6 +147,8 @@ interface Props {
   onError: (message: string) => void;
   /** Where a pending item's answer goes; the card's own endpoint when left out. */
   answer?: AnswerFn;
+  /** The files a waiting question's Chat about this box lists after @: the card's, or the project chat's. */
+  files?: FileSource;
   /**
    * The page draws what waits for you above the lane bar, so the log leaves it out
    * (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked): the question card while one waits, else
@@ -184,7 +187,7 @@ function useSecondClock(active: boolean): number {
  * you're there, and flags what arrived while you were scrolled up.
  */
 export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
-  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, leadOutside = false, questionOutside = false, framed, emptyText, lane },
+  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, files, leadOutside = false, questionOutside = false, framed, emptyText, lane },
   ref,
 ) {
   const now = useSecondClock(waiting?.kind === "api");
@@ -310,7 +313,7 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
         ))}
         {drawnPending ? (
           <div ref={questionRef}>
-            <PendingCard item={drawnPending} onError={onError} answer={answer} paused={isPaused} />
+            <PendingCard item={drawnPending} onError={onError} answer={answer} files={files} paused={isPaused} />
           </div>
         ) : null}
         {empty && emptyText ? <p className={styles.empty}>{emptyText}</p> : null}

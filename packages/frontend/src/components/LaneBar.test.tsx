@@ -720,6 +720,22 @@ describe("LaneBar, a severe verdict's ways out", () => {
     expect(narrow).toHaveBeenCalledExactlyOnceWith("c1", joinImages("", [imageId(1)]));
   });
 
+  it("lists the card's files after @ in Narrow's box, and the list's Esc leaves the box open", async () => {
+    const files = vi.spyOn(api, "files").mockResolvedValue({
+      entries: [{ path: "docs/CONCEPT.md", folder: false, hit: [0, 4] }], more: 0, from: "worktree", projectName: "m",
+    });
+    render(<PlainBar d={severe()} />);
+    await press(/Narrow the scope/);
+    await userEvent.type(screen.getByRole("textbox", { name: "What to cut" }), "@conc");
+    expect(files).toHaveBeenLastCalledWith({ cardId: "c1" }, "conc");
+    await screen.findByRole("listbox");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "What to cut" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("textbox", { name: "What to cut" })).toBeNull();
+  });
+
   it("closes Narrow's box on Cancel and sends nothing", async () => {
     const narrow = vi.spyOn(api, "narrow").mockResolvedValue({} as never);
     render(<PlainBar d={severe()} />);
