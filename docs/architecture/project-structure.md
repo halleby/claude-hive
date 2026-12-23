@@ -20,6 +20,7 @@ claude-hive/
 │   │   └── src/
 │   │       ├── server.ts      # Express app: REST, SSE, serves the built page
 │   │       ├── routes/
+│   │       ├── pagePolicy.ts  # The page's Content-Security-Policy, with the hash of its inline script
 │   │       ├── board/         # Lanes, moves, round limits, loop guard; waits.ts: the Waits for pick check
 │   │       ├── sessions/      # Session runner, role loading, canUseTool, transcript reader, feed builder
 │   │       ├── questions/     # Question router and manager ladder

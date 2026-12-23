@@ -11,6 +11,7 @@ import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive } from "./hive";
 import { Notifier, Presence } from "./notifications";
+import { policyFor } from "./pagePolicy";
 import { Rulebooks } from "./rulebook";
 import {
   addOrigin, CAN_SYMLINK, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, okUsageRead,
@@ -89,9 +90,10 @@ describe("the API's local-only guard", () => {
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ status: "ok" });
     expect(r.headers["access-control-allow-origin"]).toBeUndefined();
-    // No other page may draw the hive inside itself (docs/changelog/2026-12-23-security-review-fixes.md).
+    // No other page may draw the hive inside itself (docs/changelog/2026-12-23-security-review-fixes.md), and the page
+    // loads nothing but the hive's own files (docs/changelog/2026-12-23-page-content-security-policy.md).
     expect(r.headers).toMatchObject({
-      "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY", "x-content-type-options": "nosniff",
+      "content-security-policy": policyFor([]), "x-frame-options": "DENY", "x-content-type-options": "nosniff",
     });
   });
 
