@@ -39,7 +39,7 @@ import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, waitsFo
 import { LOOP, chainCards, parkWaitTarget, waitLink, waitLinks, waitPickRefusal } from "./board/waits";
 import { setupOrder, setupPlaces } from "./board/setupQueue";
 import {
-  buildStepsLines, failingBuildSteps, owedCount, owedOf, readBackSteps, resultView, stepAsks, stepBugs, STEP_ASK_AFTER,
+  acceptedResult, buildStepsLines, failingBuildSteps, owedCount, owedOf, readBackSteps, resultView, stepAsks, stepBugs, STEP_ASK_AFTER,
   STEP_WHERE, type StepAskKind,
 } from "./board/steps";
 import { chatSummary } from "./chats/summary";
@@ -770,6 +770,8 @@ function keeperFixList(issues: SpecIssue[]): string {
         i.answer?.words ? `  The person said: ${i.answer.words}` : "  The person asks you to run this step again.",
       ].join("\n");
     }
+    // A step you let run in Build: the numbered list of steps says what to do with it.
+    if (i.where === RESULT_WHERE) return `- ${i.where}: ${i.problem}\n  The person said yes to that. Run the step in this visit.`;
     return [
       `- ${i.where}: ${i.problem}`,
       `  Built: ${i.guess}`,
@@ -7945,7 +7947,11 @@ export class Hive {
         const names = stepsAgain.map((i) => `“${i.where.slice(STEP_WHERE.length)}”`).join(" and ");
         this.addNote(cardId, "build", `You asked the developer to run ${names} again.`);
       }
-      const codeFixes = fixIssues.filter((i) => !i.where.startsWith(STEP_WHERE));
+      const stepsLet = fixIssues.filter((i) => i.where === RESULT_WHERE).length;
+      if (stepsLet > 0) {
+        this.addNote(cardId, "build", `You let ${count(stepsLet, "step", "steps")} run in Build. The developer runs ${stepsLet === 1 ? "it" : "them"}.`);
+      }
+      const codeFixes = fixIssues.filter((i) => !i.where.startsWith(STEP_WHERE) && i.where !== RESULT_WHERE);
       if (codeFixes.length) {
         // Your Change the code answers travel with the batch's own fixes (docs/specs/2026-11-28-keeper-questions-in-check.md).
         const asked = codeFixes.filter((i) => i.answer?.choice === "change").length;
@@ -8172,7 +8178,8 @@ export class Hive {
           ]
         : [];
       const unkept = this.unkeptMockupNote(card).flatMap((line) => ["", line]);
-      this.startTurn(cardId, developer.id, withRunning(card, [...message, ...unkept, ...seederLines]).join("\n"), this.turnOptions(roleName));
+      this.startTurn(cardId, developer.id,
+        withRunning(card, [...message, ...unkept, ...seederLines]).join("\n") + this.heldStepsLine(cardId), this.turnOptions(roleName));
       if (seederChanged.length && card.seed) this.setSeed(cardId, { ...card.seed, changed: [] });
       if (viaAmendment) this.db.updateAmendment(viaAmendment.id, { step: "after" });
     } catch (error) {
@@ -9623,7 +9630,9 @@ export class Hive {
     }
     const toSpec: SpecIssue[] = [];
     const standing: SpecIssue[] = [];
-    let yesDropped = false;
+    // The steps whose change you accept, by key.
+    const accepted = new Set<string>();
+    const asks = this.stepAsksNow(card);
     // Every answer to a step's question clears its fail count; Mark it done also makes the run done, read by you.
     const at = new Date().toISOString();
     const stepRuns: Record<string, StepRun> = {};
@@ -9663,10 +9672,13 @@ export class Hive {
         const drop = given === options.drop;
         const answer: IssueAnswer = drop ? { choice: "change", words: null }
           : { choice: "keep", words: given === options.keep ? null : given };
-        const status: IssueStatus = drop ? "no-change" : "kept";
+        const ask = asks.find((a) => STEP_ASK_WORDS[a.kind](a.step.name) === issue.problem);
+        if (drop && ask) accepted.add(ask.step.key);
+        // A step you let run in Build has to run there: the card goes back for it.
+        const runs = drop && ask && this.specStep(card, ask.step.key)?.when === "build" && card.stepRuns[ask.step.key]?.state !== "done";
+        const status: IssueStatus = runs ? "held" : drop ? "no-change" : "kept";
         this.db.answerIssue(issue.id, answer, status);
-        if (drop) yesDropped = true;
-        else toSpec.push({ ...issue, answer, status });
+        if (!drop) toSpec.push({ ...issue, answer, status });
         return;
       }
       const [keepLabel, changeLabel] = onBlockedBuild ? [CHANGE_THE_SPEC, KEEP_THE_SPEC] : [KEEP_AS_BUILT, CHANGE_THE_CODE];
@@ -9684,7 +9696,7 @@ export class Hive {
     this.emitIssues(cardId);
     if (Object.keys(stepRuns).length > 0) this.setRuns(cardId, stepRuns, "you");
     for (const step of marked) this.addNote(cardId, "check", `You marked “${step.name}” done. No read-back ran.`);
-    if (yesDropped) this.takeSpecResult(cardId);
+    if (accepted.size > 0) this.takeSpecResult(cardId, accepted);
     // A step you marked done has its line written first, so its commit and the keeper's spec commit stay apart.
     if (marked.length > 0) {
       // Kept on the card before that line goes in, so a restart in between still sends the keeper your other answers.
@@ -11771,12 +11783,29 @@ export class Hive {
     this.emitCard(cardId);
   }
 
-  /** The spec's result as it reads now, stored when it parses: Drop the yes takes it. */
-  private takeSpecResult(cardId: string): void {
-    const card = this.requireCard(cardId);
-    if (!card.worktreePath || !card.specPath) return;
+  /** The spec's result as it reads now, or null with no worktree, no spec, or a section that doesn't parse. */
+  private specResult(card: CardRow): CardResult | null {
+    if (!card.worktreePath || !card.specPath) return null;
     const parsed = resultOf(readSpec(card.worktreePath, card.specPath).text);
-    if (!("error" in parsed)) this.storeResult(cardId, parsed);
+    return "error" in parsed ? null : parsed;
+  }
+
+  /** A step of the spec as it reads now, by key. */
+  private specStep(card: CardRow, key: string): ResultStep | null {
+    return this.specResult(card)?.steps.find((s) => s.key === key) ?? null;
+  }
+
+  /** What the spec now changes about the steps you signed off, that is yours to decide (`stepAsks`). */
+  private stepAsksNow(card: CardRow): { step: ResultStep; kind: StepAskKind }[] {
+    const now = this.specResult(card);
+    return now ? stepAsks(card.result, now) : [];
+  }
+
+  /** Stores the spec's result with the step changes you accepted, and every other step as you signed it off. */
+  private takeSpecResult(cardId: string, accepted: ReadonlySet<string>): void {
+    const card = this.requireCard(cardId);
+    const now = this.specResult(card);
+    if (now) this.storeResult(cardId, acceptedResult(card.result, now, accepted));
   }
 
   /**
@@ -11834,10 +11863,7 @@ export class Hive {
    * reads as changed, so without this line the developer would run one from it.
    */
   private heldStepsLine(cardId: string): string {
-    const card = this.requireCard(cardId);
-    if (!card.worktreePath || !card.specPath) return "";
-    const parsed = resultOf(readSpec(card.worktreePath, card.specPath).text);
-    const asks = "error" in parsed ? [] : stepAsks(card.result, parsed);
+    const asks = this.stepAsksNow(this.requireCard(cardId));
     if (asks.length === 0) return "";
     return `\n\nDon't run ${asks.map((a) => `“${a.step.name}”`).join(" or ")}, whatever the spec now says: the person ` +
       "hasn't said yes to that change yet. Prepare it on the branch and report where.";
