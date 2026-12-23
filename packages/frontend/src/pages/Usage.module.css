@@ -13,10 +13,12 @@
   font-size: var(--text-sm);
 }
 
+/* A subscription's windows, side by side: three to a row in the reading column. auto-fill, not auto-fit, so two windows
+   keep the column width of three. A phone stacks them, at the end of this file. */
 .limits {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-7);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--usage-window-min-width), 100%), 1fr));
+  gap: var(--space-6) var(--space-8);
 }
 
 /*
@@ -35,6 +37,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .limitTop {
@@ -53,6 +56,7 @@
   color: var(--color-usage-normal-text);
   font-size: var(--text-base);
   font-weight: var(--weight-semibold);
+  white-space: nowrap;
 }
 
 /* Only the figure is mono, not the word after it */
@@ -372,7 +376,7 @@
 /* The key under the limits: what the mark on each bar is. The hairline runs the panel's width, the words stay at the
    measure. */
 .paceKeyRow {
-  margin-top: var(--space-7);
+  margin-top: var(--space-6);
   padding-top: var(--space-4);
   border-top: var(--border-width) solid var(--color-border);
 }
@@ -405,8 +409,8 @@
 .subscription {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  padding: var(--space-6) 0;
+  gap: var(--space-3);
+  padding: var(--space-5) 0;
   border-top: var(--border-width) solid var(--color-border);
 }
 
@@ -417,10 +421,6 @@
 
 .subscription:last-child {
   padding-bottom: 0;
-}
-
-.subscription .limits {
-  gap: var(--space-5);
 }
 
 .subscriptionHead {
@@ -449,9 +449,28 @@
   font-weight: var(--weight-semibold);
 }
 
-/* A phone: the label of a top list stands above its chips, which then have the whole width and keep their percent on
-   their own line */
+/* A phone: the windows stack, each the whole width, with more room round them. The label of a top list stands above its
+   chips, which then have the whole width and keep their percent on their own line. */
 @media (max-width: 40rem) {
+  .limits {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-7);
+  }
+
+  .paceKeyRow {
+    margin-top: var(--space-7);
+  }
+
+  .subscription {
+    gap: var(--space-5);
+    padding: var(--space-6) 0;
+  }
+
+  .subscription .limits {
+    gap: var(--space-5);
+  }
+
   .top {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);

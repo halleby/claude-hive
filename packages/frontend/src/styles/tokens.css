@@ -776,6 +776,8 @@
   --usage-phone-row-gap: 1px;
   --usage-share-col: 44px;
   --usage-period-min-width: 360px;
+  /* The least a usage window takes before it goes to the next row (docs/changelog/2026-12-23-usage-windows-side-by-side.md) */
+  --usage-window-min-width: 240px;
   --usage-top-label-width: 8.5em;
   --usage-spinner-size: 14px;
   --usage-spinner-border: 2px;
