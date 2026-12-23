@@ -523,7 +523,10 @@ describe("browserServer", () => {
 describe("SdkRunner images", () => {
   const A = "0b6d7c4e-1f2a-4b3c-8d9e-0a1b2c3d4e5f";
   const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
-  const read = (id: string) => (id === A ? { mediaType: "image/png", bytes: PNG } : null);
+  const images = {
+    size: (id: string) => (id === A ? PNG.length : null),
+    read: (id: string) => (id === A ? { mediaType: "image/png", bytes: PNG } : null),
+  };
   const handlers: TurnHandlers = {
     onTextDelta: () => {}, onTextBlock: () => {}, onActivity: () => {}, onChecklist: () => {}, onSessionCreated: () => {},
     onMessage: () => {}, canUseTool: async (_name, input) => ({ behavior: "allow", updatedInput: input }),
@@ -542,7 +545,7 @@ describe("SdkRunner images", () => {
 
   it("sends a message's markers as image blocks, the first message and one pushed mid-turn alike", async () => {
     script.messages = [resultMessage];
-    const turn = new SdkRunner(undefined, read).start(request(`Look at this.\n\n[[image:${A}]]`), handlers);
+    const turn = new SdkRunner(undefined, images).start(request(`Look at this.\n\n[[image:${A}]]`), handlers);
     turn.push(`[[image:${A}]]`);
     await turn.done;
     const image = { type: "image", source: { type: "base64", media_type: "image/png", data: PNG.toString("base64") } };
@@ -551,7 +554,7 @@ describe("SdkRunner images", () => {
 
   it("sends a message with no markers as plain text, and markers as words without a reader", async () => {
     script.messages = [resultMessage];
-    await new SdkRunner(undefined, read).start(request("Just words"), handlers).done;
+    await new SdkRunner(undefined, images).start(request("Just words"), handlers).done;
     expect(await promptOf()).toEqual(["Just words"]);
     script.messages = [resultMessage];
     await new SdkRunner().start(request(`[[image:${A}]]`), handlers).done;
@@ -563,7 +566,7 @@ describe("SdkRunner images", () => {
       { ...resultMessage, structured_output: { status: "done" }, queued_turn_count: 1 },
       resultMessage,
     ];
-    const outcome = await new SdkRunner(undefined, read).start(request("hi"), handlers).done;
+    const outcome = await new SdkRunner(undefined, images).start(request("hi"), handlers).done;
     expect(outcome).toMatchObject({ kind: "ok", report: { status: "done" } });
   });
 
@@ -572,7 +575,7 @@ describe("SdkRunner images", () => {
       { ...resultMessage, structured_output: { status: "blocked" }, queued_turn_count: 1 },
       { ...resultMessage, structured_output: { status: "done" } },
     ];
-    const outcome = await new SdkRunner(undefined, read).start(request("hi"), handlers).done;
+    const outcome = await new SdkRunner(undefined, images).start(request("hi"), handlers).done;
     expect(outcome).toMatchObject({ kind: "ok", report: { status: "done" } });
   });
 });

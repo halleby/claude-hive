@@ -19,6 +19,10 @@ image lives beside `hive.db`, owned by its card or chat, goes when that is delet
 - **Security:** the paired-phone guard runs before a body is read. Only `POST /api/images` takes 6 MB, the rest stay at
   1 MB. PNG, JPEG, GIF and WebP go in, told by their first bytes, never by a name or a type the client gives, so SVG and
   HTML don't. Files are named by uuids the server makes, and an id without a row answers 404 before the disk is read.
+- **A message reads only the images it sends.** Martin's version read the file behind every marker before it applied
+  the caps of 20 images and 12 MiB, so one small message naming an image thousands of times could fill the memory.
+  The runner now walks the markers from the last, by size, and reads each kept file once. The store refuses a text with
+  more than 50 markers.
 - **An answer's images follow it.** A question's result can only be text, so it says "(with 2 images, in my next
   message)" and the images go in as a message to the running turn. That message isn't in `lastMessage`: a Retry or a
   restart between the two loses the answer's images, though its words arrive.

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -6,7 +6,7 @@ import { joinImages } from "@hive/shared";
 import { HiveDb } from "../db";
 import { HttpError } from "../hive";
 import { TINY_PNG } from "../testing";
-import { GONE, ImageStore, NOT_AN_IMAGE, PENDING_MS, sniffImage } from "./store";
+import { GONE, ImageStore, MARKERS_MAX, NOT_AN_IMAGE, PENDING_MS, sniffImage, TOO_MANY } from "./store";
 
 function setup(now = () => Date.now()) {
   const db = new HiveDb(":memory:");
@@ -50,6 +50,10 @@ describe("ImageStore", () => {
     expect(readFileSync(join(dir, id))).toEqual(TINY_PNG);
     expect(db.getImage(id)).toMatchObject({ owner: null, mediaType: "image/png", bytes: TINY_PNG.length });
     expect(store.read(id)).toEqual({ mediaType: "image/png", bytes: TINY_PNG });
+    expect(store.size(id)).toBe(TINY_PNG.length);
+    expect(store.size("not-a-uuid")).toBeNull();
+    unlinkSync(join(dir, id));
+    expect(store.size(id)).toBeNull();
     expect(store.read("not-a-uuid")).toBeNull();
     expect(store.read("0b6d7c4e-1f2a-4b3c-8d9e-0a1b2c3d4e5f")).toBeNull();
   });
@@ -83,6 +87,10 @@ describe("ImageStore", () => {
     });
     expect(db.getImage(c)!.owner).toBeNull();
     expect(refusal(() => store.claim(joinImages("", ["0b6d7c4e-1f2a-4b3c-8d9e-0a1b2c3d4e5f"]), card)).message).toBe(GONE);
+    // More markers than any box sends, even of one image, claim nothing.
+    const d = store.add(TINY_PNG).id;
+    expect(refusal(() => store.claim(joinImages("", Array(MARKERS_MAX + 1).fill(d)), card))).toEqual({ status: 400, message: TOO_MANY });
+    expect(db.getImage(d)?.owner).toBeNull();
     // Words with no markers claim nothing.
     store.claim("plain words", card);
   });

@@ -140,7 +140,7 @@ const history = new UsageHistory({
 // to Claude Code, and the hive and the chats claim, clone and delete them. Swept at startup and hourly.
 const images = new ImageStore({ db, dir: join(dirname(resolve(dbPath)), "images") });
 images.start();
-const runner = refreshUsageAfterTurns(new SdkRunner(undefined, images.read), usage, history);
+const runner = refreshUsageAfterTurns(new SdkRunner(undefined, images), usage, history);
 const role = (name: string) => loadRole(name);
 // Each project's rulebook, `docs/hive/rulebook.md` on its base, held in memory so turn starts read it at once
 // (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md). The role order is Role prompts', read when a Save

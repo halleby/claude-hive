@@ -225,7 +225,9 @@ describe("buildFeed", () => {
   // docs/changelog/2026-12-23-pasted-images.md: the Sessions page shows a pasted image as [image].
   it("shows a pasted image in your message as [image], beside its words", () => {
     const id = "0b6d7c4e-1f2a-4b3c-8d9e-0a1b2c3d4e5f";
-    const content = toUserContent(`It crashes here.\n\n[[image:${id}]]`, () => ({ mediaType: "image/png", bytes: Buffer.from("x") }));
+    const content = toUserContent(`It crashes here.\n\n[[image:${id}]]`, {
+      size: () => 1, read: () => ({ mediaType: "image/png", bytes: Buffer.from("x") }),
+    });
     const feed = buildFeed([user(content, { timestamp: at(0, 1) })], [turn(1, at(0))], { running: true });
     expect(only(feed, "prompt")[0]).toMatchObject({ text: "It crashes here.\n\n[image]" });
   });

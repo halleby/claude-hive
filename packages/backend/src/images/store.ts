@@ -3,7 +3,7 @@
 // for its card or chat; a chat's copy on a card clones the files, so every image has exactly one owner and goes when
 // that owner is deleted.
 import { randomUUID } from "node:crypto";
-import { constants, copyFileSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { IMAGE_MAX_BYTES, imageMarker, isImageId, MARKER } from "@hive/shared";
 import type { HiveDb, ImageOwner } from "../db";
@@ -17,6 +17,9 @@ export const PENDING_MS = 24 * 60 * 60_000;
 const SWEEP_EVERY_MS = 60 * 60_000;
 
 export const GONE = "An image in it is gone. Paste it again.";
+export const TOO_MANY = "That's too many images in one message.";
+/** How many markers one text may hold. A box takes 10 images, so more than this never comes from the page. */
+export const MARKERS_MAX = 50;
 export const NOT_AN_IMAGE = "Only PNG, JPEG, GIF and WebP images go in.";
 
 export type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
@@ -43,10 +46,7 @@ export interface ImageStoreOptions {
 export class ImageStore {
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private readonly options: ImageStoreOptions) {
-    // Handed to the session runner on its own, so it keeps its `this`.
-    this.read = this.read.bind(this);
-  }
+  constructor(private readonly options: ImageStoreOptions) {}
 
   private get db() {
     return this.options.db;
@@ -81,8 +81,10 @@ export class ImageStore {
    */
   claim(text: string, owner: ImageOwner): void {
     if (typeof text !== "string") return;
+    const markers = text.match(MARKER)?.length ?? 0;
+    if (markers === 0) return;
+    if (markers > MARKERS_MAX) throw new HttpError(400, TOO_MANY);
     const ids = markerIds(text);
-    if (ids.length === 0) return;
     this.db.transaction(() => {
       const pending: string[] = [];
       for (const id of ids) {
@@ -118,6 +120,12 @@ export class ImageStore {
       clones.set(id, copy);
       return imageMarker(copy);
     });
+  }
+
+  /** The image's size in bytes, or null when there's no such image or its file is gone. It doesn't read the file. */
+  size(id: string): number | null {
+    if (!isImageId(id) || !this.db.getImage(id)) return null;
+    return statSync(this.path(id), { throwIfNoEntry: false })?.size ?? null;
   }
 
   /** The image's type and bytes, or null when there's no such image or its file is gone. */
