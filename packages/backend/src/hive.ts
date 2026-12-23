@@ -39,8 +39,8 @@ import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, waitsFo
 import { LOOP, chainCards, parkWaitTarget, waitLink, waitLinks, waitPickRefusal } from "./board/waits";
 import { setupOrder, setupPlaces } from "./board/setupQueue";
 import {
-  buildStepsLines, droppedYes, failingBuildSteps, owedCount, owedOf, readBackSteps, resultView, stepBugs, STEP_ASK_AFTER,
-  STEP_WHERE,
+  buildStepsLines, failingBuildSteps, owedCount, owedOf, readBackSteps, resultView, stepAsks, stepBugs, STEP_ASK_AFTER,
+  STEP_WHERE, type StepAskKind,
 } from "./board/steps";
 import { chatSummary } from "./chats/summary";
 import {
@@ -387,6 +387,47 @@ const KEEP_THE_SPEC = "Keep the spec";
 const RESULT_WHERE = "The result";
 const KEEP_THE_YES = "Keep the yes (Recommended)";
 const DROP_THE_YES = "Drop the yes";
+/**
+ * The other two spec changes to a step that come to you the same way: one that ran after the landing now runs in Build,
+ * or a new one does (docs/changelog/2026-12-23-new-build-steps-ask-you.md).
+ */
+const KEEP_AFTER_LANDING = "Keep it after the landing (Recommended)";
+const WAIT_FOR_MY_YES = "Wait for my yes (Recommended)";
+const LET_IT_RUN_IN_BUILD = "Let it run in Build";
+/** The issue's words for each kind, by the step's name; the question and the keeper's answers turn read the kind back. */
+const STEP_ASK_WORDS: Record<StepAskKind, (name: string) => string> = {
+  "yes-dropped": (name) => `The spec keeper changed “${name}” so it no longer waits for your yes.`,
+  "into-build": (name) => `The spec keeper changed “${name}” to run in Build, before the landing you signed off.`,
+  "new-in-build": (name) => `The spec keeper added “${name}”, a step outside the repo that runs in Build without your yes.`,
+};
+/** The kind an issue in `RESULT_WHERE` was raised for, from its words. */
+const stepAskKind = (problem: string): StepAskKind =>
+  problem.endsWith("before the landing you signed off.") ? "into-build"
+    : problem.endsWith("runs in Build without your yes.") ? "new-in-build" : "yes-dropped";
+/** Each kind's two answers, the safe one first, and what the keeper writes back for it. */
+const STEP_ASK_ANSWERS: Record<StepAskKind, { keep: string; keepSays: string; drop: string; dropSays: string; write: string }> = {
+  "yes-dropped": {
+    keep: KEEP_THE_YES,
+    keepSays: "The spec keeper puts “Waits for your yes.” back on the step. It runs only when you press Run the step.",
+    drop: DROP_THE_YES, dropSays: "The step no longer waits for your yes, as the spec now says.",
+    write: "The person chose to keep the yes: put the flag line `Waits for your yes.` back on this step in the spec's " +
+      "`## The result`.",
+  },
+  "into-build": {
+    keep: KEEP_AFTER_LANDING,
+    keepSays: "The spec keeper puts “Runs after the landing.” back on the step. It runs in Ship, when you press Run the step.",
+    drop: LET_IT_RUN_IN_BUILD, dropSays: "The developer runs the step in Build, as the spec now says.",
+    write: "The person chose to keep this step after the landing: put the flag line `Runs after the landing.` back on it " +
+      "in the spec's `## The result`.",
+  },
+  "new-in-build": {
+    keep: WAIT_FOR_MY_YES,
+    keepSays: "The spec keeper changes the step to “Waits for your yes.”. It runs only when you press Run the step.",
+    drop: LET_IT_RUN_IN_BUILD, dropSays: "The developer runs the step in Build, as the spec now says.",
+    write: "The person wants to say yes to this step first: change its flag line to `Waits for your yes.` in the spec's " +
+      "`## The result`.",
+  },
+};
 /**
  * A `build` step that failed in a second Check round comes to you as a spec issue whose `where` starts with
  * `STEP_WHERE`, through the keeper's question path, with these four options and none recommended
@@ -5510,6 +5551,7 @@ export class Hive {
     if (stopped || (outcome.kind === "ok" && outcome.interrupted)) return this.endSetup(cardId, { reason: "It was stopped." });
     if (outcome.kind === "error") {
       const limit = outcome.apiError?.kind === "limit" ? { type: outcome.apiError.limit?.type ?? "unknown" } : {};
+      if (limit.type !== undefined && this.setupWaitsForLimit(cardId, limit.type)) return;
       return this.endSetup(cardId, { reason: outcome.line ?? `It failed: ${sentence(outcome.message)}`, ...limit });
     }
     const report = parseSetupReport(outcome.report);
@@ -5550,13 +5592,7 @@ export class Hive {
       this.addAside(cardId, card.lane, `Preparing the worktree again didn't finish: ${end.reason} The earlier setup stays.`);
       // The servers start again; the run-once waits for you to Run it (docs/specs/2026-11-30-try-it-for-work-that-isn-t-a-web-app.md).
       this.tryItAfterSetup(cardId, { once: false });
-      if (continueBuild && card.lane === "build" && !this.starting.has(cardId)) {
-        const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
-        if (!developer?.lastMessage) {
-          void this.startDeveloper(cardId)
-            .catch((error: unknown) => this.log(`Starting the developer of card ${cardId} failed: ${String(error)}`));
-        }
-      }
+      if (continueBuild && this.buildWaitsForSetup(card)) this.goOnWithBuild(cardId);
       // Check's tester that waited for it runs on the earlier setup, or stops if you stopped it.
       this.testerAfterSetup(cardId);
       return;
@@ -5592,12 +5628,49 @@ export class Hive {
     if (setup.status === "done") this.tryItAfterSetup(cardId, { once: true, cleared });
     else this.seederWaitsForSetup.delete(cardId);
     // Build waited for this setup: the developer starts now, whether it finished or not.
-    const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
-    if (continueBuild && card.lane === "build" && !developer?.lastMessage && !this.starting.has(cardId)) {
-      void this.startDeveloper(cardId)
-        .catch((error: unknown) => this.log(`Starting the developer of card ${cardId} failed: ${String(error)}`));
-    }
+    if (continueBuild && this.buildWaitsForSetup(card)) this.goOnWithBuild(cardId);
     this.testerAfterSetup(cardId);
+  }
+
+  /** Build waited for the setup: the developer hasn't had this visit's first message, and nothing is starting it. */
+  private buildWaitsForSetup(card: CardRow): boolean {
+    return card.lane === "build" && !this.starting.has(card.id) &&
+      !this.db.getSessionFor(card.id, "build", LANE_ROLE.build!)?.lastMessage;
+  }
+
+  /**
+   * The setup Build waited for ended: the developer starts. A paused card stays still: no merge of main and no turn,
+   * and Resume starts the developer (docs/changelog/2026-12-23-a-paused-build-stays-still.md).
+   */
+  private goOnWithBuild(cardId: string): void {
+    const paused = this.requireCard(cardId).paused;
+    if (paused) {
+      if (!paused.signoff) this.db.updateCard(cardId, { paused: { ...paused, developerStarts: true } });
+      return;
+    }
+    void this.startDeveloper(cardId)
+      .catch((error: unknown) => this.log(`Starting the developer of card ${cardId} failed: ${String(error)}`));
+  }
+
+  /**
+   * The setup Build waits for hit the plan's limit: it goes back in the setup queue, which starts nothing while the
+   * limit holds, and Build goes on waiting for it. It reads as running, so Stop still ends it and Build goes ahead
+   * (docs/changelog/2026-12-23-build-waits-for-a-setup-at-the-limit.md). False when Build doesn't wait for it.
+   */
+  private setupWaitsForLimit(cardId: string, type: string): boolean {
+    const card = this.requireCard(cardId);
+    if (!this.buildWaitsForSetup(card)) return false;
+    this.addAside(cardId, "build",
+      `The worktree's setup hit the ${limitWords(type)}. It runs again by itself when the limit lifts, and Build waits ` +
+        "for it. Stop ends it, and Build goes ahead.");
+    // The queue has it now, not the pending retry: one path starts it again.
+    for (const s of this.db.sessionsFor(cardId)) {
+      if (s.role === SETUP && s.retryOnLift) this.db.updateSession(s.id, { retryOnLift: null });
+    }
+    this.releaseSetup(cardId);
+    this.db.updateCard(cardId, { setupTicket: this.db.nextSetupTicket() });
+    this.pumpSetups();
+    return true;
   }
 
   /**
@@ -6598,14 +6671,17 @@ export class Hive {
     const before = this.requireCard(cardId);
     if (before.specPath && before.worktreePath) {
       const parsed = resultOf(readSpec(before.worktreePath, before.specPath).text);
-      const dropped = "error" in parsed ? [] : droppedYes(before.result, parsed);
-      if (dropped.length > 0) {
+      const asks = "error" in parsed ? [] : stepAsks(before.result, parsed);
+      if (asks.length > 0) {
         const amendment = this.openAmendment(before);
         if (amendment && !amendment.takenOver) this.db.updateAmendment(amendment.id, { takenOver: true });
         this.db.updateCard(cardId, { signoffAfterReview: false, signoffAfterAnswers: false });
-        const names = dropped.map((s) => `“${s.name}”`).join(" and ");
-        this.addNote(cardId, "spec",
-          `The spec no longer waits for your yes on ${names}, so Sign off is yours. Read the change before you sign off.`);
+        const named = (dropped: boolean) => asks.filter((a) => (a.kind === "yes-dropped") === dropped)
+          .map((a) => `“${a.step.name}”`).join(" and ");
+        const [yes, inBuild] = [named(true), named(false)];
+        const changes = [yes && `no longer waits for your yes on ${yes}`, inBuild && `now runs ${inBuild} in Build`]
+          .filter(Boolean).join(" and ");
+        this.addNote(cardId, "spec", `The spec ${changes}, so Sign off is yours. Read the change before you sign off.`);
         this.refreshSpec(cardId);
         this.emitCard(cardId);
         return;
@@ -6865,10 +6941,11 @@ export class Hive {
     }
     this.pauseBusy.add(cardId);
     try {
-      // A sign-off that paused started nothing: Resume starts the lane's role as sign-off would have. A turn a setup's end held
-      // meanwhile wins, in resumeNow (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Resume). Awaited
-      // here, so the card stays busy until the planner or developer has started.
-      if (!paused.turn && paused.signoff && (card.lane === "plan" || card.lane === "build")) {
+      // A sign-off that paused started nothing: Resume starts the lane's role as sign-off would have. So does a card whose
+      // setup ended while it was paused in Build. Awaited here, so the card stays busy until the planner or developer has
+      // started.
+      const starts = paused.signoff ? card.lane === "plan" || card.lane === "build" : paused.developerStarts && card.lane === "build";
+      if (!paused.turn && starts) {
         return await this.resumeAfterSignoff(card);
       }
       return this.resumeNow(cardId, card, paused);
@@ -6910,8 +6987,8 @@ export class Hive {
   }
 
   /**
-   * Resume on a card a sign-off paused, with no turn held: the planner starts, an open amendment's diff read
-   * again, or the developer starts, bringing in main now. The limit hold and the restart gate apply through startTurn.
+   * Resume on a card a sign-off paused, or one whose setup ended while it was paused in Build, with no turn held: the
+   * planner starts, an open amendment's diff read again, or the developer starts, bringing in main now. The limit hold and the restart gate apply through startTurn.
    */
   private async resumeAfterSignoff(card: CardRow): Promise<CardSummary> {
     const cardId = card.id;
@@ -9373,7 +9450,7 @@ export class Hive {
     const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
     try {
       if (!developer) throw new Error("This card has no developer to carry on.");
-      this.startTurn(cardId, developer.id, message, this.turnOptions(LANE_ROLE.build!));
+      this.startTurn(cardId, developer.id, message + this.heldStepsLine(cardId), this.turnOptions(LANE_ROLE.build!));
     } catch (error) {
       if (developer) this.db.updateSession(developer.id, { turnRunning: false });
       this.setState(cardId, "needs-you");
@@ -9436,19 +9513,14 @@ export class Hive {
         explained: null,
       };
     }
-    // A yes the keeper took away: keep it, or take the spec as it now reads.
+    // A yes the keeper took away, or a step it put in Build: as you signed it off, or as the spec now reads.
     if (issue.where === RESULT_WHERE) {
+      const { keep, keepSays, drop, dropSays } = STEP_ASK_ANSWERS[stepAskKind(issue.problem)];
       return {
         question: {
           question: `${n + 1}. ${issue.problem}`,
           header: "Your yes",
-          options: [
-            {
-              label: KEEP_THE_YES,
-              description: "The spec keeper puts “Waits for your yes.” back on the step. It runs only when you press Run the step.",
-            },
-            { label: DROP_THE_YES, description: "The step no longer waits for your yes, as the spec now says." },
-          ],
+          options: [{ label: keep, description: keepSays }, { label: drop, description: dropSays }],
           multiSelect: false,
         },
         explained: null,
@@ -9583,12 +9655,14 @@ export class Hive {
         if (step && run?.checkFails) stepRuns[step.key] = withoutFails(run);
         return;
       }
-      // A yes the keeper took away: Keep the yes, or your words, sends the keeper an answers turn that writes it back;
-      // Drop the yes takes the spec as it now reads (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
+      // A yes the keeper took away, or a step it put in Build: the first option, or your words, sends the keeper an
+      // answers turn that writes it back; the second takes the spec as it now reads
+      // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
       if (issue.where === RESULT_WHERE) {
-        const drop = given === DROP_THE_YES;
+        const options = STEP_ASK_ANSWERS[stepAskKind(issue.problem)];
+        const drop = given === options.drop;
         const answer: IssueAnswer = drop ? { choice: "change", words: null }
-          : { choice: "keep", words: given === KEEP_THE_YES ? null : given };
+          : { choice: "keep", words: given === options.keep ? null : given };
         const status: IssueStatus = drop ? "no-change" : "kept";
         this.db.answerIssue(issue.id, answer, status);
         if (drop) yesDropped = true;
@@ -9717,8 +9791,7 @@ export class Hive {
           ? "  The person chose to run this step after the landing: change its flag line in the spec's `## The result` " +
             "to `Runs after the landing.`, and keep the step's name as it is."
         : i.where === RESULT_WHERE
-          ? "  The person chose to keep the yes: put the flag line `Waits for your yes.` back on this step in the " +
-            "spec's `## The result`."
+          ? `  ${STEP_ASK_ANSWERS[stepAskKind(i.problem)].write}`
         : card.lane === "build"
           ? "  The person chose to change the spec, so that this no longer blocks the build."
           : "  The person chose to keep it as built: change the spec to describe what was built.";
@@ -11717,38 +11790,57 @@ export class Hive {
   }
 
   /**
-   * After a keeper turn's commit: the result is written again, unless the change took a yes away. Then the card keeps
-   * the yes, and each such step becomes a spec issue that waits for your answer through the keeper's question path:
-   * Keep the yes, or Drop the yes. Check asks it, as it asks every issue that waits.
+   * After a keeper turn's commit: the result is written again, unless the change took a yes away, or put a step in Build
+   * that you didn't sign off to run there (`stepAsks`). Then the card keeps the result you signed off, and each such step
+   * becomes a spec issue that waits for your answer through the keeper's question path: as you signed it off, or as the
+   * spec now reads. Check asks it, as it asks every issue that waits.
    */
   private keeperResult(cardId: string): void {
     const card = this.requireCard(cardId);
     if (!card.worktreePath || !card.specPath) return;
     const parsed = resultOf(readSpec(card.worktreePath, card.specPath).text);
     if ("error" in parsed) return;
-    const dropped = droppedYes(card.result, parsed);
-    if (dropped.length === 0) return this.storeResult(cardId, parsed);
+    const asks = stepAsks(card.result, parsed);
+    if (asks.length === 0) return this.storeResult(cardId, parsed);
     const waiting = this.db.issuesFor(cardId).filter((i) => i.where === RESULT_WHERE && i.status === "waiting");
-    let added = 0;
-    for (const step of dropped) {
-      const problem = `The spec keeper changed “${step.name}” so it no longer waits for your yes.`;
+    const added: string[] = [];
+    for (const { step, kind } of asks) {
+      const problem = STEP_ASK_WORDS[kind](step.name);
       if (waiting.some((i) => i.problem === problem)) continue;
       const id = this.db.addIssue(cardId, {
-        foundIn: card.lane, where: RESULT_WHERE, problem, guess: "The card keeps the yes until you answer.",
+        foundIn: card.lane, where: RESULT_WHERE, problem,
+        guess: kind === "yes-dropped" ? "The card keeps the yes until you answer." : "The step doesn't run until you answer.",
       });
       this.db.judgeIssue(id, {
         verdict: "spec-wrong", level: "changes-signoff",
-        reason: "You signed off which steps wait for your yes, so taking one away is yours to decide.",
-        recommendation: "Keep the yes: the step runs only when you press Run the step.", repeats: null, plain: null,
+        reason: "You signed off which steps run and when, so a change to that is yours to decide.",
+        recommendation: STEP_ASK_ANSWERS[kind].keepSays, repeats: null, plain: null,
       }, "waiting", 0);
-      added++;
+      added.push(problem);
     }
-    if (added > 0) {
-      this.addNote(cardId, card.lane, dropped.length === 1
-        ? `The spec keeper changed “${dropped[0]!.name}” so it no longer waits for your yes. The card keeps the yes until you answer.`
-        : `The spec keeper took the yes away from ${dropped.length} steps. The card keeps each yes until you answer.`);
+    if (added.length > 0) {
+      const dropped = asks.every((a) => a.kind === "yes-dropped");
+      this.addNote(cardId, card.lane, added.length === 1
+        ? `${added[0]} ${dropped ? "The card keeps the yes until you answer." : "It doesn't run until you answer."}`
+        : dropped
+        ? `The spec keeper took the yes away from ${added.length} steps. The card keeps each yes until you answer.`
+        : `The spec keeper changed ${added.length} steps outside the repo. None of them runs until you answer.`);
       this.emitIssues(cardId);
     }
+  }
+
+  /**
+   * For the developer who carries on in Build: the steps outside the repo that wait for your answer. The spec already
+   * reads as changed, so without this line the developer would run one from it.
+   */
+  private heldStepsLine(cardId: string): string {
+    const card = this.requireCard(cardId);
+    if (!card.worktreePath || !card.specPath) return "";
+    const parsed = resultOf(readSpec(card.worktreePath, card.specPath).text);
+    const asks = "error" in parsed ? [] : stepAsks(card.result, parsed);
+    if (asks.length === 0) return "";
+    return `\n\nDon't run ${asks.map((a) => `“${a.step.name}”`).join(" or ")}, whatever the spec now says: the person ` +
+      "hasn't said yes to that change yet. Prepare it on the branch and report where.";
   }
 
   /** A step's name by its key, from the card's stored result; the key when the result no longer has it. */

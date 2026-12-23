@@ -192,7 +192,7 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
           ) : null}
           {/* Compact's pill is its mark alone, the same size on every tile, so it sits after the track and the
               tracks still line up. */}
-          {badge && compact ? (
+          {badge && compact && badge.tone !== "dropped" ? (
             <Badge
               markOnly
               tone={badge.tone}
@@ -209,9 +209,10 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
         </div>
       )}
       {/* The pill: shown when Card state ticks Pill, on its own line so it never shortens the track, and kept for
-          screen readers otherwise (global.css, data-card-mark), where it takes no room. */}
-      {badge && !compact && !confirming ? (
-        <Badge size="sm" tone={badge.tone} data-card-mark="pill" className={styles.pill}>
+          screen readers otherwise (global.css, data-card-mark), where it takes no room. "Dropped" is no
+          Card state mark: it always shows, in words, since a card in Done has no track to say it. */}
+      {badge && (!compact || badge.tone === "dropped") && !confirming ? (
+        <Badge size="sm" tone={badge.tone} data-card-mark={badge.tone === "dropped" ? undefined : "pill"} className={styles.pill}>
           {badge.label}
         </Badge>
       ) : null}

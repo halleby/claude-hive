@@ -108,6 +108,15 @@ describe("mainAction", () => {
     expect(mainAction(entry({ actions: [{ ...accept, enabled: false, reason: "Wait." }] }))).toBeNull();
   });
 
+  // docs/changelog/2026-12-23-review-and-sign-off-on-the-closed-row.md
+  it("picks Spec's Review & sign off, which isn't primary, while Sign off waits for a review", () => {
+    const review = act_("review-signoff", { label: "Review & sign off" });
+    const greyed = { ...signoff, enabled: false, reason: "Review the spec first" };
+    expect(mainAction(entry({ kind: "review-again", actions: [act_("review"), review, greyed] }, "spec"))).toBe(review);
+    expect(mainAction(entry({ kind: "sign-off", actions: [act_("review"), review, signoff] }, "spec"))).toBe(signoff);
+    expect(mainAction(entry({ kind: "review-again", actions: [{ ...review, enabled: false, reason: "Wait" }, greyed] }, "spec"))).toBeNull();
+  });
+
   it("picks nothing greyed: a Mockup Keep with no mockup, or Sign off before the review", () => {
     expect(mainAction(entry({ kind: "your-turn", actions: [act_("keep", { primary: true, enabled: false, reason: "No mockup" }), act_("dont-keep")] }, "mockup"))).toBeNull();
     expect(mainAction(entry({ kind: "review-again", actions: [act_("review"), { ...signoff, enabled: false, reason: "Review first" }] }, "spec"))).toBeNull();
@@ -286,6 +295,14 @@ describe("the leaves-out line", () => {
     show(refine);
     const line = within(head()).getByText("Leaves out Plan.");
     expect(line.previousElementSibling).toBe(within(head()).getByRole("button", { name: "Good · skip to Spec (Recommended)" }));
+  });
+
+  // docs/changelog/2026-12-23-shorter-good-buttons.md
+  it("says which Good is recommended between the button and what it leaves out", () => {
+    show({ ...refine, actions: [act_("skip-mockup", { label: "Good · skip to Spec", primary: true, note: "Recommended: skip to Spec." })] });
+    const note = within(head()).getByText("Recommended: skip to Spec.");
+    expect(note.previousElementSibling).toBe(within(head()).getByRole("button", { name: "Good · skip to Spec" }));
+    expect(note.nextElementSibling).toHaveTextContent("Leaves out Plan.");
   });
 
   it("shows once on the open entry", async () => {

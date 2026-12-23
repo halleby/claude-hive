@@ -92,6 +92,11 @@ export interface LaneActionState {
   /** Why it's greyed, in the card page's words; null when enabled, or when greyed for want of input (an empty box). */
   reason: string | null;
   /**
+   * What the line under the buttons says about it while it's enabled: "Recommended: on to Mockup." for the Good the
+   * product owner recommends. Left out when there's nothing to say.
+   */
+  note?: string;
+  /**
    * Pressing it asks first, with this line, because the lane's session says it waits for your reply
    * (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, The confirmation). Left out when it doesn't ask.
    */
@@ -304,7 +309,8 @@ export interface LaneActionInput {
   waitsFor?: readonly WaitLink[];
   /**
    * The product owner's recommended route out of Refine (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md):
-   * its Good comes first, as the primary button, with " (Recommended)" in its label. Missing or null keeps today's order.
+   * its Good comes first, as the primary button, and its `note` says it's recommended. Missing or null keeps today's
+   * order.
    */
   route?: "mockup" | "spec" | null;
   /** The card is paused (docs/specs/2026-12-04-pause-a-card.md): only Resume is offered. Missing reads as not paused. */
@@ -540,12 +546,21 @@ const LANDED_SHIP: ReadonlySet<LaneActionId> = new Set<LaneActionId>(["run-step"
 /** Refine's Good for each route the product owner can recommend. */
 const ROUTE_ACTION: Record<"mockup" | "spec", LaneActionId> = { mockup: "good", spec: "skip-mockup" };
 
-/** What the label of a recommended action gets, as a session's recommended option has it. */
+/**
+ * What the line under the buttons says about the recommended Good, so its button keeps its short words and Refine's
+ * buttons fit on one row (docs/changelog/2026-12-23-shorter-good-buttons.md).
+ */
+const ROUTE_NOTE: Record<"mockup" | "spec", string> = {
+  mockup: "Recommended: on to Mockup.", spec: "Recommended: skip to Spec.",
+};
+
+/** What the label of a recommended way out gets, as a session's recommended option has it. */
 export const RECOMMENDED_SUFFIX = " (Recommended)";
 
 /**
  * The actions on offer for a card, in LANE_ACTIONS order, each with its label, whether it's enabled, and why not. In
- * Refine with a route, the recommended Good comes first and is the primary button, and the other Good isn't. On a
+ * Refine with a route, the recommended Good comes first and is the primary button, with a `note` for the line under the
+ * buttons, and the other Good isn't. On a
  * plan's wait, Park comes first and is the main button, or Retry is once the card the wait names is on main: the line,
  * the lane bar and Home all read this one order (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The
  * actions). In Try it the main button is Send back
@@ -580,7 +595,8 @@ export function laneActions(input: LaneActionInput): LaneActionState[] {
     const { offered, enabled, reason } = rule(id, input);
     if (!offered) return [];
     const confirm = confirmLine(id, input);
-    const label = id === recommended ? `${LANE_ACTION_LABEL[id]}${RECOMMENDED_SUFFIX}` : LANE_ACTION_LABEL[id];
+    const label = id === wayOut ? `${LANE_ACTION_LABEL[id]}${RECOMMENDED_SUFFIX}` : LANE_ACTION_LABEL[id];
+    const note = id === routed && id === recommended && enabled ? ROUTE_NOTE[input.route!] : null;
     const primary = wayOut
       ? id === wayOut
       : recommended && (id === "good" || id === "skip-mockup")
@@ -592,6 +608,6 @@ export function laneActions(input: LaneActionInput): LaneActionState[] {
           || (id === "run-step" && (input.lane === "tryit" || !!input.step?.landed))
           || (id === "send-back" && input.hasFeedback)
           || (id === "accept-land" && !input.hasFeedback && (!input.step || input.step.when === "after"));
-    return [{ id, label, primary, enabled, reason, ...(confirm ? { confirm } : {}) }];
+    return [{ id, label, primary, enabled, reason, ...(note ? { note } : {}), ...(confirm ? { confirm } : {}) }];
   });
 }

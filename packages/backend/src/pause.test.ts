@@ -330,7 +330,7 @@ describe("Pause a card", { timeout: 30_000 }, () => {
   });
 
   describe("the startTurn gate", () => {
-    it("holds the developer a setup's end would start as the paused turn, and starts no runner turn", async () => {
+    it("stays still when the setup Build waits for ends: no merge, no developer and no held turn, and Resume starts it", async () => {
       const s = await inPlan();
       // The planner is done, Build waits for a setup that runs again.
       runner.holdSetup = true;
@@ -341,13 +341,18 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       expect(db.getCard(s.id)!.paused!.turn).toBeNull();
       // The setup is the hive's own: Pause leaves it to finish, and its end would start the developer.
       (hive as unknown as { endSetup(id: string, end: unknown): void }).endSetup(s.id, { reason: "It stopped." });
-      await waitFor(() => db.getCard(s.id)!.paused!.turn !== null);
+      await new Promise((resolve) => setTimeout(resolve, 20));
       expect(turnsOf("developer", s.id)).toHaveLength(0);
-      const developer = db.getSessionFor(s.id, "build", "developer")!;
-      expect(db.getCard(s.id)!.paused!.turn).toEqual({ what: "turn", sessionId: developer.id, started: false });
-      expect(developer.lastMessage).toContain(hive.card(s.id).spec!.path);
-      // A paused card isn't ▶ working because of a held turn.
+      expect(db.getSessionFor(s.id, "build", "developer")).toBeUndefined();
+      expect(db.getCard(s.id)!.paused).toMatchObject({ turn: null, developerStarts: true });
+      expect(notes(s.id).some((n) => n.startsWith("Bringing in") || n.includes("already in"))).toBe(false);
       expect(hive.card(s.id).state).toBe("paused");
+
+      await hive.resume(s.id);
+      await waitFor(() => turnsOf("developer", s.id).length === 1);
+      expect(lastOf("developer", s.id).request.message).toContain(hive.card(s.id).spec!.path);
+      expect(notes(s.id)).toContain("You resumed the card. The developer starts.");
+      expect(hive.card(s.id)).toMatchObject({ lane: "build", state: "working" });
     });
 
     it("drops a second turn and logs it, keeping the session's message", async () => {
@@ -723,22 +728,21 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       expect(hive.card(id)).toMatchObject({ lane: "build", state: "working" });
     });
 
-    it("Resume runs the turn a setup's end held while paused, and starts no second developer", async () => {
+    it("Resume starts the developer once when the setup ended while the sign-off paused the card", async () => {
       const id = await reviewedWithoutPlan();
-      // A setup runs as the card signs off into Build, paused; its end starts the developer, which the gate holds.
+      // A setup runs as the card signs off into Build, paused; its end starts nothing.
       db.updateCard(id, { setup: { ...hive.card(id).setup!, status: "running" } });
       await pausedSignoff(id);
       endSetup(id);
-      await waitFor(() => db.getCard(id)!.paused!.turn !== null);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(db.getCard(id)!.paused!.turn).toBeNull();
       expect(turnsOf("developer", id)).toHaveLength(0);
-      const developer = db.getSessionFor(id, "build", "developer")!;
 
       await hive.resume(id);
       await waitFor(() => turnsOf("developer", id).length === 1);
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(turnsOf("developer", id)).toHaveLength(1);
-      expect(lastOf("developer", id).request.sessionId).toBe(developer.id);
-      expect(notes(id).at(-1)).toBe("You resumed the card. The developer starts.");
+      expect(notes(id)).toContain("You resumed the card. The developer starts.");
     });
 
     it("Resume on an amendment's card starts the planner with the spec's diff since the amendment, read again", async () => {
@@ -773,19 +777,16 @@ describe("Pause a card", { timeout: 30_000 }, () => {
       expect((await refusal(() => hive.signoff(id)))[0]).toBe(409);
     });
 
-    it("Back to Spec from Build commits the partial work and drops a turn a setup's end held", async () => {
+    it("Back to Spec from Build commits the partial work, and no developer starts after a setup's end", async () => {
       const id = await reviewedWithoutPlan();
       db.updateCard(id, { setup: { ...hive.card(id).setup!, status: "running" } });
       await pausedSignoff(id);
       endSetup(id);
-      await waitFor(() => db.getCard(id)!.paused!.turn !== null);
-      const developer = db.getSessionFor(id, "build", "developer")!;
       const worktree = hive.card(id).worktreePath!;
       writeFileSync(join(worktree, "half.txt"), "half done\n");
 
       await hive.backToSpec(id);
       expect(hive.card(id)).toMatchObject({ lane: "spec", state: "needs-you", paused: null });
-      expect(db.getSession(developer.id)!.lastMessage).toBeNull();
       const subject = execFileSync("git", ["log", "-1", "--format=%s"], { cwd: worktree, encoding: "utf8" }).trim();
       expect(subject).toBe("Build (unfinished): Printer font size");
       await new Promise((resolve) => setTimeout(resolve, 20));

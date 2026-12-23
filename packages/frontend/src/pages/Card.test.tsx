@@ -1867,7 +1867,8 @@ describe("Card size and route", () => {
     expect(screen.getByText("Small")).toBeInTheDocument();
     await waitFor(() => expect(sizes).toHaveBeenCalledTimes(1));
     const buttons = laneBar().getAllByRole("button");
-    expect(buttons[0]).toHaveAccessibleName("Good · skip to Spec (Recommended)");
+    expect(buttons[0]).toHaveAccessibleName("Good · skip to Spec");
+    expect(laneBar().getByText("Recommended: skip to Spec.")).toBeInTheDocument();
     expect(screen.getAllByText(/Recommended: Skip to Spec\./).length).toBeGreaterThan(0);
   });
 

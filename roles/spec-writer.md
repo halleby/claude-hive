@@ -31,8 +31,9 @@ Change no other file.
     out.
   - Leave a `## Steps run` section as it is: the hive writes it.
   A card whose result lands with its commit says `- **Steps outside the repo:** none.` Don't take the yes away from a
-  step (change `Waits for your yes.` to another flag, or remove the step) once the person has signed off. A spec
-  change that does comes to the person as a question.
+  step (change `Waits for your yes.` to another flag, or remove the step) once the person has signed off. Don't move a
+  step from after the landing into Build then, or add a step that runs in Build. A spec change that does any of these
+  comes to the person as a question.
 
 ```markdown
 ## The result

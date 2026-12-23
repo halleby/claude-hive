@@ -183,6 +183,8 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
   if (actions.length === 0 && !state && !pausedNote) return null;
   // On a phone a waiting question hides the greyed buttons, so there is nothing to give a reason for.
   const reason = phone && quiet ? null : greyedReason(actions);
+  // Which Good the product owner recommends; while a question waits, nothing is to press yet.
+  const note = quiet ? null : actions.find((action) => action.note)?.note ?? null;
   // The pause switch is one more thing behind More on a phone, so it never takes a row of the pinned buttons.
   const folds = phone && all.length > 0 && (all.length > 2 || control != null);
   const shown = folds && !more ? [all.find((action) => action.id === "stop") ?? all[0]!] : all;
@@ -214,7 +216,7 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
           ) : null}
         </div>
       ) : null}
-      {state || pausedNote || reason || (control && !phone) || (phone && controlNote) ? (
+      {state || pausedNote || note || reason || (control && !phone) || (phone && controlNote) ? (
         <div className={styles.foot}>
           <div className={styles.notes}>
             {state}
@@ -224,6 +226,7 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
               </p>
             ) : null}
             {phone && controlNote ? <p className={styles.state}>{controlNote}</p> : null}
+            {note ? <p className={styles.reason}>{note}</p> : null}
             {reason ? <p className={styles.reason}>{reason}</p> : null}
           </div>
           {control && !phone ? <div className={styles.control}>{control}</div> : null}

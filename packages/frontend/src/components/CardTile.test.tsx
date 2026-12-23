@@ -33,6 +33,15 @@ describe("CardTile", () => {
     expect(screen.queryByText("Needs you")).toBeNull();
   });
 
+  // docs/changelog/2026-12-23-dropped-shows-in-words.md
+  it("says Dropped in words under every Card state mark, in Compact too", () => {
+    const dropped = { ...base, lane: "done" as const, dropped: { at: "2026-12-23T10:00:00.000Z", from: "check" as const, branchesGone: null } };
+    const { rerender } = render(<CardTile card={dropped} />);
+    expect(screen.getByText("Dropped")).not.toHaveAttribute("data-card-mark");
+    rerender(<CardTile compact card={dropped} />);
+    expect(screen.getByText("Dropped")).not.toHaveAttribute("data-card-mark");
+  });
+
   it("shows the Working pill", () => {
     render(<CardTile card={{ ...base, lane: "refine", state: "working" }} />);
     expect(screen.getByText("Working")).toHaveAttribute("data-tone", "working");

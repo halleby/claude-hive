@@ -509,16 +509,23 @@ export class ProjectChats {
     const pending = this.db.listChats()
       .filter((c) => c.retryOnLift)
       .sort((a, b) => a.retryOnLift!.localeCompare(b.retryOnLift!));
-    for (const chat of pending) {
-      try {
-        this.db.updateChat(chat.id, { retryOnLift: null });
-        if (this.deleting.has(chat.id) || this.turns.has(chat.id) || chat.turnRunning || chat.draft?.status === "drafting") continue;
-        this.addChat(chat.id, "hive", `${why} The chat carries on.`);
-        this.begin(chat.id, chat.lastMessage ?? "");
-        this.emitUpdated(chat.id);
-      } catch (error) {
-        this.log(`Retrying chat ${chat.id} after the limit failed: ${String(error)}`);
-      }
+    for (const chat of pending) this.retryChat(chat, why);
+  }
+
+  /**
+   * One chat's pending retry. While its draft turn runs, the retry waits for the draft to end
+   * (docs/changelog/2026-12-23-a-waiting-chat-reply-survives-a-draft.md).
+   */
+  private retryChat(chat: ChatRow, why: string): void {
+    if (chat.draft?.status === "drafting" && !this.deleting.has(chat.id)) return;
+    try {
+      this.db.updateChat(chat.id, { retryOnLift: null });
+      if (this.deleting.has(chat.id) || this.turns.has(chat.id) || chat.turnRunning) return;
+      this.addChat(chat.id, "hive", `${why} The chat carries on.`);
+      this.begin(chat.id, chat.lastMessage ?? "");
+      this.emitUpdated(chat.id);
+    } catch (error) {
+      this.log(`Retrying chat ${chat.id} after the limit failed: ${String(error)}`);
     }
   }
 
@@ -545,7 +552,8 @@ export class ProjectChats {
   private startTurn(chatId: string, message: string, draft: DraftKind | null): void {
     const row = this.db.getChat(chatId)!;
     const project = this.db.getProject(row.projectId)!;
-    this.db.updateChat(chatId, { lastMessage: message });
+    // A draft's message isn't yours: the message a reply at the limit waits to send again stays.
+    if (draft === null) this.db.updateChat(chatId, { lastMessage: message });
     // While the restart's gate is up, your message waits in the chat's held row, and its session gets it after the
     // restart, on Cancel, or after a failed check (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md).
     if (this.deps.gate?.up && draft === null) {
@@ -601,7 +609,7 @@ export class ProjectChats {
       throw error;
     }
     this.turns.set(chatId, { turn, draft, startedAt: new Date().toISOString() });
-    if (row.retryOnLift) this.db.updateChat(chatId, { retryOnLift: null });
+    if (row.retryOnLift && draft === null) this.db.updateChat(chatId, { retryOnLift: null });
 
     void turn.done
       .catch((error: unknown): TurnOutcome => ({
@@ -695,7 +703,11 @@ export class ProjectChats {
     if (next) {
       this.followUps.delete(chatId);
       this.begin(chatId, next.join("\n\n"));
+      return;
     }
+    // The limit lifted while the draft ran: the reply that waited for it goes now.
+    const row = draft === null || this.deps.limit?.standing() ? undefined : this.db.getChat(chatId);
+    if (row?.retryOnLift) this.retryChat(row, liftWhy("timer", null));
   }
 
   /** ready with the drafted title and text, or phases; failed with the reason; nothing when it was stopped. */

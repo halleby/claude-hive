@@ -246,6 +246,31 @@ describe("Turns that hit the plan's usage limit", { timeout: process.platform ==
     return { id: card.id, setup, po };
   }
 
+  /** A card in Build that waits for its setup, whose turn then hits the limit. */
+  async function setupHitInBuild(): Promise<string> {
+    runner.holdSetup = true;
+    const card = hive.createCard(projectId, "Late setup", "Set it up late.");
+    await hive.moveCard(card.id, "refine");
+    await waitFor(() => runner.setupTurns.length === 1);
+    const po = lastOf("product-owner", card.id);
+    po.handlers.onSessionCreated();
+    await po.request.hiveTools!.writeBrief!(brief);
+    await po.end();
+    await hive.good(card.id, { skipMockup: true });
+    const writer = lastOf("spec-writer", card.id);
+    const detail = hive.card(card.id);
+    writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
+    writer.handlers.onSessionCreated();
+    await writer.end();
+    hive.review(card.id);
+    await lastOf("spec-reviewer", card.id).end({ kind: "ok", report: noFindings });
+    await hive.signoff(card.id);
+    await lastOf("planner", card.id).end({ kind: "ok", report: plan });
+    await waitFor(() => hive.card(card.id).lane === "build");
+    await runner.setupTurns[0]!.end(limitHit());
+    return card.id;
+  }
+
   describe("a hands-off turn that hits the limit", () => {
     it("keeps a Check card ▶ working and off Home, with the hive's line once and no session bubble", async () => {
       const { id, reviewer } = await inCheck();
@@ -1108,32 +1133,31 @@ describe("Turns that hit the plan's usage limit", { timeout: process.platform ==
       expect(notes(id).some((n) => n.startsWith("The worktree is set up."))).toBe(true);
     });
 
-    it("keeps today's note for a setup that hits the limit in Build", async () => {
-      runner.holdSetup = true;
-      const card = hive.createCard(projectId, "Late setup", opening);
-      await hive.moveCard(card.id, "refine");
-      await waitFor(() => runner.setupTurns.length === 1);
-      const po = lastOf("product-owner", card.id);
-      po.handlers.onSessionCreated();
-      await po.request.hiveTools!.writeBrief!(brief);
-      await po.end();
-      await hive.good(card.id, { skipMockup: true });
-      const writer = lastOf("spec-writer", card.id);
-      const detail = hive.card(card.id);
-      writeFileSync(join(detail.worktreePath!, detail.spec!.path), withResult("# Printer font size\n\nThe spec.\n"));
-      writer.handlers.onSessionCreated();
-      await writer.end();
-      hive.review(card.id);
-      await lastOf("spec-reviewer", card.id).end({ kind: "ok", report: noFindings });
-      await hive.signoff(card.id);
-      await lastOf("planner", card.id).end({ kind: "ok", report: plan });
-      await waitFor(() => hive.card(card.id).lane === "build");
-      await runner.setupTurns[0]!.end(limitHit());
-      await waitFor(() => hive.card(card.id).setup?.status === "failed");
-      expect(notes(card.id)).toContain(
-        `The worktree's setup didn't finish: The setup hit the 5-hour limit. It resets ${resetWhen(RESET)}. Retry then, or after ` +
-          "you switch account. The developer installs what it needs itself.");
-      expect(notes(card.id).some((n) => n.includes("runs again by itself"))).toBe(false);
+    it("keeps Build waiting for a setup that hits the limit there, and runs it again by itself once it lifts", async () => {
+      const card = { id: await setupHitInBuild() };
+      await waitFor(() => notes(card.id).includes(
+        "The worktree's setup hit the 5-hour limit. It runs again by itself when the limit lifts, and Build waits for it. " +
+          "Stop ends it, and Build goes ahead."));
+      expect(hive.card(card.id)).toMatchObject({ lane: "build", state: "working", setup: { status: "running" } });
+      expect(turnsOf("developer", card.id)).toHaveLength(0);
+      expect(runner.setupTurns).toHaveLength(1);
+
+      hive.retryAll();
+      await waitFor(() => runner.setupTurns.length === 2);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(runner.setupTurns).toHaveLength(2);
+      expect(turnsOf("developer", card.id)).toHaveLength(0);
+      await runner.setupTurns[1]!.end({ kind: "ok", report: EMPTY_SETUP_REPORT });
+      await waitFor(() => turnsOf("developer", card.id).length === 1);
+    });
+
+    it("goes ahead with Build when you stop a setup that waits for the limit there", async () => {
+      const id = await setupHitInBuild();
+      await hive.stop(id);
+      await waitFor(() => hive.card(id).setup?.status === "failed");
+      hive.retryAll();
+      await waitFor(() => turnsOf("developer", id).length === 1);
+      expect(runner.setupTurns).toHaveLength(1);
     });
 
     it("stops a held-back product owner with Retry, greys Good until a brief exists, and Retry waits again", async () => {

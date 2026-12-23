@@ -369,6 +369,11 @@ export interface CardPause {
    * Missing reads as false, so stored pauses stay valid (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
    */
   signoff?: boolean;
+  /**
+   * The setup Build waited for ended while the card was paused: Resume starts the developer
+   * (docs/changelog/2026-12-23-a-paused-build-stays-still.md). Missing reads as false.
+   */
+  developerStarts?: boolean;
 }
 
 export type CardWait =

@@ -1095,6 +1095,33 @@ describe("project chats and the plan's usage limit", () => {
     expect(runner.last.request.message).toBe(`${turn.request.message}\n\nAnd one more thing.`);
   });
 
+  // docs/changelog/2026-12-23-a-waiting-chat-reply-survives-a-draft.md
+  it("keeps the waiting message through Make it an idea at the limit, and sends it at the lift", async () => {
+    const { chatId, turn } = await hitChat("Hello there.");
+    // The chat has an earlier reply, so the form can open.
+    db.addChatEvent(chatId, "chat", { from: "project-chat", text: "Hi." }, "r1");
+    chats.draft(chatId);
+    await runner.last.end(limitHit());
+    expect(chats.detail(chatId).draft).toMatchObject({ status: "failed" });
+    expect(db.getChat(chatId)).toMatchObject({ lastMessage: turn.request.message, retryOnLift: expect.any(String) });
+    limit.retryAll();
+    expect(runner.turns).toHaveLength(3);
+    expect(runner.last.request.message).toBe(turn.request.message);
+  });
+
+  it("sends the waiting message once the draft ends when the limit lifts while it drafts", async () => {
+    const { chatId, turn } = await hitChat("Hello there.");
+    db.addChatEvent(chatId, "chat", { from: "project-chat", text: "Hi." }, "r1");
+    chats.draft(chatId);
+    const drafting = runner.last;
+    limit.retryAll();
+    expect(runner.turns).toHaveLength(2);
+    await drafting.end({ kind: "ok", report: { status: "done", reason: null, title: "A", text: "B" } });
+    expect(chats.detail(chatId).draft).toMatchObject({ status: "ready", title: "A" });
+    expect(runner.turns).toHaveLength(3);
+    expect(runner.last.request.message).toBe(turn.request.message);
+  });
+
   it("sends as usual when the mark is stale because no hold stands", async () => {
     const { chatId } = await hitChat();
     limit.retryAll();
@@ -1123,15 +1150,18 @@ describe("project chats and the plan's usage limit", () => {
     expect(runner.turns).toHaveLength(2);
   });
 
-  it("clears the retry when Make it an idea runs, so the lift runs nothing", async () => {
-    const { chatId } = await hitChat();
+  it("keeps the retry when Make it an idea runs, so the lift sends the message once the draft ends", async () => {
+    const { chatId, turn } = await hitChat();
     // The draft button needs a reply from Claude in the chat.
     db.addChatEvent(chatId, "chat", { from: "project-chat", text: "A reply." }, "r1");
     chats.draft(chatId);
-    expect(db.getChat(chatId)!.retryOnLift).toBeNull();
+    expect(db.getChat(chatId)!.retryOnLift).not.toBeNull();
     const turns = runner.turns.length;
     limit.retryAll();
     expect(runner.turns).toHaveLength(turns);
+    await runner.last.end({ kind: "ok", report: { status: "done", reason: null, title: "A", text: "B" } });
+    expect(runner.turns).toHaveLength(turns + 1);
+    expect(runner.last.request.message).toBe(turn.request.message);
   });
 
   it("runs nothing, and throws nothing, when the chat is deleted before the lift", async () => {

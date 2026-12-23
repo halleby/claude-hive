@@ -2,7 +2,7 @@
 // (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The fail count).
 import { describe, expect, it } from "vitest";
 import type { CardResult, ResultStep, StepRun } from "@hive/shared";
-import { buildStepLine, failingBuildSteps, stepBugs } from "./steps";
+import { buildStepLine, failingBuildSteps, stepAsks, stepBugs } from "./steps";
 
 const step = (name: string, when: ResultStep["when"]): ResultStep => ({ key: name, name, when, readBack: `Find ${name}.` });
 const run = (over: Partial<StepRun>): StepRun => ({
@@ -57,6 +57,29 @@ describe("stepBugs", () => {
     ]);
     const asked = stepBugs(result, runs, failed, [early], new Set([exported.key, notRun.key, early.key]));
     expect(asked.map((b) => b.where)).toEqual(["Step: Upload the file", "Step: Send the mail"]);
+  });
+});
+
+// docs/changelog/2026-12-23-new-build-steps-ask-you.md
+describe("stepAsks", () => {
+  const signed: CardResult = { ...result, steps: [step("Mail", "yes"), step("Publish", "after"), step("Export", "build")] };
+  const asks = (...steps: ResultStep[]) => stepAsks(signed, { ...signed, steps }).map((a) => [a.step.name, a.kind]);
+
+  it("asks about a yes that went, a step moved from after the landing into Build, and a new Build step", () => {
+    expect(asks(step("Mail", "build"), step("Publish", "build"), step("Export", "build"), step("Tag", "build"))).toEqual([
+      ["Mail", "yes-dropped"], ["Publish", "into-build"], ["Tag", "new-in-build"],
+    ]);
+    expect(asks(step("Publish", "after"), step("Export", "build"))).toEqual([["Mail", "yes-dropped"]]);
+  });
+
+  it("asks nothing for a step that got safer, a new one that waits, or a step that went", () => {
+    expect(asks(step("Mail", "yes"), step("Publish", "yes"), step("Export", "after"), step("Tag", "yes"), step("Note", "after")))
+      .toEqual([]);
+    expect(asks(step("Mail", "yes"))).toEqual([]);
+  });
+
+  it("asks nothing on a card with no result before", () => {
+    expect(stepAsks(null, { ...signed, steps: [step("Tag", "build")] })).toEqual([]);
   });
 });
 

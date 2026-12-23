@@ -182,7 +182,7 @@ describe("sizing a card", () => {
   });
 
   describe("Good on Home", () => {
-    it("lists the recommended route first, as the primary button, labelled Recommended", async () => {
+    it("lists the recommended route first, as the primary button, with a note that says so", async () => {
       const { id, po } = await inRefine();
       await po.request.hiveTools!.writeBrief!(brief);
       await po.request.hiveTools!.sizeCard!(minor);
@@ -190,7 +190,7 @@ describe("sizing a card", () => {
       await po.end();
       const entry = hive.forYou().items.find((i) => i.card.id === id)!;
       expect(entry.actions.map((a) => [a.id, a.label, a.primary])).toEqual([
-        ["skip-mockup", "Good · skip to Spec (Recommended)", true],
+        ["skip-mockup", "Good · skip to Spec", true],
         ["good", "Good · on to Mockup", false],
         ["pause", "Pause", false],
       ]);

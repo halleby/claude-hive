@@ -15,14 +15,26 @@ export const STEP_ASK_AFTER = 2;
 /** The `where` of the spec issue a step that failed twice in Check raises; the step's name follows it. */
 export const STEP_WHERE = "Step outside the repo: ";
 
-/** The steps of `before` that waited for your yes and no longer do in `after`: their flag changed, or they're gone. */
-export function droppedYes(before: CardResult | null, after: CardResult): ResultStep[] {
+/**
+ * What a spec change did to a step that you decide: took your yes away (its flag changed, or the step is gone), moved a
+ * step that ran after the landing into Build, or added a step that runs in Build with no press of yours
+ * (docs/changelog/2026-12-23-new-build-steps-ask-you.md).
+ */
+export type StepAskKind = "yes-dropped" | "into-build" | "new-in-build";
+
+/** The steps a spec change puts to you, against the result you signed off; none for a card with no result before. */
+export function stepAsks(before: CardResult | null, after: CardResult): { step: ResultStep; kind: StepAskKind }[] {
   if (!before) return [];
-  return before.steps.filter((step) => {
-    if (step.when !== "yes") return false;
-    const now = after.steps.find((s) => s.key === step.key);
-    return !now || now.when !== "yes";
+  const dropped = before.steps
+    .filter((step) => step.when === "yes" && after.steps.find((s) => s.key === step.key)?.when !== "yes")
+    .map((step) => ({ step, kind: "yes-dropped" as const }));
+  const inBuild = after.steps.flatMap((step): { step: ResultStep; kind: StepAskKind }[] => {
+    if (step.when !== "build") return [];
+    const was = before.steps.find((s) => s.key === step.key);
+    if (!was) return [{ step, kind: "new-in-build" }];
+    return was.when === "after" ? [{ step, kind: "into-build" }] : [];
   });
+  return [...dropped, ...inBuild];
 }
 
 /** What one step's line in a Build message tells the developer, by its `when` and its run. */

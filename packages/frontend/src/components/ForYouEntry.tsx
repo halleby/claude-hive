@@ -168,15 +168,15 @@ export function openLabel(item: ForYouItem): "Answer" | "See why" | null {
 /**
  * The button an entry shows on its row, collapsed and open alike (docs/specs/2026-12-04-collapsed-entries-on-home.md, The main action):
  * none for a question, a permission, a stuck card or one with nothing running; otherwise the first enabled primary
- * action, or else Try it's enabled Accept, as when a step is owed but can't run now. A greyed action never shows on
- * the row: its reason is in the open entry.
+ * action, or else Try it's enabled Accept, as when a step is owed but can't run now, or Spec's enabled Review & sign
+ * off, while Sign off still waits for a review. A greyed action never shows on the row: its reason is in the open entry.
  */
 export function mainAction(item: ForYouItem): LaneActionState | null {
   if (NO_MAIN_ACTION.has(item.kind)) return null;
   const primary = item.actions.find((action) => action.primary && action.enabled);
   if (primary) return primary;
-  if (item.card.lane === "tryit") return item.actions.find((action) => action.id === "accept" && action.enabled) ?? null;
-  return null;
+  const next = item.card.lane === "tryit" ? "accept" : item.card.lane === "spec" ? "review-signoff" : null;
+  return item.actions.find((action) => action.id === next && action.enabled) ?? null;
 }
 
 /** What a click inside these doesn't open or close the entry for: they do something of their own. */
@@ -321,6 +321,7 @@ export function ForYouEntry({
   // on; and a Refine card's route says what it leaves out, so neither is pressed blind.
   const notes = (
     <>
+      {main?.note ? <span className={styles.leavesOut}>{main.note}</span> : null}
       {leavesOut ? <span className={styles.leavesOut}>{leavesOut}</span> : null}
       {pauses ? <span className={styles.leavesOut}>{pauses}</span> : null}
     </>
@@ -429,7 +430,7 @@ export function ForYouEntry({
         {/* The desktop's last column: the main action, and its notes under it. On a phone, the foot: what the entry says
             and the notes, then the button at the right end, in the same place on every entry. */}
         {phone ? (
-          line || leavesOut || pauses || rowButton ? (
+          line || main?.note || leavesOut || pauses || rowButton ? (
             <div className={styles.foot}>
               <div className={styles.says}>
                 {line}

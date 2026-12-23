@@ -404,6 +404,51 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
     });
   });
 
+  // docs/changelog/2026-12-23-new-build-steps-ask-you.md
+  describe("a keeper change that puts a step in Build", () => {
+    /** Check with the build's own spec issue open, the spec then changed by the keeper's batch turn. */
+    async function keeperChanges(section: string, to: (spec: string) => string) {
+      const s = await inCheck(section, built({ issues: [issue] }));
+      const keepers = turnsOf("spec-writer").length;
+      await s.reviewer.end({ kind: "ok", report: reviewerOk });
+      await waitFor(() => turnsOf("spec-writer").length === keepers + 1);
+      const keeper = turnsOf("spec-writer").at(-1)!;
+      writeFileSync(s.specFile, to(readFileSync(s.specFile, "utf8")));
+      await keeper.end({ kind: "ok", report: keeperReport(keeper.request.message, () => ({ verdict: "spec-wrong" })) });
+      await waitFor(() => waitsOnYou(hive.card(s.id)) && hive.card(s.id).pending !== null);
+      return { ...s, q: hive.card(s.id).pending as Extract<PendingItem, { kind: "question" }> };
+    }
+
+    it("asks before a step that ran after the landing runs in Build, and the keeper puts it back", async () => {
+      const after = YES_SECTION.replace("Waits for your yes.", "Runs after the landing.");
+      const { id, specFile, q } = await keeperChanges(after, (spec) => spec.replace("Runs after the landing.", "Runs in Build."));
+      expect(q.questions[0]!.question).toContain(`The spec keeper changed “${STEP_NAME}” to run in Build`);
+      expect(q.questions[0]!.options.map((o) => o.label)).toEqual(["Keep it after the landing (Recommended)", "Let it run in Build"]);
+      expect(hive.card(id).result?.steps[0]?.when).toBe("after");
+
+      const turns = turnsOf("spec-writer").length;
+      hive.answer(q.id, { answers: { [q.questions[0]!.question]: "Keep it after the landing (Recommended)" } });
+      await waitFor(() => turnsOf("spec-writer").length === turns + 1);
+      const answers = turnsOf("spec-writer").at(-1)!;
+      expect(answers.request.message).toContain("put the flag line `Runs after the landing.` back");
+      writeFileSync(specFile, readFileSync(specFile, "utf8").replace("Runs in Build.", "Runs after the landing."));
+      await answers.end();
+      await waitFor(() => hive.card(id).lane === "tryit");
+      expect(hive.card(id).result?.steps[0]?.when).toBe("after");
+    });
+
+    it("asks about a new Build step, and Let it run in Build takes the spec as it reads", async () => {
+      const extra = "  2. Tag the release.\n     - Runs in Build.\n     - Read back: the tag is on origin.\n";
+      const { id, q } = await keeperChanges(YES_SECTION, (spec) =>
+        spec.replace("     - Read back: the page's version is new.\n", (line) => line + extra));
+      expect(q.questions[0]!.question).toContain("added “Tag the release”, a step outside the repo that runs in Build without your yes");
+      expect(q.questions[0]!.options[0]!.label).toBe("Wait for my yes (Recommended)");
+      expect(hive.card(id).result?.steps).toHaveLength(1);
+      hive.answer(q.id, { answers: { [q.questions[0]!.question]: "Let it run in Build" } });
+      await waitFor(() => hive.card(id).result?.steps.length === 2);
+    });
+  });
+
   it("makes a done yes step lose its run when its prepared file changes in a later Build visit", async () => {
     const { id, worktree } = await inTryIt();
     await runStep(id);

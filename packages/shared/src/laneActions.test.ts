@@ -568,17 +568,27 @@ describe("Start on an idea that waits for another card", () => {
 describe("Refine's Good with a recommended route", () => {
   const goods = (input: Partial<LaneActionInput>) =>
     actions({ lane: "refine", ...input }).filter((a) => a.id !== "pause").map((a) => [a.id, a.label, a.primary]);
+  const notes = (input: Partial<LaneActionInput>) =>
+    actions({ lane: "refine", ...input }).flatMap((a) => (a.note ? [[a.id, a.note]] : []));
 
-  it("puts Skip to Spec first, as the primary button, labelled Recommended, for route spec", () => {
+  // docs/changelog/2026-12-23-shorter-good-buttons.md
+  it("says which Good is recommended in a note beside its short label, only while it's enabled", () => {
+    expect(notes({ route: "spec" })).toEqual([["skip-mockup", "Recommended: skip to Spec."]]);
+    expect(notes({ route: "mockup" })).toEqual([["good", "Recommended: on to Mockup."]]);
+    expect(notes({ route: "mockup", turnRunning: true })).toEqual([]);
+    expect(notes({})).toEqual([]);
+  });
+
+  it("puts Skip to Spec first, as the primary button, for route spec", () => {
     expect(goods({ route: "spec" })).toEqual([
-      ["skip-mockup", "Good · skip to Spec (Recommended)", true],
+      ["skip-mockup", "Good · skip to Spec", true],
       ["good", "Good · on to Mockup", false],
     ]);
   });
 
-  it("keeps Mockup first and primary, labelled Recommended, and Skip to Spec plain, for route mockup", () => {
+  it("keeps Mockup first and primary, and Skip to Spec second, for route mockup", () => {
     expect(goods({ route: "mockup" })).toEqual([
-      ["good", "Good · on to Mockup (Recommended)", true],
+      ["good", "Good · on to Mockup", true],
       ["skip-mockup", "Good · skip to Spec", false],
     ]);
   });
