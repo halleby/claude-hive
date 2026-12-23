@@ -32,6 +32,7 @@ import { listRoles, listShared, loadRole } from "./sessions/roles";
 import { SdkRunner } from "./sessions/sdkRunner";
 import { SdkTranscripts } from "./sessions/sdkTranscripts";
 import { SdkTrustProbe } from "./sessions/trustProbe";
+import { exitOnStrayRejection } from "./strayRejections";
 import { refreshUsageAfterTurns, SdkUsageSource, UsageService } from "./usage";
 import { claudePaths, readClaudeUser } from "./usage/account";
 import { UsageHistory } from "./usage/history";
@@ -39,6 +40,10 @@ import { FIXED_USAGE_FILE } from "./usage/fixed";
 import { LimitHold } from "./usage/limitHold";
 import { SubscriptionStore } from "./usage/subscriptions";
 import { Next } from "./next";
+
+// A promise rejection nobody handled is logged with its stack and ends the hive with code 1, through the exit handler
+// below, and the next start recovers its cards (docs/changelog/2026-12-23-stop-never-ends-the-hive.md).
+exitOnStrayRejection();
 
 const port = Number(process.env.HIVE_PORT ?? 4317);
 const devPagePort = Number(process.env.HIVE_DEV_PAGE_PORT ?? 5173);

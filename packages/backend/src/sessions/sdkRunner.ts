@@ -311,11 +311,23 @@ async function sessionHasMessages(sessionId: string, cwd: string): Promise<boole
 }
 
 export class SdkRunner implements SessionRunner {
+  /** `log` is where a stop the session never answered is written (docs/changelog/2026-12-23-stop-never-ends-the-hive.md). */
+  constructor(private readonly log: (line: string) => void = (line) => console.log(line)) {}
+
   start(request: TurnRequest, handlers: TurnHandlers): RunningTurn {
     const input = new InputQueue();
     input.push(request.message);
     let current: ReturnType<typeof query> | null = null;
     let interruptRequested = false;
+    // Asks the session to stop and never rejects: the SDK rejects a stop the session didn't answer (the turn ended
+    // first, Claude Code exited), and that is only logged.
+    const stop = (q: ReturnType<typeof query>) =>
+      q.interrupt().then(
+        () => undefined,
+        (error: unknown) => {
+          if (!killed) this.log(`Stopping session ${request.sessionId} got no answer: ${error instanceof Error ? error.message : String(error)}`);
+        },
+      );
     // kill(): ends the Claude Code process through the SDK's `abortController`, without `interrupt()`'s clean end, so
     // the hive can exit with the turn still marked running (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md,
     // Stopping and handing over). Nothing more reaches the handlers once it's called.
@@ -370,7 +382,7 @@ export class SdkRunner implements SessionRunner {
         },
       });
       current = q;
-      if (interruptRequested) q.interrupt().catch(() => {}); // the turn ends either way; don't crash on a late reject
+      if (interruptRequested) void stop(q);
       let created = false;
       const markCreated = () => {
         if (!created) {
@@ -500,7 +512,7 @@ export class SdkRunner implements SessionRunner {
       push: (text) => input.push(text),
       interrupt: async () => {
         interruptRequested = true;
-        if (current) await current.interrupt();
+        if (current) await stop(current);
       },
       kill: () => {
         killed = true;
