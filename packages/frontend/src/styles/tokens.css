@@ -660,6 +660,7 @@
      a heading as long as "remarkable-sketcher" with Chat, Ideas with a count and the fold chevron on one line in every
      skin, while the column scrolls (docs/changelog/2026-12-06-wider-in-progress-column.md), and no more */
   --progress-col-width: 26rem;
+  --progress-col-width-narrow: 20rem;
   /* The most lines a mini tile's title takes in For you's In progress column */
   --mini-tile-title-lines: 2;
 
@@ -952,6 +953,7 @@
   --entry-says-min-width: 152px;
   /* The most room a Home entry's main action takes before its words wrap */
   --entry-action-max-width: 20rem;
+  --entry-action-max-width-narrow: 14rem;
   /* The least room a tile's track takes before it drops under Start */
   --mini-track-min-width: 80px;
   /* A card's status rail: drawn only when the Card state setting ticks Rail */

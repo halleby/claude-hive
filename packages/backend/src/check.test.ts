@@ -213,6 +213,13 @@ describe("Check lane", { timeout: process.platform === "win32" ? 60_000 : 5_000 
       expect(reviewer.request.message).not.toContain("left one on purpose");
     });
 
+    it("says the developer is fixing it, for one bug", async () => {
+      const { id, reviewer } = await inCheck();
+      await failRound(id, reviewer, [clampBug]);
+      const notes = hive.card(id).chat.map((c) => (c.kind === "message" ? c.text : ""));
+      expect(notes).toContain("Check round 1 found 1 bug. The developer is fixing it.");
+    });
+
     it("sends round 1's bugs to the developer, after bringing in main again, and runs round 2", async () => {
       const { id, developer, reviewer } = await inCheck();
       const fixer = await failRound(id, reviewer, [clampBug, defaultBug]);

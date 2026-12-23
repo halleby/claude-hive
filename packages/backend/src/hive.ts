@@ -7882,7 +7882,7 @@ export class Hive {
       }
       if (fromCheck) {
         this.addNote(cardId, "build",
-          `Check round ${fromCheck.round} found ${count(checkBugs.length, "bug", "bugs")}. The developer is fixing them.`);
+          `Check round ${fromCheck.round} found ${count(checkBugs.length, "bug", "bugs")}. The developer is fixing ${checkBugs.length === 1 ? "it" : "them"}.`);
       }
       const base = await this.deps.git.mainBase(this.db.getProject(card.projectId)!.path);
       if (base.fetchFailed) this.addNote(cardId, "build", `Couldn't fetch origin: ${sentence(base.fetchFailed)} Using the last fetched ${base.ref}.`);

@@ -26,8 +26,11 @@
   text-wrap: balance;
 }
 
-/* The title is the button, so it must look like the heading. The global focus ring stays. */
+/* The title is the button, so it must look like the heading. The global focus ring stays. A block, so the heading's
+   baseline is its first line's: Chrome gives an inline button that clips its lines the baseline of its bottom edge, and
+   the project's mark, which stands on it, then hangs under the title. */
 .button {
+  display: block;
   margin: 0;
   padding: 0;
   border: 0;

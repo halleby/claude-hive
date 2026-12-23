@@ -111,6 +111,11 @@
     gap: var(--space-3);
   }
 
+  /* The panel's gap is the space under its head: the head's margin would double it */
+  .offer > h2 {
+    margin-bottom: 0;
+  }
+
   .offerText,
   .allowed,
   .offerError {

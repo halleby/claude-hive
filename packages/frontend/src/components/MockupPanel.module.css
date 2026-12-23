@@ -91,3 +91,12 @@
   font-size: var(--text-md);
   color: var(--color-stopped-text);
 }
+
+/* A phone: a version's link is a target for a thumb, as its Pick is */
+@media (max-width: 40rem) {
+  .open {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-touch);
+  }
+}

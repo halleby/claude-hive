@@ -57,6 +57,11 @@ describe("ChatRow", () => {
     expect(toggle).toHaveBeenCalledTimes(1);
   });
 
+  it("says only that there are no messages yet for an empty chat", () => {
+    render(<ChatRow title="Landing" open={false} onToggle={() => {}} controls="c" count={0} line="No messages yet" />);
+    expect(screen.getByRole("button").textContent).toBe("LandingNo messages yet");
+  });
+
   it("says 1 message, and marks itself open", () => {
     render(<ChatRow title="Developer" open onToggle={() => {}} controls="c" count={1} line="Done." />);
     const row = screen.getByRole("button", { name: /^Developer/ });

@@ -49,6 +49,17 @@
   color: var(--color-stopped-text);
 }
 
+/* A small desktop window: the column and the action give way, so a title keeps room to be read. A longer button wraps. */
+@media (max-width: 72rem) {
+  .main {
+    grid-template-columns: var(--progress-col-width-narrow) minmax(0, 1fr);
+  }
+
+  .list {
+    grid-template-columns: auto minmax(0, 1fr) auto fit-content(var(--entry-action-max-width-narrow));
+  }
+}
+
 /* A narrow window: InProgressColumn.module.css hides the column at the same 60rem, so the list takes the only track.
    Without this, it would fall into the column's narrow one. Written out, since custom properties don't work in media
    queries. */

@@ -51,7 +51,7 @@ interface Props {
 /**
  * The stacked page's chat, closed to one row (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked,
  * below 60rem): one button with the chevron, the chat's title, then "12 messages ·" and up to two lines of what the
- * session does or said last. A tap opens the chat in place.
+ * session does or said last. An empty chat has the line alone. A tap opens the chat in place.
  */
 export function ChatRow({ title, open, onToggle, controls, count, line }: Props) {
   return (
@@ -68,7 +68,12 @@ export function ChatRow({ title, open, onToggle, controls, count, line }: Props)
       </span>
       <span className={styles.title}>{title}</span>
       <span className={styles.summary}>
-        <span className={styles.num}>{count}</span> {count === 1 ? "message" : "messages"} · {line}
+        {count === 0 ? null : (
+          <>
+            <span className={styles.num}>{count}</span> {count === 1 ? "message" : "messages"} ·{" "}
+          </>
+        )}
+        {line}
       </span>
     </button>
   );

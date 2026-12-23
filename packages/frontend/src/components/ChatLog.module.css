@@ -91,6 +91,7 @@
 }
 
 .outputMore {
+  min-height: var(--control-height-sm);
   margin-top: var(--space-1);
   padding: 0;
   border: 0;

@@ -128,10 +128,10 @@
   flex: none;
 }
 
-/* Pass: a drawn check, as the lane steps draw a past lane's */
+/* Pass: a drawn check, as tall as Fail's cross */
 .tick[data-kind="pass"]::before {
-  width: calc(var(--tick-size) / 4);
-  height: calc(var(--tick-size) / 2);
+  width: calc(var(--tick-size) / 3);
+  height: calc(var(--tick-size) * 2 / 3);
   margin: 0 calc(var(--space-1) / 2) calc(var(--space-1) / 2);
   border: solid currentColor;
   border-width: 0 var(--tick-line) var(--tick-line) 0;

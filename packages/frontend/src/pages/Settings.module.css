@@ -4,6 +4,11 @@
   gap: var(--space-4);
 }
 
+/* The panel's own gap is the space under its head, as on every other page: the head's margin would double it */
+.panel > h2 {
+  margin-bottom: 0;
+}
+
 /* Skin | Theme over Density | Card state: two equal columns, so the left edges line up row to row, and one column
    once two don't fit */
 .lookRow {

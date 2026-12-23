@@ -14,7 +14,7 @@ const SHAPE_ICON: Record<ReturnType<typeof goesToShape>, IconName> = {
   words: "navigation.chat",
 };
 
-/** What the result says and where it goes: the destination takes one icon, chosen by its shape. */
+/** What the result says and where it goes: the destination takes one icon before it, chosen by its shape. */
 export function ResultWhat({ what, goesTo }: { what: string; goesTo: string }) {
   const shape = goesToShape(goesTo);
   return (
@@ -23,8 +23,8 @@ export function ResultWhat({ what, goesTo }: { what: string; goesTo: string }) {
       <dd>{what}</dd>
       <dt>Goes to</dt>
       <dd className={styles.goesTo} data-shape={shape}>
-        <span>{goesTo}</span>
         <Icon name={SHAPE_ICON[shape]} size="md" />
+        <span>{goesTo}</span>
       </dd>
     </dl>
   );
