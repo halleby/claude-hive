@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { FolderNote } from "../components/FolderNote";
 import { Header } from "../components/Header";
-import { ForYouEntry } from "../components/ForYouEntry";
+import { HomeEntry } from "../components/HomeEntry";
 import { InProgressColumn } from "../components/InProgressColumn";
 import { useCardsInProgress } from "../components/cardsInProgress";
-import { useForYou } from "../components/forYou";
+import { entryKey, entryProject, useForYou } from "../components/forYou";
 import { useHomeFolder } from "../components/homeFolder";
 import { RestartLine } from "../components/RestartLine";
 import { PhoneHome } from "../components/PhoneHome";
@@ -16,7 +16,7 @@ import type { NextIdea } from "@hive/shared";
 import styles from "./ForYou.module.css";
 
 export function ForYou() {
-  const { items, error } = useForYou();
+  const { entries, error } = useForYou();
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -32,7 +32,7 @@ export function ForYou() {
   const phone = usePhoneWidth();
   // Which entries are open lives here, so it outlives live updates, the switch between the phone's Home and this one,
   // and going in and out of a folder: it's fed every entry, not only the folder's.
-  const ids = useMemo(() => items.map((item) => item.card.id), [items]);
+  const ids = useMemo(() => entries.map(entryKey), [entries]);
   const openEntries = useOpenEntries(ids);
 
   // An address Home can't show, for a folder that's gone or all hidden, opens all of Home, and Back doesn't return to it.
@@ -52,8 +52,8 @@ export function ForYou() {
 
   const shownIds = home.shownIds;
   const listed = useMemo(
-    () => (shownIds ? items.filter((item) => shownIds.has(item.card.projectId)) : items),
-    [items, shownIds],
+    () => (shownIds ? entries.filter((entry) => shownIds.has(entryProject(entry))) : entries),
+    [entries, shownIds],
   );
 
   // Each project's first idea in Next, for its heading (docs/changelog/2026-12-12-up-next.md). Next itself has its own
@@ -99,14 +99,8 @@ export function ForYou() {
               empty={listed.length === 0}
             />
           ) : null}
-          {listed.map((item) => (
-            <ForYouEntry
-              key={item.card.id}
-              item={item}
-              nowMs={nowMs}
-              open={openEntries.isOpen(item.card.id)}
-              onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
-            />
+          {listed.map((entry) => (
+            <HomeEntry key={entryKey(entry)} entry={entry} nowMs={nowMs} openEntries={openEntries} />
           ))}
         </div>
       </main>

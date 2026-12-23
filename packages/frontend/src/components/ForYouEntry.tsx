@@ -184,6 +184,16 @@ export function mainAction(item: ForYouItem): LaneActionState | null {
 /** What a click inside these doesn't open or close the entry for: they do something of their own. */
 const OWN_CLICK = "a, button, input, textarea, select, label";
 
+/**
+ * Whether a click on an entry's head opens or closes it: anywhere on it, but not one meant for a link or a button in it,
+ * and not the end of a text selection.
+ */
+export function opensEntry(event: MouseEvent<HTMLDivElement>): boolean {
+  if (event.target instanceof Element && event.target.closest(OWN_CLICK)) return false;
+  const selection = window.getSelection();
+  return !(selection && !selection.isCollapsed && selection.toString() !== "");
+}
+
 export function ForYouEntry({
   item,
   nowMs,
@@ -263,15 +273,6 @@ export function ForYouEntry({
     } finally {
       setBusy(false);
     }
-  }
-
-  // A click anywhere on the head opens or closes the entry, but not one meant for a link or a button in it, and not
-  // the end of a text selection.
-  function headClick(event: MouseEvent<HTMLDivElement>) {
-    if (event.target instanceof Element && event.target.closest(OWN_CLICK)) return;
-    const selection = window.getSelection();
-    if (selection && !selection.isCollapsed && selection.toString() !== "") return;
-    onOpenChange(!open);
   }
 
   const toggle = useRef<HTMLButtonElement>(null);
@@ -392,7 +393,7 @@ export function ForYouEntry({
       />
       {/* What a collapsed entry shows, and the top of an open one. Every card-state mark sits here, so each mix of Card
           state marks draws as before in both states. */}
-      <div className={styles.head} onClick={headClick}>
+      <div className={styles.head} onClick={(event) => (opensEntry(event) ? onOpenChange(!open) : undefined)}>
         {phone && showProject ? (
           <span className={styles.project}>
             {projectMark}

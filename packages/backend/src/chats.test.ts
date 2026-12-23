@@ -267,9 +267,10 @@ describe("project chats", () => {
   });
 
   describe("questions (The ●)", () => {
-    it("puts a question on the chat, not on For you or any card, and the answer goes back to the turn", async () => {
+    it("puts a question on the chat and on Home, not on any card, and the answer goes back to the turn", async () => {
       const typed = hive.createCard(projectId, "A typed idea", "Some text.");
       const forYouBefore = hive.forYou();
+      expect(forYouBefore.chats).toEqual([]);
       const { id } = chats.create(projectId, "Explain something.");
       const turn = runner.last;
       events.length = 0;
@@ -282,7 +283,16 @@ describe("project chats", () => {
       expect(events).toContainEqual({ type: "projectChat.pending", chatId: id, pending: detail.pending });
       expect(events).toContainEqual({ type: "projectChat.updated", chat: expect.objectContaining({ id, state: "asking" }) });
       expect(events.filter((e) => !e.type.startsWith("projectChat."))).toEqual([]);
-      expect(hive.forYou()).toEqual(forYouBefore);
+      // docs/changelog/2026-12-23-waiting-chats-on-home.md: an entry of its own, beside the cards'.
+      const asked = db.getChat(id)!.pendingSince!;
+      expect(hive.forYou()).toEqual({
+        items: forYouBefore.items,
+        chats: [{
+          chat: { id, projectId, title: detail.title }, projectName: "repo",
+          projectColor: hive.board().projects[0]!.color, projectIcon: hive.board().projects[0]!.icon,
+          since: asked, text: "Which part should I explain?", pending: detail.pending,
+        }],
+      });
       expect(hive.card(typed.id).pending).toBeNull();
       expect(hive.board().chats).toContainEqual(expect.objectContaining({ id, state: "asking" }));
 
@@ -293,6 +303,38 @@ describe("project chats", () => {
       expect(stateOf(id)).toBe("working");
       expect(chats.detail(id).pending).toBeNull();
       expect(chats.detail(id).chat.at(-1)).toMatchObject({ from: "you", text: "Moves" });
+      expect(hive.forYou()).toEqual(forYouBefore);
+      expect(db.getChat(id)!.pendingSince).toBeNull();
+    });
+
+    it("lists the chats that ask on Home by when they asked, not by their last message, and drops a deleted one", async () => {
+      const first = chats.create(projectId, "One.").id;
+      void runner.last.handlers.canUseTool("AskUserQuestion", question, signal());
+      const second = chats.create(projectId, "Two.").id;
+      void runner.last.handlers.canUseTool("AskUserQuestion", question, signal());
+      await settle();
+      const since = (id: string, at: string) => db.db.prepare("UPDATE chats SET pending_since = ? WHERE id = ?").run(at, id);
+      since(first, "2026-12-01T10:00:00.000Z");
+      since(second, "2026-12-01T11:00:00.000Z");
+      db.updateChat(first, { updatedAt: "2026-12-02T10:00:00.000Z" });
+      expect(hive.forYou().chats!.map((c) => c.chat.id)).toEqual([first, second]);
+      // A question from before the hive kept the time reads the chat's last change.
+      db.db.prepare("UPDATE chats SET pending_since = NULL WHERE id = ?").run(first);
+      expect(hive.forYou().chats!.map((c) => [c.chat.id, c.since])).toEqual([
+        [second, "2026-12-01T11:00:00.000Z"], [first, "2026-12-02T10:00:00.000Z"],
+      ]);
+      const gone = chats.delete(second);
+      expect(hive.forYou().chats!.map((c) => c.chat.id)).toEqual([first]);
+      await gone;
+    });
+
+    it("leaves Home at Chat about this's press", async () => {
+      const { id } = chats.create(projectId, "Explain something.");
+      void runner.last.handlers.canUseTool("AskUserQuestion", question, signal());
+      await settle();
+      expect(hive.forYou().chats).toHaveLength(1);
+      chats.answer(id, { itemId: chats.detail(id).pending!.id, talk: true });
+      expect(hive.forYou().chats).toEqual([]);
     });
 
     it("closes the question unanswered on Chat about this, and gives the turn your words with the talk wording", async () => {

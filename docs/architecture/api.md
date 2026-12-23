@@ -47,7 +47,7 @@ POST   /api/cards/:id/app/start           Start the card's app in Try it · /app
 POST   /api/cards/:id/app/once/run        Run the setup's run-once command again, ending a running one first · /app/once/stop
 PATCH  /api/cards/:id/route               Change the lanes the route leaves out { skip }: any in Refine, only a Put back in Spec before the first sign-off, 409 elsewhere and for a card with no route, 400 for an unknown lane; answers the card's summary
 PUT    /api/cards/:id/ticks               Set or clear one How to verify tick in Try it { bullet, mark: pass | fail | null }
-GET    /api/for-you                       Everything waiting for you, each with its lane actions and, in Try it, its app, and in Mockup, its mockup, and in Refine and Spec, what you get
+GET    /api/for-you                       Everything waiting for you, each with its lane actions and, in Try it, its app, and in Mockup, its mockup, and in Refine and Spec, what you get; and `chats`, each project chat whose question waits
 GET    /api/roles                         Every role: its own text, the shared files it gets, and what its sessions get beyond them; with `shared`, the files in roles/shared/
 POST   /api/for-you/:itemId               Answer { answers, signoff? }, allow { allow }, decide, press Chat about this { talk: true }, or talk it over { chat }; 409 for answers, or a second press, on a question you talk over
 GET    /api/projects/:id/chats            The project's chats, newest first

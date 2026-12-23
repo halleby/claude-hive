@@ -14,7 +14,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type {
   SessionFeed, SessionSummary, RideRole, TranscriptState, CardTokens, CardVisits,
   AmendmentInfo, AnswerBody, BoardResponse, Brief, Bug, CardDetail, CardHistory, CardSummary, CardWaiting, ChatAuthor, ChatItem, CheckRound, ErrorAction,
-  AcceptBody, ExplainedIssue, FeedbackBody, FileChange, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
+  AcceptBody, ExplainedIssue, FeedbackBody, FileChange, ForYouChat, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
   LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, MockupVersion, PendingItem, Plan, ProjectColor, ProjectIcon, ProjectIdeas, ProjectRemoval, ProjectsResponse,
   ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
@@ -35,7 +35,7 @@ import {
   laneAfterJudging, laneAfterAnswers, laneAfterEmptyPlan, laneAfterLanding, laneAfterPlan, laneAfterSendBack, roundBugs, seederPlan, testerPlan,
   type IssueFate,
 } from "./board/moves";
-import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, waitsForYou, whatItWants } from "./board/forYou";
+import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, questionLine, waitsForYou, whatItWants } from "./board/forYou";
 import { LOOP, chainCards, parkWaitTarget, waitLink, waitLinks, waitPickRefusal } from "./board/waits";
 import { setupOrder, setupPlaces } from "./board/setupQueue";
 import {
@@ -47,7 +47,7 @@ import {
   HiveDb, projectSummary, testerOf, SETUP_RETRY_LANES, SETUP_ROLE, type AmendmentRow, type CardPause, type CardRow,
   type CardWait, type HeldTurnRow, type KeeperJudging,
   type MockupState,
-  type PendingRow, type QuestionsClosed, type SessionRow, type TurnOrigin, type TurnRow, type VisitRow,
+  type PendingRow, type ProjectRow, type QuestionsClosed, type SessionRow, type TurnOrigin, type TurnRow, type VisitRow,
 } from "./db";
 import { isProjectColor, isProjectIcon, nextProjectColor, nextProjectIcon } from "./db/projectColor";
 import type { EventHub } from "./events";
@@ -256,6 +256,8 @@ export interface HiveDeps {
     /** Make it phases added phase `n` of `of`: the chat gets a note, which links to the card. */
     phaseMade(chatId: string, n: number, of: number, title: string, cardId: string, started: boolean): void;
     delete(chatId: string): void;
+    /** Whether the chat is on its way out: Home lists nothing of it. */
+    isDeleting(chatId: string): boolean;
   };
   log?: (message: string) => void;
   /** The folder `~` means when adding a project. The user's home unless a test says otherwise. */
@@ -2596,7 +2598,8 @@ export class Hive {
 
   /**
    * Every card waiting for you, the one waiting longest first, each with what it wants
-   * (docs/specs/2026-11-27-for-you.md). A card being deleted is already gone.
+   * (docs/specs/2026-11-27-for-you.md), and every project chat that asks you something
+   * (docs/changelog/2026-12-23-waiting-chats-on-home.md). A card or chat being deleted is already gone.
    */
   forYou(): ForYouResponse {
     const projects = new Map(this.db.listProjects().map((p) => [p.id, p]));
@@ -2660,7 +2663,27 @@ export class Hive {
       });
     // listCards is oldest card first, and the sort is stable, so equal times keep that order.
     items.sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
-    return { items };
+    return { items, chats: this.waitingChats(projects) };
+  }
+
+  /** Every project chat with an open question, the longest wait first: Home's entries and the notifier's waits alike. */
+  private waitingChats(projects: ReadonlyMap<string, ProjectRow>): ForYouChat[] {
+    return this.db
+      .listChats()
+      .flatMap((chat): ForYouChat[] => {
+        const project = projects.get(chat.projectId);
+        if (!project || chat.pending?.kind !== "question" || this.deps.chats?.isDeleting(chat.id)) return [];
+        return [{
+          chat: { id: chat.id, projectId: chat.projectId, title: chat.title },
+          projectName: project.name,
+          projectColor: project.color,
+          projectIcon: project.icon,
+          since: chat.pendingSince ?? chat.updatedAt,
+          text: questionLine(chat.pending.questions),
+          pending: chat.pending,
+        }];
+      })
+      .sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
   }
 
   async moveCard(id: string, lane: Lane): Promise<CardSummary> {

@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BoardResponse, ForYouItem, ForYouResponse, HiveEvent } from "@hive/shared";
+import type { BoardResponse, ForYouChat, ForYouItem, ForYouResponse, HiveEvent } from "@hive/shared";
 
 const listeners = new Set<(event: HiveEvent) => void>();
 vi.mock("../api/events", () => ({
@@ -14,7 +14,7 @@ vi.mock("../api/events", () => ({
 }));
 
 import { api } from "../api/client";
-import { ForYouProvider, useForYou } from "./forYou";
+import { entryKey, ForYouProvider, useForYou } from "./forYou";
 import { Header } from "./Header";
 import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "./projectFilterContext";
 
@@ -409,6 +409,41 @@ describe("Home under the Projects filter", () => {
     renderFiltered();
     expect(await screen.findByRole("link", { name: "Home, 1 waiting" })).toBeTruthy();
     expect(screen.getByText("count 1")).toBeTruthy();
+  });
+
+  // docs/changelog/2026-12-23-waiting-chats-on-home.md
+  it("lists the chats that ask among the cards, the longest wait first, and counts the shown ones", async () => {
+    const chat = (id: string, projectId: string, since: string): ForYouChat => ({
+      chat: { id, projectId, title: `Chat ${id}` }, projectName: "proj", projectColor: "blue", projectIcon: "anchor",
+      since, text: "Which?", pending: { id: `q-${id}`, kind: "question", questions: [] },
+    });
+    function Keys() {
+      return <p>{useForYou().entries.map(entryKey).join(" ")}</p>;
+    }
+    localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["p1"]));
+    vi.spyOn(api, "board").mockResolvedValue(twoProjects);
+    const spy = vi.spyOn(api, "forYou").mockResolvedValue({
+      items: [item("a", "p1"), item("b", "p2")],
+      chats: [chat("early", "p2", "2026-11-27T09:00:00.123Z"), chat("hidden", "p1", "2026-11-27T09:00:00Z"), chat("same", "p2", "2026-11-27T10:00:00Z")],
+    });
+    render(
+      <MemoryRouter>
+        <ProjectFilterProvider>
+          <ForYouProvider>
+            <Header />
+            <Keys />
+          </ForYouProvider>
+        </ProjectFilterProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("chat:early b chat:same")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Home, 3 waiting" })).toBeTruthy();
+    // A question that comes or goes, and a chat that goes, read the list again.
+    for (const event of [{ type: "projectChat.pending", chatId: "early", pending: null }, { type: "projectChat.deleted", chatId: "same" }] as HiveEvent[]) {
+      spy.mockClear();
+      act(() => listeners.forEach((l) => l(event)));
+      expect(spy).toHaveBeenCalled();
+    }
   });
 
   it("counts every item with no filter stored", async () => {

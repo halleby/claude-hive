@@ -108,6 +108,26 @@ describe("PhoneHome by status", () => {
     expect(within(working).getAllByText("flux")).toHaveLength(1);
   });
 
+  // docs/changelog/2026-12-23-waiting-chats-on-home.md
+  it("lists a project chat that asks under Needs you, counted, and in its project's group", async () => {
+    mockData([entry("a", "p1")], { cards: [card("a", "p1", "tryit", "needs-you")] });
+    vi.spyOn(api, "forYou").mockResolvedValue({
+      items: [entry("a", "p1")],
+      chats: [{
+        chat: { id: "ch1", projectId: "p2", title: "Sizes" }, projectName: "hive", projectColor: "green", projectIcon: "anchor",
+        since: "2026-11-27T10:30:00Z", text: "Which size?", pending: { id: "q1", kind: "question", questions: [] },
+      }],
+    });
+    show();
+    const needs = await screen.findByRole("region", { name: /Needs you/ });
+    await waitFor(() => expect(within(needs).getByRole("heading", { name: "Needs you 2" })).toBeTruthy());
+    expect(within(needs).getByRole("link", { name: "Open the chat “Sizes”" })).toHaveAttribute("href", "/projects/p2/chat/ch1");
+    await userEvent.click(screen.getByRole("button", { name: "By project" }));
+    const group = screen.getByRole("region", { name: "hive" });
+    expect(within(group).getByRole("link", { name: "Sizes" })).toBeTruthy();
+    expect(within(group).queryByText("Nothing in progress.")).toBeNull();
+  });
+
   it("lists a stopped card's entry under Needs you, drawn as stopped, and not as a Working tile", async () => {
     const stopped: ForYouItem = { ...entry("a", "p1"), card: card("a", "p1", "build", "stopped"), kind: "stuck" };
     mockData([stopped], { cards: [card("a", "p1", "build", "stopped"), card("b", "p1", "plan")] });

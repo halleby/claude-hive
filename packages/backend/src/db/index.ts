@@ -320,6 +320,8 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // (docs/changelog/2026-12-12-project-chat-unread-replies.md).
   { table: "chats", column: "replied_at", type: "TEXT" },
   { table: "chats", column: "read_at", type: "TEXT" },
+  // When the chat's open question was asked, null with none (docs/changelog/2026-12-23-waiting-chats-on-home.md).
+  { table: "chats", column: "pending_since", type: "TEXT" },
   // The card's lane when the item opened, read from the card's row by insertPending; a lane change closes the open items
   // asked in the lane left (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md). Backfilled on arrival.
   { table: "pending_items", column: "lane", type: "TEXT" },
@@ -496,6 +498,11 @@ export interface ChatRow {
   retryOnLift: string | null;
   /** The open question, or null. */
   pending: PendingItem | null;
+  /**
+   * When the open question was asked (ISO time). Null with none, and for one asked before the hive kept it: `updatedAt`
+   * stands in. Only `updateChat` writes it, with `pending`.
+   */
+  pendingSince: string | null;
   /** Make it an idea's draft while its form is open, or null. */
   draft: IdeaDraft | null;
   /** When the chat's last reply ended (ISO time), or null before its first. */
@@ -2079,6 +2086,10 @@ export class HiveDb {
     for (const [key, value] of Object.entries(patch)) {
       const col = cols[key];
       if (!col) continue;
+      if (key === "pending") {
+        sets.push("pending_since = ?");
+        values.push(value ? now() : null);
+      }
       sets.push(`${col} = ?`);
       if (key === "pending" || key === "draft") values.push(value ? JSON.stringify(value) : null);
       else if (key === "existsYet" || key === "turnRunning") values.push(value ? 1 : 0);
@@ -2210,7 +2221,7 @@ function toChat(r: any): ChatRow {
   return {
     id: r.id, projectId: r.project_id, title: r.title, sessionId: r.session_id, existsYet: !!r.exists_yet,
     turnRunning: !!r.turn_running, lastMessage: r.last_message ?? null, retryOnLift: r.retry_on_lift ?? null,
-    pending: r.pending ? JSON.parse(r.pending) : null,
+    pending: r.pending ? JSON.parse(r.pending) : null, pendingSince: r.pending_since ?? null,
     draft: r.draft ? toDraft(JSON.parse(r.draft)) : null, repliedAt: r.replied_at ?? null, readAt: r.read_at ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,
   };

@@ -1,13 +1,13 @@
 import { useId, useMemo, useState } from "react";
 import type { NextIdea } from "@hive/shared";
-import { useForYou } from "./forYou";
+import { entryKey, entryProject, useForYou } from "./forYou";
 import { useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
 import { FolderHead } from "./FolderHead";
 import { FolderNote } from "./FolderNote";
 import { FolderRow } from "./FolderRow";
 import { useHomeFolder } from "./homeFolder";
 import { useFoldedProjects } from "./foldedProjects";
-import { ForYouEntry } from "./ForYouEntry";
+import { HomeEntry } from "./HomeEntry";
 import { HomeProjectHeading } from "./HomeProjectHeading";
 import { MiniTile } from "./MiniTile";
 import { NextIdeaLine } from "./NextIdeaLine";
@@ -159,14 +159,14 @@ function Phone({
   board,
   next,
 }: PhoneHomeProps & { board: CardsInProgress }) {
-  const { items: allItems, error } = useForYou();
+  const { entries: allEntries, error } = useForYou();
   const { groups: allGroups, loaded: boardLoaded } = board;
   const home = useHomeFolder(board);
   // Inside a folder By status lists only that folder's cards and projects, as the desktop's list does.
   const inFolder = home.shownIds;
-  const items = useMemo(
-    () => (inFolder ? allItems.filter((item) => inFolder.has(item.card.projectId)) : allItems),
-    [allItems, inFolder],
+  const waiting = useMemo(
+    () => (inFolder ? allEntries.filter((entry) => inFolder.has(entryProject(entry))) : allEntries),
+    [allEntries, inFolder],
   );
   const groups = useMemo(
     () => (inFolder ? allGroups.filter((group) => inFolder.has(group.project.id)) : allGroups),
@@ -188,7 +188,7 @@ function Phone({
   }
 
   // A card with a Home entry shows as that entry, so its tile would only repeat it.
-  const waitingIds = useMemo(() => new Set(items.map((item) => item.card.id)), [items]);
+  const waitingIds = useMemo(() => new Set(waiting.map(entryKey)), [waiting]);
   const quiet = useMemo(
     () =>
       groups.flatMap(({ project, cards }) =>
@@ -201,7 +201,7 @@ function Phone({
   const paused = useMemo(() => quiet.filter(({ card }) => card.paused), [quiet]);
 
   const projectSection = ({ project, cards, ideas, chats }: ProgressGroup) => {
-    const entries = items.filter((item) => item.card.projectId === project.id);
+    const entries = waiting.filter((entry) => entryProject(entry) === project.id);
     const tiles = cards.filter((card) => !waitingIds.has(card.id));
     const cardsId = `${id}-cards-${project.id}`;
     return (
@@ -214,15 +214,8 @@ function Phone({
         />
         <div id={cardsId} className={styles.foldable} hidden={folds.isFolded(project.id)}>
           {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
-          {entries.map((item) => (
-            <ForYouEntry
-              key={item.card.id}
-              item={item}
-              nowMs={nowMs}
-              open={openEntries.isOpen(item.card.id)}
-              onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
-              showProject={false}
-            />
+          {entries.map((entry) => (
+            <HomeEntry key={entryKey(entry)} entry={entry} nowMs={nowMs} openEntries={openEntries} showProject={false} />
           ))}
           {tiles.length > 0 ? (
             <ul className={styles.tiles}>
@@ -306,22 +299,16 @@ function Phone({
             <FolderNote
               name={home.folder.folder.name}
               outsideEntries={home.outsideEntries}
-              empty={items.length === 0}
+              empty={waiting.length === 0}
             />
           ) : null}
           <section className={styles.section} aria-labelledby="phone-needs-you">
             <h2 className={styles.sectionTitle} id="phone-needs-you">
               Needs you{" "}
-              {items.length > 0 ? <span className={styles.count}>{items.length}</span> : null}
+              {waiting.length > 0 ? <span className={styles.count}>{waiting.length}</span> : null}
             </h2>
-            {items.map((item) => (
-              <ForYouEntry
-                key={item.card.id}
-                item={item}
-                nowMs={nowMs}
-                open={openEntries.isOpen(item.card.id)}
-                onOpenChange={(open) => openEntries.setOpen(item.card.id, open)}
-              />
+            {waiting.map((entry) => (
+              <HomeEntry key={entryKey(entry)} entry={entry} nowMs={nowMs} openEntries={openEntries} />
             ))}
           </section>
           <section className={styles.section} aria-labelledby="phone-working">
