@@ -1938,6 +1938,8 @@ export interface RemotePhone {
    * switch, else `not-asked` (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md).
    */
   notifications: PhoneNotifications;
+  /** It wasn't used for 90 days: it has to pair again (docs/changelog/2026-12-23-unused-phones-expire.md). */
+  expired?: true;
 }
 
 /** The open pairing offer: either the link or the passphrase pairs one phone, once, until `expiresAt`. */
@@ -1982,12 +1984,14 @@ export type PairBody = { code: string } | { passphrase: string };
 
 /**
  * GET /api/pair. On loopback `{ remote: false, paired: false, signedOut: false }`. Over Meshnet, `paired` with its
- * `mockupKey`, or not, with `signedOut` true when the phone's cookie names a phone that was signed out.
+ * `mockupKey`, or not, with `signedOut` true when the phone's cookie names a phone that was signed out, and `expired`
+ * when it names one that wasn't used for 90 days.
  */
 export interface PairStatus {
   remote: boolean;
   paired: boolean;
   signedOut: boolean;
+  expired?: true;
   mockupKey?: string;
 }
 
@@ -2002,6 +2006,7 @@ export interface NotPairedBody {
   error: string;
   paired: false;
   signedOut: boolean;
+  expired?: true;
 }
 
 // ---------- Plan usage (GET /api/usage, docs/specs/2026-11-29-usage-status.md) ----------

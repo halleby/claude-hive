@@ -201,6 +201,7 @@ await rulebooks.refreshAll();
 // Its own CA lives beside the database, in a file only you can read, so a phone trusts it once for good.
 const remote = new RemoteAccess({
   db, hub, port, caStore: fileCaStore(join(dirname(dbPath), "remote-ca.json")), signedOut: (rows) => phones.signedOut(rows),
+  expired: (rows) => phones.expired(rows),
 });
 // What the last restart did, from the helper's record, before anything resumes: Home's line until you close it.
 const lastRestart = takeRestartRecord(dirname(resolve(dbPath)), db, { commit: runningCommit, version: APP_VERSION });

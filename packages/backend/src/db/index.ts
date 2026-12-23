@@ -1250,6 +1250,11 @@ export class HiveDb {
     return this.db.prepare("UPDATE phones SET push_error = ? WHERE id = ?").run(error, id).changes > 0;
   }
 
+  /** One phone's row goes, its push subscription with it. Answers whether it was there. */
+  deletePhone(id: string): boolean {
+    return this.db.prepare("DELETE FROM phones WHERE id = ?").run(id).changes > 0;
+  }
+
   /** Sign out every phone. */
   deletePhones(): void {
     this.db.prepare("DELETE FROM phones").run();

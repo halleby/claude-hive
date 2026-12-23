@@ -74,6 +74,15 @@ function DesktopPanel({ className }: { className?: string }) {
   const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Pair again, on an expired phone's row, opens the code above the list: it takes the focus, so it's in view.
+  const pairingRef = useRef<HTMLDivElement>(null);
+  const [showPairing, setShowPairing] = useState(false);
+  const pairingOpen = info?.pairing != null;
+  useEffect(() => {
+    if (!showPairing || !pairingOpen) return;
+    setShowPairing(false);
+    pairingRef.current?.focus();
+  }, [showPairing, pairingOpen]);
 
   const load = useCallback(async () => {
     try {
@@ -239,7 +248,7 @@ function DesktopPanel({ className }: { className?: string }) {
 
       <h3 className={styles.sub}>Pair a phone</h3>
       {pairing ? (
-        <div className={styles.pairing} role="group" aria-label="Pair a phone">
+        <div ref={pairingRef} className={styles.pairing} role="group" aria-label="Pair a phone" tabIndex={-1}>
           <div className={styles.qr}>
             <QrCode link={pairing.link} />
           </div>
@@ -286,17 +295,39 @@ function DesktopPanel({ className }: { className?: string }) {
               <span className={styles.phoneWhen}>
                 Paired {when(phone.pairedAt, now)} · last seen {ago(phone.lastSeenAt, now)}
               </span>
-              <span className={styles.chips}>
-                {phone.app && APP_CHIP[phone.app] ? <Chip>{APP_CHIP[phone.app]}</Chip> : null}
-                <Chip className={phone.notifications === "blocked" ? styles.notifyWarning : undefined}>
-                  {notificationsChip(phone.notifications, phone.app)}
-                </Chip>
-              </span>
-              <span className={styles.phoneWhen}>Its notifications are set on the phone.</span>
-              {/* Promises no app: Chrome or Google may refuse one for this address. */}
-              {phone.app === "shortcut" ? (
-                <span className={styles.phoneWhen}>Its Settings has steps to try for a real app.</span>
-              ) : null}
+              {phone.expired ? (
+                <>
+                  <span className={styles.chips}>
+                    <Chip>Expired</Chip>
+                  </span>
+                  <span className={styles.phoneWhen}>Not used for 90 days.</span>
+                  <Button
+                    compact
+                    aria-label={`Pair again: ${phone.name}`}
+                    disabled={!up || busy}
+                    onClick={() => {
+                      setShowPairing(true);
+                      if (!pairing) void run(() => api.openPairing());
+                    }}
+                  >
+                    Pair again
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <span className={styles.chips}>
+                    {phone.app && APP_CHIP[phone.app] ? <Chip>{APP_CHIP[phone.app]}</Chip> : null}
+                    <Chip className={phone.notifications === "blocked" ? styles.notifyWarning : undefined}>
+                      {notificationsChip(phone.notifications, phone.app)}
+                    </Chip>
+                  </span>
+                  <span className={styles.phoneWhen}>Its notifications are set on the phone.</span>
+                  {/* Promises no app: Chrome or Google may refuse one for this address. */}
+                  {phone.app === "shortcut" ? (
+                    <span className={styles.phoneWhen}>Its Settings has steps to try for a real app.</span>
+                  ) : null}
+                </>
+              )}
             </li>
           ))}
         </ul>

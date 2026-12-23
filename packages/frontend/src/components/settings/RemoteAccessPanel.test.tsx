@@ -206,6 +206,21 @@ describe("RemoteAccessPanel", () => {
     expect(await screen.findByText("No phone is paired yet.")).toBeTruthy();
   });
 
+  it("an expired phone says so, and Pair again opens the code and moves to it", async () => {
+    const old = phone({ name: "Android · Chrome", app: "installed", expired: true });
+    show({ ...base, phones: [old, phone({ id: "ph2" })] });
+    const row = (await screen.findByText("Android · Chrome")).closest("li")!;
+    expect(within(row).getByText("Expired")).toBeTruthy();
+    expect(within(row).getByText("Not used for 90 days.")).toBeTruthy();
+    expect(within(row).queryByText("Installed")).toBeNull();
+    expect(screen.getAllByText("Expired")).toHaveLength(1);
+    const pairing = { link: `${ADDRESS}/pair/abc`, passphrase: "one two three four", expiresAt: new Date(Date.now() + 600_000).toISOString() };
+    const open = vi.spyOn(api, "openPairing").mockResolvedValue({ ...base, pairing, phones: [old] });
+    await userEvent.click(within(row).getByRole("button", { name: "Pair again: Android · Chrome" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("group", { name: "Pair a phone" })));
+  });
+
   it("Cancel on the confirm leaves the phones", async () => {
     show({ ...base, phones: [phone()] });
     const out = vi.spyOn(api, "signOutPhones");

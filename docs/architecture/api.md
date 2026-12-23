@@ -102,7 +102,7 @@ GET    /api/phone                         A paired phone's own settings: { publi
 PATCH  /api/phone                         The phone's switches, app and permission { notify?, app?, permission? }; notify.projects is accepted and stored, but nothing reads it
 PUT    /api/phone/push · DELETE           Store or drop its push subscription (refused unless a push service the hive sends to)
 POST   /api/phone/test                    One test push to this phone
-GET    /api/pair                          On Meshnet { remote: true, paired, signedOut, mockupKey? }; on loopback { remote: false, … }
+GET    /api/pair                          On Meshnet { remote: true, paired, signedOut, expired?, mockupKey? }; on loopback { remote: false, … }
 POST   /api/pair                          Pair this phone { code } or { passphrase }, from the Meshnet listener only: sets its cookie
 GET    /api/m/:key/cards/:id/mockup/<path> A file of the card's mockup folder under a paired phone's key, as the mockup route serves it
 GET    /api/m/:key/cards/:id/result/<path> A file of the card's result under a paired phone's key, as the result route serves it
@@ -116,5 +116,7 @@ GET    /api/adb                           The phone on adb, for the header's adb
 ```
 
 The mockup route and the result route are the exceptions to the local-only guard: a sandboxed mockup page, or a sandboxed prepared `.html` output, runs in an opaque origin, so its own module scripts, fonts and `fetch()` calls arrive with `Origin: null`. Only `GET` and `HEAD` of a mockup file or a result file are let through with it, and only those routes send `Access-Control-Allow-Origin: *`. The result route serves only the paths in `Hive.resultPaths` (the card's stored `prepared` paths and a Goes to file), resolved inside the worktree, so another page can't read the card's git-ignored local files through it. Every other route still refuses any Origin that isn't the hive's own, and on loopback any API request whose `Sec-Fetch-Site` is `cross-site` or `same-site`, since another site's image or redirect carries no Origin. Over Meshnet the same holds for the keyed routes, `/api/m/<key>/cards/:id/mockup/…` and `/api/m/<key>/cards/:id/result/…`: the sandboxed page's own files are cross-site requests that never carry the phone's `SameSite=Strict` cookie, so the phone's key in the path lets them through, and `mockupHref` builds that path once the page knows the key.
+
+A paired phone whose last use was 90 days ago or more has expired: its cookie gets 401 `{ paired: false, expired: true }`, `GET /api/pair` says the same, and its mockup key opens nothing (`docs/changelog/2026-12-23-unused-phones-expire.md`). Only the cookie's right secret learns that.
 
 `/api/remote*`, `/api/restart*` and `/api/adb*` are the desktop's alone: the guard answers 403 to every request from the Meshnet listener, paired or not, before any cookie is read, and the routes refuse a remote request too. For `/api/adb*` the words are "The phone's adb status is on your desktop.", so no serial or model reaches a phone.

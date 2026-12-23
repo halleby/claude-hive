@@ -32,6 +32,8 @@ export const HOLD_MS = 5 * 60_000;
 export const STATUS_GAP_MS = 30_000;
 /** The last status a phone gets when it's signed out, so the shade doesn't keep an old count for good. */
 export const SIGNED_OUT_STATUS = "Signed out on your desktop";
+/** The last status a phone gets when it wasn't used for 90 days. */
+export const EXPIRED_STATUS = "Not used for 90 days: pair it again";
 export const NOT_A_PHONE = "Only a paired phone has these.";
 export const OFF_ALLOWLIST = "That push service isn't one the hive sends to.";
 
@@ -294,9 +296,25 @@ export class PhoneNotifier {
    * gets one last status, then the hive forgets everything it held for them.
    */
   signedOut(rows: PhoneRow[]): void {
+    this.letGo(rows, SIGNED_OUT_STATUS);
+  }
+
+  /**
+   * Phones that weren't used for 90 days (docs/changelog/2026-12-23-unused-phones-expire.md): one last status, then the
+   * hive drops their push subscription. The rows stay, for Settings to list as expired.
+   */
+  expired(rows: PhoneRow[]): void {
+    this.letGo(rows, EXPIRED_STATUS);
+    for (const { id } of rows) {
+      this.deps.db.setPhonePush(id, null);
+      this.deps.db.setPhonePushError(id, null);
+    }
+  }
+
+  private letGo(rows: PhoneRow[], lastStatus: string): void {
     for (const phone of rows) {
       if (this.push && !this.closed && phone.push && this.showsStatus(phone)) {
-        void this.track(this.send(phone, { type: "status", status: SIGNED_OUT_STATUS }, {
+        void this.track(this.send(phone, { type: "status", status: lastStatus }, {
           urgency: "normal", topic: PHONE_STATUS_TAG,
         }));
       }

@@ -53,6 +53,8 @@ const MAX_SOCKETS = 128;
 export const COOKIE_MAX_AGE_S = 400 * 24 * 60 * 60;
 /** A used phone's last seen time and cookie are renewed at most once a minute. */
 export const RENEW_MS = 60_000;
+/** A phone that isn't used for this long has to pair again (docs/changelog/2026-12-23-unused-phones-expire.md). */
+export const PHONE_EXPIRY_MS = 90 * 86_400_000;
 
 export const LINK_MISS = "This pairing link has been used, or it's more than 10 minutes old.";
 export const PASSPHRASE_MISS =
@@ -94,11 +96,19 @@ export interface RemoteAccessDeps {
    * status line on gets one last status (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md).
    */
   signedOut?: (rows: PhoneRow[]) => void;
+  /** Told the phones that have just expired: each gets one last status, and no push after it. */
+  expired?: (rows: PhoneRow[]) => void;
   log?: (message: string) => void;
 }
 
-/** A phone's cookie, checked: the phone when it's valid, else whether it names a phone that was signed out. */
-export type PhoneCheck = { phone: PhoneRow; value: string } | { phone: null; signedOut: boolean };
+/**
+ * A phone's cookie, checked: the phone when it's valid, else whether it names a phone that was signed out, or the phone
+ * it does open but that wasn't used for 90 days.
+ */
+export type PhoneCheck = { phone: PhoneRow; value: string } | { phone: null; signedOut: boolean; expired: PhoneRow | null };
+
+/** Worked out from the last use each time, and never stored: a clock that was wrong for a while signs nobody out. */
+const isExpired = (phone: PhoneRow, now: number) => now - Date.parse(phone.lastSeenAt) >= PHONE_EXPIRY_MS;
 
 const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 /** A Meshnet peer: its own address is IPv4 in 100.64.0.0/10. */
@@ -125,6 +135,10 @@ export class RemoteAccess {
   private serverCert: ServerCert | null = null;
   /** Every connection the listener took, so signing out ends them all, mid-handshake ones included. */
   private sockets = new Set<Socket>();
+  /** Each phone's requests under way, its event stream included, so one phone's can end without the others'. */
+  private requests = new Map<string, Set<IncomingMessage>>();
+  /** The phones that had expired at the last look, so each is told of once. */
+  private expiredIds = new Set<string>();
   /** The Meshnet address the listener is up on; null while it isn't. */
   private boundIp: string | null = null;
   private problem: string | null = null;
@@ -157,6 +171,10 @@ export class RemoteAccess {
   /** Start: listens when the switch is on and Meshnet is up, and reads the address every 30 s while it's on. */
   async start(): Promise<void> {
     this.started = true;
+    // A phone with no last use the hive can read has its 90 days from now on.
+    for (const phone of this.deps.db.listPhones()) {
+      if (Number.isNaN(Date.parse(phone.lastSeenAt))) this.deps.db.touchPhone(phone.id, new Date(this.now()).toISOString());
+    }
     if (this.on) {
       this.startTimer();
       await this.refresh();
@@ -205,7 +223,7 @@ export class RemoteAccess {
         : null,
       phones: this.deps.db.listPhones().map((p): RemotePhone => ({
         id: p.id, name: p.name, pairedAt: p.pairedAt, lastSeenAt: p.lastSeenAt, app: p.app ?? null,
-        notifications: phoneNotifications(p),
+        notifications: phoneNotifications(p), ...(isExpired(p, this.now()) ? { expired: true as const } : {}),
       })),
     };
   }
@@ -304,6 +322,9 @@ export class RemoteAccess {
     const secret = randomBytes(32).toString("base64url");
     const mockupKey = randomBytes(24).toString("base64url");
     const at = new Date(this.now()).toISOString();
+    // The same phone, back after it expired: its new row takes the old one's place.
+    const before = this.checkPhone(req);
+    if (!before.phone && before.expired) this.deps.db.deletePhone(before.expired.id);
     this.deps.db.insertPhone({
       id, name: phoneName(req.headers["user-agent"]), secretHash: sha256(secret), mockupKey, pairedAt: at, lastSeenAt: at,
     });
@@ -316,17 +337,21 @@ export class RemoteAccess {
   /** GET /api/pair from the Meshnet listener. */
   pairStatus(req: IncomingMessage, res: ServerResponse): PairStatus {
     const check = this.checkPhone(req);
-    if (!check.phone) return { remote: true, paired: false, signedOut: check.signedOut };
+    if (!check.phone) {
+      return { remote: true, paired: false, signedOut: check.signedOut, ...(check.expired ? { expired: true as const } : {}) };
+    }
     this.renew(check, res);
     return { remote: true, paired: true, signedOut: false, mockupKey: check.phone.mockupKey };
   }
 
   /**
    * The phone a request's cookie names, when its secret matches. Every `hive_phone_<port>` cookie the request carries
-   * is tried. `signedOut` is true when a well-formed cookie names a phone that isn't in the table.
+   * is tried. `signedOut` is true when a well-formed cookie names a phone that isn't in the table; `expired` is the phone
+   * whose secret matches, but that wasn't used for 90 days.
    */
   checkPhone(req: IncomingMessage): PhoneCheck {
     let signedOut = false;
+    let expired: PhoneRow | null = null;
     for (const value of cookieValues(req.headers.cookie, this.cookieName)) {
       const dot = value.indexOf(".");
       const id = value.slice(0, dot);
@@ -339,14 +364,48 @@ export class RemoteAccess {
       }
       const want = Buffer.from(phone.secretHash, "hex");
       const got = Buffer.from(sha256(secret), "hex");
-      if (want.length === got.length && timingSafeEqual(want, got)) return { phone, value };
+      if (want.length !== got.length || !timingSafeEqual(want, got)) continue;
+      if (!isExpired(phone, this.now())) return { phone, value };
+      expired = phone;
     }
-    return { phone: null, signedOut };
+    return { phone: null, signedOut, expired };
   }
 
   /** A mockup key that belongs to a paired phone: it grants reads of mockup files and nothing else. */
   phoneByMockupKey(key: string): PhoneRow | undefined {
-    return TOKEN.test(key) ? this.deps.db.phoneByMockupKey(key) : undefined;
+    const phone = TOKEN.test(key) ? this.deps.db.phoneByMockupKey(key) : undefined;
+    return phone && !isExpired(phone, this.now()) ? phone : undefined;
+  }
+
+  /** A request the guard let through for this phone: held until it's answered, so the phone's going ends it. */
+  holdRequest(phoneId: string, req: IncomingMessage, res: ServerResponse): void {
+    const held = this.requests.get(phoneId) ?? new Set();
+    held.add(req);
+    this.requests.set(phoneId, held);
+    res.once("close", () => {
+      held.delete(req);
+      if (held.size === 0 && this.requests.get(phoneId) === held) this.requests.delete(phoneId);
+    });
+  }
+
+  /** End one phone's requests under way. An idle connection stays: its next request is refused by its cookie. */
+  private endRequests(phoneId: string): void {
+    for (const req of [...(this.requests.get(phoneId) ?? [])]) req.socket.destroy();
+  }
+
+  /** The phones that have expired since the last look: their requests end, and the notifier and Settings are told. */
+  private endExpired(): void {
+    const expired = this.deps.db.listPhones().filter((phone) => isExpired(phone, this.now()));
+    const fresh = expired.filter((phone) => !this.expiredIds.has(phone.id));
+    this.expiredIds = new Set(expired.map((phone) => phone.id));
+    if (fresh.length === 0) return;
+    for (const phone of fresh) this.endRequests(phone.id);
+    try {
+      this.deps.expired?.(fresh);
+    } catch (error) {
+      this.log(`Remote access: an expired phone's last status wasn't sent: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    this.changed();
   }
 
   /** A used phone stays signed in: its last seen time and its cookie's Max-Age renew, at most once a minute. */
@@ -436,6 +495,7 @@ export class RemoteAccess {
         }
       }
       if (!this.current()) this.dropOffer();
+      if (this.on) this.endExpired();
       if (JSON.stringify([this.boundIp, this.problem]) !== before) this.changed();
     });
   }

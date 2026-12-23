@@ -124,6 +124,33 @@ export interface Harness {
   close(): Promise<void>;
 }
 
+/** A phone's open event stream: whether it's still open, and what settles once the hive ends it. */
+export function openPhoneStream(h: Harness, cookie: string): Promise<{ ended: Promise<void>; open: () => boolean }> {
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest({
+      host: "127.0.0.1", port: h.remotePort, path: "/api/events", setHost: false, agent: false,
+      headers: { host: `${MESHNET_IP}:${h.remotePort}`, cookie: `${h.cookieName}=${cookie}` },
+      ca: h.remote.ca().cert, checkServerIdentity: (_host, cert) => checkServerIdentity(MESHNET_IP, cert),
+    }, (res) => {
+      let open = true;
+      const ended = new Promise<void>((done) => {
+        const end = () => {
+          open = false;
+          done();
+        };
+        res.on("close", end);
+        res.on("error", end);
+      });
+      res.resume();
+      resolve({ ended, open: () => open });
+    });
+    req.on("error", (error) => {
+      if ((error as NodeJS.ErrnoException).code !== "ECONNRESET") reject(error);
+    });
+    req.end();
+  });
+}
+
 export async function startHarness(
   options: { remoteOn?: boolean; intervalMs?: number; pushKeys?: PushKeyState; settleMs?: number; adb?: Pick<AdbWatcher, "status"> } = {},
 ): Promise<Harness> {
@@ -184,6 +211,7 @@ export async function startHarness(
     // The harness's phones connect from 127.0.0.1, which no Meshnet peer is.
     peerAllowed: (address) => address === "127.0.0.1",
     signedOut: (rows) => phones.signedOut(rows),
+    expired: (rows) => phones.expired(rows),
     log: (line) => logs.push(line),
   });
   const app = createApp(hive, hub, { ports: [localPort], pageDir, chats, usage, notifier, presence, remote, phones, adb: options.adb });
