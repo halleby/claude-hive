@@ -28,14 +28,16 @@ export interface ModelPrice {
  * rows: the page's second, 5× row is for a prompt over 100K tokens, which the hive doesn't tell apart.
  */
 export const PRICES: readonly ModelPrice[] = [
+  { id: "claude-opus-5-6", name: "Opus 5.6", family: "Opus", input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 },
   { id: "claude-opus-5-5", name: "Opus 5.5", family: "Opus", input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 },
+  { id: "claude-sonnet-5-6", name: "Sonnet 5.6", family: "Sonnet", input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 },
   { id: "claude-sonnet-5-5", name: "Sonnet 5.5", family: "Sonnet", input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 },
   { id: "claude-haiku-5-5", name: "Haiku 5.5", family: "Haiku", input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.125, cacheWrite1h: 0.2 },
   { id: "claude-fable-5-2", name: "Fable 5.2", family: "Fable", input: 8, output: 40, cacheRead: 0.2, cacheWrite5m: 10, cacheWrite1h: 16 },
 ];
 
 /** The day {@link PRICES} was last checked against the pricing page (YYYY-MM-DD). */
-export const PRICES_UPDATED = "2026-11-29";
+export const PRICES_UPDATED = "2026-12-23";
 
 /** The pricing page the table is copied from. */
 export const PRICING_URL = "https://platform.claude.com/docs/en/about-claude/pricing";

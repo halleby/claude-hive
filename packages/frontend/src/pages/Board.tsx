@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   LANES,
@@ -110,11 +110,17 @@ export function Board() {
     setChats(board.chats);
   }, []);
 
+  // Only the newest load counts, whichever way an older one ends.
+  const counter = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++counter.current;
     try {
-      applyBoard(await api.board());
+      const board = await api.board();
+      if (mine !== counter.current) return;
+      applyBoard(board);
       setLoadError(null);
     } catch (err) {
+      if (mine !== counter.current) return;
       setLoadError(err instanceof Error ? err.message : "Could not load the board.");
     } finally {
       setLoaded(true);

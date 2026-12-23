@@ -59,6 +59,24 @@ describe("unsent text in a TextBox", () => {
     expect(screen.getByRole("textbox", { name: "Reply" })).toHaveValue("");
   });
 
+  // docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md
+  it("puts an edit back over the words the box starts with, and saves nothing for one you didn't change", async () => {
+    function Idea() {
+      const [text, setText] = useState("The saved idea.");
+      return <TextBox aria-label="Idea" value={text} onChange={(e) => setText(e.target.value)} onSend={() => {}} canSend={false} />;
+    }
+    const user = userEvent.setup();
+    const first = render(<Idea />);
+    saveUnsent();
+    expect(sessionStorage.length).toBe(0);
+    await user.type(screen.getByRole("textbox"), " And more.");
+    saveUnsent();
+    first.unmount();
+    render(<Idea />);
+    expect(screen.getByRole("textbox")).toHaveValue("The saved idea. And more.");
+    expect(sessionStorage.length).toBe(0);
+  });
+
   it("saves nothing for an empty box, and nothing for a box that keeps false", async () => {
     const user = userEvent.setup();
     const { unmount } = render(

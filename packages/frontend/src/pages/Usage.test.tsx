@@ -644,7 +644,7 @@ describe("Usage page: History", () => {
   it("notes what is counted and the price date, and adds the unpriced line only when there is one", async () => {
     const first = await showWith(base, historyOf());
     expect(history().textContent).toContain("Every Claude Code session on this PC");
-    expect(history().textContent).toContain("checked 29 Nov");
+    expect(history().textContent).toContain("checked 23 Dec");
     expect(history().textContent).not.toContain("Leaves out");
     first.unmount();
     const h = historyOf();

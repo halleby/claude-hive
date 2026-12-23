@@ -306,9 +306,30 @@ export class RestartController {
     this.oldStamp = this.git.readStamp(this.stampPath);
     // From here on no new turn starts (docs/specs/…, No new turn starts).
     this.deps.gate.raise();
-    this.checks = this.runChecks().catch((error: unknown) => this.log(`The restart's checks failed: ${String(error)}`));
+    this.checks = this.runChecks().catch((error: unknown) => this.checksThrew(error));
     this.emit();
     return this.info();
+  }
+
+  /**
+   * A check threw rather than fail, such as a lockfile another program held. It ends as a failed check: left there, the
+   * gate would hold every turn back until the hive is closed (docs/changelog/2026-12-23-parallel-questions-and-safer-moves.md).
+   */
+  private async checksThrew(error: unknown): Promise<void> {
+    const reason = error instanceof Error ? error.message : String(error);
+    this.log(`The restart's checks failed: ${reason}`);
+    if (this.phase === "idle" || this.phase === "restarting") return;
+    const step = this.steps.find((s) => s.state === "running") ?? this.steps.find((s) => s.state === "todo") ?? this.steps[0]!;
+    try {
+      if (this.cancelled) await this.afterCancel();
+      else await this.failCheck(step.id, `The check stopped: ${reason.replace(/\.$/, "")}`, [reason]);
+    } catch (again) {
+      // Even putting main back failed: the hive goes on running all the same.
+      this.log(`Ending the restart failed: ${String(again)}`);
+      this.endRun();
+      this.lowerGate("failed");
+      this.emit();
+    }
   }
 
   private async runChecks(): Promise<void> {

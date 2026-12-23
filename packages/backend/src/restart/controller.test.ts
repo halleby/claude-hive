@@ -25,7 +25,7 @@ const commit = (sha: string, subject: string): RestartCommit => ({ sha, subject,
 function fakeGit() {
   const state = {
     head: RUNNING, origin: NEXT, hasOrigin: true, branch: "main" as string | null, refusal: null as string | null,
-    lock: false, stamp: "ABCDEF" as string | null, helper: "// the helper\n" as string | null, fetchOk: true,
+    lock: false, lockError: "", stamp: "ABCDEF" as string | null, helper: "// the helper\n" as string | null, fetchOk: true,
     /** While set, showFile waits for it: the hand-over's git reads are under way. */
     showHold: null as Promise<void> | null,
   };
@@ -55,7 +55,10 @@ function fakeGit() {
       state.head = to;
       return { ok: true };
     },
-    lockChanged: async () => state.lock,
+    lockChanged: async () => {
+      if (state.lockError) throw new Error(state.lockError);
+      return state.lock;
+    },
     readStamp: () => state.stamp,
     showFile: async (_root, at, path) => {
       calls.push(`show ${at.slice(0, 1)}:${path}`);
@@ -323,6 +326,23 @@ describe("the restart controller", () => {
       r.holdOn("typecheck");
       await controller.press();
       await expect(controller.press()).rejects.toThrow("The restart is already under way.");
+      await controller.cancel();
+    });
+
+    // docs/changelog/2026-12-23-parallel-questions-and-safer-moves.md
+    it("ends it as a failed check when a check throws, so the gate never stays up", async () => {
+      await controller.refresh(false);
+      g.state.lockError = "EBUSY: package-lock.json is locked";
+      await controller.press();
+      await vi.waitFor(() => expect(controller.info().failure).not.toBeNull());
+      expect(controller.info().phase).toBe("idle");
+      expect(controller.info().failure!.message)
+        .toMatch(/^The check stopped: EBUSY: package-lock\.json is locked\. The hive keeps running 1111111, main is back on 1111111/);
+      expect(gate.up).toBe(false);
+      expect(exits).toEqual([]);
+      g.state.lockError = "";
+      await controller.press();
+      expect(controller.info().phase).not.toBe("idle");
       await controller.cancel();
     });
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import type { CardDetail } from "@hive/shared";
 import { api } from "../api/client";
@@ -33,6 +33,14 @@ export function DeleteCard({ detail, gone, confirming, onClose, onRefresh, onBus
   const [deleting, setDeleting] = useState(false);
   const [left, setLeft] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The page may show another card by the time the answer is in: it then takes you nowhere.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   // What Delete does to the ideas that wait for this card: `goes` go with it, `stays` only lose the wait.
   const deletedWith = detail.deletedWith ?? { goes: [], stays: [] };
   const { goes } = deletedWith;
@@ -63,9 +71,11 @@ export function DeleteCard({ detail, gone, confirming, onClose, onRefresh, onBus
     onBusy?.(true);
     try {
       const result = await api.deleteCard(detail.id, goes.map((entry) => entry.id));
+      if (!here.current) return;
       if (result.left.length > 0) setLeft(result.left);
       else navigate("/board");
     } catch (err) {
+      if (!here.current) return;
       setError(err instanceof Error ? err.message : "Could not delete the card.");
       setDeleting(false);
       onBusy?.(false);

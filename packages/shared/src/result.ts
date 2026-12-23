@@ -192,11 +192,6 @@ export function resultOf(specText: string | null): CardResult | { error: string 
   return { what: whatText, goesTo: goesToText, steps: parsed, ...extra };
 }
 
-/** `resultOf()`'s answer is a parse, not an error. */
-export function isCardResult(parsed: CardResult | { error: string }): parsed is CardResult {
-  return !("error" in parsed);
-}
-
 /** The first https or http address in a Goes to, or null. */
 export function goesToLink(goesTo: string): string | null {
   return /https?:\/\/[^\s<>()`"'·]+/i.exec(goesTo)?.[0]?.replace(/[.,;:]+$/, "") ?? null;

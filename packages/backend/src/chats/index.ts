@@ -733,6 +733,11 @@ export class ProjectChats {
     if (toolName !== "AskUserQuestion") return { behavior: "deny", message: "A project chat doesn't change anything." };
     if (draft) return { behavior: "deny", message: "Draft from what you have; leave open points in the text." };
 
+    // A chat shows one question at a time. A second one asked beside it would replace it, and the first would wait for good.
+    if (this.waiters.has(chatId)) {
+      return { behavior: "deny", message: "Another question of yours still waits for the person. Ask this one after its answer." };
+    }
+
     const item: PendingItem = { id: randomUUID(), kind: "question", questions: toQuestions(input.questions) };
     this.db.updateChat(chatId, { pending: item });
     this.deps.hub.emit({ type: "projectChat.pending", chatId, pending: item });

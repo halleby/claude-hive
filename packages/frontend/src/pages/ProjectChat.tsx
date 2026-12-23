@@ -86,7 +86,7 @@ export function ProjectChat() {
         />
         {loading ? (
           <p className={styles.loading}>Loading the chat…</p>
-        ) : error ? (
+        ) : error && !shown && chatId !== undefined ? (
           <p className={styles.loading}>
             <Link to={newChatPath}>Start a new chat</Link>
           </p>

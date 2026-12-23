@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
@@ -44,6 +44,7 @@ import { TestGuide, TryItPanel, WorktreeFold } from "../components/TryItPanel";
 import { LiveTestGuide } from "../components/TestGuide";
 import { addFailLine, failedLines, outcomeParts, removeFailLine } from "../components/outcome";
 import { TryItFeedback } from "../components/TryItFeedback";
+import { dropUnsent, saveUnsent } from "../components/unsentText";
 import { useShipPlan } from "../components/useShipPlan";
 import { PlanView } from "../components/PlanView";
 import { SpecView } from "../components/SpecView";
@@ -598,8 +599,18 @@ function ChatLane({
  */
 function IdeasView({ live, onMoved }: ViewProps) {
   const { detail } = live;
-  const [title, setTitle] = useState(detail.ideaTitle);
-  const [text, setText] = useState(detail.ideaText);
+  // Your own words, or null while a field shows the saved idea: it then follows an edit made in another tab, so Start
+  // never saves an older idea over it (docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md).
+  const [ownTitle, setOwnTitle] = useState<string | null>(null);
+  const [ownText, setOwnText] = useState<string | null>(null);
+  const title = ownTitle ?? detail.ideaTitle;
+  const text = ownText ?? detail.ideaText;
+  const setTitle = (words: string) => setOwnTitle(words === detail.ideaTitle ? null : words);
+  const setText = (words: string) => setOwnText(words === detail.ideaText ? null : words);
+  useEffect(() => {
+    setOwnTitle((own) => (own?.trim() === detail.ideaTitle ? null : own));
+    setOwnText((own) => (own?.trim() === detail.ideaText ? null : own));
+  }, [detail.ideaTitle, detail.ideaText]);
   const [picked, setWaitsFor] = useState<WaitLink[] | null>(null);
   // Saved, the picks are the live list again, and follow it as before you touched them.
   const saved = picked !== null && !waitsForChanged(detail, picked);
@@ -1077,6 +1088,37 @@ function stubState(detail: CardDetail): StubState | null {
   return "needs-you";
 }
 
+/**
+ * Holds the card's live lane. Looking back at a finished lane takes it off the page, so its text boxes' words are kept
+ * for when you come back to the same lane; leaving the card doesn't keep them
+ * (docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md).
+ */
+function LiveLane({ cardId, lane, lookingBack, leftFrom, children }: {
+  cardId: string;
+  lane: Lane;
+  /** The lane you look back at, as the page draws it now. */
+  lookingBack: RefObject<Lane | null>;
+  /** The card and lane the kept words were for; the page holds it, since this comes and goes. */
+  leftFrom: RefObject<string | null>;
+  children: ReactNode;
+}) {
+  const now = useRef(lane);
+  now.current = lane;
+  // Layout effects: the cleanup runs before the boxes let go of their words, and the start before they take them back.
+  useLayoutEffect(() => {
+    const under = `/cards/${cardId}|`;
+    // The card moved on while you looked back: the words were for a lane that's over.
+    if (leftFrom.current !== null && leftFrom.current !== `${cardId}/${now.current}`) dropUnsent(under);
+    leftFrom.current = null;
+    return () => {
+      if (lookingBack.current === null) return;
+      saveUnsent(under);
+      leftFrom.current = `${cardId}/${now.current}`;
+    };
+  }, [cardId, lookingBack, leftFrom]);
+  return children;
+}
+
 export function Card() {
   const { id } = useParams();
   const { live, error, reload, gone } = useCardLive(id);
@@ -1089,6 +1131,15 @@ export function Card() {
   const [parking, setParking] = useState(false);
   const [dropping, setDropping] = useState(false);
   const busy = deleting || parking || dropping;
+  // Another card in the same page, such as one its Waits for names: an open question was about the card you left.
+  const [askedFor, setAskedFor] = useState(id);
+  if (askedFor !== id) {
+    setAskedFor(id);
+    setAsking(null);
+    setDeleting(false);
+    setParking(false);
+    setDropping(false);
+  }
   const closeDelete = useCallback(() => setAsking((now) => (now === "delete" ? null : now)), []);
   const closePause = useCallback(() => setAsking((now) => (now === "pause" ? null : now)), []);
   const closePark = useCallback(() => setAsking((now) => (now === "park" ? null : now)), []);
@@ -1119,6 +1170,10 @@ export function Card() {
   // Anything that isn't a lane the card has finished (its own lane, a later one, a skipped one, Done, a typo, or a lane
   // that stopped being past since the link was made) shows the card's current lane.
   const viewing = live ? (lookBackLanes(live.detail.lane, skipped).find((lane) => lane === asked) ?? null) : null;
+
+  const lookingBack = useRef(viewing);
+  lookingBack.current = viewing;
+  const leftFrom = useRef<string | null>(null);
 
   // A phone keeps Pause in ⋯, so the pinned buttons are the ones that move the card (LaneBar.tsx).
   const pause = live && phone ? actionOf(laneActionsFor(live.detail), "pause") : undefined;
@@ -1179,14 +1234,17 @@ export function Card() {
                   dim={live.detail.pending !== null && !live.detail.paused}
                 />
                 <DeleteCard
+                  key={`delete:${live.detail.id}`}
                   detail={live.detail} gone={gone} confirming={asking === "delete"} onClose={closeDelete}
                   onRefresh={() => void reload()} onBusy={setDeleting}
                 />
                 <ParkCard
+                  key={`park:${live.detail.id}`}
                   detail={live.detail} open={asking === "park"} onClose={closePark} onBusy={setParking}
                   reload={() => reload()} onParked={back}
                 />
                 <DropCard
+                  key={`drop:${live.detail.id}`}
                   detail={live.detail} open={asking === "drop"} onClose={closeDrop} onBusy={setDropping}
                   reload={() => reload()}
                 />
@@ -1209,7 +1267,9 @@ export function Card() {
               </>
             ) : (
               <LaneActionDoneProvider value={laneActionDone}>
-                <LaneView live={live} onMoved={() => void reload()} />
+                <LiveLane key={live.detail.id} cardId={live.detail.id} lane={live.detail.lane} lookingBack={lookingBack} leftFrom={leftFrom}>
+                  <LaneView live={live} onMoved={() => void reload()} />
+                </LiveLane>
               </LaneActionDoneProvider>
             )}
           </>

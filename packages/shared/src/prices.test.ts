@@ -39,6 +39,8 @@ const row = (over: Partial<TokensRow> = {}): TokensRow => ({
 describe("priceFor", () => {
   it("finds a model with a date or [1m] suffix by the longest id it starts with", () => {
     expect(priceFor("claude-opus-5-5")?.name).toBe("Opus 5.5");
+    expect(priceFor("claude-opus-5-6[1m]")?.name).toBe("Opus 5.6");
+    expect(priceFor("claude-sonnet-5-6")?.name).toBe("Sonnet 5.6");
     expect(priceFor("claude-opus-5-5[1m]")?.name).toBe("Opus 5.5");
     expect(priceFor("claude-haiku-5-5-20261101")?.name).toBe("Haiku 5.5");
     expect(priceFor("claude-opus-4-1")).toBeNull();

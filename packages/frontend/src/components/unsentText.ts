@@ -31,11 +31,15 @@ export function registerUnsent(base: string, read: () => string): { key: string;
   return { key, off: () => void fields.delete(field) };
 }
 
-/** Copy every non-empty registered box into sessionStorage. A box that can't be read, or a full storage, is skipped. */
-export function saveUnsent(): void {
+/**
+ * Copy every non-empty registered box into sessionStorage, or only those whose key starts with `under`. A box that can't
+ * be read, or a full storage, is skipped.
+ */
+export function saveUnsent(under = ""): void {
   const store = storage();
   if (!store) return;
   for (const field of fields) {
+    if (!field.key.startsWith(under)) continue;
     try {
       const value = field.read();
       if (value.trim() !== "") store.setItem(PREFIX + field.key, value);
@@ -45,13 +49,15 @@ export function saveUnsent(): void {
   }
 }
 
-/** Save one value under a key of its own, for a field that has no box: New idea's title. Empty saves nothing. */
-export function keepUnsent(key: string, value: string): void {
-  if (value.trim() === "") return;
+/** Drop the copies whose key starts with `under`: their boxes won't come back. */
+export function dropUnsent(under: string): void {
+  const store = storage();
+  if (!store) return;
   try {
-    storage()?.setItem(PREFIX + key, value);
+    const keys = Array.from({ length: store.length }, (_, index) => store.key(index));
+    for (const key of keys) if (key?.startsWith(PREFIX + under)) store.removeItem(key);
   } catch {
-    // As above.
+    // Left there, they go with the tab.
   }
 }
 

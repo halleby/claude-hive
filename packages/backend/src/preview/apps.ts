@@ -400,6 +400,8 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
       if (before?.child && alive(before.child)) {
         before.ending = "replaced";
         await endChild(before.child);
+        // The card left, or another Run began, while the old one ended: this one starts nothing.
+        if (onces.get(cardId) !== before) return;
       }
       // A new record each time, so a replaced run's late exit can't touch it. What the last run left stays shown.
       const once: OnceProc = {

@@ -179,6 +179,15 @@ describe("TryItFeedback after a failed pick", () => {
     expect(screen.queryByText("Send your feedback, or edit it away first.")).toBeNull();
   });
 
+  // docs/changelog/2026-12-23-parallel-questions-and-safer-moves.md
+  it("greys Edit while the card waits for Claude's API or is paused", () => {
+    const sendBack = { text: "It crashes", judged: null } as never;
+    const view = render(<Harness detail={detail({ sendBack, waiting: { kind: "limit" } as never })} onMoved={() => {}} />);
+    expect(screen.getByRole("button", { name: "Edit" })).toBeDisabled();
+    view.rerender(<Harness detail={detail({ sendBack, paused: { since: "t" } as never })} onMoved={() => {}} />);
+    expect(screen.getByRole("button", { name: "Edit" })).toBeDisabled();
+  });
+
   it("Edit calls the client and puts your words back in the box", async () => {
     const edit = vi.spyOn(api, "editSendBack").mockResolvedValue({} as never);
     const onMoved = vi.fn();

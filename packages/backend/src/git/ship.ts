@@ -221,6 +221,33 @@ export async function switchWorktree(worktree: string, target: { commit: string 
 }
 
 /**
+ * Puts the worktree back on its branch after a landing ran the tests on the squash, however that landing ended. A commit
+ * made while it's detached is on no branch, and the next landing would squash the branch without it
+ * (docs/changelog/2026-12-23-a-failed-landing-never-loses-later-work.md). What the tests left stays when git can carry it
+ * over, and goes when it stands in the way: the worktree was clean before they ran. Throws, and touches nothing, when the
+ * worktree holds commits past the squash. `squash` is the landing's commit, when known; the hive also knows its own
+ * squash by the `Hive-Card:` line.
+ */
+export async function putOnBranch(worktree: string, branch: string, squash: string | null = null): Promise<void> {
+  const on = await git(worktree, ["symbolic-ref", "-q", "--short", "HEAD"]);
+  if (on.ok) {
+    if (on.stdout.trim() === branch) return;
+    throw new Error(`the worktree is on the branch ${on.stdout.trim()}, not on ${branch}`);
+  }
+  const head = await git(worktree, ["log", "-1", "--no-show-signature", "--format=%H%n%B"]);
+  if (!head.ok) throw new Error(reason(head.stderr));
+  const [commit = "", ...message] = head.stdout.split("\n");
+  const onBranch = (await git(worktree, ["merge-base", "--is-ancestor", commit, branch])).ok;
+  if (commit !== squash && !onBranch && !message.some((line) => line.startsWith("Hive-Card: "))) {
+    throw new Error(`the worktree holds the commit ${commit.slice(0, 7)}, which isn't on ${branch}. ` +
+      `Bring its work onto ${branch} by hand, in ${worktree}`);
+  }
+  if ((await git(worktree, ["checkout", "-q", branch])).ok) return;
+  await discardChanges(worktree);
+  await switchWorktree(worktree, { branch });
+}
+
+/**
  * After landing: the card's worktree and branch go. The branch delete runs even when the folder stays; when both fail,
  * the error gives both reasons (docs/specs/2026-12-20-landed-cards-leave-no-worktree-folder-on.md).
  */

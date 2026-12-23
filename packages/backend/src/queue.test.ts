@@ -163,6 +163,17 @@ describe("the Land on main queue", { timeout: process.platform === "win32" ? 150
     expect(places).toContainEqual([c.id, 1]);
   });
 
+  it("refuses to prepare the worktree again while the card lands or waits its turn", async () => {
+    const [a, b] = [inShip("a.txt", "a\n"), inShip("b.txt", "b\n")];
+    await hive.land(a.id, {});
+    await hive.land(b.id, {});
+    expect(() => hive.setupAgain(a.id)).toThrow(/The card is landing/);
+    expect(() => hive.setupAgain(b.id)).toThrow(/queued to land on main/);
+    await commit(0, "Write a");
+    await commit(1, "Write b");
+    await waitFor(() => hive.card(b.id).lane === "done");
+  });
+
   it("takes a card out with Leave the queue, and the card ahead of it still lands next", async () => {
     const { a, b, c } = await threeQueued();
     const left = await hive.leaveQueue(c.id);

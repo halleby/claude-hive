@@ -58,6 +58,8 @@ export function useProjectChatLive(id: string | undefined) {
       liveRef.current = next;
       setLive(next);
       setError(null);
+      // The chat changed meanwhile: what an update doesn't carry is only in a fetch.
+      if (buffer.some((event) => event.type === "projectChat.updated" && event.chat.id === id)) void load();
     } catch (err) {
       if (mine !== latestLoad.current) return;
       bufferRef.current = null;

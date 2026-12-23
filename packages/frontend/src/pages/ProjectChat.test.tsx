@@ -755,3 +755,32 @@ describe("Esc stops a project chat's reply (docs/specs/2026-12-01-esc-stops-a-ch
     expect(box()).toHaveValue("");
   });
 });
+
+// docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md
+describe("a chat you're in", () => {
+  const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+  const emit = (event: HiveEvent) => act(() => listeners.forEach((l) => l(event)));
+
+  it("sends once for two quick Enters, and keeps words typed while it's sent", async () => {
+    let done = () => {};
+    const sent = vi.spyOn(api, "sendChatMessage").mockReturnValue(new Promise((resolve) => (done = () => resolve({} as never))));
+    open();
+    await screen.findByText("It matches orders.");
+    await userEvent.type(box(), "And the fees?{Enter}{Enter}");
+    expect(sent).toHaveBeenCalledTimes(1);
+    await userEvent.type(box(), " One more");
+    await act(async () => done());
+    expect(box()).toHaveValue("And the fees? One more");
+  });
+
+  it("stays on the page, with your words, when loading it again fails", async () => {
+    vi.spyOn(api, "projectChat").mockResolvedValueOnce(detail()).mockRejectedValue(new Error("The hive didn't answer."));
+    renderAt("/projects/p1/chat/c1");
+    await screen.findByText("It matches orders.");
+    await userEvent.type(box(), "half a question");
+    emit({ type: "projectChat.updated", chat: summary("c1", "How does the market work") });
+    expect(await screen.findByText("The hive didn't answer.")).toBeInTheDocument();
+    expect(box()).toHaveValue("half a question");
+    expect(screen.queryByRole("link", { name: "Start a new chat" })).toBeNull();
+  });
+});

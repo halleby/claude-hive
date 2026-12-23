@@ -85,6 +85,8 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const canSend = !closed && text.trim() !== "";
+  // One send at a time: a second Enter before the hive answers would send the same words again.
+  const sending = useRef(false);
   // The lane's chat mounts afresh for each lane (it's keyed by lane), so this key is the arrival. Lanes without a reply
   // box leave the ref null, and the hook does nothing there. A closed chat row uses the key up, so opening it later
   // doesn't take the cursor.
@@ -102,15 +104,19 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
 
   async function send() {
     const body = text.trim();
-    if (!body) return;
+    if (!body || sending.current) return;
+    sending.current = true;
     setError(null);
     try {
       await api.sendMessage(detail.id, { text: body });
       rememberSent(`card:${detail.id}`, body);
-      setText("");
+      // Words you typed while it was sent are kept.
+      setText((now) => (now.trim() === body ? "" : now));
       logRef.current?.jumpToBottom();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send the message.");
+    } finally {
+      sending.current = false;
     }
   }
 

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IDEA_DRAFTING, PHASES_DRAFTING, canChatAbout, ideaDraftBlock, type ProjectChatSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { IdeaDraftForm } from "./IdeaDraftForm";
@@ -46,29 +46,43 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
   const logRef = useRef<ChatLogHandle>(null);
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const canSend = !drafting && text.trim() !== "";
+  // One send at a time, as in a card's chat; a new chat sent twice would be two chats.
+  const sending = useRef(false);
+  // The pane is still on the page, for a new chat's answer that arrives after you went elsewhere.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   // You arrive at a new chat at once, and at an open chat once it has loaded.
   const arrival = chatId === undefined ? "new" : detail?.id === chatId ? chatId : null;
   useFocusOnArrival(replyRef, arrival, !drafting && (detail?.pending ?? null) === null);
 
   async function send() {
     const body = text.trim();
-    if (!body || drafting) return;
+    if (!body || drafting || sending.current) return;
+    sending.current = true;
     setError(null);
     try {
       if (chatId) {
         await api.sendChatMessage(chatId, { text: body });
         rememberSent(`chat:${chatId}`, body);
-        setText("");
+        setText((now) => (now.trim() === body ? "" : now));
         logRef.current?.jumpToBottom();
       } else {
         const chat = await api.newProjectChat(projectId, { text: body });
         // Under the new chat's own id, before the pane moves to its address and mounts again.
         rememberSent(`chat:${chat.id}`, body);
+        if (!here.current) return;
         setText("");
         onCreated(chat);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send the message.");
+    } finally {
+      sending.current = false;
     }
   }
 

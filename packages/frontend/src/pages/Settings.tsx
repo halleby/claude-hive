@@ -30,7 +30,7 @@ const THEMES: { choice: ThemeChoice; label: string }[] = [
 
 /** The desktop's notification panels: whether notifications reach you, and what they tell you about. */
 function DesktopNotifications() {
-  const { settings, reload, set } = useNotifySettings();
+  const { settings, failed, reload, set } = useNotifySettings();
   // A switch you just flipped shows its new state while the save runs; a failure puts the stored one back.
   const [pending, setPending] = useState<Record<string, boolean | string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +106,12 @@ function DesktopNotifications() {
 
   let body;
   if (!settings) {
-    body = <p className={styles.empty}>Loading the settings…</p>;
+    // The stream loads them again once the hive answers, so this line goes by itself.
+    body = failed ? (
+      <p className={styles.error} role="alert">Couldn&apos;t load the settings.</p>
+    ) : (
+      <p className={styles.empty}>Loading the settings…</p>
+    );
   } else {
     const { notifications: n, status } = settings;
     const problems = notifyProblems(status);

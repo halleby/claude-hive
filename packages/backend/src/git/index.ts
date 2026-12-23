@@ -353,11 +353,14 @@ export async function commitAll(worktree: string, message: string, local: readon
 }
 
 /**
- * The files changed on the worktree's branch against main (`git diff --numstat main...HEAD`). `-z` keeps paths
+ * The files changed on the worktree's branch against main (`git diff --numstat <base>...HEAD`). `base` is the base Build
+ * brought in: with a remote, a local main left behind would list what others landed as the card's own. `-z` keeps paths
  * unquoted, and `--no-renames` lists a rename as a delete and an add rather than as `old => new`.
  */
-export async function changedFiles(worktree: string): Promise<{ path: string; added: number | null; removed: number | null }[]> {
-  const r = await git(worktree, ["diff", "--numstat", "-z", "--no-renames", "main...HEAD"]);
+export async function changedFiles(
+  worktree: string, base = "main",
+): Promise<{ path: string; added: number | null; removed: number | null }[]> {
+  const r = await git(worktree, ["diff", "--numstat", "-z", "--no-renames", `${base}...HEAD`]);
   if (!r.ok) throw new GitError(reason(r.stderr));
   return r.stdout
     .split("\0")

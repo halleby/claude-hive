@@ -385,5 +385,39 @@ describe("a step only you can fix", { timeout: process.platform === "win32" ? 18
         restarted.close();
       }
     });
+
+    // docs/changelog/2026-12-23-parallel-questions-and-safer-moves.md
+    it("sends the spec keeper your other answers after a restart that cut off the step's line", async () => {
+      const { id, worktree, specPath } = await asking({ bugs: [] });
+      const at = "2026-12-16T10:00:00.000Z";
+      const line = recordLine({ at, step: STEP_NAME, link: LINK, said: MARKED_DONE_SAID });
+      const kept = db.addIssue(id, { foundIn: "build", where: "Outcome", problem: "The list has no order.", guess: "By name." });
+      db.answerIssue(kept, { choice: "keep", words: null }, "kept");
+      db.answerIssue(stepIssue(id)!.id, { choice: "keep", words: null }, "no-change");
+      const key = Object.keys(db.getCard(id)!.stepRuns)[0]!;
+      db.updateCard(id, {
+        judging: { kind: "answers", issueIds: [kept] },
+        stepRuns: {
+          [key]: {
+            ...runOf(id)!, state: "done", readBy: "you", reason: null, base: null, at,
+            record: { state: "owed", path: specPath, line, commit: null, reason: null },
+          },
+        },
+      });
+      const q = question(id)!;
+      db.setPendingAnswer(q.id, { answers: { [q.questions[0]!.question]: "Mark it done" } });
+      const turns = runner.turns.length;
+      const restarted = newHive();
+      try {
+        restarted.recoverAfterRestart();
+        await waitFor(() => runner.turns.length === turns + 1);
+        expect(sh(worktree, "show", `HEAD:${specPath}`)).toContain(line);
+        expect(runner.last.request.message).toContain("The list has no order.");
+        expect(runner.last.request.message).toContain("chose to keep it as built");
+        expect(db.getCard(id)!.lane).toBe("check");
+      } finally {
+        restarted.close();
+      }
+    });
   });
 });

@@ -298,6 +298,19 @@ describe("worktree setup and Try it", { timeout: process.platform === "win32" ? 
       expect(new Set([hive.card(a.id).port, hive.card(b.id).port])).toEqual(new Set([5200, 5210]));
     });
 
+    // docs/changelog/2026-12-23-security-review-fixes.md
+    it("still knows what an earlier setup copied after a second one, so a checkpoint leaves it out", async () => {
+      const { id, setup } = await inRefine();
+      await setup.request.hiveTools!.copyLocalFiles!([".env"]);
+      await setup.end({ kind: "ok", report: setupDone });
+      hive.setupAgain(id);
+      await waitFor(() => runner.setupTurns.length === 2);
+      expect(hive.card(id).setup).toMatchObject({ copied: [".env"], leftOut: ["data/", "node_modules/"] });
+      await lastSetup().request.hiveTools!.copyLocalFiles!(["data/"]);
+      await lastSetup().end({ kind: "error", message: "boom" });
+      expect(hive.card(id).setup).toMatchObject({ status: "done", copied: [".env", "data/"] });
+    });
+
     it("records a path copied from inside a listed folder", async () => {
       const { id, setup } = await inRefine();
       await setup.request.hiveTools!.copyLocalFiles!(["data/dev.db"]);

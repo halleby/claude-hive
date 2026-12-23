@@ -5,11 +5,13 @@ import { useHiveEvents, useStreamOpen } from "../api/events";
 
 interface NotifySettings {
   settings: SettingsResponse | null;
+  /** The last load failed; what was loaded before it stays. */
+  failed: boolean;
   reload: (options?: { check?: boolean }) => Promise<void>;
   set: (settings: SettingsResponse) => void;
 }
 
-const NONE: NotifySettings = { settings: null, reload: async () => {}, set: () => {} };
+const NONE: NotifySettings = { settings: null, failed: false, reload: async () => {}, set: () => {} };
 const NotifyContext = createContext<NotifySettings>(NONE);
 
 /** The notification settings and status the hive holds, kept fresh from the event stream. Outside a provider: null. */
@@ -19,6 +21,7 @@ export function useNotifySettings(): NotifySettings {
 
 export function NotifySettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<SettingsResponse | null>(null);
+  const [failed, setFailed] = useState(false);
   // An event that lands while a load is in flight is newer than that load's answer.
   const counter = useRef(0);
 
@@ -26,8 +29,11 @@ export function NotifySettingsProvider({ children }: { children: ReactNode }) {
     const mine = ++counter.current;
     try {
       const next = await api.settings(options?.check ? { check: true } : undefined);
-      if (mine === counter.current) setSettings(next);
+      if (mine !== counter.current) return;
+      setSettings(next);
+      setFailed(false);
     } catch {
+      if (mine === counter.current) setFailed(true);
       // Keeps what it has; the next event or reconnect brings the state.
     }
   }, []);
@@ -35,6 +41,7 @@ export function NotifySettingsProvider({ children }: { children: ReactNode }) {
   const set = useCallback((next: SettingsResponse) => {
     counter.current++;
     setSettings(next);
+    setFailed(false);
   }, []);
 
   useEffect(() => {
@@ -46,6 +53,6 @@ export function NotifySettingsProvider({ children }: { children: ReactNode }) {
     if (event.type === "settings.updated") set(event.settings);
   });
 
-  const value = useMemo(() => ({ settings, reload, set }), [settings, reload, set]);
+  const value = useMemo(() => ({ settings, failed, reload, set }), [settings, failed, reload, set]);
   return <NotifyContext.Provider value={value}>{children}</NotifyContext.Provider>;
 }

@@ -394,3 +394,16 @@ describe("useCardLive: an amendment's takenOver", () => {
     expect(await run({ amendment: { ...amendment, signedOff: "auto" } })).toHaveBeenCalledTimes(1);
   });
 });
+
+// docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md
+it("loads the card again when it changed lane while a load was under way", async () => {
+  let answer = (_: CardDetail) => {};
+  const fetchCard = vi.spyOn(api, "card")
+    .mockReturnValueOnce(new Promise<CardDetail>((resolve) => (answer = resolve)))
+    .mockResolvedValue({ ...detail, lane: "mockup", chat: [] });
+  const { result } = renderHook(() => useCardLive("c1"));
+  act(() => emit({ type: "card.updated", card: { ...detail, lane: "mockup" } as never }));
+  await act(async () => answer(detail));
+  await waitFor(() => expect(fetchCard).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(result.current.live!.detail.chat).toEqual([]));
+});

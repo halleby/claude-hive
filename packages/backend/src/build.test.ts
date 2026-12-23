@@ -226,6 +226,7 @@ describe("Build lane", () => {
     it("ends Build's start with the line and Retry, runs no git, and each Retry gives the same line", async () => {
       const s = await inPlan();
       spied.mainBase.mockClear();
+      spied.mergeMain.mockClear(); // the planner brought main in too
       db.updateCard(s.id, { worktreePath: null });
       await s.planner.end({ kind: "ok", report: plan });
       await waitFor(() => errors(s.id).length === 1);
@@ -370,6 +371,11 @@ describe("Build lane", () => {
       writeFileSync(join(worktree, "half.ts"), "// half done\n");
       await blocked(id, developer, "No printers table.");
 
+      // A broken role file refuses before anything moves (docs/changelog/2026-12-23-parallel-questions-and-safer-moves.md).
+      brokenRoles.add("spec-writer");
+      await expect(hive.backToSpec(id)).rejects.toThrow(/spec-writer\.md is broken/);
+      expect(hive.card(id).lane).toBe("build");
+      brokenRoles.clear();
       await hive.backToSpec(id);
       expect(hive.card(id).lane).toBe("spec");
       expect(sh(worktree, "log", "-1", "--format=%s")).toBe("Build (unfinished): Printer font size");
@@ -673,6 +679,26 @@ describe("Build lane", () => {
       await waitFor(() => openOf(developer.request.sessionId!).length === 2);
       expect(developer.interrupted).toBe(false);
       expect(hive.card(id).pending).not.toBeNull();
+    });
+
+    // docs/changelog/2026-12-23-parallel-questions-and-safer-moves.md
+    it("shows the other question once you answer one of two, and works on only after both", async () => {
+      const { id, developer } = await inBuild();
+      const questions = ["Round up or down?", "Which printer first?"];
+      const asked = Object.fromEntries(questions.map((q) => [q, ask(developer, q)]));
+      await waitFor(() => openOf(developer.request.sessionId!).length === 2);
+      const text = (p: { questions?: { question: string }[] } | null) => p!.questions![0]!.question;
+      const first = hive.card(id).pending as never;
+      hive.answer((first as { id: string }).id, { answers: { [text(first)]: "Up" } });
+      await expect(asked[text(first)]).resolves.toMatchObject({ behavior: "allow" });
+      const second = hive.card(id).pending as never;
+      expect(text(second)).toBe(questions.find((q) => q !== text(first)));
+      expect(hive.card(id).state).toBe("needs-you");
+      expect(events.filter((e) => e.type === "pending.updated").at(-1)).toMatchObject({ pending: { id: (second as { id: string }).id } });
+      hive.answer((second as { id: string }).id, { chat: "Why?" });
+      await expect(asked[text(second)]).resolves.toMatchObject({ behavior: "deny" });
+      expect(hive.card(id)).toMatchObject({ pending: null, state: "working" });
+      expect(events.filter((e) => e.type === "pending.updated").at(-1)).toMatchObject({ pending: null });
     });
 
     it("ends a live turn's wait as withdrawn when the card leaves the lane", async () => {

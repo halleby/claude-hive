@@ -383,6 +383,19 @@ describe("project chats", () => {
       expect(after.detail(id).state).toBe("working");
     });
 
+    // docs/changelog/2026-12-23-parallel-questions-and-safer-moves.md
+    it("denies a second question while the first waits, so the first can still be answered", async () => {
+      const { id } = chats.create(projectId, "Explain something.");
+      const first = runner.last.handlers.canUseTool("AskUserQuestion", question, signal());
+      await settle();
+      const pending = chats.detail(id).pending!;
+      await expect(runner.last.handlers.canUseTool("AskUserQuestion", question, signal())).resolves
+        .toMatchObject({ behavior: "deny", message: expect.stringContaining("Ask this one after its answer.") });
+      expect(chats.detail(id).pending?.id).toBe(pending.id);
+      chats.answer(id, { itemId: pending.id, answers: { "Which part should I explain?": "Moves" } });
+      await expect(first).resolves.toMatchObject({ behavior: "allow" });
+    });
+
     it("denies a permission request: a chat changes nothing", async () => {
       chats.create(projectId, "Hi.");
       await expect(runner.last.handlers.canUseTool("Write", { file_path: "x" }, signal())).resolves.toEqual({

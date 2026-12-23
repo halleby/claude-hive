@@ -470,6 +470,17 @@ describe("Hive", () => {
       expect(events.filter((e) => e.type === "chat.activity").at(-1)).toMatchObject({ text: null });
     });
 
+    it("leaves the card in Ideas, with no branch behind it, when the role file is broken", async () => {
+      const { r, card } = await projectWithCard();
+      brokenRoles.add("product-owner");
+      await expect(hive.moveCard(card.id, "refine")).rejects.toThrow(/broken/);
+      expect(hive.card(card.id)).toMatchObject({ lane: "ideas", worktreePath: null, moveError: expect.stringMatching(/broken/) });
+      expect(r.git("branch", "--list", "hive/*")).toBe("");
+      brokenRoles.clear();
+      await hive.moveCard(card.id, "refine");
+      expect(hive.card(card.id).lane).toBe("refine");
+    });
+
     it("leaves no mark when the role file is broken: the send throws and nothing is running", async () => {
       const { card, turn } = await inRefine();
       await turn.end();

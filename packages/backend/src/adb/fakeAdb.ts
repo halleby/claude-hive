@@ -12,13 +12,22 @@ export interface FakeAdb {
   close(): Promise<void>;
 }
 
-/** A port nothing listens on right now. */
+/**
+ * A port nothing listens on right now. It's below the range systems hand out by themselves (from 32768 on Linux, 49152
+ * on Windows and macOS), so another test's server or connection can't be given it before the test uses it.
+ */
 export async function freePort(): Promise<number> {
-  const s = createServer();
-  await new Promise<void>((resolve) => s.listen(0, "127.0.0.1", resolve));
-  const port = (s.address() as AddressInfo).port;
-  await new Promise<void>((resolve) => s.close(() => resolve()));
-  return port;
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 10_000);
+    const s = createServer();
+    const free = await new Promise<boolean>((resolve) => {
+      s.once("error", () => resolve(false));
+      s.listen(port, "127.0.0.1", () => resolve(true));
+    });
+    if (!free) continue;
+    await new Promise<void>((resolve) => s.close(() => resolve()));
+    return port;
+  }
 }
 
 /** Listens on `port` (0 for a free one), and calls `respond` once each connection's request is in. */

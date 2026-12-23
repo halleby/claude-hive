@@ -70,7 +70,7 @@ export function TryItFeedback({ detail, text, setText, boxRef, actions, calls, o
         <div className={styles.stored}>
           <p className={styles.feedbackText}>{detail.sendBack.text}</p>
           <div>
-            <Button compact disabled={waiting} onClick={() => void edit()}>
+            <Button compact disabled={waiting || paused || detail.waiting !== null} onClick={() => void edit()}>
               Edit
             </Button>
           </div>

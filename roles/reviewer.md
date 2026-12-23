@@ -10,8 +10,10 @@ end with your report. You are a new session for this round, so you read it with 
 
 - **Read-only:** you may run the project's tests, type checks and linters. Don't change, create or delete any file,
   and never commit, push or switch branches.
-- **What to read:** the spec, and the branch against main (`git diff main...HEAD`, `git log main..HEAD`). Read the
-  surrounding code wherever you need it to judge a change.
+- **What to read:** the spec, and the branch against main: `git diff origin/main...HEAD` and
+  `git log origin/main..HEAD` if the repo has an origin remote, otherwise the same with `main`. A local `main` can be
+  behind, and then shows what others landed as the card's. Read the surrounding code wherever you need it to judge a
+  change.
 - **Bugs:** the code doesn't do what the spec clearly says, including something the spec asks for that's missing. Or
   it's broken: a crash, a wrong result, a failing test, a security hole, lost data. Report only what you would hold up
   a merge for, each with `file:line` and what's wrong. Style, naming and taste are never bugs. Report a bug only when

@@ -13,6 +13,8 @@ import type {
 
 // Subscribes in an effect, as the real hook does, so every mounted listener hears every event.
 const listeners = new Set<(event: HiveEvent) => void>();
+/** The column's own handler for a stream that opened again. */
+const reopen = vi.hoisted(() => ({ current: () => {} }));
 vi.mock("../api/events", async () => {
   const { useEffect, useRef } = await import("react");
   return {
@@ -27,7 +29,9 @@ vi.mock("../api/events", async () => {
         };
       }, []);
     },
-    useStreamOpen: () => {},
+    useStreamOpen: (handler: () => void) => {
+      reopen.current = handler;
+    },
     subscribe: () => () => {},
     onStreamOpen: () => () => {},
   };
@@ -203,6 +207,16 @@ describe("InProgressColumn", () => {
     expect(await screen.findByText("Couldn't load the cards in progress.")).toBeTruthy();
     expect(screen.queryByText("No cards in progress.")).toBeNull();
     expect(column().querySelector("h2")?.parentElement?.textContent).toBe("In progress");
+  });
+
+  // docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md
+  it("keeps the cards it has when a later load fails", async () => {
+    vi.spyOn(api, "board").mockResolvedValueOnce(board).mockRejectedValue(new Error("down"));
+    show();
+    await screen.findByRole("region", { name: "flux" });
+    act(() => reopen.current());
+    expect(await screen.findByText("Couldn't load the cards in progress.")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "flux" })).toBeTruthy();
   });
 
   it("follows the Projects filter, down to a project with none in progress", async () => {

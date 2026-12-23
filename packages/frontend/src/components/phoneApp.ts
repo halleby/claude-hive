@@ -242,11 +242,11 @@ export function startPhoneApp(navigate: (path: string) => void): void {
     window.removeEventListener("appinstalled", onInstalled);
   });
 
-  // The status bar takes the page's ground, and follows the theme.
+  // The status bar takes the page's ground, and follows the skin and the theme.
   setThemeColor();
   if (typeof MutationObserver === "function") {
     const observer = new MutationObserver(setThemeColor);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-skin"] });
     stopFns.push(() => observer.disconnect());
   }
 

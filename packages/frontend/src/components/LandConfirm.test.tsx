@@ -438,3 +438,16 @@ describe("LandConfirm when the setup didn't finish", () => {
     await waitFor(() => expect(land).toHaveBeenCalledWith("c1"));
   });
 });
+
+// docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md
+it("reads what landing will do again after a refusal, so Discard them and land shows", async () => {
+  vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+  vi.spyOn(api, "shipPlan").mockResolvedValueOnce(plan()).mockResolvedValue(plan({ uncommitted: ["a.txt"] }));
+  vi.spyOn(api, "land").mockRejectedValue(new Error("The worktree has uncommitted work."));
+  show();
+  const row = await open();
+  await waitFor(() => expect(within(row).getByRole("button", { name: "Land on main" })).toBeEnabled());
+  fireEvent.click(within(row).getByRole("button", { name: "Land on main" }));
+  expect(await within(row).findByText("The worktree has uncommitted work.")).toBeInTheDocument();
+  expect(await within(row).findByRole("button", { name: /Discard them and land/ })).toBeInTheDocument();
+});

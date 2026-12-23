@@ -64,6 +64,15 @@ describe("LiveTestGuide", () => {
     expect(setTick).toHaveBeenLastCalledWith("c1", { bullet: "**First:** do one.", mark: null });
   });
 
+  // docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md
+  it("takes a failed Fail's line out of the feedback again", async () => {
+    vi.spyOn(api, "setTick").mockRejectedValue(new Error("Nope"));
+    render(<Harness detail={card()} />);
+    await userEvent.click(screen.getAllByRole("button", { name: "Fail" })[0]!);
+    expect(await screen.findByText("Nope")).toBeInTheDocument();
+    expect(screen.getByTestId("box")).toHaveTextContent(/^$/);
+  });
+
   it("shows a failed tick's error under the guide and loads the card again", async () => {
     vi.spyOn(api, "setTick").mockRejectedValue(new Error("Nope"));
     const onReload = vi.fn();

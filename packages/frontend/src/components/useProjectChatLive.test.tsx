@@ -280,3 +280,16 @@ describe("useProjectChatLive, the activity line after a gap and the phone app's 
     expect(result.current.live!.streaming).toBe("typing");
   });
 });
+
+// docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md
+it("loads the chat again when it changed while a load was under way", async () => {
+  let answer = (_: ProjectChatDetail) => {};
+  const fetchChat = vi.spyOn(api, "projectChat")
+    .mockReturnValueOnce(new Promise<ProjectChatDetail>((resolve) => (answer = resolve)))
+    .mockResolvedValue({ ...detail, state: "idle", turnRunning: false });
+  const { result } = renderHook(() => useProjectChatLive("ch1"));
+  act(() => emit({ type: "projectChat.updated", chat: { id: "ch1", projectId: "p1", title: "T", state: "idle", updatedAt: "2026-11-28T10:01:00Z" } }));
+  await act(async () => answer(detail));
+  await waitFor(() => expect(fetchChat).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(result.current.live!.detail.turnRunning).toBe(false));
+});

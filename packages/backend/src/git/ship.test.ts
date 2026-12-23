@@ -8,7 +8,7 @@ import { addOrigin, makeRepo, type TempRepo } from "../testing";
 import { createCardWorktree, ensureWorktreesExcluded } from "./index";
 import {
   commitTree, discardChanges, knownBase, mainBase, mainCheckout, moveLocalMain, pushMain, removeCardWorktree, squashTree,
-  switchWorktree, unpushedCount, worktreeStatus,
+  putOnBranch, switchWorktree, unpushedCount, worktreeStatus,
 } from "./ship";
 
 const sh = (cwd: string, ...args: string[]) =>
@@ -177,6 +177,27 @@ describe("Ship's git", { timeout: process.platform === "win32" ? 50_000 : 5_000 
     expect(await worktreeStatus(wt)).toEqual([]);
     expect(readFileSync(join(wt, "feature.txt"), "utf8")).toBe("the card's work\n");
     expect(existsSync(join(wt, ".env"))).toBe(true);
+  });
+
+  // docs/changelog/2026-12-23-a-failed-landing-never-loses-later-work.md
+  it("puts the worktree back on its branch from the squash, whatever the tests left, and from nothing else", async () => {
+    const squash = sh(wt, "commit-tree", sh(wt, "rev-parse", "main^{tree}"), "-p", "main", "-m", "Font\n\nHive-Card: x");
+    const back = () => sh(wt, "rev-parse", "--abbrev-ref", "HEAD");
+    await putOnBranch(wt, branch); // there already
+    await switchWorktree(wt, { commit: squash });
+    writeFileSync(join(wt, "feature.txt"), "left by the tests\n"); // the branch tracks it: a plain checkout refuses
+    await expect(switchWorktree(wt, { branch })).rejects.toThrow();
+    await putOnBranch(wt, branch);
+    expect(back()).toBe(branch);
+    expect(readFileSync(join(wt, "feature.txt"), "utf8")).toBe("the card's work\n");
+
+    await switchWorktree(wt, { commit: squash });
+    writeFileSync(join(wt, "later.txt"), "a fix\n");
+    sh(wt, "add", "-A");
+    sh(wt, "commit", "-q", "-m", "Build: Font");
+    await expect(putOnBranch(wt, branch)).rejects.toThrow(/isn't on hive\/c-1\. Bring its work onto hive\/c-1 by hand/);
+    expect(back()).toBe("HEAD");
+    expect(readFileSync(join(wt, "later.txt"), "utf8")).toBe("a fix\n");
   });
 
   it("throws when git can't read the status, rather than say there's no uncommitted work", async () => {

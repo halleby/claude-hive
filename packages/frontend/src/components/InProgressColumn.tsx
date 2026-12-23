@@ -194,7 +194,7 @@ function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<st
           <h2 id={id} className={styles.title}>
             In progress
           </h2>
-          {loaded && !error && count > 0 ? <span className={styles.count}>{count}</span> : null}
+          {loaded && count > 0 ? <span className={styles.count}>{count}</span> : null}
         </div>
       )}
       {saveError ? (
@@ -202,9 +202,9 @@ function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<st
           Couldn't save the order: {saveError}. The projects are back where they were.
         </p>
       ) : null}
-      {!loaded ? null : error ? (
-        <p className={styles.note}>Couldn't load the cards in progress.</p>
-      ) : move.items.length === 0 ? (
+      {/* A later load that failed keeps the cards the column has, which the events still update. */}
+      {loaded && error ? <p className={styles.note}>Couldn't load the cards in progress.</p> : null}
+      {!loaded || (error && move.items.length === 0) ? null : move.items.length === 0 ? (
         <p className={styles.note}>No cards in progress.</p>
       ) : (
         // One hairline between the folder rows and the loose projects. It's no section, so the move's slides skip it,

@@ -86,6 +86,18 @@ describe("deleting a card", () => {
     expect(count("events", id)).toBe(0);
   });
 
+  // docs/changelog/2026-12-23-parallel-questions-and-safer-moves.md
+  it("shows the card and its ideas again when the deletion fails", async () => {
+    const { id } = await inRefine();
+    const idea = hive.createCard(hive.board().projects[0]!.id, "Export", "Waits.", null, undefined, [id]).id;
+    const real = db.deleteCards.bind(db);
+    db.deleteCards = () => { throw new Error("database is locked"); };
+    await expect(hive.deleteCard(id, [idea])).rejects.toThrow(/locked/);
+    db.deleteCards = real;
+    expect([hive.isDeleting(id), hive.isDeleting(idea)]).toEqual([false, false]);
+    expect(await hive.deleteCard(id, [idea])).toEqual({ left: [] });
+  });
+
   it("counts as gone at once to requests, until its last interrupted turn has ended", async () => {
     const { id } = await inRefine();
     const pending = hive.deleteCard(id);

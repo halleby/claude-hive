@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProjectChatSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
@@ -19,14 +19,19 @@ export function useProjectChatList(projectId: string | undefined) {
   const [chats, setChats] = useState<ProjectChatSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  // Only the newest load counts: an older one may be for the project you left.
+  const counter = useRef(0);
   const load = useCallback(async () => {
     if (!projectId) return;
+    const mine = ++counter.current;
     try {
       const list = await api.projectChats(projectId);
+      if (mine !== counter.current) return;
       setProjectName(list.projectName);
       setChats(list.chats);
       setError(null);
     } catch (err) {
+      if (mine !== counter.current) return;
       setError(err instanceof Error ? err.message : "Could not load the chats.");
     }
   }, [projectId]);

@@ -43,16 +43,22 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
   const [landing, setLanding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Read again after a refusal: what made the hive refuse, such as uncommitted work, is in the plan as it is now.
+  const [refusals, setRefusals] = useState(0);
   useEffect(() => {
     let live = true;
     api.shipPlan(card.id).then(
-      (p) => live && setPlan(p),
+      (p) => {
+        if (!live) return;
+        setPlan(p);
+        setPlanError(null);
+      },
       (err) => live && setPlanError(err instanceof Error ? err.message : "Could not read what landing will do."),
     );
     return () => {
       live = false;
     };
-  }, [card.id]);
+  }, [card.id, refusals]);
 
   useEffect(() => {
     if (landing) return;
@@ -77,6 +83,7 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
       onLanded();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not land the card.");
+      setRefusals((n) => n + 1);
       setLanding(false);
     }
   }

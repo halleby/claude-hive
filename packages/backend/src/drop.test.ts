@@ -126,6 +126,24 @@ describe("Drop", { timeout: 60_000 }, () => {
     });
   });
 
+  // docs/changelog/2026-12-23-parallel-questions-and-safer-moves.md
+  it("changes no idea that goes with it while its work stops, and leaves the idea when the Drop fails", async () => {
+    const s = await inBuild();
+    const idea = hive.createCard(projects()[0]!.id, "Export", "Waits for Font.", null, undefined, [s.id]).id;
+    const lock = join(repo.git("-C", s.worktree, "rev-parse", "--absolute-git-dir"), "index.lock");
+    writeFileSync(join(s.worktree, "partial.txt"), "work\n");
+    writeFileSync(lock, ""); // the checkpoint fails
+    const dropping = hive.drop(s.id, [idea]);
+    expect(() => hive.updateIdea(idea, { title: "Export", text: "On its own now.", waitsFor: [] }))
+      .toThrow(expect.objectContaining({ status: 409, message: "This card is being removed." }));
+    await dropping.catch(() => undefined);
+    expect(hive.card(s.id).lane).toBe("build");
+    rmSync(lock);
+    hive.updateIdea(idea, { title: "Export", text: "On its own now.", waitsFor: [] });
+    await hive.drop(s.id, []);
+    expect(count(idea)).toBe(1);
+  });
+
   it("drops a card in Refine with no spec: the Done view has no spec", async () => {
     const s = await inRefine();
     await hive.drop(s.id);

@@ -200,7 +200,7 @@ describe("Tokens", () => {
     mount();
     await screen.findByRole("heading", { name: "Tokens" });
     const fold = screen.getByText("How dollars are estimated").closest("details")!;
-    expect(fold).toHaveTextContent("last updated on 29 Nov 2026");
+    expect(fold).toHaveTextContent("last updated on 23 Dec 2026");
     for (const p of PRICES) expect(within(fold).getByText(p.id)).toBeInTheDocument();
     expect(within(fold).getByText("$0.125")).toBeInTheDocument();
     expect(within(fold).getByRole("link", { name: "Copied from the pricing page" })).toHaveAttribute("target", "_blank");

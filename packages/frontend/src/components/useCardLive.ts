@@ -55,6 +55,8 @@ export function useCardLive(id: string | undefined) {
       liveRef.current = next;
       setLive(next);
       setError(null);
+      // A lane change that arrived meanwhile: the chat and the panels of the new lane are only in a fetch.
+      if (next.detail.lane !== detail.lane) void load();
     } catch (err) {
       if (mine !== latestLoad.current) return;
       bufferRef.current = null;

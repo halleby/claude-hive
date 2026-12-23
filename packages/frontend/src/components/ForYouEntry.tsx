@@ -220,6 +220,12 @@ export function ForYouEntry({
   const actions = item.actions;
   const asked = useStillAsking(actions, asking, dropAsking);
 
+  // The card moved on: Land on main's confirm row goes with the action it asks about.
+  const canLand = confirming === null || actions.some((action) => action.id === confirming);
+  useEffect(() => {
+    if (!canLand) setConfirming(null);
+  }, [canLand]);
+
   // Closing the entry cancels its confirm row or Land on main panel, as Cancel does: both listen for Escape on window.
   useEffect(() => {
     if (open) return;

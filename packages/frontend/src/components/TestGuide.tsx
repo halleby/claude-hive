@@ -79,6 +79,9 @@ export function LiveTestGuide({ detail, parts, text, addLine, removeLine, focusE
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       setTicks(detail.ticks);
+      // The tick didn't change, so neither does its line in the feedback.
+      if (mark === "fail") removeLine(line);
+      if (was === "fail") addLine(line);
       onReload();
     }
   }

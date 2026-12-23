@@ -18,10 +18,13 @@ interface Props extends ComponentPropsWithRef<"textarea"> {
  * Every multi-line text box on the page (docs/DESIGN-PRINCIPLES.md, Keys). Enter, and Cmd/Ctrl/Alt+Enter, press the
  * box's button; Shift+Enter makes a new line. While the button is greyed out, Enter does nothing at all, and while an
  * input method is picking a word, its Enter only picks the word. It adds no class: each box keeps its own look.
- * It also registers its words for a reload (components/unsentText.ts): an empty box takes its saved words back once.
+ * It also registers its words for a reload (components/unsentText.ts), and takes its saved words back once, in place of
+ * the words it started with. A box you haven't changed registers nothing, so its old words never cover newer ones.
  */
 export function TextBox({ onSend, canSend, onKeyDown, keep, ref, ...rest }: Props) {
   const own = useRef<HTMLTextAreaElement | null>(null);
+  // What the box held as it appeared: an idea's saved text, or a line for each failed check.
+  const start = useRef<string | null>(null);
   const setRef = useCallback(
     (element: HTMLTextAreaElement | null) => {
       own.current = element;
@@ -35,10 +38,14 @@ export function TextBox({ onSend, canSend, onKeyDown, keep, ref, ...rest }: Prop
   const base = keep === false ? null : (keep ?? `${window.location.pathname}|${label}`);
   useEffect(() => {
     if (base === null) return;
-    const { key, off } = registerUnsent(base, () => own.current?.value ?? "");
-    const saved = takeUnsent(key);
     const element = own.current;
-    if (saved !== null && element && element.value === "") setFieldValue(element, saved);
+    start.current ??= element?.value ?? "";
+    const { key, off } = registerUnsent(base, () => {
+      const now = own.current?.value ?? "";
+      return now === start.current ? "" : now;
+    });
+    const saved = takeUnsent(key);
+    if (saved !== null && element && element.value !== saved) setFieldValue(element, saved);
     return off;
   }, [base]);
 

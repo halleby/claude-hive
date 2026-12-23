@@ -2514,3 +2514,86 @@ describe("a Dropped card in Done", () => {
     expect(within(list).getByText("Build").closest("li")).not.toHaveAttribute("data-status", "skipped");
   });
 });
+
+// docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md
+describe("what you typed", () => {
+  const reply = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+  const strip = () => screen.getByRole("list", { name: "Lanes" });
+  // The boxes keep their words under the address, which MemoryRouter leaves alone.
+  beforeEach(() => {
+    sessionStorage.clear();
+    window.history.replaceState(null, "", "/cards/c1");
+  });
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("is still in the reply box after a look at a finished lane", async () => {
+    page(specCard, "/cards/c1");
+    await userEvent.type(reply(), "half a reply");
+    await userEvent.click(within(strip()).getByRole("link", { name: "Refine" }));
+    expect(screen.getByText(/Looking back at Refine/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Back to Spec" }));
+    expect(reply()).toHaveValue("half a reply");
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("isn't put in the next lane's box when the card moved on meanwhile", async () => {
+    page({ ...specCard, lane: "mockup" }, "/cards/c1");
+    await userEvent.type(reply(), "for the designer");
+    await userEvent.click(within(strip()).getByRole("link", { name: "Refine" }));
+    liveCard.current = { ...liveCard.current!, detail: specCard };
+    await userEvent.click(screen.getByRole("link", { name: /^Back to / }));
+    expect(reply()).toHaveValue("");
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("keeps nothing for a card you leave", async () => {
+    page(specCard, "/cards/c1");
+    await userEvent.type(reply(), "half a reply");
+    cleanup();
+    expect(sessionStorage.length).toBe(0);
+  });
+});
+
+// docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md
+it("closes the Delete question when the page goes to another card", async () => {
+  liveCard.current = { detail: specCard, streaming: "", activity: null, activityWait: false };
+  function Go() {
+    const navigate = useNavigate();
+    return <button onClick={() => { liveCard.current = { ...liveCard.current!, detail: { ...specCard, id: "c2" } }; navigate("/cards/c2"); }}>Other card</button>;
+  }
+  render(
+    <MemoryRouter initialEntries={["/cards/c1"]}>
+      <Go />
+      <Routes>
+        <Route path="/cards/:id" element={<Card />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Card menu" }));
+  await userEvent.click(screen.getByRole("button", { name: /^Delete card/ }));
+  expect(screen.getByRole("group", { name: "Delete this card" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Other card" }));
+  expect(screen.queryByRole("group", { name: "Delete this card" })).toBeNull();
+});
+
+// docs/changelog/2026-12-23-the-page-keeps-what-you-typed.md
+it("follows an idea edited in another tab until you type, so Start saves no older words", async () => {
+  const idea = { ...detail, lane: "ideas" as const, state: "needs-you" as const, ideaTitle: "Font", ideaText: "Old words." };
+  liveCard.current = { detail: idea, streaming: "", activity: null, activityWait: false };
+  const ui = () => (
+    <MemoryRouter initialEntries={["/cards/c1"]}>
+      <Routes>
+        <Route path="/cards/:id" element={<Card />} />
+      </Routes>
+    </MemoryRouter>
+  );
+  const update = vi.spyOn(api, "updateIdea").mockResolvedValue({} as never);
+  const move = vi.spyOn(api, "moveCard").mockResolvedValue({} as never);
+  const { rerender } = render(ui());
+  liveCard.current = { ...liveCard.current, detail: { ...idea, ideaText: "Newer words." } };
+  rerender(ui());
+  expect(screen.getByRole("textbox", { name: "Idea" })).toHaveValue("Newer words.");
+  await userEvent.click(screen.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(move).toHaveBeenCalled());
+  expect(update).not.toHaveBeenCalled();
+});

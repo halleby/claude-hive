@@ -595,6 +595,99 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 150_000 : 30_000
     restarted.close();
   });
 
+  // docs/changelog/2026-12-23-a-failed-landing-never-loses-later-work.md
+  describe("a fix after a landing that failed", () => {
+    /** The developer's turn that just started fixes fonts.txt, Check passes, and the card lands. */
+    async function fixAndLand(h: Hive, id: string, worktree: string, developers: number) {
+      await waitFor(() => turnsOf("developer").length === developers + 1);
+      const reviewers = turnsOf("reviewer").length;
+      writeFileSync(join(worktree, "fonts.txt"), "fixed\n");
+      await lastOf("developer").end({ kind: "ok", report: built });
+      await waitFor(() => turnsOf("reviewer").length === reviewers + 1);
+      await lastOf("reviewer").end({ kind: "ok", report: clean });
+      await waitFor(() => ["ship", "tryit"].includes(h.card(id).lane));
+      if (h.card(id).lane === "tryit") await h.accept(id);
+      const committers = turnsOf("committer").length;
+      await h.land(id, {});
+      await waitFor(() => turnsOf("committer").length === committers + 1);
+      await lastOf("committer").end({ kind: "ok", report: message });
+      await waitFor(() => h.card(id).lane === "done");
+    }
+
+    it("lands after a restart cut the landing off while origin couldn't be reached", async () => {
+      const { id, worktree, branch } = await inShip();
+      const squash = sh(worktree, "commit-tree", sh(worktree, "rev-parse", "HEAD^{tree}"), "-p", "main", "-m", "squash");
+      sh(worktree, "checkout", "-q", "--detach", squash);
+      db.updateCard(id, { landing: { base: "origin/main", commit: squash, pushed: false } });
+      repo.git("remote", "set-url", "origin", `${bare}-gone`);
+      const restarted = newHive();
+      restarted.recoverAfterRestart();
+      await waitFor(() => restarted.card(id).chat.at(-1)?.kind === "error");
+      await expect(restarted.backToTryIt(id)).rejects.toThrow(/can't reach origin/);
+      expect(restarted.card(id).lane).toBe("ship");
+      repo.git("remote", "set-url", "origin", bare);
+      await restarted.backToTryIt(id);
+      expect(sh(worktree, "branch", "--show-current")).toBe(branch);
+      expect(db.getCard(id)!.landing).toBeNull();
+      const developers = turnsOf("developer").length;
+      await restarted.feedback(id, { text: "It crashes", lane: "build" });
+      await fixAndLand(restarted, id, worktree, developers);
+      expect(sh(bare, "show", "main:fonts.txt")).toBe("fixed");
+      restarted.close();
+    });
+
+    it("lands after the tests changed a file that stood in the way of the branch", async () => {
+      const failing = "echo dirty > app.txt; exit 3";
+      const { id, worktree, branch } = await inShip({ test: failing });
+      pushFromElsewhere("app.txt", "main moved\n");
+      await land(id);
+      await waitFor(() => hive.card(id).chat.at(-1)?.kind === "error");
+      expect(sh(worktree, "branch", "--show-current")).toBe(branch);
+      expect(sh(worktree, "status", "--porcelain")).toBe("");
+      db.updateCard(id, { setup: { ...hive.card(id).setup!, test: "echo tests ok" } });
+      const developers = turnsOf("developer").length;
+      await hive.backToBuild(id);
+      await fixAndLand(hive, id, worktree, developers);
+      expect(sh(bare, "show", "main:fonts.txt")).toBe("fixed");
+      expect(sh(bare, "show", "main:app.txt")).toBe("main moved");
+    });
+
+    it("refuses to land a worktree whose work isn't on the branch", async () => {
+      const { id, worktree } = await inShip();
+      sh(worktree, "checkout", "-q", "--detach");
+      writeFileSync(join(worktree, "fonts.txt"), "fixed\n");
+      sh(worktree, "commit", "-q", "-am", "Build: Font");
+      await hive.land(id, {});
+      await waitFor(() => hive.card(id).chat.at(-1)?.kind === "error");
+      expect(shipChat(id).at(-1)).toMatch(/isn't on hive\/.* Nothing reached main\./);
+      expect(turnsOf("committer")).toHaveLength(0);
+      expect(readFileSync(join(worktree, "fonts.txt"), "utf8")).toBe("fixed\n");
+    });
+  });
+
+  it("squashes again when main moves during the tests in a project with no remote", async () => {
+    repo.git("remote", "remove", "origin");
+    const marker = join(bare, "..", "marker").replace(/\\/g, "/");
+    const root = repo.root.replace(/\\/g, "/");
+    const { id } = await inShip({ test: `[ -f '${marker}' ] || { touch '${marker}'; git -C '${root}' commit -q --allow-empty -m moved; }` });
+    await land(id);
+    await waitFor(() => hive.card(id).lane === "done");
+    expect(shipChat(id)).toContain("Main moved on meanwhile. Squashing again.");
+    expect(repo.git("log", "-2", "--format=%s").split("\n")).toEqual(["Printers get their own font size", "moved"]);
+  });
+
+  it("lists only the card's files in Build when your local main is behind origin", async () => {
+    const { id } = await inShip({ accept: false });
+    pushFromElsewhere("other.txt", "someone else\n");
+    const developers = turnsOf("developer").length;
+    await hive.feedback(id, { text: "It crashes", lane: "build" });
+    await waitFor(() => turnsOf("developer").length === developers + 1);
+    await lastOf("developer").end({ kind: "ok", report: built });
+    await waitFor(() => turnsOf("reviewer").length === 2);
+    expect(hive.card(id).build!.files.map((f) => f.path)).not.toContain("other.txt");
+    expect(hive.card(id).build!.files.map((f) => f.path)).toContain("fonts.txt");
+  });
+
   // ---------- Accept & land on main (docs/changelog/2026-12-10-upstream-through-013e445.md) ----------
 
   describe("Accept & land on main", () => {

@@ -347,6 +347,9 @@ describe("Turns that hit the plan's usage limit", { timeout: process.platform ==
       expect(turnsOf("spec-writer", id)).toHaveLength(writers);
       expect(hive.card(id)).toMatchObject({ lane: "tryit", state: "working", sendBack: { text: "The limit should be 32, not 24." } });
       expect(db.getCard(id)).toMatchObject({ judging: { kind: "send-back" }, waiting: { kind: "limit", started: false } });
+      // The waiting pick holds your words: neither Edit nor another Send back takes them away under it.
+      expect(() => hive.editSendBack(id)).toThrow(/The card waits for the 5-hour limit/);
+      await expect(hive.feedback(id, { text: "Something else." })).rejects.toThrow(/The card waits for the 5-hour limit/);
       expect(notes(id).at(-1)).toContain("so the spec keeper doesn't start yet");
       hive.retryAll();
       const reader = lastOf("spec-writer", id);

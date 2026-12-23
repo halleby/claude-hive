@@ -230,7 +230,7 @@ function TheApp({
                   Stop
                 </Button>
               ) : (
-                <Button compact onClick={() => call(api.appOnceRun)}>
+                <Button compact disabled={paused} title={pausedReason} onClick={() => call(api.appOnceRun)}>
                   {once.state === "idle" ? "Run" : "Run again"}
                 </Button>
               )}
@@ -251,7 +251,7 @@ function TheApp({
       ) : null}
       {!setup || setup.status === "failed" ? (
         <div className={styles.actions}>
-          <Button compact onClick={() => call(api.setup)}>
+          <Button compact disabled={paused} title={paused ? "Resume the card to prepare it" : undefined} onClick={() => call(api.setup)}>
             Prepare it
           </Button>
         </div>
@@ -346,7 +346,12 @@ export function WorktreeFold({ detail }: { detail: CardDetail }) {
         ) : null}
         {setup ? (
           <div className={styles.actions}>
-            <Button compact onClick={() => void prepare()}>
+            <Button
+              compact
+              disabled={detail.paused != null}
+              title={detail.paused != null ? "Resume the card to prepare it again" : undefined}
+              onClick={() => void prepare()}
+            >
               Prepare it again
             </Button>
           </div>
