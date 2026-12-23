@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  LANE_ACTION_LABEL, landQuestion, UNCOMMITTED_IN_TRY_IT, type LaneActionState, type OwedStep, type ShipPlan,
+  LANE_ACTION_LABEL, landQuestion, type LaneActionState, type OwedStep, type ShipPlan,
 } from "@hive/shared";
 import { api } from "../api/client";
 import { landActions } from "./laneActions";
@@ -13,7 +13,7 @@ interface Props {
   card: { id: string; title: string; owed?: OwedStep | null };
   onClose: () => void;
   onLanded: () => void;
-  /** "accept-land" is Try it's Accept & land on main: one button, which accepts the card and lands it. */
+  /** "accept-land" is Try it's Accept & land on main, which accepts the card and lands it. */
   mode?: "land" | "accept-land";
   /**
    * The panel takes focus when it appears, so the Enter that opened it lands nothing: Home's collapsed row opens it from
@@ -24,7 +24,8 @@ interface Props {
 
 /**
  * For you's confirm row for Land on main: the question, anything unusual about this landing, then Land on main, or
- * Discard them and land. In `accept-land` mode it asks before Try it's Accept & land on main, with that one button.
+ * Discard them and land. In `accept-land` mode it asks before Try it's Accept & land on main, with the same buttons, the
+ * first named for it, and Discard them and land accepts too (docs/changelog/2026-12-23-discard-them-and-land-from-try-it.md).
  */
 export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus = false }: Props) {
   const accepting = mode === "accept-land";
@@ -68,7 +69,7 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
     try {
       if (accepting) {
         await api.accept(card.id, {
-          land: true, ...(owedName !== null ? { owed: true } : {}), ...(untested ? { untested: true } : {}),
+          land: true, ...(discard ? { discard: true } : {}), ...(owedName !== null ? { owed: true } : {}), ...(untested ? { untested: true } : {}),
         });
       } else if (untested) await api.land(card.id, discard, owedName !== null, true);
       else if (owedName !== null) await api.land(card.id, discard, true);
@@ -88,15 +89,9 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
       ? []
       : [{ id: mainId, label: LANE_ACTION_LABEL[mainId], primary: true, enabled: false, reason: null }];
   if (accepting && plan) {
-    // One button, with Land on main's reasons. Uncommitted work can't be discarded in Try it, so its words say the way.
-    actions = actions
-      .filter((action) => action.id === "land")
-      .map((action) => ({
-        ...action,
-        id: "accept-land" as const,
-        label: LANE_ACTION_LABEL["accept-land"],
-        ...(plan.uncommitted.length > 0 ? { enabled: false, reason: UNCOMMITTED_IN_TRY_IT } : {}),
-      }));
+    // Land on main's buttons and reasons; the press that also accepts is named for it.
+    actions = actions.map((action) =>
+      action.id === "land" ? { ...action, id: "accept-land" as const, label: LANE_ACTION_LABEL["accept-land"] } : action);
   }
   return (
     <div

@@ -71,7 +71,7 @@ import {
   isEmptyCommand, withoutSignoffLine,
   parseAmendmentReport, parseCheckReport, parseCommitReport, parseDeveloperReport, parseKeeperReport, parsePlanReport,
   parseReviewReport, parseSendBackReport, parseSetupReport, PLAN_SCHEMA, REVIEW_SCHEMA, SEND_BACK_SCHEMA, SETUP_SCHEMA,
-  SEEDER_SCHEMA, TESTER_SCHEMA, joinBullets, parseSeederReport, parseTesterReport, unverified,
+  SEEDER_SCHEMA, TESTER_SCHEMA, joinBullets, parseSeederReport, parseTesterReport, type SendBackReading, unverified,
   STEP_SCHEMA, VERIFY_SCHEMA, parseStepReport, parseVerifyReport, RANK_SCHEMA, type ReportedStep,
 } from "./spec/reports";
 import type {
@@ -100,6 +100,8 @@ export interface GitService {
   ensureWorktreesExcluded(root: string): Promise<void>;
   createCardWorktree(root: string, slug: string, base?: string): Promise<{ worktreePath: string; branch: string }>;
   commitFile(worktree: string, path: string, message: string, opts?: { noVerify?: boolean }): Promise<boolean>;
+  /** Takes a path's staged changes out of the index; the files stay as they are. */
+  unstage(worktree: string, path: string): Promise<void>;
   mergeMain(worktree: string, base?: string): Promise<MergeResult>;
   mergeInProgress(worktree: string): Promise<boolean>;
   abortMerge(worktree: string): Promise<void>;
@@ -2686,7 +2688,7 @@ export class Hive {
     });
   }
 
-  /** Mockup → Spec: Keep commits the mockup's folder on the card's branch; Don't keep leaves it until sign-off. */
+  /** Mockup → Spec: Keep commits the mockup's folder on the card's branch; Don't keep leaves it in the worktree. */
   private async leaveMockup(cardId: string, body: GoodBody): Promise<CardSummary> {
     const card = this.requireCard(cardId);
     if (laneAfter(card.lane, "good") !== "spec") throw new HttpError(409, "Good moves a card on from Mockup to Spec.");
@@ -2793,12 +2795,14 @@ export class Hive {
 
   /**
    * Commits the mockup's folder alone as `Mockup: <title>`. A Claude Design link gets a README.md with its link
-   * first, in a folder made again if it's gone. A git error refuses the move.
+   * first, in a folder made again if it's gone. What an earlier sign-off put in the folder's `.gitignore` goes first,
+   * or git would refuse to add it. A git error refuses the move.
    */
   private async commitMockup(card: CardRow): Promise<void> {
     const { folder, current } = card.mockup!;
     const worktree = card.worktreePath!;
     try {
+      unignoreMockup(join(worktree, folder));
       if (current?.kind === "link") writeMockupReadme(join(worktree, folder), card.title, current.url);
       await this.deps.git.commitFile(worktree, folder, `Mockup: ${card.title}`);
     } catch (error) {
@@ -2872,17 +2876,19 @@ export class Hive {
       } catch (error) {
         throw new HttpError(409, (error as Error).message);
       }
-      // A mockup you didn't keep was never committed. It goes now, before Build's checkpoint (`git add -A`) could
-      // commit it; a failed delete refuses sign-off. The spec commit above finds nothing to do on the next try.
+      // A mockup you didn't keep was never committed. It stays in the worktree for the build to read, and git ignores it
+      // from now on, before Build's checkpoint (`git add -A`) could commit it. A Keep that git or a hook refused left it
+      // staged, which `.gitignore` doesn't touch, so it's unstaged first. A failure refuses sign-off
+      // (docs/changelog/2026-12-23-unkept-mockup-stays-for-the-build.md). The spec commit above finds nothing to do on
+      // the next try.
       const mockup = this.requireCard(cardId).mockup;
-      const deleted = mockup?.kept === false && existsSync(join(card.worktreePath!, mockup.folder));
-      if (deleted) {
+      if (mockup?.kept === false && existsSync(join(card.worktreePath!, mockup.folder))) {
         try {
-          rmSync(join(card.worktreePath!, mockup.folder), { recursive: true, force: true });
+          await this.deps.git.unstage(card.worktreePath!, mockup.folder);
+          ignoreMockup(join(card.worktreePath!, mockup.folder));
         } catch (error) {
-          this.emitMockup(cardId);
           throw new HttpError(409,
-            `The mockup you didn't keep couldn't be deleted from ${mockup.folder}/: ${(error as Error).message}`);
+            `The mockup you didn't keep couldn't be kept out of git in ${mockup.folder}/: ${(error as Error).message}`);
         }
       }
       // An amendment's planner plans only what's left, from the spec's diff since the amendment started. With Plan left
@@ -2937,7 +2943,6 @@ export class Hive {
           ? "Signed off by itself after your answers."
           : "Signed off by itself: the review asked you nothing.");
       }
-      if (deleted) this.emitMockup(cardId);
       if (to === "build") this.addNote(cardId, "build", "The card's route leaves out Plan, so the developer builds from the spec.");
       if (pause) {
         // It names the switch, since a sign-off you didn't press can pause too.
@@ -4860,7 +4865,7 @@ export class Hive {
         : `The spec for this card is signed off: ${card.specPath}. Read it and the code, and write the build plan as your report.`;
     // Every planner message ends with the project's cards that aren't on main, so a plan that has to wait can name the
     // one that brings the code (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md). Retry sends it as it was.
-    this.startTurn(cardId, planner.id, `${message}\n\n${this.plannerSizeBlock(card)}\n\n${this.plannerCardList(card)}`,
+    this.startTurn(cardId, planner.id, [message, ...this.unkeptMockupNote(card), this.plannerSizeBlock(card), this.plannerCardList(card)].join("\n\n"),
       this.turnOptions(LANE_ROLE.plan!));
   }
 
@@ -6080,7 +6085,7 @@ export class Hive {
     if (report.status === "blocked") return this.keeperFailed(cardId, `The spec keeper couldn't read your feedback: ${report.reason}`);
     const text = this.requireCard(cardId).sendBack?.text ?? "";
     try {
-      await this.sendBackTo(cardId, laneAfterSendBack(report.points), text, report);
+      await this.sendBackTo(cardId, laneAfterSendBack(report.points), text, { reason: report.reason, points: report.points });
     } catch (error) {
       if (!this.gone(cardId)) this.keeperFailed(cardId, `Your feedback couldn't be sent on: ${sentence((error as Error).message)}`);
     }
@@ -6106,7 +6111,7 @@ export class Hive {
 
   /** Your feedback goes to Build, as Send to Build used to, or to Spec, where it opens an amendment. */
   private async sendBackTo(
-    cardId: string, to: "build" | "spec", text: string, reading: { reason: string; points: SendBackPoint[] } | null,
+    cardId: string, to: "build" | "spec", text: string, reading: SendBackReading | null,
   ): Promise<CardSummary> {
     if (to === "spec") return this.amend(cardId, text, reading);
     return this.oneMoveAtATime(cardId, async () => {
@@ -6118,7 +6123,7 @@ export class Hive {
           keeperFixes: null, sendBack: null, judging: null,
         });
         if (developer) this.db.updateSession(developer.id, { lastMessage: null });
-        this.db.addEvent(cardId, "feedback", { text }, randomUUID());
+        this.db.addEvent(cardId, "feedback", { text, reading }, randomUUID());
       });
       if (reading) this.addNote(cardId, "build", readingNote(reading.reason, reading.points));
       this.emitCard(cardId);
@@ -6139,7 +6144,7 @@ export class Hive {
    * Into Spec with an amendment: Back to Spec's way in, except that your words wait for the developer. The spec writer
    * then makes the amendment in a turn that ends with a report.
    */
-  private async amend(cardId: string, text: string, reading: { reason: string; points: SendBackPoint[] } | null): Promise<CardSummary> {
+  private async amend(cardId: string, text: string, reading: SendBackReading | null): Promise<CardSummary> {
     const card = this.requireCard(cardId);
     if (!card.specPath || !card.worktreePath) throw new HttpError(409, "This card has no spec to amend.");
     const writer = this.db.getSessionFor(cardId, "spec", LANE_ROLE.spec!);
@@ -6165,7 +6170,7 @@ export class Hive {
           lane: "spec", reviewedSpecHash: null, reviewApplying: false, signoffAfterReview: false, judging: null,
           sendBack: null, amendment: id, feedback: text || null, keeperFixes: null, appStopped: false, shipAfterCheck: false,
         });
-        this.db.addEvent(cardId, "feedback", { text, amendment: id }, randomUUID());
+        this.db.addEvent(cardId, "feedback", { text, amendment: id, reading }, randomUUID());
       });
       this.emitIssues(cardId);
       this.emitCard(cardId);
@@ -6435,11 +6440,18 @@ export class Hive {
    * You accept the card: it goes on to Ship. With `land`, Accept & land on main: Land on main's checks run first, inside
    * the move, so a refusal leaves the card in Try it with its app running, and the card then starts or queues its
    * landing as it enters Ship. The move's lock keeps Send back, Park, Delete and a second press out while git runs, so
-   * it needs no `pressing` mark (docs/changelog/2026-12-10-upstream-through-013e445.md).
+   * it needs no `pressing` mark (docs/changelog/2026-12-10-upstream-through-013e445.md). With `discard`, Home's Discard
+   * them and land, the worktree's uncommitted work is thrown away once the checks pass and the app has stopped, so what
+   * the app writes as it stops goes too, and a refusal still leaves everything as it was.
    */
   async accept(cardId: string, body: AcceptBody = {}): Promise<CardSummary> {
     if (body?.land !== undefined && typeof body.land !== "boolean") throw new HttpError(400, "land must be true or false.");
+    if (body?.discard !== undefined && typeof body.discard !== "boolean") {
+      throw new HttpError(400, "discard must be true or false.");
+    }
     const land = body?.land === true;
+    const discard = body?.discard === true;
+    if (discard && !land) throw new HttpError(400, "discard comes only with land.");
     const card = this.requireCard(cardId);
     const to = laneAfter(card.lane, "accept");
     if (!to) throw new HttpError(409, "Only a card in Try it can be accepted.");
@@ -6458,13 +6470,14 @@ export class Hive {
     return this.oneMoveAtATime(cardId, async () => {
       if (land) {
         const root = this.db.getProject(card.projectId)!.path;
-        const failure = await this.landingCheck(worktree!, root, { allowUncommitted: false });
+        const failure = await this.landingCheck(worktree!, root, { allowUncommitted: discard });
         if (failure.kind !== "ok") throw new HttpError(409, pressRefusal(failure, "Accept & land on main"));
         // Nothing is touched yet: a card a Delete began on before the press stays as it is.
         if (this.deleting.has(cardId)) throw new HttpError(409, "The card is being deleted.");
       }
       await this.apps.clear(cardId);
       await this.stopCardServers(cardId, "tryit");
+      if (discard) await this.deps.git.discardChanges(worktree!);
       // A card that lands enters Ship ▶ working, so no event shows it waiting there for a press it won't need.
       this.db.updateCard(cardId, { lane: to, appStopped: false, ...(land ? { state: "working" as const } : {}) });
       this.db.addEvent(cardId, "accept", {}, randomUUID());
@@ -6472,6 +6485,7 @@ export class Hive {
       if (land) {
         // No await since the lane changed, so the decision is one synchronous step, as Land on main's is.
         this.addNote(cardId, "ship", "Accepted in Try it with Accept & land on main.");
+        if (discard) this.addNote(cardId, "ship", "Discarded the uncommitted work in the card's worktree.");
         this.startOrQueueLanding(cardId, card.projectId);
       }
       return this.summary(cardId);
@@ -7820,7 +7834,8 @@ export class Hive {
             list(seederChanged),
           ]
         : [];
-      this.startTurn(cardId, developer.id, withRunning(card, [...message, ...seederLines]).join("\n"), this.turnOptions(roleName));
+      const unkept = this.unkeptMockupNote(card).flatMap((line) => ["", line]);
+      this.startTurn(cardId, developer.id, withRunning(card, [...message, ...unkept, ...seederLines]).join("\n"), this.turnOptions(roleName));
       if (seederChanged.length && card.seed) this.setSeed(cardId, { ...card.seed, changed: [] });
       if (viaAmendment) this.db.updateAmendment(viaAmendment.id, { step: "after" });
     } catch (error) {
@@ -8093,6 +8108,7 @@ export class Hive {
       "Decisions made without the person. They aren't bugs unless they break something:",
       list(this.db.decisionsFor(card.id).map((d) => d.what)),
       ...this.askedInTryIt(card, "reviewer"),
+      ...this.unkeptMockupNote(card).flatMap((line) => ["", line]),
     ];
     const lastBugs = card.check ? roundBugs(card.check) : [];
     if (card.check && lastBugs.length > 0) {
@@ -12165,8 +12181,8 @@ export class Hive {
       return (kept
         ? `The mockup is HTML pages in ${folder}/, and the page the person approved is ${current.page}. They're ` +
             "committed and land with the card. Read them, and point the spec at them as the look."
-        : `The mockup is HTML pages in ${folder}/, opening at ${current.page}. The person didn't keep it: read the ` +
-            "pages now, but the hive deletes them at sign-off, so the spec mustn't point at them.") + pick;
+        : `The mockup is HTML pages in ${folder}/, opening at ${current.page}. The person didn't keep it: ` +
+            UNKEPT_FOR_THE_SPEC) + pick;
     }
     // A card leaves Mockup only after a pick, so versions never reach here; they'd read as no mockup.
     if (current.kind === "versions") return "The person went on without a mockup. Go by the chat for the look.";
@@ -12176,7 +12192,20 @@ export class Hive {
           `README.md and any exported files in ${folder}/, which are committed and land with the card.`
       : `The mockup is a link the person made elsewhere, such as in Claude Design: ${current.url}. You can't open it. ` +
           "Go by the designer's summary of the look in the Mockup chat, and by any exported files in " +
-          `${folder}/ until sign-off, when the hive deletes them; the spec mustn't point at them.`) + pick;
+          `${folder}/. The person didn't keep the mockup: ${UNKEPT_FOR_THE_SPEC}`) + pick;
+  }
+
+  /**
+   * What the planner, the developer and the reviewer are told about a mockup you didn't keep, while its files are in the
+   * worktree: they can be read and built from, and never land. One paragraph, or none.
+   */
+  private unkeptMockupNote(card: CardRow): string[] {
+    if (card.mockup?.kept !== false || this.mockupFiles(card).length === 0) return [];
+    return [
+      `The card's mockup is in ${card.mockup.folder}/. The person didn't keep it, so git ignores the folder and it ` +
+        "never lands on main. Its files can be read, run and built from where the spec says so. Don't change, commit " +
+        "or move the folder, and let nothing that lands need it.",
+    ];
   }
 
   /**
@@ -12578,6 +12607,37 @@ export class Hive {
     if (!session) throw new HttpError(409, "This card has no conversation yet. Drag it to Refine first.");
     return session;
   }
+}
+
+/**
+ * What sign-off puts at the end of the `.gitignore` of a mockup you didn't keep, to hold it off the branch: it ignores
+ * the whole folder, itself included.
+ */
+const IGNORE_ALL = "# Added by the hive at sign-off: this mockup isn't kept.\n*\n";
+
+/** What the spec writer may do with the files of a mockup you didn't keep. */
+const UNKEPT_FOR_THE_SPEC =
+  "its files stay in this worktree until the card lands, and never reach main. Describe the look in the spec's own " +
+  "words. The spec may name a file there only as something the build is made from, such as an image to copy or code to " +
+  "render, and then says it isn't committed.";
+
+/** Has git ignore a mockup folder, after whatever the designer's own `.gitignore` there says. */
+function ignoreMockup(folder: string): void {
+  const path = join(folder, ".gitignore");
+  const own = existsSync(path) ? readFileSync(path, "utf8") : "";
+  if (own.endsWith(IGNORE_ALL)) return;
+  writeFileSync(path, `${own}${own === "" || own.endsWith("\n") ? "" : "\n"}${IGNORE_ALL}`);
+}
+
+/** Undoes `ignoreMockup`, so Keep it after all can commit the folder. The designer's own lines stay. */
+function unignoreMockup(folder: string): void {
+  const path = join(folder, ".gitignore");
+  if (!existsSync(path)) return;
+  const text = readFileSync(path, "utf8");
+  const own = text.replaceAll(IGNORE_ALL, "");
+  if (own === text) return;
+  if (own === "") rmSync(path);
+  else writeFileSync(path, own);
 }
 
 /** How many of a mockup folder's files the page lists. */

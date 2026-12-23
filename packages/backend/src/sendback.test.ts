@@ -201,6 +201,36 @@ describe("Send back and amendments", { timeout: process.platform === "win32" ? 7
       expect(db.amendmentsFor(id)).toHaveLength(0);
     });
 
+    describe("the feedback event", () => {
+      const rows = (id: string) => db.eventsOf(id, ["feedback"]).map((r) => r.data);
+
+      it("keeps the keeper's reading on the way to Build", async () => {
+        const { id } = await inTryIt();
+        await sendBack(id, "It crashes with no printers.", [crash]);
+        expect(rows(id)).toEqual([
+          { text: "It crashes with no printers.", reading: { reason: "One point changes the spec.", points: [crash] } },
+        ]);
+      });
+
+      it("keeps it beside the amendment on the way to Spec", async () => {
+        const { id } = await inTryIt();
+        await sendBack(id, "The limit should be 32, and it crashes.", [limit, crash]);
+        expect(rows(id)).toEqual([{
+          text: "The limit should be 32, and it crashes.", amendment: amendmentOf(id).id,
+          reading: { reason: "One point changes the spec.", points: [limit, crash] },
+        }]);
+      });
+
+      it("says null when you sent it on yourself after a failed read", async () => {
+        const { id } = await inTryIt();
+        await hive.feedback(id, { text: "It crashes with no printers." });
+        await lastOf("spec-writer").end({ kind: "ok" });
+        await waitFor(() => waitsOnYou(hive.card(id)));
+        await hive.backToBuild(id);
+        expect(rows(id)).toEqual([{ text: "It crashes with no printers.", reading: null }]);
+      });
+    });
+
     it("on a failed pick offers Retry, Back to Build and Back to Spec, and holds Accept until Edit clears it", async () => {
       const { id } = await inTryIt();
       await hive.feedback(id, { text: "The limit should be 32, not 24." });

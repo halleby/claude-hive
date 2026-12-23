@@ -1852,6 +1852,11 @@ export interface DeleteResult {
  */
 export interface AcceptBody {
   land?: boolean;
+  /**
+   * Only with `land`: throws away the worktree's uncommitted work first, as `LandBody.discard`
+   * (docs/changelog/2026-12-23-discard-them-and-land-from-try-it.md).
+   */
+  discard?: boolean;
   /** As `LandBody.owed`: you confirmed landing with a step still owed that doesn't run after the landing. */
   owed?: boolean;
   /** As `LandBody.untested`: you confirmed landing with no finished setup. */
@@ -2217,7 +2222,7 @@ export type HiveEvent =
    */
   | { type: "chat.activity"; cardId: string; text: string | null; wait?: true }
   | { type: "brief.updated"; cardId: string; brief: Brief }
-  /** The designer named a mockup, you chose to keep it or not, or its pages were deleted at sign-off. */
+  /** The designer named a mockup or changed its files, or you chose to keep it or not. */
   | { type: "mockup.updated"; cardId: string; mockup: MockupInfo }
   | { type: "spec.updated"; cardId: string; spec: SpecInfo }
   | { type: "plan.updated"; cardId: string; plan: Plan }
