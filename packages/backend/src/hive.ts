@@ -43,6 +43,7 @@ import {
   STEP_WHERE, type StepAskKind,
 } from "./board/steps";
 import { CardReads, laneName } from "./cards/reads";
+import { SpecSummaries } from "./cards/specSummary";
 import type { ChatTools } from "./chats";
 import { replacedLines, type ReplacedIdea } from "./chats/replaced";
 import { chatSummary } from "./chats/summary";
@@ -77,7 +78,7 @@ import {
   parseAmendmentReport, parseCheckReport, parseCommitReport, parseDeveloperReport, parseKeeperReport, parsePlanReport,
   parseReviewReport, parseSendBackReport, parseSetupReport, PLAN_SCHEMA, REVIEW_SCHEMA, SEND_BACK_SCHEMA, SETUP_SCHEMA,
   SEEDER_SCHEMA, TESTER_SCHEMA, joinBullets, parseSeederReport, parseTesterReport, type SendBackReading, unverified,
-  STEP_SCHEMA, VERIFY_SCHEMA, parseStepReport, parseVerifyReport, RANK_SCHEMA, type ReportedStep,
+  STEP_SCHEMA, VERIFY_SCHEMA, parseStepReport, parseVerifyReport, RANK_SCHEMA, SPEC_SUMMARY_SCHEMA, type ReportedStep,
 } from "./spec/reports";
 import type {
   BranchRecord, CopyOutcome, LocalFileList, MainBase, MainRecord, MergeResult, PushResult, RepoAt, SquashResult,
@@ -500,12 +501,14 @@ export const ROLE_TURNS: Record<string, RoleTurn> = {
   committer: { report: COMMIT_SCHEMA },
   // A project chat's own tool, which ProjectChats binds to the chat on every turn, draft turns too
   // (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md). Card sessions never run as project-chat.
-  "project-chat": { tools: ["list_cards", "add_idea", "add_phases", "start_idea", "edit_idea"] },
+  "project-chat": { tools: ["list_cards", "read_card", "add_idea", "add_phases", "start_idea", "edit_idea"] },
   // Ride in a project chat's session, at the top of each draft message (chats/index.ts).
   "idea-draft": { report: IDEA_DRAFT_SCHEMA, ridesIn: "project-chat" },
   "phases-draft": { report: PHASES_DRAFT_SCHEMA, ridesIn: "project-chat" },
   // Next's one-off ranker, with no card and no lane (next/index.ts, docs/changelog/2026-12-12-up-next.md).
   ranker: { report: RANK_SCHEMA },
+  // read_card's one-off summary of a long spec (cards/specSummary.ts).
+  "spec-summarizer": { report: SPEC_SUMMARY_SCHEMA },
 };
 
 const AUTHOR: Record<string, ChatAuthor> = {
@@ -1376,9 +1379,6 @@ export class Hive {
   private readonly cardReads: CardReads;
 
   constructor(private deps: HiveDeps) {
-    this.cardReads = new CardReads({
-      db: deps.db, isDeleting: (id) => this.deleting.has(id), waitLinks: (card) => this.waitLinks(card),
-    });
     this.ports = deps.ports ?? fakePorts();
     this.apps = deps.apps ?? fakeApps();
     this.pulse = new SessionPulse(
@@ -1388,6 +1388,15 @@ export class Hive {
     );
     this.schedule = deps.timer ?? realSchedule;
     this.hold = deps.limit ?? new LimitHold({ db: deps.db, timer: this.schedule });
+    const summaries = new SpecSummaries({
+      runner: deps.runner, role: deps.role, limit: this.hold, gate: deps.gate, timer: this.schedule, cwd: () => this.dataDir(),
+    });
+    this.cardReads = new CardReads({
+      db: deps.db, isDeleting: (id) => this.deleting.has(id), waitLinks: (card) => this.waitLinks(card),
+      waitedBy: (id) => this.waitedOn(id).waitedBy, state: (card) => this.summaryOf(card).state,
+      landedSpec: (card) => this.landedSpecText(card), droppedSpec: (card) => this.droppedSpec(card)?.text ?? null,
+      summarize: (card, text) => summaries.summarize(card.id, text),
+    });
     this.hold.onLift((reason, lifted) => this.carryOnAll(reason, lifted));
     // A hold that names a later limit, or fills in its reset, changes what every waiting card's tile says. A lift
     // doesn't: the cards carry on at once, and each says so itself.
@@ -1865,17 +1874,32 @@ export class Hive {
     return this.card(id);
   }
 
-  /** Reads a landed card's spec from its landed commit, once. A failed read isn't kept, so the next fetch tries again. */
-  private async readLandedSpec(cardId: string): Promise<void> {
+  /**
+   * Reads a landed card's spec from its landed commit, once. A failed read isn't kept, so the next fetch tries again;
+   * it answers why it failed, or null.
+   */
+  private async readLandedSpec(cardId: string): Promise<string | null> {
     const card = this.requireCard(cardId);
-    if (!card.landed || card.worktreePath || !card.specPath || this.landedSpecs.has(cardId)) return;
+    if (!card.landed || card.worktreePath || !card.specPath || this.landedSpecs.has(cardId)) return null;
     const root = this.db.getProject(card.projectId)?.path;
-    if (!root) return;
+    if (!root) return null;
     try {
       this.landedSpecs.set(cardId, await this.deps.git.fileAt(root, card.landed.commit, card.specPath));
+      return null;
     } catch (error) {
       this.log(`Can't read the landed spec of card ${cardId}: ${(error as Error).message}`);
+      return (error as Error).message;
     }
+  }
+
+  /**
+   * A landed card's spec for read_card. A card that landed with a step still owed keeps its worktree, at the landed
+   * commit, so its spec is the file there.
+   */
+  private async landedSpecText(card: CardRow): Promise<{ text: string } | { error: string }> {
+    const error = await this.readLandedSpec(card.id);
+    const text = card.worktreePath ? readSpec(card.worktreePath, card.specPath!).text : this.landedSpecs.get(card.id) ?? null;
+    return text === null ? { error: error ?? "the file isn't there." } : { text };
   }
 
   /** A landed card's spec as read from its landed commit: reviewed and signed off before it landed. */
@@ -2354,12 +2378,14 @@ export class Hive {
   // ---------- a project chat's other tools (docs/changelog/2026-12-23-project-chat-starts-and-edits-ideas.md) ----------
 
   /**
-   * What a project chat's list_cards, add_phases, start_idea and edit_idea do, beside add_idea. Each goes the button's
-   * own way, so every check and refusal is the page's, and throws its refusal: ProjectChats answers it in text.
+   * What a project chat's tools beside add_idea do. The two that read, list_cards and read_card, are CardReads'. The
+   * others each go the button's own way, so every check and refusal is the page's. A refusal is thrown: ProjectChats
+   * answers it in text.
    */
   chatTools(chatId: string): ChatTools {
     return {
       listCards: async () => this.cardReads.cardList(this.requireChat(chatId).projectId, { chatId }),
+      readCard: async ({ card }) => this.cardReads.readCardText(this.requireChat(chatId).projectId, card),
       addPhases: (input) => this.addPhasesFromChat(chatId, input),
       startIdea: ({ card }) => this.startIdeaFromChat(chatId, card),
       editIdea: async (input) => this.editIdeaFromChat(chatId, input),

@@ -58,7 +58,7 @@ export interface ProjectChatsDeps {
 }
 
 /** The tools of a project chat beside add_idea, bound to the chat. */
-export type ChatTools = Required<Pick<HiveTools, "listCards" | "addPhases" | "startIdea" | "editIdea">>;
+export type ChatTools = Required<Pick<HiveTools, "listCards" | "readCard" | "addPhases" | "startIdea" | "editIdea">>;
 
 /**
  * The most ideas a chat's start_idea starts in one turn. A start makes a worktree and runs a session, and text the chat
@@ -693,6 +693,7 @@ export class ProjectChats {
       } : {}),
       ...(others ? {
         listCards: () => answer("list_cards", "Not listed", () => others.listCards()),
+        readCard: (input) => answer("read_card", "Not read", () => others.readCard(input)),
         addPhases: (input) => answer("add_phases", "Not added", () => others.addPhases(input)),
         startIdea: (input) => answer("start_idea", "Not started", async () => {
           if (starts >= STARTS_PER_TURN) {

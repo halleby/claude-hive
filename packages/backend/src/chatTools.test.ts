@@ -278,15 +278,15 @@ describe("a project chat's tools", () => {
     chats.draft(chatId);
     const drafting = runner.last.request.hiveTools as Required<HiveTools>;
     const calls = (tools: Required<HiveTools>) => Promise.all([
-      tools.listCards(), tools.addPhases({ phases: [{ title: "A", text: "B" }] }), tools.startIdea({ card: "x" }), tools.editIdea({ card: "x" }),
+      tools.listCards(), tools.readCard({ card: "x" }), tools.addPhases({ phases: [{ title: "A", text: "B" }] }), tools.startIdea({ card: "x" }), tools.editIdea({ card: "x" }),
     ]);
     const drafts = "this turn drafts for the person's form. Your report is the whole answer.";
-    expect(await calls(drafting)).toEqual([`Not listed: ${drafts}`, `Not added: ${drafts}`, `Not started: ${drafts}`, `Not changed: ${drafts}`]);
+    expect(await calls(drafting)).toEqual([`Not listed: ${drafts}`, `Not read: ${drafts}`, `Not added: ${drafts}`, `Not started: ${drafts}`, `Not changed: ${drafts}`]);
     await runner.last.end({ kind: "ok", report: { status: "done", reason: null, title: "T", text: "X" } });
     const { tools, turn: late } = say(chatId, "Add those.");
     chats.delete(chatId);
     const going = "the chat is being deleted.";
-    expect(await calls(tools)).toEqual([`Not listed: ${going}`, `Not added: ${going}`, `Not started: ${going}`, `Not changed: ${going}`]);
+    expect(await calls(tools)).toEqual([`Not listed: ${going}`, `Not read: ${going}`, `Not added: ${going}`, `Not started: ${going}`, `Not changed: ${going}`]);
     await late.end({ kind: "error", message: "Interrupted." });
     expect(db.listCards()).toEqual([]);
   });
@@ -300,7 +300,8 @@ describe("a project chat's tools", () => {
     await hive.moveCard(typed.id, "refine");
     await waitFor(() => db.getCard(typed.id)!.lane === "refine");
     expect(await tools.listCards()).toBe([
-      "The project's cards outside Done, in board order: id · title · lane · from this chat · what it waits for.",
+      "The project's cards, in board order, Done last: id · title · lane · from this chat · what it waits for · the day " +
+        "it landed or was dropped. No idea can wait for a card in Done. read_card reads any of them.",
       `- ${one.id} · “One” · Ideas · from this chat`,
       "  Text: First.",
       `- ${two.id} · “Two” · Ideas · from this chat · waits for ${one.id} “One” (Ideas)`,

@@ -573,6 +573,17 @@ export const RANK_SCHEMA = {
   },
 } as const;
 
+/** The report of the session that summarizes a spec too long for read_card (docs/changelog/2026-12-23-project-chat-reads-cards.md). */
+export const SPEC_SUMMARY_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["status", "blockedReason", "summary"],
+  properties: {
+    ...blockable,
+    summary: { type: "string", description: "The summary in plain Markdown, under 12,000 characters; empty when blocked" },
+  },
+} as const;
+
 /**
  * The draft Make it an idea asks a project chat for (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md,
  * Make it an idea). Its field names are the spec's: `reason`, not `blockedReason`.
@@ -907,6 +918,14 @@ export function parseRankReport(raw: unknown): RankReport | null {
     suggestions.push({ project: project.trim(), title: title.trim(), text: text.trim(), source: source.trim() });
   }
   return { status: "done", order, suggestions };
+}
+
+/** The spec summary's report, or null when there is none, it's empty, or it doesn't have the expected shape. */
+export function parseSpecSummaryReport(raw: unknown): { status: "done"; summary: string } | { status: "blocked"; reason: string } | null {
+  if (!isObject(raw)) return null;
+  if (raw.status === "blocked") return blocked(raw);
+  if (raw.status !== "done" || typeof raw.summary !== "string" || !raw.summary.trim()) return null;
+  return { status: "done", summary: raw.summary.trim() };
 }
 
 /** Check's reviewer's report, or null when there is none or it doesn't have the expected shape. */

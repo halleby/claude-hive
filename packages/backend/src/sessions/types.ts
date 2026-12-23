@@ -89,6 +89,8 @@ export interface HiveTools {
    * handed back.
    */
   listCards?(): Promise<string>;
+  /** A project chat's read of one card of its project (docs/changelog/2026-12-23-project-chat-reads-cards.md). */
+  readCard?(input: { card: string }): Promise<string>;
   addPhases?(input: AddPhasesInput): Promise<string>;
   startIdea?(input: { card: string }): Promise<string>;
   editIdea?(input: EditIdeaInput): Promise<string>;
