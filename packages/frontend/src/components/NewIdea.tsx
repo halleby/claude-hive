@@ -3,6 +3,7 @@ import type { CardSummary, NewCardBody, ProjectSummary, WaitLink } from "@hive/s
 import { api, HttpError, NoAnswerError } from "../api/client";
 import { useHiveEvents } from "../api/events";
 import { useKeepFieldInView } from "./keepFieldInView";
+import { readLastIdeaProject, rememberIdeaProject } from "./lastIdeaProject";
 import { usePhoneWidth } from "./phone";
 import { useNewIdea, type NewIdeaPreset } from "./newIdeaContext";
 import { useProjectFilter } from "./projectFilterContext";
@@ -161,6 +162,8 @@ export function NewIdea() {
   useEffect(() => {
     if (!open) return;
     let current = true;
+    // Read once per open, so an add in another tab doesn't move an open form's choice.
+    const last = readLastIdeaProject();
     setAllProjects(null);
     setLoadError(null);
     api
@@ -174,11 +177,14 @@ export function NewIdea() {
         const shown = board.projects.filter((p) => isShownRef.current(p.id) || p.id === presetId);
         setAllProjects(board.projects);
         setShownIds(new Set(filtered.map((p) => p.id)));
-        // A project passed in (or chosen before) stays, unless it's hidden now; the only project is chosen when none
-        // was.
+        // A project passed in (or chosen before) stays, unless it's hidden now. With none, the last idea's project is
+        // chosen when the filter shows it, else the only project
+        // (docs/changelog/2026-12-23-new-idea-remembers-its-last-project.md).
         setProjectId((chosen) =>
           chosen !== "" && shown.some((p) => p.id === chosen)
             ? chosen
+            : last !== null && !presetId && filtered.some((p) => p.id === last)
+            ? last
             : shown.length === 1
               ? (shown[0]?.id ?? "")
               : "",
@@ -263,6 +269,7 @@ export function NewIdea() {
 
   /** The answer to an add: a card in Ideas after Add & start didn't start; anything else closes the form. */
   function added(card: CardSummary | undefined, start: boolean): Outcome {
+    if (card) rememberIdeaProject(card.projectId);
     if (start && card && card.lane === "ideas") {
       setNoAnswer(null);
       setStartFailed({ cardId: card.id, reason: card.moveError ?? "" });
@@ -307,6 +314,8 @@ export function NewIdea() {
     let outcome: Outcome = "held";
     try {
       const found = await lookUp(cardId);
+      // The first Add & start added it after all.
+      if (found) rememberIdeaProject(found.projectId);
       if (!found) {
         outcome = added(await api.newCard({ ...idea, start: true, id: cardId }), true);
       } else if (found.lane !== "ideas") {
