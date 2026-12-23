@@ -191,6 +191,10 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   });
   // The @ list's files (docs/changelog/2026-12-23-file-list-with-at.md).
   r.get("/cards/:id/files", route((req) => hive.filesFor({ cardId: param(req, "id") }, filesQuery(req.query.q))));
+  // The `/` list's commands (docs/changelog/2026-12-23-command-list-with-slash.md): for the card's worktree, and for the
+  // project's checkout.
+  r.get("/cards/:id/commands", route((req) => hive.commandsFor({ cardId: param(req, "id") })));
+  r.get("/projects/:id/commands", route((req) => hive.commandsFor({ projectId: param(req, "id") })));
   // `also`: the ideas that wait for the card, as the question named them, comma-separated; absent names none.
   r.delete("/cards/:id", route((req) => {
     const also = req.query.also;

@@ -265,6 +265,10 @@ You can paste an image, or drop one, into every box where you write to the hive:
 
 Typing `@` in those same boxes, but not in a question's own words, lists the repo's files and folders that match what you type after it, best first. Enter, Tab or a click picks one: a file's path goes into your words in backticks, and the session reads the file itself; a folder opens in the list. A card lists its worktree's files, a project chat your checkout's, and an idea the files on main. A file git ignores, such as an ignored `.env`, is never listed.
 
+### Commands with /
+
+Typing `/` in a card's reply box, a project chat, Chat about this or Try it's feedback lists what you can run there. The hive's own come first, named after their buttons, such as `/hive:good`: a pick presses the button, with its question if it has one, and sends nothing. **Run the step** and every landing always ask first from the list. In Refine, Mockup, Spec and project chats, Claude Code's commands and your skills follow: a pick writes the name, and the message runs as a turn of its own, after the running one. A command leaves an open question open and takes no images. One that would end or switch the session, or change your settings, such as `/clear` or `/model`, is refused.
+
 ### Rulebook
 
 What the hive knows about how you want things, in short rules in plain words.

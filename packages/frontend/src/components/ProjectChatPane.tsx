@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { IDEA_DRAFTING, PHASES_DRAFTING, canChatAbout, ideaDraftBlock, joinImages, splitImages, type ProjectChatSummary } from "@hive/shared";
+import {
+  COMMAND_WITHOUT_IMAGES, HIVE_IDEA_COMMAND, HIVE_PHASES_COMMAND, IDEA_DRAFTING, PHASES_DRAFTING, canChatAbout, commandWord, ideaDraftBlock, joinImages, splitImages, type ProjectChatSummary,
+} from "@hive/shared";
 import { api } from "../api/client";
 import { IdeaDraftForm } from "./IdeaDraftForm";
 import { PhaseListForm } from "./PhaseListForm";
 import { ChatLog, type ChatLogHandle } from "./ChatLog";
 import { comesBack, rememberSent, useEscToStop, usePutBack } from "./escToStop";
 import { useFocusOnArrival } from "./focusOnArrival";
+import type { BoxCommands } from "./barCommands";
 import type { AnswerFn } from "./PendingCard";
 import type { ProjectChatLive } from "./projectChatState";
 import { ImageHead, imageBox } from "./ImageTray";
@@ -21,6 +24,8 @@ const TALK_IT_OVER = "Talk it over: the question closes unanswered";
 
 interface Props {
   projectId: string;
+  /** The project's name, for the `/` list's last words; left out until it has loaded. */
+  projectName?: string | null;
   /** The open chat; undefined on the new-chat page, where the first Send makes it. */
   chatId: string | undefined;
   /** The chat's live state; null for a new chat. */
@@ -32,7 +37,7 @@ interface Props {
 }
 
 /** The chat column: the log, the draft form while one is open, the reply row, and under it Stop while a turn runs, Make it an idea and Make it phases. */
-export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged }: Props) {
+export function ProjectChatPane({ projectId, projectName, chatId, live, onCreated, onChanged }: Props) {
   const detail = live?.detail ?? null;
   const drafting = detail?.draft?.status === "drafting";
   const block = ideaDraftBlock({
@@ -48,7 +53,8 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
   const logRef = useRef<ChatLogHandle>(null);
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const tray = useImageTray({ keep: "chat-reply" });
-  const canSend = !drafting && (text.trim() !== "" || tray.ids.length > 0) && !tray.busy;
+  const commandImages = commandWord(text) !== null && tray.count > 0;
+  const canSend = !drafting && (text.trim() !== "" || tray.ids.length > 0) && !tray.busy && !commandImages;
   // The images the chat's messages hold, for the draft forms' note: they go with the idea in its copy of the chat.
   const chatImages = (detail?.chat ?? []).reduce(
     (sum, item) => sum + (item.kind === "message" && item.from === "you" ? splitImages(item.text).ids.length : 0),
@@ -110,6 +116,21 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
     }
   }
 
+  // The chat's two buttons, and what Claude Code reports for the checkout the chat runs in.
+  const makes = block === null && chatId !== undefined;
+  const commands: BoxCommands = {
+    hive: [
+      { name: HIVE_IDEA_COMMAND, label: "Make it an idea", enabled: makes, reason: block, press: () => void make() },
+      { name: HIVE_PHASES_COMMAND, label: "Make it phases", enabled: makes, reason: block, press: () => void make("phases") },
+    ],
+    claude: { projectId },
+    from: projectName ?? undefined,
+  };
+  function make(kind?: "phases") {
+    if (!chatId) return undefined;
+    return run(() => (kind ? api.draftIdea(chatId, kind) : api.draftIdea(chatId)));
+  }
+
   // Esc presses Stop while it shows, and brings back the message the stopped reply was answering
   // (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md). Make it an idea's draft turn answers no message of yours.
   const putBack = usePutBack(replyRef, setText, tray);
@@ -142,6 +163,7 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
         onError={setError}
         answer={answer}
         files={{ projectId, from: "checkout" }}
+        commands={commands}
         emptyText="Ask about the project's code, docs or history."
       />
       {/* A start-failed draft is always the idea form's, whatever list it came from. */}
@@ -180,6 +202,7 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
             id="chat-reply"
             className={chatStyles.input}
             files={{ source: { projectId, from: "checkout" }, place: "above", className: chatStyles.slot }}
+            commands={{ ...commands, place: "above" }}
             rows={3}
             value={text}
             placeholder={canChatAbout(detail?.pending) ? TALK_IT_OVER : undefined}
@@ -188,7 +211,9 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
             canSend={canSend}
             onChange={(event) => setText(event.target.value)}
           />
-          {tray.busy ? <p className={chatStyles.hint}>{WAIT_FOR_IMAGES}</p> : null}
+          {commandImages || tray.busy ? (
+            <p className={chatStyles.hint}>{commandImages ? COMMAND_WITHOUT_IMAGES : WAIT_FOR_IMAGES}</p>
+          ) : null}
           {drafting ? <p className={chatStyles.hint}>{detail?.draft?.kind === "phases" ? PHASES_DRAFTING : IDEA_DRAFTING}</p> : null}
           <Button type="submit" variant="primary" className={chatStyles.send} disabled={!canSend}>
             Send
@@ -204,18 +229,18 @@ export function ProjectChatPane({ projectId, chatId, live, onCreated, onChanged 
             <Button
               compact
               icon="navigation.ideas"
-              disabled={block !== null || !chatId}
+              disabled={!makes}
               title={block ?? undefined}
-              onClick={() => chatId && void run(() => api.draftIdea(chatId))}
+              onClick={() => void make()}
             >
               Make it an idea
             </Button>
             <Button
               compact
               icon="navigation.make-phases"
-              disabled={block !== null || !chatId}
+              disabled={!makes}
               title={block ?? undefined}
-              onClick={() => chatId && void run(() => api.draftIdea(chatId, "phases"))}
+              onClick={() => void make("phases")}
             >
               Make it phases
             </Button>

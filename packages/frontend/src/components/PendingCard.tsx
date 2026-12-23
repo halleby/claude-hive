@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { canChatAbout, joinImages, splitImages, type AnswerBody, type FileSource, type PendingItem } from "@hive/shared";
+import { canChatAbout, COMMAND_WITHOUT_IMAGES, commandWord, joinImages, splitImages, type AnswerBody, type FileSource, type PendingItem } from "@hive/shared";
 import { api } from "../api/client";
 import { buildAnswers, isComplete, pickOption, typeOwnWords, type QuestionInput } from "./answers";
+import type { BoxCommands } from "./barCommands";
 import { ImageField } from "./ImageTray";
 import { usePhoneWidth } from "./phone";
 import { IssueParts, IssueWriteUp } from "./IssueParts";
@@ -91,6 +92,8 @@ interface CardProps<T> {
   placement: PendingPlacement;
   /** The files Chat about this lists after @; left out, its box lists none. */
   files?: FileSource;
+  /** What Chat about this lists after `/`; left out, its box lists nothing. */
+  commands?: BoxCommands;
   /** The card is paused: the question stays, quiet, its options greyed, until you resume. */
   paused?: boolean;
 }
@@ -102,7 +105,7 @@ function PausedNote() {
   return <p className={styles.pausedNote}>{PAUSED_QUESTION_NOTE}</p>;
 }
 
-function QuestionCard({ item, onError, answer: sendAnswer, placement, files, paused = false }: CardProps<QuestionItem>) {
+function QuestionCard({ item, onError, answer: sendAnswer, placement, files, commands, paused = false }: CardProps<QuestionItem>) {
   const [input, setInput] = useState<QuestionInput>({ picks: {}, free: {} });
   const [sending, setSending] = useState(false);
   const [chatting, setChatting] = useState(false);
@@ -119,7 +122,11 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, files, pau
   const phone = usePhoneWidth();
   const answers = buildAnswers(item.questions, input);
   const complete = isComplete(item.questions, answers) && !waiting;
-  const canSendChat = (message.trim() !== "" || messageTray.ids.length > 0) && !messageTray.busy && !sending && !paused;
+  // A command leaves the question open and waits behind it, so the box gives way to the question once it's sent.
+  const command = commandWord(message) !== null;
+  const commandImages = command && messageTray.count > 0;
+  const canSendChat =
+    (message.trim() !== "" || messageTray.ids.length > 0) && !messageTray.busy && !commandImages && !sending && !paused;
   // The spec keeper's questions are the hive's own words, `1. <headline>` and plain words, so they stay plain text.
   // Every other question is a session's, written in Markdown.
   const plain = item.issueIds !== undefined;
@@ -140,6 +147,11 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, files, pau
     setSending(true);
     try {
       await sendAnswer(item.id, { chat: text });
+      if (command) {
+        setMessage("");
+        setChatting(false);
+        setSending(false);
+      }
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not send the message.");
       setSending(false);
@@ -269,6 +281,7 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, files, pau
               className={styles.message}
               // The question sits in a chat log's own scroll box, which would cut a list above it off at its top edge.
               files={files && { source: files, place: "below" }}
+              commands={commands && { ...commands, place: "below" }}
               rows={3}
               autoFocus
               value={message}
@@ -277,7 +290,9 @@ function QuestionCard({ item, onError, answer: sendAnswer, placement, files, pau
               onChange={(event) => setMessage(event.target.value)}
             />
           </ImageField>
-          {messageTray.busy ? <p className={styles.hint}>{WAIT_FOR_IMAGES}</p> : null}
+          {commandImages || messageTray.busy ? (
+            <p className={styles.hint}>{commandImages ? COMMAND_WITHOUT_IMAGES : WAIT_FOR_IMAGES}</p>
+          ) : null}
           <div className={styles.options}>
             <Button variant="primary" disabled={!canSendChat} onClick={() => void sendChat()}>
               Send
@@ -366,6 +381,7 @@ export function PendingCard({
   answer = api.answer,
   placement = "chat",
   files,
+  commands,
   paused = false,
 }: {
   item: PendingItem;
@@ -375,12 +391,14 @@ export function PendingCard({
   placement?: PendingPlacement;
   /** The files Chat about this lists after @; left out, its box lists none. */
   files?: FileSource;
+  /** What Chat about this lists after `/`; left out, its box lists nothing. */
+  commands?: BoxCommands;
   /** The card is paused: quiet, nothing to answer until you resume. */
   paused?: boolean;
 }) {
   // Keyed by id so a new item starts with fresh picks.
   return item.kind === "question" ? (
-    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} files={files} paused={paused} />
+    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} files={files} commands={commands} paused={paused} />
   ) : (
     <PermissionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} />
   );

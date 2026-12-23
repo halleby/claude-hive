@@ -1,6 +1,7 @@
 import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { splitImages, type CardDetail, type LaneActionState } from "@hive/shared";
 import { api } from "../api/client";
+import { useCardCommands } from "./barCommands";
 import { LaneActionNote } from "./LaneActionButtons";
 import { ImageField } from "./ImageTray";
 import { actionOf, useLaneActionPress, type LaneActionCalls } from "./laneActions";
@@ -36,6 +37,7 @@ interface Props {
  */
 export function TryItFeedback({ detail, text, setText, tray, boxRef, actions, calls, onMoved }: Props) {
   const { press, busy, error } = useLaneActionPress(detail.id, { calls, onMoved });
+  const commands = useCardCommands(detail);
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const reading = detail.turnRunning && detail.sendBack !== null;
@@ -99,6 +101,7 @@ export function TryItFeedback({ detail, text, setText, tray, boxRef, actions, ca
             ref={boxRef}
             className={styles.feedback}
             files={{ source: { cardId: detail.id }, place: "above", className: styles.feedbackSlot }}
+            commands={{ ...commands, place: "above" }}
             aria-label="What you found"
             placeholder="What you found, if anything"
             value={text}

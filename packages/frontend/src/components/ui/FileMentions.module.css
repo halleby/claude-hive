@@ -70,10 +70,6 @@
   cursor: default;
 }
 
-.option[aria-disabled="true"][aria-selected="true"] {
-  background: none;
-}
-
 .sign {
   display: flex;
   flex: none;

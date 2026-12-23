@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type ComponentPropsWithRef, type KeyboardEvent } from "react";
 import { registerUnsent, setFieldValue, takeUnsent } from "../unsentText";
+import { useCommands, type TextBoxCommands } from "./CommandList";
 import { useFileMentions, type TextBoxFiles } from "./FileMentions";
 import mentionStyles from "./FileMentions.module.css";
 import { NO_PASSWORD_MANAGERS } from "./noPasswordManagers";
@@ -19,6 +20,11 @@ interface Props extends ComponentPropsWithRef<"textarea"> {
    * list opens, and the class of the wrapper that then holds the textarea. Without it the box is a bare textarea.
    */
   files?: TextBoxFiles;
+  /**
+   * Turns on the `/` list of commands (docs/changelog/2026-12-23-command-list-with-slash.md): the hive's own entries,
+   * whose Claude Code commands, and where the list opens. The box gets a wrapper, as with `files`.
+   */
+  commands?: TextBoxCommands;
 }
 
 /**
@@ -28,10 +34,12 @@ interface Props extends ComponentPropsWithRef<"textarea"> {
  * It also registers its words for a reload (components/unsentText.ts), and takes its saved words back once, in place of
  * the words it started with. A box you haven't changed registers nothing, so its old words never cover newer ones.
  *
- * With `files`, its @ list's keys come first: while the list is open, Enter and Tab pick, and while it's still looking
- * they do nothing, so Enter never sends then; Esc closes the list before anything else takes it.
+ * With `files` or `commands`, the open list's keys come first: Enter and Tab pick, and while it's still looking they do
+ * nothing, so Enter never sends then; Esc closes the list before anything else takes it. Only one of the two is ever
+ * open, since a word starts with @ or with /. A `/` word after other text highlights nothing until ↑ or ↓, so Enter
+ * still sends there.
  */
-export function TextBox({ onSend, canSend, onKeyDown, keep, files, ref, ...rest }: Props) {
+export function TextBox({ onSend, canSend, onKeyDown, keep, files, commands, ref, ...rest }: Props) {
   const own = useRef<HTMLTextAreaElement | null>(null);
   // What the box held as it appeared: an idea's saved text, or a line for each failed check.
   const start = useRef<string | null>(null);
@@ -60,9 +68,10 @@ export function TextBox({ onSend, canSend, onKeyDown, keep, files, ref, ...rest 
   }, [base]);
 
   const mentions = useFileMentions(files, !!rest.disabled, rest.value, own);
+  const slash = useCommands(commands, !!rest.disabled, rest.value, own);
 
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (mentions.keyDown(event)) return;
+    if (slash.keyDown(event) || mentions.keyDown(event)) return;
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
     if (event.key !== "Enter" || event.shiftKey) return; // Shift+Enter: the browser's new line
@@ -72,43 +81,52 @@ export function TextBox({ onSend, canSend, onKeyDown, keep, files, ref, ...rest 
     if (canSend) onSend();
   }
 
-  if (!files) return <textarea {...rest} {...NO_PASSWORD_MANAGERS} ref={setRef} onKeyDown={keyDown} />;
+  if (!files && !commands) return <textarea {...rest} {...NO_PASSWORD_MANAGERS} ref={setRef} onKeyDown={keyDown} />;
 
+  const readCaret = () => {
+    mentions.readCaret();
+    slash.readCaret();
+  };
+  const setFocused = (focused: boolean) => {
+    mentions.setFocused(focused);
+    slash.setFocused(focused);
+  };
   const { onChange, onSelect, onFocus, onBlur, onKeyUp } = rest;
   return (
     <div
-      className={[mentionStyles.wrap, files.className].filter(Boolean).join(" ")}
-      data-takes-escape={mentions.open || undefined}
+      className={[mentionStyles.wrap, files?.className ?? commands?.className].filter(Boolean).join(" ")}
+      data-takes-escape={mentions.open || slash.open || undefined}
     >
       <textarea
         {...rest}
-        {...mentions.boxAria}
+        {...(slash.open || !files ? slash.boxAria : mentions.boxAria)}
         {...NO_PASSWORD_MANAGERS}
         ref={setRef}
         onKeyDown={keyDown}
         onChange={(event) => {
           onChange?.(event);
-          mentions.readCaret();
+          readCaret();
         }}
         onSelect={(event) => {
           onSelect?.(event);
-          mentions.readCaret();
+          readCaret();
         }}
         onFocus={(event) => {
           onFocus?.(event);
-          mentions.setFocused(true);
-          mentions.readCaret();
+          setFocused(true);
+          readCaret();
         }}
         onBlur={(event) => {
           onBlur?.(event);
-          mentions.setFocused(false);
+          setFocused(false);
         }}
         onKeyUp={(event) => {
           onKeyUp?.(event);
-          mentions.readCaret();
+          readCaret();
         }}
       />
       {mentions.list}
+      {slash.list}
     </div>
   );
 }

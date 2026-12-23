@@ -14,7 +14,7 @@ import { Notifier, Presence } from "./notifications";
 import { freePort } from "./remote/harness";
 import { Rulebooks } from "./rulebook";
 import {
-  addOrigin, CAN_SYMLINK, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, okUsageRead,
+  addOrigin, CAN_SYMLINK, FakeCommandLists, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, okUsageRead,
   tempImageStore, TINY_PNG, type TempRepo,
 } from "./testing";
 import { UsageService } from "./usage";
@@ -41,9 +41,11 @@ describe("the API's local-only guard", () => {
   let presence: Presence;
   let notifier: Notifier;
   let hive: Hive;
+  let commandLists: FakeCommandLists;
 
   beforeEach(async () => {
     db = new HiveDb(":memory:");
+    commandLists = new FakeCommandLists();
     hub = new EventHub();
     runner = new FakeRunner();
     usageSource = new FakeUsageSource();
@@ -53,6 +55,7 @@ describe("the API's local-only guard", () => {
     usage = new UsageService({ source: usageSource, hub, subscriptions });
     hive = new Hive({
       db, hub, git, runner, probe: new FakeProbe(), role, specFormatDir: "/nonexistent", chats,
+      commands: commandLists,
     });
     sender = new FakeSender();
     sounds = new FakeSounds();
@@ -409,6 +412,59 @@ describe("the API's local-only guard", () => {
       const r = await send("POST", "/api/projects", json, JSON.stringify({ path: missing }));
       expect(r.status).toBe(200);
       expect(r.body).toEqual({ missing });
+    });
+  });
+
+  // docs/changelog/2026-12-23-command-list-with-slash.md
+  describe("commands for a box", () => {
+    const own = () => ({ host: `127.0.0.1:${port}` });
+    const command = { name: "compact", description: "Compact", argumentHint: "", aliases: [], builtin: true };
+    // A folder that is there: a worktree whose folder is gone lists nothing, and nothing is run in this one.
+    const worktree = process.cwd();
+    const card = (id: string, worktreePath: string | null) =>
+      db.insertCard({
+        id, projectId: "p1", title: id, ideaTitle: id, ideaText: "x", lane: "refine", state: "needs-you",
+        branch: worktreePath ? `hive/${id}` : null, worktreePath, brief: null, moveError: null, specPath: null,
+        reviewedSpecHash: null, reviewApplying: false, plan: null, build: null, check: null, setup: null, port: null,
+        feedback: null, appStopped: false, landing: null, landed: null, shipAfterCheck: false,
+      });
+    const removing = () => (hive as unknown as { removingProjects: Set<string> }).removingProjects.add("p1");
+    beforeEach(() => {
+      db.insertProject({ id: "p1", name: "repo", path: "/nowhere/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
+      commandLists.set(worktree, [command]);
+      commandLists.set("/nowhere/repo", [command]);
+    });
+
+    it("lists a card's worktree, and answers [] without reading when it has none or its folder is gone", async () => {
+      card("c1", worktree);
+      card("c2", null);
+      card("c3", join(worktree, "gone"));
+      expect(await send("GET", "/api/cards/c1/commands", own())).toMatchObject({ status: 200, body: { commands: [command] } });
+      expect(commandLists.reads).toEqual([worktree]);
+      expect(await send("GET", "/api/cards/c2/commands", own())).toMatchObject({ status: 200, body: { commands: [] } });
+      expect(await send("GET", "/api/cards/c3/commands", own())).toMatchObject({ status: 200, body: { commands: [] } });
+      expect(commandLists.reads).toHaveLength(1);
+    });
+
+    it("answers 404 for an unknown card, one being deleted, and one whose project is being removed, reading nothing", async () => {
+      card("c1", worktree);
+      expect((await send("GET", "/api/cards/nope/commands", own())).status).toBe(404);
+      const deleting = (hive as unknown as { deleting: Set<string> }).deleting;
+      deleting.add("c1");
+      expect((await send("GET", "/api/cards/c1/commands", own())).status).toBe(404);
+      deleting.delete("c1");
+      removing();
+      expect(await send("GET", "/api/cards/c1/commands", own())).toMatchObject({ status: 404, body: { error: "No such project." } });
+      expect(commandLists.reads).toEqual([]);
+    });
+
+    it("lists a project's checkout, and answers 404 for an unknown project or one being removed", async () => {
+      expect(await send("GET", "/api/projects/p1/commands", own())).toMatchObject({ status: 200, body: { commands: [command] } });
+      expect(commandLists.reads).toEqual(["/nowhere/repo"]);
+      expect((await send("GET", "/api/projects/nope/commands", own())).status).toBe(404);
+      removing();
+      expect(await send("GET", "/api/projects/p1/commands", own())).toMatchObject({ status: 404, body: { error: "No such project." } });
+      expect(commandLists.reads).toHaveLength(1);
     });
   });
 

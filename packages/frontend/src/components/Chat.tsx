@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { canChatAbout, joinImages, type CardDetail, type ChatAuthor, type ChatItem, type Lane, type LaneActionId, type LaneActionState } from "@hive/shared";
+import { canChatAbout, COMMAND_WITHOUT_IMAGES, commandWord, joinImages, type CardDetail, type ChatAuthor, type ChatItem, type Lane, type LaneActionId, type LaneActionState } from "@hive/shared";
 import { api } from "../api/client";
+import { useCardCommands } from "./barCommands";
 import { LANE_ACTION_CALLS, actionOf, laneActionsFor, useLaneActionDone } from "./laneActions";
 import { ChatItems, ChatLog, isAtBottom, type ChatLogHandle } from "./ChatLog";
 import { comesBack, forgetSent, rememberSent, useEscToStop, usePutBack } from "./escToStop";
@@ -88,8 +89,10 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
   const endRef = useRef<HTMLDivElement>(null);
   const tray = useImageTray({ keep: "reply" });
   // Words, images or both; never while an image still uploads.
-  const canSend = !closed && (text.trim() !== "" || tray.ids.length > 0) && !tray.busy;
-  const shownHint = hint ?? (tray.busy ? WAIT_FOR_IMAGES : null);
+  const commandImages = commandWord(text) !== null && tray.count > 0;
+  const canSend = !closed && (text.trim() !== "" || tray.ids.length > 0) && !tray.busy && !commandImages;
+  const shownHint = hint ?? (commandImages ? COMMAND_WITHOUT_IMAGES : tray.busy ? WAIT_FOR_IMAGES : null);
+  const commands = useCardCommands(detail);
   // One send at a time: a second Enter before the hive answers would send the same words again.
   const sending = useRef(false);
   // The lane's chat mounts afresh for each lane (it's keyed by lane), so this key is the arrival. Lanes without a reply
@@ -172,6 +175,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
         activityWait={activityWait}
         turnRunning={detail.turnRunning}
         files={{ cardId: detail.id }}
+        commands={commands}
         pending={detail.pending}
         paused={detail.paused ? detail : null}
         onError={setError}
@@ -210,6 +214,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
               id="reply"
               className={styles.input}
               files={{ source: { cardId: detail.id }, place: "above", className: styles.slot }}
+              commands={{ ...commands, place: "above" }}
               rows={3}
               value={text}
               placeholder={canChatAbout(detail.pending) ? "Talk it over: the question closes unanswered" : undefined}

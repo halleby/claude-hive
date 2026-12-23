@@ -2162,15 +2162,18 @@ export class HiveDb {
     return (this.db.prepare("SELECT * FROM held_turns WHERE card_id = ? ORDER BY since, rowid").all(cardId) as any[]).map(toHeld);
   }
 
-  /** The chat's held turn: a chat has one session, so at most one. */
+  /**
+   * The chat's newest held turn, the one a message joins. A chat has one session, so there is one, or one for each part
+   * round a command.
+   */
   heldForChat(chatId: string): HeldTurnRow | undefined {
-    const r = this.db.prepare("SELECT * FROM held_turns WHERE chat_id = ? ORDER BY since, rowid LIMIT 1").get(chatId);
+    const r = this.db.prepare("SELECT * FROM held_turns WHERE chat_id = ? ORDER BY since DESC, rowid DESC LIMIT 1").get(chatId);
     return r ? toHeld(r) : undefined;
   }
 
-  /** The held turn of a card's session, at most one. */
+  /** The newest held turn of a card's session, the one a message joins: there is one, or one for each part round a command. */
   heldForSession(sessionId: string): HeldTurnRow | undefined {
-    const r = this.db.prepare("SELECT * FROM held_turns WHERE session_id = ? ORDER BY since, rowid LIMIT 1").get(sessionId);
+    const r = this.db.prepare("SELECT * FROM held_turns WHERE session_id = ? ORDER BY since DESC, rowid DESC LIMIT 1").get(sessionId);
     return r ? toHeld(r) : undefined;
   }
 

@@ -8,11 +8,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SDKUsageReport } from "@anthropic-ai/claude-agent-sdk";
 import type {
-  HiveEvent, NotifyPlatform, NotifyStatus, PlainIssue, PlaySoundResult, TestNotificationResult,
+  ClaudeCommand, HiveEvent, NotifyPlatform, NotifyStatus, PlainIssue, PlaySoundResult, TestNotificationResult,
 } from "@hive/shared";
 import type {
   RunningTurn, SessionRunner, TranscriptMessage, TranscriptReader, TrustProbe, TurnHandlers, TurnOutcome, TurnRequest,
 } from "./sessions/types";
+import type { CommandLists } from "./sessions/commands";
 import type { HiveDb } from "./db";
 import { ImageStore } from "./images/store";
 import { PORT_RANGE } from "./preview/ports";
@@ -174,6 +175,21 @@ export function okUsageRead(session = 16, week = 2, text = "", account: ReadAcco
     },
   } as SDKUsageReport;
   return { kind: "done", resultSubtype: "success", report, text, account };
+}
+
+/** The command lists as a fake: the scripted list for a folder, `[]` for any other, and the folders read, in order. */
+export class FakeCommandLists implements CommandLists {
+  reads: string[] = [];
+  private lists = new Map<string, ClaudeCommand[]>();
+
+  set(dir: string, list: ClaudeCommand[]): void {
+    this.lists.set(dir, list);
+  }
+
+  async list(dir: string): Promise<ClaudeCommand[]> {
+    this.reads.push(dir);
+    return this.lists.get(dir) ?? [];
+  }
 }
 
 /** The usage source as a fake: answers its scripted reads in order (then `okUsageRead()`), and counts the calls. */

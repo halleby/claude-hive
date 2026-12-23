@@ -15,6 +15,7 @@ export * from "./phone";
 export * from "./restart";
 export * from "./files";
 export * from "./images";
+export * from "./commands";
 export * from "./sizes";
 export * from "./words";
 export * from "./skippedLanes";

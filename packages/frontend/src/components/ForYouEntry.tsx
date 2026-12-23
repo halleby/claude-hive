@@ -16,6 +16,8 @@ import { useForYou } from "./forYou";
 import { fromHome } from "./fromForYou";
 import { greyedReason, LANE_ACTION_CALLS, useStillAsking, type LaneActionCall } from "./laneActions";
 import { ConfirmRow } from "./ConfirmRow";
+import { takesCommands } from "./barCommands";
+import { hiveCommandsOf } from "./hiveCommands";
 import { LandConfirm } from "./LandConfirm";
 import { usePhoneWidth } from "./phone";
 import { useRemote } from "./remote";
@@ -452,7 +454,12 @@ export function ForYouEntry({
       <div id={bodyId} className={styles.body} hidden={!open}>
         {/* The form asks the question itself, so the line would only repeat it. */}
         {answered && item.pending ? (
-          <PendingCard item={item.pending} onError={setError} placement="entry" files={{ cardId: item.card.id }} />
+          <PendingCard item={item.pending} onError={setError} placement="entry" files={{ cardId: item.card.id }}
+            commands={{
+              hive: hiveCommandsOf(actions, (action) => void press(action, false, true)),
+              claude: takesCommands({ lane: item.card.lane, amendment: null }) ? { cardId: item.card.id } : null,
+            }}
+          />
         ) : (
           lineInHead && open ? null : <p className={styles.text}>{item.text}</p>
         )}

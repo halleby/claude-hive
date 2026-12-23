@@ -6,6 +6,8 @@ import type {
   FolderCompletions,
   FileMatches,
   FileSource,
+  CommandList,
+  CommandSource,
   AnswerBody,
   ChatAnswerBody,
   ApiError,
@@ -231,6 +233,12 @@ export const api = {
   // Both return the whole board, with the project as it now stands.
   addProject: (body: AddProjectBody) => request<AddProjectResponse>("POST", "/projects", body),
   folders: (path: string) => request<FolderCompletions>("GET", `/folders?path=${encodeURIComponent(path)}`),
+  // A box's / list: the commands Claude Code reports for a card's worktree or a project's checkout.
+  commands: (source: CommandSource) =>
+    request<CommandList>(
+      "GET",
+      "cardId" in source ? `/cards/${encodeURIComponent(source.cardId)}/commands` : `/projects/${encodeURIComponent(source.projectId)}/commands`,
+    ),
   // A box's @ list: the best matches for `query` in a card's or a project's files.
   files: (source: FileSource, query: string) =>
     request<FileMatches>(

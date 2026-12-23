@@ -26,6 +26,7 @@ import { LaneActionDoneProvider, actionOf, laneActionsFor, type LaneActionCalls 
 import { LaneBar, SpecStateLine, TurnStatusLine, turnStatusText } from "../components/LaneBar";
 import { ChatLine } from "../components/ChatLog";
 import { ChatRow, chatRowLine, messageCount } from "../components/ChatRow";
+import { BarCommands, useCardCommands } from "../components/barCommands";
 import { PendingCard } from "../components/PendingCard";
 import { FoldPanel } from "../components/ui/FoldPanel";
 import { YourWords } from "../components/YourWords";
@@ -45,6 +46,7 @@ import { DonePanel, ShipPanel, showsTryItSkipped } from "../components/ShipPanel
 import { TestGuide, TryItPanel, WorktreeFold } from "../components/TryItPanel";
 import { LiveTestGuide } from "../components/TestGuide";
 import { addFailLine, failedLines, outcomeParts, removeFailLine } from "../components/outcome";
+import { onlyCommandWord } from "../components/ui/commandWord";
 import { TryItFeedback } from "../components/TryItFeedback";
 import { dropUnsent, saveUnsent } from "../components/unsentText";
 import { useShipPlan } from "../components/useShipPlan";
@@ -324,6 +326,7 @@ export function showsWorkingLayout(detail: CardDetail): boolean {
  */
 function LaneColumns({
   layout,
+  commands,
   lead,
   bar,
   chat,
@@ -331,13 +334,15 @@ function LaneColumns({
   children,
 }: {
   layout: Layout;
+  /** What the bar offers, for the `/` lists of the boxes in the columns; left out, no box here lists commands. */
+  commands?: { detail: CardDetail; actions: LaneActionState[] };
   lead?: ReactNode;
   bar?: ReactNode;
   chat?: ReactNode;
   workClassName?: string;
   children: ReactNode;
 }) {
-  return (
+  const columns = (
     <div className={styles.columns} data-layout={layout}>
       {lead}
       {bar}
@@ -345,6 +350,7 @@ function LaneColumns({
       <div className={workClassName}>{children}</div>
     </div>
   );
+  return commands ? <BarCommands {...commands}>{columns}</BarCommands> : columns;
 }
 
 /**
@@ -446,12 +452,13 @@ type ChatRowState = ReturnType<typeof useChatRow>;
  */
 function Lead({ detail }: { detail: CardDetail }) {
   const [error, setError] = useState<string | null>(null);
+  const commands = useCardCommands(detail);
   const last = wayOnLine(detail.chat);
   const line = !detail.pending && last?.kind === "error" ? last : null;
   if (!line && !detail.pending) return null;
   return (
     <div className={styles.lead}>
-      {detail.pending ? <PendingCard item={detail.pending} onError={setError} files={{ cardId: detail.id }} paused={detail.paused != null} /> : null}
+      {detail.pending ? <PendingCard item={detail.pending} onError={setError} files={{ cardId: detail.id }} commands={commands} paused={detail.paused != null} /> : null}
       {line ? <ChatLine item={line} /> : null}
       {error ? (
         <p className={styles.error} role="alert">
@@ -469,10 +476,11 @@ function Lead({ detail }: { detail: CardDetail }) {
  */
 function WideQuestion({ detail }: { detail: CardDetail }) {
   const [error, setError] = useState<string | null>(null);
+  const commands = useCardCommands(detail);
   if (!detail.pending) return null;
   return (
     <div className={styles.lead}>
-      <PendingCard item={detail.pending} onError={setError} files={{ cardId: detail.id }} paused={detail.paused != null} />
+      <PendingCard item={detail.pending} onError={setError} files={{ cardId: detail.id }} commands={commands} paused={detail.paused != null} />
       {error ? (
         <p className={styles.error} role="alert">
           {error}
@@ -579,6 +587,7 @@ function ChatLane({
   return (
     <LaneColumns
       layout={layout}
+      commands={{ detail, actions: shown }}
       lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} /> : null}
       bar={
         <LaneBarSlot
@@ -908,11 +917,13 @@ function TryItView({ live, onMoved }: ViewProps) {
   const reading = detail.turnRunning && detail.sendBack !== null;
   const owedStep = !!detail.owed && detail.owed.when !== "after";
   const untested = setupUnfinished(detail.setup);
+  // A half-typed `/acc` alone is the box's list at work, not feedback: it mustn't grey the very action it looks for.
+  const hasFeedback = (text.trim() !== "" && !onlyCommandWord(text)) || tray.count > 0;
   // Accept & land on main is the main button here, greyed or not, and Send back plain: on the card page only, so the
   // shared rules and Home keep theirs (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Accept is Try it's
   // main button). With words in the box it's greyed, and the bar's reason line says why.
   const actions = wayOnFirst(
-    laneActionsFor(detail, { hasFeedback: text.trim() !== "" || tray.count > 0, imagesBusy: tray.busy }).map((action) =>
+    laneActionsFor(detail, { hasFeedback, imagesBusy: tray.busy }).map((action) =>
       action.id === "accept-land"
         ? { ...action, primary: !detail.owed || detail.owed.when === "after" }
         : action.id === "run-step"
@@ -954,6 +965,7 @@ function TryItView({ live, onMoved }: ViewProps) {
   return (
     <LaneColumns
       layout="side"
+      commands={{ detail, actions: barActions }}
       lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} /> : null}
       bar={<LaneBarSlot cardId={detail.id} actions={barActions} calls={calls} onMoved={onMoved} quiet={quietFor(detail)} paused={detail} />}
       chat={<LaneChat live={live} title={PAST_CHAT_TITLE.tryit ?? "Your call"} actions={actions} row={row} footer={row.stacked ? undefined : feedback} questionOutside={!row.stacked} />}

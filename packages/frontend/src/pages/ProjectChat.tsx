@@ -93,6 +93,7 @@ export function ProjectChat() {
         ) : (
           <ProjectChatPane
             projectId={projectId}
+            projectName={projectName ?? null}
             chatId={chatId}
             live={shown}
             onCreated={created}

@@ -31,6 +31,7 @@ import { RestartGate } from "./restart/gate";
 import { commitOf, ownCheckout } from "./restart/git";
 import { takeRestartRecord } from "./restart/startup";
 import { listRoles, listShared, loadRole } from "./sessions/roles";
+import { SdkCommandLists } from "./sessions/commands";
 import { SdkRunner } from "./sessions/sdkRunner";
 import { SdkTranscripts } from "./sessions/sdkTranscripts";
 import { SdkTrustProbe } from "./sessions/trustProbe";
@@ -172,6 +173,7 @@ const hive = new Hive({
   dataDir: dirname(resolve(dbPath)),
   hiveUrl: `http://localhost:${port}`,
   images,
+  commands: new SdkCommandLists(),
 });
 hiveRef = hive;
 // Next (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to

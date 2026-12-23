@@ -129,6 +129,10 @@ How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
 - **A box's @ list takes its keys first** (`TextBox`'s `files`, `docs/changelog/2026-12-23-file-list-with-at.md`). While
   it's open, Enter and Tab pick, ↑ and ↓ move, and Esc closes the list only. While it's still looking, Enter and Tab do
   nothing. Shift+Enter and Cmd/Ctrl+Enter keep their meaning.
+- **Its / list works the same way** (`TextBox`'s `commands`, `docs/changelog/2026-12-23-command-list-with-slash.md`), with one
+  difference: after other words nothing is highlighted until ↑ or ↓, so Enter still sends, and Tab picks the best match.
+  A pick of the hive's own presses the place's button, and what can't be undone always asks first, in a row that takes
+  the focus.
 - **One-line fields keep the browser's own Enter,** except Waits for's search, where Enter does nothing: it would save
   the idea around it.
 - **A chat's reply box takes the cursor when you arrive,** or when Esc puts your message back in it (below): you open
