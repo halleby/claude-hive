@@ -22,6 +22,7 @@ import { Sessions } from "./pages/Sessions";
 import { Tokens } from "./pages/Tokens";
 import { History } from "./pages/History";
 import { Settings } from "./pages/Settings";
+import { Stats } from "./pages/Stats";
 import { Usage } from "./pages/Usage";
 import "./styles/tokens.css";
 import "./styles/global.css";
@@ -57,6 +58,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/projects" element={<Projects />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/usage" element={<Usage />} />
+                <Route path="/stats" element={<Stats />} />
                 <Route path="/roles" element={<RolePrompts />} />
                 <Route path="/roles/:name" element={<RolePrompts />} />
                 <Route path="/roles/shared/:shared" element={<RolePrompts />} />

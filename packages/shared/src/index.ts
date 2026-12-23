@@ -21,6 +21,7 @@ export * from "./drop";
 export * from "./projectOrder";
 export * from "./result";
 export * from "./adb";
+export * from "./stats";
 import type { ErrorAction, LaneActionState } from "./laneActions";
 import type { VerifyBullet } from "./specChapters";
 import type { ChainEntry, DeletedWith, WaitLink } from "./waits";

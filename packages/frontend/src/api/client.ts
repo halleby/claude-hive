@@ -15,6 +15,7 @@ import type {
   CardSummary,
   ForYouResponse,
   UsageHistory,
+  StatsView,
   UsageInfo,
   NotificationSettingsPatch,
   PlaySoundBody,
@@ -189,6 +190,7 @@ export const api = {
   board: () => request<BoardResponse>("GET", "/board"),
   forYou: () => request<ForYouResponse>("GET", "/for-you"),
   usage: () => request<UsageInfo>("GET", "/usage"),
+  stats: () => request<StatsView>("GET", "/stats"),
   // The phone on adb, in the desktop header (docs/specs/2026-12-14-phone-connection-status-in-the-header.md).
   adb: () => request<AdbStatus>("GET", "/adb"),
   // Next (docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to start next and the work it suggests,

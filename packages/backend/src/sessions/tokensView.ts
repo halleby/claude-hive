@@ -14,17 +14,24 @@ export interface TokensViewInput {
   amendments: { id: string; n: number }[];
 }
 
-const RESUMED = " · resumed after a restart";
+/** How `turnLabel` marks a turn that carries on another: on its own, or behind the kind of turn it resumed. */
+const RESUMED = /(?:^R| · r)esumed after a (?:restart|pause)$/;
 
 /**
- * The kind of turn that rode in the session, from the turn's label; null for the session's own turns. A turn resumed
- * after a restart counts with the kind it resumed, and the spec writer applying a review's findings is its own work.
+ * What a turn's label says it was, without how it was resumed: a turn resumed after a restart or a pause counts with
+ * the kind it resumed. Null for a turn with no kind of its own.
+ */
+export function turnKind(label: string | null): string | null {
+  return label?.replace(RESUMED, "") || null;
+}
+
+/**
+ * The kind of turn that rode in the session, from the turn's label; null for the session's own turns. The spec writer
+ * applying a review's findings is its own work.
  */
 export function rideOf(label: string | null): string | null {
-  if (!label) return null;
-  const kind = label.endsWith(RESUMED) ? label.slice(0, -RESUMED.length) : label;
-  if (kind === "Resumed after a restart" || kind === "Review findings") return null;
-  return kind;
+  const kind = turnKind(label);
+  return kind === "Review findings" ? null : kind;
 }
 
 /** A round's rows as they collect: one per session and kind of turn, in the order of their first turn. */
