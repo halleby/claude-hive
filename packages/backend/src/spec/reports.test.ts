@@ -2,7 +2,7 @@
 // report): the schema asks for them, and a bad set never fails the turn.
 import { describe, expect, it } from "vitest";
 import { plainWords } from "../testing";
-import { howToVerify } from "@hive/shared";
+import { howToVerify, type VerifyBullet } from "@hive/shared";
 import {
   CHECK_SCHEMA, isEmptyCommand, joinBullets, KEEPER_SCHEMA, NOT_REPORTED, parseCheckReport, parseKeeperReport,
   parsePhasesDraftReport, parsePlanReport, parseSeederReport, parseSetupReport, parseTesterReport, PHASES_DRAFT_SCHEMA,
@@ -249,6 +249,14 @@ describe("the tester's report", () => {
     ]);
     expect(joined[1]!.text).toBe(bullets[1]!.markdown);
     expect(NOT_REPORTED).toBe("The tester didn't report on this bullet.");
+  });
+
+  // docs/changelog/2026-12-23-each-bullet-says-who-checks-it.md
+  it("keeps only the tester's bullets, each under its number in the spec", () => {
+    const mixed: VerifyBullet[] = [{ ...bullets[0]!, by: "test" }, bullets[1]!, { ...bullets[2]!, by: "you" }];
+    expect(joinBullets(mixed, [{ n: 1, result: "pass", evidence: "Not mine." }, { n: 2, result: "pass", evidence: "Fine." }])
+      .map(({ n, result }) => ({ n, result }))).toEqual([{ n: 2, result: "pass" }]);
+    expect(unverified(mixed, "Off.").map((b) => b.n)).toEqual([2]);
   });
 
   it("marks every bullet can't verify with one reason, for a tester that didn't run", () => {

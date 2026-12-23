@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { RestartCommit } from "@hive/shared";
+import { gitEnv } from "../git/env";
 
 const run = promisify(execFile);
 
@@ -19,7 +20,7 @@ interface GitResult {
 
 async function git(cwd: string, args: string[], timeoutMs = 0): Promise<GitResult> {
   try {
-    const { stdout, stderr } = await run("git", args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: timeoutMs });
+    const { stdout, stderr } = await run("git", args, { cwd, env: gitEnv(args), maxBuffer: 16 * 1024 * 1024, timeout: timeoutMs });
     return { ok: true, code: 0, stdout, stderr };
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; message: string; code?: number | string };

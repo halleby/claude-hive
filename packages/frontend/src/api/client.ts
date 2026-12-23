@@ -235,7 +235,7 @@ export const api = {
   /** Home's drop: the shown projects in their new order. Answers every project in the order the hive now holds. */
   reorderProjects: (ids: string[]) =>
     request<ProjectsResponse>("PUT", "/projects/order", { projectIds: ids } satisfies ReorderProjectsBody),
-  updateProject: (id: string, body: Pick<UpdateProjectBody, "color" | "icon">) =>
+  updateProject: (id: string, body: Pick<UpdateProjectBody, "color" | "icon" | "landByItself">) =>
     request<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, body satisfies UpdateProjectBody),
   projectIdeas: (id: string) => request<ProjectIdeas>("GET", `/projects/${encodeURIComponent(id)}/ideas`),
   /** The cards an idea may wait for, loops flagged; `forId` is the idea being edited, left out for a new one. */

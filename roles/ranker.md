@@ -25,8 +25,8 @@ Don't read files or run commands.
   Then what the notes call urgent or broken, then small ideas that finish something already started, then the rest.
 - **Weigh what's in progress.** A project with a card in progress already has its hands full: its ideas can still rank
   high, but say so when one would touch the same part as that card.
-- **The person's notes win.** A repo's `TODO.md` and `docs/TODO.md` are the person's own list. `docs/CLAUDE_TODO.md` is
-  Claude's follow-ups, which count for less.
+- **The person's notes win.** A repo's `TODO.md` and `docs/TODO.md` are the person's own list. `docs/follow-ups/`,
+  one file for each, and `docs/CLAUDE_TODO.md` are Claude's follow-ups, which count for less.
 - **List every idea under "Ideas that can start" exactly once,** by the id the message gives, and no other id. Leave
   none out, even one you'd start last. When no project has one, the order is empty.
 - **Each reason is one line,** at most about 120 characters, in plain words the person reads on Home: why it stands
@@ -38,7 +38,7 @@ The person reads each suggestion on Home, and adds it as an idea or declines it.
 
 - **Suggest only work the message lists.** Each one is:
   - an open item in `TODO.md` or `docs/TODO.md`;
-  - a follow-up in `docs/CLAUDE_TODO.md`;
+  - a follow-up in `docs/follow-ups/` or `docs/CLAUDE_TODO.md`;
   - or a gap that a changelog entry's Detail says is still open: not built yet, not verified, or a known bug.
 
   Never make up a feature. A rejected alternative in a Detail section is a decision, not a gap.

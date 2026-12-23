@@ -1,0 +1,247 @@
+// What the hive does without a press since 2026-12-23: the first review of a ready spec, the recommended answers on a
+// small card, and a landing on a project that lands by itself. Driven through a fake runner on a throwaway repo.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { HiveDb } from "./db";
+import { EventHub } from "./events";
+import * as git from "./git";
+import { Hive, isInstructionFile } from "./hive";
+import type { Role } from "./sessions/types";
+import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult } from "./testing";
+
+const brief = {
+  title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
+  whatDoneLooksLike: ["Each printer has a size"], outOfScope: [], openPoints: [],
+};
+const plan = {
+  status: "done", blockedReason: null, steps: [{ title: "Add it", detail: "A size.", chunk: "core", check: "unit test" }],
+  chunks: [{ name: "core", owns: ["fonts.txt"], model: "opus" }], tests: ["clamps"],
+};
+const built = { status: "done", blockedReason: null, summary: "Added fonts.", departures: [], issues: [], decisions: [] };
+const clean = { status: "done", blockedReason: null, summary: "Looks right.", bugs: [], issues: [] };
+const message = { status: "done", blockedReason: null, subject: "Printers get a font size", body: "Each keeps its own." };
+const finding = { kind: "decision", category: "UX", where: "Outcome", stakes: "Unclear.", options: ["A", "B"] };
+
+describe("what the hive does by itself", { timeout: process.platform === "win32" ? 150_000 : 30_000 }, () => {
+  let db: HiveDb;
+  let hub: EventHub;
+  let runner: FakeRunner;
+  let hive: Hive;
+  let repo: TempRepo;
+  let format: ReturnType<typeof makeSpecFormat>;
+
+  const role = (name: string): Role =>
+    ({ name, model: "opus", kind: ["spec-reviewer", "committer"].includes(name) ? "one-off" : "work", instructions: `Be the ${name}.` });
+
+  beforeEach(() => {
+    db = new HiveDb(":memory:");
+    hub = new EventHub();
+    runner = new FakeRunner();
+    format = makeSpecFormat();
+    repo = makeRepo();
+    hive = new Hive({
+      db, hub, git, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir, today: () => "2026-12-23",
+    });
+  });
+  afterEach(() => {
+    hive.close();
+    repo.cleanup();
+    format.cleanup();
+    db.close();
+  });
+
+  const turnsOf = (name: string) => runner.turns.filter((t) => t.request.role.name === name);
+  const notes = (id: string, lane: "spec" | "ship") => db.chatFor(id, lane).flatMap((c) => (c.kind === "message" && c.from === "hive" ? [c.text] : []));
+  const report = (findings: unknown[]) => ({ kind: "ok" as const, report: { status: "done", blockedReason: null, summary: "", findings } });
+
+  /** A card in Spec, its writer's first turn still running with the spec on disk. */
+  async function writing(size: "minor" | "small" | "large" = "small", leaveOut: { lane: "plan" | "check" | "tryit"; reason: string }[] = []) {
+    await hive.addProject(repo.root);
+    const project = hive.board().projects[0]!;
+    const { id } = hive.createCard(project.id, "Font", "Make the printer font adjustable.");
+    await hive.moveCard(id, "refine");
+    await waitFor(() => hive.card(id).setup?.status === "done");
+    const po = runner.last;
+    await po.request.hiveTools!.writeBrief!(brief);
+    await po.request.hiveTools!.sizeCard!({ size, sizeReason: "One setting.", route: "spec", routeReason: "Nothing to see.", skip: leaveOut });
+    po.handlers.onSessionCreated();
+    await po.end();
+    await hive.good(id, { skipMockup: true });
+    const writer = runner.last;
+    const worktree = hive.card(id).worktreePath!;
+    const path = join(worktree, hive.card(id).spec!.path);
+    writeFileSync(path, withResult("# Printer font size\n\nThe spec.\n"));
+    writer.handlers.onSessionCreated();
+    return { id, writer, worktree, path, project };
+  }
+
+  // docs/changelog/2026-12-23-the-spec-s-review-starts-by-itself.md
+  describe("the first review", () => {
+    it("starts when the writer ends its turn ready, and leaves Sign off to you", async () => {
+      const { id, writer } = await writing();
+      await writer.request.hiveTools!.setStatus!({ status: "ready" });
+      await writer.end();
+      expect(turnsOf("spec-reviewer")).toHaveLength(1);
+      expect(hive.card(id)).toMatchObject({ lane: "spec", state: "working", spec: { review: "running", signoffAfterReview: false } });
+      expect(notes(id, "spec").at(-1)).toBe("The spec is ready, so its review started by itself. Sign off is yours.");
+      await runner.last.end(report([]));
+      expect(hive.card(id)).toMatchObject({ lane: "spec", state: "needs-you", spec: { review: "fresh" } });
+    });
+
+    it("doesn't start on a turn that says waiting or nothing, nor again after your change to a reviewed spec", async () => {
+      const { id, writer, path } = await writing();
+      await writer.end();
+      expect(turnsOf("spec-reviewer")).toHaveLength(0);
+      hive.sendMessage(id, "Go on.");
+      await runner.last.request.hiveTools!.setStatus!({ status: "waiting", waitingFor: "the font" });
+      await runner.last.end();
+      expect(turnsOf("spec-reviewer")).toHaveLength(0);
+      hive.sendMessage(id, "Any font.");
+      await runner.last.request.hiveTools!.setStatus!({ status: "ready" });
+      await runner.last.end();
+      expect(turnsOf("spec-reviewer")).toHaveLength(1);
+      await runner.last.end(report([]));
+      hive.sendMessage(id, "Say 12 pt.");
+      writeFileSync(path, withResult("# Printer font size\n\nThe spec, 12 pt.\n"));
+      await runner.last.request.hiveTools!.setStatus!({ status: "ready" });
+      await runner.last.end();
+      expect(turnsOf("spec-reviewer")).toHaveLength(1);
+      expect(hive.card(id).spec?.review).toBe("stale");
+    });
+  });
+
+  // docs/changelog/2026-12-23-small-cards-take-the-recommended-answers.md
+  describe("the recommended answers", () => {
+    const question = (labels: string[], multiSelect = false) => ({
+      questions: [{ question: "Which size do old printers get?", header: "Size", multiSelect, options: labels.map((label) => ({ label, description: "" })) }],
+    });
+    const ask = (turn: typeof runner.last, input: object) =>
+      turn.handlers.canUseTool("AskUserQuestion", input as Record<string, unknown>, new AbortController().signal);
+
+    /** The writer applies a review with one decision. */
+    async function applying(size: "small" | "large") {
+      const { id, writer } = await writing(size);
+      await writer.end();
+      hive.review(id);
+      await runner.last.end(report([finding]));
+      return { id, writer: runner.last };
+    }
+
+    it("are taken on a small card, recorded as decided for you, and said in the chat", async () => {
+      const { id, writer } = await applying("small");
+      expect(writer.request.message).toContain("the hive answers with each option you mark (Recommended)");
+      const answer = await ask(writer, question(["12 pt (Recommended)", "Ask each time"]));
+      expect(answer).toMatchObject({
+        behavior: "allow", updatedInput: { answers: { "Which size do old printers get?": "12 pt (Recommended)" } },
+      });
+      expect(hive.card(id)).toMatchObject({ pending: null, state: "working" });
+      expect(hive.card(id).decisions).toEqual([expect.objectContaining({
+        lane: "spec", what: "Which size do old printers get? 12 pt", alternative: "Ask each time", source: "spec writer",
+      })]);
+      expect(notes(id, "spec").at(-1)).toBe("The card is small, so the hive took the recommended answer: " +
+        "“Which size do old printers get?” 12 pt. Write here to change one.");
+    });
+
+    it("aren't taken when nothing is recommended", async () => {
+      const small = await applying("small");
+      void ask(small.writer, question(["12 pt", "Ask each time"]));
+      await waitFor(() => hive.card(small.id).pending !== null);
+      expect(hive.card(small.id).decisions).toEqual([]);
+    });
+
+    it("aren't taken on a large card", async () => {
+      const { id, writer } = await applying("large");
+      expect(writer.request.message).not.toContain("the hive answers with each option");
+      void ask(writer, question(["12 pt (Recommended)", "Ask each time"]));
+      await waitFor(() => hive.card(id).pending !== null);
+    });
+
+    it("aren't taken in a turn you started by writing", async () => {
+      const { id, writer } = await writing("small");
+      await writer.end();
+      hive.sendMessage(id, "What about old printers?");
+      void ask(runner.last, question(["12 pt (Recommended)", "Ask each time"]));
+      await waitFor(() => hive.card(id).pending !== null);
+    });
+  });
+
+  // docs/changelog/2026-12-23-a-project-can-land-by-itself.md
+  describe("landing by itself", () => {
+    /** A card built and through Check: in Try it, or on to Ship when its route leaves Try it out. */
+    async function checked(opts: { file?: string; skipTryIt?: boolean; on?: boolean } = {}) {
+      const w = await writing("small", opts.skipTryIt ? [{ lane: "tryit", reason: "Nothing to try." }] : []);
+      if (opts.on !== false) hive.updateProject(w.project.id, { landByItself: true });
+      await w.writer.end();
+      hive.review(w.id);
+      await runner.last.end(report([]));
+      await hive.signoff(w.id);
+      await runner.last.end({ kind: "ok", report: plan });
+      await waitFor(() => turnsOf("developer").length === 1);
+      const file = join(w.worktree, opts.file ?? "fonts.txt");
+      mkdirSync(join(file, ".."), { recursive: true });
+      writeFileSync(file, "12 pt\n");
+      turnsOf("developer")[0]!.handlers.onSessionCreated();
+      await turnsOf("developer")[0]!.end({ kind: "ok", report: built });
+      await waitFor(() => turnsOf("reviewer").length === 1);
+      await turnsOf("reviewer")[0]!.end({ kind: "ok", report: clean });
+      await waitFor(() => hive.card(w.id).lane === (opts.skipTryIt ? "ship" : "tryit"));
+      return w;
+    }
+    async function landed(id: string) {
+      await waitFor(() => turnsOf("committer").length === 1);
+      await turnsOf("committer")[0]!.end({ kind: "ok", report: message });
+      await waitFor(() => hive.card(id).lane === "done");
+    }
+
+    it("lands after your Accept, with no press of Land on main", async () => {
+      const { id } = await checked();
+      await hive.accept(id);
+      await landed(id);
+      expect(notes(id, "ship")).toContain("The project lands by itself, so nobody pressed Land on main.");
+      expect(repo.git("log", "-1", "--format=%s", "main").trim()).toBe(message.subject);
+    });
+
+    it("lands after a clean Check when the route leaves out Try it", async () => {
+      const { id } = await checked({ skipTryIt: true });
+      await landed(id);
+    });
+
+    it("waits for you when the card changes what later sessions follow, and Ship names the files", async () => {
+      const { id } = await checked({ file: ".claude/settings.json" });
+      await hive.accept(id);
+      await waitFor(() => notes(id, "ship").some((n) => n.startsWith("The project lands by itself, but")));
+      expect(notes(id, "ship").at(-1)).toBe("The project lands by itself, but this card waits for you. " +
+        "It changes .claude/settings.json, which later sessions follow. Press Land on main.");
+      expect((await hive.shipPlan(id)).instructions).toEqual([".claude/settings.json"]);
+      await waitFor(() => hive.card(id).state === "needs-you");
+      expect(turnsOf("committer")).toHaveLength(0);
+    });
+
+    it("waits for you when Land on main would ask first: the setup didn't finish", async () => {
+      const { id } = await checked();
+      db.updateCard(id, { setup: { ...hive.card(id).setup!, status: "failed" } });
+      await hive.accept(id);
+      await waitFor(() => hive.card(id).state === "needs-you");
+      expect(notes(id, "ship").at(-1)).toContain("this card waits for you. Land with no tests?");
+    });
+
+    it("is off for a project until you turn it on", async () => {
+      const { id } = await checked({ on: false });
+      expect(hive.board().projects[0]!.landByItself).toBe(false);
+      await hive.accept(id);
+      await settle();
+      expect(hive.card(id)).toMatchObject({ lane: "ship", state: "needs-you" });
+      expect(turnsOf("committer")).toHaveLength(0);
+      expect(() => hive.updateProject(hive.board().projects[0]!.id, { landByItself: "yes" as unknown as boolean }))
+        .toThrow(expect.objectContaining({ status: 400 }));
+    });
+  });
+
+  it("knows the files later sessions obey", () => {
+    for (const path of ["CLAUDE.md", "packages/a/CLAUDE.md", ".claude/settings.json", "a/.claude/skills/x.md", ".mcp.json", "docs/hive/rulebook.md"]) {
+      expect(isInstructionFile(path)).toBe(true);
+    }
+    for (const path of ["docs/CLAUDE_TODO.md", "NOTCLAUDE.md", "src/claude/x.ts", "docs/rulebook.md"]) expect(isInstructionFile(path)).toBe(false);
+  });
+});

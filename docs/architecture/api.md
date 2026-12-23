@@ -68,7 +68,7 @@ PUT    /api/projects/:id/rulebook        Save { groups, seen, over? }: { kind: s
 GET    /api/rules  · POST · PATCH         Planned: the shared rulebook and suggested rules
 GET    /api/projects · POST               Projects in board order; POST { path, create? } adds one, and answers { missing } for a folder that doesn't exist
 PUT    /api/projects/order                Reorder { projectIds }: the shown projects in their new order, fitted into their stored places with shared fillSlots so a hidden project keeps its own; 400 unless distinct strings; routed before the /projects/:id guard; answers every project, and sends one projects.reordered when the order changed
-PATCH  /api/projects/:id                  Change its color and icon { color?, icon? }; notify is still accepted and stored, but nothing reads it
+PATCH  /api/projects/:id                  Change its color, icon and Land by itself switch { color?, icon?, landByItself? }; notify is still accepted and stored, but nothing reads it
 POST   /api/projects/:id/check            Run the trust probe again
 GET    /api/projects/:id/removal          What removing it would delete: { cards, unlanded, chats }, counted without fetching
 GET    /api/projects/:id/ideas            One project's ideas, oldest first, each with its text and the chat it came from: { project, ideas }

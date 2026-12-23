@@ -11,6 +11,7 @@ import { Rulebook } from "../components/Rulebook";
 import { TrustWarning } from "../components/TrustWarning";
 import { Button } from "../components/ui/Button";
 import { Icon } from "../components/ui/Icon";
+import { Switch } from "../components/ui/Switch";
 import { applyProjectEvent } from "../components/projectList";
 import styles from "./Projects.module.css";
 
@@ -70,6 +71,21 @@ function ProjectRow({ project, open, onToggle, onProject, onBoard, onRemoved }: 
   const [count, setCount] = useState<Count>({ state: "counting" });
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [landError, setLandError] = useState<string | null>(null);
+  const [savingLand, setSavingLand] = useState(false);
+
+  async function setLandByItself(landByItself: boolean) {
+    setSavingLand(true);
+    setLandError(null);
+    try {
+      onProject(await api.updateProject(project.id, { landByItself }));
+    } catch (err) {
+      setLandError(err instanceof Error ? err.message : "Could not change the switch.");
+    } finally {
+      setSavingLand(false);
+    }
+  }
+
   function close() {
     setConfirming(false);
     setRemoveError(null);
@@ -164,6 +180,20 @@ function ProjectRow({ project, open, onToggle, onProject, onBoard, onRemoved }: 
       <div id={bodyId} className={styles.body} hidden={!open}>
         <TrustWarning project={project} onBoard={onBoard} />
         <Rulebook project={project} onView={setRulebook} />
+        <div className={styles.landing}>
+          <Switch
+            label="Land by itself"
+            description="A card you accept, or one that skips Try it, lands on main without Land on main. In a repo with a remote it also pushes. Anything Land on main would ask first still waits for you."
+            checked={project.landByItself === true}
+            disabled={savingLand}
+            onChange={(on) => void setLandByItself(on)}
+          />
+          {landError ? (
+            <p className={styles.confirmError} role="alert">
+              {landError}
+            </p>
+          ) : null}
+        </div>
         {confirming ? (
           <div className={styles.confirm} role="group" aria-label={`Remove ${project.name}`} data-takes-escape>
             <p>{question}</p>

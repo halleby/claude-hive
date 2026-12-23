@@ -10,6 +10,7 @@ import { realpath } from "node:fs/promises";
 import { sep } from "node:path";
 import { promisify } from "node:util";
 import { CARD_PORTS } from "@hive/shared";
+import { endTree } from "./shell";
 import { makeProcessReader, startedAt, type WinProcess } from "./windowsProcesses";
 
 const run = promisify(execFile);
@@ -172,7 +173,9 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * The Windows sweep: netstat is read once for every port, and a sweep that finds no listener starts no PowerShell.
  * Then one PowerShell call reads the process list and the listeners' folders, and each listener that is the card's
- * (`windowsListenerInside`) has its tree ended at once, since taskkill without `/F` only asks a window to close.
+ * (`windowsListenerInside`) has its tree ended at once by the tree ender Stop uses, which goes on until nothing of the
+ * tree is alive. taskkill's `/T` missed what a listener started while it ended
+ * (docs/changelog/2026-12-23-leftover-listeners-end-with-all-they-started.md).
  */
 async function stopWindowsListeners(ports: number[], inside: string): Promise<StoppedListener[]> {
   let netstat: string;
@@ -196,8 +199,7 @@ async function stopWindowsListeners(ports: number[], inside: string): Promise<St
   })));
   const found = listening.filter(({ pid }) =>
     windowsListenerInside(pid, folders.get(pid) ?? null, inside, report.processes));
-  await Promise.all(found.map(({ pid }) =>
-    run("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }).catch(() => undefined)));
+  await endTree(found.map(({ pid }) => pid));
   return found;
 }
 
@@ -214,7 +216,7 @@ export const lsofPorts: PortService = {
 
   async stopListeners(ports, worktree, graceMs = 5000) {
     const inside = await realpath(worktree).catch(() => worktree);
-    // No gentle stop on Windows: taskkill ends each listener's whole tree at once.
+    // No gentle stop on Windows: the tree ender ends each listener's whole tree at once.
     if (WINDOWS) return stopWindowsListeners(ports, inside);
     const found: StoppedListener[] = [];
     for (const port of ports) {

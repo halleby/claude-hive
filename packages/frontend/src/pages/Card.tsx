@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, wayOnLine, landQuestion, setupUnfinished, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, wayOnLine, landQuestion, setupUnfinished, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Decision, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
@@ -749,12 +749,30 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
           <PutBackLine cardId={detail.id} route={detail.route} signedOffBefore={detail.signedOffBefore} onChanged={onMoved} />
           <KeepMockupLine detail={detail} />
           <AmendmentBand amendment={detail.amendment} />
+          <DecidedForYou decisions={detail.decisions.filter((decision) => decision.lane === "spec")} />
         </div>
         <div className={styles.specBody}>
           {detail.spec ? <SpecView spec={detail.spec} /> : <p className={styles.muted}>The spec writer is writing the spec…</p>}
         </div>
       </Panel>
     </ChatLane>
+  );
+}
+
+/** The answers the hive took for a minor or small card, so you read them before you sign off. Nothing without one. */
+export function DecidedForYou({ decisions }: { decisions: Decision[] }) {
+  if (decisions.length === 0) return null;
+  return (
+    <section className={styles.decided} aria-label="Decided for you">
+      <h3>Decided for you</h3>
+      <ul>
+        {decisions.map((decision) => (
+          <li key={decision.id}>
+            {decision.what} <span className={styles.muted}>Instead of: {decision.alternative}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

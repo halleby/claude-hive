@@ -109,6 +109,14 @@ export const HIVE_TOOLS = {
       "what you're waiting for in waitingFor. Each call replaces the one before. It never moves the card.",
     shape: statusShape,
   },
+  run_tests: {
+    description:
+      "Run the project's whole test suite in this worktree, with the command the setup found. The hive runs one full " +
+      "suite at a time across all its cards, since two at once slow each other down until tests fail on their time " +
+      "limits. It answers with the result, or after a few minutes with where the run stands: call it again to go on " +
+      "waiting for the same run. Your turn's end stops it. Run single test files yourself.",
+    shape: {},
+  },
   // The whole add rule rides here, since every turn sends it and a chat keeps the instructions of its first turn.
   add_idea: {
     description:

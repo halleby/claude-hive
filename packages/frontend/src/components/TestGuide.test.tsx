@@ -36,6 +36,24 @@ function Harness({ detail, reading = false, onReload = () => {} }: { detail: Car
 afterEach(() => vi.restoreAllMocks());
 
 describe("LiveTestGuide", () => {
+  // docs/changelog/2026-12-23-each-bullet-says-who-checks-it.md
+  it("lists your bullets first, then the tester's, then the ones tests check", () => {
+    const spec = "# T\n\n## Outcome\n\n**How to verify:**\n\n- Open it. Checked by: the tester.\n- It refuses the 33rd. Checked by: a test.\n- Print it. Checked by: you.\n";
+    const tester = {
+      outcome: "checked", reason: "", summary: "", mockup: null, app: [], shared: [], issues: [],
+      bullets: [{ n: 1, key: "Open it. Checked by: the tester.", text: "", result: "pass", evidence: "ok" }],
+    };
+    const detail = { ...card({}, spec), check: { round: 2, summary: "", bugs: [], smallBugs: [], tester } } as unknown as CardDetail;
+    render(<Harness detail={detail} />);
+    const headings = ["Yours to try", "The tester passed 1, in Check round 2", "Tests check 1, read in Check round 2"];
+    for (const heading of headings) expect(screen.getByText(heading)).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((li) => [li.getAttribute("value"), li.textContent!.replace(/^PassFail/, "")])).toEqual([
+      ["3", "Print it. Checked by: you."],
+      ["1", "Open it. Checked by: the tester."],
+      ["2", "It refuses the 33rd. Checked by: a test."],
+    ]);
+  });
+
   it("counts the ticks", async () => {
     vi.spyOn(api, "setTick").mockResolvedValue({ ok: true });
     render(<Harness detail={card()} />);

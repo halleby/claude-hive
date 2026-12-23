@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LANES, resultOf } from "@hive/shared";
+import { LANES, PRICES, priceFor, resultOf } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -39,6 +39,35 @@ function hiveWith(entries: RoleEntry[], shared?: () => ReturnType<typeof listSha
     specFormatDir: "/formats",
   });
 }
+
+// docs/changelog/2026-12-23-every-role-s-model-has-a-price.md
+describe("the roles' models", () => {
+  const families = [...new Set(listRoles(ROLES_DIR).flatMap((e) => ("role" in e ? [e.role.model] : [])))];
+
+  it("have a price, by their family or their full id", () => {
+    expect(families.length).toBeGreaterThan(0);
+    for (const model of families) {
+      const priced = model.startsWith("claude-") ? priceFor(model) : PRICES.find((p) => p.family.toLowerCase() === model);
+      expect(priced, model).toBeTruthy();
+    }
+  });
+
+  // An alias such as `opus` runs as the newest model Claude Code knows, so a new release of it can bring one with no price.
+  it("have a price for the newest model of each family the installed Claude Code names", () => {
+    const at = join(ROLES_DIR, "..", "node_modules", "@anthropic-ai");
+    const binaries = readdirSync(at).filter((d) => d.startsWith("claude-agent-sdk-"))
+      .map((d) => ["claude.exe", "claude"].map((f) => join(at, d, f)).find((f) => existsSync(f))).filter((f) => !!f);
+    expect(binaries.length).toBeGreaterThan(0);
+    const newest = new Map<string, [number, number]>();
+    for (const file of binaries) {
+      for (const [, family, major, minor] of readFileSync(file!, "latin1").matchAll(/claude-(opus|sonnet|haiku|fable)-(\d+)-(\d{1,2})(?!\d)/g)) {
+        const held = newest.get(family!) ?? [0, 0];
+        if (Number(major) > held[0] || (Number(major) === held[0] && Number(minor) > held[1])) newest.set(family!, [Number(major), Number(minor)]);
+      }
+    }
+    for (const [family, [major, minor]] of newest) expect(priceFor(`claude-${family}-${major}-${minor}`), `${family} ${major}.${minor}`).not.toBeNull();
+  });
+});
 
 describe("reading roles/", () => {
   it("keeps the front matter's lane", () => {

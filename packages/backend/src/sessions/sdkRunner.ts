@@ -124,6 +124,16 @@ function hiveToolList(tools: HiveTools) {
       async (args) => ({ content: [{ type: "text" as const, text: await setStatus(args) }] }),
     ));
   }
+  if (tools.runTests) {
+    const runTests = tools.runTests;
+    const { description, shape } = HIVE_TOOLS.run_tests;
+    list.push(tool(
+      "run_tests",
+      description,
+      shape,
+      async () => ({ content: [{ type: "text" as const, text: await runTests() }] }),
+    ));
+  }
   if (tools.addIdea) {
     const addIdea = tools.addIdea;
     const { description, shape } = HIVE_TOOLS.add_idea;
@@ -145,6 +155,7 @@ export function hiveToolNames(tools: HiveTools): string[] {
     ...(tools.copyLocalFiles ? ["mcp__hive__copy_local_files"] : []),
     ...(tools.setMockup ? ["mcp__hive__set_mockup"] : []),
     ...(tools.setStatus ? ["mcp__hive__set_status"] : []),
+    ...(tools.runTests ? ["mcp__hive__run_tests"] : []),
     ...(tools.addIdea ? ["mcp__hive__add_idea"] : []),
   ];
 }
@@ -233,6 +244,8 @@ export function describeTool(name: string, input: Record<string, unknown>, cwd: 
       return "copying local files…";
     case "mcp__hive__set_mockup":
       return "updating the mockup…";
+    case "mcp__hive__run_tests":
+      return "running the whole test suite…";
     case "mcp__hive__add_idea":
       return "adding an idea…";
     case "Read":

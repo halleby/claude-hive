@@ -50,6 +50,15 @@ describe("ShipPanel", () => {
     expect(screen.queryAllByRole("button")).toHaveLength(0);
   });
 
+  // docs/changelog/2026-12-23-a-landing-names-changed-instructions.md
+  it("names the files later sessions follow, and says nothing when the card changes none", () => {
+    const { rerender } = render(<ShipPanel plan={{ ...clean, instructions: ["CLAUDE.md", ".claude/settings.json"] }} error={null} />);
+    expect(screen.getByText(/This card changes what later sessions follow/)).toBeInTheDocument();
+    expect(screen.getByText(".claude/settings.json")).toBeInTheDocument();
+    rerender(<ShipPanel plan={{ ...clean, instructions: [] }} error={null} />);
+    expect(screen.queryByText(/later sessions follow/)).toBeNull();
+  });
+
   it("lists uncommitted files, the queue and a no-tests warning", () => {
     render(
       <ShipPanel

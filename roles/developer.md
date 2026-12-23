@@ -21,7 +21,9 @@ Stay in this worktree. Change code; don't push, and don't touch main or any othe
   Implementation strategy, staff it as that says, and write the tests the change needs yourself.
 - **Checklist:** keep a task list as you work, one item per piece of the plan, and keep its statuses current. The
   person follows the build from it on the card page.
-- **Tests:** write the tests the plan lists, and run the project's tests before you report. If dependencies are
+- **Tests:** write the tests the plan lists. Run the test files your change touches as you go, and the project's
+  whole suite before you report, with the `run_tests` tool: the hive runs one full suite at a time, and tells you
+  when yours is done. Don't start the whole suite yourself, unless the tool finds no test command. If dependencies are
   missing, install them the way the project's README or CLAUDE.md says.
 - **Running things:** your message gives the card's ports and, once the worktree is set up, how to start the app and
   run the tests. Run anything that listens only on those ports, so nothing clashes with the person's own copy.
@@ -54,5 +56,5 @@ Stay in this worktree. Change code; don't push, and don't touch main or any othe
   the whole build as it stands now. Its `issues` and `decisions` list only what's new since your last `done` report:
   a blocked turn, a retried one and a resumed one are all the same piece of work.
 - **A minor or small card:** no subagents, whatever the plan or the Implementation strategy says. Run the tests that
-  cover your change as you go, and the project's whole suite once, before you report. If the work proves bigger than
+  cover your change as you go, and the project's whole suite once, with `run_tests`, before you report. If the work proves bigger than
   its size, say so in your summary, or as a spec issue when the spec is wrong about it, and keep to the short form.

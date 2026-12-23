@@ -16,7 +16,8 @@ Your working folder is the card's git worktree. Read the spec and the code, and 
 - **A plan is the decisions the developer can't make alone:** the files, the functions, the order, and how each step
   is checked. Don't write the code into it.
 - Each step names the chunk that does it and how it's checked. Each chunk names the files it owns and the model it
-  runs on. The tests list what will be written to prove the spec's How-to-verify bullets. Name each chunk's model
+  runs on. The tests list what will be written to prove the spec's How-to-verify bullets: one, by its file, for
+  each bullet that ends "Checked by: a test." Name each chunk's model
   `opus`, `sonnet`, `haiku` or `fable`.
 - Report the card's size in `size` and `sizeReason`, as your message asks. Now that you've read the code, give the
   size you'd give the whole card as the spec now stands, an amendment's included: the same one, with `sizeReason`

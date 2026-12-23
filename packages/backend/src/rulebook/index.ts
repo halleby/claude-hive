@@ -7,6 +7,7 @@ import {
 import type { HiveDb } from "../db";
 import type { EventHub } from "../events";
 import type { FileCommit, MainBase, PushResult } from "../git";
+import { MainWrites } from "../git/mainWrites";
 import { HttpError } from "../hive";
 import { changedGroupNames, parseRulebook, roleSlug, writeRulebook } from "./format";
 
@@ -37,6 +38,8 @@ export interface RulebooksDeps {
    * (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, Waiting for what's running).
    */
   gate?: { begin(): () => void };
+  /** The project's one place in line for a write to main, shared with the landings. A line of its own without it. */
+  mainWrites?: MainWrites;
   /** How often every project's rulebook is read again. A minute unless a test says otherwise. */
   refreshMs?: number;
 }
@@ -74,7 +77,11 @@ export class Rulebooks {
   private saving = new Set<string>();
   private timer: NodeJS.Timeout | null = null;
 
-  constructor(private deps: RulebooksDeps) {}
+  private readonly mainWrites: MainWrites;
+
+  constructor(private deps: RulebooksDeps) {
+    this.mainWrites = deps.mainWrites ?? new MainWrites();
+  }
 
   private log(message: string) {
     (this.deps.log ?? console.error)(message);
@@ -162,8 +169,8 @@ export class Rulebooks {
 
   /**
    * Save: one commit on the base that changes only the rulebook, pushed to origin, or moved onto local main without a
-   * remote; then your checkout's main follows when that's safe. One Save per project at a time; it doesn't take Ship's
-   * landing lock, since a non-forced push, or `update-ref` with the old value, refuses a main that moved.
+   * remote; then your checkout's main follows when that's safe. One Save per project at a time. It takes its turn with a
+   * landing's push and a step's line, and doesn't wait for a landing's tests.
    */
   async save(projectId: string, input: unknown): Promise<RulebookSaveResult> {
     const project = this.deps.db.getProject(projectId);
@@ -174,7 +181,7 @@ export class Rulebooks {
     this.saving.add(projectId);
     const endWork = this.deps.gate?.begin();
     try {
-      return await this.saveIn(projectId, project.path, body);
+      return await this.mainWrites.run(projectId, () => this.saveIn(projectId, project.path, body));
     } catch (error) {
       if (error instanceof HttpError) throw error;
       throw new HttpError(409, error instanceof Error ? error.message : String(error));
@@ -225,6 +232,7 @@ export class Rulebooks {
         if (moved !== "updated") throw new HttpError(409, `Main wasn't moved: ${moved}`);
         checkout = "updated";
       }
+      this.mainWrites.wrote(projectId, made.commit);
       const rulebook: Rulebook = {
         path: RULEBOOK_PATH,
         blob: made.blob,

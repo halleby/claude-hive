@@ -243,7 +243,7 @@ describe("project colors and removing a project", () => {
           .toThrow(expect.objectContaining({ status: 400, message: "Pick one of the project icons." }));
       }
       expect(() => hive.updateProject(a.id, {}))
-        .toThrow(expect.objectContaining({ status: 400, message: "Send a color, an icon or a notify switch." }));
+        .toThrow(expect.objectContaining({ status: 400, message: "Send a color, an icon or a switch." }));
       expect(db.getProject(a.id)).toMatchObject({ color: "blue", icon: "anchor" });
     });
 
@@ -419,7 +419,7 @@ describe("project colors and removing a project", () => {
         db.insertProject({ id: "p", name: "flux", path: "/flux", trustWarning: false, color: "teal", icon: "anchor", notify: true });
         events = [];
         const summary = hive.updateProject("p", { notify: false });
-        expect(summary).toEqual({ id: "p", name: "flux", path: "/flux", trustWarning: false, color: "teal", icon: "anchor", notify: false });
+        expect(summary).toEqual({ id: "p", name: "flux", path: "/flux", trustWarning: false, color: "teal", icon: "anchor", notify: false, landByItself: false });
         expect(events).toEqual([{ type: "project.updated", project: summary }]);
         hive.close();
         db.close();
@@ -498,7 +498,7 @@ describe("project colors and removing a project", () => {
       }
       for (const body of [{}, undefined]) {
         expect(() => hive.updateProject(a.id, body as any))
-          .toThrow(expect.objectContaining({ status: 400, message: "Send a color, an icon or a notify switch." }));
+          .toThrow(expect.objectContaining({ status: 400, message: "Send a color, an icon or a switch." }));
       }
       expect(() => hive.updateProject("nope", { color: "green" }))
         .toThrow(expect.objectContaining({ status: 404, message: "No such project." }));

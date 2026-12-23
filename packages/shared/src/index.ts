@@ -751,6 +751,8 @@ export interface ShipPlan {
    * reads as false.
    */
   untested?: boolean;
+  /** Files the card changes that later sessions obey: any CLAUDE.md, `.claude/`, `.mcp.json`, the rulebook. Missing reads as none. */
+  instructions?: string[];
 }
 
 // ---------- Board ----------
@@ -974,6 +976,8 @@ export interface ProjectSummary {
   icon: ProjectIcon;
   /** Its cards notify you on macOS when they need you (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md). */
   notify: boolean;
+  /** An accepted card, and one whose route leaves out Try it, lands without your press. Missing reads as off. */
+  landByItself?: boolean;
 }
 
 export interface CardSummary {
@@ -1093,7 +1097,8 @@ export interface TurnStatus {
 /** What a waiting card shows on its tiles and in its chat: see `CardSummary.waiting`. */
 export type CardWaiting =
   | { kind: "limit"; name: string; resetsAt: string | null }
-  | { kind: "api"; attempt: 1 | 2 | 3; of: 3; at: string }
+  /** `of` is null once the first three tries are over and the hive tries every 30 minutes, for a day. */
+  | { kind: "api"; attempt: number; of: 3 | null; at: string }
   /**
    * The card holds a turn until the hive restarts (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md):
    * "Waits for the restart". Wins over any other wait.
@@ -1717,12 +1722,13 @@ export interface ProjectsResponse {
 
 /**
  * Change a project (PATCH /api/projects/:id): its color, any palette key, its icon, any of PROJECT_ICONS' ids (either
- * may be one another project uses), its notification switch, or any mix of them. At least one is required.
+ * may be one another project uses), its notification switch, its Land by itself switch, or any mix of them. At least one is required.
  */
 export interface UpdateProjectBody {
   color?: ProjectColor;
   icon?: ProjectIcon;
   notify?: boolean;
+  landByItself?: boolean;
 }
 
 /**

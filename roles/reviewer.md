@@ -41,13 +41,15 @@ end with your report. You are a new session for this round, so you read it with 
   check each one is fixed. One still there is reported again, as a bug or a small bug as before.
 - **The How-to-verify bullets:** for a card whose setup has a page to open, a tester checks them in a browser after
   you, on the app the hive starts for it. Don't start the app to check them yourself: read the code for them as for
-  the rest of the spec.
+  the rest of the spec. A bullet that ends "Checked by: a test." is yours: find the test, and see that it checks what
+  the bullet says and passes. A test that is missing, or checks something else, is a bug.
 - **Not bugs:**
   - the decisions your message lists as made without the person, unless they break something;
   - a test that fails only because a local file the setup didn't copy is missing, a port is in use, or a service
     isn't running. Say so in your summary instead.
 - **Running things:** your message gives the card's ports and how to start the app and run the tests. Use only those
-  ports. An end-to-end setup that reuses a server already on its port (Playwright's `reuseExistingServer`) may be
+  ports. Run the whole suite with the `run_tests` tool, which runs one at a time across the hive, and only single test
+  files yourself. An end-to-end setup that reuses a server already on its port (Playwright's `reuseExistingServer`) may be
   testing the person's app instead of this branch.
 - **Blocked:** report `blocked`, with the reason, only if you can't review at all, for example because the spec or
   the branch can't be read. Never fill the report with a guess.

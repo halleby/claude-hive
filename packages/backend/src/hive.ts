@@ -71,15 +71,17 @@ import {
   isEmptyCommand, withoutSignoffLine,
   parseAmendmentReport, parseCheckReport, parseCommitReport, parseDeveloperReport, parseKeeperReport, parsePlanReport,
   parseReviewReport, parseSendBackReport, parseSetupReport, PLAN_SCHEMA, REVIEW_SCHEMA, SEND_BACK_SCHEMA, SETUP_SCHEMA,
-  SEEDER_SCHEMA, TESTER_SCHEMA, joinBullets, parseSeederReport, parseTesterReport, type SendBackReading, unverified,
+  SEEDER_SCHEMA, TESTER_SCHEMA, joinBullets, parseSeederReport, parseTesterReport, testersBullets, type SendBackReading, unverified,
   STEP_SCHEMA, VERIFY_SCHEMA, parseStepReport, parseVerifyReport, RANK_SCHEMA, type ReportedStep,
 } from "./spec/reports";
 import type {
   BranchRecord, CopyOutcome, LocalFileList, MainBase, MainRecord, MergeResult, PushResult, RepoAt, SquashResult,
 } from "./git";
+import { MainWrites } from "./git/mainWrites";
+import { TestQueue } from "./preview/testQueue";
 import {
-  fakeApps, openableUrl, portFromUrl, runToEnd, type AppEntry, type AppRunner, type FailedRun, type OnceChange,
-  type OnceEntry, type RunResult,
+  fakeApps, openableUrl, portFromUrl, slowStart, stoppedRun, type AppEntry, type AppRunner, type FailedRun,
+  type OnceChange, type OnceEntry, type RunResult,
 } from "./preview/apps";
 import { failureExcerpt } from "./preview/failureExcerpt";
 import { cardPorts, fakePorts, type PortService } from "./preview/ports";
@@ -125,6 +127,7 @@ export interface GitService {
   mainCheckout(root: string): Promise<{ path: string; dirty: boolean } | null>;
   isOn(root: string, commit: string, ref: string): Promise<boolean>;
   moveLocalMain(root: string, commit: string): Promise<string>;
+  commitsSince(root: string, from: string, to: string): Promise<string[]>;
   worktreeStatus(worktree: string): Promise<string[]>;
   discardChanges(worktree: string): Promise<void>;
   switchWorktree(worktree: string, target: { commit: string } | { branch: string }): Promise<void>;
@@ -136,6 +139,8 @@ export interface GitService {
   objectAt(worktree: string, rev: string): Promise<string | null>;
   diffFile(worktree: string, commit: string, path: string): Promise<string>;
   changedSince(worktree: string, commit: string, except: string): Promise<string[]>;
+  /** The files the branch's own commits changed since a commit, leaving out what a merge brought in by itself. */
+  changedByHand(worktree: string, commit: string): Promise<string[] | null>;
   removeCardWorktree(root: string, worktree: string, branch: string): Promise<void>;
   removeWorktree(root: string, worktree: string): Promise<void>;
   /** The folders in `<root>/.claude/worktrees/` that neither git's worktree list nor a `keep` path holds. */
@@ -178,6 +183,16 @@ const NETWORK_PATH = "A project can't be on a network share. Give a folder on th
  */
 const LANDING_TEST_LIMIT_MS = 60 * 60_000;
 
+/** One run_tests call's wait: under five minutes, so the session's prompt cache never goes cold between two calls. */
+const TESTS_WAIT_MS = 4.5 * 60_000;
+
+/** A suite a session asked for with run_tests. */
+interface SuiteOfSession {
+  abort: AbortController;
+  waiting: boolean;
+  done: Promise<RunResult>;
+}
+
 /** The line a landing that Stop ended writes, with Retry and Back to Build (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md). */
 const LANDING_STOPPED = "Landing was stopped. Nothing reached main.";
 
@@ -219,6 +234,12 @@ export interface HiveDeps {
   db: HiveDb;
   hub: EventHub;
   git: GitService;
+  /** Each project's one place in line for a write to main, shared with the rulebook's Save. Its own without it. */
+  mainWrites?: MainWrites;
+  /** The one place in line for full test suites. Its own without it. */
+  testQueue?: TestQueue;
+  /** How long one run_tests call waits before it says where the run stands. 4.5 minutes unless a test says otherwise. */
+  testsWaitMs?: number;
   runner: SessionRunner;
   probe: TrustProbe;
   /** Loads a role by name, e.g. "product-owner". */
@@ -489,12 +510,12 @@ export const ROLE_TURNS: Record<string, RoleTurn> = {
   "spec-amender": { report: AMENDMENT_SCHEMA, ridesIn: "spec-writer" },
   "spec-reviewer": { report: REVIEW_SCHEMA },
   planner: { specFormat: ["format.md"], report: PLAN_SCHEMA },
-  developer: { report: DEVELOPER_SCHEMA, taskTools: true },
+  developer: { report: DEVELOPER_SCHEMA, taskTools: true, tools: ["run_tests"] },
   // Run the step: a turn in the developer's session after your yes, and the read-only verifier that reads it back
   // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Lane actions, turns and roles).
   "step-runner": { report: STEP_SCHEMA, ridesIn: "developer" },
   verifier: { report: VERIFY_SCHEMA },
-  reviewer: { report: CHECK_SCHEMA },
+  reviewer: { report: CHECK_SCHEMA, tools: ["run_tests"] },
   tester: { report: TESTER_SCHEMA, browser: true },
   seeder: { report: SEEDER_SCHEMA },
   committer: { report: COMMIT_SCHEMA },
@@ -813,6 +834,7 @@ function runningText(card: CardRow): string | null {
   if (s?.status === "done") {
     for (const c of s.start) lines.push(`- Start ${c.what}: \`${c.command}\`${c.url ? ` (${openableUrl(c.url)})` : ""}`);
     if (s.test) lines.push(`- Tests: ${s.test}`);
+    if (!isEmptyCommand(s.test)) lines.push("- The whole suite: call the run_tests tool, and run only single test files yourself.");
     if (s.shared.length) lines.push(`- Still shared with the person's checkout: ${s.shared.join("; ")}`);
   }
   return lines.join("\n");
@@ -1078,6 +1100,14 @@ const RESUMED: Record<string, { who: string; message: string }> = {
  */
 export const API_RETRY_MS = [30_000, 120_000, 300_000] as const;
 
+/**
+ * After those three, a hands-off turn is tried every 30 minutes for a day, so an outage at night costs no night
+ * (docs/changelog/2026-12-23-an-api-outage-costs-no-night.md). The committer's tries keep to the three: a landing holds
+ * its project's lock.
+ */
+export const API_LONG_RETRY_MS = 30 * 60_000;
+export const API_LONG_RETRY_FOR_MS = 24 * 60 * 60_000;
+
 /** Each role in a chat line: "The reviewer hit the 5-hour limit." */
 const ROLE_WORDS: Record<string, string> = {
   "product-owner": "product owner", designer: "designer", "spec-writer": "spec writer", planner: "planner",
@@ -1305,12 +1335,17 @@ export class Hive {
   private withdrawn = new Set<string>(); // session ids whose turn had a question withdrawn
   private followUps = new Map<string, string[]>(); // session id → messages that missed a turn already ending
   private moving = new Set<string>(); // card ids with a move in flight
+  private landsAfterMove = new Set<string>(); // cards whose move into Ship is ending, on a project that lands by itself
   private starting = new Set<string>(); // card ids whose developer is being started (bringing in main)
   private handingOff = new Set<string>(); // card ids the hive is moving on by itself (an auto sign-off): not idle
   private reviews = new Map<string, { sessionId: string; hash: string }>(); // card id → running review and H0
   private setupTimers = new Map<string, ReturnType<typeof setTimeout>>(); // setup session id → its time limit
   private timedOut = new Set<string>(); // setup session ids stopped by their time limit
   private appTimers = new Map<string, ReturnType<typeof setTimeout>>(); // card id → a pending app.updated for output
+  private readonly mainWrites: MainWrites;
+  private readonly testQueue: TestQueue;
+  /** The suite each session asked for with run_tests, until its result is handed over or the turn ends. */
+  private suiteRuns = new Map<string, SuiteOfSession>();
   private landingProjects = new Map<string, string>(); // project id → the card landing on its main, one at a time
   // card id → its running landing's controller, and the landing's end, which Stop aborts and awaits
   // (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md). A landing a restart cut off has none.
@@ -1378,6 +1413,8 @@ export class Hive {
   private seederStarting = new Map<string, Promise<void>>(); // card id → its seeder's start, until its turn starts or it stands down
 
   constructor(private deps: HiveDeps) {
+    this.mainWrites = deps.mainWrites ?? new MainWrites();
+    this.testQueue = deps.testQueue ?? new TestQueue();
     this.ports = deps.ports ?? fakePorts();
     this.apps = deps.apps ?? fakeApps();
     this.pulse = new SessionPulse(
@@ -2072,7 +2109,9 @@ export class Hive {
     const hasColor = patch.color !== undefined;
     const hasIcon = patch.icon !== undefined;
     const hasNotify = patch.notify !== undefined;
-    if (!hasColor && !hasIcon && !hasNotify) throw new HttpError(400, "Send a color, an icon or a notify switch.");
+    const hasLand = patch.landByItself !== undefined;
+    if (!hasColor && !hasIcon && !hasNotify && !hasLand) throw new HttpError(400, "Send a color, an icon or a switch.");
+    if (hasLand && typeof patch.landByItself !== "boolean") throw new HttpError(400, "landByItself must be true or false.");
     if (hasColor && !isProjectColor(patch.color)) throw new HttpError(400, "Pick one of the palette's colors.");
     if (hasIcon && !isProjectIcon(patch.icon)) throw new HttpError(400, "Pick one of the project icons.");
     if (hasNotify && typeof patch.notify !== "boolean") throw new HttpError(400, "notify must be true or false.");
@@ -2091,6 +2130,11 @@ export class Hive {
       const notify = patch.notify as boolean;
       this.db.setProjectNotify(projectId, notify);
       next = { ...next, notify };
+    }
+    if (hasLand) {
+      const landByItself = patch.landByItself as boolean;
+      this.db.setProjectLandByItself(projectId, landByItself);
+      next = { ...next, landByItself };
     }
     const summary = projectSummary(next);
     this.deps.hub.emit({ type: "project.updated", project: summary });
@@ -2224,6 +2268,7 @@ export class Hive {
       throw error;
     }
     this.deps.rulebooks?.forget(projectId);
+    this.mainWrites.forget(projectId);
     this.removingProjects.delete(projectId);
     this.deps.hub.emit({ type: "project.deleted", projectId });
     return { left };
@@ -2695,6 +2740,7 @@ export class Hive {
       return await move();
     } finally {
       this.moving.delete(id);
+      if (this.landsAfterMove.delete(id)) this.landSoon(id);
       endWork();
     }
   }
@@ -5011,7 +5057,10 @@ export class Hive {
     // A start that fails (a role file broken since the review began) must not leave this turn-end handler early: the
     // reviewer's turn has already left `turns`, so its turn.ended still has to follow, with Review again to offer.
     try {
-      this.startTurn(cardId, writer.id, findingsMessage(report.findings, { signoff: card.signoffAfterReview }), options);
+      this.startTurn(cardId, writer.id, findingsMessage(report.findings, {
+        signoff: card.signoffAfterReview,
+        decides: (card.size?.size === "minor" || card.size?.size === "small") && !card.result && !this.openAmendment(card),
+      }), options);
     } catch (error) {
       this.db.updateCard(cardId, { reviewApplying: false });
       return again(`The review's findings can't be sent to the spec writer: ${(error as Error).message}`);
@@ -6825,7 +6874,8 @@ export class Hive {
       await this.stopCardServers(cardId, "tryit");
       if (discard) await this.deps.git.discardChanges(worktree!);
       // A card that lands enters Ship ▶ working, so no event shows it waiting there for a press it won't need.
-      this.db.updateCard(cardId, { lane: to, appStopped: false, ...(land ? { state: "working" as const } : {}) });
+      const byItself = !land && this.landsByItself(card);
+      this.db.updateCard(cardId, { lane: to, appStopped: false, ...(land || byItself ? { state: "working" as const } : {}) });
       this.db.addEvent(cardId, "accept", {}, randomUUID());
       this.emitCard(cardId);
       if (land) {
@@ -6833,9 +6883,57 @@ export class Hive {
         this.addNote(cardId, "ship", "Accepted in Try it with Accept & land on main.");
         if (discard) this.addNote(cardId, "ship", "Discarded the uncommitted work in the card's worktree.");
         this.startOrQueueLanding(cardId, card.projectId);
-      }
+      } else if (byItself) this.landSoon(cardId);
       return this.summary(cardId);
     });
+  }
+
+  /** Whether the project lands its cards by itself: its switch on the Projects page, off unless you turned it on. */
+  private landsByItself(card: CardRow): boolean {
+    return !!this.db.getProject(card.projectId)?.landByItself;
+  }
+
+  /**
+   * A card entered Ship, after your Accept or a Check that passed with Try it left out. On a project that lands by
+   * itself, it lands as if you pressed Land on main, once its move has ended
+   * (docs/changelog/2026-12-23-a-project-can-land-by-itself.md).
+   */
+  private landSoon(cardId: string): void {
+    const card = this.db.getCard(cardId);
+    if (!card || !this.landsByItself(card)) return;
+    if (this.moving.has(cardId)) this.landsAfterMove.add(cardId);
+    else void this.handOff(cardId, () => this.landByItself(cardId));
+  }
+
+  /** Lands the card, or says what waits for your press: whatever Land on main would ask about first is still yours. */
+  private async landByItself(cardId: string): Promise<void> {
+    const waits = (card: CardRow | undefined) =>
+      !!card && card.lane === "ship" && card.landed === null && card.queueTicket === null && !card.paused && !this.gone(cardId);
+    if (!waits(this.db.getCard(cardId))) return;
+    try {
+      await this.stopCardServers(cardId, "ship");
+      const changed = await this.instructionChanges(this.requireCard(cardId));
+      if (!waits(this.db.getCard(cardId))) return;
+      if (changed.length > 0) throw new Error(`It changes ${changed.join(", ")}, which later sessions follow.`);
+      await this.land(cardId, {}, { byItself: true });
+      this.addNote(cardId, "ship", "The project lands by itself, so nobody pressed Land on main.");
+    } catch (error) {
+      if (!waits(this.db.getCard(cardId))) return;
+      this.addNote(cardId, "ship",
+        `The project lands by itself, but this card waits for you. ${sentence((error as Error).message)} Press Land on main.`);
+    }
+  }
+
+  /**
+   * The files the card changes that later sessions obey: any CLAUDE.md, `.claude/`, `.mcp.json` and the rulebook. Ship
+   * names them before the landing (docs/changelog/2026-12-23-a-landing-names-changed-instructions.md).
+   */
+  private async instructionChanges(card: CardRow): Promise<string[]> {
+    if (!card.worktreePath || !existsSync(card.worktreePath)) return [];
+    const root = this.db.getProject(card.projectId)!.path;
+    const base = await this.deps.git.knownBase(root);
+    if (!base) return [];
+    return (await this.deps.git.changedFiles(card.worktreePath, base)).map((f) => f.path).filter(isInstructionFile);
   }
 
   /** Out of Ship again, for a late bug or a press too early. A landing that was cut off is settled first. */
@@ -7194,6 +7292,7 @@ export class Hive {
       checkoutBlocks: !!where?.dirty,
       wouldQueue: this.wouldQueue(this.requireCard(cardId)),
       untested: setupUnfinished(card.setup),
+      instructions: await this.instructionChanges(card),
     };
   }
 
@@ -7221,15 +7320,16 @@ export class Hive {
    * queue (docs/specs/2026-11-29-queue-land-on-main.md, Pressing Land on main). The landing itself runs in the
    * background, step by step in Ship's history (docs/specs/2026-11-27-ship-lane.md).
    */
-  async land(cardId: string, body: LandBody): Promise<void> {
+  async land(cardId: string, body: LandBody, opts: { byItself?: boolean } = {}): Promise<void> {
     const card = this.requireCard(cardId);
     if (card.lane === "ship" && card.landed !== null) throw new HttpError(409, "The card is on main already.");
     if (card.lane !== "ship" || !card.worktreePath || !card.branch) {
       throw new HttpError(409, "Only a card in Ship can land on main.");
     }
     this.refuseWhileMoving(cardId);
-    // A done step's line going onto the branch: the squash mustn't start without it.
-    if (this.anyTurnRunning(cardId) || this.handingOff.has(cardId)) throw new HttpError(409, "Wait for the running turn to finish.");
+    // A done step's line going onto the branch: the squash mustn't start without it. A project that lands by itself lands
+    // as a hand-off of its own.
+    if (this.anyTurnRunning(cardId) || (this.handingOff.has(cardId) && !opts.byItself)) throw new HttpError(409, "Wait for the running turn to finish.");
     this.refuseWhileWaiting(card);
     if (this.landingProjects.get(card.projectId) === cardId) throw new HttpError(409, "The card is landing.");
     if (card.queueTicket !== null) throw new HttpError(409, "The card is already queued to land.");
@@ -7430,24 +7530,14 @@ export class Hive {
     const worktree = card.worktreePath!;
     const branch = card.branch!;
     const note = (text: string) => this.addNote(cardId, "ship", text);
-    // The worktree is on the squash, where the tests run.
-    let switched = false;
-    // Puts it back on the card's branch and forgets the commit. When that fails the commit stays stored, so the next way
-    // out of Ship tries again, and the words to add to the landing's line come back
-    // (docs/changelog/2026-12-23-a-failed-landing-never-loses-later-work.md).
-    const leaveSquash = async (): Promise<string> => {
-      try {
-        if (switched) await this.deps.git.putOnBranch(worktree, branch, this.requireCard(cardId).landing?.commit);
-      } catch (error) {
-        return ` The worktree couldn't go back to its branch: ${sentence((error as Error).message)}`;
-      }
-      switched = false;
-      this.db.updateCard(cardId, { landing: null });
-      return "";
-    };
-    const stop = async (message: string, actions: LaneErrorAction<"ship">[] = ["retry"]) => {
-      const left = await leaveSquash();
-      this.addError(cardId, "ship", message + left, actions);
+    const moveMain = (commit: string) =>
+      this.mainWrites.run(card.projectId, () => this.deps.git.moveLocalMain(root, commit));
+    // The worktree stays on the card's branch the whole way, so nothing has to be put back
+    // (docs/changelog/2026-12-23-a-landing-never-leaves-the-branch.md).
+    const forgetSquash = () => this.db.updateCard(cardId, { landing: null });
+    const stop = (message: string, actions: LaneErrorAction<"ship">[] = ["retry"]) => {
+      forgetSquash();
+      this.addError(cardId, "ship", message, actions);
     };
     const stopped = () => stop(LANDING_STOPPED, ["retry", "back-to-build"]);
     // From here no Stop is offered, until a push says main moved (`unpush`) or the landing ends.
@@ -7463,7 +7553,7 @@ export class Hive {
     // (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md, Ship's committer). `hit` is the committer's own
     // failure; null when the hold already stood and the committer never started.
     const waitForLimit = async (hit: ApiError | null) => {
-      const left = await leaveSquash();
+      forgetSquash();
       if (hit) this.hold.hit({ type: hit.limit?.type ?? "unknown", resetsAt: hit.limit?.resetsAt ?? null, cardId });
       else this.hold.cardWaits(cardId);
       const hold = this.hold.standing();
@@ -7473,13 +7563,13 @@ export class Hive {
       });
       note((hit
         ? `The committer hit the ${limitWords(hit.limit?.type)}, so nothing has reached main. Landing carries on by itself ${whenItLifts(hold)}.`
-        : `The ${limitWords(hold?.type)} holds, so the committer doesn't start yet. Landing carries on by itself ${whenItLifts(hold)}.`) + left);
+        : `The ${limitWords(hold?.type)} holds, so the committer doesn't start yet. Landing carries on by itself ${whenItLifts(hold)}.`));
       this.emitCard(cardId);
       this.hold.countChanged();
     };
     try {
-      // A landing cut off before this one may have left the worktree on its squash. The branch is what lands, so a
-      // commit the branch doesn't hold stops the landing here, rather than be left behind.
+      // A landing cut off by an earlier version of the hive may have left the worktree on its squash. The branch is what
+      // lands, so a commit the branch doesn't hold stops the landing here, rather than be left behind.
       await this.deps.git.putOnBranch(worktree, branch, card.landing?.commit);
       if (signal.aborted) return await stopped();
       // A done step's line still owed goes onto the branch first, in the spec's order, so the squash never misses one
@@ -7492,6 +7582,8 @@ export class Hive {
         if (written.kind === "failed") return await stop(written.line);
       }
       let message: string | null = null;
+      // The base of the last squash whose tests let it land.
+      let testedOn: string | null = null;
       for (let attempt = 1; ; attempt++) {
         const base = await this.deps.git.mainBase(root, opts.origin);
         if (signal.aborted) return await stopped();
@@ -7501,19 +7593,15 @@ export class Hive {
         const squash = await this.deps.git.squashTree(root, base.ref, branch);
         if (signal.aborted) return await stopped();
         if (squash.kind === "conflict") {
-          if (switched) {
-            await this.deps.git.putOnBranch(worktree, branch, card.landing?.commit);
-            switched = false;
-            if (signal.aborted) return await stopped();
-          }
           return this.shipToBuild(cardId,
-            `Landing on main stopped on conflicts with ${base.ref} in ${squash.files.join(", ")}. Bring ${base.ref} in and resolve them.`);
+            `Landing on main stopped on conflicts with ${base.ref} in ${squash.files.join(", ")}. Bring ${base.ref} in and resolve them.`,
+            squash.files.length > 0 && squash.files.every(isDocFile) ? await this.deps.git.objectAt(worktree, "HEAD") : null);
         }
         if (squash.kind === "same") {
           note(`The card's changes are already on ${base.ref}.`);
           // Nothing is left to stop: a Stop now gets the push's 409, not a 200 for a card that goes to Done.
           pushing();
-          const checkout = opts.origin ? await this.deps.git.moveLocalMain(root, squash.base) : "updated";
+          const checkout = opts.origin ? await moveMain(squash.base) : "updated";
           return await this.finishLanding(cardId, {
             commit: squash.base, subject: "(already on main)", base: base.ref, remote: opts.origin, checkout,
           });
@@ -7532,12 +7620,27 @@ export class Hive {
         note(`Squashed onto ${base.ref} as ${commit.slice(0, 7)}.`);
 
         const test = this.landingTests(this.requireCard(cardId));
-        if (test.command) {
-          await this.deps.git.switchWorktree(worktree, { commit });
-          switched = true;
+        // Main got only what the hive itself writes there, a rulebook or a step's line, so the tests aren't run again.
+        const stillTested: boolean = test.command !== null && testedOn !== null &&
+          this.mainWrites.allOwn(card.projectId, await this.deps.git.commitsSince(root, testedOn, squash.base));
+        if (signal.aborted) return await stopped();
+        if (stillTested) {
+          note("Only a rulebook's Save or a step's line reached main meanwhile, so the tests still count.");
+        } else if (test.command) {
+          const apart = await this.bringBaseIn(worktree, squash.base, squash.tree);
           if (signal.aborted) return await stopped();
+          if (apart) return await stop(`The tests couldn't run on what would land: ${apart} Nothing reached main.`);
           note(`Running the tests on it: ${test.command}`);
-          let result: RunResult = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS, signal);
+          const suite = {
+            command: test.command, cwd: worktree, timeoutMs: LANDING_TEST_LIMIT_MS, signal, landing: true,
+            onWait: () => note("Another card's tests are running. These start once they've ended."),
+          };
+          let result: RunResult = await this.testQueue.run(suite);
+          // What the tests changed goes once they're done, however they ended: the worktree was clean before them, and
+          // what's left there would read as work that isn't committed.
+          const clean = () => this.deps.git.discardChanges(worktree)
+            .catch((error: unknown) => this.log(`Couldn't clear what the tests of card ${cardId} left: ${String(error)}`));
+          if (signal.aborted || result.ok || result.code === null) await clean();
           // A stopped run starts no second one, and a run that passed as Stop was pressed doesn't push.
           if (signal.aborted) return await stopped();
           // A run that exited failing goes once more on the same squash, each with the whole limit: some tests fail
@@ -7548,7 +7651,8 @@ export class Hive {
           if (!result.ok && result.code !== null) {
             first = result;
             note(`The tests failed. ${result.reason} Running them once more on the same squash.`);
-            result = await runToEnd(test.command, worktree, LANDING_TEST_LIMIT_MS, signal);
+            result = await this.testQueue.run(suite);
+            await clean();
             if (signal.aborted) return await stopped();
           }
           if (result.ok) note(first ? passedOnSecondRun(first) : "The tests passed.");
@@ -7557,12 +7661,13 @@ export class Hive {
         } else {
           note(`No tests ran: ${test.why}.`);
         }
+        if (test.command) testedOn = squash.base;
 
         // The last read before the push, and the mark, in one synchronous step: no Stop comes between them.
         if (signal.aborted) return await stopped();
         pushing();
         if (opts.origin) {
-          const push = await this.deps.git.pushMain(root, commit);
+          const push = await this.mainWrites.run(card.projectId, () => this.deps.git.pushMain(root, commit));
           if (push.kind === "moved") {
             // Nothing reached main: Stop comes back for the next squash and its test runs.
             unpush();
@@ -7573,7 +7678,7 @@ export class Hive {
           if (push.kind === "failed") return await stop(`The push was refused: ${sentence(push.reason)} Nothing reached main.`);
           note(`Pushed to origin/main as ${commit.slice(0, 7)}.`);
         } else {
-          const moved = await this.deps.git.moveLocalMain(root, commit);
+          const moved = await moveMain(commit);
           if (moved !== "updated") {
             // Main got a commit while the tests ran: squash again on it, as after a refused push.
             if ((await this.deps.git.objectAt(root, "refs/heads/main")) !== squash.base) {
@@ -7587,7 +7692,7 @@ export class Hive {
           note(`Moved main to ${commit.slice(0, 7)}.`);
         }
         this.db.updateCard(cardId, { landing: { base: base.ref, commit, pushed: true } });
-        const checkout = opts.origin ? await this.deps.git.moveLocalMain(root, commit) : "updated";
+        const checkout = opts.origin ? await moveMain(commit) : "updated";
         return await this.finishLanding(cardId, {
           commit, subject: message.split("\n")[0]!, base: base.ref, remote: opts.origin, checkout,
         });
@@ -7602,6 +7707,19 @@ export class Hive {
       if (signal.aborted) return await stopped();
       await stop(`Landing stopped: ${sentence((error as Error).message)} Nothing reached main.`);
     }
+  }
+
+  /**
+   * Brings the landing's base into the card's branch, so the worktree holds exactly what the squash does and the tests
+   * run on it with the dependencies the setup installed there. The branch goes once the card has landed, and a landing
+   * that stops leaves it as a planner turn or a Build start would. Returns why it couldn't, or null.
+   */
+  private async bringBaseIn(worktree: string, base: string, tree: string): Promise<string | null> {
+    const merge = await this.deps.git.mergeMain(worktree, base);
+    if (merge.kind === "failed") return sentence(merge.reason);
+    if (merge.kind === "conflict") return `Bringing main in conflicts in ${merge.files.join(", ")}.`;
+    const holds = await this.deps.git.objectAt(worktree, "HEAD^{tree}");
+    return holds === tree ? null : "The card's branch with main in it differs from the squash.";
   }
 
   /**
@@ -7860,12 +7978,14 @@ export class Hive {
   }
 
   /** Ship sends the card back to Build: the developer gets why, and after Check the card returns to Ship. */
-  private shipToBuild(cardId: string, text: string): void {
+  private shipToBuild(cardId: string, text: string, docsConflict: string | null = null): void {
     const developer = this.db.getSessionFor(cardId, "build", LANE_ROLE.build!);
     this.addNote(cardId, "ship", `Back to Build: ${text}`);
     this.db.transaction(() => {
       this.db.updateCard(cardId, {
         lane: laneAfterLanding("conflict"), build: null, check: null, feedback: text, shipAfterCheck: true, landing: null,
+        // Where the branch stood, on a conflict in docs only: Build's end reads what changed since (docsOnlyTrip).
+        docsConflict,
       });
       if (developer) this.db.updateSession(developer.id, { lastMessage: null });
     });
@@ -7885,7 +8005,9 @@ export class Hive {
       return;
     }
     if (await this.deps.git.isOn(root, landing.commit, landing.base)) {
-      const checkout = origin ? await this.deps.git.moveLocalMain(root, landing.commit) : "updated";
+      const checkout = origin
+        ? await this.mainWrites.run(card.projectId, () => this.deps.git.moveLocalMain(root, landing.commit))
+        : "updated";
       return this.finishLanding(cardId, {
         commit: landing.commit, subject: "(landed before the hive restarted)", base: landing.base, remote: origin, checkout,
       });
@@ -8384,14 +8506,47 @@ export class Hive {
     // Deleted while the checkpoint was committed: nothing to move.
     if (this.gone(cardId)) return;
     const skip = routeSkip(card.route);
+    if (!skip.includes("check") && (await this.docsOnlyTrip(cardId))) {
+      if (this.gone(cardId)) return;
+      const landsNow = this.landsByItself(card);
+      this.db.transaction(() => {
+        this.db.updateCard(cardId, {
+          build: { ...card.build!, files }, shipAfterCheck: false, docsConflict: null,
+          lane: laneAfterBuild("done", false, { shipAfterCheck: true, docsOnly: true }),
+          ...(landsNow ? { state: "working" as const } : {}),
+        });
+        this.addNote(cardId, "build", "Only docs changed on this trip, and Check passed the code before. Back to Ship.");
+      });
+      this.emitCard(cardId);
+      await this.stopCardServers(cardId, "build");
+      this.landSoon(cardId);
+      return;
+    }
+    if (this.gone(cardId)) return;
     if (!skip.includes("check")) {
-      this.db.updateCard(cardId, { build: { ...card.build!, files }, lane: laneAfterBuild("done") });
+      this.db.updateCard(cardId, { build: { ...card.build!, files }, docsConflict: null, lane: laneAfterBuild("done") });
       this.emitCard(cardId);
       await this.stopCardServers(cardId, "build");
       this.startReviewer(cardId);
       return;
     }
     await this.passCheck(cardId, { ...card.build!, files });
+  }
+
+  /**
+   * Whether a trip back from Ship settled a conflict in docs and changed nothing else by hand: Check then has nothing new
+   * to read, as it has nothing to read when main moves and the landing meets no conflict. What main brought in doesn't
+   * count, and Ship runs the tests on the squash either way
+   * (docs/changelog/2026-12-23-a-docs-conflict-skips-check.md). Anything unsure goes to Check.
+   */
+  private async docsOnlyTrip(cardId: string): Promise<boolean> {
+    const card = this.requireCard(cardId);
+    if (!card.shipAfterCheck || !card.docsConflict || card.smallBugsSent.length > 0) return false;
+    if (this.db.issuesFor(cardId).some((i) => ["open", "waiting", "sent", "held", "judged"].includes(i.status))) return false;
+    // A step that runs in Build is read back by Check's reviewer.
+    if (card.result?.steps.some((step) => step.when === "build")) return false;
+    const changed = await this.deps.git.changedByHand(card.worktreePath!, card.docsConflict).catch(() => null);
+    return changed !== null && changed.every(isDocFile);
   }
 
   /**
@@ -8450,6 +8605,7 @@ export class Hive {
     });
     this.emitCard(cardId);
     await this.stopCardServers(cardId, from);
+    this.landSoon(cardId);
   }
 
   /** The words for a card going on to Ship after a Check that passed: back, or on because Try it is left out. */
@@ -8867,6 +9023,20 @@ export class Hive {
         `The worktree's local data is set aside, and the app is starting on port ${openEntry?.port ?? now.port} for the tester.`);
       await untilAborted(this.apps.settled(cardId), signal);
       stopIfAborted(signal);
+      // A busy computer can take longer than the wait to start an app, and a second start is often warm. An app that
+      // ended by itself isn't slow: it stays the bug it is (docs/changelog/2026-12-23-a-slow-app-gets-a-second-start.md).
+      if (this.apps.status(cardId).some((p) => slowStart(p.reason))) {
+        this.addNote(cardId, "check", "The app didn't come up in time, so the hive starts it once more.");
+        await this.apps.clear(cardId);
+        if (now.port !== null) {
+          await this.ports.stopListeners(cardPorts(now.port), worktree)
+            .catch((error: unknown) => this.log(`Clearing the ports of card ${cardId} failed: ${String(error)}`));
+        }
+        stopIfAborted(signal);
+        this.apps.start(cardId, entries, worktree, (kind) => this.appChanged(cardId, kind));
+        await untilAborted(this.apps.settled(cardId), signal);
+        stopIfAborted(signal);
+      }
 
       const status = this.apps.status(cardId);
       const procOf = (entry: AppEntry) => status.find((p) => p.what === entry.what && p.port === entry.port);
@@ -8888,7 +9058,7 @@ export class Hive {
         return false;
       }
       this.appFailures.set(cardId, failed);
-      const bullets = now.checkRun?.bullets?.length ?? 0;
+      const bullets = testersBullets(now.checkRun?.bullets ?? []).length;
       const pages = this.keptMockupPages(now).length;
       this.addNote(cardId, "check", [
         bullets ? `The tester is checking the spec's ${count(bullets, "How-to-verify bullet", "How-to-verify bullets")} in a browser` : "",
@@ -8977,7 +9147,8 @@ export class Hive {
   private testerMessage(cardId: string, failures: TesterRound["app"]): string {
     const card = this.requireCard(cardId);
     const run = card.checkRun!;
-    const bullets = run.bullets ?? [];
+    const bullets = testersBullets(run.bullets ?? []);
+    const others = (run.bullets ?? []).length - bullets.length;
     const entries = appEntries(card);
     const open = openStart(card.setup?.start ?? []);
     const openIndex = open ? card.setup!.start.indexOf(open) : -1;
@@ -8994,11 +9165,15 @@ export class Hive {
       "",
       ...(bullets.length
         ? [
-            "The How-to-verify bullets, numbered as the hive read them from the spec. Report on each by its number:",
+            "Your How-to-verify bullets, numbered as the hive read them from the spec. Report on each by its number:",
             "",
-            ...bullets.map((b, i) => `${i + 1}. ${b.markdown.split("\n").join("\n   ")}`),
+            ...bullets.map(({ bullet, n }) => `${n}. ${bullet.markdown.split("\n").join("\n   ")}`),
+            ...(others
+              ? ["", `The spec's other ${count(others, "bullet is", "bullets are")} for a test or for the person. Leave them out.`]
+              : []),
           ]
-        : ["The spec has no How-to-verify bullets: compare the kept mockup, and report no bullets."]),
+        : [`${others ? "No How-to-verify bullet is yours" : "The spec has no How-to-verify bullets"}: compare the kept ` +
+            "mockup, and report no bullets."]),
       "",
       "The app: the hive started it from the setup's commands, on the card's ports, and stops it when your turn ends. " +
         "Don't start, stop or restart it.",
@@ -9175,7 +9350,10 @@ export class Hive {
       this.addNote(cardId, "check", KEEPER_QUESTION_WAITS);
       return this.askWaitingIssues(cardId);
     }
-    if (to === "ship") void this.stopCardServers(cardId, "check");
+    if (to === "ship") {
+      void this.stopCardServers(cardId, "check");
+      this.landSoon(cardId);
+    }
     if (to === "tryit") {
       this.tryItNote(cardId);
       void this.openTryIt(cardId, () => this.stopCardServers(cardId, "check"))
@@ -9192,7 +9370,8 @@ export class Hive {
    * bugs the last round left, since no trip to Build carries them now.
    */
   private tryItNote(cardId: string): void {
-    const check = this.db.getCard(cardId)?.check;
+    const card = this.db.getCard(cardId);
+    const check = card?.check;
     const tester = check?.tester;
     if (tester && tester.bullets.length > 0) {
       const total = tester.bullets.length;
@@ -9205,6 +9384,10 @@ export class Hive {
           ? `The tester passed all ${count(total, "How-to-verify bullet", "How-to-verify bullets")}. The test guide lists them.`
           : `The tester passed ${passed} of the ${total} How-to-verify bullets. ${yours} ${yours === 1 ? "is" : "are"} ` +
             "yours to try, in the test guide.");
+    }
+    const yours = card ? this.bulletsOf(card).filter((b) => b.by === "you").length : 0;
+    if (check && yours > 0) {
+      this.addNote(cardId, "tryit", `The spec leaves ${count(yours, "How-to-verify bullet", "How-to-verify bullets")} to you.`);
     }
     const small = check?.smallBugs?.length ?? 0;
     if (small > 0) {
@@ -9467,6 +9650,7 @@ export class Hive {
       await this.moveToTryIt(cardId, "check");
     } else if (to === "ship") {
       await this.stopCardServers(cardId, "check");
+      this.landSoon(cardId);
     }
   }
 
@@ -9844,6 +10028,7 @@ export class Hive {
         });
         this.emitCard(cardId);
         await this.stopCardServers(cardId, "check");
+        this.landSoon(cardId);
       } else {
         await this.moveToTryIt(cardId, "check", clearJudging);
       }
@@ -10194,6 +10379,31 @@ export class Hive {
     // A pending retry with no hold standing (the hive stopped partway through a lift) runs now, as at a lift on its
     // timer. One the startup lift just ran has had its field cleared, so nothing runs twice.
     if (!this.hold.standing()) this.runEntries(this.pendingRetries(liftWhy("timer", null)));
+    for (const card of this.db.listCards()) this.wakeStillCard(card);
+  }
+
+  /**
+   * The last look of a start, whatever the lane's own sweep above found: a card stored as working with nothing that
+   * works on it, or will by itself, turns needs you with a line, so it's on Home and no card stands still unseen
+   * (docs/changelog/2026-12-23-no-card-stands-still-unseen.md).
+   */
+  private wakeStillCard(card: CardRow): void {
+    if (card.state !== "working" || card.lane === "ideas" || card.lane === "done") return;
+    if (card.paused || card.waiting || card.queueTicket !== null || card.setup?.status === "running") return;
+    if (this.anyTurnRunning(card.id) || this.handingOff.has(card.id) || this.moving.has(card.id)) return;
+    if (this.db.heldForCard(card.id).length > 0 || this.landingProjects.get(card.projectId) === card.id) return;
+    const last = this.db.lastChatItem(card.id, card.lane);
+    if (!(last?.kind === "error" && last.actions.length > 0) && !this.db.openPendingFor(card.id)) {
+      // Retry sends a talk lane's last message again; with none it would be refused.
+      const talk = card.lane === "refine" || card.lane === "mockup" || card.lane === "spec";
+      const again = !talk || !!this.db.getSessionFor(card.id, card.lane, LANE_ROLE[card.lane]!)?.lastMessage;
+      this.addError(card.id, card.lane, again
+        ? "Nothing was running on this card when the hive started. Retry carries on."
+        : "Nothing was running on this card when the hive started. Park sends it back to Ideas, so you can start it again.",
+        again ? ["retry"] : []);
+    }
+    this.log(`Card ${card.id} was stored as working in ${card.lane} with nothing running.`);
+    this.setState(card.id, "needs-you");
   }
 
   /**
@@ -10509,23 +10719,29 @@ export class Hive {
     const attempt = (prior?.attempt ?? 0) + 1;
     const firstAt = prior?.firstAt ?? now;
     const words = passingWords(apiError.error);
-    if (attempt > API_RETRY_MS.length) {
+    const long = attempt > API_RETRY_MS.length;
+    if (long && Date.now() - Date.parse(firstAt) >= API_LONG_RETRY_FOR_MS) {
       this.endWait(cardId);
-      const minutes = Math.max(1, Math.round((Date.now() - Date.parse(firstAt)) / 60_000));
-      return `The ${who} failed ${attempt} times in ${minutes} min: ${words.cause}.`;
+      const hours = Math.round((Date.now() - Date.parse(firstAt)) / 3_600_000);
+      return `The ${who} failed ${attempt} times in ${hours} hours: ${words.cause}.`;
     }
-    const delay = API_RETRY_MS[attempt - 1]!;
+    const delay = long ? API_LONG_RETRY_MS : API_RETRY_MS[attempt - 1]!;
     const at = new Date(Date.now() + delay).toISOString();
     if (what === "review") this.reviews.delete(cardId);
     this.db.updateCard(cardId, {
       waiting: {
-        kind: "api", what, sessionId: session.id, attempt: attempt as 1 | 2 | 3, at, firstAt, cause: apiError.error, running: false,
+        kind: "api", what, sessionId: session.id, attempt, at, firstAt, cause: apiError.error, running: false,
       },
       state: "working",
     });
-    this.addNote(cardId, lane, attempt === 1
-      ? `${words.cause}. Trying the ${who} again in ${delayWords(delay)}, retry 1 of ${API_RETRY_MS.length}.`
-      : `${words.still}. Trying again in ${delayWords(delay)}, retry ${attempt} of ${API_RETRY_MS.length}.`);
+    if (!long) {
+      this.addNote(cardId, lane, attempt === 1
+        ? `${words.cause}. Trying the ${who} again in ${delayWords(delay)}, retry 1 of ${API_RETRY_MS.length}.`
+        : `${words.still}. Trying again in ${delayWords(delay)}, retry ${attempt} of ${API_RETRY_MS.length}.`);
+    } else if (attempt === API_RETRY_MS.length + 1) {
+      // Said once: a line for each of a day's tries would bury the chat.
+      this.addNote(cardId, lane, `${words.still}. Trying again every ${delayWords(API_LONG_RETRY_MS)}, for a day. Stop ends the wait.`);
+    }
     this.armApiWait(cardId, at);
     this.emitCard(cardId);
     return null;
@@ -11198,6 +11414,44 @@ export class Hive {
     return this.turnOptions(roleName);
   }
 
+  /**
+   * run_tests: starts the card's whole suite in its turn, or goes on waiting for the one this turn asked for. It answers
+   * with the result, or with where the run stands once `testsWaitMs` has passed.
+   */
+  private async runTests(cardId: string, sessionId: string): Promise<string> {
+    const card = this.db.getCard(cardId);
+    if (!card || !card.worktreePath || !this.turns.has(sessionId)) return "No tests ran: the turn has ended.";
+    let suite = this.suiteRuns.get(sessionId);
+    if (!suite) {
+      const test = this.landingTests(card);
+      if (!test.command) return `No tests ran: ${test.why}. Run the project's tests yourself, if it has any.`;
+      const abort = new AbortController();
+      const started: SuiteOfSession = { abort, waiting: false, done: Promise.resolve(stoppedRun()) };
+      started.done = this.testQueue.run({
+        command: test.command, cwd: card.worktreePath, timeoutMs: LANDING_TEST_LIMIT_MS, signal: abort.signal,
+        onWait: () => (started.waiting = true), onStart: () => (started.waiting = false),
+      });
+      suite = started;
+      this.suiteRuns.set(sessionId, suite);
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), this.deps.testsWaitMs ?? TESTS_WAIT_MS);
+      timer.unref?.();
+    });
+    const result = await Promise.race([suite.done, later]);
+    clearTimeout(timer);
+    if (result === null) {
+      return suite.waiting
+        ? "Not started yet: another card's tests are running. Call run_tests again to go on waiting."
+        : "Still running. Call run_tests again to go on waiting.";
+    }
+    if (this.suiteRuns.get(sessionId) === suite) this.suiteRuns.delete(sessionId);
+    if (result.ok) return "The tests passed.";
+    const shown = failureExcerpt(result.output).join("\n");
+    return [`The tests failed. ${result.reason}`, ...failedLines("Failed:", result.failures), ...(shown ? [shown] : [])].join("\n\n");
+  }
+
   /** The hive's own tools a role's sessions are offered, from ROLE_TURNS, bound to the card. */
   private hiveToolsFor(roleName: string, cardId: string, sessionId: string): HiveTools | undefined {
     const names = ROLE_TURNS[roleName]?.tools ?? [];
@@ -11221,6 +11475,7 @@ export class Hive {
               Promise.resolve(parked() ? PARKED : this.setMockup(cardId, input)),
           }
         : {}),
+      ...(names.includes("run_tests") ? { runTests: () => this.runTests(cardId, sessionId) } : {}),
       ...(names.includes("set_status")
         ? {
             setStatus: (input: { status: "ready" | "waiting"; waitingFor?: string }) =>
@@ -11387,6 +11642,9 @@ export class Hive {
         const endWork = this.inFlight();
         try {
           if (this.turns.get(sessionId) === turn) this.turns.delete(sessionId);
+          // Its tests end with the turn that asked for them.
+          this.suiteRuns.get(sessionId)?.abort.abort();
+          this.suiteRuns.delete(sessionId);
           // Before the deleting card's early return: an update that may find no row, once the card's rows are gone.
           this.endTurnRow(
             cardId, turnRow.id,
@@ -11515,6 +11773,27 @@ export class Hive {
       this.onWriterEnded(cardId, outcome, stopped, withdrew);
     } else if (outcome.kind === "error" && !stopped) {
       this.addError(cardId, session.lane, outcome.line ?? outcome.message, ["retry"]);
+    } else if (session.role === LANE_ROLE.spec && outcome.kind === "ok" && !outcome.interrupted && !stopped && !withdrew) {
+      this.reviewWhenReady(cardId, session.id);
+    }
+  }
+
+  /**
+   * The spec writer ended its turn `ready` on a spec no review has read yet: the blind review starts by itself, as Review
+   * would, and Sign off stays yours (docs/changelog/2026-12-23-the-spec-s-review-starts-by-itself.md). Once per spec: a
+   * change you ask for after a review waits for your own Review. An amendment has its own rule (onAmendmentEnded).
+   */
+  private reviewWhenReady(cardId: string, sessionId: string): void {
+    const card = this.requireCard(cardId);
+    if (card.lane !== "spec" || card.paused || card.reviewedSpecHash || card.turnStatus?.status !== "ready") return;
+    // A message of yours that waits for the turn's end goes to the writer first.
+    if (this.openAmendment(card) || this.followUps.has(sessionId) || !readSpec(card.worktreePath!, card.specPath!).hash) return;
+    try {
+      this.review(cardId);
+      this.addNote(cardId, "spec", "The spec is ready, so its review started by itself. Sign off is yours.");
+    } catch (error) {
+      // Review stays there to press, and says why it can't run.
+      this.log(`The review of card ${cardId} didn't start by itself: ${(error as Error).message}`);
     }
   }
 
@@ -11645,6 +11924,11 @@ export class Hive {
       };
     }
 
+    if (toolName === "AskUserQuestion") {
+      const answers = this.recommendedAnswers(cardId, session, toQuestions(input.questions));
+      if (answers) return { behavior: "allow", updatedInput: { ...input, answers } };
+    }
+
     // A question the spec writer asks while it applies a review gets no Chat about this: chatting would let the apply
     // turn end with the decision open (docs/specs/2026-11-29-chat-about-this.md).
     const current = this.db.getCard(cardId);
@@ -11712,6 +11996,41 @@ export class Hive {
     return "allow" in answer && answer.allow
       ? { behavior: "allow", updatedInput: input }
       : { behavior: "deny", message: "The person declined this action." };
+  }
+
+  /**
+   * A minor or small card goes on with the answers its spec writer recommends: each is recorded as decided for you, and
+   * the turn carries on (docs/changelog/2026-12-23-small-cards-take-the-recommended-answers.md). Null when the question
+   * is yours: a larger card, a turn you started by writing, a card you signed off before, or a question in which the
+   * writer recommends nothing, which its instructions keep for what only you may decide.
+   */
+  private recommendedAnswers(cardId: string, session: SessionRow, questions: Question[]): Record<string, string> | null {
+    const card = this.db.getCard(cardId);
+    if (!card || session.role !== LANE_ROLE.spec || card.lane !== "spec" || card.result || this.openAmendment(card)) return null;
+    if (card.size?.size !== "minor" && card.size?.size !== "small") return null;
+    if (this.db.getSession(session.id)?.lastOrigin === "you" || questions.length === 0) return null;
+    const taken = questions.map((q) => {
+      const recommended = q.options.filter((o) => /\(recommended\)\s*$/i.test(o.label));
+      return { q, recommended, clear: q.multiSelect ? recommended.length > 0 : recommended.length === 1 };
+    });
+    if (taken.some((t) => !t.clear)) return null;
+    const plain = (label: string) => label.replace(/\s*\(recommended\)\s*$/i, "");
+    const words = taken.map(({ q, recommended }) => ({
+      answer: recommended.map((o) => plain(o.label)).join(", "),
+      others: q.options.filter((o) => !recommended.includes(o)).map((o) => plain(o.label)).join(", or "),
+    }));
+    this.db.transaction(() => {
+      taken.forEach(({ q }, i) => this.db.addDecision(cardId, {
+        lane: "spec", what: `${sentence(q.question)} ${words[i]!.answer}`, alternative: words[i]!.others || "nothing else offered",
+        source: "spec writer",
+      }, session.id));
+    });
+    this.addNote(cardId, "spec", `The card is ${card.size.size}, so the hive took the recommended ` +
+      `${taken.length === 1 ? "answer" : "answers"}: ` +
+      `${taken.map(({ q }, i) => `“${q.question.trim()}” ${sentence(words[i]!.answer)}`).join(" ")} ` +
+      "Write here to change one.");
+    this.emitCard(cardId);
+    return Object.fromEntries(taken.map(({ q, recommended }) => [q.question, recommended.map((o) => o.label).join(", ")]));
   }
 
   /** A turn that ended with a question still open (stopped, or failed) leaves nothing waiting on it. */
@@ -12303,8 +12622,9 @@ export class Hive {
       if (card.landed !== null) {
         const root = this.db.getProject(card.projectId)!.path;
         const trailers = `${card.specPath ? `Spec: ${card.specPath}\n` : ""}Hive-Card: ${card.id}`;
-        made = await this.deps.git.recordOnMain(root, record.path, record.line, card.title,
-          `${subject}\n\n${record.line}\n\n${trailers}`);
+        made = await this.mainWrites.run(card.projectId, () => this.deps.git.recordOnMain(root, record.path, record.line,
+          card.title, `${subject}\n\n${record.line}\n\n${trailers}`));
+        if (made.kind === "recorded") this.mainWrites.wrote(card.projectId, made.commit);
       } else {
         if (!card.worktreePath || !existsSync(card.worktreePath)) throw new Error("The card has no worktree to commit it in.");
         made = await this.deps.git.recordOnBranch(card.worktreePath, record.path, record.line, card.title, subject);
@@ -13123,6 +13443,21 @@ export class Hive {
  */
 const IGNORE_ALL = "# Added by the hive at sign-off: this mockup isn't kept.\n*\n";
 
+/** A file later sessions obey, by its path in the repo: any CLAUDE.md, `.claude/`, `.mcp.json` and the rulebook. */
+export function isInstructionFile(path: string): boolean {
+  return /(^|\/)(CLAUDE(\.local)?\.md|\.mcp\.json)$/i.test(path) || /(^|\/)\.claude\//i.test(path) ||
+    path.toLowerCase() === "docs/hive/rulebook.md";
+}
+
+/**
+ * A text page nobody runs, by its path in the repo: a Markdown or text file in a `docs/` folder, or a Markdown file at the
+ * top. A file later sessions obey isn't one, and neither is Markdown anywhere else, such as a role's instructions.
+ */
+export function isDocFile(path: string): boolean {
+  if (isInstructionFile(path)) return false;
+  return /^(?:.*\/)?docs\/.+\.(?:mdx?|txt|rst|adoc)$/i.test(path) || /^[^/]+\.md$/i.test(path);
+}
+
 /** What the spec writer may do with the files of a mockup you didn't keep. */
 const UNKEPT_FOR_THE_SPEC =
   "its files stay in this worktree until the card lands, and never reach main. Describe the look in the spec's own " +
@@ -13281,7 +13616,7 @@ export function pageWaiting(wait: CardWait | null, limit: { type: string; resets
   if (!wait) return null;
   if (wait.kind === "limit") return { kind: "limit", name: limitWords(limit?.type), resetsAt: limit?.resetsAt ?? null };
   if (wait.running) return null;
-  return { kind: "api", attempt: wait.attempt, of: 3, at: wait.at };
+  return { kind: "api", attempt: wait.attempt, of: wait.attempt > API_RETRY_MS.length ? null : 3, at: wait.at };
 }
 
 /**

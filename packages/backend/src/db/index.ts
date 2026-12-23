@@ -274,6 +274,8 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // The small bugs that went to the developer with the card's current trip to Build, as JSON
   // (docs/changelog/2026-12-05-check-tester-test-data-and-park.md). Written at every entry to Build.
   { table: "cards", column: "small_bugs_sent", type: "TEXT" },
+  // The branch's commit at a landing's conflict in docs only (docs/changelog/2026-12-23-a-docs-conflict-skips-check.md).
+  { table: "cards", column: "docs_conflict", type: "TEXT" },
   // When the card was last parked (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md): every row of the card at or
   // before it belongs to an earlier start, and the per-card reads that serve the card page and the roles cut it off.
   { table: "cards", column: "parked_at", type: "TEXT" },
@@ -300,6 +302,8 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   { table: "sessions", column: "label", type: "TEXT" },
   // Its cards notify you on macOS (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md): on unless switched off.
   { table: "projects", column: "notify", type: "INTEGER NOT NULL DEFAULT 1" },
+  // Its cards land without your press (docs/changelog/2026-12-23-a-project-can-land-by-itself.md): off unless switched on.
+  { table: "projects", column: "land_by_itself", type: "INTEGER NOT NULL DEFAULT 0" },
   // The lane visit open when the turn started, and what it used, as JSON; null when not recorded
   // (docs/specs/2026-11-29-tokens-page-per-card-tokens-agents-and-d.md, What the hive stores).
   { table: "turns", column: "visit_id", type: "TEXT" },
@@ -379,7 +383,7 @@ export interface CardPause {
 export type CardWait =
   | { kind: "limit"; what: "turn" | "review" | "landing"; sessionId: string | null; started: boolean; since: string }
   | {
-      kind: "api"; what: "turn" | "review"; sessionId: string; attempt: 1 | 2 | 3; at: string; firstAt: string;
+      kind: "api"; what: "turn" | "review"; sessionId: string; attempt: number; at: string; firstAt: string;
       cause: string; running: boolean;
     };
 
@@ -520,6 +524,8 @@ export interface ProjectRow {
   icon: ProjectIcon;
   /** Its cards notify you on macOS when they need you. */
   notify: boolean;
+  /** Its cards land on main without your press; missing reads as off. */
+  landByItself?: boolean;
 }
 
 export interface CardRow {
@@ -640,6 +646,11 @@ export interface CardRow {
    * next round's reviewer checks them. Written at every entry to Build, empty for a fresh build.
    */
   smallBugsSent: Bug[];
+  /**
+   * Where the branch stood when Ship sent the card back over a conflict in docs only, until Build ends
+   * (docs/changelog/2026-12-23-a-docs-conflict-skips-check.md); null otherwise.
+   */
+  docsConflict: string | null;
   /**
    * When the card was last parked, or null for a card never parked (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md,
    * The current start). Rows at or before it belong to an earlier start: see `CUT`.
@@ -1256,6 +1267,10 @@ export class HiveDb {
     this.db.prepare("UPDATE projects SET icon = ? WHERE id = ?").run(icon, id);
   }
 
+  setProjectLandByItself(id: string, on: boolean): void {
+    this.db.prepare("UPDATE projects SET land_by_itself = ? WHERE id = ?").run(on ? 1 : 0, id);
+  }
+
   setProjectNotify(id: string, notify: boolean): void {
     this.db.prepare("UPDATE projects SET notify = ? WHERE id = ?").run(notify ? 1 : 0, id);
   }
@@ -1299,7 +1314,7 @@ export class HiveDb {
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "setupTicket" | "onceActive"
       | "ticks"
       | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
-      | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns" | "dropped"
+      | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns" | "dropped" | "docsConflict"
     > & { chatId?: string | null; waitsFor?: string[] },
   ): void {
     const at = now();
@@ -1351,7 +1366,7 @@ export class HiveDb {
       ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits",
       size: "size", route: "route", paused: "paused", checkRun: "check_run", seed: "seed", smallBugsSent: "small_bugs_sent",
       parkedAt: "parked_at", pauseBeforePlanner: "pause_before_planner", result: "result", stepRuns: "step_runs",
-      dropped: "dropped",
+      dropped: "dropped", docsConflict: "docs_conflict",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -2246,6 +2261,7 @@ function parseJson<T>(text: unknown): T | undefined {
 function toProject(r: any): ProjectRow {
   return {
     id: r.id, name: r.name, path: r.path, trustWarning: !!r.trust_warning, color: r.color, icon: r.icon, notify: r.notify !== 0,
+    landByItself: r.land_by_itself === 1,
   };
 }
 
@@ -2295,7 +2311,7 @@ function toCard(r: any): CardRow {
     // A seed from before SeedRun.lane and SeedRun.changed ran in Try it.
     seed: r.seed ? { lane: "tryit", changed: [], ...JSON.parse(r.seed) } : null,
     smallBugsSent: r.small_bugs_sent ? JSON.parse(r.small_bugs_sent) : [], parkedAt: r.parked_at ?? null,
-    pauseBeforePlanner: !!r.pause_before_planner,
+    pauseBeforePlanner: !!r.pause_before_planner, docsConflict: r.docs_conflict ?? null,
     setup: r.setup ? JSON.parse(r.setup) : null, port: r.port ?? null, feedback: r.feedback ?? null,
     appStopped: !!r.app_stopped, onceActive: !!r.once_active, ticks: readTicks(r.tryit_ticks),
     landing: r.landing ? JSON.parse(r.landing) : null,
@@ -2415,5 +2431,5 @@ function toPending(r: any): PendingRow {
 }
 
 export function projectSummary(p: ProjectRow): ProjectSummary {
-  return { id: p.id, name: p.name, path: p.path, trustWarning: p.trustWarning, color: p.color, icon: p.icon, notify: p.notify };
+  return { id: p.id, name: p.name, path: p.path, trustWarning: p.trustWarning, color: p.color, icon: p.icon, notify: p.notify, landByItself: !!p.landByItself };
 }

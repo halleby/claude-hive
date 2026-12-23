@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -343,6 +343,22 @@ describe("Projects page", () => {
     emit({ type: "projects.reordered", projectIds: ["p2", "p1"] });
     expect(names()).toEqual(["hive", "flux"]);
     expect(api.listProjects).toHaveBeenCalledTimes(1);
+  });
+
+  // docs/changelog/2026-12-23-a-project-can-land-by-itself.md
+  it("saves Land by itself at once, and says why when it can't", async () => {
+    await show([flux]);
+    await openRow("flux");
+    const toggle = () => within(panel("flux")).getByRole("switch", { name: /Land by itself/ });
+    expect(toggle()).not.toBeChecked();
+    const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, landByItself: true });
+    await userEvent.click(toggle());
+    expect(update).toHaveBeenCalledWith(flux.id, { landByItself: true });
+    await waitFor(() => expect(toggle()).toBeChecked());
+    update.mockRejectedValue(new Error("Nope"));
+    await userEvent.click(toggle());
+    expect(await within(panel("flux")).findByRole("alert")).toHaveTextContent("Nope");
+    expect(toggle()).toBeChecked();
   });
 
   it("says so when there are no projects, and points at its own Add project field", async () => {

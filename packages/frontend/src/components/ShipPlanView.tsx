@@ -52,8 +52,19 @@ export function ShipPlanWarnings({ plan, leaveOutNoTests = false }: { plan: Ship
 }
 
 function PlanBlocks({ plan }: { plan: ShipPlan }) {
+  const instructions = plan.instructions ?? [];
   return (
     <>
+      {instructions.length > 0 ? (
+        <div className={styles.warning}>
+          This card changes what later sessions follow. Read these first:
+          <ul className={styles.lines}>
+            {instructions.map((path) => (
+              <li key={path}>{path}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {plan.unpushed > 0 ? (
         <p className={styles.warning}>
           Your local main has {plan.unpushed} commits that aren&apos;t on origin. Push them first.

@@ -3,6 +3,7 @@
 // (docs/specs/2026-11-27-ship-lane.md).
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { gitEnv } from "./env";
 import { needFolder } from "./index";
 import { removeWorktreeFolder } from "./worktreeRemoval";
 
@@ -18,7 +19,7 @@ interface GitResult {
 async function git(cwd: string, args: string[], timeoutMs = 0): Promise<GitResult> {
   needFolder(cwd);
   try {
-    const { stdout, stderr } = await run("git", args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: timeoutMs });
+    const { stdout, stderr } = await run("git", args, { cwd, env: gitEnv(args), maxBuffer: 16 * 1024 * 1024, timeout: timeoutMs });
     return { ok: true, code: 0, stdout, stderr };
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; message: string; code?: number | string };
@@ -164,6 +165,13 @@ async function isDirty(path: string): Promise<boolean> {
 export async function mainCheckout(root: string): Promise<{ path: string; dirty: boolean } | null> {
   const where = await mainWorktree(root);
   return where ? { path: where.path, dirty: await isDirty(where.path) } : null;
+}
+
+/** The commits on `to` that `from` doesn't have, newest first: what main got since a landing squashed onto it. */
+export async function commitsSince(root: string, from: string, to: string): Promise<string[]> {
+  const r = await git(root, ["rev-list", `${from}..${to}`]);
+  if (!r.ok) throw new Error(reason(r.stderr));
+  return r.stdout.split("\n").filter(Boolean);
 }
 
 /** Whether a commit is already on the base ref (`merge-base --is-ancestor`). */

@@ -16,6 +16,7 @@ import { HiveDb } from "./db";
 import { claimDatabase, lockPath } from "./db/lock";
 import { EventHub } from "./events";
 import * as git from "./git";
+import { MainWrites } from "./git/mainWrites";
 import { Hive } from "./hive";
 import { Notifier, PhoneNotifier, platformNotifications, Presence } from "./notifications";
 import { filePushKeyStore, loadPushKeys } from "./notifications/webPush";
@@ -141,8 +142,9 @@ const role = (name: string) => loadRole(name);
 // Each project's rulebook, `docs/hive/rulebook.md` on its base, held in memory so turn starts read it at once
 // (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md). The role order is Role prompts', read when a Save
 // writes the file.
+const mainWrites = new MainWrites();
 const rulebooks = new Rulebooks({
-  db, hub, git, roleOrder: () => hiveRef?.roles().roles.map((r) => r.name) ?? [], log: (message) => console.log(message), gate,
+  db, hub, git, roleOrder: () => hiveRef?.roles().roles.map((r) => r.name) ?? [], log: (message) => console.log(message), gate, mainWrites,
 });
 // Project chats run beside the hive, on the same database, event stream and session runner.
 // A chat turn that hits the plan's limit sets the one hold, marking nothing as notified, and runs again once it lifts
@@ -154,7 +156,7 @@ const chats = new ProjectChats({
   addIdea: (chatId: string, title: string, text: string): CardSummary => hive.addIdeaFromChat(chatId, title, text),
 });
 const hive = new Hive({
-  db, hub, git, runner, probe: new SdkTrustProbe(), role,
+  db, hub, git, mainWrites, runner, probe: new SdkTrustProbe(), role,
   listRoles: () => listRoles(), listShared: () => listShared(), specFormatDir,
   ports: lsofPorts,
   apps,

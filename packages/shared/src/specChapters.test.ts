@@ -148,6 +148,19 @@ describe("whatYouGet", () => {
 });
 
 describe("howToVerify", () => {
+  // docs/changelog/2026-12-23-each-bullet-says-who-checks-it.md
+  it("reads who checks a bullet from its last words, and leaves it out of a bullet that doesn't say", () => {
+    const spec = (text: string) => `# T\n\n## Outcome\n\n**How to verify:**\n\n- ${text}\n`;
+    const by = (text: string) => howToVerify(spec(text))[0]!.by;
+    expect(by("Open the page. Checked by: the tester.")).toBe("tester");
+    expect(by("The 33rd is refused. Checked by: a test, `src/limits.test.ts`.")).toBe("test");
+    expect(by("It holds. Checked by: unit test")).toBe("test");
+    expect(by("Print a label.\n  **Checked by:** you.")).toBe("you");
+    expect(by("Read “Checked by: you.” on the page. Checked by: the tester.")).toBe("tester");
+    expect(by("Checked by: nobody.")).toBeUndefined();
+    expect(howToVerify(spec("One."))[0]).toEqual({ markdown: "One.", key: "One.", lead: null });
+  });
+
   const outcome = (body: string[], after: string[] = ["", "## Key decisions", "", "- **Per printer** (new)."]) =>
     ["# Bigger font", "", "Intro.", "", "## Outcome", "", "**What you get:**", "- Got.", "", ...body, ...after].join("\n");
   const keys = (text: string | null) => howToVerify(text).map((b) => b.key);

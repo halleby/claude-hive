@@ -1,4 +1,7 @@
-import type { Bug, BulletResult, CardWaiting, CheckRound, CheckRun, ReportedIssue, TesterRound } from "@hive/shared";
+import {
+  forTester, type Bug, type BulletResult, type CardWaiting, type CheckRound, type CheckRun, type ReportedIssue,
+  type TesterRound, type VerifyBullet,
+} from "@hive/shared";
 import { Badge, type BadgeTone } from "./ui/Badge";
 import { Chip } from "./ui/Chip";
 import { Markdown } from "./ui/Markdown";
@@ -143,16 +146,20 @@ function AppFailures({ app }: { app: TesterRound["app"] }) {
 }
 
 /** The bullets as numbered for the tester, under a label. */
-function BulletList({ label, bullets }: { label: string; bullets: { markdown: string }[] }) {
+function BulletList({ label, bullets }: { label: string; bullets: VerifyBullet[] }) {
+  // Only the tester's, each with its place in the spec's list.
+  if (!bullets.some(forTester)) return null;
   return (
     <>
       <h6 className={styles.label}>{label}</h6>
       <ol className={styles.bullets}>
-        {bullets.map((bullet, index) => (
-          <li key={index}>
-            <Markdown>{bullet.markdown}</Markdown>
-          </li>
-        ))}
+        {bullets.map((bullet, index) =>
+          forTester(bullet) ? (
+            <li key={index} value={index + 1}>
+              <Markdown>{bullet.markdown}</Markdown>
+            </li>
+          ) : null,
+        )}
       </ol>
     </>
   );

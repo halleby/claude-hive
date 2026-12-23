@@ -57,7 +57,7 @@ nearly every lane, state, skin, theme and width. Three material fixes, the first
 2. Try it's closed chat row said "2 messages · No messages yet". Fixed: a chat with no session message shows its
    newest message.
 3. Spec's reason line says "Wait for the spec writer to finish" while a question waits. Older than this card, in
-   shared `laneActions.ts`; left as a follow-up in `docs/CLAUDE_TODO.md`.
+   shared `laneActions.ts`; left as a follow-up.
 
 Keep: the 24rem side column with boxless session messages, the single quiet bar with Accept lit in Try it, and the
 stacked order (lead, bar, closed chat row, work). Don't add lane buttons back into the chat or under an error line.
