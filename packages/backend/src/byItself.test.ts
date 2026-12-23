@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { Hive, isInstructionFile } from "./hive";
+import { importsOf, isInstructionFile } from "./git";
+import { Hive } from "./hive";
 import type { Role } from "./sessions/types";
 import { FakeProbe, FakeRunner, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult } from "./testing";
 
@@ -218,6 +219,29 @@ describe("what the hive does by itself", { timeout: process.platform === "win32"
       expect(turnsOf("committer")).toHaveLength(0);
     });
 
+    it("waits for you when the card changes a doc that CLAUDE.md imports, also through another doc", async () => {
+      mkdirSync(join(repo.root, "docs"), { recursive: true });
+      writeFileSync(join(repo.root, "CLAUDE.md"), "Read @docs/CONCEPT.md first.\n");
+      writeFileSync(join(repo.root, "docs", "CONCEPT.md"), "- @more.md\n");
+      writeFileSync(join(repo.root, "docs", "more.md"), "The rules.\n");
+      repo.git("add", ".");
+      repo.git("commit", "-qm", "docs");
+      const { id } = await checked({ file: "docs/more.md" });
+      await hive.accept(id);
+      await waitFor(() => notes(id, "ship").some((n) => n.startsWith("The project lands by itself, but")));
+      expect((await hive.shipPlan(id)).instructions).toEqual(["docs/more.md"]);
+      expect(turnsOf("committer")).toHaveLength(0);
+    });
+
+    it("reads the branch, which is what lands, whatever the worktree has checked out", async () => {
+      const w = await checked({ file: ".claude/settings.json" });
+      repo.git("-C", w.worktree, "checkout", "-q", "--detach", "main");
+      await hive.accept(w.id);
+      await waitFor(() => notes(w.id, "ship").some((n) => n.startsWith("The project lands by itself, but")));
+      expect((await hive.shipPlan(w.id)).instructions).toEqual([".claude/settings.json"]);
+      expect(turnsOf("committer")).toHaveLength(0);
+    });
+
     it("waits for you when Land on main would ask first: the setup didn't finish", async () => {
       const { id } = await checked();
       db.updateCard(id, { setup: { ...hive.card(id).setup!, status: "failed" } });
@@ -239,9 +263,15 @@ describe("what the hive does by itself", { timeout: process.platform === "win32"
   });
 
   it("knows the files later sessions obey", () => {
-    for (const path of ["CLAUDE.md", "packages/a/CLAUDE.md", ".claude/settings.json", "a/.claude/skills/x.md", ".mcp.json", "docs/hive/rulebook.md"]) {
+    for (const path of ["CLAUDE.md", "packages/a/CLAUDE.md", ".claude/settings.json", "a/.claude/skills/x.md", ".mcp.json", "docs/hive/rulebook.md", "AGENTS.md", "roles/developer.md"]) {
       expect(isInstructionFile(path)).toBe(true);
     }
-    for (const path of ["docs/CLAUDE_TODO.md", "NOTCLAUDE.md", "src/claude/x.ts", "docs/rulebook.md"]) expect(isInstructionFile(path)).toBe(false);
+    for (const path of ["docs/CLAUDE_TODO.md", "NOTCLAUDE.md", "src/claude/x.ts", "docs/rulebook.md", "ansible/roles/x.md"]) expect(isInstructionFile(path)).toBe(false);
+  });
+
+  it("reads a CLAUDE.md's imports, and leaves code and paths outside the repo out", () => {
+    expect(importsOf("- @docs/CONCEPT.md — what it does.\nSee @../shared/rules.md.\n", "packages/CLAUDE.md"))
+      .toEqual(["packages/docs/CONCEPT.md", "shared/rules.md.", "shared/rules.md"]);
+    expect(importsOf("Mail me@home.md, `@docs/a.md`, @~/mine.md, @/etc/b.md, @../c.md\n```\n@docs/d.md\n```\n", "CLAUDE.md")).toEqual([]);
   });
 });

@@ -233,7 +233,7 @@ describe("changedByHand", () => {
     writeFileSync(join(root, "notes.md"), "the card's\n");
     git(root, "commit", "-qam", "card");
     const from = git(root, "rev-parse", "HEAD").trim();
-    expect(await changedByHand(root, from)).toEqual([]);
+    expect(await changedByHand(root, from, "main")).toEqual([]);
     git(root, "checkout", "-q", "main");
     writeFileSync(join(root, "notes.md"), "main's\n");
     writeFileSync(join(root, "app.txt"), "main's too\n");
@@ -244,12 +244,23 @@ describe("changedByHand", () => {
     writeFileSync(join(root, "notes.md"), "both\n");
     git(root, "add", ".");
     git(root, "commit", "-qm", "merge");
-    expect(await changedByHand(root, from)).toEqual(["notes.md"]);
+    expect(await changedByHand(root, from, "main")).toEqual(["notes.md"]);
     writeFileSync(join(root, "a.txt"), "code\n");
     git(root, "commit", "-qam", "code too");
-    expect((await changedByHand(root, from))!.sort()).toEqual(["a.txt", "notes.md"]);
+    expect((await changedByHand(root, from, "main"))!.sort()).toEqual(["a.txt", "notes.md"]);
     // A commit that isn't behind the branch says nothing about it.
-    expect(await changedByHand(root, git(root, "commit-tree", "HEAD^{tree}", "-m", "elsewhere").trim())).toBeNull();
+    expect(await changedByHand(root, git(root, "commit-tree", "HEAD^{tree}", "-m", "elsewhere").trim(), "main")).toBeNull();
+  });
+
+  it("can't tell when a merge brought in commits that aren't on main", async () => {
+    const root = makeRepo();
+    git(root, "checkout", "-q", "-b", "side");
+    writeFileSync(join(root, "a.txt"), "unseen code\n");
+    git(root, "commit", "-qam", "side");
+    git(root, "checkout", "-q", "-b", "card", "main");
+    const from = git(root, "rev-parse", "HEAD").trim();
+    git(root, "merge", "-q", "--no-ff", "-m", "merge side", "side");
+    expect(await changedByHand(root, from, "main")).toBeNull();
   });
 });
 

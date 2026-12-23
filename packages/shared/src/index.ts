@@ -1848,9 +1848,40 @@ export interface PauseBeforePlannerBody {
   on: boolean;
 }
 
-/** What deleting a card left behind (DELETE /api/cards/:id): a line for each git step that failed, with git's reason. */
+/**
+ * What deleting for good left behind (DELETE /api/bin, DELETE /api/bin/:id, DELETE /api/projects/:id): a line for each git
+ * step that failed, with git's reason.
+ */
 export interface DeleteResult {
   left: string[];
+}
+
+/** How long a deleted card stays in the bin (docs/changelog/2026-12-24-deleted-cards-go-to-a-bin.md). */
+export const BIN_MS = 3_600_000;
+
+/**
+ * A card in the bin, with the ideas that went with it (GET /api/bin). `lane` is the lane it left, `stopped` the role whose
+ * turn Delete stopped, in words ("developer"), and `paused` whether Restore brings it back paused, with work to carry on.
+ * `branches` are the ones that go with it for good.
+ */
+export interface BinEntry {
+  card: { id: string; projectId: string; title: string; lane: Lane; onMain: boolean };
+  binnedAt: string;
+  goesAt: string;
+  stopped: string | null;
+  paused: boolean;
+  branches: string[];
+  ideas: { id: string; title: string }[];
+}
+
+/** Delete card (DELETE /api/cards/:id): the card went to the bin. */
+export interface BinCardResult {
+  entry: BinEntry;
+}
+
+/** Restore (POST /api/bin/:id/restore): the card, back where it was. */
+export interface RestoreResult {
+  card: CardSummary;
 }
 
 /**
@@ -2257,8 +2288,10 @@ export type HiveEvent =
   /** A How to verify tick was set or cleared: the card's ticks as now stored. Never reloads Home. */
   | { type: "ticks.updated"; cardId: string; ticks: Record<string, TickMark> }
   | { type: "pending.updated"; cardId: string; pending: PendingItem | null }
-  /** The card was deleted: everything about it is gone (docs/specs/2026-11-27-delete-a-card.md). */
+  /** The card left the page: to the bin, or for good. A Restore brings it back with `card.updated`. */
   | { type: "card.deleted"; cardId: string }
+  /** A card went into the bin or left it: how many cards it holds now, the ideas that went with one not counted. */
+  | { type: "bin.updated"; count: number }
   | { type: "turn.started"; cardId: string }
   | { type: "turn.ended"; cardId: string }
   /**

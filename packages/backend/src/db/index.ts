@@ -276,6 +276,9 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   { table: "cards", column: "small_bugs_sent", type: "TEXT" },
   // The branch's commit at a landing's conflict in docs only (docs/changelog/2026-12-23-a-docs-conflict-skips-check.md).
   { table: "cards", column: "docs_conflict", type: "TEXT" },
+  // The card is in the bin, as JSON (`BinnedStamp`). Readers leave a stamped card out unless they ask for it
+  // (docs/changelog/2026-12-24-deleted-cards-go-to-a-bin.md).
+  { table: "cards", column: "binned", type: "TEXT" },
   // When the card was last parked (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md): every row of the card at or
   // before it belongs to an earlier start, and the per-card reads that serve the card page and the roles cut it off.
   { table: "cards", column: "parked_at", type: "TEXT" },
@@ -378,6 +381,23 @@ export interface CardPause {
    * (docs/changelog/2026-12-23-a-paused-build-stays-still.md). Missing reads as false.
    */
   developerStarts?: boolean;
+}
+
+/**
+ * A card in the bin (docs/changelog/2026-12-24-deleted-cards-go-to-a-bin.md): since when, the card it went with (null for
+ * the card you deleted, that card's id for each idea that went with it), whether Delete paused it with work to carry on,
+ * and the ideas of other projects that lost their wait for it, which Restore gives back.
+ */
+export interface BinnedStamp {
+  at: string;
+  with: string | null;
+  staysPaused: boolean;
+  freed: string[];
+}
+
+/** Readers of cards leave the bin's out unless `binned` is set: a reader that forgets it takes a binned card as deleted. */
+export interface CardReadOptions {
+  binned?: boolean;
 }
 
 export type CardWait =
@@ -651,6 +671,8 @@ export interface CardRow {
    * (docs/changelog/2026-12-23-a-docs-conflict-skips-check.md); null otherwise.
    */
   docsConflict: string | null;
+  /** The card is in the bin; null for one that isn't. Set with `setBinned`, never with `insertCard` or `updateCard`. */
+  binned: BinnedStamp | null;
   /**
    * When the card was last parked, or null for a card never parked (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md,
    * The current start). Rows at or before it belong to an earlier start: see `CUT`.
@@ -1015,7 +1037,7 @@ export class HiveDb {
                   JOIN cards dc ON dc.id = lv.card_id AND dc.project_id = ? AND dc.lane = 'done'
                   WHERE lv.lane = 'done' GROUP BY lv.card_id) v
          ON v.card_id = c.id
-       WHERE c.project_id = ? AND c.lane = 'done' AND c.dropped IS NULL
+       WHERE c.project_id = ? AND c.lane = 'done' AND c.dropped IS NULL AND c.binned IS NULL
        ORDER BY v.at IS NULL, v.at DESC, c.created_at DESC, c.rowid DESC
        LIMIT ?`,
     ).all(projectId, projectId, limit) as { title: string }[];
@@ -1282,8 +1304,21 @@ export class HiveDb {
 
   // ---------- cards ----------
 
-  listCards(): CardRow[] {
-    return (this.db.prepare("SELECT * FROM cards ORDER BY created_at, rowid").all() as any[]).map(toCard);
+  /** Every card, oldest first. The bin's only with `binned`. */
+  listCards(opts?: CardReadOptions): CardRow[] {
+    const where = opts?.binned ? "" : "WHERE binned IS NULL";
+    return (this.db.prepare(`SELECT * FROM cards ${where} ORDER BY created_at, rowid`).all() as any[]).map(toCard);
+  }
+
+  /** Puts a card and the ideas that go with it in the bin, or takes them out with null. */
+  setBinned(cardId: string, ideaIds: readonly string[], stamp: Omit<BinnedStamp, "with"> | null): void {
+    const set = this.db.prepare("UPDATE cards SET binned = ? WHERE id = ?");
+    this.transaction(() => {
+      set.run(stamp ? JSON.stringify({ ...stamp, with: null } satisfies BinnedStamp) : null, cardId);
+      for (const id of ideaIds) {
+        set.run(stamp ? JSON.stringify({ at: stamp.at, with: cardId, staysPaused: false, freed: [] } satisfies BinnedStamp) : null, id);
+      }
+    });
   }
 
   /** One more than the highest queue ticket any card holds: pressing order across the whole hive. */
@@ -1298,8 +1333,9 @@ export class HiveDb {
     return r.n;
   }
 
-  getCard(id: string): CardRow | undefined {
-    const r = this.db.prepare("SELECT * FROM cards WHERE id = ?").get(id);
+  /** The card. One in the bin only with `binned`. */
+  getCard(id: string, opts?: CardReadOptions): CardRow | undefined {
+    const r = this.db.prepare(`SELECT * FROM cards WHERE id = ?${opts?.binned ? "" : " AND binned IS NULL"}`).get(id);
     return r ? toCard(r) : undefined;
   }
 
@@ -1314,7 +1350,7 @@ export class HiveDb {
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "setupTicket" | "onceActive"
       | "ticks"
       | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
-      | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns" | "dropped" | "docsConflict"
+      | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns" | "dropped" | "docsConflict" | "binned"
     > & { chatId?: string | null; waitsFor?: string[] },
   ): void {
     const at = now();
@@ -1352,7 +1388,7 @@ export class HiveDb {
    * when the card is `needs-you` after the patch, opens a needs-you span and restarts `waiting_since`: the card comes
    * back to Home as a new wait (docs/specs/2026-12-04-pause-a-card.md).
    */
-  updateCard(id: string, patch: Partial<Omit<CardRow, "id" | "projectId" | "waitingSince">>): void {
+  updateCard(id: string, patch: Partial<Omit<CardRow, "id" | "projectId" | "waitingSince" | "binned">>): void {
     const cols: Record<string, string> = {
       title: "title", ideaTitle: "idea_title", ideaText: "idea_text", lane: "lane", state: "state", branch: "branch",
       worktreePath: "worktree_path", brief: "brief", moveError: "move_error", specPath: "spec_path",
@@ -1499,7 +1535,7 @@ export class HiveDb {
     const changed: string[] = [];
     this.transaction(() => {
       const gone = new Set(ids.filter((id) => {
-        const card = this.getCard(id);
+        const card = this.getCard(id, { binned: true });
         return !!card && card.lane !== "done" && card.landed === null;
       }));
       for (const id of ids) {
@@ -1514,7 +1550,7 @@ export class HiveDb {
         this.db.prepare("DELETE FROM cards WHERE id = ?").run(id);
       }
       if (gone.size === 0) return;
-      for (const card of this.listCards()) {
+      for (const card of this.listCards({ binned: true })) {
         const kept = card.waitsFor.filter((id) => !gone.has(id));
         if (kept.length === card.waitsFor.length) continue;
         this.updateCard(card.id, { waitsFor: kept });
@@ -1542,7 +1578,7 @@ export class HiveDb {
   cardsWaitingFor(id: string): CardRow[] {
     return (this.db
       .prepare(
-        `SELECT * FROM cards WHERE EXISTS (SELECT 1 FROM json_each(cards.waits) AS w WHERE w.value = ?)
+        `SELECT * FROM cards WHERE binned IS NULL AND EXISTS (SELECT 1 FROM json_each(cards.waits) AS w WHERE w.value = ?)
          ORDER BY created_at, rowid`,
       )
       .all(id) as any[]).map(toCard);
@@ -2124,7 +2160,7 @@ export class HiveDb {
 
   /** The cards made from a chat, oldest first. */
   cardsFromChat(chatId: string): CardRow[] {
-    return (this.db.prepare("SELECT * FROM cards WHERE chat_id = ? ORDER BY created_at, rowid").all(chatId) as any[])
+    return (this.db.prepare("SELECT * FROM cards WHERE chat_id = ? AND binned IS NULL ORDER BY created_at, rowid").all(chatId) as any[])
       .map(toCard);
   }
 
@@ -2312,6 +2348,7 @@ function toCard(r: any): CardRow {
     seed: r.seed ? { lane: "tryit", changed: [], ...JSON.parse(r.seed) } : null,
     smallBugsSent: r.small_bugs_sent ? JSON.parse(r.small_bugs_sent) : [], parkedAt: r.parked_at ?? null,
     pauseBeforePlanner: !!r.pause_before_planner, docsConflict: r.docs_conflict ?? null,
+    binned: r.binned ? JSON.parse(r.binned) : null,
     setup: r.setup ? JSON.parse(r.setup) : null, port: r.port ?? null, feedback: r.feedback ?? null,
     appStopped: !!r.app_stopped, onceActive: !!r.once_active, ticks: readTicks(r.tryit_ticks),
     landing: r.landing ? JSON.parse(r.landing) : null,

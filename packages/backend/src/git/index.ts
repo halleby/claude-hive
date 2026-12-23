@@ -34,7 +34,7 @@ interface GitResult {
   stderr: string;
 }
 
-async function git(cwd: string, args: string[]): Promise<GitResult> {
+export async function git(cwd: string, args: string[]): Promise<GitResult> {
   needFolder(cwd);
   try {
     const { stdout, stderr } = await run("git", args, { cwd, env: gitEnv(args), maxBuffer: 16 * 1024 * 1024 });
@@ -290,11 +290,19 @@ export async function changedSince(worktree: string, commit: string, except: str
 /**
  * The files changed by hand on the branch since a commit: those of its own commits, and in a merge only those that differ
  * from what git merges by itself, so a resolved conflict counts and what main brought in doesn't
- * (`git log --first-parent --remerge-diff`, git 2.35). Null when the commit isn't behind the branch any more, such as after
- * a rebase (docs/changelog/2026-12-23-a-docs-conflict-skips-check.md).
+ * (`git log --first-parent --remerge-diff`, git 2.35). Null when that can't be told: the commit isn't behind the branch any
+ * more, such as after a rebase, or a merge brought in commits that aren't on `base`, which a merge's own diff doesn't show
+ * (docs/changelog/2026-12-23-a-docs-conflict-skips-check.md).
  */
-export async function changedByHand(worktree: string, commit: string): Promise<string[] | null> {
+export async function changedByHand(worktree: string, commit: string, base: string): Promise<string[] | null> {
   if (!(await git(worktree, ["merge-base", "--is-ancestor", commit, "HEAD"])).ok) return null;
+  const merges = await git(worktree, ["log", "--first-parent", "--merges", "--format=%P", `${commit}..HEAD`, "--"]);
+  if (!merges.ok) throw new GitError(reason(merges.stderr));
+  for (const line of merges.stdout.split("\n").filter(Boolean)) {
+    for (const parent of line.trim().split(" ").slice(1)) {
+      if (!(await git(worktree, ["merge-base", "--is-ancestor", parent, base])).ok) return null;
+    }
+  }
   const r = await git(worktree, [
     "log", "--first-parent", "--remerge-diff", "--no-renames", "--name-only", "--format=", "-z", `${commit}..HEAD`, "--",
   ]);
@@ -374,9 +382,9 @@ export async function commitAll(worktree: string, message: string, local: readon
  * unquoted, and `--no-renames` lists a rename as a delete and an add rather than as `old => new`.
  */
 export async function changedFiles(
-  worktree: string, base = "main",
+  worktree: string, base = "main", head = "HEAD",
 ): Promise<{ path: string; added: number | null; removed: number | null }[]> {
-  const r = await git(worktree, ["diff", "--numstat", "-z", "--no-renames", `${base}...HEAD`]);
+  const r = await git(worktree, ["diff", "--numstat", "-z", "--no-renames", `${base}...${head}`, "--"]);
   if (!r.ok) throw new GitError(reason(r.stderr));
   return r.stdout
     .split("\0")
@@ -439,6 +447,7 @@ export function cardSlug(title: string, id: string): string {
   return base ? `${base}-${idPart}` : `card-${idPart}`;
 }
 
+export * from "./instructions";
 export * from "./localFiles";
 export * from "./ship";
 export * from "./rulebook";
