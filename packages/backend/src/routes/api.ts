@@ -82,6 +82,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
     } catch {
       return notFound();
     }
+    res.removeHeader("X-Frame-Options"); // its own policy below stands for the page's
     res.sendFile(target.file, {
       root: target.root,
       dotfiles: "deny",
@@ -111,6 +112,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
     const segments = (req.params as Record<string, unknown>).path;
     const target = hive.resultFile(param(req, "id"), Array.isArray(segments) ? segments.join("/") : String(segments ?? ""));
     if (!target) return notFound();
+    res.removeHeader("X-Frame-Options"); // its own policy below stands for the page's
     res.sendFile(target.file, {
       root: target.root,
       dotfiles: "deny",

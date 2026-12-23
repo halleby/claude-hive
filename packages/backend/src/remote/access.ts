@@ -47,6 +47,8 @@ export const CA_PATH = "/hive-ca.crt";
 const RENEW_CERT_MS = 30 * 86_400_000;
 /** The address is read every 30 s while the switch is on. */
 export const REMOTE_READ_MS = 30_000;
+/** How many connections the listener holds at once: a phone's browser keeps about 6 open. */
+const MAX_SOCKETS = 128;
 /** 400 days, the most a browser keeps a cookie. */
 export const COOKIE_MAX_AGE_S = 400 * 24 * 60 * 60;
 /** A used phone's last seen time and cookie are renewed at most once a minute. */
@@ -478,6 +480,9 @@ export class RemoteAccess {
   private closeServer(): void {
     const server = this.server;
     this.endConnections();
+    // They never listened themselves; closing them ends their check for requests that never finish.
+    this.secureServer?.close();
+    this.plainServer?.close();
     this.server = null;
     this.secureServer = null;
     this.plainServer = null;
@@ -530,22 +535,18 @@ export class RemoteAccess {
     secure.on("clientError", (error: NodeJS.ErrnoException, socket) => {
       // Node may report the same error again once the reply is on its way: the socket is already closing then.
       if (!socket.writable) return;
-      const status = error.code === "HPE_HEADER_OVERFLOW" ? 431 : 400;
-      socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status]}
-
-Connection: close
-
-Content-Length: 0
-
-
-
-`);
+      const status = error.code === "HPE_HEADER_OVERFLOW" ? 431 : error.code === "ERR_HTTP_REQUEST_TIMEOUT" ? 408 : 400;
+      socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     });
+    // Neither server listens itself, and Node starts the check for requests that never finish only on `listening`: without
+    // it a peer could hold connections open with half a request each. Closing them stops the check.
+    secure.emit("listening");
+    plain.emit("listening");
     const sockets = this.sockets;
     // One port for both: a TLS ClientHello starts with 0x16, anything else is plain http. A peer outside Meshnet is
     // dropped before it can send a byte, and one that sends nothing for 30 s is dropped too.
     const server = createNetServer((socket) => {
-      if (!allowed(socket)) {
+      if (!allowed(socket) || sockets.size >= MAX_SOCKETS) {
         socket.destroy();
         return;
       }
@@ -573,6 +574,8 @@ Content-Length: 0
     return new Promise<void>((resolve) => {
       const failed = (error: Error) => {
         server.off("listening", listening);
+        secure.close();
+        plain.close();
         this.problem = `Couldn't listen on ${ip}:${port}: ${error.message}`;
         this.log(`Remote access: ${this.problem}`);
         resolve();

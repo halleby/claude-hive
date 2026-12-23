@@ -138,6 +138,20 @@ describe("local data set aside and put back", () => {
     expect(r(".hive-data/.gitignore")).toBe("*\n");
   });
 
+  // docs/changelog/2026-12-23-security-review-fixes.md
+  it("keeps the copy and says so when an entry can't go back, with the others back", async () => {
+    w("one.db", "one");
+    w("two.db", "two");
+    await setAside(repo.root, folder);
+    w("one.db", "changed");
+    w("two.db", "changed");
+    // The run made git track one of them.
+    repo.git("add", "-f", "one.db");
+    await expect(putBack(repo.root, folder)).rejects.toThrow(/Couldn't put one\.db back/);
+    expect(r("two.db")).toBe("two");
+    expect(readFileSync(join(folder, "files", "one.db"), "utf8")).toBe("one");
+  });
+
   it("never touches .git or .claude/worktrees", async () => {
     w(".claude/worktrees/other/file", "o");
     await setAside(repo.root, folder);

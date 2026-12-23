@@ -214,7 +214,8 @@ export async function setAside(worktree: string, folder: string, signal?: AbortS
 
 /**
  * Puts the data back as it was when set aside, then deletes `folder`. Without `<folder>/entries.json` (the set-aside
- * was cut short), only deletes the folder. Throws an Error with a readable message on failure.
+ * was cut short), only deletes the folder. Throws an Error with a readable message on failure, and when an entry can't go
+ * back under the guards: the others are back then, and `folder` stays.
  */
 export async function putBack(worktree: string, folder: string): Promise<void> {
   let raw: string;
@@ -225,6 +226,7 @@ export async function putBack(worktree: string, folder: string): Promise<void> {
     return;
   }
   let current = "the local data";
+  const skipped: string[] = [];
   try {
     const realWorktree = await realpath(worktree);
     const parsed = JSON.parse(raw) as { entries?: unknown };
@@ -234,7 +236,10 @@ export async function putBack(worktree: string, folder: string): Promise<void> {
     const folders = new Set<string>();
     for (const e of raws) {
       const clean = await guard(worktree, realWorktree, e);
-      if (clean === null) continue;
+      if (clean === null) {
+        skipped.push(String(e));
+        continue;
+      }
       listed.push(clean);
       if ((e as string).endsWith("/")) folders.add(clean);
     }
@@ -287,7 +292,10 @@ export async function putBack(worktree: string, folder: string): Promise<void> {
       if (!(await exists(src))) throw new Error("its copy is missing");
       // The parent may be a symlink that leads out, or a file: re-check before writing.
       const realParent = await realNearest(dirname(dst));
-      if (realParent !== realWorktree && !realParent.startsWith(realWorktree + sep)) continue;
+      if (realParent !== realWorktree && !realParent.startsWith(realWorktree + sep)) {
+        skipped.push(clean);
+        continue;
+      }
       if (folders.has(clean)) await replaceFolder(src, dst, !inDataFolder(clean));
       else {
         await rmHeld(dst);
@@ -296,6 +304,10 @@ export async function putBack(worktree: string, folder: string): Promise<void> {
     }
   } catch (err) {
     throw fail(`Couldn't put ${current} back`, err);
+  }
+  // The copy may be the only one left, so it goes only once everything in it is back.
+  if (skipped.length > 0) {
+    throw fail(`Couldn't put ${skipped.join(", ")} back`, new Error("git doesn't ignore it any more, or its folder leads out of the worktree"));
   }
   await rmHeld(folder);
 }

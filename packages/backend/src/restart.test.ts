@@ -387,7 +387,7 @@ describe("the restart's gate", { timeout: 30_000 }, () => {
       expect(hive.card(s.id)).toMatchObject({ state: "stopped", waiting: null });
       // Retry while the gate is still up holds the turn again.
       hive.retry(s.id);
-      expect(heldOf(s.id)).toHaveLength(1);
+      await vi.waitFor(() => expect(heldOf(s.id)).toHaveLength(1));
       expect(turnsOf("planner", s.id)).toHaveLength(0);
 
       // A Spec card that holds the writer's message still takes messages; Review is refused.

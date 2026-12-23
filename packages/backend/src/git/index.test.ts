@@ -439,6 +439,20 @@ describe("Build: bringing in main, checkpoints and changed files", () => {
     expect(git(wt, "log", "-1", "--format=%s").trim()).toBe("Build: card");
   });
 
+  // docs/changelog/2026-12-23-security-review-fixes.md
+  it("leaves the files setup copied out of a checkpoint, even when .gitignore no longer names them", async () => {
+    const { wt } = await cardRepo();
+    mkdirSync(join(wt, "data [1]"));
+    writeFileSync(join(wt, ".env"), "SECRET=1\n");
+    writeFileSync(join(wt, "data [1]", "app.db"), "rows");
+    writeFileSync(join(wt, "a.txt"), "changed\n");
+    expect(await commitAll(wt, "Build: card", [".env", "data [1]/", "a.txt", "gone.txt"])).toBe(true);
+    // A file git tracked already is the card's work.
+    expect(git(wt, "show", "--name-only", "--format=", "HEAD").trim()).toBe("a.txt");
+    expect(git(wt, "status", "--porcelain").split("\n").filter(Boolean).sort()).toEqual(['?? "data [1]/"', "?? .env"]);
+    expect(await commitAll(wt, "Build: nothing", [".env", "data [1]/"])).toBe(false);
+  });
+
   it("commits a checkpoint even when a pre-commit hook would refuse it", async () => {
     const { root, wt } = await cardRepo();
     const hooks = join(root, ".git", "hooks");

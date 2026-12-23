@@ -179,6 +179,12 @@ describe("Ship's git", { timeout: process.platform === "win32" ? 50_000 : 5_000 
     expect(existsSync(join(wt, ".env"))).toBe(true);
   });
 
+  it("throws when git can't read the status, rather than say there's no uncommitted work", async () => {
+    rmSync(join(wt, ".git")); // hidden on Windows, where writing over a hidden file is refused
+    writeFileSync(join(wt, ".git"), "gitdir: nowhere\n");
+    await expect(worktreeStatus(wt)).rejects.toThrow(/couldn't read the worktree's status/);
+  });
+
   it("switches the worktree to a commit and back, and removes the worktree and branch", async () => {
     const sq = await squashTree(repo.root, "main", branch);
     if (sq.kind !== "tree") throw new Error("expected a tree");

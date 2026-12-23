@@ -192,9 +192,13 @@ export async function moveLocalMain(root: string, commit: string): Promise<strin
   return r.ok ? "updated" : reason(r.stderr);
 }
 
-/** Uncommitted work in a worktree: tracked changes and untracked files that aren't git-ignored. */
+/**
+ * Uncommitted work in a worktree: tracked changes and untracked files that aren't git-ignored. Throws when git can't say,
+ * since an empty answer would let a landing go on and remove the worktree with the work in it.
+ */
 export async function worktreeStatus(worktree: string): Promise<string[]> {
   const r = await git(worktree, ["status", "--porcelain"]);
+  if (!r.ok) throw new Error(`git couldn't read the worktree's status: ${reason(r.stderr)}`);
   return r.stdout.split("\n").filter(Boolean);
 }
 

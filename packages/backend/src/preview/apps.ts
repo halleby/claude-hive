@@ -7,6 +7,7 @@ import type { ChildProcess } from "node:child_process";
 import { join } from "node:path";
 import type { AppProcess, OnceProcess } from "@hive/shared";
 import { listeners } from "./ports";
+import { LineSplitter } from "../lines";
 import { killTree, killTreesSync, spawnShell } from "./shell";
 
 /** One process to run, checked by the hive: its folder is inside the worktree and its port is the card's. */
@@ -106,9 +107,6 @@ export function portFromUrl(url: string | null): number | null {
 }
 
 const OUTPUT_LINES = 200;
-
-/** Terminal colour and cursor codes, which a dev server prints even into a pipe, and which the page would show. */
-const ANSI = /\u001b\[[0-9;?]*[ -\/]*[@-~]/g;
 
 interface Proc {
   entry: AppEntry;
@@ -219,24 +217,22 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
       return;
     }
     once.child = child;
-    let partial = "";
+    const splitters = { stdout: new LineSplitter(), stderr: new LineSplitter() };
     let settled = false;
-    const take = (chunk: Buffer) => {
+    const take = (stream: "stdout" | "stderr") => (chunk: string) => {
       if (once.child !== child) return;
-      const lines = (partial + chunk.toString()).replace(ANSI, "").split(/\r?\n/);
-      partial = lines.pop() ?? "";
-      once.output.push(...lines);
+      once.output.push(...splitters[stream].push(chunk));
       if (once.output.length > OUTPUT_LINES) once.output.splice(0, once.output.length - OUTPUT_LINES);
       once.onChange("output");
     };
-    child.stdout?.on("data", take);
-    child.stderr?.on("data", take);
+    // Decoded as UTF-8 by the stream, so a character split between two chunks isn't garbled.
+    child.stdout?.setEncoding("utf8").on("data", take("stdout"));
+    child.stderr?.setEncoding("utf8").on("data", take("stderr"));
     const settle = (state: OnceProcess["state"], reason: string | null) => {
       // A run that Run again or clear replaced says nothing about the run there is now; each run settles once.
       if (settled || once.child !== child || once.ending === "replaced") return;
       settled = true;
-      if (partial) once.output.push(partial);
-      partial = "";
+      once.output.push(...splitters.stdout.end(), ...splitters.stderr.end());
       if (once.ending === "stopped") [state, reason] = ["stopped", "You stopped it."];
       else if (once.ending === "idle") [state, reason] = ["idle", null];
       once.state = state;
@@ -280,23 +276,22 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
       return;
     }
     proc.child = child;
-    let partial = "";
-    const take = (chunk: Buffer) => {
-      const lines = (partial + chunk.toString()).replace(ANSI, "").split(/\r?\n/);
-      partial = lines.pop() ?? "";
-      proc.output.push(...lines);
+    const splitters = { stdout: new LineSplitter(), stderr: new LineSplitter() };
+    const take = (stream: "stdout" | "stderr") => (chunk: string) => {
+      proc.output.push(...splitters[stream].push(chunk));
       if (proc.output.length > OUTPUT_LINES) proc.output.splice(0, proc.output.length - OUTPUT_LINES);
       proc.onChange("output");
     };
-    child.stdout?.on("data", take);
-    child.stderr?.on("data", take);
+    // Decoded as UTF-8 by the stream, so a character split between two chunks isn't garbled.
+    child.stdout?.setEncoding("utf8").on("data", take("stdout"));
+    child.stderr?.setEncoding("utf8").on("data", take("stderr"));
     child.on("error", (error) => {
       proc.state = "stopped";
       proc.reason = `Couldn't start: ${error.message}`;
       proc.onChange("state");
     });
     child.on("exit", (code, signal) => {
-      if (partial) proc.output.push(partial);
+      proc.output.push(...splitters.stdout.end(), ...splitters.stderr.end());
       proc.state = "stopped";
       proc.reason = proc.stopping
         ? proc.reason ?? "Stopped."
@@ -767,7 +762,7 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number, signal
       return;
     }
     // Each stream's unfinished last line, kept apart so a line from one isn't glued onto the other's.
-    const partials = { stdout: "", stderr: "" };
+    const splitters = { stdout: new LineSplitter(), stderr: new LineSplitter() };
     let timedOut = false;
     // Set by an abort of `signal`, as `timedOut` is by the time limit: on Windows a tree taskkill ended can exit with
     // a code, so this decides, not the code.
@@ -794,11 +789,7 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number, signal
       }
     };
     // Decoded as UTF-8 by the stream, so a × or ✓ split between two chunks isn't garbled: FAILURE matches them.
-    const take = (stream: "stdout" | "stderr") => (chunk: string) => {
-      const lines = (partials[stream] + chunk).replace(ANSI, "").split(/\r?\n/);
-      partials[stream] = lines.pop() ?? "";
-      keep(lines);
-    };
+    const take = (stream: "stdout" | "stderr") => (chunk: string) => keep(splitters[stream].push(chunk));
     child.stdout?.setEncoding("utf8").on("data", take("stdout"));
     child.stderr?.setEncoding("utf8").on("data", take("stderr"));
     const tooLong = (): FailedRun => {
@@ -848,7 +839,7 @@ export function runToEnd(command: string, cwd: string, timeoutMs: number, signal
       clearTimeout(timer);
       clearTimeout(lingering);
       signal?.removeEventListener("abort", onAbort);
-      for (const rest of [partials.stdout, partials.stderr]) if (rest) keep([rest]);
+      keep([...splitters.stdout.end(), ...splitters.stderr.end()]);
       if (stopped) resolve(stoppedRun());
       else if (timedOut) resolve(tooLong());
       else if (code === 0) resolve({ ok: true, reason: null, output });

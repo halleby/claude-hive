@@ -4,7 +4,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { Dirent } from "node:fs";
-import { lstat, readdir, realpath, rm, unlink } from "node:fs/promises";
+import { lstat, readdir, readFile, realpath, rm, unlink } from "node:fs/promises";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { GitError, needFolder } from "./index";
 
@@ -119,11 +119,25 @@ export async function removeWorktreeFolder(root: string, worktree: string): Prom
 }
 
 /**
+ * Whether git still works in a folder: a `.git` folder, or a `.git` file whose `gitdir:` is there. A half-removed worktree
+ * can keep its `.git` file, but git has forgotten the folder it names. A `.git` that can't be read counts as live.
+ */
+async function hasLiveGit(path: string): Promise<boolean> {
+  const dotGit = join(path, ".git");
+  const entry = await entryAt(dotGit);
+  if (!entry) return false;
+  if (!entry.isFile()) return true;
+  const named = /^gitdir: (.+)$/m.exec(await readFile(dotGit, "utf8").catch(() => ""))?.[1]?.trim();
+  return named === undefined || (await entryAt(resolve(path, named))) !== null;
+}
+
+/**
  * The folders in `<root>/.claude/worktrees/` that no worktree holds: folders, not links or files, that neither a path
  * `git worktree list` names nor a `keep` path is or lies inside. Paths are compared as real paths where they exist,
  * lowercased on Windows, in name order; `[]` when the folder is missing. Throws when `.claude` or `.claude/worktrees`
  * is a link, or when git can't list the worktrees, so the sweep skips the project rather than remove a folder that
- * isn't the hive's or that git may hold.
+ * isn't the hive's or that git may hold. A folder that is a repo of its own, or another repo's worktree, isn't left over
+ * either: this repo's git doesn't list it, and its work is nowhere else.
  */
 export async function leftoverWorktreeFolders(root: string, keep: string[]): Promise<string[]> {
   const folder = join(root, ".claude", "worktrees");
@@ -149,7 +163,8 @@ export async function leftoverWorktreeFolders(root: string, keep: string[]): Pro
   const left: string[] = [];
   for (const path of folders) {
     const mine = await real(path);
-    if (!held.some((h) => h === mine || h.startsWith(mine + sep))) left.push(path);
+    if (held.some((h) => h === mine || h.startsWith(mine + sep))) continue;
+    if (!(await hasLiveGit(path))) left.push(path);
   }
   return left;
 }

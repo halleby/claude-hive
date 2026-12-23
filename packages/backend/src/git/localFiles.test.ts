@@ -150,6 +150,27 @@ describe("copyLocalFiles", () => {
     expect(existsSync(join(wt, "untracked.txt"))).toBe(false);
   });
 
+  // docs/changelog/2026-12-23-security-review-fixes.md
+  it("refuses a file the card's branch doesn't ignore, so a checkpoint can't commit it", async () => {
+    appendFileSync(at(".gitignore"), "\n.env.local\n"); // in your checkout, not on the main the card started from
+    put(".env.local", "SECRET=1\n");
+    const out = await copyLocalFiles(repo.root, wt, [".env.local"]);
+    expect(out[0]).toMatchObject({ result: "refused", reason: expect.stringMatching(/not on the card's branch/) });
+    expect(existsSync(join(wt, ".env.local"))).toBe(false);
+  });
+
+  it("reads .git and .claude/worktrees through another spelling", async () => {
+    appendFileSync(at(".gitignore"), "\n.claude/\n");
+    mkdirSync(at(".claude/worktrees/other"), { recursive: true });
+    put(".claude/worktrees/other/.env", "ANOTHER CARD=1\n");
+    const paths = [
+      "./.git/config", ".GIT/config", ".Claude/Worktrees/other/.env", ".claude//worktrees/other/.env", "./.env",
+      ...(process.platform === "win32" ? [".claude\\worktrees\\other\\.env", ".git./config", "C:.env", ".env:stream"] : []),
+    ];
+    const out = await copyLocalFiles(repo.root, wt, paths);
+    expect(out.map((o) => [o.path, o.result])).toEqual(paths.map((path) => [path, "refused"]));
+  });
+
   it("refuses a folder that holds the worktree itself, even when it's git-ignored", async () => {
     appendFileSync(at(".gitignore"), ".claude/\n");
     const out = await copyLocalFiles(repo.root, wt, [".claude", ".claude/"]);

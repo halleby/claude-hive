@@ -2,6 +2,7 @@
 // stop it: Cancel ends a check that runs (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, Waiting
 // for what's running). On Windows npm and npx are .cmd files, so they run through `cmd.exe /d /c`, as `hive` runs them.
 import { spawn } from "node:child_process";
+import { LineSplitter } from "../lines";
 
 export interface CommandResult {
   ok: boolean;
@@ -21,12 +22,10 @@ export const OUTPUT_LINES = 40;
 /** A 40-line ring of a stream's lines. */
 export class OutputRing {
   private lines: string[] = [];
-  private partial = "";
+  private splitter = new LineSplitter();
 
   push(chunk: string): void {
-    const parts = (this.partial + chunk).split(/\r?\n/);
-    this.partial = parts.pop() ?? "";
-    for (const line of parts) this.add(line);
+    for (const line of this.splitter.push(chunk)) this.add(line);
   }
 
   private add(line: string): void {
@@ -35,10 +34,7 @@ export class OutputRing {
   }
 
   done(): string[] {
-    if (this.partial) {
-      this.add(this.partial);
-      this.partial = "";
-    }
+    for (const line of this.splitter.end()) this.add(line);
     return [...this.lines];
   }
 }

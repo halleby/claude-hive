@@ -23,6 +23,7 @@ import { RemoteAccess } from "./remote/access";
 import { fileCaStore } from "./remote/tls";
 import { killRunsToEnd, processApps } from "./preview/apps";
 import { lsofPorts } from "./preview/ports";
+import { findProgramsOnPathOnly } from "./plainNames";
 import { Rulebooks } from "./rulebook";
 import { LAST_RESTART, RestartController } from "./restart/controller";
 import { RestartGate } from "./restart/gate";
@@ -44,6 +45,7 @@ import { Next } from "./next";
 // A promise rejection nobody handled is logged with its stack and ends the hive with code 1, through the exit handler
 // below, and the next start recovers its cards (docs/changelog/2026-12-23-stop-never-ends-the-hive.md).
 exitOnStrayRejection();
+findProgramsOnPathOnly();
 
 const port = Number(process.env.HIVE_PORT ?? 4317);
 const devPagePort = Number(process.env.HIVE_DEV_PAGE_PORT ?? 5173);

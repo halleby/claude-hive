@@ -329,10 +329,23 @@ export async function abortMerge(worktree: string): Promise<void> {
 /**
  * A lane-exit checkpoint: commit everything left in the worktree (`git add -A`, so .gitignore applies) with
  * `--no-verify`, since a checkpoint is never what lands on main. Returns false when there's nothing to commit.
+ * `local` is what setup copied from your checkout, such as `.env`: a new file there is left out, whatever .gitignore
+ * says by now, so a card that changed .gitignore never commits it.
  */
-export async function commitAll(worktree: string, message: string): Promise<boolean> {
+export async function commitAll(worktree: string, message: string, local: readonly string[] = []): Promise<boolean> {
   const add = await git(worktree, ["add", "-A"]);
   if (!add.ok) throw new GitError(reason(add.stderr));
+  if (local.length > 0) {
+    const literal = (paths: readonly string[]) => paths.map((path) => `:(literal)${path.replace(/\/+$/, "")}`);
+    const added = await git(worktree, ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z", "--", ...literal(local)]);
+    if (!added.ok) throw new GitError(reason(added.stderr));
+    const files = added.stdout.split("\0").filter(Boolean);
+    // In parts, so a copied folder's many files don't pass the command line's limit.
+    for (let i = 0; i < files.length; i += 100) {
+      const out = await git(worktree, ["reset", "-q", "--", ...literal(files.slice(i, i + 100))]);
+      if (!out.ok) throw new GitError(reason(out.stderr || out.stdout));
+    }
+  }
   if ((await git(worktree, ["diff", "--cached", "--quiet"])).ok) return false;
   const commit = await git(worktree, ["commit", "-q", "--no-verify", "-m", message]);
   if (!commit.ok) throw new GitError(reason(commit.stderr || commit.stdout));

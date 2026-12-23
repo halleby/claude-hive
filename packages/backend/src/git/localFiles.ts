@@ -218,14 +218,20 @@ export async function copyLocalFiles(root: string, worktree: string, paths: stri
 
 async function copyOne(root: string, realRoot: string, worktree: string, path: string): Promise<CopyOutcome> {
   if (!path || isAbsolute(path)) return refused(path, "not a relative path");
+  // On Windows `\` separates folders too, and `:` names a drive or a stream: either would pass the guards below unread.
+  if (sep === "\\" && /[\\:]/.test(path)) return refused(path, "write it with /, as git does");
   const clean = path.replace(/\/+$/, "");
   const segs = clean.split("/");
   if (segs.includes("..")) return refused(path, "contains ..");
-  if (segs[0] === ".git") return refused(path, "inside .git");
-  if (segs[0] === ".claude" && segs[1] === "worktrees") return refused(path, "inside .claude/worktrees");
+  if (segs.includes("") || segs.includes(".")) return refused(path, "not a plain path");
+  // Compared as Windows and macOS read a name: without case, and on Windows without dots and spaces at its end.
+  const [first, second] = segs.map((seg) => seg.toLowerCase().replace(/[. ]+$/, ""));
+  if (first === ".git") return refused(path, "inside .git");
+  if (first === ".claude" && second === "worktrees") return refused(path, "inside .claude/worktrees");
   const src = join(root, clean);
+  let folder: boolean;
   try {
-    await lstat(src);
+    folder = (await lstat(src)).isDirectory();
   } catch {
     return refused(path, "not in your checkout");
   }
@@ -244,6 +250,13 @@ async function copyOne(root: string, realRoot: string, worktree: string, path: s
   if (tracked.ok) return refused(path, "tracked by git");
   const ignored = await git(root, ["check-ignore", "-q", "--", clean]);
   if (!ignored.ok) return refused(path, "not git-ignored");
+  // The worktree's own rules too: your checkout can hold a .gitignore line that isn't on the main the card started from,
+  // and then Build's checkpoint (`git add -A`) would commit the file, and the landing would push it.
+  // The `/` says it's a folder, which a rule like `data/` needs while the folder isn't there yet.
+  const ignoredThere = await git(worktree, ["check-ignore", "-q", "--", folder ? `${clean}/` : clean]);
+  if (!ignoredThere.ok) {
+    return refused(path, "git-ignored in your checkout, but not on the card's branch: put its .gitignore line on main first");
+  }
   const files = await copyEntry(src, join(worktree, clean));
   return files > 0 ? { path, result: "copied", files } : { path, result: "kept", files: 0 };
 }

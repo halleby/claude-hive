@@ -303,6 +303,22 @@ describe("attacks on remote access over Meshnet", () => {
       expect(reply.text).not.toContain('"items"');
     });
 
+    // docs/changelog/2026-12-23-security-review-fixes.md
+    it("holds a bounded number of connections, and lets a phone in again once they close", async () => {
+      const held = Array.from({ length: 128 }, () => connect(h.remotePort, "127.0.0.1"));
+      for (const socket of held) socket.on("error", () => {});
+      await Promise.all(held.map((socket) => new Promise((resolve) => socket.once("connect", resolve))));
+      // Counted by the listener a moment after each connect.
+      await vi.waitFor(async () => expect((await ask(h, "/api/board")).status).toBe(0), { timeout: 5000 });
+      for (const socket of held) socket.destroy();
+      await vi.waitFor(async () => expect((await ask(h, "/api/board")).status).toBe(401), { timeout: 5000 });
+    });
+
+    it("answers a request it can't read with whole HTTP lines", async () => {
+      const reply = await send(h.remotePort, "GET / HTTP/1.1\r\nHost: x\r\nbad header\r\n\r\n");
+      expect(reply.text).toBe("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+    });
+
     // HOLE: an unpaired peer's malformed JSON gets a 500 and its body is written into the hive's log.
     it("answers an unpaired peer's malformed JSON with a 400 and keeps its body out of the hive's log", async () => {
       // The body parser runs before any route, on the pair routes and on the page's paths alike, and the app's error

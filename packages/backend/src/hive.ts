@@ -105,7 +105,7 @@ export interface GitService {
   mergeMain(worktree: string, base?: string): Promise<MergeResult>;
   mergeInProgress(worktree: string): Promise<boolean>;
   abortMerge(worktree: string): Promise<void>;
-  commitAll(worktree: string, message: string): Promise<boolean>;
+  commitAll(worktree: string, message: string, local?: readonly string[]): Promise<boolean>;
   changedFiles(worktree: string): Promise<FileChange[]>;
   listLocalFiles(root: string): Promise<LocalFileList>;
   /** Makes the worktree's `.hive-data/`, git-ignored by its own `.gitignore`; keeps what's there. Its absolute path. */
@@ -3200,7 +3200,7 @@ export class Hive {
       try {
         await this.stopCardServers(cardId, "build");
         if (await this.deps.git.mergeInProgress(worktree)) await this.deps.git.abortMerge(worktree);
-        await this.deps.git.commitAll(worktree, `Build (unfinished): ${card.title}`);
+        await this.deps.git.commitAll(worktree, `Build (unfinished): ${card.title}`, card.setup?.copied);
       } catch (error) {
         throw new HttpError(409, `The build's partial work couldn't be committed: ${(error as Error).message}`);
       }
@@ -3369,7 +3369,7 @@ export class Hive {
         try {
           await this.stopCardServers(cardId, "build");
           if (await this.deps.git.mergeInProgress(worktree)) await this.deps.git.abortMerge(worktree);
-          await this.deps.git.commitAll(worktree, `Build (unfinished): ${card.title}`);
+          await this.deps.git.commitAll(worktree, `Build (unfinished): ${card.title}`, card.setup?.copied);
         } catch (error) {
           throw new HttpError(409, `The build's partial work couldn't be committed: ${(error as Error).message}`);
         }
@@ -3970,7 +3970,7 @@ export class Hive {
       try {
         if (worktree && existsSync(worktree)) {
           if (await this.deps.git.mergeInProgress(worktree)) await this.deps.git.abortMerge(worktree);
-          await this.deps.git.commitAll(worktree, `${words.verb} (unfinished): ${card.title}`);
+          await this.deps.git.commitAll(worktree, `${words.verb} (unfinished): ${card.title}`, card.setup?.copied);
         }
       } catch (error) {
         const testerTurn = marked.some((id) => this.db.getSession(id)?.role === TESTER);
@@ -8136,7 +8136,7 @@ export class Hive {
     const card = this.requireCard(cardId);
     let files: FileChange[];
     try {
-      await this.deps.git.commitAll(card.worktreePath!, `Build: ${card.title}`);
+      await this.deps.git.commitAll(card.worktreePath!, `Build: ${card.title}`, card.setup?.copied);
       files = await this.deps.git.changedFiles(card.worktreePath!);
       await this.rebaseRuns(cardId);
     } catch (error) {

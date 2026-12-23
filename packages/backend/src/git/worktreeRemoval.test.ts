@@ -187,6 +187,19 @@ describe("leftoverWorktreeFolders", () => {
     expect(existsSync(listedPath)).toBe(true);
   });
 
+  // docs/changelog/2026-12-23-security-review-fixes.md
+  it("keeps a folder that is a repo of its own or another repo's worktree, and names one whose git is gone", async () => {
+    const clone = join(worktrees(), "clone");
+    mkdirSync(join(clone, ".git"), { recursive: true });
+    const elsewhere = join(worktrees(), "elsewhere");
+    mkdirSync(elsewhere);
+    writeFileSync(join(elsewhere, ".git"), `gitdir: ${outside}\n`);
+    const half = join(worktrees(), "half-removed");
+    mkdirSync(half);
+    writeFileSync(join(half, ".git"), `gitdir: ${join(repo.root, ".git", "worktrees", "gone")}\n`);
+    expect(await leftoverWorktreeFolders(repo.root, [])).toEqual([half]);
+  });
+
   it("keeps a folder that holds a listed worktree or a card's path deeper inside it", async () => {
     mkdirSync(join(worktrees(), "nest"), { recursive: true });
     repo.git("worktree", "add", "-q", join(worktrees(), "nest", "inner"), "-b", "inner");

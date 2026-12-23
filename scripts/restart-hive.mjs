@@ -1191,6 +1191,8 @@ function isScript() {
 }
 
 if (isScript()) {
+  // `git`, `node` and `npm` come from PATH, never from the checkout they run in (packages/backend/src/plainNames.ts).
+  process.env.NoDefaultCurrentDirectoryInExePath = "1";
   const crash = (what, error) => {
     const text = `Restart helper: ${what}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`;
     if (lastLog) lastLog(text);

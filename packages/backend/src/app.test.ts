@@ -89,6 +89,10 @@ describe("the API's local-only guard", () => {
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ status: "ok" });
     expect(r.headers["access-control-allow-origin"]).toBeUndefined();
+    // No other page may draw the hive inside itself (docs/changelog/2026-12-23-security-review-fixes.md).
+    expect(r.headers).toMatchObject({
+      "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY", "x-content-type-options": "nosniff",
+    });
   });
 
   it("answers the held plan usage at once, and starts no read (docs/specs/2026-11-29-usage-status.md)", async () => {
@@ -556,6 +560,7 @@ describe("a card's mockup, served (docs/specs/2026-11-28-mockup-lane-and-designe
     expect(r.text).toContain("<h1>v1</h1>");
     expect(r.headers["content-type"]).toMatch(/^text\/html/);
     expect(r.headers["content-security-policy"]).toBe("sandbox allow-scripts allow-forms allow-popups allow-modals");
+    expect(r.headers["x-frame-options"]).toBeUndefined();
     expect(r.headers["access-control-allow-origin"]).toBe("*");
     expect(r.headers["cache-control"]).toBe("no-store");
   });

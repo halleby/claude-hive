@@ -55,6 +55,12 @@ export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {
   const app = express();
   app.disable("x-powered-by");
   app.use(localOnly(options.ports, options.remote));
+  // No other page may draw the hive inside itself and have you press its buttons unseen. A mockup and a prepared output
+  // set their own policy (routes/api.ts), since a mockup's pages may frame each other.
+  app.use((_req, res, next) => {
+    res.set({ "Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff" });
+    next();
+  });
   app.use(express.json({ limit: "1mb" }));
   app.use("/api", apiRouter(hive, hub, options));
 
