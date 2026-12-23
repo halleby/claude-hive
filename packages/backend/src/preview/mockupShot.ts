@@ -12,11 +12,11 @@ export interface MockupCamera {
 interface Playwright {
   chromium: { launch(options: Record<string, unknown>): Promise<Browser> };
 }
-interface Browser {
+export interface Browser {
   newContext(options: Record<string, unknown>): Promise<Context>;
   close(): Promise<void>;
 }
-interface Context {
+export interface Context {
   route(url: string, handler: (route: Route) => Promise<void>): Promise<void>;
   newPage(): Promise<Page>;
 }
@@ -25,7 +25,8 @@ interface Route {
   fulfill(options: Record<string, unknown>): Promise<void>;
   abort(): Promise<void>;
 }
-interface Page {
+export interface Page {
+  on(event: "pageerror" | "console", handler: (what: unknown) => void): void;
   goto(url: string, options: Record<string, unknown>): Promise<unknown>;
   evaluate(script: string): Promise<unknown>;
   setViewportSize(size: { width: number; height: number }): Promise<void>;
@@ -54,7 +55,8 @@ export function shotPath(url: string): string | null {
 /** The installed Google Chrome, or Microsoft Edge where there's no Chrome. Nothing is downloaded. */
 export class ChromeCamera implements MockupCamera {
   async take(page: string, file: (path: string) => string | null): Promise<Buffer> {
-    const browser = await this.launch();
+    // No host resolves, so a socket the page opens past the routes goes nowhere either.
+    const browser = await launchBrowser(["--host-resolver-rules=MAP * ~NOTFOUND"]);
     try {
       const context = await browser.newContext({
         viewport: { width: WIDTH, height: HEIGHT }, serviceWorkers: "block", acceptDownloads: false, reducedMotion: "reduce",
@@ -75,20 +77,20 @@ export class ChromeCamera implements MockupCamera {
       await browser.close();
     }
   }
+}
 
-  private async launch(): Promise<Browser> {
-    const require = createRequire(import.meta.url);
-    const { chromium } = createRequire(require.resolve("@playwright/mcp/package.json"))("playwright-core") as Playwright;
-    // No host resolves, so a socket the page opens past the routes goes nowhere either.
-    const options = { headless: true, timeout: TIMEOUT_MS, args: ["--host-resolver-rules=MAP * ~NOTFOUND"] };
+/** The installed Google Chrome, or Microsoft Edge where there's no Chrome, headless. Nothing is downloaded. */
+export async function launchBrowser(args: string[] = []): Promise<Browser> {
+  const require = createRequire(import.meta.url);
+  const { chromium } = createRequire(require.resolve("@playwright/mcp/package.json"))("playwright-core") as Playwright;
+  const options = { headless: true, timeout: TIMEOUT_MS, args };
+  try {
+    return await chromium.launch({ ...options, channel: "chrome" });
+  } catch (error) {
     try {
-      return await chromium.launch({ ...options, channel: "chrome" });
-    } catch (error) {
-      try {
-        return await chromium.launch({ ...options, channel: "msedge" });
-      } catch {
-        throw error;
-      }
+      return await chromium.launch({ ...options, channel: "msedge" });
+    } catch {
+      throw error;
     }
   }
 }

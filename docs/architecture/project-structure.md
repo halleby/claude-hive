@@ -25,6 +25,7 @@ claude-hive/
 │   │       ├── chats/         # Project chats: their turn loop, questions and drafts
 │   │       ├── spec/          # Spec keeper, review gate, spec-format loading
 │   │       ├── git/           # Worktrees, setup, checkpoints, ship
+│   │       ├── look/          # `npm run look`: a hive on fake sessions, shot and measured in every skin
 │   │       ├── preview/       # Ports, running apps, the local data set aside for the tester
 │   │       ├── history/       # Event log, lane diffs, archive; visits.ts: a card's lane history, built from its rows; time.ts: pure, how long a card worked and waited for you
 │   │       ├── usage/         # Plan usage: usageProcess.ts: the one kept Claude Code process for the quick read (the SDK's usage request) and the full /usage read; the tips parser, the service and its timers, the limit hold; history.ts: the transcript scan and the history read; project.ts: which project a message counts under; account.ts: the signed-in account

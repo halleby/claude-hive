@@ -905,7 +905,7 @@
    In progress column's left gutter, and how long the other headings take to slide out of the way and a dropped one to
    settle. Both point at primitives, so no skin needs a value of its own. */
 :root {
-  --reorder-grip-width: var(--sp-4);
+  --reorder-grip-width: var(--sp-5);
   --reorder-slide: var(--dur-1);
 }
 
