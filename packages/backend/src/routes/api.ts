@@ -270,6 +270,18 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
     }
     serveMockup(req, res, next);
   });
+  // The picture taken of the mockup at Good, for History (docs/changelog/2026-12-23-the-picked-mockup-keeps-its-picture.md).
+  r.get("/cards/:id/mockup-shot/:shot", (req, res) => {
+    const notFound = () => {
+      if (!res.headersSent) res.status(404).json({ error: "No such picture." });
+    };
+    try {
+      const { root, file } = hive.mockupShot(param(req, "id"), param(req, "shot"));
+      res.sendFile(file, { root, dotfiles: "allow", maxAge: "1y", immutable: true }, (error) => { if (error) notFound(); });
+    } catch {
+      notFound();
+    }
+  });
   r.post("/cards/:id/review", route((req) => hive.reviewFromPage(param(req, "id"), req.body ?? {})));
   // Sign off takes no options; a stale page's `{ pause }` is refused (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
   r.post("/cards/:id/signoff", route((req) => hive.signoffFromPage(param(req, "id"), req.body ?? {})));

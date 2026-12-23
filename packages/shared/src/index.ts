@@ -137,6 +137,8 @@ export interface MockupInfo {
   files: string[];
   /** The version you picked with Pick a version; null or missing until a pick, and after a new set_mockup. */
   picked?: MockupPick | null;
+  /** The picture taken of the pages at Good, by its id; missing until it's taken, and for a link. */
+  shot?: string | null;
 }
 
 // ---------- The spec and the plan ----------

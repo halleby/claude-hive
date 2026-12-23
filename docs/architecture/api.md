@@ -18,6 +18,7 @@ GET    /api/cards/:id/mockup/<path>       A file of the card's mockup folder, sa
 GET    /api/cards/:id/result/<path>       A file of the card's result: a prepared output path the card stores, or a Goes to file, read from the worktree; sandboxed and never cached; dotfiles and every other path are 404
 POST   /api/cards/:id/run-step            Run the step: the first step still owed runs in the developer's session, then the verifier reads it back
 POST   /api/cards/:id/mark-done           Mark the first step still owed done, with no read-back
+GET    /api/cards/:id/mockup-shot/:shot  The picture taken of the mockup at Good, for History
 POST   /api/cards/:id/keep-mockup         Commit a mockup you didn't keep, while the card is in Spec
 POST   /api/cards/:id/review              Start the blind review of the spec { signoff? }
 POST   /api/cards/:id/signoff             Leave Spec (refused unless the review is fresh); no options: Pause before the planner decides, and a body with `pause` gets 400

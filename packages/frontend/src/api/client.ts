@@ -173,6 +173,11 @@ export function mockupHref(cardId: string, path: string): string {
   return `${base}/cards/${encodeURIComponent(cardId)}/mockup/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/** The URL of the picture taken of a mockup at Good. */
+export function mockupShotHref(cardId: string, shot: string): string {
+  return `/api/cards/${encodeURIComponent(cardId)}/mockup-shot/${encodeURIComponent(shot)}`;
+}
+
 /** The URL the hive serves a prepared output at. `path` is relative to the worktree. Built as a mockup file's is. */
 export function resultHref(cardId: string, path: string): string {
   const base = mockupKey === null ? "/api" : `/api/m/${encodeURIComponent(mockupKey)}`;

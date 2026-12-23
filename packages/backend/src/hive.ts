@@ -84,6 +84,7 @@ import {
 import { failureExcerpt } from "./preview/failureExcerpt";
 import { cardPorts, fakePorts, type PortService } from "./preview/ports";
 import { putBack, removeHeld, retryHeld, setAside } from "./preview/localData";
+import type { MockupCamera } from "./preview/mockupShot";
 import { BROWSER_REFUSED, BROWSER_TOOLS, browserServer } from "./sessions/sdkRunner";
 import type { LimitNotice } from "./notifications";
 import { LimitHold, realSchedule, type Hold, type LiftReason, type Schedule } from "./usage/limitHold";
@@ -292,6 +293,8 @@ export interface HiveDeps {
    * temporary folder is made on first use, so tests never touch ~/.claude-hive.
    */
   dataDir?: string;
+  /** Takes the picture History keeps of a mockup you said Good to. Without it, none is taken. */
+  camera?: MockupCamera;
   /** The hive's own address, for the mockup links in the tester's message. server.ts passes it. */
   hiveUrl?: string;
   /**
@@ -405,29 +408,35 @@ const stepAskKind = (problem: string): StepAskKind =>
   problem.endsWith("before the landing you signed off.") ? "into-build"
     : problem.endsWith("runs in Build without your yes.") ? "new-in-build" : "yes-dropped";
 /** Each kind's two answers, the safe one first, and what the keeper writes back for it. */
-const STEP_ASK_ANSWERS: Record<StepAskKind, { keep: string; keepSays: string; drop: string; dropSays: string; write: string }> = {
+const STEP_ASK_ANSWERS: Record<StepAskKind, { keep: string; keepSays: string; drop: string; write: string }> = {
   "yes-dropped": {
     keep: KEEP_THE_YES,
     keepSays: "The spec keeper puts “Waits for your yes.” back on the step. It runs only when you press Run the step.",
-    drop: DROP_THE_YES, dropSays: "The step no longer waits for your yes, as the spec now says.",
+    drop: DROP_THE_YES,
     write: "The person chose to keep the yes: put the flag line `Waits for your yes.` back on this step in the spec's " +
       "`## The result`.",
   },
   "into-build": {
     keep: KEEP_AFTER_LANDING,
     keepSays: "The spec keeper puts “Runs after the landing.” back on the step. It runs in Ship, when you press Run the step.",
-    drop: LET_IT_RUN_IN_BUILD, dropSays: "The developer runs the step in Build, as the spec now says.",
+    drop: LET_IT_RUN_IN_BUILD,
     write: "The person chose to keep this step after the landing: put the flag line `Runs after the landing.` back on it " +
       "in the spec's `## The result`.",
   },
   "new-in-build": {
     keep: WAIT_FOR_MY_YES,
     keepSays: "The spec keeper changes the step to “Waits for your yes.”. It runs only when you press Run the step.",
-    drop: LET_IT_RUN_IN_BUILD, dropSays: "The developer runs the step in Build, as the spec now says.",
+    drop: LET_IT_RUN_IN_BUILD,
     write: "The person wants to say yes to this step first: change its flag line to `Waits for your yes.` in the spec's " +
       "`## The result`.",
   },
 };
+/** What accepting a step's change does, from the spec as it reads now: your yes covers this and nothing later. */
+const stepAcceptSays = (now: ResultStep | null): string =>
+  now === null ? "The step goes: the card no longer does it."
+    : now.when === "build" ? "The developer runs the step in Build, before the landing, with no press of yours."
+    : now.when === "after" ? "The step no longer waits for your yes. It runs after the landing, when you press Run the step."
+    : "The step waits for your yes.";
 /**
  * A `build` step that failed in a second Check round comes to you as a spec issue whose `where` starts with
  * `STEP_WHERE`, through the keeper's question path, with these four options and none recommended
@@ -771,7 +780,7 @@ function keeperFixList(issues: SpecIssue[]): string {
       ].join("\n");
     }
     // A step you let run in Build: the numbered list of steps says what to do with it.
-    if (i.where === RESULT_WHERE) return `- ${i.where}: ${i.problem}\n  The person said yes to that. Run the step in this visit.`;
+    if (i.where === RESULT_WHERE) return `- ${i.where}: ${i.problem}\n  The person said yes to that. Do what the list of steps says for it.`;
     return [
       `- ${i.where}: ${i.problem}`,
       `  Built: ${i.guess}`,
@@ -2815,11 +2824,58 @@ export class Hive {
       const now = this.requireCard(cardId);
       if (now.mockup?.current?.kind === "versions") throw new HttpError(409, PICK_FIRST);
       if (keep) await this.commitMockup(now);
-      this.db.updateCard(cardId, { mockup: { ...now.mockup!, kept: keep } });
+      this.db.updateCard(cardId, { mockup: { ...now.mockup!, kept: keep, shot: null } });
       this.enterSpec(cardId, spec);
       this.emitMockup(cardId);
+      void this.photographMockup(cardId);
       return this.summary(cardId);
     });
+  }
+
+  /**
+   * The picture of the pages you said Good to, taken beside the spec writer's first turn, so the card's history shows
+   * them once the pages are gone (docs/changelog/2026-12-23-the-picked-mockup-keeps-its-picture.md). A picture that
+   * can't be taken is only logged. Each has an id of its own: a parked start's keeps showing in its history.
+   */
+  private async photographMockup(cardId: string): Promise<void> {
+    const mockup = this.db.getCard(cardId)?.mockup;
+    if (!this.deps.camera || mockup?.current?.kind !== "pages") return;
+    const prefix = `${mockup.folder}/`;
+    const page = mockup.current.page.startsWith(prefix) ? mockup.current.page.slice(prefix.length) : mockup.current.page;
+    try {
+      const picture = await this.deps.camera.take(page, (path) => {
+        try {
+          const { root, file } = this.mockupFile(cardId, path);
+          return join(root, file);
+        } catch {
+          return null;
+        }
+      });
+      const now = this.db.getCard(cardId)?.mockup;
+      // Deleted, parked or back in Mockup meanwhile: the picture has no mockup to stand by.
+      if (this.gone(cardId) || !now || now.folder !== mockup.folder || now.kept === null) return;
+      const shot = randomUUID();
+      mkdirSync(this.shotFolder(cardId), { recursive: true });
+      writeFileSync(join(this.shotFolder(cardId), `${shot}.png`), picture);
+      this.db.updateCard(cardId, { mockup: { ...now, shot } });
+      this.emitMockup(cardId);
+    } catch (error) {
+      this.log(`Taking the picture of card ${cardId}'s mockup failed: ${String(error)}`);
+    }
+  }
+
+  /** Where a card's mockup pictures are kept, until the card is deleted: `<data dir>/mockup-shots/<card>/`. */
+  private shotFolder(cardId: string): string {
+    return join(this.dataDir(), "mockup-shots", cardId);
+  }
+
+  /** A mockup picture to serve, by its id: 404 for no card, an id that isn't one, or a missing file. */
+  mockupShot(cardId: string, shot: string): { root: string; file: string } {
+    const root = this.shotFolder(cardId);
+    if (!this.db.getCard(cardId) || !/^[0-9a-f-]{36}$/.test(shot) || !existsSync(join(root, `${shot}.png`))) {
+      throw new HttpError(404, "No such picture.");
+    }
+    return { root, file: `${shot}.png` };
   }
 
   /**
@@ -3722,6 +3778,7 @@ export class Hive {
         .catch((error: unknown) => this.log(`Clearing the ports of card ${cardId} failed: ${String(error)}`));
     }
     await this.removeQuietly(this.setAsideFolder(cardId));
+    await this.removeQuietly(this.shotFolder(cardId));
     this.watch.unwatch(cardId);
 
     const left: string[] = [];
@@ -9522,7 +9579,9 @@ export class Hive {
     }
     // A yes the keeper took away, or a step it put in Build: as you signed it off, or as the spec now reads.
     if (issue.where === RESULT_WHERE) {
-      const { keep, keepSays, drop, dropSays } = STEP_ASK_ANSWERS[stepAskKind(issue.problem)];
+      const { keep, keepSays, drop } = STEP_ASK_ANSWERS[stepAskKind(issue.problem)];
+      const ask = this.stepAskOf(card, issue);
+      const dropSays = stepAcceptSays(ask ? this.specStep(card, ask.step.key) : null);
       return {
         question: {
           question: `${n + 1}. ${issue.problem}`,
@@ -9632,7 +9691,6 @@ export class Hive {
     const standing: SpecIssue[] = [];
     // The steps whose change you accept, by key.
     const accepted = new Set<string>();
-    const asks = this.stepAsksNow(card);
     // Every answer to a step's question clears its fail count; Mark it done also makes the run done, read by you.
     const at = new Date().toISOString();
     const stepRuns: Record<string, StepRun> = {};
@@ -9672,7 +9730,9 @@ export class Hive {
         const drop = given === options.drop;
         const answer: IssueAnswer = drop ? { choice: "change", words: null }
           : { choice: "keep", words: given === options.keep ? null : given };
-        const ask = asks.find((a) => STEP_ASK_WORDS[a.kind](a.step.name) === issue.problem);
+        const ask = this.stepAskOf(card, issue);
+        // The spec changed again since the question: your yes was to other words, so the issue is asked anew.
+        if (drop && ask && q.options[1]?.description !== stepAcceptSays(this.specStep(card, ask.step.key))) return;
         if (drop && ask) accepted.add(ask.step.key);
         // A step you let run in Build has to run there: the card goes back for it.
         const runs = drop && ask && this.specStep(card, ask.step.key)?.when === "build" && card.stepRuns[ask.step.key]?.state !== "done";
@@ -11799,6 +11859,11 @@ export class Hive {
   private stepAsksNow(card: CardRow): { step: ResultStep; kind: StepAskKind }[] {
     const now = this.specResult(card);
     return now ? stepAsks(card.result, now) : [];
+  }
+
+  /** The step change a `RESULT_WHERE` issue is about, while the spec still makes it. */
+  private stepAskOf(card: CardRow, issue: SpecIssue): { step: ResultStep; kind: StepAskKind } | null {
+    return this.stepAsksNow(card).find((a) => STEP_ASK_WORDS[a.kind](a.step.name) === issue.problem) ?? null;
   }
 
   /** Stores the spec's result with the step changes you accepted, and every other step as you signed it off. */

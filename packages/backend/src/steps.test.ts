@@ -399,6 +399,7 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
       const q = hive.card(id).pending as Extract<PendingItem, { kind: "question" }>;
       expect(q.questions[0]!.question).toContain(`The spec keeper changed “${STEP_NAME}”`);
       expect(q.questions[0]!.options[0]!.label).toBe("Keep the yes (Recommended)");
+      expect(q.questions[0]!.options[1]!.description).toBe("The developer runs the step in Build, before the landing, with no press of yours.");
       expect(hive.card(id).result?.steps[0]?.when).toBe("yes");
       expect(hive.card(id).lane).toBe("check");
     });
@@ -448,8 +449,21 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
       await waitFor(() => buildTurns().length === 2);
       expect(hive.card(id)).toMatchObject({ lane: "build" });
       expect(hive.card(id).result?.steps).toHaveLength(2);
-      expect(buildTurns()[1]!.request.message).toContain("Run the step in this visit.");
+      expect(buildTurns()[1]!.request.message).toContain("Do what the list of steps says for it.");
+      expect(buildTurns()[1]!.request.message).toContain("Run it, and report what you did and its link.");
       expect(buildTurns()[1]!.request.message).not.toContain("Don't run “Tag the release”");
+    });
+
+    it("asks again when the spec changed after the question, since your yes was to other words", async () => {
+      const { id, specFile, q } = await keeperChanges(YES_SECTION, (spec) => spec.replace("Waits for your yes.", "Runs after the landing."));
+      expect(q.questions[0]!.options[1]!.description).toContain("It runs after the landing");
+      writeFileSync(specFile, readFileSync(specFile, "utf8").replace("Runs after the landing.", "Runs in Build."));
+      hive.answer(q.id, { answers: { [q.questions[0]!.question]: "Drop the yes" } });
+      await waitFor(() => hive.card(id).pending !== null && hive.card(id).pending!.id !== q.id);
+      const again = hive.card(id).pending as Extract<PendingItem, { kind: "question" }>;
+      expect(again.questions[0]!.options[1]!.description).toContain("The developer runs the step in Build");
+      expect(hive.card(id).result?.steps[0]?.when).toBe("yes");
+      expect(buildTurns()).toHaveLength(1);
     });
 
     it("lets only the step you said yes to through, and tells the developer to leave the other", async () => {

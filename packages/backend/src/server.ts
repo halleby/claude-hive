@@ -22,6 +22,7 @@ import { filePushKeyStore, loadPushKeys } from "./notifications/webPush";
 import { RemoteAccess } from "./remote/access";
 import { fileCaStore } from "./remote/tls";
 import { killRunsToEnd, processApps } from "./preview/apps";
+import { ChromeCamera } from "./preview/mockupShot";
 import { lsofPorts } from "./preview/ports";
 import { findProgramsOnPathOnly } from "./plainNames";
 import { Rulebooks } from "./rulebook";
@@ -166,6 +167,7 @@ const hive = new Hive({
   // (docs/specs/2026-12-02-tester-in-check-for-web-apps.md); its mockup links name the hive's own address.
   dataDir: dirname(resolve(dbPath)),
   hiveUrl: `http://localhost:${port}`,
+  camera: new ChromeCamera(),
 });
 hiveRef = hive;
 // Next (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to

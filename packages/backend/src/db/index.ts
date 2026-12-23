@@ -441,6 +441,8 @@ export interface MockupState {
    * (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md). Missing reads as null: no migration.
    */
   picked?: MockupPick | null;
+  /** The id of the picture taken at Good (preview/mockupShot.ts). Missing reads as none: no migration. */
+  shot?: string | null;
 }
 
 /**

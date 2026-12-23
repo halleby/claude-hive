@@ -371,7 +371,7 @@ Clean history: one commit per card, no merge commits, no branches left behind. T
 
 - **Ideas:** the idea, its title and text;
 - **Refine:** the chat and the brief;
-- **Mockup:** the versions, your comments, and the one you picked, kept as its screenshot;
+- **Mockup:** the versions, your comments, and the one you said Good to, kept as a picture of its first page;
 - **Spec:** the drafts, the review's findings, and your sign-off;
 - **Plan:** the plan;
 - **Build:** what was built, and where it departed from the plan and why;

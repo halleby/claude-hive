@@ -8,6 +8,7 @@ import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
 import { chatResult, Hive, listMockupFiles, sayWaiting, type GitService } from "./hive";
+import type { MockupCamera } from "./preview/mockupShot";
 import type { Role } from "./sessions/types";
 import {
   CAN_SYMLINK, FakeProbe, FakeRunner, makeRepo, makeSpecFormat, NO_SYMLINKS, settle, waitFor, type TempRepo, withResult } from "./testing";
@@ -34,6 +35,7 @@ describe("the Mockup lane", () => {
   let format: ReturnType<typeof makeSpecFormat>;
   let brokenRoles: Set<string>;
   let gitService: GitService;
+  let camera: MockupCamera;
 
   const role = (name: string): Role => {
     if (brokenRoles.has(name)) throw new Error(`roles/${name}.md is broken`);
@@ -42,7 +44,7 @@ describe("the Mockup lane", () => {
   const newHive = () =>
     new Hive({
       db, hub, git: gitService, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir,
-      today: () => "2026-11-28",
+      today: () => "2026-11-28", camera: { take: (page, file) => camera.take(page, file) },
     });
 
   beforeEach(() => {
@@ -54,6 +56,7 @@ describe("the Mockup lane", () => {
     format = makeSpecFormat();
     repo = makeRepo();
     brokenRoles = new Set();
+    camera = { take: () => Promise.reject(new Error("no camera in this test")) };
     gitService = git;
     hive = newHive();
   });
@@ -277,6 +280,35 @@ describe("the Mockup lane", () => {
       expect(text).toMatch(/^Not saved: .*inside/);
       expect(hive.card(id).mockup!.current).toBeNull();
       expect(events.slice(before).filter((e) => e.type === "mockup.updated")).toEqual([]);
+    });
+
+    // docs/changelog/2026-12-23-the-picked-mockup-keeps-its-picture.md
+    it("keeps the picture of the pages at Good, serves it by its id, and deletes it with the card", async () => {
+      const { id } = await withPages();
+      const asked: (string | null)[] = [];
+      camera.take = async (page, file) => {
+        asked.push(page, file("css/app.css"), file("../../../package.json"), file(".gitignore"));
+        return Buffer.from("png");
+      };
+      await hive.good(id, { keep: false });
+      await waitFor(() => !!hive.card(id).mockup?.shot);
+      expect(asked[0]).toBe("index.html");
+      expect(readFileSync(asked[1]!, "utf8")).toContain("color: red");
+      expect(asked.slice(2)).toEqual([null, null]);
+      const shot = hive.card(id).mockup!.shot!;
+      const { root, file } = hive.mockupShot(id, shot);
+      expect(readFileSync(join(root, file), "utf8")).toBe("png");
+      expect(() => hive.mockupShot(id, "../../hive")).toThrow(expect.objectContaining({ status: 404 }));
+      await hive.deleteCard(id);
+      expect(existsSync(join(root, file))).toBe(false);
+    });
+
+    it("goes on to Spec without a picture when none can be taken", async () => {
+      const { id } = await withPages();
+      camera.take = () => Promise.reject(new Error("no Chrome"));
+      await hive.good(id, { keep: true });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(hive.card(id)).toMatchObject({ lane: "spec", mockup: { kept: true, shot: null } });
     });
 
     it("refuses a call once the card has left Mockup", async () => {

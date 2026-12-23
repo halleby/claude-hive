@@ -59,6 +59,7 @@ Runtime data lives outside the repo:
 ├── hive.db.lock               # One hive per database: a running hive holds an exclusive SQLite lock on it (db/lock.ts), which the system lets go however the process ends
 ├── remote-ca.json             # Remote access: the hive's own CA and its key, readable by you alone (mode 0600); made only when missing
 ├── remote-push.json           # Web Push: the hive's VAPID key pair, mode 0600; made only when missing, never replaced (a new key voids every phone's subscription)
+├── mockup-shots/<card>/       # The picture of each mockup you said Good to, for History; deleted with the card
 ├── set-aside/<card>/          # The tester's copy of a card's local data while its app runs; put back at the run's end, or at startup
 ├── archive/<card>/            # Session files and lane diffs, saved at Done
 └── logs/
