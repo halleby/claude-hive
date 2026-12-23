@@ -6,6 +6,7 @@ import type { AdbWatcher } from "./adb/watcher";
 import type { ProjectChats } from "./chats";
 import type { EventHub } from "./events";
 import type { Hive } from "./hive";
+import type { ImageStore } from "./images/store";
 import type { Notifier, PhoneNotifier, Presence } from "./notifications";
 import type { Rulebooks } from "./rulebook";
 import { apiRouter } from "./routes/api";
@@ -45,6 +46,8 @@ export interface AppOptions {
   restart?: RestartController;
   /** The usage history (docs/specs/2026-12-03-usage-history-on-the-usage-page.md); without it, its route answers 404. */
   history?: Pick<UsageHistory, "read">;
+  /** Pasted images (docs/changelog/2026-12-23-pasted-images.md); without it, the hive's own store. */
+  images?: ImageStore;
   /** Next (docs/changelog/2026-12-12-next-suggests-missing-work.md); without it, no /api/next routes. */
   next?: Next;
   /** The phone on adb (docs/specs/2026-12-14-phone-connection-status-in-the-header.md); without it, GET /api/adb answers no item. */
@@ -61,6 +64,9 @@ export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {
     res.set({ "Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff" });
     next();
   });
+  // An image upload is base64 JSON, up to 3.75 MiB of image: its route alone gets a larger limit, after the guard, so an
+  // unpaired phone is refused before its body is read (docs/changelog/2026-12-23-pasted-images.md).
+  app.post("/api/images", express.json({ limit: "6mb" }));
   app.use(express.json({ limit: "1mb" }));
   app.use("/api", apiRouter(hive, hub, options));
 

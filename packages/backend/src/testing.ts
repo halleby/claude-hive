@@ -13,6 +13,8 @@ import type {
 import type {
   RunningTurn, SessionRunner, TranscriptMessage, TranscriptReader, TrustProbe, TurnHandlers, TurnOutcome, TurnRequest,
 } from "./sessions/types";
+import type { HiveDb } from "./db";
+import { ImageStore } from "./images/store";
 import { PORT_RANGE } from "./preview/ports";
 import type { NotificationSender, Note } from "./notifications/sender";
 import type { PushFetch } from "./notifications/webPush";
@@ -132,6 +134,20 @@ export class FakeTranscripts implements TranscriptReader {
     return this.sessions.get(sessionId)?.messages ?? [];
   }
 }
+
+/**
+ * An image store in a temporary folder (tests never touch ~/.claude-hive), on the test's database. Pass the same one to
+ * the hive and the chats when a test moves images between them.
+ */
+export function tempImageStore(db: HiveDb): ImageStore {
+  return new ImageStore({ db, dir: join(mkdtempSync(join(tmpdir(), "hive-images-")), "images") });
+}
+
+/** The smallest PNG there is: a 1×1 pixel. */
+export const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 export class FakeProbe implements TrustProbe {
   calls: string[] = [];

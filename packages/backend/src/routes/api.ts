@@ -8,12 +8,14 @@ import type { EventHub } from "../events";
 import { HttpError, waitIds, type Hive } from "../hive";
 import type { Notifier, PhoneNotifier, Presence } from "../notifications";
 import { completeFolders } from "../projects/folders";
+import type { ImageStore } from "../images/store";
 import type { Rulebooks } from "../rulebook";
 import { isRemote, type RemoteAccess } from "../remote/access";
 import type { UsageService } from "../usage";
 import type { UsageHistory } from "../usage/history";
 import { adbRoutes } from "./adb";
 import { chatRoutes } from "./chats";
+import { imageRoutes } from "./images";
 import { phoneRoutes } from "./phone";
 import { remoteRoutes } from "./remote";
 import { restartRoutes } from "./restart";
@@ -28,6 +30,8 @@ export interface ApiParts {
   chats: ProjectChats;
   usage: UsageService;
   notifier: Notifier;
+  /** Pasted images: server.ts passes the one the hive shares; without it, the hive's own. */
+  images?: ImageStore;
   presence: Presence;
   /** Each project's rulebook; without it, the rulebook routes aren't there. */
   rulebooks?: Pick<Rulebooks, "read" | "save">;
@@ -352,6 +356,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.post("/for-you/:itemId", route((req) => hive.answer(param(req, "itemId"), body(req) as any)));
 
   chatRoutes(r, chats);
+  imageRoutes(r, () => parts.images ?? hive.images);
   settingsRoutes(r, notifier);
   remoteRoutes(r, remote);
   phoneRoutes(r, parts.phones);

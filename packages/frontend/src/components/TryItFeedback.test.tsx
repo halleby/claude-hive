@@ -2,10 +2,11 @@ import { createRef, useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CardDetail } from "@hive/shared";
+import { joinImages, type CardDetail } from "@hive/shared";
 import { api } from "../api/client";
 import { LaneActionDoneProvider, laneActionsFor, type LaneActionCalls } from "./laneActions";
 import { TryItFeedback } from "./TryItFeedback";
+import { useImageTray } from "./useImageTray";
 
 function detail(over: Partial<CardDetail> = {}): CardDetail {
   return {
@@ -65,16 +66,18 @@ afterEach(() => vi.restoreAllMocks());
  */
 function Harness({ detail: d, onMoved, boxRef }: { detail: CardDetail; onMoved: () => void; boxRef?: React.RefObject<HTMLTextAreaElement | null> }) {
   const [text, setText] = useState("");
-  const actions = laneActionsFor(d, { hasFeedback: text.trim() !== "" }).map((action) =>
+  const tray = useImageTray();
+  const actions = laneActionsFor(d, { hasFeedback: text.trim() !== "" || tray.count > 0, imagesBusy: tray.busy }).map((action) =>
     action.id === "accept" ? { ...action, primary: true } : action.id === "send-back" ? { ...action, primary: false } : action,
   );
   const calls: LaneActionCalls = {
     "send-back": async () => {
-      await api.feedback(d.id, text.trim());
+      await api.feedback(d.id, joinImages(text, tray.ids));
       setText("");
+      tray.clear();
     },
   };
-  return <TryItFeedback detail={d} text={text} setText={setText} boxRef={boxRef} actions={actions} calls={calls} onMoved={onMoved} />;
+  return <TryItFeedback detail={d} text={text} setText={setText} tray={tray} boxRef={boxRef} actions={actions} calls={calls} onMoved={onMoved} />;
 }
 
 const send = () => screen.getByRole("button", { name: "Send back" });

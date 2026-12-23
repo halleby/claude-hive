@@ -13,6 +13,7 @@ import { AdbWatcher } from "./adb/watcher";
 import { createApp } from "./app";
 import { ProjectChats } from "./chats";
 import { HiveDb } from "./db";
+import { ImageStore } from "./images/store";
 import { claimDatabase, lockPath } from "./db/lock";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -135,7 +136,11 @@ const history = new UsageHistory({
   db, hub, folder: claude.projects, projects: () => db.listProjects().map((p) => ({ name: p.name, path: p.path })),
   log: (message) => console.log(message),
 });
-const runner = refreshUsageAfterTurns(new SdkRunner(), usage, history);
+// Pasted images, beside hive.db (docs/changelog/2026-12-23-pasted-images.md): the runner reads them as it hands a message
+// to Claude Code, and the hive and the chats claim, clone and delete them. Swept at startup and hourly.
+const images = new ImageStore({ db, dir: join(dirname(resolve(dbPath)), "images") });
+images.start();
+const runner = refreshUsageAfterTurns(new SdkRunner(undefined, images.read), usage, history);
 const role = (name: string) => loadRole(name);
 // Each project's rulebook, `docs/hive/rulebook.md` on its base, held in memory so turn starts read it at once
 // (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md). The role order is Role prompts', read when a Save
@@ -149,7 +154,7 @@ const rulebooks = new Rulebooks({
 // The chat's add_idea reaches the hive through a closure: it runs only during a turn, after `hive` exists
 // (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md, Wiring).
 const chats = new ProjectChats({
-  db, hub, runner, role, rulebook: (projectId) => rulebooks.get(projectId), gate, limit,
+  db, hub, runner, role, rulebook: (projectId) => rulebooks.get(projectId), gate, limit, images,
   addIdea: (chatId: string, title: string, text: string): CardSummary => hive.addIdeaFromChat(chatId, title, text),
 });
 const hive = new Hive({
@@ -166,6 +171,7 @@ const hive = new Hive({
   // (docs/specs/2026-12-02-tester-in-check-for-web-apps.md); its mockup links name the hive's own address.
   dataDir: dirname(resolve(dbPath)),
   hiveUrl: `http://localhost:${port}`,
+  images,
 });
 hiveRef = hive;
 // Next (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to
@@ -239,7 +245,7 @@ next.start();
 nextRef = next;
 
 const app = createApp(hive, hub, {
-  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart, history, next, adb,
+  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart, history, next, adb, images,
 });
 remote.attach(app);
 // Express 5 hands a listen error to this callback instead of throwing it, so a port taken since the probe above has to

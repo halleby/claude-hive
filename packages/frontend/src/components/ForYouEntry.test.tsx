@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import css from "./ForYouEntry.module.css?raw";
 import { laneActions, whatYouGet, type ForYouItem, type MockupInfo } from "@hive/shared";
-import { api } from "../api/client";
+import { api, imageUrl } from "../api/client";
 import { planWaitLine } from "./cardFixtures";
 import { ForYouEntry, tagText } from "./ForYouEntry";
 import styles from "./ForYouEntry.module.css";
@@ -622,6 +622,14 @@ describe("ForYouEntry", () => {
       expect(panel.textContent).toContain("Add the second screen.\nKeep it small.");
       expect(screen.getByRole("link", { name: "Phase 2" })).toHaveAttribute("href", "/cards/c1");
       expect(screen.queryByRole("link", { name: /^Open the/ })).toBeNull();
+    });
+
+    it("shows a pasted image as a thumbnail, not as marker text", () => {
+      const id = "0b6d7c4e-1f2a-4b3c-8d9e-0a1b2c3d4e5f";
+      show({ ...ready, idea: `Add it.\n\n[[image:${id}]]` });
+      const panel = screen.getByRole("region", { name: "The idea" });
+      expect(panel.querySelector("img")?.getAttribute("src")).toBe(imageUrl(id));
+      expect(panel.textContent).not.toContain("[[image");
     });
 
     it("has no panel for an entry with no idea", () => {

@@ -61,6 +61,8 @@ POST   /api/chats/:id/draft               Make it an idea, or Make it phases wit
 POST   /api/chats/:id/phases              Make it phases' Add { phases, waitsFor?, start? }: every phase an idea in one transaction, phase 1 waiting for waitsFor's cards and each later one for the one before; { cards }
 DELETE /api/chats/:id/draft               Close the draft
 DELETE /api/chats/:id                     Delete the chat; ideas made from it keep their copy
+POST   /api/images                        Upload a pasted image { data } in base64 as a pending image; { id }. Its own 6 MB JSON parser, mounted before the global 1 MB one; 400 when data isn't base64, 413 over 3.75 MiB, 415 "Only PNG, JPEG, GIF and WebP images go in." for anything else, read from the bytes
+GET    /api/images/:id                    The image's bytes with its media type, `X-Content-Type-Options: nosniff`, a sandbox CSP and `Cache-Control: private, max-age=31536000, immutable`, so it can't run as a page; 404 for an unknown id or one whose card or chat is gone. No DELETE: a tray's ✕ only drops it from the box, and the sweep deletes it
 GET    /api/lanes/:lane/history           A lane across all cards
 GET    /api/projects/:id/rulebook        The project's rulebook from its base, read again first: { path, blob, groups, unread, changed }
 PUT    /api/projects/:id/rulebook        Save { groups, seen, over? }: { kind: saved | same | moved }; 409 while a Save runs or git refuses
@@ -113,6 +115,8 @@ DELETE /api/restart                       Cancel the restart; while idle, closes
 DELETE /api/restart/last                  Close Home's restart line
 GET    /api/adb                           The phone on adb, for the header's adb item: the watcher's held `AdbStatus`; starts nothing; without a watcher `{ found: false, settled: true, devices: [], error: null }`
 ```
+
+**Pasted images go through the guard like every other route.** It runs before any body is read, so a phone that isn't paired gets its 401 before the upload. The body is JSON, so the JSON-only rule needs no exception. An id is a uuid the server made and has a row, so no name from a client reaches the disk.
 
 The mockup route and the result route are the exceptions to the local-only guard: a sandboxed mockup page, or a sandboxed prepared `.html` output, runs in an opaque origin, so its own module scripts, fonts and `fetch()` calls arrive with `Origin: null`. Only `GET` and `HEAD` of a mockup file or a result file are let through with it, and only those routes send `Access-Control-Allow-Origin: *`. The result route serves only the paths in `Hive.resultPaths` (the card's stored `prepared` paths and a Goes to file), resolved inside the worktree, so another page can't read the card's git-ignored local files through it. Every other route still refuses any Origin that isn't the hive's own, and on loopback any API request whose `Sec-Fetch-Site` is `cross-site` or `same-site`, since another site's image or redirect carries no Origin. Over Meshnet the same holds for the keyed routes, `/api/m/<key>/cards/:id/mockup/…` and `/api/m/<key>/cards/:id/result/…`: the sandboxed page's own files are cross-site requests that never carry the phone's `SameSite=Strict` cookie, so the phone's key in the path lets them through, and `mockupHref` builds that path once the page knows the key.
 

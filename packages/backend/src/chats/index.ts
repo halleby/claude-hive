@@ -2,6 +2,9 @@
 // (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md). Its own small turn loop on the session runner,
 // mirroring Hive.startTurn and deliver: nothing here knows about lanes, cards' sessions or For you.
 import { randomUUID } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   IDEA_DRAFTING, PHASES_DRAFTING, ideaDraftBlock, type CardSummary, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
   type ProjectChatList, type ProjectChatSummary, type RestartHeld, type RestartRunning, type Rulebook,
@@ -10,9 +13,11 @@ import type { ChatRow, HiveDb } from "../db";
 import { titleFromIdea } from "../db/titleFromIdea";
 import type { EventHub } from "../events";
 import {
-  answerAsMessage, chatAsMessage, chatNote, chatResult, heldMessageLine, HttpError, liftWhy, ROLE_TURNS, summarizeAnswers,
+  answerAsMessage, answersWithImagesLater, chatAsMessage, chatNote, chatResult, heldMessageLine, HttpError, imagesFollowUp,
+  imagesLater, liftWhy, ROLE_TURNS, summarizeAnswers,
   toQuestions, type HeldWhy,
 } from "../hive";
+import { ImageStore } from "../images/store";
 import type { RestartGate } from "../restart/gate";
 import type { LimitHold } from "../usage/limitHold";
 import type { HiveTools, Role, RunningTurn, SessionRunner, ToolDecision, TurnOutcome } from "../sessions/types";
@@ -37,6 +42,11 @@ export interface ProjectChatsDeps {
    * message is held until the restart, and a draft is refused. Without it, nothing is held.
    */
   gate?: RestartGate;
+  /**
+   * Pasted images (docs/changelog/2026-12-23-pasted-images.md): server.ts passes the hive's; without it, a store in a
+   * temporary folder is made on first use.
+   */
+  images?: ImageStore;
   /**
    * The hive's one limit hold: a chat turn that hits the plan's limit sets it, marking nothing as notified, and is sent
    * again when it lifts (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Retry when the limit lifts).
@@ -106,6 +116,22 @@ export class ProjectChats {
     return this.deps.db;
   }
 
+  private ownImages: ImageStore | null = null;
+
+  /** Claims the images your words name for the chat, before the words are written: a refusal stores nothing. */
+  private claimImages(chatId: string, ...texts: string[]): void {
+    for (const text of texts) this.images.claim(text, { kind: "chat", id: chatId });
+  }
+
+  /** The image store: `images`, or one in a temporary folder, made on first use. */
+  private get images(): ImageStore {
+    if (this.deps.images) return this.deps.images;
+    this.ownImages ??= new ImageStore({
+      db: this.db, dir: join(mkdtempSync(join(tmpdir(), "hive-chat-images-")), "images"), log: (m) => this.log(m),
+    });
+    return this.ownImages;
+  }
+
   private log(message: string) {
     (this.deps.log ?? console.error)(message);
   }
@@ -148,7 +174,10 @@ export class ProjectChats {
     const message = typeof text === "string" ? text.trim() : "";
     if (!message) throw new HttpError(400, "Type a message first.");
     const id = randomUUID();
-    this.db.insertChat({ id, projectId, title: titleFromIdea(message), sessionId: randomUUID() });
+    this.db.transaction(() => {
+      this.db.insertChat({ id, projectId, title: titleFromIdea(message), sessionId: randomUUID() });
+      this.claimImages(id, message);
+    });
     this.addChat(id, "you", message);
     this.emitUpdated(id);
     this.begin(id, `A chat about the project ${project.name}. The person's message: ${message}`);
@@ -164,6 +193,7 @@ export class ProjectChats {
     if (!message) throw new HttpError(400, "Type a message first.");
     const row = this.requireChat(chatId);
     if (row.draft?.status === "drafting") throw new HttpError(409, row.draft.kind === "phases" ? PHASES_DRAFTING : IDEA_DRAFTING);
+    this.claimImages(chatId, message);
     // You wrote in it, so you've seen what it said.
     this.db.updateChat(chatId, { readAt: new Date().toISOString() });
     // A message sent while a question waits closes it unanswered, as on a card (docs/specs/2026-11-29-chat-about-this.md).
@@ -206,6 +236,7 @@ export class ProjectChats {
   private answerQuestion(row: ChatRow, itemId: string, reply: QuestionReply): void {
     const chatId = row.id;
     const pending = row.pending as Extract<PendingItem, { kind: "question" }>;
+    this.claimImages(chatId, ...("chat" in reply ? [reply.chat] : Object.values(reply.answers)));
     this.db.updateChat(chatId, { pending: null, readAt: new Date().toISOString() });
     this.deps.hub.emit({ type: "projectChat.pending", chatId, pending: null });
     if ("chat" in reply) {
@@ -218,6 +249,9 @@ export class ProjectChats {
     if (waiter && waiter.itemId === itemId) {
       this.waiters.delete(chatId);
       waiter.resolve(reply);
+      // A tool result is only text: the images follow as a message that joins the running turn.
+      const images = imagesFollowUp(pending.questions, reply);
+      if (images) this.deliver(chatId, images);
     } else {
       this.deliver(chatId, "chat" in reply
         ? chatAsMessage(pending.questions, reply.chat, "talk")
@@ -363,7 +397,8 @@ export class ProjectChats {
     this.waiters.get(chatId)?.cancel();
     this.waiters.delete(chatId);
     this.followUps.delete(chatId);
-    this.db.deleteChat(chatId);
+    // The chat's images go with its rows; their files once the rows are gone. A card's copy has its own.
+    this.images.unlink(this.db.deleteChat(chatId));
     this.deps.hub.emit({ type: "projectChat.deleted", chatId });
     if (!running) this.deleting.delete(chatId);
   }
@@ -766,9 +801,10 @@ export class ProjectChats {
       if (this.waiters.get(chatId)?.itemId === item.id) this.waiters.delete(chatId);
       return { behavior: "deny", message: "The question was withdrawn.", interrupt: true };
     }
-    // Chat about this: no interrupt, so the turn carries on and replies to your words.
-    if ("chat" in reply) return { behavior: "deny", message: chatResult(reply.chat, "talk") };
-    return { behavior: "allow", updatedInput: { ...input, answers: reply.answers } };
+    // Chat about this: no interrupt, so the turn carries on and replies to your words. Images in them follow in a
+    // message of their own (answerQuestion), and the result says so.
+    if ("chat" in reply) return { behavior: "deny", message: chatResult(imagesLater(reply.chat), "talk") };
+    return { behavior: "allow", updatedInput: { ...input, answers: answersWithImagesLater(reply.answers) } };
   }
 
   // ---------- helpers ----------

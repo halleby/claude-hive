@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, wayOnLine, landQuestion, setupUnfinished, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, wayOnLine, joinImages, landQuestion, setupUnfinished, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
@@ -14,6 +14,7 @@ import { BugList, CheckView } from "../components/CheckView";
 import { ChecklistView, checklistSteps } from "../components/ChecklistView";
 import { CardSize } from "../components/CardSize";
 import { CardTitle } from "../components/CardTitle";
+import { useImageTray } from "../components/useImageTray";
 import { CardMenu } from "../components/CardMenu";
 import { DeleteCard } from "../components/DeleteCard";
 import { cameFromForYou, homeOf, useBackToHome } from "../components/fromForYou";
@@ -27,6 +28,7 @@ import { ChatLine } from "../components/ChatLog";
 import { ChatRow, chatRowLine, messageCount } from "../components/ChatRow";
 import { PendingCard } from "../components/PendingCard";
 import { FoldPanel } from "../components/ui/FoldPanel";
+import { YourWords } from "../components/YourWords";
 import { briefSummary, buildSummary, checkFound, checkSummary, planSummary } from "../components/foldSummaries";
 import { queueLabel } from "../components/cardBadge";
 import { Chat, PastChat } from "../components/Chat";
@@ -225,17 +227,25 @@ function PastTryItTalk({ detail, chat }: { detail: CardDetail; chat: CardDetail[
     round.kind === "amendment"
       ? {
           heading: `Amendment ${round.amendment.n}`,
-          content: <p className={styles.feedbackText}>{round.amendment.words}</p>,
+          content: (
+            <YourWords text={round.amendment.words} caption={{ who: "You", lane: "tryit" }}>
+              {(words) => <p className={styles.feedbackText}>{words}</p>}
+            </YourWords>
+          ),
         }
       : {
           heading: `Feedback ${roundNumber(feedbackTotal, feedbackSeen++)}`,
-          content: <p className={styles.feedbackText}>{round.text}</p>,
+          content: (
+            <YourWords text={round.text} caption={{ who: "You", lane: "tryit" }}>
+              {(words) => <p className={styles.feedbackText}>{words}</p>}
+            </YourWords>
+          ),
         },
   );
   return (
     <Panel title={PAST_CHAT_TITLE.tryit}>
       <div className={styles.stack}>
-        <PastChat items={chat} />
+        <PastChat items={chat} lane="tryit" />
         {accepted ? <p>Accepted</p> : null}
         {rounds.length > 0 ? <Rounds rounds={rounds} /> : null}
         {!accepted && rounds.length === 0 ? <p className={styles.muted}>No feedback or acceptance is kept.</p> : null}
@@ -270,7 +280,7 @@ export function PastLaneView({ detail, lane }: { detail: CardDetail; lane: Lane 
         <PastTryItTalk detail={detail} chat={chat} />
       ) : (
         <Panel title={PAST_CHAT_TITLE[lane] ?? laneName(lane)}>
-          <PastChat items={chat} />
+          <PastChat items={chat} lane={lane} />
         </Panel>
       )}
       <PastArtifact detail={detail} lane={lane} />
@@ -622,7 +632,8 @@ function IdeasView({ live, onMoved }: ViewProps) {
   // pick is the option as it was picked.
   const waitsFor = picked === null ? detail.waitsFor : picked.map((link) => detail.waitsFor.find((saved) => saved.id === link.id) ?? link);
   // Start's greyed reason reads the pick, saved or not.
-  const actions = laneActionsFor(detail, { ideaFilled: ideaFilled(title, text), waitsFor });
+  const [imagesBusy, setImagesBusy] = useState(false);
+  const actions = laneActionsFor(detail, { ideaFilled: ideaFilled(title, text), waitsFor, imagesBusy });
   const calls: LaneActionCalls = {
     // A failed save throws here, so the card doesn't move and the bar shows why.
     start: async () => {
@@ -655,6 +666,7 @@ function IdeasView({ live, onMoved }: ViewProps) {
         waitsFor={waitsFor}
         onWaitsFor={setWaitsFor}
         onChanged={onMoved}
+        onBusy={setImagesBusy}
       />
     </LaneColumns>
   );
@@ -777,7 +789,9 @@ function BuildLaneView({ live, onMoved }: ViewProps) {
     <ChatLane live={live} onMoved={onMoved} layout="side" chatTitle="Developer" actions={cardActions(detail)}>
       {detail.feedback ? (
         <Panel title={detail.shipAfterCheck ? "Sent back from Ship" : "Sent back from Try it"}>
-          <p className={styles.feedbackText}>{detail.feedback}</p>
+          <YourWords text={detail.feedback} caption={{ who: "You", lane: detail.shipAfterCheck ? "ship" : "tryit" }}>
+            {(words) => <p className={styles.feedbackText}>{words}</p>}
+          </YourWords>
         </Panel>
       ) : null}
       {detail.check && checkFound(detail.check) ? (
@@ -868,6 +882,8 @@ function TryItView({ live, onMoved }: ViewProps) {
   const parts = useMemo(() => outcomeParts(specText), [specText]);
   // The box starts with a line for each failed bullet, unless your stored Send back words wait for Edit to restore them.
   const [text, setText] = useState(() => (detail.sendBack === null ? failedLines(parts.verify, detail.ticks) : ""));
+  // The box's images live here with its words, so Send back sends both.
+  const tray = useImageTray({ keep: "feedback" });
   const boxRef = useRef<HTMLTextAreaElement | null>(null);
   const phone = usePhoneWidth();
   // A Fail focuses the box with the cursor at its end, once the new line is in it.
@@ -896,7 +912,7 @@ function TryItView({ live, onMoved }: ViewProps) {
   // shared rules and Home keep theirs (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Accept is Try it's
   // main button). With words in the box it's greyed, and the bar's reason line says why.
   const actions = wayOnFirst(
-    laneActionsFor(detail, { hasFeedback: text.trim() !== "" }).map((action) =>
+    laneActionsFor(detail, { hasFeedback: text.trim() !== "" || tray.count > 0, imagesBusy: tray.busy }).map((action) =>
       action.id === "accept-land"
         ? { ...action, primary: !detail.owed || detail.owed.when === "after" }
         : action.id === "run-step"
@@ -910,8 +926,9 @@ function TryItView({ live, onMoved }: ViewProps) {
   const barActions = actions.filter((action) => action.id !== "send-back");
   const calls: LaneActionCalls = {
     "send-back": async () => {
-      await api.feedback(detail.id, text.trim());
+      await api.feedback(detail.id, joinImages(text, tray.ids));
       setText("");
+      tray.clear();
     },
     // Its question, asked first in the bar's confirm row, was the yes to landing with a step still owed.
     ...(owedStep || untested
@@ -927,6 +944,7 @@ function TryItView({ live, onMoved }: ViewProps) {
       detail={detail}
       text={text}
       setText={setText}
+      tray={tray}
       boxRef={boxRef}
       actions={actions}
       calls={calls}

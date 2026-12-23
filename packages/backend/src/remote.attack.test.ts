@@ -23,7 +23,7 @@ import { readPageOrigin } from "./notifications/settings";
 import { LINK_MISS, NOT_PAIRED, PASSPHRASE_MISS, RemoteAccess } from "./remote/access";
 import { freePort, MESHNET_IP, meshnetInterfaces, startHarness, type Harness } from "./remote/harness";
 import { meshnetAddress } from "./remote/meshnet";
-import { FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource } from "./testing";
+import { FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, TINY_PNG } from "./testing";
 import { UsageService } from "./usage";
 
 const BS = "\\";
@@ -336,6 +336,29 @@ describe("attacks on remote access over Meshnet", () => {
       }
       const dumped = JSON.stringify(logged.mock.calls).includes("AAAA");
       expect({ statuses, dumped }).toEqual({ statuses: [400, 400, 400], dumped: false });
+    });
+
+    // docs/changelog/2026-12-23-pasted-images.md: the upload route's larger body limit is for a paired phone only.
+    it("takes and serves a pasted image for a paired phone alone, and never a body that isn't JSON", async () => {
+      const png = Buffer.concat([TINY_PNG, Buffer.alloc(3_000_000)]).toString("base64");
+      const refused = await h.phone("POST", "/api/images", { json: { data: TINY_PNG.toString("base64") } });
+      expect(refused.status).toBe(401);
+      expect(h.db.imageIds().size).toBe(0);
+
+      const { cookie } = await h.pairPhone();
+      const up = await h.phone("POST", "/api/images", { cookie, json: { data: png } });
+      expect(up.status).toBe(200);
+      const target = `/api/images/${up.body.id}`;
+      const served = await h.phone("GET", target, { cookie });
+      expect(served.status).toBe(200);
+      expect(served.headers).toMatchObject({ "content-type": "image/png", "x-content-type-options": "nosniff" });
+      expect((await h.phone("GET", target)).status).toBe(401);
+      expect((await h.plain("GET", target, { cookie })).status).toBe(403);
+
+      const raw = await h.phone("POST", "/api/images", { cookie, body: "png", headers: { "content-type": "image/png" } });
+      expect(raw.status).toBe(415);
+      const other = await h.phone("POST", "/api/cards", { cookie, json: { projectId: "p1", title: "T", text: png } });
+      expect(other.status).toBe(413);
     });
   });
 

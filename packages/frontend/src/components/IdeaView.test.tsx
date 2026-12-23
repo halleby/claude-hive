@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { MemoryRouter } from "react-router";
+import { imageUrl } from "../api/client";
 import { IdeaView, ParkedLine } from "./IdeaView";
 
 describe("IdeaView", () => {
@@ -37,5 +38,15 @@ describe("ParkedLine", () => {
       </MemoryRouter>,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("IdeaView images", () => {
+  it("shows a marker as a thumbnail, not as text", () => {
+    const id = "0b6d7c4e-1f2a-4b3c-8d9e-0a1b2c3d4e5f";
+    const { container } = render(<IdeaView title="T" text={`Words\n\n[[image:${id}]]`} />);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(imageUrl(id));
+    expect(screen.queryByText(/\[\[image/)).toBeNull();
+    expect(screen.getByText("Words")).toBeInTheDocument();
   });
 });

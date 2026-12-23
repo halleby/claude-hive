@@ -42,7 +42,7 @@ and the judging.
 | Part | What it does |
 | --- | --- |
 | **Board engine** | Lanes, card moves, round limits and the loop guard. It reads each role's fixed-format report and decides the next lane. |
-| **Session runner** | Starts, resumes and stops sessions. Applies each role's instructions and model, and runs every session with full access in auto mode. Catches questions through `canUseTool`. |
+| **Session runner** | Starts, resumes and stops sessions. Applies each role's instructions and model, and runs every session with full access in auto mode. Catches questions through `canUseTool`. Turns the image markers in your words into the images themselves as it hands a message to Claude Code, and only it does (`docs/architecture/sessions.md`, Pasted images). |
 | **Project chats** | A project's chat sessions, with no card and no lane: their own tables, turn loop and drafts. Runs in the project's own folder. Binds the chat's `add_idea` on every turn, which adds an idea through `Hive.addIdeaFromChat` when the person asks. |
 | **Question router** | Questions in the chat lanes go straight to the page. Questions in hands-off lanes go to the manager ladder. |
 | **Spec keeper** | Judges each batch of spec issues as a new turn in the spec writer's session, which carries on after sign-off. |

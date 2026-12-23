@@ -13,6 +13,7 @@ export * from "./specChapters";
 export * from "./waits";
 export * from "./phone";
 export * from "./restart";
+export * from "./images";
 export * from "./sizes";
 export * from "./words";
 export * from "./skippedLanes";

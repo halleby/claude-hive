@@ -60,6 +60,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
   prompts and Settings. CONCEPT.md's The Page describes each.
 - The UI's own words, defined in CONCEPT.md: card, lane, lane action, project chat, brief, mockup, spec, sign-off,
   amendment, spec keeper, Try it, Send back, Land on main, decided for you, needs you.
+- Every box where the owner writes to the hive takes pasted and dropped images, and photos on the paired phone. The session that gets the words sees them. They stay in the hive, never in a repo.
 - Local only: never reachable from the network except by a paired phone, and nothing on the page loads from the
   network.
 - The repo is public: anything bundled, such as a font, an icon or an image, must be licensed for redistribution.

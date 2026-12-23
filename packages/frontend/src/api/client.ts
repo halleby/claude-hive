@@ -95,6 +95,11 @@ export class NoAnswerError extends Error {
 
 const notPairedListeners = new Set<() => void>();
 
+/** The URL the hive serves a pasted image at (docs/changelog/2026-12-23-pasted-images.md). */
+export function imageUrl(id: string): string {
+  return `/api/images/${encodeURIComponent(id)}`;
+}
+
 /**
  * Called whenever the hive answers 401 with `paired: false`: a phone signed out on the desktop
  * (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The phone's way in). Returns the unsubscribe function.
@@ -230,6 +235,8 @@ export const api = {
   /** Home's drop: the shown projects in their new order. Answers every project in the order the hive now holds. */
   reorderProjects: (ids: string[]) =>
     request<ProjectsResponse>("PUT", "/projects/order", { projectIds: ids } satisfies ReorderProjectsBody),
+  /** Uploads an image, in base64, as a pending image; a send claims it by its marker. */
+  uploadImage: (data: string) => request<{ id: string }>("POST", "/images", { data }),
   updateProject: (id: string, body: Pick<UpdateProjectBody, "color" | "icon">) =>
     request<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, body satisfies UpdateProjectBody),
   projectIdeas: (id: string) => request<ProjectIdeas>("GET", `/projects/${encodeURIComponent(id)}/ideas`),

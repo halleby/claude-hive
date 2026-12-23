@@ -11,6 +11,7 @@ claude-hive/
 │   │                          #   prices.ts: the API price table and the Tokens view's types and sums
 │   │                          #   specChapters.ts: a spec's chapters and its What you get
 │   │                          #   waits.ts: what an idea waits for, Start's reason, and the chain that waits for a card
+│   │                          #   images.ts: a pasted image's marker line, `[[image:<id>]]`, what joins and splits it, and the limits
 │   │                          #   sizes.ts: the card sizes, SIZE_GUIDE, the time and stats types, the past-figures words
 │   │                          #   words.ts: minutesText and tokenCount, shared so the backend can word figures
 │   │                          #   skippedLanes.ts: the lanes a card skipped (Mockup, and the lanes its route leaves out), for the card page and the tiles
@@ -21,6 +22,8 @@ claude-hive/
 │   │       ├── routes/
 │   │       ├── board/         # Lanes, moves, round limits, loop guard; waits.ts: the Waits for pick check
 │   │       ├── sessions/      # Session runner, role loading, canUseTool, transcript reader, feed builder
+│   │       │                  #   userContent.ts: a message's image markers as image blocks, capped per message
+│   │       ├── images/        # Pasted images: ImageStore, the files and their rows; add, claim, cloneInto, read, the sweep
 │   │       ├── questions/     # Question router and manager ladder
 │   │       ├── chats/         # Project chats: their turn loop, questions and drafts
 │   │       ├── spec/          # Spec keeper, review gate, spec-format loading
@@ -60,6 +63,7 @@ Runtime data lives outside the repo:
 ├── remote-ca.json             # Remote access: the hive's own CA and its key, readable by you alone (mode 0600); made only when missing
 ├── remote-push.json           # Web Push: the hive's VAPID key pair, mode 0600; made only when missing, never replaced (a new key voids every phone's subscription)
 ├── set-aside/<card>/          # The tester's copy of a card's local data while its app runs; put back at the run's end, or at startup
+├── images/<id>                # Pasted images, beside the hive.db in use, each owned by a card or a project chat and deleted with it
 ├── archive/<card>/            # Session files and lane diffs, saved at Done
 └── logs/
 ```

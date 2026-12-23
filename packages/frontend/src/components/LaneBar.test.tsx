@@ -1,9 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resetWords, type CardDetail, type ReviewState } from "@hive/shared";
+import { joinImages, resetWords, type CardDetail, type ReviewState } from "@hive/shared";
 import { api } from "../api/client";
 import type { MockupInfo } from "@hive/shared";
+import { imageId, paste, picture, stubImages } from "./imageTestUtils";
 import { LaneActionDoneProvider, laneActionsFor } from "./laneActions";
 import { LaneBar, REVIEW_TEXT, SpecStateLine, TurnStatusLine } from "./LaneBar";
 
@@ -705,6 +706,18 @@ describe("LaneBar, a severe verdict's ways out", () => {
     await userEvent.click(send);
     expect(narrow).toHaveBeenCalledExactlyOnceWith("c1", "the export part");
     expect(onMoved).toHaveBeenCalled();
+  });
+
+  it("sends an image with what to cut, or alone", async () => {
+    stubImages();
+    const narrow = vi.spyOn(api, "narrow").mockResolvedValue({} as never);
+    render(<PlainBar d={severe()} />);
+    await press(/Narrow the scope/);
+    paste(screen.getByRole("textbox", { name: "What to cut" }), [picture()]);
+    const send = screen.getAllByRole("button", { name: "Narrow the scope" }).at(-1)!;
+    await waitFor(() => expect(send).toBeEnabled());
+    await userEvent.click(send);
+    expect(narrow).toHaveBeenCalledExactlyOnceWith("c1", joinImages("", [imageId(1)]));
   });
 
   it("closes Narrow's box on Cancel and sends nothing", async () => {

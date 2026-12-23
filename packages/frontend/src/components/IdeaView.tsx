@@ -1,3 +1,4 @@
+import { YourWords } from "./YourWords";
 import { Link } from "react-router";
 import { LANES, type ParkRecord } from "@hive/shared";
 import styles from "./IdeaView.module.css";
@@ -7,7 +8,9 @@ export function IdeaView({ title, text }: { title: string; text: string }) {
   return (
     <div className={styles.idea}>
       <h2 className={styles.title}>{title}</h2>
-      <p className={styles.text}>{text}</p>
+      <YourWords text={text} caption={{ who: "You", lane: "ideas" }}>
+        {(words) => <p className={styles.text}>{words}</p>}
+      </YourWords>
     </div>
   );
 }

@@ -1,19 +1,32 @@
-import { useEffect, useRef, useState } from "react";
-import type { IdeaDraft, WaitLink } from "@hive/shared";
+import { useEffect, useId, useRef, useState } from "react";
+import { joinImages, splitImages, type IdeaDraft, type WaitLink } from "@hive/shared";
 import { api } from "../api/client";
 import { useKeepFieldInView } from "./keepFieldInView";
 import { waitIds } from "./waitPicks";
 import { WaitsForPicker } from "./WaitsForPicker";
+import { ImageField } from "./ImageTray";
+import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
 import styles from "./IdeaDraftForm.module.css";
 import { TextField } from "./ui/TextField";
 
 /** The draft form, in the chat column under the log: Title, Idea, Add and Cancel. Its text is local; a ready draft fills it, a failed one leaves it empty. */
-export function IdeaDraftForm({ projectId, chatId, draft, onChanged }: { projectId: string; chatId: string; draft: IdeaDraft; onChanged: () => void }) {
+export function IdeaDraftForm({
+  projectId, chatId, draft, onChanged, chatImages = 0,
+}: {
+  projectId: string;
+  chatId: string;
+  draft: IdeaDraft;
+  onChanged: () => void;
+  /** How many images the chat's messages hold: they go with the idea, in its copy of the chat. */
+  chatImages?: number;
+}) {
+  const textId = useId();
+  const tray = useImageTray();
   const formRef = useRef<HTMLDivElement>(null);
   const [title, setTitle] = useState(draft.status === "ready" || draft.status === "start-failed" ? draft.title : "");
-  const [text, setText] = useState(draft.status === "ready" || draft.status === "start-failed" ? draft.text : "");
+  const [text, setText] = useState(() => draftWords(draft));
   // The cards the idea waits for: Add & start is greyed while any is picked, since an idea that waits can't start.
   const [waitsFor, setWaitsFor] = useState<WaitLink[]>([]);
   const [busy, setBusy] = useState(false);
@@ -35,8 +48,14 @@ export function IdeaDraftForm({ projectId, chatId, draft, onChanged }: { project
     setFilledFrom(words);
     const filled = draft.status === "ready" || draft.status === "start-failed";
     setTitle(filled ? draft.title : "");
-    setText(filled ? draft.text : "");
+    setText(draftWords(draft));
   }
+  // A failed Add & start keeps the idea's text as it was sent, its images as markers: they show in the locked tray.
+  const storedIds = draft.status === "start-failed" ? splitImages(draft.text).ids.join(",") : "";
+  const fillTray = tray.set;
+  useEffect(() => {
+    if (storedIds) fillTray(storedIds.split(","));
+  }, [storedIds, fillTray]);
 
   // Another card's form: a failed Start's reason, or a failed add's error, was about something before it.
   useEffect(() => {
@@ -60,11 +79,15 @@ export function IdeaDraftForm({ projectId, chatId, draft, onChanged }: { project
     }
   }
 
-  const filled = title.trim() !== "" && text.trim() !== "";
-  const canAdd = !busy && !drafting && !startFailed && filled;
+  // An idea needs a title; its text may be images alone.
+  const filled = title.trim() !== "" && (text.trim() !== "" || tray.ids.length > 0);
+  const canAdd = !busy && !drafting && !startFailed && filled && !tray.busy;
   const add = () =>
     void run(
-      () => api.newCard({ projectId, title: title.trim(), text: text.trim(), chatId, ...(waitsFor.length > 0 ? { waitsFor: waitIds(waitsFor) } : {}) }),
+      () =>
+        api.newCard({
+          projectId, title: title.trim(), text: joinImages(text, tray.ids), chatId, ...(waitsFor.length > 0 ? { waitsFor: waitIds(waitsFor) } : {}),
+        }),
       "Could not add the idea.",
       true,
     );
@@ -72,7 +95,7 @@ export function IdeaDraftForm({ projectId, chatId, draft, onChanged }: { project
     setStarting(true);
     try {
       await run(
-        () => api.newCard({ projectId, title: title.trim(), text: text.trim(), chatId, start: true }),
+        () => api.newCard({ projectId, title: title.trim(), text: joinImages(text, tray.ids), chatId, start: true }),
         "Could not add the idea.",
         true,
       );
@@ -120,9 +143,9 @@ export function IdeaDraftForm({ projectId, chatId, draft, onChanged }: { project
           Title
           <TextField className={styles.control} value={title} disabled={locked} onChange={(e) => setTitle(e.target.value)} />
         </label>
-        <label className={`${styles.field} ${styles.grow}`}>
-          Idea
+        <ImageField tray={tray} label="Idea" htmlFor={textId} className={`${styles.field} ${styles.grow}`} disabled={locked}>
           <TextBox
+            id={textId}
             className={styles.control}
             rows={4}
             value={text}
@@ -131,7 +154,13 @@ export function IdeaDraftForm({ projectId, chatId, draft, onChanged }: { project
             canSend={canAdd}
             onChange={(e) => setText(e.target.value)}
           />
-        </label>
+        </ImageField>
+        {tray.busy ? <p className={styles.note}>{WAIT_FOR_IMAGES}</p> : null}
+        {chatImages > 0 && !startFailed ? (
+          <p className={styles.note}>
+            The chat goes with the idea as a copy, and {chatImages === 1 ? "its image" : `its ${chatImages} images`} with it.
+          </p>
+        ) : null}
         {!startFailed ? (
           <WaitsForPicker projectId={projectId} value={waitsFor} disabled={busy || drafting} onChange={setWaitsFor} />
         ) : null}
@@ -168,4 +197,11 @@ export function IdeaDraftForm({ projectId, chatId, draft, onChanged }: { project
       {!startFailed && waitsFor.length > 0 ? <p className={styles.note}>Add & start is greyed until then.</p> : null}
     </div>
   );
+}
+
+/** The words a draft fills the Idea box with: a ready draft's text, or a start-failed one's without its images' markers. */
+function draftWords(draft: IdeaDraft): string {
+  if (draft.status === "ready") return draft.text;
+  if (draft.status === "start-failed") return splitImages(draft.text).words;
+  return "";
 }
