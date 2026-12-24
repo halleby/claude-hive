@@ -120,8 +120,7 @@ describe("tokens.css, layer 2: hive's role names", () => {
       ["--color-switch-on", "var(--accent)"],
       ["--color-switch-off", "var(--surface-3)"],
       ["--color-switch-thumb", "var(--knob)"],
-      ["--color-logo", "var(--color-text)"],
-      ["--color-logo-accent", "var(--accent)"],
+      ["--color-logo", "var(--accent)"],
       ["--color-popover-bg", "var(--surface-1)"],
       ["--shadow-popover", "var(--shadow)"],
       ["--color-bubble-own-bg", "var(--accent-soft)"],
@@ -138,6 +137,8 @@ describe("tokens.css, layer 2: hive's role names", () => {
       ["--radius-lg", "var(--r-3)"],
     ];
     for (const [name, expected] of mapped) expect(value(tokens, LIGHT, name), name).toBe(expected);
+    // docs/specs/2026-12-24-new-app-icon-splash-and-logo-for-hive.md: the mark is one colour, so its accent token is gone.
+    expect(stripComments(tokens)).not.toContain("--color-logo-accent");
   });
 
   it("mixes each state's tint, ink and border from its one colour", () => {

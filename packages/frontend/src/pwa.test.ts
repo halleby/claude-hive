@@ -16,6 +16,7 @@ interface Manifest {
   scope: string;
   display: string;
   background_color: string;
+  theme_color: string;
   icons: Array<{ src: string; sizes: string; type: string; purpose?: string }>;
   related_applications?: Array<{ platform: string; url: string }>;
   prefer_related_applications?: boolean;
@@ -45,7 +46,9 @@ describe("manifest.webmanifest", () => {
     expect(manifest.start_url).toBe("/");
     expect(manifest.scope).toBe("/");
     expect(manifest.display).toBe("standalone");
-    expect(manifest.background_color).toBe("#eef1f5");
+    // docs/specs/2026-12-24-new-app-icon-splash-and-logo-for-hive.md: the splash is Andon light's page ground.
+    expect(manifest.background_color).toBe("#e9eae6");
+    expect(manifest.theme_color).toBe("#e9eae6");
   });
 
   it("lists the icons, and each exists as a PNG of the size it states", () => {
@@ -53,6 +56,7 @@ describe("manifest.webmanifest", () => {
       ["/hive-icon-192.png", "192x192", "image/png", undefined],
       ["/hive-icon-512.png", "512x512", "image/png", undefined],
       ["/hive-icon-maskable-512.png", "512x512", "image/png", "maskable"],
+      ["/hive-splash-1024.png", "1024x1024", "image/png", "any maskable"],
     ]);
     for (const icon of manifest.icons) {
       const [w, h] = icon.sizes.split("x").map(Number);

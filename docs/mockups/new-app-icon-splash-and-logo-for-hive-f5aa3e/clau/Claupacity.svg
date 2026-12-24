@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <!-- A paper plane; the far wing is frosted. White on Borealis' 192 grid; brand_assets.py draws the tile. In a mask, white shows and black cuts. -->
+  <defs>
+    <linearGradient id="frost" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-60" y2="150">
+      <stop stop-color="#fff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".88"/>
+    </linearGradient>
+    <mask id="frosted" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <path d="M134 66.83A3 3 0 0 0 128.98 63.78L86.66 109.34A4 4 0 0 0 85.77 113.27L95.19 143.08A6 6 0 0 0 106.55 143.3Z"/>
+    </mask>
+    <mask id="solid" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <path d="M128.22 63.02A3 3 0 0 0 125.17 58L48.7 85.45A6 6 0 0 0 48.92 96.81L78.73 106.23A4 4 0 0 0 82.66 105.34Z"/>
+    </mask>
+  </defs>
+  <rect width="192" height="192" fill="url(#frost)" mask="url(#frosted)"/>
+  <rect width="192" height="192" fill="#fff" mask="url(#solid)"/>
+</svg>

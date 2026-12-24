@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <!-- The hive's comb: three cells; the top one is frosted. White on Borealis' 192 grid; scripts/hive-icons.py draws the tile. HiveMark.tsx writes these points out as HIVE_CELLS, and its test reads them from here. In a mask, white shows and black cuts. -->
+  <defs>
+    <linearGradient id="frost" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="41" y2="151">
+      <stop stop-color="#fff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".88"/>
+    </linearGradient>
+    <mask id="frosted" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <polygon points="96.00,45.30 117.22,57.55 117.22,82.05 96.00,94.30 74.78,82.05 74.78,57.55" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+    </mask>
+    <mask id="solid" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <polygon points="65.75,97.70 86.97,109.95 86.97,134.45 65.75,146.70 44.53,134.45 44.53,109.95" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+      <polygon points="126.25,97.70 147.47,109.95 147.47,134.45 126.25,146.70 105.03,134.45 105.03,109.95" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="192" height="192" fill="url(#frost)" mask="url(#frosted)"/>
+  <rect width="192" height="192" fill="#fff" mask="url(#solid)"/>
+</svg>

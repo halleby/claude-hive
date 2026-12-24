@@ -5,7 +5,7 @@ claude-hive/
 ├── docs/
 ├── roles/                     # One Markdown file per role: settings at the top, instructions below
 │   └── shared/                # Rules several roles share: front matter names the roles; added after each one's own text
-├── scripts/                   # gen-version.mjs, build-icon-preview.mjs; restart-hive.mjs, the restart helper the hive copies beside hive.db and runs
+├── scripts/                   # gen-version.mjs, build-icon-preview.mjs; restart-hive.mjs, the restart helper the hive copies beside hive.db and runs; hive-icons.py, run by hand with uv, which writes the hive's icon files from hive-icons/ (symbol.svg, manrope.ttf and its OFL.txt)
 ├── packages/
 │   ├── shared/                # Types shared by backend and frontend: API bodies, SSE events, role reports;
 │   │                          #   prices.ts: the API price table and the Tokens view's types and sums
@@ -19,7 +19,7 @@ claude-hive/
 │   │                          #   stats.ts: the Stats view's types and its pure sums
 │   │                          #   skippedLanes.ts: the lanes a card skipped (Mockup, and the lanes its route leaves out), for the card page and the tiles
 │   ├── backend/
-│   │   ├── assets/            # hive-icon.png: the notification image, public/favicon.svg rendered at 256 × 256; windows-toast.ps1: the script every Windows toast call runs
+│   │   ├── assets/            # hive-icon.png: the notification image, the hive's tile at 256 × 256, which scripts/hive-icons.py writes; windows-toast.ps1: the script every Windows toast call runs
 │   │   └── src/
 │   │       ├── server.ts      # Express app: REST, SSE, serves the built page
 │   │       ├── routes/
@@ -46,7 +46,7 @@ claude-hive/
 │   │       ├── adb/           # The phone on adb: the watcher on adb's server socket, the line parser, where adb is, adb start-server, fixed-adb.json
 │   │       └── db/            # SQLite schema and queries
 │   └── frontend/
-│       ├── public/            # Served at the page's root: favicon.svg, the hive's icon on its tile; fonts/: the skins' woff2 files, a folder per family with its OFL.txt; manifest.webmanifest, sw.js, the hive-icon PNGs and hive-badge-96.png for the phone app (loaded only on Meshnet)
+│       ├── public/            # Served at the page's root: favicon.svg, the hive's icon on its tile; fonts/: the skins' woff2 files, a folder per family with its OFL.txt; manifest.webmanifest, sw.js, the hive-icon PNGs, hive-badge-96.png and hive-splash-1024.png for the phone app (loaded only on Meshnet); scripts/hive-icons.py writes the icons and sw.js's two inline images
 │       └── src/
 │           ├── styles/        # tokens.css in three layers: the primitives with Andon's values, hive's role names that point at them, then the other skins; global.css
 │           ├── pages/         # Home, Board, Card, Ideas, Next, History, Sessions, Tokens, Lane, Projects, Role prompts, Usage, Stats, Settings

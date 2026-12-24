@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <!-- A person in a standing side bend; the head is frosted. White on Borealis' 192 grid; brand_assets.py draws the tile. In a mask, white shows and black cuts. -->
+  <defs>
+    <linearGradient id="frost" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-200" y2="300">
+      <stop stop-color="#fff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".88"/>
+    </linearGradient>
+    <mask id="frosted" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <g transform="translate(96 96) scale(.252) translate(-754 -418.5)">
+      <circle cx="654" cy="293" r="38.5"/>
+      </g>
+    </mask>
+    <mask id="solid" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <g transform="translate(96 96) scale(.252) translate(-754 -418.5)">
+      <path d="M627 172.500C700 190 765 255 805 326C848 395 884 510 901 641A19 19 0 0 1 863.500 647C853 590 838 530 814.500 482A17 17 0 0 0 783.500 482L719 651A18.500 18.500 0 0 1 683.500 640C705 575 736 520 740 455V424C730 408 716 388 700 379L680 342C695 325 708 312 715.500 299C718 294 718 290 715 284C700 250 660 225 615 205A17 17 0 0 1 627 172.500Z"/>
+      <g fill="#000">
+      <circle cx="739" cy="432" r="22"/>
+      </g>
+      <path d="M680 342C662 362 654 385 650 419C648 437 656 446.500 672 447H739A15 15 0 0 0 739 417L688 416.500C683.500 416 683 414 684 410C687 397 692 387 699 378.500L716 350Z"/>
+      </g>
+    </mask>
+  </defs>
+  <rect width="192" height="192" fill="url(#frost)" mask="url(#frosted)"/>
+  <rect width="192" height="192" fill="#fff" mask="url(#solid)"/>
+</svg>

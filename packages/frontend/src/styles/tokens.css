@@ -888,11 +888,14 @@
   --notify-toast-icon-size: 16px;
 }
 
-/* The hive's icon in the header (docs/specs/2026-11-30-hive-icon-in-the-header-as-favicon-and-i.md): the top cell in
-   the accent, the other cells in ink. The favicon and the notification image keep fixed colors instead. */
+/* The hive's mark in the header and the activity line (docs/specs/2026-12-24-new-app-icon-splash-and-logo-for-hive.md):
+   the whole comb in one colour, the skin's accent, and its top cell frosted from half strength at its top to 0.88 at
+   its bottom, as scripts/hive-icons/symbol.svg draws it. Andon light's shell sets the colour again, since this value
+   resolves on :root before the shell's own --color-text applies. The icon files keep fixed colours instead. */
 :root {
-  --color-logo: var(--color-text);
-  --color-logo-accent: var(--accent);
+  --color-logo: var(--accent);
+  --logo-frost-top: 0.5;
+  --logo-frost-bottom: 0.88;
   --logo-size: 20px;
 }
 
@@ -1174,8 +1177,7 @@
   --color-usage-critical-text: color-mix(in srgb, var(--lamp-error) 45%, var(--on-shell));
   --color-usage-critical-track: color-mix(in srgb, var(--lamp-error) 25%, var(--shell-3));
   --color-usage-stale: var(--shell-line-strong);
-  --color-logo: var(--on-shell-2);
-  --color-logo-accent: var(--on-shell);
+  --color-logo: var(--on-shell);
   --shadow-popover: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 30px -12px rgba(0, 0, 0, 0.6);
 }
 

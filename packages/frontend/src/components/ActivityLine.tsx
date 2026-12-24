@@ -1,8 +1,9 @@
 // The activity line under a chat or a session's feed (docs/specs/2026-12-01-a-thinking-line-that-moves.md): "Thinking…"
 // or a tool's line. While a session works it has the hive's logo in front, its cells lighting up in turn, and a band of
 // ink sweeping the muted words; a wait's line has the hourglass instead and stands still, its times in mono figures.
+// The logo is the header's mark, drawn by HiveMark's HiveCells in its paint; this file adds only the turn.
 // CSS animation only. The system's reduced-motion setting sets `data-still` through the hook, so the CSS stops both.
-import { HIVE_CELLS } from "./HiveMark";
+import { HIVE_VIEWBOX, HiveCells } from "./HiveMark";
 import { useReducedMotion } from "./animation";
 import { Icon } from "./ui/Icon";
 import styles from "./ActivityLine.module.css";
@@ -47,16 +48,8 @@ export function ActivityLine({ text, working, wait = false }: Props) {
     >
       {wait ? <Icon name="badges.limit-wait" size="md" className={styles.hourglass} /> : null}
       {working ? (
-        <svg className={styles.logo} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-          {HIVE_CELLS.map((cell, i) => (
-            <polygon
-              key={cell.points}
-              className={CELL_CLASSES[i]}
-              points={cell.points}
-              strokeWidth={1.5}
-              strokeLinejoin="round"
-            />
-          ))}
+        <svg className={styles.logo} viewBox={HIVE_VIEWBOX} aria-hidden="true" focusable="false">
+          <HiveCells cellClasses={CELL_CLASSES} />
         </svg>
       ) : null}
       <span className={styles.words}>{wait ? <WaitText text={text} /> : text}</span>

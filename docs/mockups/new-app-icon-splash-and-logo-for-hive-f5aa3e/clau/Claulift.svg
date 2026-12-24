@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <!-- A kettlebell marked KG, set in Manrope; the handle is frosted. White on Borealis' 192 grid; brand_assets.py draws the tile. In a mask, white shows and black cuts. -->
+  <defs>
+    <linearGradient id="frost" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-20" y2="84">
+      <stop stop-color="#fff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".88"/>
+    </linearGradient>
+    <mask id="frosted" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <rect x="64" y="42" width="64" height="56" rx="21"/>
+      <g fill="#000">
+      <rect x="78" y="56" width="36" height="19" rx="9.5"/>
+      <circle cx="96" cy="112" r="41.5"/>
+      </g>
+    </mask>
+    <mask id="solid" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <circle cx="96" cy="112" r="42"/>
+      <g fill="#000">
+      <path d="M0 149H192V192H0Z"/>
+      <path d="M140 0V1440H412V776L960 1440H1292L690 730L1330 0H986L412 656V0Z" transform="translate(71.42 123.74) scale(0.017 -0.017)"/>
+      <path d="M740 -30Q604 -30 481.0 18.5Q358 67 263.5 162.0Q169 257 114.5 397.0Q60 537 60 720Q60 959 151.5 1126.5Q243 1294 397.5 1382.0Q552 1470 740 1470Q1018 1470 1177.0 1341.0Q1336 1212 1390 976L1112 936Q1073 1062 984.5 1137.5Q896 1213 758 1214Q621 1216 530.0 1155.0Q439 1094 393.5 982.0Q348 870 348 720Q348 570 393.5 460.0Q439 350 530.0 289.0Q621 228 758 226Q851 224 926.5 258.0Q1002 292 1054.0 365.0Q1106 438 1128 552H900V762H1418Q1420 749 1421.0 716.0Q1422 683 1422 678Q1422 471 1338.0 311.0Q1254 151 1101.0 60.5Q948 -30 740 -30Z" transform="translate(94.03 123.74) scale(0.017 -0.017)"/>
+      </g>
+    </mask>
+  </defs>
+  <rect width="192" height="192" fill="url(#frost)" mask="url(#frosted)"/>
+  <rect width="192" height="192" fill="#fff" mask="url(#solid)"/>
+</svg>

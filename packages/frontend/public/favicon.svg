@@ -1,14 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!--
-    The hive's icon on its tile: the favicon (docs/specs/2026-11-30-hive-icon-in-the-header-as-favicon-and-i.md).
-    packages/backend/assets/hive-icon.png, the notification image, is this file rendered at 256 × 256
-    (rsvg-convert -w 256 -h 256), so a change here goes into both. The header's mark, components/HiveMark.tsx, draws
-    the same three cells.
-  -->
-  <rect width="32" height="32" rx="7" fill="#c2410c"/>
-  <g transform="translate(3.5 3.5) scale(0.78125)">
-    <polygon points="16.00,2.63 22.06,6.13 22.06,13.13 16.00,16.63 9.94,13.13 9.94,6.13" stroke-width="1.5" stroke-linejoin="round" fill="#1b1b18" stroke="#1b1b18"/>
-    <polygon points="8.64,15.38 14.70,18.88 14.70,25.88 8.64,29.38 2.58,25.88 2.58,18.88" stroke-width="1.5" stroke-linejoin="round" fill="#ffffff" stroke="#ffffff"/>
-    <polygon points="23.36,15.38 29.42,18.88 29.42,25.88 23.36,29.38 17.30,25.88 17.30,18.88" stroke-width="1.5" stroke-linejoin="round" fill="#ffffff" stroke="#ffffff"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <!-- Written by scripts/hive-icons.py. Edit the script, never this file. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#bc7003"/>
+      <stop offset="1" stop-color="#a06208"/>
+    </linearGradient>
+    <linearGradient id="frost" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="41" y2="151">
+      <stop stop-color="#fff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".88"/>
+    </linearGradient>
+    <mask id="frosted" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <polygon points="96.00,45.30 117.22,57.55 117.22,82.05 96.00,94.30 74.78,82.05 74.78,57.55" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+    </mask>
+    <mask id="solid" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <polygon points="65.75,97.70 86.97,109.95 86.97,134.45 65.75,146.70 44.53,134.45 44.53,109.95" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+      <polygon points="126.25,97.70 147.47,109.95 147.47,134.45 126.25,146.70 105.03,134.45 105.03,109.95" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <path d="M0.00 55.68L0.06 48.05L0.24 43.38L0.54 39.44L0.97 35.93L1.51 32.72L2.17 29.74L2.96 26.97L3.86 24.38L4.89 21.94L6.04 19.65L7.30 17.50L8.69 15.48L10.20 13.60L11.84 11.84L13.60 10.20L15.48 8.69L17.50 7.30L19.65 6.04L21.94 4.89L24.38 3.86L26.97 2.96L29.74 2.17L32.72 1.51L35.93 0.97L39.44 0.54L43.38 0.24L48.05 0.06L55.68 0.00L136.32 0.00L143.95 0.06L148.62 0.24L152.56 0.54L156.07 0.97L159.28 1.51L162.26 2.17L165.03 2.96L167.62 3.86L170.06 4.89L172.35 6.04L174.50 7.30L176.52 8.69L178.40 10.20L180.16 11.84L181.80 13.60L183.31 15.48L184.70 17.50L185.96 19.65L187.11 21.94L188.14 24.38L189.04 26.97L189.83 29.74L190.49 32.72L191.03 35.93L191.46 39.44L191.76 43.38L191.94 48.05L192.00 55.68L192.00 136.32L191.94 143.95L191.76 148.62L191.46 152.56L191.03 156.07L190.49 159.28L189.83 162.26L189.04 165.03L188.14 167.62L187.11 170.06L185.96 172.35L184.70 174.50L183.31 176.52L181.80 178.40L180.16 180.16L178.40 181.80L176.52 183.31L174.50 184.70L172.35 185.96L170.06 187.11L167.62 188.14L165.03 189.04L162.26 189.83L159.28 190.49L156.07 191.03L152.56 191.46L148.62 191.76L143.95 191.94L136.32 192.00L55.68 192.00L48.05 191.94L43.38 191.76L39.44 191.46L35.93 191.03L32.72 190.49L29.74 189.83L26.97 189.04L24.38 188.14L21.94 187.11L19.65 185.96L17.50 184.70L15.48 183.31L13.60 181.80L11.84 180.16L10.20 178.40L8.69 176.52L7.30 174.50L6.04 172.35L4.89 170.06L3.86 167.62L2.96 165.03L2.17 162.26L1.51 159.28L0.97 156.07L0.54 152.56L0.24 148.62L0.06 143.95L0.00 136.32Z" fill="url(#tile)"/>
+  <rect width="192" height="192" fill="url(#frost)" mask="url(#frosted)"/>
+  <rect width="192" height="192" fill="#fff" mask="url(#solid)"/>
 </svg>

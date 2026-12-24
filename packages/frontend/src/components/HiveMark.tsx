@@ -1,28 +1,82 @@
-// The hive's icon in the header (docs/specs/2026-11-30-hive-icon-in-the-header-as-favicon-and-i.md): three cells of a
-// comb on a 32 × 32 grid, the top one in the accent, colored by tokens so it follows the theme. The points are the
-// same as public/favicon.svg's, the favicon and the source of the notification image, so a change here goes there too.
-// HIVE_CELLS is shared with the activity line's logo (docs/specs/2026-12-01-a-thinking-line-that-moves.md).
+// The hive's mark (docs/specs/2026-12-24-new-app-icon-splash-and-logo-for-hive.md, The mark in the page): the comb's
+// three cells on Borealis' 192 grid, the whole comb in --color-logo and its top cell frosted, so it follows the skin
+// and the theme. scripts/hive-icons/symbol.svg is the drawing's one source, which scripts/hive-icons.py turns into
+// every icon file; HIVE_CELLS writes its points out, and HiveMark.test.tsx fails when the two differ.
+// HiveCells is shared with the activity line's logo (docs/specs/2026-12-01-a-thinking-line-that-moves.md).
+import { useId } from "react";
 import styles from "./HiveMark.module.css";
 
-/** The three cells in drawing order: top, left, right. */
-export const HIVE_CELLS: readonly { points: string; accent: boolean }[] = [
-  { points: "16.00,2.63 22.06,6.13 22.06,13.13 16.00,16.63 9.94,13.13 9.94,6.13", accent: true },
-  { points: "8.64,15.38 14.70,18.88 14.70,25.88 8.64,29.38 2.58,25.88 2.58,18.88", accent: false },
-  { points: "23.36,15.38 29.42,18.88 29.42,25.88 23.36,29.38 17.30,25.88 17.30,18.88", accent: false },
+/** The three cells in drawing order: top, left, right. The frosted one is the top cell. */
+export const HIVE_CELLS: readonly { points: string; frost: boolean }[] = [
+  { points: "96.00,45.30 117.22,57.55 117.22,82.05 96.00,94.30 74.78,82.05 74.78,57.55", frost: true },
+  { points: "65.75,97.70 86.97,109.95 86.97,134.45 65.75,146.70 44.53,134.45 44.53,109.95", frost: false },
+  { points: "126.25,97.70 147.47,109.95 147.47,134.45 126.25,146.70 105.03,134.45 105.03,109.95", frost: false },
 ];
+
+/** The grid the cells are drawn on. */
+export const HIVE_VIEWBOX = "0 0 192 192";
+
+const STROKE = 8;
+
+interface CellsProps {
+  /** A class for each cell, in HIVE_CELLS' order, beside the mark's own paint: the activity line's turn. */
+  cellClasses?: readonly (string | undefined)[];
+}
+
+/**
+ * The comb's cells, to stand in an `<svg viewBox={HIVE_VIEWBOX}>`. A solid cell is a polygon, filled and stroked. A
+ * frosted cell is a rect painted by the frost's gradient through a mask of the polygon, filled and stroked, so its
+ * fill and its stroke carry one even frost with no stronger band where they overlap.
+ */
+export function HiveCells({ cellClasses = [] }: CellsProps) {
+  // React's ids carry characters that don't belong in a url(#…), as ui/Icon.tsx says
+  const id = useId().replace(/[^A-Za-z0-9_-]/g, "");
+  const frost = `hive-frost-${id}`;
+  const mask = (i: number) => `hive-frosted-${id}-${i}`;
+  return (
+    <>
+      <defs>
+        <linearGradient id={frost} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="41" y2="151">
+          <stop className={styles.frostTop} offset="0" />
+          <stop className={styles.frostBottom} offset="1" />
+        </linearGradient>
+        {HIVE_CELLS.map((cell, i) =>
+          cell.frost ? (
+            <mask key={cell.points} id={mask(i)} maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192">
+              {/* A mask reads light: white shows. It's no colour you see, so it takes no token. */}
+              <polygon points={cell.points} fill="white" stroke="white" strokeWidth={STROKE} strokeLinejoin="round" />
+            </mask>
+          ) : null,
+        )}
+      </defs>
+      {HIVE_CELLS.map((cell, i) =>
+        cell.frost ? (
+          <rect
+            key={cell.points}
+            className={cellClasses[i]}
+            width="192"
+            height="192"
+            fill={`url(#${frost})`}
+            mask={`url(#${mask(i)})`}
+          />
+        ) : (
+          <polygon
+            key={cell.points}
+            className={[styles.cell, cellClasses[i]].filter(Boolean).join(" ")}
+            points={cell.points}
+            strokeWidth={STROKE}
+            strokeLinejoin="round"
+          />
+        ),
+      )}
+    </>
+  );
+}
 
 export function HiveMark() {
   return (
-    <svg className={styles.mark} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      {HIVE_CELLS.map((cell) => (
-        <polygon
-          key={cell.points}
-          className={cell.accent ? styles.accent : styles.cell}
-          points={cell.points}
-          strokeWidth={1.5}
-          strokeLinejoin="round"
-        />
-      ))}
+    <svg className={styles.mark} viewBox={HIVE_VIEWBOX} aria-hidden="true" focusable="false">
+      <HiveCells />
     </svg>
   );
 }

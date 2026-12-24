@@ -1,0 +1,1027 @@
+/* The mockup's own copy of the hive's look: Andon light, from packages/frontend/src/styles/tokens.css. */
+
+@font-face {
+  font-family: "Barlow Semi Condensed";
+  font-weight: 600;
+  src: url("fonts/barlow-semi-condensed-600-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow Semi Condensed";
+  font-weight: 700;
+  src: url("fonts/barlow-semi-condensed-700-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-weight: 100 700;
+  src: url("fonts/ibm-plex-sans-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 500;
+  src: url("fonts/ibm-plex-mono-500-latin.woff2") format("woff2");
+}
+/* The Clau family's wordmark face: the kit's clau_manrope.ttf, set at 800 as brand_assets.py does */
+@font-face {
+  font-family: "Manrope Clau";
+  font-weight: 200 800;
+  src: url("fonts/manrope.ttf") format("truetype");
+}
+
+:root {
+  --plane: #e9eae6;
+  --surface-1: #fbfbf9;
+  --surface-2: #f2f3ef;
+  --surface-3: #e1e3de;
+  --border: #d3d5d0;
+  --border-strong: #7a7f84;
+  --ink: #2b2f33;
+  --ink-2: #474c51;
+  --ink-muted: #5a5f64;
+  --ink-faint: #a3a7ab;
+  --link: #1f5fbf;
+  --focus: #1f5fbf;
+  --shell: #2b2f33;
+  --on-shell: #e9eae6;
+  --on-shell-2: #b4b8bb;
+  --shell-line: #474c51;
+  --lamp-waiting: #f2b705;
+  --face-ui: "IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --face-label: "Barlow Semi Condensed", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --face-mono: "IBM Plex Mono", "Cascadia Mono", ui-monospace, Consolas, monospace;
+  --face-word: "Manrope Clau", "Manrope", system-ui, sans-serif;
+  --shadow: 0 1px 2px rgba(43, 47, 51, 0.08), 0 10px 28px -12px rgba(43, 47, 51, 0.3);
+
+  /* The Clau kit's own values (ClauColors.kt): the wordmark's ink */
+  --clau-ink: #1f1f1c;
+  --clau-ink-dark: #f2f4f7;
+  /* The manifest's background_color, which Chrome paints the splash with */
+  --splash-ground: #eef1f5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font-family: var(--face-ui);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--face-label);
+  font-weight: 700;
+}
+
+h1 {
+  font-size: 27px;
+  line-height: 1.15;
+}
+
+h2 {
+  font-size: 22px;
+}
+
+h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+code {
+  font-family: var(--face-mono);
+  font-size: 13px;
+}
+
+.mono {
+  font-family: var(--face-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- The hive's header, Andon light: a graphite shell ---------- */
+
+.hiveHeader {
+  display: flex;
+  align-items: center;
+  gap: 4px 24px;
+  min-height: 41px;
+  padding: 4px 24px;
+  background: var(--shell);
+  border-bottom: 1px solid var(--shell-line);
+  color: var(--on-shell);
+}
+
+.hiveName {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--face-label);
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hiveNav {
+  display: flex;
+  gap: 4px;
+}
+
+.hiveNav > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 3px;
+  color: var(--on-shell-2);
+  font-family: var(--face-label);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hiveNav > span[aria-current] {
+  background: #383d42;
+  color: var(--on-shell);
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--lamp-waiting);
+  color: #2b2f33;
+  font-family: var(--face-mono);
+  font-size: 12px;
+}
+
+/* The mark: the symbol in one token colour, its frosted part at the frost's strength */
+.mark {
+  display: inline-flex;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--mark-color, currentColor);
+}
+
+.mark svg,
+.tile svg,
+[data-badge] svg,
+[data-logo] svg,
+.smalls span svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Page frame ---------- */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 24px 24px 64px;
+}
+
+.pageHead {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 72ch;
+}
+
+.lead {
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.caption {
+  color: var(--ink-muted);
+  font-size: 13px;
+  max-width: 72ch;
+}
+
+.hairline {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--border);
+}
+
+/* ---------- The matrix: a row per symbol, a tile per colour ---------- */
+
+.matrix {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) repeat(3, auto) 1fr;
+  align-items: center;
+  gap: 16px 24px;
+}
+
+.colHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--face-label);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.colHead small {
+  color: var(--ink-muted);
+  font-family: var(--face-ui);
+  font-size: 12px;
+  font-weight: 400;
+  max-width: 13rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.rowHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rowHead p {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.rowHead .tag {
+  align-self: flex-start;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--ink-2);
+  font-family: var(--face-label);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rowSep {
+  grid-column: 1 / -1;
+  height: 1px;
+  background: var(--border);
+}
+
+.pickTile {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  padding: 0;
+  border: 0;
+  border-radius: 34px;
+  background: none;
+  cursor: pointer;
+}
+
+.pickTile::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: 2px solid transparent;
+  border-radius: 38px;
+}
+
+.pickTile:hover::after {
+  border-color: var(--border-strong);
+}
+
+.pickTile[aria-pressed="true"]::after {
+  border-color: var(--ink);
+}
+
+.pickTile:focus-visible {
+  outline: none;
+}
+
+.pickTile:focus-visible::after {
+  border-color: var(--focus);
+}
+
+.tile {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The row's symbol at launcher, tab and status-bar sizes, in the picked colour */
+.smalls {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.smalls figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--ink-muted);
+  font-family: var(--face-mono);
+  font-size: 11px;
+}
+
+.s48 {
+  width: 48px;
+  height: 48px;
+}
+
+.s32 {
+  width: 32px;
+  height: 32px;
+}
+
+.s24 {
+  width: 24px;
+  height: 24px;
+}
+
+.s16 {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- In use: a grid of scenes ---------- */
+
+.scenes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: 24px;
+}
+
+.scene {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.scene.wide {
+  grid-column: 1 / -1;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+.segmented button {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--face-label);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+/* ---------- The phone ---------- */
+
+.phones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.phone {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phone > p {
+  color: var(--ink-muted);
+  font-size: 13px;
+  max-width: 300px;
+}
+
+.screen {
+  position: relative;
+  width: 300px;
+  height: 620px;
+  overflow: hidden;
+  border: 8px solid #141518;
+  border-radius: 36px;
+  background: #111;
+}
+
+.statusBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 18px;
+  font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+}
+
+.statusBar .clock {
+  margin-right: 4px;
+}
+
+.statusBar .badge {
+  width: 14px;
+  height: 14px;
+}
+
+.statusBar .sys {
+  margin-left: auto;
+  letter-spacing: 1px;
+}
+
+/* Nova's drawer */
+.drawer {
+  height: calc(100% - 28px);
+  padding: 16px 10px;
+}
+
+.drawer[data-ground="light"] {
+  background: #f4f4f2;
+  color: #1f1f1c;
+}
+
+.drawer[data-ground="dark"] {
+  background: #17181b;
+  color: #e9eae6;
+}
+
+.screen:has(.drawer[data-ground="light"]) .statusBar {
+  background: #f4f4f2;
+  color: #1f1f1c;
+}
+
+.screen:has(.drawer[data-ground="dark"]) .statusBar {
+  background: #17181b;
+  color: #e9eae6;
+}
+
+.search {
+  height: 40px;
+  margin: 0 6px 18px;
+  border-radius: 20px;
+  background: rgba(127, 127, 127, 0.16);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  row-gap: 18px;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.app .tile {
+  width: 50px;
+  height: 50px;
+}
+
+.app[data-hive] span {
+  font-weight: 600;
+}
+
+/* The splash: the manifest's ground */
+.splash {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  height: calc(100% - 28px);
+  background: var(--splash-ground);
+}
+
+.screen:has(.splash) .statusBar {
+  background: var(--splash-ground);
+  color: #1f1f1c;
+}
+
+.wordmark {
+  font-family: var(--face-word);
+  font-weight: 800;
+  font-size: 16.5px;
+  line-height: 1;
+  color: var(--clau-ink);
+  white-space: nowrap;
+}
+
+.wordmark .suffix {
+  color: var(--word-color);
+}
+
+.splash .tile {
+  width: 92px;
+  height: 92px;
+}
+
+.chromeName {
+  font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+  font-size: 19px;
+  color: #1f1f1c;
+}
+
+/* ---------- The browser tab ---------- */
+
+.browser {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 40px;
+  padding: 0 8px;
+  background: #dfe3e8;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 210px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px 8px 0 0;
+  color: #3c4043;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+}
+
+.tab[data-active] {
+  background: #ffffff;
+  color: #1f1f1f;
+}
+
+.tab .fav {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.tab .other {
+  border-radius: 50%;
+  background: #8ab4f8;
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  margin: 6px 8px;
+  padding: 0 14px;
+  border-radius: 18px;
+  background: #f1f3f4;
+  color: #5f6368;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.zoom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 24px;
+}
+
+.zoom figure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.zoom canvas {
+  display: block;
+  image-rendering: pixelated;
+  border: 1px solid var(--border);
+  background: #ffffff;
+}
+
+/* ---------- Notifications ---------- */
+
+.toasts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.toast {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 340px;
+  padding: 12px 16px 16px;
+  border-radius: 8px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.35);
+}
+
+.toast[data-theme="light"] {
+  background: #f3f3f3;
+  border: 1px solid #e0e0e0;
+  color: #1a1a1a;
+}
+
+.toast[data-theme="dark"] {
+  background: #2c2c2c;
+  border: 1px solid #3a3a3a;
+  color: #ffffff;
+}
+
+.toastHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.toastHead .tile {
+  width: 16px;
+  height: 16px;
+}
+
+.toastTitle {
+  font-weight: 600;
+}
+
+.shade {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  padding: 10px;
+  border-radius: 20px;
+  background: #1d1e21;
+}
+
+.shade .statusBar {
+  color: #e9eae6;
+  padding: 0 8px;
+}
+
+.androidCard {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #2b2d31;
+  color: #e9eae6;
+  font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.androidHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #c4c7c5;
+  font-size: 11.5px;
+}
+
+.androidHead .badge {
+  width: 14px;
+  height: 14px;
+}
+
+.androidCard .large {
+  grid-row: 1 / span 3;
+  grid-column: 2;
+  width: 40px;
+  height: 40px;
+}
+
+.androidTitle {
+  font-weight: 600;
+}
+
+.androidText {
+  color: #c4c7c5;
+}
+
+/* ---------- The hive's own page: header in three skins, activity line, restart box ---------- */
+
+.skinRows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.skinRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.skinRow > span {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.hiveHeader[data-skin="andon-dark"] {
+  background: #111315;
+  border-bottom-color: #2e3236;
+  color: #e6e7e3;
+}
+
+.hiveHeader[data-skin="andon-dark"] .hiveNav > span {
+  color: #a7abae;
+}
+
+.hiveHeader[data-skin="andon-dark"] .hiveNav > span[aria-current] {
+  background: #23272b;
+  color: #e6e7e3;
+}
+
+.hiveHeader[data-skin="fluent"] {
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  color: #242424;
+  --mark-color: #0f6cbd;
+}
+
+.hiveHeader[data-skin="fluent"] .hiveName {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-weight: 600;
+}
+
+.hiveHeader[data-skin="fluent"] .hiveNav > span {
+  color: #424242;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+}
+
+.hiveHeader[data-skin="fluent"] .hiveNav > span[aria-current] {
+  background: #ebebeb;
+  color: #242424;
+}
+
+.pageBits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.chatBit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 340px;
+  padding: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.bubble {
+  padding: 10px 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 15px;
+}
+
+.bubble b {
+  display: block;
+  font-family: var(--face-label);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.activity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+.activity .logo {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--ink);
+}
+
+.activity .logo .dim {
+  opacity: 0.3;
+}
+
+.activity .logo .part {
+  opacity: 0.3;
+  animation: part-turn 2400ms ease-in-out infinite;
+  animation-delay: calc(2400ms * var(--i) / var(--n) * -1);
+}
+
+@keyframes part-turn {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  20% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.activity[data-still] .logo .part {
+  animation: none;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity .logo .part {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+.restartBox {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 360px;
+  padding: 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  box-shadow: var(--shadow);
+}
+
+.restartHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.restartHead h3 {
+  font-family: var(--face-ui);
+  font-weight: 600;
+}
+
+.restartBox p {
+  color: var(--ink-2);
+}
+
+.restartBox .mono {
+  color: var(--ink-muted);
+}
+
+/* ---------- Nova's custom icon ---------- */
+
+.nova {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: center;
+}
+
+.nova .tile {
+  width: 192px;
+  height: 192px;
+}
+
+.checker {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background-color: #ffffff;
+  background-image: linear-gradient(45deg, #e6e6e6 25%, transparent 25%), linear-gradient(-45deg, #e6e6e6 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e6e6e6 75%), linear-gradient(-45deg, transparent 75%, #e6e6e6 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.files {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-2);
+}
+
+.files li + li {
+  margin-top: 4px;
+}
+
+@media (max-width: 60rem) {
+  .matrix {
+    grid-template-columns: repeat(3, auto);
+  }
+
+  .matrix .rowHead,
+  .matrix .smalls,
+  .matrix .corner,
+  .matrix .smallsHead {
+    grid-column: 1 / -1;
+  }
+
+  .pickTile {
+    width: 88px;
+    height: 88px;
+    border-radius: 26px;
+  }
+}
+
+@media (max-width: 40rem) {
+  .page {
+    padding: 16px 16px 48px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .hiveHeader {
+    padding: 4px 16px;
+  }
+
+  .hiveNav {
+    display: none;
+  }
+
+  .pickTile {
+    width: 76px;
+    height: 76px;
+    border-radius: 22px;
+  }
+}

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <!-- A heart cut in two by a pulse line; the lower part is frosted. White on Borealis' 192 grid; brand_assets.py draws the tile. In a mask, white shows and black cuts. -->
+  <defs>
+    <linearGradient id="frost" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="96" y2="150">
+      <stop stop-color="#fff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".88"/>
+    </linearGradient>
+    <mask id="frosted" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <g transform="translate(0 -2)">
+      <path d="M90.83 146.33L46.36 97.56A32 32 0 1 1 96 57.35A32 32 0 1 1 145.64 97.56L101.17 146.33A7 7 0 0 1 90.83 146.33Z"/>
+      <g fill="#000">
+      <path d="M-10 101L72 101L84 78L104 124L116 101L202 101V-10H-10Z"/>
+      <path d="M20 101L72 101L84 78L104 124L116 101L172 101" fill="none" stroke="#000" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      </g>
+    </mask>
+    <mask id="solid" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <g transform="translate(0 -2)">
+      <path d="M90.83 146.33L46.36 97.56A32 32 0 1 1 96 57.35A32 32 0 1 1 145.64 97.56L101.17 146.33A7 7 0 0 1 90.83 146.33Z"/>
+      <g fill="#000">
+      <path d="M-10 101L72 101L84 78L104 124L116 101L202 101V202H-10Z"/>
+      <path d="M20 101L72 101L84 78L104 124L116 101L172 101" fill="none" stroke="#000" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      </g>
+    </mask>
+  </defs>
+  <rect width="192" height="192" fill="url(#frost)" mask="url(#frosted)"/>
+  <rect width="192" height="192" fill="#fff" mask="url(#solid)"/>
+</svg>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <!-- The sun on the horizon; its reflection is frosted. White on Borealis' 192 grid; brand_assets.py draws the tile. In a mask, white shows and black cuts. -->
+  <defs>
+    <linearGradient id="frost" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="100" y2="146">
+      <stop stop-color="#fff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".88"/>
+    </linearGradient>
+    <mask id="frosted" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <circle cx="96" cy="92" r="52"/>
+      <g fill="#000">
+      <path d="M0 0H192V106H0Z"/>
+      <path d="M0 114H192V120H0Z"/>
+      <path d="M0 128H192V134H0Z"/>
+      </g>
+    </mask>
+    <mask id="solid" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <path d="M44.620 100A52 52 0 1 1 147.380 100Z"/>
+    </mask>
+  </defs>
+  <rect width="192" height="192" fill="url(#frost)" mask="url(#frosted)"/>
+  <rect width="192" height="192" fill="#fff" mask="url(#solid)"/>
+</svg>

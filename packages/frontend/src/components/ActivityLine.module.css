@@ -32,18 +32,8 @@
   margin-top: calc((1lh - var(--activity-logo-size)) / 2);
 }
 
-.top {
-  fill: var(--color-logo-accent);
-  stroke: var(--color-logo-accent);
-}
-
-/* The two lower cells: outlined in ink, as the header's mark draws them (HiveMark.module.css) */
-.left,
-.right {
-  fill: none;
-  stroke: var(--color-logo);
-}
-
+/* The cells take the header's mark's paint (HiveMark.module.css), and light up in turn. The top class sits on the
+   frosted cell's masked rect, so its frost lights as one. */
 .top,
 .left,
 .right {

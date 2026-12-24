@@ -75,9 +75,9 @@ export interface SenderDeps {
   now: () => Date;
   log: (message: string) => void;
   /**
-   * The PNG every notification carries as its image (terminal-notifier's -contentImage), or null for none. It's a
-   * rendering of packages/frontend/public/favicon.svg at 256 × 256 (`rsvg-convert -w 256 -h 256`), so a change to one
-   * goes into both.
+   * The PNG every notification carries as its image (terminal-notifier's -contentImage), or null for none. It's the
+   * hive's tile at 256 × 256, which scripts/hive-icons.py writes with favicon.svg and the phone app's icons, from one
+   * symbol source.
    */
   image: string | null;
 }

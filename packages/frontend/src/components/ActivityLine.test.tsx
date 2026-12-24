@@ -3,7 +3,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActivityLine } from "./ActivityLine";
-import { HIVE_CELLS, HiveMark } from "./HiveMark";
+import { HIVE_CELLS, HIVE_VIEWBOX, HiveMark } from "./HiveMark";
+import markStyles from "./HiveMark.module.css";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 const LIGHT = ":root";
@@ -11,7 +12,24 @@ const DARK = ':root[data-theme="dark"]';
 const raw = (files: Record<string, string>) => Object.values(files)[0]!;
 const tokens = raw(import.meta.glob<string>("../styles/tokens.css", { query: "?raw", import: "default", eager: true }));
 const css = raw(import.meta.glob<string>("./ActivityLine.module.css", { query: "?raw", import: "default", eager: true }));
-const markCss = raw(import.meta.glob<string>("./HiveMark.module.css", { query: "?raw", import: "default", eager: true }));
+
+/** Every rule outside the @keyframes, as its selector and its declarations, comments left out. */
+function rules(source: string): { selector: string; decls: Record<string, string> }[] {
+  const plain = source
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/@keyframes\s+[\w-]+\s*\{[\s\S]*?\n\}/g, "");
+  return [...plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    selector: m[1]!.trim(),
+    decls: Object.fromEntries([...m[2]!.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)].map((d) => [d[1]!, d[2]!.trim()])),
+  }));
+}
+
+/** The element a `url(#…)` attribute points at, inside `root`. */
+function target(root: Element, value: string | null): Element | null {
+  const id = /^url\(#([^)]+)\)$/.exec(value ?? "")?.[1];
+  return id ? root.querySelector(`[id="${id}"]`) : null;
+}
 
 /** The declarations of the first rule whose selector is exactly `selector`, comments left out. */
 function declarations(source: string, selector: string): Record<string, string> {
@@ -71,11 +89,18 @@ describe("ActivityLine", () => {
     expect(svgs).toHaveLength(1);
     expect(svgs[0]!.getAttribute("aria-hidden")).toBe("true");
     expect(svgs[0]!.getAttribute("focusable")).toBe("false");
-    const polygons = [...svgs[0]!.querySelectorAll("polygon")];
-    expect(polygons.map((x) => x.getAttribute("points"))).toEqual(HIVE_CELLS.map((c) => c.points));
-    expect(polygons[0]!.getAttribute("class")).toMatch(/top/);
-    expect(polygons[1]!.getAttribute("class")).toMatch(/left/);
-    expect(polygons[2]!.getAttribute("class")).toMatch(/right/);
+    const svg = svgs[0]!;
+    expect(svg.getAttribute("viewBox")).toBe(HIVE_VIEWBOX);
+    expect([...svg.querySelectorAll("polygon")].map((x) => x.getAttribute("points"))).toEqual(HIVE_CELLS.map((c) => c.points));
+    // The two lower cells are solid polygons; the top one lights through the frost's mask, on its rect.
+    const solid = [...svg.querySelectorAll("polygon")].filter((x) => !x.closest("mask"));
+    expect(solid.map((x) => x.getAttribute("points"))).toEqual([HIVE_CELLS[1]!.points, HIVE_CELLS[2]!.points]);
+    expect(solid[0]!.getAttribute("class")).toMatch(/left/);
+    expect(solid[1]!.getAttribute("class")).toMatch(/right/);
+    const rect = svg.querySelector("rect")!;
+    expect(rect.getAttribute("class")).toMatch(/top/);
+    expect(target(svg, rect.getAttribute("mask"))!.querySelector("polygon")!.getAttribute("points")).toBe(HIVE_CELLS[0]!.points);
+    expect(target(svg, rect.getAttribute("fill"))!.tagName.toLowerCase()).toBe("lineargradient");
     expect(p.querySelectorAll("span")).toHaveLength(1);
     expect(p.lastElementChild!.tagName).toBe("SPAN");
   });
@@ -140,23 +165,40 @@ describe("ActivityLine", () => {
     expect(container.querySelector("p")).toBe(p);
   });
 
-  it("draws HiveMark's own cells", () => {
-    const { container } = render(<HiveMark />);
-    expect([...container.querySelectorAll("polygon")].map((x) => x.getAttribute("points"))).toEqual(
-      HIVE_CELLS.map((c) => c.points),
-    );
+  it("draws HiveMark's own cells, with HiveMark's paint", () => {
+    const mark = render(<HiveMark />).container.querySelector("svg")!;
+    const line = render(<ActivityLine text="Thinking…" working />).container.querySelector("p svg")!;
+    for (const svg of [mark, line]) {
+      expect([...svg.querySelectorAll("polygon")].map((x) => x.getAttribute("points"))).toEqual(HIVE_CELLS.map((c) => c.points));
+      for (const cell of [...svg.querySelectorAll("polygon")].filter((x) => !x.closest("mask"))) {
+        expect(cell.classList.contains(markStyles.cell!)).toBe(true);
+      }
+      const stops = [...svg.querySelectorAll("linearGradient stop")];
+      expect(stops).toHaveLength(2);
+      expect(stops[0]!.classList.contains(markStyles.frostTop!)).toBe(true);
+      expect(stops[1]!.classList.contains(markStyles.frostBottom!)).toBe(true);
+    }
   });
 });
 
 describe("ActivityLine's style", () => {
-  it("colors the cells like the header's mark: the top filled in the accent, the lower two outlined in ink", () => {
-    // docs/specs/2026-12-01-bring-in-martin-s-18-new-commits-in-the.md: the activity line's logo is the header's mark.
-    expect(css).toMatch(/\.top\s*\{[^}]*fill:\s*var\(--color-logo-accent\)[^}]*stroke:\s*var\(--color-logo-accent\)/);
-    const lower = declarations(css, ".left,\n.right");
-    expect(lower).toEqual({ fill: "none", stroke: "var(--color-logo)" });
-    // The same paint as HiveMark's own cells, so the two marks can't drift apart.
-    expect(declarations(markCss, ".cell")).toEqual(lower);
-    expect(declarations(markCss, ".accent")).toEqual(declarations(css, ".top"));
+  it("leaves the cells' paint to HiveMark: no fill or stroke of its own", () => {
+    // docs/specs/2026-12-24-new-app-icon-splash-and-logo-for-hive.md: the activity line's logo is the header's mark,
+    // in its paint, so the two can't drift apart.
+    for (const rule of rules(css)) {
+      expect(rule.decls, rule.selector).not.toHaveProperty("fill");
+      expect(rule.decls, rule.selector).not.toHaveProperty("stroke");
+    }
+    expect(css).not.toMatch(/color-logo/);
+  });
+
+  it("sets no opacity on a cell outside the keyframes, so the still logo stands at full strength", () => {
+    const cellRules = rules(css).filter((r) => /\.(?:top|left|right)\b/.test(r.selector));
+    expect(cellRules.length).toBeGreaterThan(0);
+    for (const rule of cellRules) expect(rule.decls, rule.selector).not.toHaveProperty("opacity");
+    expect(declarations(css, ".top,\n.left,\n.right")).toEqual({
+      animation: "cell-turn var(--activity-logo-turn) ease-in-out infinite",
+    });
   });
 
   it("has two keyframes, on opacity and on background-position", () => {

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hive icon picks</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="hiveHeader">
+      <span class="hiveName"><span class="mark" data-mark></span>Claude Hive</span>
+      <nav class="hiveNav" aria-label="The hive's tabs">
+        <span aria-current="page">Home <span class="count">2</span></span>
+        <span>Board</span>
+        <span>Next</span>
+      </nav>
+    </header>
+
+    <main class="page">
+      <div class="pageHead">
+        <h1>New app icon, splash and logo</h1>
+        <p class="lead">
+          Pick one symbol and one colour. Click a tile: the header above and every scene under "In use" change to that
+          pick. The tiles use the Clau kit's grammar and numbers from <code>brand_assets.py</code>.
+        </p>
+      </div>
+
+      <section class="panel" aria-labelledby="pick-title">
+        <div class="panelHead">
+          <h2 id="pick-title">Symbols and colours</h2>
+          <p class="caption">Picked: <b data-pick-name></b></p>
+        </div>
+        <div class="matrix" id="matrix"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="use-title">
+        <div class="panelHead">
+          <h2 id="use-title">In use: <span data-pick-name></span></h2>
+          <div class="segmented" role="group" aria-label="Symbol in use" id="symbolPick"></div>
+        </div>
+
+        <div class="scenes">
+          <div class="scene wide">
+            <div class="panelHead">
+              <h3>On the phone</h3>
+              <div class="segmented" role="group" aria-label="Drawer ground">
+                <button type="button" data-ground-pick="light" aria-pressed="true">Light drawer</button>
+                <button type="button" data-ground-pick="dark" aria-pressed="false">Dark drawer</button>
+              </div>
+            </div>
+            <div class="phones">
+              <div class="phone">
+                <div class="screen">
+                  <div class="statusBar"><span class="clock mono">15:50</span><span class="sys">▾ ▴ ▮</span></div>
+                  <div class="drawer" id="drawer" data-ground="light"></div>
+                </div>
+                <p>Nova's drawer, with the hive's 192 px tile set as its custom icon. It sorts after Clauday.</p>
+              </div>
+
+              <div class="phone">
+                <div class="screen">
+                  <div class="statusBar"><span class="clock mono">15:50</span><span class="sys">▾ ▴ ▮</span></div>
+                  <div class="splash">
+                    <span class="wordmark">CLAUDE <span class="suffix">HIVE</span></span>
+                  </div>
+                </div>
+                <p>
+                  <b>The splash, the goal.</b> The wordmark alone, as the Clau apps open: CLAUDE in ink, HIVE in the
+                  tile's colour, Manrope at 800.
+                </p>
+              </div>
+
+              <div class="phone">
+                <div class="screen">
+                  <div class="statusBar"><span class="clock mono">15:50</span><span class="sys">▾ ▴ ▮</span></div>
+                  <div class="splash">
+                    <span id="splashTile"></span>
+                    <span class="chromeName">Claude Hive</span>
+                  </div>
+                </div>
+                <p>
+                  <b>The splash, if Chrome can't show the wordmark alone.</b> The tile, and Chrome's own "Claude Hive"
+                  under it. The spec writer checks which one Chrome allows.
+                </p>
+              </div>
+            </div>
+            <p class="caption">
+              Both splashes stand on the manifest's ground, <code>#eef1f5</code>. Andon's page ground is
+              <code>#e9eae6</code>. The spec picks one of the two.
+            </p>
+          </div>
+
+          <div class="scene">
+            <h3>In the browser tab</h3>
+            <div class="browser">
+              <div class="tabs">
+                <div class="tab" data-active><span class="fav" data-fav></span>Claude Hive</div>
+                <div class="tab"><span class="fav other"></span>Inbox</div>
+              </div>
+              <div class="address">127.0.0.1:4317</div>
+            </div>
+            <div class="zoom">
+              <figure><canvas id="zoomFav" width="96" height="96"></canvas>Favicon at 16 px, ×6</figure>
+              <figure><canvas id="zoomFav32" width="96" height="96"></canvas>At 32 px, ×3</figure>
+              <figure><canvas id="zoomBadge" width="96" height="96"></canvas>Badge at 24 px, ×4</figure>
+            </div>
+            <p class="caption">
+              The badge is the symbol alone: Android draws only its alpha, white in the status bar.
+            </p>
+          </div>
+
+          <div class="scene">
+            <h3>Notifications</h3>
+            <div class="toasts">
+              <div class="toast" data-theme="light">
+                <div class="toastHead"><span class="tile" data-fav></span>Claude Hive</div>
+                <div class="toastTitle">claude-hive · New app icon, splash and logo</div>
+                <div>Mockup · Waiting for your reply: symbol and colour</div>
+              </div>
+              <div class="toast" data-theme="dark">
+                <div class="toastHead"><span class="tile" data-fav></span>Claude Hive</div>
+                <div class="toastTitle">claude-hive · New app icon, splash and logo</div>
+                <div>Mockup · Waiting for your reply: symbol and colour</div>
+              </div>
+              <div class="shade">
+                <div class="statusBar">
+                  <span class="clock mono">15:50</span><span class="badge" data-badge></span
+                  ><span class="sys">▾ ▴ ▮</span>
+                </div>
+                <div class="androidCard">
+                  <div class="androidHead"><span class="badge" data-badge></span>Claude Hive · now</div>
+                  <span class="large" data-fav></span>
+                  <div class="androidTitle">New app icon, splash and logo</div>
+                  <div class="androidText">Mockup · Waiting for your reply</div>
+                </div>
+              </div>
+            </div>
+            <p class="caption">
+              Windows toasts show <code>hive-icon.png</code> in their head. Android shows the badge, and the 192 px
+              icon at the right.
+            </p>
+          </div>
+
+          <div class="scene wide">
+            <h3>In the hive's own page</h3>
+            <div class="skinRows">
+              <div class="skinRow">
+                <span>Andon, light</span>
+                <div class="hiveHeader">
+                  <span class="hiveName"><span class="mark" data-mark></span>Claude Hive</span>
+                  <nav class="hiveNav" aria-label="Andon light tabs">
+                    <span aria-current="page">Home <span class="count">2</span></span><span>Board</span><span>Next</span>
+                  </nav>
+                </div>
+              </div>
+              <div class="skinRow">
+                <span>Andon, dark</span>
+                <div class="hiveHeader" data-skin="andon-dark">
+                  <span class="hiveName"><span class="mark" data-mark></span>Claude Hive</span>
+                  <nav class="hiveNav" aria-label="Andon dark tabs">
+                    <span aria-current="page">Home <span class="count">2</span></span><span>Board</span><span>Next</span>
+                  </nav>
+                </div>
+              </div>
+              <div class="skinRow">
+                <span>Fluent calm, light: the mark takes the skin's accent</span>
+                <div class="hiveHeader" data-skin="fluent">
+                  <span class="hiveName"><span class="mark" data-mark></span>Claude Hive</span>
+                  <nav class="hiveNav" aria-label="Fluent calm tabs">
+                    <span aria-current="page">Home <span class="count">2</span></span><span>Board</span><span>Next</span>
+                  </nav>
+                </div>
+              </div>
+            </div>
+            <p class="caption">
+              The mark is the tile's symbol without the tile, in one token colour. Its frosted part keeps the frost's
+              strength. The name keeps the skin's face and ink.
+            </p>
+            <div class="pageBits">
+              <div class="chatBit">
+                <div class="bubble"><b>designer</b>I drew the four symbols on Borealis' grid.</div>
+                <p class="activity"><span class="logo" data-logo></span>Thinking…</p>
+              </div>
+              <div class="restartBox" role="presentation">
+                <div class="restartHead"><span class="mark" data-mark></span><h3>Restarting the hive</h3></div>
+                <p>Updating to e5b07d4, with 3 new commits.</p>
+                <p>This page reloads by itself when the hive is back.</p>
+                <p class="mono">0:12</p>
+              </div>
+            </div>
+            <p class="caption">
+              The activity line's logo lights the symbol's parts in turn, as the comb's cells do today: the comb's
+              cells, the bee's wings and body, the skep's rings from the board up, the board's lanes left to right.
+              With reduced motion it stands still at full strength.
+            </p>
+          </div>
+
+          <div class="scene wide">
+            <h3>The files that change</h3>
+            <div class="nova">
+              <div class="checker"><span id="novaTile" class="tile"></span></div>
+              <ul class="files">
+                <li><code>hive-borealis-192.png</code>: this tile at 192 px with its corner, for Nova's custom icon</li>
+                <li><code>favicon.svg</code> and <code>packages/backend/assets/hive-icon.png</code>: the tile</li>
+                <li><code>hive-icon-192.png</code>, <code>hive-icon-512.png</code>: the tile</li>
+                <li><code>hive-icon-maskable-512.png</code>: the tile's colour full bleed, the symbol in the safe zone</li>
+                <li><code>hive-badge-96.png</code>: the symbol alone, white</li>
+                <li>The two icons inlined in <code>sw.js</code>: the 192 px tile and the badge</li>
+                <li><code>HiveMark</code>, the activity line's logo and the restart box: the symbol, by tokens</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>

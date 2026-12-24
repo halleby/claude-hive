@@ -4,14 +4,19 @@
   height: var(--logo-size);
 }
 
-/* The two lower cells: drawn in ink */
+/* A solid cell: filled and stroked in the logo's colour */
 .cell {
-  fill: none;
+  fill: var(--color-logo);
   stroke: var(--color-logo);
 }
 
-/* The top cell: filled in the accent */
-.accent {
-  fill: var(--color-logo-accent);
-  stroke: var(--color-logo-accent);
+/* The frosted cell's gradient: the logo's colour, fainter at its top, as scripts/hive-icons/symbol.svg draws it */
+.frostTop {
+  stop-color: var(--color-logo);
+  stop-opacity: var(--logo-frost-top);
+}
+
+.frostBottom {
+  stop-color: var(--color-logo);
+  stop-opacity: var(--logo-frost-bottom);
 }

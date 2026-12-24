@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <!-- A coin marked kr, set in Manrope, and two more behind it, frosted. White on Borealis' 192 grid; brand_assets.py draws the tile. In a mask, white shows and black cuts. -->
+  <defs>
+    <linearGradient id="frost" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="56" y2="136">
+      <stop stop-color="#fff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".88"/>
+    </linearGradient>
+    <mask id="frosted" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <circle cx="114" cy="96" r="40"/>
+      <g fill="#000">
+      <circle cx="96" cy="96" r="46"/>
+      </g>
+      <circle cx="96" cy="96" r="40"/>
+      <g fill="#000">
+      <circle cx="78" cy="96" r="46"/>
+      </g>
+    </mask>
+    <mask id="solid" maskUnits="userSpaceOnUse" x="0" y="0" width="192" height="192" fill="#fff">
+      <circle cx="78" cy="96" r="40"/>
+      <g fill="#000">
+      <path d="M138 0 140 1440H416V560L782 1080H1118L728 540L1144 0H790L416 520V0Z" transform="translate(54.2 113.3) scale(0.0237 -0.0237)"/>
+      <path d="M140 0V1080H380V816L354 850Q375 906 410.0 952.0Q445 998 496 1028Q535 1052 581.0 1065.5Q627 1079 676.0 1082.5Q725 1086 774 1080V826Q729 840 669.5 835.5Q610 831 562 808Q514 786 481.0 749.5Q448 713 431.0 663.5Q414 614 414 552V0Z" transform="translate(80.36 113.3) scale(0.0237 -0.0237)"/>
+      </g>
+    </mask>
+  </defs>
+  <rect width="192" height="192" fill="url(#frost)" mask="url(#frosted)"/>
+  <rect width="192" height="192" fill="#fff" mask="url(#solid)"/>
+</svg>
