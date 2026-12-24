@@ -181,6 +181,9 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
   applies on the phone as on the desktop. ☰, New idea and the Projects filter open across the width, over
   `--color-scrim`; the colour and icon picker, on Projects and Home, opens across the width at the foot of the screen, over the
   same scrim. A tap on the scrim or Escape closes each of them.
+- **Restart and update** (`docs/changelog/2026-12-24-restart-and-update-from-a-paired-phone.md`): its notice is a full-width
+  button at the top of Home, since the header's row has no room, and its panel is a sheet under the header, over the
+  scrim. A paired phone's Restart and update and Restart now ask first, in a confirm row in the buttons' place.
 - **The keyboard shrinks the page,** not covers it: the viewport meta's `interactive-widget=resizes-content` makes
   every `dvh` height end above it, so New idea's and ☰'s panels use `100dvh`, and a form's fields scroll in a box above
   its actions row, which stays pinned and inside the `<form>`.

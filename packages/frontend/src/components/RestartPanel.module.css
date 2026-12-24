@@ -217,3 +217,21 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* A phone: a sheet across the window under the header, over a scrim, as ☰'s. The scrim is only rendered at phone width. */
+@media (max-width: 40rem) {
+  .panel {
+    left: var(--space-3);
+    right: var(--space-3);
+    width: auto;
+    max-height: calc(100dvh - 2 * var(--target-touch));
+    overscroll-behavior: contain;
+  }
+
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    background: var(--color-scrim);
+  }
+}

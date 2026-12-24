@@ -140,7 +140,7 @@ describe("at phone width", () => {
     );
   }
 
-  it("reloads once when /api/health reports another version, and never reads /api/restart", async () => {
+  it("reloads once when /api/health reports another version, and reads /api/restart", async () => {
     phoneWidth();
     vi.spyOn(api, "health").mockResolvedValue({ status: "ok", version: "v9.9.9-1-gabcdef0" });
     mountAtPhoneWidth();
@@ -151,7 +151,7 @@ describe("at phone width", () => {
     await waitFor(() => expect(api.health).toHaveBeenCalledTimes(2));
     await Promise.resolve();
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(api.restart).not.toHaveBeenCalled();
+    expect(api.restart).toHaveBeenCalled();
   });
 
   it("doesn't reload on the page's own version", async () => {
@@ -162,20 +162,17 @@ describe("at phone width", () => {
     await waitFor(() => expect(api.health).toHaveBeenCalled());
     await Promise.resolve();
     expect(reload).not.toHaveBeenCalled();
-    expect(api.restart).not.toHaveBeenCalled();
+    expect(api.restart).toHaveBeenCalled();
   });
 
-  it("shows no restarting screen for a restart.updated that carries one", async () => {
+  it("shows the restarting screen for a restart.updated that carries one, and reloads when the hive is back", async () => {
     phoneWidth();
     vi.spyOn(api, "health").mockResolvedValue({ status: "ok", version: APP_VERSION });
     mountAtPhoneWidth();
     act(() => stream.fire({ type: "restart.updated", restarting: screenPayload }));
-    expect(screen.queryByText("Restarting the hive")).toBeNull();
-    // No screen showed, so the same version's reconnect doesn't reload either.
+    expect(screen.getByText("Restarting the hive")).toBeTruthy();
+    // The screen showed, so the same version's reconnect reloads too.
     act(() => stream.open());
-    await waitFor(() => expect(api.health).toHaveBeenCalled());
-    await Promise.resolve();
-    expect(reload).not.toHaveBeenCalled();
-    expect(api.restart).not.toHaveBeenCalled();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   });
 });

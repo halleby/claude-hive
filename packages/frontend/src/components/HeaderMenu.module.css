@@ -205,4 +205,9 @@
   .list > li + li {
     border-top: var(--border-width) solid var(--color-border);
   }
+
+  /* Every item has its hairline here, so the desktop's separator would only double one */
+  .separator {
+    display: none;
+  }
 }

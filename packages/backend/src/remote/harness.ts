@@ -26,6 +26,7 @@ import {
   type FakeSubscription,
 } from "../testing";
 import { UsageService } from "../usage";
+import type { RestartController } from "../restart/controller";
 import { RemoteAccess } from "./access";
 
 export const MESHNET_IP = "100.74.12.9";
@@ -155,7 +156,10 @@ export function openPhoneStream(h: Harness, cookie: string): Promise<{ ended: Pr
 }
 
 export async function startHarness(
-  options: { remoteOn?: boolean; intervalMs?: number; pushKeys?: PushKeyState; settleMs?: number; adb?: Pick<AdbWatcher, "status"> } = {},
+  options: { remoteOn?: boolean; intervalMs?: number; pushKeys?: PushKeyState; settleMs?: number; adb?: Pick<AdbWatcher, "status">;
+    /** Restart and update, made from the harness's own hive. Left out, the hive has none. */
+    restart?: (parts: { hive: Hive; chats: ProjectChats; hub: EventHub; db: HiveDb; dir: string }) => RestartController;
+  } = {},
 ): Promise<Harness> {
   const base = mkdtempSync(join(tmpdir(), "hive-remote-"));
   const pageDir = join(base, "page");
@@ -218,7 +222,8 @@ export async function startHarness(
     expired: (rows) => phones.expired(rows),
     log: (line) => logs.push(line),
   });
-  const app = createApp(hive, hub, { ports: [localPort], pageDir, chats, usage, notifier, presence, remote, phones, adb: options.adb });
+  const app = createApp(hive, hub, { ports: [localPort], pageDir, chats, usage, notifier, presence, remote, phones, adb: options.adb,
+    restart: options.restart?.({ hive, chats, hub, db, dir: base }) });
   remote.attach(app);
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(localPort, "127.0.0.1", () => resolve(s));

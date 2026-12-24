@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { helperStepWords, shortSha, type LastRestart } from "@hive/shared";
 import { ago } from "./ago";
+import { useRemote } from "./remote";
 import { useRestart } from "./restart";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
@@ -21,10 +22,12 @@ function cutOffWords(last: LastRestart): string {
 
 /**
  * Home's line about the last restart (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, The page): above
- * the list until Close. It's no Home entry: it isn't counted and sends no notification. Desktop only.
+ * the list until Close. It's no Home entry: it isn't counted and sends no notification. A phone gets no
+ * output of a rollback, so there it says where to read it.
  */
 export function RestartLine() {
   const { info, closeLast, busy } = useRestart();
+  const { remote } = useRemote();
   const [list, setList] = useState(false);
   const [output, setOutput] = useState(false);
   const last = info?.lastRestart;
@@ -60,6 +63,7 @@ export function RestartLine() {
             </>
           )}{" "}
           {tail}
+          {rolledBack && remote ? " The restart's log is on your computer." : null}
         </p>
         <div className={styles.buttons}>
           {!rolledBack && last.newCommits.length > 0 ? (
@@ -67,7 +71,7 @@ export function RestartLine() {
               What's new
             </Button>
           ) : null}
-          {rolledBack ? (
+          {rolledBack && !remote ? (
             <Button compact aria-expanded={output} onClick={() => setOutput(!output)}>
               Show the output
             </Button>

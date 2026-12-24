@@ -52,6 +52,18 @@ export function restartNowLine(now: RestartNowInfo, nowPressed: boolean, checkin
   return `Restart now cuts ${now.cuts} ${plural(now.cuts, "turn", "turns")} off.${parts.length ? ` ${parts.join("; ")}.` : ""}`;
 }
 
+/** What a paired phone asks before Restart and update: the press runs on the computer, out of sight. */
+export function startQuestion(plain: boolean): string {
+  return plain
+    ? "Restart the hive once nothing is running? From now on, no new turn starts until it's back."
+    : "Update and restart the hive? Your computer checks the new code, then restarts once nothing is running. From now on, no new turn starts until it's back.";
+}
+
+/** What a paired phone asks before Restart now, with what it cuts off. */
+export function nowQuestion(now: RestartNowInfo, checking: boolean): string {
+  return now.cuts === 0 ? "Restart the hive now?" : `Restart the hive now? ${restartNowLine(now, false, checking)}`;
+}
+
 /** m:ss for a clock. */
 export function clock(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));

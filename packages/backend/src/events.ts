@@ -25,8 +25,11 @@ export class EventHub {
     return () => this.emitter.off("event", listener);
   }
 
-  /** Express handler that streams every event to the page until it disconnects. */
-  handler = (req: Request, res: Response): void => {
+  /**
+   * Express handler that streams every event to the page until it disconnects. `view` rewrites an event for this page: a
+   * phone's stream leaves the computer's paths out (restart/phoneView.ts).
+   */
+  handler = (req: Request, res: Response, view: (event: HiveEvent) => HiveEvent = (event) => event): void => {
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
@@ -39,7 +42,7 @@ export class EventHub {
       if (res.writableLength > UNREAD_LIMIT) res.destroy();
       else res.write(text);
     };
-    const unsubscribe = this.subscribe((event) => write(`data: ${JSON.stringify(event)}\n\n`));
+    const unsubscribe = this.subscribe((event) => write(`data: ${JSON.stringify(view(event))}\n\n`));
     const heartbeat = setInterval(() => write(": ping\n\n"), 15000);
     req.on("close", () => {
       clearInterval(heartbeat);

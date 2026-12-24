@@ -90,6 +90,6 @@
 
 @media (max-width: 40rem) {
   .line {
-    margin: var(--space-3);
+    margin: var(--space-3) var(--page-gutter-phone) 0;
   }
 }

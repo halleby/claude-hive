@@ -13,8 +13,8 @@
 // The guard checks per listener (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The listener and the guard). A
 // request from the 127.0.0.1 listener gets the checks above, unchanged; a Host naming the Meshnet address is refused
 // there, since only loopback names are allowed. A request from the Meshnet listener must name the Meshnet address and
-// port in its Host and any Origin, and then, in order: /api/remote* is 403 for every phone; the hive's CA certificate
-// is handed out; over plain http, only the page passes (it says how to trust the hive), and everything else is 403;
+// port in its Host and any Origin, and then, in order: /api/remote* and /api/adb* are 403 for every phone; the hive's CA
+// certificate is handed out; over plain http, only the page passes (it says how to trust the hive), and everything else is 403;
 // over https, the page's files pass for GET and HEAD, GET and POST /api/pair pass, a session's file under a paired
 // phone's key passes, and everything else needs a paired phone's cookie, else 401 { paired: false }.
 //
@@ -65,9 +65,7 @@ function pathForms(raw: string): string[] {
 
 const isApiPath = (forms: string[]) => forms.some((p) => p === "/api" || p.startsWith("/api/"));
 const isRemoteAdminPath = (forms: string[]) => forms.some((p) => p.startsWith("/api/remote"));
-/** Restart and update is the desktop's too (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md). */
-const isRestartPath = (forms: string[]) => forms.some((p) => p.startsWith("/api/restart"));
-/** So is the phone on adb: no serial or model reaches a phone (docs/specs/2026-12-14-phone-connection-status-in-the-header.md). */
+/** The phone on adb is the desktop's too: no serial or model reaches a phone (docs/specs/2026-12-14-phone-connection-status-in-the-header.md). */
 const isAdbPath = (forms: string[]) => forms.some((p) => p.startsWith("/api/adb"));
 
 export function localOnly(ports: number[], remote?: RemoteAccess) {
@@ -109,10 +107,6 @@ export function localOnly(ports: number[], remote?: RemoteAccess) {
     // Remote access is managed only on the desktop, paired phone or not, before any cookie is read.
     if (isRemoteAdminPath(forms)) {
       res.status(403).json({ error: "Remote access is managed on your desktop." });
-      return;
-    }
-    if (isRestartPath(forms)) {
-      res.status(403).json({ error: "Restart and update is on your desktop." });
       return;
     }
     if (isAdbPath(forms)) {

@@ -81,10 +81,13 @@ export async function commitsBetween(root: string, from: string, to: string): Pr
   return { commits, count: n };
 }
 
+/** The one refusal that goes on with git's own words. */
+export const CANT_READ_CHECKOUT = "Can't update: git can't read the checkout.";
+
 /** Why the checkout can't update now, in the panel's words; null when nothing refuses. */
 export async function refusal(root: string): Promise<string | null> {
   const status = await git(root, ["status", "--porcelain", "--untracked-files=no"]);
-  if (!status.ok) return `Can't update: git can't read the checkout. ${reason(status.stderr)}`;
+  if (!status.ok) return `${CANT_READ_CHECKOUT} ${reason(status.stderr)}`;
   const changed = status.stdout.split("\n").filter((line) => line.trim()).map((line) => {
     const path = line.slice(3);
     const arrow = path.indexOf(" -> ");

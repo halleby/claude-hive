@@ -1,5 +1,5 @@
 // /api/restart* (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md): its shape on loopback, ?check=1,
-// the 409 refusal, and the 403 every Meshnet request gets, paired phone or not, before any route.
+// the 409 refusal, and who gets past the guard over Meshnet. phone.test.ts has what a paired phone gets.
 import { mkdtempSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -16,7 +16,6 @@ import { Hive } from "../hive";
 import { Notifier, Presence } from "../notifications";
 import { startHarness, type Harness } from "../remote/harness";
 import { allowedWhileRestarting } from "../routes/api";
-import { RESTART_DESKTOP_ONLY } from "../routes/restart";
 import { FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, removeTemp } from "../testing";
 import { UsageService } from "../usage";
 import { RESTARTING_NOW, RestartController, type RestartGit } from "./controller";
@@ -161,7 +160,7 @@ describe("/api/restart over Meshnet", () => {
     await h.close();
   });
 
-  it("is a 403 for a paired phone and an unpaired one, in every spelling and with every method", async () => {
+  it("is a 401 for an unpaired phone, in every spelling and with every method, and lets a paired one through", async () => {
     const { cookie } = await h.pairPhone();
     const targets = [
       "/api/restart", "/api/restart?check=1", "/api/restart/now", "/api/restart/last", "/API/Restart", "/api//restart",
@@ -169,10 +168,11 @@ describe("/api/restart over Meshnet", () => {
     ];
     for (const target of targets) {
       for (const method of ["GET", "POST", "DELETE"]) {
-        const paired = await h.phone(method, target, { cookie });
-        expect(paired.status, `${method} ${target}`).toBe(403);
-        expect(paired.body, `${method} ${target}`).toEqual({ error: RESTART_DESKTOP_ONLY });
-        expect((await h.phone(method, target)).status, `${method} ${target} unpaired`).toBe(403);
+        const unpaired = await h.phone(method, target);
+        expect(unpaired.status, `${method} ${target} unpaired`).toBe(401);
+        expect(unpaired.body, `${method} ${target} unpaired`).toMatchObject({ paired: false });
+        // This harness has no restart, so a paired phone's request gets past the guard and finds no route.
+        expect((await h.phone(method, target, { cookie })).status, `${method} ${target}`).toBe(404);
       }
     }
   });

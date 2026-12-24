@@ -16,7 +16,8 @@ function doing(screen: RestartingScreen): string {
 
 /**
  * The page dims behind a box while the hive restarts. It counts up from when it showed, and after the limit the helper's
- * own limits add up to, it says the hive hasn't come back, with the log and the commands that start it by hand.
+ * own limits add up to, it says the hive hasn't come back, with the log and the commands that start it by hand. A phone gets neither: it says to
+ * start the hive on the computer.
  */
 export function RestartingOverlay({ screen }: { screen: RestartingScreen }) {
   const since = useRef(Date.now());
@@ -43,11 +44,17 @@ export function RestartingOverlay({ screen }: { screen: RestartingScreen }) {
         {late ? (
           <div role="alert" className={styles.late}>
             <p className={styles.lateTitle}>The hive hasn't come back.</p>
-            <p className={styles.line}>
-              The restart's log is <code className={styles.code}>{screen.logPath}</code>. To start the hive by hand, run these in its
-              folder:
-            </p>
-            <pre className={styles.commands}>{screen.commands.join("\n")}</pre>
+            {screen.logPath === null ? (
+              <p className={styles.line}>Start it on your computer. This page reloads by itself once it runs.</p>
+            ) : (
+              <>
+                <p className={styles.line}>
+                  The restart's log is <code className={styles.code}>{screen.logPath}</code>. To start the hive by hand, run these
+                  in its folder:
+                </p>
+                <pre className={styles.commands}>{screen.commands.join("\n")}</pre>
+              </>
+            )}
           </div>
         ) : (
           <p className={styles.line}>This page reloads by itself when the hive is back.</p>

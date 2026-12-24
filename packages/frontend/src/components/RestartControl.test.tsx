@@ -110,12 +110,12 @@ describe("the header's restart control", () => {
     expect(screen.queryByRole("button", { name: /update available/i })).toBeNull();
   });
 
-  it("shows nothing on a phone, and doesn't ask", async () => {
+  it("shows nothing in the header on a phone, where Home has it", async () => {
     phone = true;
     const spy = vi.spyOn(api, "restart").mockResolvedValue(restartInfo());
     mount();
     await screen.findByRole("link", { name: "Home" });
-    expect(spy).not.toHaveBeenCalled();
+    await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: /update available/i })).toBeNull();
   });
 });

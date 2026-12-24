@@ -4,8 +4,10 @@ import type { IconName } from "../icons/icons";
 import type { RestartCommit, RestartInfo, RestartRunning, RestartStep } from "@hive/shared";
 import { ago } from "./ago";
 import { usePhoneWidth } from "./phone";
+import { ConfirmRow } from "./ConfirmRow";
+import { useRemote } from "./remote";
 import { useRestart } from "./restart";
-import { STEP_LABEL, clock, restartNowLine } from "./restartWords";
+import { STEP_LABEL, clock, nowQuestion, restartNowLine, startQuestion } from "./restartWords";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import styles from "./RestartPanel.module.css";
@@ -112,10 +114,19 @@ function Steps({ info, now }: { info: RestartInfo; now: number }) {
  * The popover under the header (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, The page): idle, it
  * says what Restart and update does, what's new and what it waits for; while checking or waiting, the six steps with
  * Restart now and Cancel; after a failed check, the failure and its output.
+ *
+ * On a paired phone (docs/changelog/2026-12-24-restart-and-update-from-a-paired-phone.md) Restart and update and Restart
+ * now ask first, and a failed check offers Try again: its output stays on the computer, so only the computer's Close
+ * clears it. At phone width the panel is a sheet across the window over a scrim, as ☰ is.
  */
 export function RestartPanel() {
   const { info, panelOpen, closePanel, busy, error, start, now: restartNow, cancel, closeFailure } = useRestart();
   const phone = usePhoneWidth();
+  const { remote } = useRemote();
+  // What a paired phone is asked: the press it opened, until it answers, the phase changes or the panel closes.
+  const [asking, setAsking] = useState<"start" | "now" | null>(null);
+  const phase = info?.phase;
+  useEffect(() => setAsking(null), [phase, panelOpen]);
   const ref = useRef<HTMLDivElement>(null);
   const running = info?.phase === "checking" || info?.phase === "waiting" || info?.phase === "restarting";
   const now = useClock(panelOpen && !!info);
@@ -129,7 +140,8 @@ export function RestartPanel() {
       closePanel();
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") closePanel();
+      // While it asks, Escape is the question's Cancel.
+      if (event.key === "Escape" && asking === null) closePanel();
     }
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -137,12 +149,30 @@ export function RestartPanel() {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [panelOpen, closePanel]);
+  }, [panelOpen, closePanel, asking]);
 
-  if (!panelOpen || !info || phone || !info.on) return null;
+  if (!panelOpen || !info || !info.on) return null;
   const plain = info.plainRestart || info.origin.count === 0;
   const checking = info.phase === "checking";
   const failed = info.failure !== null && info.phase === "idle";
+
+  const pressStart = () => (remote ? setAsking("start") : void start());
+  const pressNow = () => (remote ? setAsking("now") : void restartNow());
+  const question =
+    asking === null ? null : (
+      <ConfirmRow
+        key={asking}
+        action={
+          asking === "now"
+            ? { label: "Restart now", confirm: nowQuestion(info.restartNow, checking) }
+            : { label: plain ? "Restart" : "Restart and update", confirm: startQuestion(plain) }
+        }
+        busy={busy}
+        takeFocus
+        onConfirm={() => void (asking === "now" ? restartNow() : start()).then(() => setAsking(null))}
+        onCancel={() => setAsking(null)}
+      />
+    );
 
   let body;
   if (failed && info.failure) {
@@ -152,18 +182,27 @@ export function RestartPanel() {
           {info.failure.message}
         </p>
         {info.failure.output.length > 0 ? <pre className={styles.output}>{info.failure.output.join("\n")}</pre> : null}
-        <div className={styles.actions}>
-          <Button
-            compact
-            disabled={busy}
-            onClick={() => {
-              closePanel();
-              void closeFailure();
-            }}
-          >
-            Close
-          </Button>
-        </div>
+        {remote ? <p className={styles.line}>Read its output on your computer, in this panel.</p> : null}
+        {question ?? (
+          <div className={styles.actions}>
+            {remote ? (
+              <Button compact disabled={busy || info.refusal !== null} onClick={pressStart}>
+                Try again
+              </Button>
+            ) : null}
+            <Button
+              compact
+              disabled={busy}
+              onClick={() => {
+                closePanel();
+                if (!remote) void closeFailure();
+              }}
+            >
+              Close
+            </Button>
+          </div>
+        )}
+        {remote && info.refusal ? <p className={styles.muted}>{info.refusal}</p> : null}
       </>
     );
   } else if (running) {
@@ -187,21 +226,25 @@ export function RestartPanel() {
             <p className={styles.muted}>No turn is held.</p>
           )}
         </section>
-        <div className={styles.actions}>
-          <Button
-            compact
-            disabled={busy || !info.restartNow.enabled || info.nowPressed}
-            onClick={() => void restartNow()}
-          >
-            Restart now
-          </Button>
-          <Button compact disabled={busy} onClick={() => void cancel()}>
-            Cancel
-          </Button>
-        </div>
-        {!info.restartNow.enabled && info.restartNow.reason ? <p className={styles.muted}>{info.restartNow.reason}</p> : null}
-        <p className={styles.muted}>{restartNowLine(info.restartNow, info.nowPressed, checking)}</p>
-        <p className={styles.muted}>Cancel puts main back on {shortSha(info.running.commit)} and starts the held turns.</p>
+        {question ?? (
+          <>
+            <div className={styles.actions}>
+              <Button
+                compact
+                disabled={busy || !info.restartNow.enabled || info.nowPressed}
+                onClick={pressNow}
+              >
+                Restart now
+              </Button>
+              <Button compact disabled={busy} onClick={() => void cancel()}>
+                Cancel
+              </Button>
+            </div>
+            {!info.restartNow.enabled && info.restartNow.reason ? <p className={styles.muted}>{info.restartNow.reason}</p> : null}
+            <p className={styles.muted}>{restartNowLine(info.restartNow, info.nowPressed, checking)}</p>
+            <p className={styles.muted}>Cancel puts main back on {shortSha(info.running.commit)} and starts the held turns.</p>
+          </>
+        )}
       </>
     );
   } else {
@@ -219,20 +262,22 @@ export function RestartPanel() {
           </section>
         ) : null}
         <RunningNow info={info} now={now} />
-        <div className={styles.actions}>
-          <Button
-            compact
-            variant="primary"
-            disabled={busy || info.refusal !== null}
-            aria-describedby={info.refusal ? "restart-refusal" : undefined}
-            onClick={() => void start()}
-          >
-            {plain ? "Restart" : "Restart and update"}
-          </Button>
-          <Button compact disabled={busy} onClick={closePanel}>
-            Close
-          </Button>
-        </div>
+        {question ?? (
+          <div className={styles.actions}>
+            <Button
+              compact
+              variant="primary"
+              disabled={busy || info.refusal !== null}
+              aria-describedby={info.refusal ? "restart-refusal" : undefined}
+              onClick={pressStart}
+            >
+              {plain ? "Restart" : "Restart and update"}
+            </Button>
+            <Button compact disabled={busy} onClick={closePanel}>
+              Close
+            </Button>
+          </div>
+        )}
         {info.refusal ? (
           <p id="restart-refusal" className={styles.refusal} role="alert">
             {info.refusal}
@@ -243,25 +288,28 @@ export function RestartPanel() {
   }
 
   return (
-    <div
-      ref={ref}
-      className={styles.panel}
-      role="dialog"
-      aria-label="Restart and update"
-      data-takes-escape
-    >
-      <h2 className={styles.title}>Restart and update</h2>
-      {body}
-      {error ? (
-        <p className={styles.refusal} role="alert">
-          {error}
+    <>
+      {phone ? <div className={styles.scrim} data-testid="restart-scrim" onClick={closePanel} /> : null}
+      <div
+        ref={ref}
+        className={styles.panel}
+        role="dialog"
+        aria-label="Restart and update"
+        data-takes-escape
+      >
+        <h2 className={styles.title}>Restart and update</h2>
+        {body}
+        {error ? (
+          <p className={styles.refusal} role="alert">
+            {error}
+          </p>
+        ) : null}
+        <p className={styles.footer}>
+          Running {info.running.version}
+          {info.origin.commit ? ` · origin/main is at ${shortSha(info.origin.commit)}` : ""}
+          {info.lockChanged ? " · package-lock.json changed, so it installs first" : ""}
         </p>
-      ) : null}
-      <p className={styles.footer}>
-        Running {info.running.version}
-        {info.origin.commit ? ` · origin/main is at ${shortSha(info.origin.commit)}` : ""}
-        {info.lockChanged ? " · package-lock.json changed, so it installs first" : ""}
-      </p>
-    </div>
+      </div>
+    </>
   );
 }

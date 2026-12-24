@@ -17,6 +17,7 @@ import { useAppKind } from "./phoneApp";
 import { readPermission, turnOn, usePhoneSettings } from "./phonePush";
 import { useStandalone } from "./phone";
 import { useRemote } from "./remote";
+import { RestartControl } from "./RestartControl";
 import type { OpenEntries } from "./openEntries";
 import { Button } from "./ui/Button";
 import { Panel } from "./ui/Panel";
@@ -275,6 +276,7 @@ function Phone({
   return (
     <main className={styles.home} data-by={by}>
       <h1 className={styles.hidden}>Home</h1>
+      <RestartControl place="home" />
       {remote && standalone ? <NotifyOffer /> : null}
       <div className={styles.controls}>
         <div className={styles.by} role="group" aria-label="Sort Home">

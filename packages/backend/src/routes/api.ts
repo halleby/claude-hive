@@ -11,6 +11,7 @@ import { completeFolders } from "../projects/folders";
 import type { ImageStore } from "../images/store";
 import type { Rulebooks } from "../rulebook";
 import { isRemote, type RemoteAccess } from "../remote/access";
+import { eventForPhone } from "../restart/phoneView";
 import type { UsageService } from "../usage";
 import type { UsageHistory } from "../usage/history";
 import { adbRoutes } from "./adb";
@@ -103,7 +104,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
       presence.open(tab);
       req.on("close", () => presence.close(tab));
     }
-    hub.handler(req, res);
+    hub.handler(req, res, isRemote(req) ? eventForPhone : undefined);
   });
   r.get("/board", route(() => hive.board()));
   r.get("/roles", route(() => hive.roles()));

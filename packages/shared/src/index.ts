@@ -2409,7 +2409,7 @@ export type HiveEvent =
   | { type: "adb.updated" }
   /**
    * Restart and update changed: its phase, a step, what runs, what's held, or the last restart
-   * (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md). No body, so the desktop page refetches GET
+   * (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md). No body, so the page refetches GET
    * /api/restart; the one exception is `restarting`, sent as the hive hands over, with what the restarting screen needs
    * once the hive is gone.
    */

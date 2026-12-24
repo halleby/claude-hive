@@ -69,6 +69,7 @@ export function ForYou() {
     return (
       <>
         <Header />
+        <RestartLine />
         <PhoneHome
           nowMs={nowMs}
           openEntries={openEntries}

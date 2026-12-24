@@ -237,7 +237,7 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
               </span>
             </Link>
           </li>
-          {restart && !phone ? (
+          {restart ? (
             <>
               <li className={styles.separator} role="separator" />
               <li>

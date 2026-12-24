@@ -312,17 +312,15 @@ describe("Home's line", () => {
     await waitFor(() => expect(screen.queryByLabelText("The last restart")).toBeNull());
   });
 
-  it("shows nothing on a phone", async () => {
+  it("shows on a phone too", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    const spy = vi.spyOn(api, "restart").mockResolvedValue(restartInfo({ lastRestart: last({}) }));
+    vi.spyOn(api, "restart").mockResolvedValue(restartInfo({ lastRestart: last({}) }));
     render(
       <RestartProvider>
         <RestartLine />
       </RestartProvider>,
     );
-    await act(async () => {});
-    expect(spy).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText("The last restart")).toBeNull();
+    expect(await screen.findByLabelText("The last restart")).toBeTruthy();
   });
 });
 
@@ -341,7 +339,7 @@ describe("unsent text at phone width", () => {
     });
     vi.stubGlobal("location", { ...window.location, pathname: "/", reload });
     vi.spyOn(api, "health").mockResolvedValue({ status: "ok", version: "v9.9.9-1-gabcdef0" });
-    const restart = vi.spyOn(api, "restart").mockResolvedValue(restartInfo());
+    vi.spyOn(api, "restart").mockResolvedValue(restartInfo());
     const user = userEvent.setup();
     render(
       <RestartProvider>
@@ -355,6 +353,5 @@ describe("unsent text at phone width", () => {
     expect(savedAtReload).toBe(2);
     const values = Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.getItem(sessionStorage.key(i)!));
     expect(values).toContain("half a reply");
-    expect(restart).not.toHaveBeenCalled();
   });
 });

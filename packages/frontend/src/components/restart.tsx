@@ -1,13 +1,10 @@
 // Restart and update the hive from its page (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, The page).
 // One provider holds what GET /api/restart says, the panel's open state, the restarting screen, and the reload rule.
-// It reads /api/restart and shows the restarting screen on the desktop only: a phone over Meshnet gets 403 from
-// /api/restart. The reload onto a new version runs on every page, a phone's too, since a paired phone may read
-// /api/health (docs/specs/2026-12-03-phone-app-shows-the-current-state-when-o.md, Following a new version).
+// All of it runs on a paired phone too (docs/changelog/2026-12-24-restart-and-update-from-a-paired-phone.md).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { APP_VERSION, type RestartInfo, type RestartingScreen } from "@hive/shared";
 import { api, HttpError } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
-import { usePhoneWidth } from "./phone";
 import { RestartingOverlay } from "./RestartingScreen";
 import { saveUnsent } from "./unsentText";
 
@@ -15,7 +12,7 @@ import { saveUnsent } from "./unsentText";
 export const RELOADED_KEY = "hive.reloadedFor";
 
 export interface RestartValue {
-  /** What the hive says; null before the first read, on a phone, and after a 403. */
+  /** What the hive says; null before the first read, and after a 403. */
   info: RestartInfo | null;
   panelOpen: boolean;
   openPanel: () => void;
@@ -71,7 +68,6 @@ function rememberReload(version: string | null) {
 }
 
 export function RestartProvider({ children }: { children: ReactNode }) {
-  const phone = usePhoneWidth();
   const [info, setInfo] = useState<RestartInfo | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -80,11 +76,9 @@ export function RestartProvider({ children }: { children: ReactNode }) {
   const counter = useRef(0);
   const forbidden = useRef(false);
   const shown = useRef(false);
-  const phoneRef = useRef(phone);
-  phoneRef.current = phone;
 
   const load = useCallback(async (check = false) => {
-    if (phoneRef.current || forbidden.current) return;
+    if (forbidden.current) return;
     const mine = ++counter.current;
     try {
       const next = await api.restart(check);
@@ -99,12 +93,11 @@ export function RestartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (phone) setInfo(null);
-    else void load();
-  }, [phone, load]);
+    void load();
+  }, [load]);
 
   useHiveEvents((event) => {
-    if (event.type !== "restart.updated" || phoneRef.current) return;
+    if (event.type !== "restart.updated") return;
     if (event.restarting) {
       // The hive is about to go away: keep what it said, and expect no answer from GET after it.
       counter.current++;
@@ -118,8 +111,7 @@ export function RestartProvider({ children }: { children: ReactNode }) {
   });
 
   // On every reconnect of the event stream, at any width: read the version. Reload when the restarting screen showed,
-  // or when the hive runs another version than this page, at most once per server version. load() itself returns at
-  // once at phone width.
+  // or when the hive runs another version than this page, at most once per server version.
   useStreamOpen(() => {
     void load();
     void api

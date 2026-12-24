@@ -151,9 +151,12 @@ export interface RestartingScreen {
   install: boolean;
   /** The helper's limits added up for this restart, rollback included: `restartTimeLimit(install)`. */
   limitMs: number;
-  /** The helper's log, absolute. */
-  logPath: string;
-  /** The commands that start the hive by hand, in order: the install when one runs, then `npm start`, in the checkout. */
+  /** The helper's log, absolute; null on a phone's stream, which gets no path of the computer's. */
+  logPath: string | null;
+  /**
+   * The commands that start the hive by hand, in order: the install when one runs, then `npm start`, in the checkout.
+   * Empty on a phone's stream.
+   */
   commands: string[];
 }
 
