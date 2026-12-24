@@ -1,4 +1,55 @@
-import type { ChatItem } from "@hive/shared";
+import type { CardDetail, ChatItem } from "@hive/shared";
+
+/** A card in Refine with nothing on it yet; `over` says what the test is about. */
+export function cardDetail(over: Partial<CardDetail> = {}): CardDetail {
+  return {
+    id: "c1",
+    projectId: "p1",
+    projectName: "m",
+    projectColor: "blue",
+    projectIcon: "anchor",
+    title: "T",
+    ideaTitle: "i",
+    ideaText: "i",
+    lane: "refine",
+    state: "needs-you",
+    moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
+    branch: null,
+    worktreePath: null,
+    brief: null,
+    mockup: null,
+    spec: null,
+    specPath: null,
+    plan: null,
+    build: null,
+    check: null,
+    setup: null,
+    setupPlace: null,
+    port: null,
+    feedback: null,
+    shipAfterCheck: false,
+    checklist: null,
+    apps: [],
+    appStopped: false,
+    once: null,
+    ticks: {},
+    issues: [],
+    decisions: [],
+    chat: [],
+    pastChats: {},
+    history: { plans: [], builds: [], checks: [], tryit: [] },
+    pending: null,
+    turnRunning: false,
+    landed: null,
+    landing: false,
+    sendBack: null,
+    amendment: null,
+    fromChat: null,
+    sessionCount: 0,
+    waitedBy: [],
+    ...over,
+  };
+}
 
 /** A plan's wait line: the planner found code that lands with another card. A null `card` is a wait with no card to name. */
 export const planWaitLine = (

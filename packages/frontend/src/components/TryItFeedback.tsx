@@ -1,10 +1,14 @@
 import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
-import type { CardDetail, LaneActionState } from "@hive/shared";
+import { splitImages, type CardDetail, type LaneActionState } from "@hive/shared";
 import { api } from "../api/client";
+import { useCardCommands } from "./barCommands";
 import { LaneActionNote } from "./LaneActionButtons";
+import { ImageField } from "./ImageTray";
 import { actionOf, useLaneActionPress, type LaneActionCalls } from "./laneActions";
+import type { ImageTrayState } from "./useImageTray";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
+import { YourWords } from "./YourWords";
 import styles from "./TryItFeedback.module.css";
 
 interface Props {
@@ -12,6 +16,8 @@ interface Props {
   /** The feedback box's words: the Try it view holds them, so the box can move on a stacked page and lose nothing. */
   text: string;
   setText: Dispatch<SetStateAction<string>>;
+  /** The feedback box's images: the view holds them with the words, since Send back sends both. */
+  tray: ImageTrayState;
   /** The box's textarea, for the view that writes a failed bullet's line into it and focuses it. */
   boxRef?: RefObject<HTMLTextAreaElement | null>;
   /** The Try it view's one list of lane actions: the box draws only its Send back. */
@@ -29,8 +35,9 @@ interface Props {
  * reply; Accept and the rest are the lane bar's (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Lane
  * actions once).
  */
-export function TryItFeedback({ detail, text, setText, boxRef, actions, calls, onMoved }: Props) {
+export function TryItFeedback({ detail, text, setText, tray, boxRef, actions, calls, onMoved }: Props) {
   const { press, busy, error } = useLaneActionPress(detail.id, { calls, onMoved });
+  const commands = useCardCommands(detail);
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const reading = detail.turnRunning && detail.sendBack !== null;
@@ -54,8 +61,13 @@ export function TryItFeedback({ detail, text, setText, boxRef, actions, calls, o
     setEditing(true);
     try {
       await api.editSendBack(detail.id);
-      // Words typed into the box since the failed pick are kept, not replaced by the old ones.
-      setText((typed) => (typed.trim() ? typed : words));
+      // Words or images put into the box since the failed pick are kept, not replaced by the old ones. The stored
+      // text holds its images as markers: the words go in the box and the images in the tray.
+      const stored = splitImages(words);
+      if (text.trim() === "" && tray.count === 0) {
+        setText(stored.words);
+        tray.set(stored.ids);
+      }
       onMoved();
     } catch (err) {
       setEditError(err instanceof Error ? err.message : "Something went wrong.");
@@ -68,7 +80,9 @@ export function TryItFeedback({ detail, text, setText, boxRef, actions, calls, o
     <div className={styles.form}>
       {detail.sendBack && !reading ? (
         <div className={styles.stored}>
-          <p className={styles.feedbackText}>{detail.sendBack.text}</p>
+          <YourWords text={detail.sendBack.text} caption={{ who: "You", lane: "tryit" }}>
+            {(words) => <p className={styles.feedbackText}>{words}</p>}
+          </YourWords>
           <div>
             <Button compact disabled={waiting || paused || detail.waiting !== null} onClick={() => void edit()}>
               Edit
@@ -78,22 +92,28 @@ export function TryItFeedback({ detail, text, setText, boxRef, actions, calls, o
       ) : null}
       {/* While the keeper reads, your words take the box's place; the log above already says it's reading them. */}
       {reading ? (
-        <p className={styles.feedbackText}>{detail.sendBack?.text}</p>
+        <YourWords text={detail.sendBack?.text ?? ""} caption={{ who: "You", lane: "tryit" }}>
+          {(words) => <p className={styles.feedbackText}>{words}</p>}
+        </YourWords>
       ) : (
-        <TextBox
-          ref={boxRef}
-          className={styles.feedback}
-          aria-label="What you found"
-          placeholder="What you found, if anything"
-          value={text}
-          // Enter presses Send back through this place's own press, so it reports the lane action as a click does.
-          onSend={() => {
-            if (sendBack) void pressHere(sendBack);
-          }}
-          canSend={canSendBack && !paused}
-          disabled={paused}
-          onChange={(e) => setText(e.target.value)}
-        />
+        <ImageField tray={tray} disabled={paused}>
+          <TextBox
+            ref={boxRef}
+            className={styles.feedback}
+            files={{ source: { cardId: detail.id }, place: "above", className: styles.feedbackSlot }}
+            commands={{ ...commands, place: "above" }}
+            aria-label="What you found"
+            placeholder="What you found, if anything"
+            value={text}
+            // Enter presses Send back through this place's own press, so it reports the lane action as a click does.
+            onSend={() => {
+              if (sendBack) void pressHere(sendBack);
+            }}
+            canSend={canSendBack && !paused}
+            disabled={paused}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </ImageField>
       )}
       {paused ? <p className={styles.hint}>Resume the card to send feedback</p> : null}
       {sendBack ? (
@@ -116,7 +136,9 @@ export function TryItFeedback({ detail, text, setText, boxRef, actions, calls, o
             {earlier.map((words, index) => (
               <div key={earlier.length - index}>
                 <h4 className={styles.heading}>Feedback {earlier.length - index}</h4>
-                <p className={styles.feedbackText}>{words}</p>
+                <YourWords text={words} caption={{ who: "You", lane: "tryit" }}>
+                  {(shown) => <p className={styles.feedbackText}>{shown}</p>}
+                </YourWords>
               </div>
             ))}
           </div>

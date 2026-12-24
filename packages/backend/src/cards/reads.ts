@@ -3,7 +3,7 @@
 // docs/changelog/2026-12-23-project-chat-reads-cards.md). It only reads: no row, note or event is written.
 import { join } from "node:path";
 import {
-  LANES, routeSkip, stepOwed, type CardState, type ChainEntry, type CheckRound, type Lane, type StepRun, type WaitLink,
+  imagesAsWords, LANES, routeSkip, stepOwed, type CardState, type ChainEntry, type CheckRound, type Lane, type StepRun, type WaitLink,
 } from "@hive/shared";
 import { testerOf, type CardRow, type HiveDb } from "../db";
 import { HttpError } from "../hive";
@@ -86,7 +86,7 @@ export class CardReads {
         ...(ended ? [ended] : []),
       ].join(" · ");
       if (chatId === null || card.chatId !== chatId || card.lane !== "ideas") return line;
-      return `${line}\n  Text: ${card.ideaText.replace(/\n/g, "\n  ")}`;
+      return `${line}\n  Text: ${imagesAsWords(card.ideaText).replace(/\n/g, "\n  ")}`;
     });
     return [
       `The project's cards, in board order, Done last: id · title · lane · ${marker} · what it waits for · the day it ` +
@@ -113,7 +113,7 @@ export class CardReads {
       throw new HttpError(404, `There's no card ${cardId} in this project.`);
     }
     const out = [this.head(card)];
-    const idea = section("Idea", `Title: ${card.ideaTitle}`, card.ideaText);
+    const idea = section("Idea", `Title: ${card.ideaTitle}`, imagesAsWords(card.ideaText));
     if (card.lane === "ideas") {
       // Park cleared what the earlier start made: the idea is the card, and the branch keeps the rest.
       const park = this.deps.db.eventsOf(card.id, ["park"], { all: true }).at(-1);
@@ -215,7 +215,7 @@ export class CardReads {
         ? [`  Spec keeper: ${issue.judgment.verdict}, ${issue.judgment.level}. ${issue.judgment.reason}`]
         : []),
       ...(issue.answer
-        ? [`  The person's answer: ${issue.answer.choice}${issue.answer.words ? `, in their words: ${issue.answer.words}` : ""}`]
+        ? [`  The person's answer: ${issue.answer.choice}${issue.answer.words ? `, in their words: ${imagesAsWords(issue.answer.words)}` : ""}`]
         : []),
     ].join("\n")));
   }

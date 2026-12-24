@@ -8,11 +8,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SDKUsageReport } from "@anthropic-ai/claude-agent-sdk";
 import type {
-  HiveEvent, NotifyPlatform, NotifyStatus, PlainIssue, PlaySoundResult, TestNotificationResult,
+  ClaudeCommand, HiveEvent, NotifyPlatform, NotifyStatus, PlainIssue, PlaySoundResult, TestNotificationResult,
 } from "@hive/shared";
 import type {
   RunningTurn, SessionRunner, TranscriptMessage, TranscriptReader, TrustProbe, TurnHandlers, TurnOutcome, TurnRequest,
 } from "./sessions/types";
+import type { CommandLists } from "./sessions/commands";
+import type { HiveDb } from "./db";
+import { ImageStore } from "./images/store";
 import { PORT_RANGE } from "./preview/ports";
 import type { NotificationSender, Note } from "./notifications/sender";
 import type { PushFetch } from "./notifications/webPush";
@@ -133,6 +136,20 @@ export class FakeTranscripts implements TranscriptReader {
   }
 }
 
+/**
+ * An image store in a temporary folder (tests never touch ~/.claude-hive), on the test's database. Pass the same one to
+ * the hive and the chats when a test moves images between them.
+ */
+export function tempImageStore(db: HiveDb): ImageStore {
+  return new ImageStore({ db, dir: join(mkdtempSync(join(tmpdir(), "hive-images-")), "images") });
+}
+
+/** The smallest PNG there is: a 1×1 pixel. */
+export const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
 export class FakeProbe implements TrustProbe {
   calls: string[] = [];
   constructor(public loads = true) {}
@@ -158,6 +175,21 @@ export function okUsageRead(session = 16, week = 2, text = "", account: ReadAcco
     },
   } as SDKUsageReport;
   return { kind: "done", resultSubtype: "success", report, text, account };
+}
+
+/** The command lists as a fake: the scripted list for a folder, `[]` for any other, and the folders read, in order. */
+export class FakeCommandLists implements CommandLists {
+  reads: string[] = [];
+  private lists = new Map<string, ClaudeCommand[]>();
+
+  set(dir: string, list: ClaudeCommand[]): void {
+    this.lists.set(dir, list);
+  }
+
+  async list(dir: string): Promise<ClaudeCommand[]> {
+    this.reads.push(dir);
+    return this.lists.get(dir) ?? [];
+  }
 }
 
 /** The usage source as a fake: answers its scripted reads in order (then `okUsageRead()`), and counts the calls. */

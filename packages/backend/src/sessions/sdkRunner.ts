@@ -11,6 +11,7 @@ import { classifyApiError, type ApiError } from "./apiError";
 import { ChecklistReader } from "./checklist";
 import { HIVE_TOOLS } from "./hiveTools";
 import { TokenCounter } from "./tokenCounter";
+import { toUserContent, type ImageSource } from "./userContent";
 import type { HiveTools, RunningTurn, SessionRunner, StdioServer, TurnHandlers, TurnOutcome, TurnRequest } from "./types";
 
 export const SETTING_SOURCES = ["user", "project", "local"] as const;
@@ -27,18 +28,24 @@ export const HANDS_OFF_ENV = {
   BASH_MAX_TIMEOUT_MS: "1800000",
 } as const;
 
-/** An async iterable the query reads its prompt from; messages pushed mid-turn join the running turn. */
+/**
+ * An async iterable the query reads its prompt from; messages pushed mid-turn join the running turn. With the
+ * images, a message's `[[image:<id>]]` markers go as the images themselves, whether the message starts the turn or joins
+ * it (docs/changelog/2026-12-23-pasted-images.md); without one, as they are.
+ */
 export class InputQueue implements AsyncIterable<SDKUserMessage> {
   private items: SDKUserMessage[] = [];
   private waiting: ((r: IteratorResult<SDKUserMessage>) => void) | null = null;
   private ended = false;
+
+  constructor(private readonly images?: ImageSource) {}
 
   /** Queue a message; false once the input has ended, when nothing will read it any more. */
   push(text: string): boolean {
     if (this.ended) return false;
     const message: SDKUserMessage = {
       type: "user",
-      message: { role: "user", content: text },
+      message: { role: "user", content: this.images ? toUserContent(text, this.images) : text },
       parent_tool_use_id: null,
     };
     if (this.waiting) {
@@ -433,11 +440,17 @@ async function sessionHasMessages(sessionId: string, cwd: string): Promise<boole
 }
 
 export class SdkRunner implements SessionRunner {
-  /** `log` is where a stop the session never answered is written (docs/changelog/2026-12-23-stop-never-ends-the-hive.md). */
-  constructor(private readonly log: (line: string) => void = (line) => console.log(line)) {}
+  /**
+   * `log` is where a stop the session never answered is written (docs/changelog/2026-12-23-stop-never-ends-the-hive.md).
+   * `images` gives a message's images their bytes: the ImageStore. Without it, markers go as words.
+   */
+  constructor(
+    private readonly log: (line: string) => void = (line) => console.log(line),
+    private readonly images?: ImageSource,
+  ) {}
 
   start(request: TurnRequest, handlers: TurnHandlers): RunningTurn {
-    const input = new InputQueue();
+    const input = new InputQueue(this.images);
     input.push(request.message);
     let current: ReturnType<typeof query> | null = null;
     let interruptRequested = false;
@@ -562,6 +575,9 @@ export class SdkRunner implements SessionRunner {
                 if (change) handlers.onChecklist(change);
               }
             }
+          } else if (m.type === "system" && m.subtype === "local_command_output") {
+            // A command's own output (`/compact`, `/context`): the session's words in the chat, with no tokens.
+            if (m.content.trim()) handlers.onTextBlock(m.content);
           } else if (m.type === "user") {
             handlers.onMessage();
             // Tool results: only a held TaskCreate's or TaskUpdate's matters (docs/specs/2026-11-28-build-lane-checklist.md).
@@ -601,8 +617,11 @@ export class SdkRunner implements SessionRunner {
             } else if (m.subtype === "success" && !m.is_error) {
               markCreated();
               // Only structured_output counts as a report: a session that can't fill the schema still ends in
-              // "success" with none (docs/architecture/sessions.md, Role reports).
-              outcome = { kind: "ok", report: m.structured_output };
+              // "success" with none (docs/architecture/sessions.md, Role reports). A report an earlier result of the
+              // turn brought stands when a later one, such as a queued follow-up's, brings none
+              // (docs/changelog/2026-12-23-pasted-images.md).
+              const earlier: unknown = outcome.kind === "ok" ? outcome.report : undefined;
+              outcome = { kind: "ok", report: m.structured_output !== undefined ? m.structured_output : earlier };
             } else {
               // An error result ends the turn as an error at once: "success" with is_error carries an API error's text.
               const text = m.subtype === "success" ? m.result : m.errors?.join("; ") || m.subtype;

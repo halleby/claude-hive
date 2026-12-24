@@ -11,11 +11,12 @@ import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive } from "./hive";
 import { Notifier, Presence } from "./notifications";
+import { freePort } from "./remote/harness";
 import { policyFor } from "./pagePolicy";
 import { Rulebooks } from "./rulebook";
 import {
-  addOrigin, CAN_SYMLINK, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, okUsageRead,
-  type TempRepo,
+  addOrigin, CAN_SYMLINK, FakeCommandLists, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, okUsageRead,
+  tempImageStore, TINY_PNG, type TempRepo,
 } from "./testing";
 import { UsageService } from "./usage";
 import { subscriptionId } from "./usage/subscription";
@@ -40,9 +41,12 @@ describe("the API's local-only guard", () => {
   let sounds: FakeSounds;
   let presence: Presence;
   let notifier: Notifier;
+  let hive: Hive;
+  let commandLists: FakeCommandLists;
 
   beforeEach(async () => {
     db = new HiveDb(":memory:");
+    commandLists = new FakeCommandLists();
     hub = new EventHub();
     runner = new FakeRunner();
     usageSource = new FakeUsageSource();
@@ -50,8 +54,9 @@ describe("the API's local-only guard", () => {
     const chats = new ProjectChats({ db, hub, runner, role });
     subscriptions = new SubscriptionStore(db);
     usage = new UsageService({ source: usageSource, hub, subscriptions });
-    const hive = new Hive({
+    hive = new Hive({
       db, hub, git, runner, probe: new FakeProbe(), role, specFormatDir: "/nonexistent", chats,
+      commands: commandLists,
     });
     sender = new FakeSender();
     sounds = new FakeSounds();
@@ -420,6 +425,134 @@ describe("the API's local-only guard", () => {
       const r = await send("POST", "/api/projects", json, JSON.stringify({ path: missing }));
       expect(r.status).toBe(200);
       expect(r.body).toEqual({ missing });
+    });
+  });
+
+  // docs/changelog/2026-12-23-command-list-with-slash.md
+  describe("commands for a box", () => {
+    const own = () => ({ host: `127.0.0.1:${port}` });
+    const command = { name: "compact", description: "Compact", argumentHint: "", aliases: [], builtin: true };
+    // A folder that is there: a worktree whose folder is gone lists nothing, and nothing is run in this one.
+    const worktree = process.cwd();
+    const card = (id: string, worktreePath: string | null) =>
+      db.insertCard({
+        id, projectId: "p1", title: id, ideaTitle: id, ideaText: "x", lane: "refine", state: "needs-you",
+        branch: worktreePath ? `hive/${id}` : null, worktreePath, brief: null, moveError: null, specPath: null,
+        reviewedSpecHash: null, reviewApplying: false, plan: null, build: null, check: null, setup: null, port: null,
+        feedback: null, appStopped: false, landing: null, landed: null, shipAfterCheck: false,
+      });
+    const removing = () => (hive as unknown as { removingProjects: Set<string> }).removingProjects.add("p1");
+    beforeEach(() => {
+      db.insertProject({ id: "p1", name: "repo", path: "/nowhere/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
+      commandLists.set(worktree, [command]);
+      commandLists.set("/nowhere/repo", [command]);
+    });
+
+    it("lists a card's worktree, and answers [] without reading when it has none or its folder is gone", async () => {
+      card("c1", worktree);
+      card("c2", null);
+      card("c3", join(worktree, "gone"));
+      expect(await send("GET", "/api/cards/c1/commands", own())).toMatchObject({ status: 200, body: { commands: [command] } });
+      expect(commandLists.reads).toEqual([worktree]);
+      expect(await send("GET", "/api/cards/c2/commands", own())).toMatchObject({ status: 200, body: { commands: [] } });
+      expect(await send("GET", "/api/cards/c3/commands", own())).toMatchObject({ status: 200, body: { commands: [] } });
+      expect(commandLists.reads).toHaveLength(1);
+    });
+
+    it("answers 404 for an unknown card, one being deleted, and one whose project is being removed, reading nothing", async () => {
+      card("c1", worktree);
+      expect((await send("GET", "/api/cards/nope/commands", own())).status).toBe(404);
+      const deleting = (hive as unknown as { deleting: Set<string> }).deleting;
+      deleting.add("c1");
+      expect((await send("GET", "/api/cards/c1/commands", own())).status).toBe(404);
+      deleting.delete("c1");
+      removing();
+      expect(await send("GET", "/api/cards/c1/commands", own())).toMatchObject({ status: 404, body: { error: "No such project." } });
+      expect(commandLists.reads).toEqual([]);
+    });
+
+    it("lists a project's checkout, and answers 404 for an unknown project or one being removed", async () => {
+      expect(await send("GET", "/api/projects/p1/commands", own())).toMatchObject({ status: 200, body: { commands: [command] } });
+      expect(commandLists.reads).toEqual(["/nowhere/repo"]);
+      expect((await send("GET", "/api/projects/nope/commands", own())).status).toBe(404);
+      removing();
+      expect(await send("GET", "/api/projects/p1/commands", own())).toMatchObject({ status: 404, body: { error: "No such project." } });
+      expect(commandLists.reads).toHaveLength(1);
+    });
+  });
+
+  // docs/changelog/2026-12-23-file-list-with-at.md
+  describe("files for a box", () => {
+    let repo: TempRepo;
+    const own = () => ({ host: `127.0.0.1:${port}` });
+    const card = (id: string, lane: "ideas" | "refine", worktreePath: string | null) =>
+      db.insertCard({
+        id, projectId: "p1", title: id, ideaTitle: id, ideaText: "x", lane, state: "needs-you",
+        branch: worktreePath ? `hive/${id}` : null, worktreePath, brief: null, moveError: null, specPath: null,
+        reviewedSpecHash: null, reviewApplying: false, plan: null, build: null, check: null, setup: null, port: null,
+        feedback: null, appStopped: false, landing: null, landed: null, shipAfterCheck: false,
+      });
+    beforeEach(() => {
+      repo = makeRepo();
+      db.insertProject({ id: "p1", name: "repo", path: repo.root, trustWarning: false, color: "blue", icon: "anchor", notify: true });
+    });
+    afterEach(() => repo.cleanup());
+
+    it("answers a card in Refine from its worktree, new untracked files included", async () => {
+      const wt = await git.createCardWorktree(repo.root, "font");
+      mkdirSync(join(wt.worktreePath, "docs/specs"), { recursive: true });
+      writeFileSync(join(wt.worktreePath, "docs/specs/new-spec.md"), "# spec\n");
+      card("c1", "refine", wt.worktreePath);
+      const r = await send("GET", "/api/cards/c1/files?q=new-spec", own());
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ from: "worktree", projectName: "repo", more: 0 });
+      expect(r.body.entries[0]).toEqual({ path: "docs/specs/new-spec.md", folder: false, hit: [0, 8] });
+    });
+
+    it("answers a card in Ideas from the project's main, leaving out a file only in the checkout", async () => {
+      writeFileSync(join(repo.root, "draft.txt"), "x");
+      card("c2", "ideas", null);
+      const r = await send("GET", "/api/cards/c2/files?q=", own());
+      expect(r.body.from).toBe("base");
+      expect(r.body.entries.map((e: any) => e.path)).toEqual(["app.txt"]);
+      expect((await send("GET", "/api/cards/c2/files?q=draft", own())).body.entries).toEqual([]);
+    });
+
+    it("lists a project's checkout, folders first, and leaves out what git ignores", async () => {
+      mkdirSync(join(repo.root, "node_modules"));
+      writeFileSync(join(repo.root, "node_modules/x"), "x");
+      writeFileSync(join(repo.root, ".env"), "SECRET=1");
+      writeFileSync(join(repo.root, ".gitignore"), "node_modules/\n.env\n");
+      mkdirSync(join(repo.root, "src"));
+      writeFileSync(join(repo.root, "src/a.ts"), "x");
+      const top = await send("GET", "/api/projects/p1/files?from=checkout&q=", own());
+      expect(top.status).toBe(200);
+      expect(top.body.from).toBe("checkout");
+      expect(top.body.entries.map((e: any) => e.path)).toEqual(["src/", ".gitignore", "app.txt"]);
+      expect(top.body.entries[0]).toEqual({ path: "src/", folder: true, hit: null });
+      for (const q of ["node_mod", ".env"]) {
+        expect((await send("GET", `/api/projects/p1/files?from=checkout&q=${q}`, own())).body.entries).toEqual([]);
+      }
+    });
+
+    it("refuses a bad from and a q that isn't one string", async () => {
+      card("c2", "ideas", null);
+      expect((await send("GET", "/api/projects/p1/files?from=worktree&q=", own())).status).toBe(400);
+      expect((await send("GET", "/api/projects/p1/files?q=", own())).status).toBe(400);
+      expect((await send("GET", "/api/projects/p1/files?from=base&q=a&q=b", own())).status).toBe(400);
+      expect((await send("GET", "/api/cards/c2/files?q=a&q=b", own())).status).toBe(400);
+    });
+
+    it("answers 404 for an unknown card or project, and for a card being deleted or a project being removed", async () => {
+      card("c2", "ideas", null);
+      expect((await send("GET", "/api/cards/nope/files?q=", own())).status).toBe(404);
+      expect((await send("GET", "/api/projects/nope/files?from=base&q=", own())).status).toBe(404);
+      (hive as unknown as { deleting: Set<string> }).deleting.add("c2");
+      expect(await send("GET", "/api/cards/c2/files?q=", own())).toMatchObject({ status: 404, body: { error: "No such card." } });
+      (hive as unknown as { removingProjects: Set<string> }).removingProjects.add("p1");
+      expect(await send("GET", "/api/projects/p1/files?from=base&q=", own())).toMatchObject({
+        status: 404, body: { error: "No such project." },
+      });
     });
   });
 
@@ -966,6 +1099,125 @@ describe("the built page", () => {
       });
       expect(text.status).toBe(200);
       expect(text.body).toContain("<title>Claude Hive</title>");
+    }
+  });
+});
+
+describe("pasted images (docs/changelog/2026-12-23-pasted-images.md)", () => {
+  let server: Server;
+  let port: number;
+  let db: HiveDb;
+  let hive: Hive;
+  let notifier: Notifier;
+  let images: ReturnType<typeof tempImageStore>;
+
+  beforeEach(async () => {
+    db = new HiveDb(":memory:");
+    const hub = new EventHub();
+    const runner = new FakeRunner();
+    const role = (name: string) => ({ name, model: "opus", kind: "conversation", instructions: "" });
+    images = tempImageStore(db);
+    const chats = new ProjectChats({ db, hub, runner, role, images });
+    const usage = new UsageService({ source: new FakeUsageSource(), hub, subscriptions: new SubscriptionStore(db) });
+    hive = new Hive({ db, hub, git, runner, probe: new FakeProbe(), role, specFormatDir: "/nonexistent", chats, images });
+    const presence = new Presence();
+    notifier = new Notifier({
+      hive, chats, db, hub, sender: new FakeSender(), sounds: new FakeSounds(), presence, ports: [5173], hivePort: 4317, log: () => {},
+    });
+    port = await freePort();
+    server = await new Promise<Server>((resolve) => {
+      const s = createApp(hive, hub, { ports: [port], chats, usage, notifier, presence, images }).listen(port, "127.0.0.1", () => resolve(s));
+    });
+  });
+  afterEach(() => {
+    notifier.close();
+    server.close();
+    hive.close();
+    db.close();
+  });
+
+  const send = (method: string, path: string, body?: string, type = "application/json") =>
+    new Promise<{ status: number; raw: Buffer; headers: Record<string, unknown> }>((resolve, reject) => {
+      const headers: Record<string, string> = { host: `127.0.0.1:${port}` };
+      if (body !== undefined) headers["content-type"] = type;
+      const req = httpRequest({ host: "127.0.0.1", port, method, path, headers }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () => resolve({ status: res.statusCode!, raw: Buffer.concat(chunks), headers: res.headers }));
+      });
+      req.on("error", reject);
+      if (body !== undefined) req.write(body);
+      req.end();
+    });
+  const json = (raw: Buffer) => JSON.parse(raw.toString("utf8"));
+
+  it("takes a 4 MiB base64 PNG under the 6 MB limit, while another route still refuses a body over 1 MB", async () => {
+    const png = Buffer.concat([TINY_PNG, Buffer.alloc(3_900_000)]);
+    const up = await send("POST", "/api/images", JSON.stringify({ data: png.toString("base64") }));
+    expect(up.status).toBe(200);
+    const { id } = json(up.raw);
+    expect(images.read(id)?.bytes.length).toBe(png.length);
+
+    const big = await send("POST", "/api/cards", JSON.stringify({ projectId: "p", title: "t", text: "x".repeat(1_100_000) }));
+    expect(big.status).toBe(413);
+  });
+
+  it("answers 415 for a PDF's bytes and 400 for data that isn't base64", async () => {
+    const pdf = await send("POST", "/api/images", JSON.stringify({ data: Buffer.from("%PDF-1.7\n").toString("base64") }));
+    expect(pdf.status).toBe(415);
+    expect(json(pdf.raw).error).toBe("Only PNG, JPEG, GIF and WebP images go in.");
+    expect((await send("POST", "/api/images", JSON.stringify({ data: "not base64!" }))).status).toBe(400);
+    expect((await send("POST", "/api/images", JSON.stringify({}))).status).toBe(400);
+  });
+
+  it("still answers the guard's 415 to a body that isn't JSON", async () => {
+    const r = await send("POST", "/api/images", TINY_PNG.toString("latin1"), "image/png");
+    expect(r.status).toBe(415);
+    expect(json(r.raw).error).toBe("Request bodies must be JSON.");
+  });
+
+  it("serves an image with its type, nosniff and a cache for good, and 404 for an unknown id", async () => {
+    const { id } = json((await send("POST", "/api/images", JSON.stringify({ data: TINY_PNG.toString("base64") }))).raw);
+    const r = await send("GET", `/api/images/${id}`);
+    expect(r.status).toBe(200);
+    expect(r.raw).toEqual(TINY_PNG);
+    expect(r.headers["content-type"]).toBe("image/png");
+    expect(r.headers["x-content-type-options"]).toBe("nosniff");
+    expect(r.headers["cache-control"]).toBe("private, max-age=31536000, immutable");
+    expect(r.headers["content-security-policy"]).toBe("default-src 'none'; sandbox; frame-ancestors 'none'");
+    expect((await send("GET", "/api/images/0b6d7c4e-1f2a-4b3c-8d9e-0a1b2c3d4e5f")).status).toBe(404);
+    expect((await send("GET", "/api/images/..%2F..%2Fhive.db")).status).toBe(404);
+  });
+
+  it("answers 415 for an SVG and an HTML page: neither is ever stored or served", async () => {
+    for (const page of ["<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>", "<!doctype html><script>1</script>"]) {
+      const r = await send("POST", "/api/images", JSON.stringify({ data: Buffer.from(page).toString("base64") }));
+      expect(r.status).toBe(415);
+    }
+  });
+
+  it("answers 404 for a card's images once the card is in the bin, and its file goes with it for good", async () => {
+    const repo = makeRepo();
+    try {
+      await hive.addProject(repo.root);
+      const projectId = hive.board().projects[0]!.id;
+      const { id } = json((await send("POST", "/api/images", JSON.stringify({ data: TINY_PNG.toString("base64") }))).raw);
+      const made = await send("POST", "/api/cards", JSON.stringify({ projectId, title: "Sketch", text: `[[image:${id}]]` }));
+      expect(made.status).toBe(200);
+      expect((await send("GET", `/api/images/${id}`)).status).toBe(200);
+      const card = json(made.raw).id;
+      expect((await send("DELETE", `/api/cards/${card}`)).status).toBe(200);
+      const hidden = await send("GET", `/api/images/${id}`);
+      expect([hidden.status, hidden.headers["cache-control"]]).toEqual([404, "no-store"]);
+      for (const list of ["files?q=", "commands"]) expect((await send("GET", `/api/cards/${card}/${list}`)).status).toBe(404);
+      expect((await send("POST", `/api/bin/${card}/restore`, "{}")).status).toBe(200);
+      expect((await send("GET", `/api/images/${id}`)).status).toBe(200);
+      expect((await send("DELETE", `/api/cards/${card}`)).status).toBe(200);
+      expect((await send("DELETE", `/api/bin/${card}`)).status).toBe(200);
+      expect((await send("GET", `/api/images/${id}`)).status).toBe(404);
+      expect(images.read(id)).toBeNull();
+    } finally {
+      repo.cleanup();
     }
   });
 });

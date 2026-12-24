@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import css from "./ForYouEntry.module.css?raw";
 import { laneActions, whatYouGet, type ForYouItem, type MockupInfo } from "@hive/shared";
-import { api } from "../api/client";
+import { api, imageUrl } from "../api/client";
 import { planWaitLine } from "./cardFixtures";
 import { ForYouEntry, tagText } from "./ForYouEntry";
 import styles from "./ForYouEntry.module.css";
@@ -647,6 +647,14 @@ describe("ForYouEntry", () => {
       expect(screen.queryByRole("link", { name: /^Open the/ })).toBeNull();
     });
 
+    it("shows a pasted image as a thumbnail, not as marker text", () => {
+      const id = "0b6d7c4e-1f2a-4b3c-8d9e-0a1b2c3d4e5f";
+      show({ ...ready, idea: `Add it.\n\n[[image:${id}]]` });
+      const panel = screen.getByRole("region", { name: "The idea" });
+      expect(panel.querySelector("img")?.getAttribute("src")).toBe(imageUrl(id));
+      expect(panel.textContent).not.toContain("[[image");
+    });
+
     it("has no panel for an entry with no idea", () => {
       show({ ...ready, idea: null });
       expect(screen.queryByRole("region", { name: "The idea" })).toBeNull();
@@ -1012,5 +1020,32 @@ describe("ForYouEntry, a stopped card", () => {
     expect(screen.getByText("Build · stuck")).toHaveAttribute("data-tone", "stopped");
     expect(document.querySelector('li[data-state="stopped"]')).not.toBeNull();
     expect(document.querySelector('svg[data-icon="badges.stopped"]')).not.toBeNull();
+  });
+});
+
+// docs/changelog/2026-12-23-file-list-with-at.md: the talk box on Home lists the card's files.
+describe("ForYouEntry's talk box @ list", () => {
+  it("lists the entry's card's files", async () => {
+    const files = vi.spyOn(api, "files").mockResolvedValue({ entries: [{ path: "docs/CONCEPT.md", folder: false, hit: [0, 4] }], more: 0, from: "worktree", projectName: "flux" });
+    const asking = {
+      ...item,
+      kind: "question",
+      pending: {
+        id: "q1",
+        kind: "question",
+        questions: [{ question: "Which?", header: "H", multiSelect: false, options: [{ label: "A", description: "" }] }],
+        talking: true,
+      },
+    } as ForYouItem;
+    render(
+      <MemoryRouter>
+        <ForYouEntry item={asking} nowMs={Date.parse("2026-11-27T11:00:00Z")} open onOpenChange={() => {}} />
+      </MemoryRouter>,
+    );
+    await userEvent.type(screen.getByLabelText("Your message"), "@conc");
+    expect(files).toHaveBeenLastCalledWith({ cardId: "c1" }, "conc");
+    const list = await screen.findByRole("listbox");
+    expect(list.closest("[data-place]")).toHaveAttribute("data-place", "below");
+    files.mockRestore();
   });
 });

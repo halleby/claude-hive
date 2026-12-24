@@ -1,9 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { CardSummary, NewCardBody, ProjectSummary, WaitLink } from "@hive/shared";
+import { joinImages, type CardSummary, type NewCardBody, type ProjectSummary, type WaitLink } from "@hive/shared";
 import { api, HttpError, NoAnswerError } from "../api/client";
 import { useHiveEvents } from "../api/events";
 import { useKeepFieldInView } from "./keepFieldInView";
 import { readLastIdeaProject, rememberIdeaProject } from "./lastIdeaProject";
+import { ImageField } from "./ImageTray";
 import { usePhoneWidth } from "./phone";
 import { useNewIdea, type NewIdeaPreset } from "./newIdeaContext";
 import { useProjectFilter } from "./projectFilterContext";
@@ -12,6 +13,7 @@ import { Icon } from "./ui/Icon";
 import { IconButton } from "./ui/IconButton";
 import { TextBox } from "./ui/TextBox";
 import { registerUnsent, takeUnsent } from "./unsentText";
+import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { waitIds } from "./waitPicks";
 import { WaitsForPicker } from "./WaitsForPicker";
 import styles from "./NewIdea.module.css";
@@ -54,6 +56,8 @@ export function NewIdea() {
   const [projectId, setProjectId] = useState("");
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
+  const tray = useImageTray({ keep: "new-idea" });
+  const clearTray = tray.clear;
   // The cards the idea waits for (docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md): the picker is
   // disabled until a project is chosen, and a change of project keeps the picks, since they may be of any project.
   const [pick, setPick] = useState<WaitLink[]>([]);
@@ -104,6 +108,7 @@ export function NewIdea() {
       setNoAnswer(null);
       setTitle("");
       setText("");
+      clearTray();
     }
     if (preset.projectId) {
       setProjectId(preset.projectId);
@@ -155,6 +160,7 @@ export function NewIdea() {
       setError(null);
       setTitle("");
       setText("");
+      clearTray();
     }
     openNewIdea(next);
   }
@@ -237,6 +243,7 @@ export function NewIdea() {
     if (held) {
       setTitle("");
       setText("");
+      clearTray();
     }
     setPick([]);
     hide();
@@ -245,6 +252,7 @@ export function NewIdea() {
   function clearAndHide() {
     setTitle("");
     setText("");
+    clearTray();
     setPick([]);
     hide();
   }
@@ -285,7 +293,7 @@ export function NewIdea() {
     if (start) setStartingBtn("addStart");
     // Add & start gives the card its id, so an answer that's lost can be looked up instead of added again.
     const cardId = crypto.randomUUID();
-    const idea: Idea = { projectId, title: title.trim(), text: text.trim() };
+    const idea: Idea = { projectId, title: title.trim(), text: joinImages(text, tray.ids) };
     // Add & start is greyed while a card is picked, so a start never carries a pick.
     const body: NewCardBody = start ? { ...idea, start: true, id: cardId } : pick.length > 0 ? { ...idea, waitsFor: waitIds(pick) } : idea;
     let outcome: Outcome = "open";
@@ -355,7 +363,9 @@ export function NewIdea() {
     }
   }
 
-  const canAdd = projectId !== "" && title.trim() !== "" && text.trim() !== "" && !adding;
+  // An idea needs a title; its text may be images alone, once they've all uploaded.
+  const hasText = text.trim() !== "" || tray.ids.length > 0;
+  const canAdd = projectId !== "" && title.trim() !== "" && hasText && !adding && !tray.busy;
   // The fields hold what was added: locked from the moment Add & start sends them, or Start sends their card on, so
   // nothing typed meanwhile shows as the idea. Plain Add leaves them as they are.
   const locked = held || startingBtn !== null;
@@ -472,12 +482,15 @@ export function NewIdea() {
                     onChange={(event) => setTitle(event.target.value)}
                   />
                 </label>
-                <label className={styles.field}>
-                  Idea
+                <ImageField tray={tray} label="Idea" htmlFor={`${formId}-text`} className={styles.field} disabled={locked}>
                   <TextBox
+                    id={`${formId}-text`}
                     keep="new-idea:text"
                     ref={textRef}
                     className={styles.control}
+                    // Main's files, where the card's worktree will start; none until a project is chosen, though the
+                    // wrapper is there from the start, so choosing one doesn't mount the box again.
+                    files={{ source: projectId ? { projectId, from: "base" } : null, place: "below" }}
                     rows={3}
                     placeholder="Two sentences is enough."
                     value={text}
@@ -486,7 +499,8 @@ export function NewIdea() {
                     canSend={canAdd && !held}
                     onChange={(event) => setText(event.target.value)}
                   />
-                </label>
+                </ImageField>
+                {tray.busy ? <p className={styles.note}>{WAIT_FOR_IMAGES}</p> : null}
                 <WaitsForPicker projectId={projectId || null} value={pick} onChange={setPick} disabled={locked} short />
                 {startFailed && (
                   <p className={styles.error} role="alert">

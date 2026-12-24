@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { routeSkip, turnStatusLine, versionCount, type CardDetail, type LaneActionState, type ReviewState } from "@hive/shared";
+import { useBindBarPress } from "./barCommands";
 import { ConfirmRow } from "./ConfirmRow";
 import { NarrowRow } from "./NarrowRow";
 import { Button } from "./ui/Button";
@@ -159,7 +160,15 @@ function useJustChanged(ids: string): () => boolean {
  */
 export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false, paused = null, control, controlNote }: Props) {
   const { press, busy, error, confirming, confirm, cancel } = useLaneActionPress(cardId, { calls, onMoved });
-  const asking = useStillAsking(actions, confirming, cancel);
+  // The last press from a box's `/` list, until one of the buttons is pressed: what it asks where its button goes ahead
+  // at once, and a number, so each such press draws its own confirm row, which takes the focus out of the box.
+  const [listed, setListed] = useState<{ id: LaneActionState["id"]; question: string | null; press: number } | null>(null);
+  const question = listed?.question;
+  const asks = question
+    ? actions.map((action) => (action.id === listed?.id && !action.confirm ? { ...action, confirm: question } : action))
+    : actions;
+  const asking = useStillAsking(asks, confirming, cancel);
+  const root = useRef<HTMLDivElement>(null);
   // Narrow the scope asks for words, so it opens a box where the other actions open a confirm row. A live update that
   // takes the action away closes the box.
   const [narrowing, setNarrowing] = useState(false);
@@ -173,9 +182,19 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
       return undefined;
     }
     setNarrowing(false);
+    setListed(null);
     return press(action);
   };
   const phone = usePhoneWidth();
+  useBindBarPress((action, question) => {
+    setNarrowing(false);
+    setListed((was) => ({ id: action.id, question, press: (was?.press ?? 0) + 1 }));
+    // What it asks, and why it failed, show here. On a phone the pinned bar steps aside while a box has the focus, so
+    // the box gives it up; on a wider window the bar may be out of view.
+    if (phone) (document.activeElement as HTMLElement | null)?.blur?.();
+    else root.current?.scrollIntoView?.({ block: "nearest" });
+    void press(question ? { ...action, confirm: question } : action);
+  });
   const [more, setMore] = useState(false);
   const pausedNote = paused ? pausedBarNote(paused) : null;
   const all = barOrder(actions).filter((action) => !phone || (action.id !== "pause" && (!quiet || action.enabled)));
@@ -189,7 +208,7 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
   const folds = phone && all.length > 0 && (all.length > 2 || control != null);
   const shown = folds && !more ? [all.find((action) => action.id === "stop") ?? all[0]!] : all;
   return (
-    <div className={styles.bar} role="group" aria-label="Lane actions" data-quiet={quiet || undefined}>
+    <div ref={root} className={styles.bar} role="group" aria-label="Lane actions" data-quiet={quiet || undefined}>
       {shown.length > 0 || asking || narrowOpen || error ? (
         <div className={styles.dock}>
           <div className={styles.row}>
@@ -208,7 +227,16 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
           </div>
           {phone && control && more ? <div className={styles.control}>{control}</div> : null}
           {narrowOpen ? <NarrowRow cardId={cardId} onMoved={onMoved} onCancel={closeNarrow} /> : null}
-          {asking ? <ConfirmRow action={asking} busy={busy} onConfirm={() => void confirm()} onCancel={cancel} /> : null}
+          {asking ? (
+            <ConfirmRow
+              key={listed?.press ?? 0}
+              action={asking}
+              busy={busy}
+              takeFocus={listed !== null}
+              onConfirm={() => void confirm()}
+              onCancel={cancel}
+            />
+          ) : null}
           {error ? (
             <p className={styles.error} role="alert">
               {error}

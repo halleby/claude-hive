@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { joinImages } from "@hive/shared";
 import { api } from "../api/client";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
+import { ImageField } from "./ImageTray";
 import { useLaneActionDone } from "./laneActions";
+import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import styles from "./NarrowRow.module.css";
 
 interface Props {
@@ -15,14 +18,17 @@ interface Props {
 /**
  * Narrow the scope's box, in the lane bar's confirm row's place (docs/specs/2026-12-16-way-out-for-stopped-cards.md,
  * Lane actions): what to cut, in your words, which the spec writer applies. Send is greyed while the box is empty,
- * whitespace counting as empty. A refusal shows under the box and keeps your words.
+ * whitespace counting as empty; images alone fill it. A refusal shows under the box and keeps what you wrote.
  */
 export function NarrowRow({ cardId, onMoved, onCancel }: Props) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const laneActionDone = useLaneActionDone();
-  const canSend = text.trim() !== "" && !busy;
+  const id = useId();
+  const tray = useImageTray();
+  const said = joinImages(text, tray.ids);
+  const canSend = said !== "" && !busy && !tray.busy;
 
   useEffect(() => {
     if (busy) return;
@@ -38,7 +44,7 @@ export function NarrowRow({ cardId, onMoved, onCancel }: Props) {
     setBusy(true);
     setError(null);
     try {
-      await api.narrow(cardId, text.trim());
+      await api.narrow(cardId, said);
       onMoved();
       laneActionDone("narrow");
     } catch (err) {
@@ -50,10 +56,11 @@ export function NarrowRow({ cardId, onMoved, onCancel }: Props) {
 
   return (
     <div className={styles.row} role="group" aria-label="Narrow the scope" data-takes-escape>
-      <label className={styles.field}>
-        What to cut
+      <ImageField tray={tray} label="What to cut" htmlFor={id} className={styles.field} disabled={busy}>
         <TextBox
+          id={id}
           className={styles.control}
+          files={{ source: { cardId }, place: "below" }}
           rows={3}
           value={text}
           disabled={busy}
@@ -61,7 +68,8 @@ export function NarrowRow({ cardId, onMoved, onCancel }: Props) {
           canSend={canSend}
           onChange={(event) => setText(event.target.value)}
         />
-      </label>
+      </ImageField>
+      {tray.busy ? <p className={styles.note}>{WAIT_FOR_IMAGES}</p> : null}
       <div className={styles.actions}>
         <Button compact variant="primary" icon="laneActions.narrow" disabled={!canSend} onClick={() => void send()}>
           Narrow the scope

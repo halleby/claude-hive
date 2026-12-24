@@ -553,3 +553,102 @@ describe("browserServer", () => {
     expect(options.mcpServers?.browser).not.toHaveProperty("allow");
   });
 });
+
+// Pasted images (docs/changelog/2026-12-23-pasted-images.md).
+describe("SdkRunner command output", () => {
+  const request: TurnRequest = {
+    sessionId: "s", resume: false, cwd: "/work", message: "/context",
+    role: { name: "product-owner", model: "opus", kind: "conversation", instructions: "Be a product owner." },
+  };
+  const run = async (...messages: unknown[]) => {
+    script.messages = [...messages, resultMessage];
+    const onTextBlock = vi.fn<(text: string) => void>();
+    const handlers: TurnHandlers = {
+      onTextDelta: () => {}, onTextBlock, onActivity: () => {}, onChecklist: () => {}, onSessionCreated: () => {},
+      onMessage: () => {}, canUseTool: async (_name, input) => ({ behavior: "allow", updatedInput: input }),
+    };
+    const outcome = await new SdkRunner().start(request, handlers).done;
+    return { texts: onTextBlock.mock.calls.map((c) => c[0]), outcome };
+  };
+  const output = (content: string) => ({ type: "system", subtype: "local_command_output", content, uuid: "u", session_id: "s" });
+
+  it("puts a command's output in the chat as the session's words, and a blank one nowhere", async () => {
+    const { texts, outcome } = await run(output("Context: 12% used"), output("  \n"));
+    expect(texts).toEqual(["Context: 12% used"]);
+    expect(JSON.stringify(outcome)).not.toMatch(/Context/);
+  });
+
+  it("counts no tokens for it", async () => {
+    const { outcome } = await run(output("Context: 12% used"));
+    const withNone = await run();
+    expect(outcome).toEqual(withNone.outcome);
+  });
+
+  it("still shows a <synthetic> assistant text that carries no error", async () => {
+    const synthetic = {
+      type: "assistant", parent_tool_use_id: null, uuid: "u", session_id: "s",
+      message: { id: "m", model: "<synthetic>", role: "assistant", content: [{ type: "text", text: "Compacted." }] },
+    };
+    expect((await run(synthetic)).texts).toEqual(["Compacted."]);
+  });
+});
+
+describe("SdkRunner images", () => {
+  const A = "0b6d7c4e-1f2a-4b3c-8d9e-0a1b2c3d4e5f";
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const images = {
+    size: (id: string) => (id === A ? PNG.length : null),
+    read: (id: string) => (id === A ? { mediaType: "image/png", bytes: PNG } : null),
+  };
+  const handlers: TurnHandlers = {
+    onTextDelta: () => {}, onTextBlock: () => {}, onActivity: () => {}, onChecklist: () => {}, onSessionCreated: () => {},
+    onMessage: () => {}, canUseTool: async (_name, input) => ({ behavior: "allow", updatedInput: input }),
+  };
+  const request = (message: string): TurnRequest => ({
+    sessionId: "s", resume: false, cwd: "/work", message,
+    role: { name: "product-owner", model: "opus", kind: "conversation", instructions: "Be a product owner." },
+  });
+  const promptOf = async () => {
+    const { query } = await import("@anthropic-ai/claude-agent-sdk");
+    const prompt = (query as unknown as Mock).mock.calls.at(-1)![0].prompt as AsyncIterable<{ message: { content: unknown } }>;
+    const contents: unknown[] = [];
+    for await (const m of prompt) contents.push(m.message.content);
+    return contents;
+  };
+
+  it("sends a message's markers as image blocks, the first message and one pushed mid-turn alike", async () => {
+    script.messages = [resultMessage];
+    const turn = new SdkRunner(undefined, images).start(request(`Look at this.\n\n[[image:${A}]]`), handlers);
+    turn.push(`[[image:${A}]]`);
+    await turn.done;
+    const image = { type: "image", source: { type: "base64", media_type: "image/png", data: PNG.toString("base64") } };
+    expect(await promptOf()).toEqual([[{ type: "text", text: "Look at this." }, image], [image]]);
+  });
+
+  it("sends a message with no markers as plain text, and markers as words without a reader", async () => {
+    script.messages = [resultMessage];
+    await new SdkRunner(undefined, images).start(request("Just words"), handlers).done;
+    expect(await promptOf()).toEqual(["Just words"]);
+    script.messages = [resultMessage];
+    await new SdkRunner().start(request(`[[image:${A}]]`), handlers).done;
+    expect(await promptOf()).toEqual([`[[image:${A}]]`]);
+  });
+
+  it("keeps the report an earlier result brought when a later result, a queued follow-up's, brings none", async () => {
+    script.messages = [
+      { ...resultMessage, structured_output: { status: "done" }, queued_turn_count: 1 },
+      resultMessage,
+    ];
+    const outcome = await new SdkRunner(undefined, images).start(request("hi"), handlers).done;
+    expect(outcome).toMatchObject({ kind: "ok", report: { status: "done" } });
+  });
+
+  it("takes a later result's own report over an earlier one", async () => {
+    script.messages = [
+      { ...resultMessage, structured_output: { status: "blocked" }, queued_turn_count: 1 },
+      { ...resultMessage, structured_output: { status: "done" } },
+    ];
+    const outcome = await new SdkRunner(undefined, images).start(request("hi"), handlers).done;
+    expect(outcome).toMatchObject({ kind: "ok", report: { status: "done" } });
+  });
+});

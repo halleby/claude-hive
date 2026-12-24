@@ -1,4 +1,4 @@
-import type { ChatItem } from "@hive/shared";
+import { imagesAsWords, type ChatItem } from "@hive/shared";
 import { WORKING } from "./ChatLog";
 import { Icon } from "./ui/Icon";
 import styles from "./ChatRow.module.css";
@@ -25,7 +25,7 @@ export function chatRowLine({
   const session = messages.filter((item) => item.from !== "you" && item.from !== "hive");
   for (const list of [session, messages]) {
     for (let i = list.length - 1; i >= 0; i--) {
-      const first = list[i]!.text.split("\n").find((line) => line.trim() !== "");
+      const first = imagesAsWords(list[i]!.text).split("\n").find((line) => line.trim() !== "");
       if (first !== undefined) return first.trim();
     }
   }

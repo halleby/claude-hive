@@ -1,0 +1,60 @@
+/* A box's `/` list rows (docs/changelog/2026-12-23-command-list-with-slash.md). The panel, the list, the row's
+   frame, Looking… and the key line are FileMentions.module.css's; only what sits inside a row is here. */
+
+.row {
+  gap: var(--space-3);
+}
+
+.name {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+}
+
+.name strong {
+  font-weight: var(--weight-bold);
+}
+
+.hint {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  color: var(--color-text-muted);
+}
+
+.kind {
+  flex: 0 0 auto;
+  padding: 0 var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.kind[data-kind="hive"] {
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+/* The description takes what's left of the row, on one line, cut with an ellipsis; its full text is the row's title. */
+.description {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-muted);
+}
+
+/* A phone's row is too narrow for both: the description takes a line of its own under the name. */
+@media (max-width: 40rem) {
+  .row {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .name {
+    flex: 0 1 auto;
+  }
+
+  .description {
+    flex: 1 0 100%;
+  }
+}

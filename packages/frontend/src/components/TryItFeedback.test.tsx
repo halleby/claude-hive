@@ -2,10 +2,11 @@ import { createRef, useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CardDetail } from "@hive/shared";
+import { joinImages, type CardDetail } from "@hive/shared";
 import { api } from "../api/client";
 import { LaneActionDoneProvider, laneActionsFor, type LaneActionCalls } from "./laneActions";
 import { TryItFeedback } from "./TryItFeedback";
+import { useImageTray } from "./useImageTray";
 
 function detail(over: Partial<CardDetail> = {}): CardDetail {
   return {
@@ -65,16 +66,18 @@ afterEach(() => vi.restoreAllMocks());
  */
 function Harness({ detail: d, onMoved, boxRef }: { detail: CardDetail; onMoved: () => void; boxRef?: React.RefObject<HTMLTextAreaElement | null> }) {
   const [text, setText] = useState("");
-  const actions = laneActionsFor(d, { hasFeedback: text.trim() !== "" }).map((action) =>
+  const tray = useImageTray();
+  const actions = laneActionsFor(d, { hasFeedback: text.trim() !== "" || tray.count > 0, imagesBusy: tray.busy }).map((action) =>
     action.id === "accept" ? { ...action, primary: true } : action.id === "send-back" ? { ...action, primary: false } : action,
   );
   const calls: LaneActionCalls = {
     "send-back": async () => {
-      await api.feedback(d.id, text.trim());
+      await api.feedback(d.id, joinImages(text, tray.ids));
       setText("");
+      tray.clear();
     },
   };
-  return <TryItFeedback detail={d} text={text} setText={setText} boxRef={boxRef} actions={actions} calls={calls} onMoved={onMoved} />;
+  return <TryItFeedback detail={d} text={text} setText={setText} tray={tray} boxRef={boxRef} actions={actions} calls={calls} onMoved={onMoved} />;
 }
 
 const send = () => screen.getByRole("button", { name: "Send back" });
@@ -267,5 +270,26 @@ describe("TryItFeedback earlier feedback", () => {
     const history = { plans: [], builds: [], checks: [], tryit: [{ kind: "accepted" as const }] };
     render(<Harness detail={detail({ history })} onMoved={() => {}} />);
     expect(screen.queryByText("Your earlier feedback")).toBeNull();
+  });
+});
+
+// docs/changelog/2026-12-23-file-list-with-at.md: Try it's feedback lists the card's files.
+describe("TryItFeedback's @ list", () => {
+  it("lists the card's files over the box, and Enter picks without sending back", async () => {
+    const files = vi.spyOn(api, "files").mockResolvedValue({
+      entries: [{ path: "docs/CONCEPT.md", folder: false, hit: [0, 4] }],
+      more: 0,
+      from: "worktree",
+      projectName: "m",
+    });
+    const feedback = vi.spyOn(api, "feedback").mockResolvedValue(undefined as never);
+    render(<Harness detail={detail()} onMoved={() => {}} />);
+    await userEvent.type(screen.getByLabelText("What you found"), "Broken in @conc");
+    expect(files).toHaveBeenLastCalledWith({ cardId: "c1" }, "conc");
+    const list = await screen.findByRole("listbox");
+    expect(list.closest("[data-place]")).toHaveAttribute("data-place", "above");
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByLabelText("What you found")).toHaveValue("Broken in `docs/CONCEPT.md` ");
+    expect(feedback).not.toHaveBeenCalled();
   });
 });

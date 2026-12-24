@@ -3,14 +3,14 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { wayOnLine } from "@hive/shared";
+import { joinImages, wayOnLine } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive } from "./hive";
 import type { Role } from "./sessions/types";
 import {
-  FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, waitsOnYou, type TempRepo, withResult,
+  FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, TINY_PNG, waitFor, waitsOnYou, type TempRepo, withResult,
 } from "./testing";
 
 const brief = {
@@ -303,6 +303,16 @@ describe("the ways out of a severe verdict", { timeout: 60_000 }, () => {
       expect(writer.request.message).toContain("Prefs are per user.");
       expect(card.spec?.review).toBe("none");
       expect(card.issues.map((i) => i.status)).toEqual(["settled"]);
+    });
+
+    it("claims the images in your words for the card, and refuses words whose image is gone", async () => {
+      const s = await stoppedInCheck("narrow");
+      const gone = joinImages("Not this", ["00000000-0000-4000-8000-000000000001"]);
+      await expect(hive.narrow(s.id, { text: gone })).rejects.toMatchObject({ status: 400 });
+      expect(hive.card(s.id).lane).toBe("check");
+      const { id } = hive.images.add(TINY_PNG);
+      await hive.narrow(s.id, { text: joinImages("", [id]) });
+      expect(db.getImage(id)?.owner).toEqual({ kind: "card", id: s.id });
     });
 
     it("says in History that the Spec visit came from narrowing the scope in Check", async () => {

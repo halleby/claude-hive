@@ -1,0 +1,147 @@
+import { useRef, useState } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { joinImages } from "@hive/shared";
+import { api } from "../api/client";
+import { cardDetail } from "./cardFixtures";
+import { Chat } from "./Chat";
+import { forgetSent, usePutBack } from "./escToStop";
+import { document_, drop, imageId, paste, picture, stubImages, stubPicksPhotos } from "./imageTestUtils";
+import { ImageTray } from "./ImageTray";
+import { useImageTray } from "./useImageTray";
+import { TextBox } from "./ui/TextBox";
+
+const detail = cardDetail({ lane: "refine" });
+const reply = () => screen.getByLabelText("Your reply");
+const send = () => screen.getByRole("button", { name: "Send" });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  forgetSent();
+});
+
+describe("Chat's reply box and images", () => {
+  beforeEach(() => {
+    vi.spyOn(api, "sendMessage").mockResolvedValue(undefined as never);
+  });
+
+  it("shows a pasted image as a thumbnail, enables Send with no words and posts the marker text", async () => {
+    stubImages();
+    render(<Chat detail={detail} streaming="" activity={null} framed />);
+    expect(send()).toBeDisabled();
+    paste(reply(), [picture()]);
+    expect(await screen.findByRole("img", { name: "Image to send" })).toBeInTheDocument();
+    await waitFor(() => expect(send()).toBeEnabled());
+    await userEvent.click(send());
+    expect(api.sendMessage).toHaveBeenCalledWith("c1", { text: joinImages("", [imageId(1)]) });
+    // A successful send empties the box and its tray.
+    await waitFor(() => expect(screen.queryByRole("img")).toBeNull());
+  });
+
+  it("sends words and images together, words first", async () => {
+    stubImages();
+    render(<Chat detail={detail} streaming="" activity={null} framed />);
+    await userEvent.type(reply(), "Look at this");
+    drop(reply(), [picture()]);
+    await waitFor(() => expect(send()).toBeEnabled());
+    await userEvent.click(send());
+    expect(api.sendMessage).toHaveBeenCalledWith("c1", { text: joinImages("Look at this", [imageId(1)]) });
+  });
+
+  it("greys Send with the reason while an image uploads, and Enter sends nothing", async () => {
+    const held = stubImages({ hold: true });
+    render(<Chat detail={detail} streaming="" activity={null} framed />);
+    await userEvent.type(reply(), "Look");
+    drop(reply(), [picture()]);
+    await waitFor(() => expect(held.upload).toHaveBeenCalled());
+    expect(send()).toBeDisabled();
+    expect(screen.getByText("Wait for the images to finish.")).toBeInTheDocument();
+    await userEvent.type(reply(), "{Enter}");
+    expect(api.sendMessage).not.toHaveBeenCalled();
+    held.release();
+    await waitFor(() => expect(send()).toBeEnabled());
+    expect(screen.queryByText("Wait for the images to finish.")).toBeNull();
+  });
+
+  it("keeps the box and its tray when the server refuses the send", async () => {
+    stubImages();
+    vi.spyOn(api, "sendMessage").mockRejectedValue(new Error("An image in it is gone. Paste it again."));
+    render(<Chat detail={detail} streaming="" activity={null} framed />);
+    await userEvent.type(reply(), "Hi");
+    paste(reply(), [picture()]);
+    await waitFor(() => expect(send()).toBeEnabled());
+    await userEvent.click(send());
+    expect(await screen.findByText("An image in it is gone. Paste it again.")).toBeInTheDocument();
+    expect(reply()).toHaveValue("Hi");
+    expect(screen.getByRole("img")).toBeInTheDocument();
+  });
+
+  it("keeps an image added while the message was sent", async () => {
+    stubImages();
+    let answer = () => {};
+    vi.spyOn(api, "sendMessage").mockImplementation(() => new Promise((resolve) => (answer = () => resolve(undefined as never))));
+    render(<Chat detail={detail} streaming="" activity={null} framed />);
+    drop(reply(), [picture()]);
+    await waitFor(() => expect(send()).toBeEnabled());
+    await userEvent.click(send());
+    drop(reply(), [picture("late.png")]);
+    await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(2));
+    answer();
+    await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(1));
+    expect(screen.getByRole("img")).toHaveAttribute("src", `/api/images/${imageId(2)}`);
+  });
+
+  it("says a dropped PDF isn't an image", () => {
+    stubImages();
+    render(<Chat detail={detail} streaming="" activity={null} framed />);
+    drop(reply(), [document_("notes.pdf")]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Only images go in: notes.pdf isn't one.");
+  });
+
+  it("on a phone, the photos you pick fill the tray, and Send posts them", async () => {
+    stubImages();
+    stubPicksPhotos(true);
+    render(<Chat detail={detail} streaming="" activity={null} framed />);
+    expect(screen.getByRole("button", { name: "Add a photo" })).toBeInTheDocument();
+    await userEvent.upload(screen.getByTestId("photo-input"), picture("a.jpg", "image/jpeg"));
+    await waitFor(() => expect(send()).toBeEnabled());
+    await userEvent.click(send());
+    expect(api.sendMessage).toHaveBeenCalledWith("c1", { text: joinImages("", [imageId(1)]) });
+  });
+});
+
+function PutBack({ text }: { text: string }) {
+  const [words, setWords] = useState("");
+  const tray = useImageTray();
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const putBack = usePutBack(ref, setWords, tray);
+  return (
+    <div>
+      <TextBox ref={ref} aria-label="Box" value={words} onChange={(e) => setWords(e.target.value)} onSend={() => {}} canSend={false} />
+      <ImageTray tray={tray} />
+      <p data-testid="ids">{tray.ids.join(",")}</p>
+      <button onClick={() => putBack(text)}>Put back</button>
+    </div>
+  );
+}
+
+describe("Esc's put-back with images", () => {
+  it("refills the box with the words and the tray with the images", () => {
+    stubImages();
+    render(<PutBack text={joinImages("Fix the font", [imageId(3), imageId(4)])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Put back" }));
+    expect(screen.getByLabelText("Box")).toHaveValue("Fix the font");
+    expect(screen.getByTestId("ids")).toHaveTextContent(`${imageId(3)},${imageId(4)}`);
+    expect(screen.getAllByRole("img", { name: "Image to send" })).toHaveLength(2);
+  });
+
+  it("puts back images alone", () => {
+    stubImages();
+    render(<PutBack text={joinImages("", [imageId(3)])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Put back" }));
+    expect(screen.getByLabelText("Box")).toHaveValue("");
+    expect(screen.getByTestId("ids")).toHaveTextContent(imageId(3));
+  });
+});

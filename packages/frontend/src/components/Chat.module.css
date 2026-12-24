@@ -71,10 +71,15 @@
   color: var(--color-text-muted);
 }
 
-/* One line high to start, as tall as Send, and growing with what you write; its words at reading size */
-.reply > .input {
+/* The field's place in the row is its @ list's wrapper (components/ui/TextBox.tsx) */
+.reply > .slot {
   grid-row: 2;
   grid-column: 1;
+  min-width: 0;
+}
+
+/* One line high to start, as tall as Send, and growing with what you write; its words at reading size */
+.reply .input {
   min-height: var(--control-height-reply);
   max-height: var(--chat-reply-max-height);
   field-sizing: content;
@@ -114,7 +119,7 @@
 /* A phone: the field and Send are a thumb's height, and the field's words 16px, so iOS doesn't zoom into it. The narrow
    field wraps its placeholder, and grows with what you write, so Send stretches to its height and stays level */
 @media (max-width: 40rem) {
-  .reply > .input,
+  .reply .input,
   .reply .send {
     min-height: var(--target-touch);
   }
@@ -129,7 +134,7 @@
     scroll-margin-bottom: calc(var(--dock-height-phone) + var(--space-3));
   }
 
-  .reply > .input {
+  .reply .input {
     padding-block: calc((var(--target-touch) - 1lh - 2 * var(--border-width)) / 2);
     font-size: var(--text-input-touch);
   }

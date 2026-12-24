@@ -135,3 +135,20 @@ describe("ideaFilled and ideaChanged", () => {
     expect(ideaChanged(saved, "Bigger font", "Other")).toBe(true);
   });
 });
+
+// docs/changelog/2026-12-23-file-list-with-at.md: the Ideas card's panel lists the card's files.
+describe("IdeaPanel's @ list", () => {
+  it("lists the card's files under the Idea box", async () => {
+    const files = vi.spyOn(api, "files").mockResolvedValue({
+      entries: [{ path: "docs/CONCEPT.md", folder: false, hit: [0, 4] }],
+      more: 0,
+      from: "base",
+      projectName: "flux",
+    });
+    setup();
+    await userEvent.type(screen.getByLabelText("Idea"), " @conc");
+    expect(files).toHaveBeenLastCalledWith({ cardId: "c1" }, "conc");
+    const list = await screen.findByRole("listbox");
+    expect(list.closest("[data-place]")).toHaveAttribute("data-place", "below");
+  });
+});

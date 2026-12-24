@@ -37,6 +37,17 @@ export function usePhoneWidth(): boolean {
   return useMedia(PHONE_QUERY);
 }
 
+/**
+ * Where pasting and dropping a picture isn't the way: a finger is the main pointer, or the page has its phone layout.
+ * A box that takes images offers Add a photo there. Not `hover: none`: some Android phones say they can hover.
+ */
+export const PHOTO_QUERY = `(pointer: coarse), ${PHONE_QUERY}`;
+
+/** Whether a box offers Add a photo right now, in place of its "Paste or drop images". */
+export function usePicksPhotos(): boolean {
+  return useMedia(PHOTO_QUERY);
+}
+
 /** Whether the card page is stacked right now (60rem or narrower), following the window. False where `matchMedia` is missing. */
 export function useStackedWidth(): boolean {
   return useMedia(STACKED_QUERY);

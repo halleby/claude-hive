@@ -76,7 +76,7 @@ A **Keep it as built** answer, or one in your own words, first goes to the spec 
 
 **Accept & land on main** accepts the card and lands it in one press: it goes to Ship and lands, or joins the queue, as Land on main does. When the landing can't start, such as for uncommitted work, the press is refused and the card stays in Try it with its app running. It asks first while a step outside the repo waits for your yes, and when the card has no finished setup, as Land on main does. Plain **Accept** moves the card to Ship, where it waits for Land on main.
 
-You press **Send back** with your feedback, which is always words. The spec keeper reads it, and the hive sends the card on without asking:
+You press **Send back** with your feedback: words, images or both, such as a screenshot of the bug. The spec keeper reads it, and the hive sends the card on without asking:
 
 | You write | Goes to |
 | --- | --- |
@@ -183,6 +183,7 @@ One feature, from idea to Done. It carries everything:
 
 - the chat it came from, as a copy, when it began as a project chat;
 - the cards it waits for, or waited for (see Ideas that wait);
+- the images pasted into its idea, its chats, your answers and your feedback, kept with the card until it's deleted, and never on main (see Pasted images);
 - the brief;
 - its size, and every change to it: who gave it (the product owner, or the planner after reading the code) and why;
 - the mockup versions;
@@ -257,6 +258,18 @@ A change to a signed-off spec, made from your Try it feedback. It's a numbered r
 - **Build and Check:** the same developer builds it, together with any bugs from the same feedback. Check's reviewer and the spec keeper know what you asked for in Try it, so a change you asked for is written into the spec and never undone as a mismatch.
 
 An amendment stays open until the card is back in Try it, and a Back to Spec on the way is part of it. Only Send back makes one: Back to Spec from a blocked plan or build outside an amendment is a full revision, with your sign-off.
+
+### Pasted images
+
+You can paste an image, or drop one, into every box where you write to the hive: New idea and an idea's Edit, Make it an idea and Make it phases, a card's chat, a project chat, a question's own words, the box for one you talk over, Narrow the scope and Send back. On a phone, **Add a photo** picks one. A message can be images alone. The session that gets your words sees the images themselves, and so does every later role that gets those words: the product owner sees the idea's sketch, and the spec writer the Refine chat's screenshots. A message carries at most its newest 20 images, and a line says when earlier ones were left out. Sent images show as thumbnails above your words wherever your words show, and open full size with a click. They stay in the hive with their card or chat, and go when it's deleted for good; a card made from a chat has copies of its own. They never land on main: the spec writer puts what matters in them into the spec in words.
+
+### Files with @
+
+Typing `@` in those same boxes, but not in a question's own words, lists the repo's files and folders that match what you type after it, best first. Enter, Tab or a click picks one: a file's path goes into your words in backticks, and the session reads the file itself; a folder opens in the list. A card lists its worktree's files, a project chat your checkout's, and an idea the files on main. A file git ignores, such as an ignored `.env`, is never listed.
+
+### Commands with /
+
+Typing `/` in a card's reply box, a project chat, a question you talk over or Try it's feedback lists what you can run there. The hive's own come first, named after their buttons, such as `/hive:good`: a pick presses the button, with its question if it has one, and sends nothing. **Run the step** and every landing always ask first from the list. In Refine, Mockup, Spec and project chats, Claude Code's commands and your skills follow: a pick writes the name, and the message runs as a turn of its own, after the running one. A command leaves an open question open and takes no images. One that would end or switch the session, or change your settings, such as `/clear` or `/model`, is refused.
 
 ### Rulebook
 

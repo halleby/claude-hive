@@ -42,7 +42,7 @@ and the judging.
 | Part | What it does |
 | --- | --- |
 | **Board engine** | Lanes, card moves, round limits and the loop guard. It reads each role's fixed-format report and decides the next lane. |
-| **Session runner** | Starts, resumes and stops sessions. Applies each role's instructions and model, and runs every session with full access in auto mode. Catches questions through `canUseTool`. |
+| **Session runner** | Starts, resumes and stops sessions. Applies each role's instructions and model, and runs every session with full access in auto mode. Catches questions through `canUseTool`. Turns the image markers in your words into the images themselves as it hands a message to Claude Code, and only it does (`docs/architecture/sessions.md`, Pasted images). |
 | **Project chats** | A project's chat sessions, with no card and no lane: their own tables, turn loop and drafts. Runs in the project's own folder. Binds the chat's tools on every turn: `add_idea`, which adds an idea through `Hive.addIdeaFromChat` when the person asks, and those of `Hive.chatTools`, which list and read the project's cards, add phases, and start or change an idea of the chat. |
 | **Card reads** | `cards/reads.ts`: a project's cards as text, for a session's tools. It reads only. `cardList(projectId, from)` is the list, marked for a chat or for a card's own session; `readCardText(projectId, cardId)` is one card. Past `READ_LIMIT` characters, the spec gives way to a summary from `cards/specSummary.ts`, kept in memory by the spec's hash (`docs/changelog/2026-12-23-project-chat-reads-cards.md`). |
 | **Question router** | Questions in the chat lanes go straight to the page. Questions in hands-off lanes go to the manager ladder. |

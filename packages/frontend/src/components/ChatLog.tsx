@@ -1,14 +1,17 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
+  type FileSource,
   LANES, planWaitWords, stillWaits, wayOnLine, type CardDetail, type CardWaiting, type ChatAuthor, type ChatItem, type PendingItem,
 } from "@hive/shared";
 import { apiWaitLine, limitWaitLine, pausedChatLines, restartWaitLine } from "./waitWords";
 import { ActivityLine } from "./ActivityLine";
+import type { BoxCommands } from "./barCommands";
 import { PendingCard, type AnswerFn } from "./PendingCard";
 import { Button } from "./ui/Button";
 import { ChatBubble } from "./ui/ChatBubble";
 import { Markdown } from "./ui/Markdown";
+import { YourWords } from "./YourWords";
 import styles from "./ChatLog.module.css";
 
 /** The log's line while a turn runs and nothing else shows (docs/specs/2026-11-28-instant-feedback-on-message.md). */
@@ -79,7 +82,11 @@ function ErrorText({ message }: { message: string }) {
  * and a note with a `cardId` links to that card by its first line. A message that directly follows one from the same author is a
  * continued one: its name is kept for screen readers only. A Hive note or an error line ends a run.
  */
-export function ChatItems({ items }: { items: ChatItem[] }) {
+export function ChatItems({ items, lane }: {
+  items: ChatItem[];
+  /** The lane the chat belongs to, for the image viewer's caption ("You · Refine · 10:41"). */
+  lane?: string;
+}) {
   return items.map((item, index) => {
     if (item.kind !== "message") return <ChatLine key={item.id} item={item} />;
     const prev = items[index - 1];
@@ -90,6 +97,10 @@ export function ChatItems({ items }: { items: ChatItem[] }) {
           <CardNote text={item.text} cardId={item.cardId} />
         ) : item.from === "hive" ? (
           item.text
+        ) : item.from === "you" ? (
+          <YourWords text={item.text} caption={{ who: "You", lane, at: item.at }}>
+            {(words) => <Markdown variant="chat">{words}</Markdown>}
+          </YourWords>
         ) : (
           <Markdown variant="chat">{item.text}</Markdown>
         )}
@@ -149,6 +160,10 @@ interface Props {
   onError: (message: string) => void;
   /** Where a pending item's answer goes; the card's own endpoint when left out. */
   answer?: AnswerFn;
+  /** The files a waiting question's Chat about this box lists after @: the card's, or the project chat's. */
+  files?: FileSource;
+  /** What that box lists after `/`; left out, it lists nothing. */
+  commands?: BoxCommands;
   /** Chat about this, pressed: puts the cursor in the chat's reply box. */
   onTalk?: () => void;
   /**
@@ -163,6 +178,8 @@ interface Props {
   framed?: boolean;
   /** What the log says while it has nothing in it. */
   emptyText?: string;
+  /** The lane the chat belongs to, for the image viewer's caption. */
+  lane?: string;
 }
 
 export interface ChatLogHandle {
@@ -187,7 +204,7 @@ function useSecondClock(active: boolean): number {
  * you're there, and flags what arrived while you were scrolled up.
  */
 export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
-  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, onTalk, leadOutside = false, questionOutside = false, framed, emptyText },
+  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, files, commands, onTalk, leadOutside = false, questionOutside = false, framed, emptyText, lane },
   ref,
 ) {
   const now = useSecondClock(waiting?.kind === "api");
@@ -297,7 +314,7 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
   return (
     <div className={styles.logBox} data-framed={framed || undefined}>
       <div className={styles.log} role="log" aria-live="polite" ref={logRef} onScroll={onLogScroll}>
-        <ChatItems items={shown} />
+        <ChatItems items={shown} lane={lane} />
         {streaming ? (
           <ChatBubble from={streamingFrom} streaming continued={streamingContinued}>
             {streamingFrom === "hive" ? streaming : <Markdown variant="chat">{streaming}</Markdown>}
@@ -313,7 +330,7 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
         ))}
         {drawnPending ? (
           <div ref={questionRef}>
-            <PendingCard item={drawnPending} onError={onError} answer={answer} paused={isPaused} onTalk={onTalk} />
+            <PendingCard item={drawnPending} onError={onError} answer={answer} files={files} commands={commands} paused={isPaused} onTalk={onTalk} />
           </div>
         ) : null}
         {empty && emptyText ? <p className={styles.empty}>{emptyText}</p> : null}

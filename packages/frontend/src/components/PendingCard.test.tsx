@@ -688,3 +688,23 @@ describe("PendingCard, paused", () => {
     expect(screen.getByRole("button", { name: "Deny" })).toBeDisabled();
   });
 });
+
+// docs/changelog/2026-12-23-file-list-with-at.md: the talk box lists the files it's given.
+describe("PendingCard's talk box @ list", () => {
+  it("passes on the card's source", async () => {
+    const source = { cardId: "c1" };
+    const files = vi.spyOn(api, "files").mockResolvedValue({ entries: [{ path: "docs/CONCEPT.md", folder: false, hit: [0, 4] }], more: 0, from: "worktree", projectName: "flux" });
+    render(<PendingCard item={{ ...question, talking: true } as PendingItem} files={source} onError={() => {}} answer={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Your message"), "@conc");
+    expect(files).toHaveBeenLastCalledWith(source, "conc");
+    const list = await screen.findByRole("listbox");
+    expect(list.closest("[data-place]")).toHaveAttribute("data-place", "below");
+  });
+
+  it("lists nothing without a source", async () => {
+    const files = vi.spyOn(api, "files").mockResolvedValue({ entries: [{ path: "docs/CONCEPT.md", folder: false, hit: [0, 4] }], more: 0, from: "worktree", projectName: "flux" });
+    render(<PendingCard item={{ ...question, talking: true } as PendingItem} onError={() => {}} answer={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Your message"), "@conc");
+    expect(files).not.toHaveBeenCalled();
+  });
+});

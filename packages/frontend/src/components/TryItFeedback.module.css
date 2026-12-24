@@ -21,6 +21,11 @@
   justify-content: flex-end;
 }
 
+/* The box's slot is its @ list's wrapper (components/ui/TextBox.tsx), as wide as the box. */
+.feedbackSlot {
+  width: 100%;
+}
+
 .feedback {
   width: 100%;
   min-height: 6rem;

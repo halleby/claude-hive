@@ -16,6 +16,7 @@ import { useForYou } from "./forYou";
 import { fromHome } from "./fromForYou";
 import { greyedReason, LANE_ACTION_CALLS, useStillAsking, type LaneActionCall } from "./laneActions";
 import { ConfirmRow } from "./ConfirmRow";
+import { hiveCommandsOf } from "./hiveCommands";
 import { LandConfirm } from "./LandConfirm";
 import { usePhoneWidth } from "./phone";
 import { useRemote } from "./remote";
@@ -24,6 +25,7 @@ import { VersionList } from "./MockupPanel";
 import { PauseSwitch } from "./PauseSwitch";
 import { PendingCard } from "./PendingCard";
 import { Markdown } from "./ui/Markdown";
+import { YourWords } from "./YourWords";
 import styles from "./ForYouEntry.module.css";
 
 const KIND_LABEL: Partial<Record<ForYouKind, string>> = {
@@ -147,7 +149,9 @@ function TheIdea({ text }: { text: string | null }) {
   return (
     <section className={styles.whatYouGet} aria-label="The idea">
       <h3 className={styles.whatYouGetLabel}>The idea</h3>
-      <p className={styles.ideaText}>{text}</p>
+      <YourWords text={text} caption={{ who: "You", lane: "ideas" }}>
+        {(words) => <p className={styles.ideaText}>{words}</p>}
+      </YourWords>
     </section>
   );
 }
@@ -457,6 +461,12 @@ export function ForYouEntry({
             item={item.pending}
             onError={setError}
             placement="entry"
+            files={{ cardId: item.card.id }}
+            commands={{
+              hive: hiveCommandsOf(actions, (action) => void press(action, false, true)),
+              // Only a question you talk over has a box here, and its turn takes no command of Claude Code's.
+              claude: null,
+            }}
             // Chat about this closes the question, and the card page opens on the box you write in.
             answer={async (id, body) => {
               await api.answer(id, body);

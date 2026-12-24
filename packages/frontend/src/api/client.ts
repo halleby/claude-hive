@@ -4,6 +4,10 @@ import type {
   AddProjectBody,
   AddProjectResponse,
   FolderCompletions,
+  FileMatches,
+  FileSource,
+  CommandList,
+  CommandSource,
   AnswerBody,
   ChatAnswerBody,
   ApiError,
@@ -98,6 +102,11 @@ export class NoAnswerError extends Error {
 }
 
 const notPairedListeners = new Set<() => void>();
+
+/** The URL the hive serves a pasted image at (docs/changelog/2026-12-23-pasted-images.md). */
+export function imageUrl(id: string): string {
+  return `/api/images/${encodeURIComponent(id)}`;
+}
 
 /**
  * Called whenever the hive answers 401 with `paired: false`: a phone signed out on the desktop
@@ -234,12 +243,28 @@ export const api = {
   // Both return the whole board, with the project as it now stands.
   addProject: (body: AddProjectBody) => request<AddProjectResponse>("POST", "/projects", body),
   folders: (path: string) => request<FolderCompletions>("GET", `/folders?path=${encodeURIComponent(path)}`),
+  // A box's / list: the commands Claude Code reports for a card's worktree or a project's checkout.
+  commands: (source: CommandSource) =>
+    request<CommandList>(
+      "GET",
+      "cardId" in source ? `/cards/${encodeURIComponent(source.cardId)}/commands` : `/projects/${encodeURIComponent(source.projectId)}/commands`,
+    ),
+  // A box's @ list: the best matches for `query` in a card's or a project's files.
+  files: (source: FileSource, query: string) =>
+    request<FileMatches>(
+      "GET",
+      "cardId" in source
+        ? `/cards/${encodeURIComponent(source.cardId)}/files?q=${encodeURIComponent(query)}`
+        : `/projects/${encodeURIComponent(source.projectId)}/files?from=${encodeURIComponent(source.from)}&q=${encodeURIComponent(query)}`,
+    ),
   checkProject: (id: string) => request<BoardResponse>("POST", `/projects/${encodeURIComponent(id)}/check`),
   // The Projects page: the list, a new color (answers with the project), what removing would delete, and removing.
   listProjects: () => request<ProjectsResponse>("GET", "/projects"),
   /** Home's drop: the shown projects in their new order. Answers every project in the order the hive now holds. */
   reorderProjects: (ids: string[]) =>
     request<ProjectsResponse>("PUT", "/projects/order", { projectIds: ids } satisfies ReorderProjectsBody),
+  /** Uploads an image, in base64, as a pending image; a send claims it by its marker. */
+  uploadImage: (data: string) => request<{ id: string }>("POST", "/images", { data }),
   updateProject: (id: string, body: Pick<UpdateProjectBody, "color" | "icon" | "landByItself">) =>
     request<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, body satisfies UpdateProjectBody),
   projectIdeas: (id: string) => request<ProjectIdeas>("GET", `/projects/${encodeURIComponent(id)}/ideas`),

@@ -15,16 +15,17 @@ import type {
   BinCardResult, BinEntry, RestoreResult,
   SessionFeed, SessionSummary, RideRole, TranscriptState, CardTokens, CardVisits,
   AmendmentInfo, AnswerBody, BoardResponse, Brief, Bug, CardDetail, CardHistory, CardSummary, CardWaiting, ChatAuthor, ChatItem, CheckRound, ErrorAction,
-  AcceptBody, ExplainedIssue, FeedbackBody, FileChange, ForYouChat, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
+  AcceptBody, ExplainedIssue, FeedbackBody, FileChange, FileMatches, FileSource, ForYouChat, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
   LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, MockupVersion, PendingItem, Plan, ProjectColor, ProjectIcon, ProjectIdeas, ProjectRemoval, ProjectsResponse,
   ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, StatsView, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
   RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
   SeedRun, TesterRound, BriefResult, CardResult, CardResultView, ForYouResult, OwedStep, ResultOutput, ResultStep, StepRecord, StepRun,
-  StepWhen, WayOut,
+  StepWhen, WayOut, ClaudeCommand, CommandList, CommandSource,
 } from "@hive/shared";
 import {
-  CARD_PORTS, LANES, START_OR_CLOSE, canChatAbout, isTalk, isTalking, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
+  CARD_PORTS, FILE_MATCH_LIMIT, LANES, START_OR_CLOSE, canChatAbout, isTalk, isTalking, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
+  imageMarker, imagesAsWords, joinImages, splitImages, hasImages, COMMAND_WITHOUT_IMAGES, commandWord, isHiveWord, refusedCommand, takeFollowUp,
   deletedWith, startWaitReason, waitingChain, waitProject, waitsLeft, waitsOver, BIN_MS, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
   howToVerify, whatYouGet, PROJECT_ICONS, fillSlots, NO_BRIEF, resultOf, goesToPath, nextStep, owedSteps,
@@ -58,6 +59,7 @@ import {
 import { isProjectColor, isProjectIcon, nextProjectColor, nextProjectIcon } from "./db/projectColor";
 import type { EventHub } from "./events";
 import { classifyFolder, type FolderClass } from "./projects/folders";
+import { prepareFiles, ProjectFiles, searchFiles } from "./projects/files";
 import { applyChecklistChange } from "./sessions/checklist";
 import { describeHiveTool, type HiveToolName } from "./sessions/hiveTools";
 import { buildFeed, newestModel } from "./sessions/feed";
@@ -72,6 +74,7 @@ import type {
   Role, RunningTurn, SessionRunner, SizeCardInput, ToolDecision, TranscriptReader,
   TrustProbe, TurnOutcome, TurnUsage,
 } from "./sessions/types";
+import { ImageStore } from "./images/store";
 import { readSpec, reviewState, SpecWatch, specPathFor } from "./spec";
 import { reviewNote } from "./spec/reviewNote";
 import { MARKED_DONE_SAID, recordLine, verifierSaid } from "./spec/record";
@@ -128,6 +131,10 @@ export interface GitService {
   mainBase(root: string, origin?: boolean): Promise<MainBase>;
   /** The base as last fetched, never fetching: for the removal preview's count. */
   knownBase(root: string): Promise<"origin/main" | "main">;
+  /** The files git doesn't ignore in a folder; a folder's path ends in "/". Never throws. */
+  listFiles(dir: string): Promise<{ path: string; folder: boolean }[]>;
+  /** The files committed at a ref of the repo at `root`. Never throws. */
+  listTreeFiles(root: string, ref: string): Promise<{ path: string; folder: boolean }[]>;
   hasOrigin(root: string): Promise<boolean>;
   squashTree(root: string, baseRef: string, branch: string): Promise<SquashResult>;
   commitTree(root: string, tree: string, parent: string, message: string): Promise<string>;
@@ -333,6 +340,16 @@ export interface HiveDeps {
   camera?: MockupCamera;
   /** The hive's own address, for the mockup links in the tester's message. server.ts passes it. */
   hiveUrl?: string;
+  /**
+   * Pasted images (docs/changelog/2026-12-23-pasted-images.md): server.ts passes the one the runner and the chats share;
+   * without it, a store in the hive's data folder is made on first use.
+   */
+  images?: ImageStore;
+  /**
+   * Claude Code's command list for a folder, read without a turn (docs/changelog/2026-12-23-command-list-with-slash.md):
+   * server.ts passes `SdkCommandLists`; without it, every folder has none.
+   */
+  commands?: { list(dir: string): Promise<ClaudeCommand[]> };
   /**
    * How long Park waits for the turns it stopped to end before it commits the checkpoint anyway. Thirty seconds unless a
    * test says otherwise (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md, Open questions).
@@ -1181,6 +1198,49 @@ export function heldMessageLine(hold: Hold | null): string {
   return `The ${limitWords(hold?.type)} holds, so this is sent ${whenItLifts(hold)}. Retry all sends it now.`;
 }
 
+/**
+ * A message that starts with one of the hive's actions, `/hive:good`, which the page presses itself: none reaches a
+ * session (docs/changelog/2026-12-23-command-list-with-slash.md). Null for any other message, one of the hive's
+ * words included.
+ */
+export function hiveWordRefusal(text: string): string | null {
+  const word = commandWord(text);
+  return word !== null && isHiveWord(word) ? `/${word} is one of the hive's actions: pick it from the list / opens.` : null;
+}
+
+/**
+ * Why a command typed out can't reach the session, before anything is written: `/hive:`, a refused command, or a
+ * command with images. `who` is the session in words ("the product owner", "this chat"); `keeps` what keeps it. Null
+ * when the message may go on to the place's own checks.
+ */
+export function commandRefusal(text: string, who: string, keeps: string): string | null {
+  const hiveWord = hiveWordRefusal(text);
+  if (hiveWord) return hiveWord;
+  const word = commandWord(text);
+  if (word === null) return null;
+  const refused = refusedCommand(word);
+  if (refused) return `/${word} ${refused.why.replaceAll("{who}", who).replaceAll("{keeps}", keeps)}`;
+  return hasImages(text) ? COMMAND_WITHOUT_IMAGES : null;
+}
+
+/** A command while a retry waits for the plan's limit: it can't be appended to the held message. */
+export function commandHeldLine(hold: Hold, who: string, word: string): string {
+  return `The ${limitWords(hold.type)} holds, and ${who} carries on when it lifts. Run /${word} after that.`;
+}
+
+/** A command while the restart's gate is up: a held message is joined by the words after it, and a command can't be. */
+export function commandAtRestart(word: string): string {
+  return `The hive is about to restart. Run /${word} after that.`;
+}
+
+/**
+ * Whether a message joins the one already held for the restart, as words do. A command runs on its own, so neither it
+ * nor what follows it is ever joined to another message.
+ */
+export function joinsHeld(held: string, message: string): boolean {
+  return commandWord(held) === null && commandWord(message) === null;
+}
+
 /** One thing the lift runs: a waiting card's carry-on or a pending retry, ordered by when it began to wait. */
 interface RetryEntry {
   at: string;
@@ -1415,6 +1475,8 @@ export class Hive {
   private testerStopWaits = new Set<string>(); // card ids whose waiting tester you stopped: the setup's end stops it
   private appFailures = new Map<string, TesterRound["app"]>(); // card id → the processes that didn't come up for the tester
   private tempDataDir: string | null = null; // the data folder a hive without `dataDir` made
+  private projectFiles: ProjectFiles; // the @ list's files, kept a few seconds
+  private ownImages: ImageStore | null = null; // the image store a hive without `images` made
   // Park (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md)
   private parking = new Set<string>(); // card ids being parked: the hive's own starters stand down for them
   private branchSweep: ReturnType<typeof setInterval> | null = null; // the Dropped cards' branch sweep, every 6 hours
@@ -1433,6 +1495,7 @@ export class Hive {
   private readonly cardReads: CardReads;
 
   constructor(private deps: HiveDeps) {
+    this.projectFiles = new ProjectFiles(deps.git);
     this.mainWrites = deps.mainWrites ?? new MainWrites();
     this.testQueue = deps.testQueue ?? new TestQueue();
     this.ports = deps.ports ?? fakePorts();
@@ -2203,6 +2266,47 @@ export class Hive {
   }
 
   /**
+   * The files an @ list searches (docs/changelog/2026-12-23-file-list-with-at.md): a card's worktree
+   * while it has one, else its project's main (an idea, a parked or a landed card); a project's checkout or its main.
+   * A git that can't answer gives an empty list, never an error.
+   */
+  async filesFor(source: FileSource, query: string): Promise<FileMatches> {
+    let projectId: string;
+    let from: FileMatches["from"];
+    let worktree: string | null = null;
+    if ("cardId" in source) {
+      const card = this.db.getCard(source.cardId);
+      if (!card || this.deleting.has(card.id)) throw new HttpError(404, "No such card.");
+      projectId = card.projectId;
+      worktree = card.worktreePath || null;
+      from = worktree ? "worktree" : "base";
+    } else {
+      projectId = source.projectId;
+      from = source.from;
+    }
+    const project = this.db.getProject(projectId);
+    if (!project || this.removingProjects.has(projectId)) throw new HttpError(404, "No such project.");
+    const dir = worktree ?? (from === "checkout" ? project.path : null);
+    const list = await (dir ? this.projectFiles.worktree(dir) : this.projectFiles.base(project.path)).catch(() => prepareFiles([]));
+    return { ...searchFiles(list, query, FILE_MATCH_LIMIT), from, projectName: project.name };
+  }
+
+  /**
+   * The commands a `/` list offers (docs/changelog/2026-12-23-command-list-with-slash.md): Claude Code's own for a card's
+   * worktree, none while it has no worktree, or for a project's checkout, where its chats run.
+   */
+  async commandsFor(source: CommandSource): Promise<CommandList> {
+    const card = "cardId" in source ? this.db.getCard(source.cardId) : null;
+    if ("cardId" in source && (!card || this.deleting.has(card.id))) throw new HttpError(404, "No such card.");
+    const projectId = "cardId" in source ? card!.projectId : source.projectId;
+    const project = this.db.getProject(projectId);
+    // A project being removed is gone to its cards' lists too: no read starts in a worktree about to go.
+    if (!project || this.removingProjects.has(projectId)) throw new HttpError(404, "No such project.");
+    const dir = !card ? project.path : this.hasWorktree(card) ? card.worktreePath! : null;
+    return { commands: dir && this.deps.commands ? await this.deps.commands.list(dir) : [] };
+  }
+
+  /**
    * What removing the project would delete (GET /api/projects/:id/removal): its cards, and how many of them have work
    * that isn't on main. Nothing fetches, so the confirm opens at once; the count is a warning, not a promise.
    */
@@ -2322,7 +2426,7 @@ export class Hive {
       // The project's chats go too, once its cards have: their rows reference the project.
       for (const chat of this.db.listChats(projectId)) {
         if (this.deps.chats) this.deps.chats.delete(chat.id);
-        else this.db.deleteChat(chat.id);
+        else this.images.unlink(this.db.deleteChat(chat.id));
       }
       this.db.deleteProject(projectId);
     } catch (error) {
@@ -2529,7 +2633,10 @@ export class Hive {
   private editIdeaFromChat(chatId: string, input: EditIdeaInput): string {
     const card = this.ideaOfChat(chatId, input.card);
     const title = (input.title ?? card.ideaTitle).trim();
-    const text = (input.text ?? card.ideaText).trim();
+    // The chat reads the idea's images as "(image)", so its new words keep them: only the Ideas page takes one out.
+    const { ids } = splitImages(card.ideaText);
+    const words = ids.length ? input.text?.replace(/(?:\s*\(image\))+\s*$/, "") : input.text;
+    const text = words === undefined ? card.ideaText : joinImages(words, ids);
     const waitsFor = waitIds(input.waitsFor) ?? card.waitsFor;
     const waitsChanged = waitsFor.length !== card.waitsFor.length || waitsFor.some((id) => !card.waitsFor.includes(id));
     const replaced: ReplacedIdea = {
@@ -2559,7 +2666,9 @@ export class Hive {
     this.db.transaction(() => {
       for (const item of said(this.db.chatItems(chatId))) {
         if (item.kind !== "message" || item.at < newest || (item.at === newest && skip-- > 0)) continue;
-        const copy: ChatItem = { kind: "message", id: randomUUID(), at: item.at, from: item.from, text: item.text };
+        // The copy's images are the card's own, as writeIdea makes them: deleting the chat leaves them whole.
+        const text = this.images.cloneInto(item.text, { kind: "card", id: cardId });
+        const copy: ChatItem = { kind: "message", id: randomUUID(), at: item.at, from: item.from, text };
         this.db.addEvent(cardId, "chat", { from: copy.from, text: copy.text, lane: "ideas" }, copy.id, copy.at);
         added.push(copy);
       }
@@ -2598,6 +2707,8 @@ export class Hive {
   private writeIdea(
     id: string, projectId: string, title: string, text: string, fromChat: string | null, waitsFor: string[],
   ): void {
+    // The idea's own images are the new card's; a refusal rolls the add back (docs/changelog/2026-12-23-pasted-images.md).
+    this.claimImages(id, text);
     this.db.insertCard({
       id, projectId, title: title.trim(), ideaTitle: title.trim(), ideaText: text.trim(), lane: "ideas",
       state: "needs-you", branch: null, worktreePath: null, brief: null, moveError: null,
@@ -2606,10 +2717,12 @@ export class Hive {
       chatId: fromChat, waitsFor,
     });
     if (fromChat === null) return;
-    // Messages only, never the hive's notes or error lines; each copy keeps its time and gets an id of its own.
+    // Messages only, never the hive's notes or error lines; each copy keeps its time and gets an id of its own. Its
+    // images are cloned for the card, so deleting the chat leaves the card's copy whole.
     for (const item of this.db.chatItems(fromChat)) {
       if (item.kind !== "message" || (item.from !== "you" && item.from !== "project-chat")) continue;
-      this.db.addEvent(id, "chat", { from: item.from, text: item.text, lane: "ideas" }, randomUUID(), item.at);
+      const text = this.images.cloneInto(item.text, { kind: "card", id });
+      this.db.addEvent(id, "chat", { from: item.from, text, lane: "ideas" }, randomUUID(), item.at);
     }
   }
 
@@ -2696,6 +2809,8 @@ export class Hive {
     this.checkWaitPicks(added, id, after.length);
     const wasReady = waitsOver(this.waitLinks(card));
     this.db.transaction(() => {
+      // An image the edit drops stays with the card until it's deleted.
+      this.claimImages(id, text);
       this.db.updateCard(id, { ideaTitle: title, ideaText: text, title, waitsFor: after });
       if (!wasReady) this.restartReady([id]);
     });
@@ -2747,7 +2862,7 @@ export class Hive {
         for (const card of own.filter((c) => c.lane === "ideas")) {
           const left = waitsLeft(this.waitLinks(card));
           if (left.length === 0) {
-            ready.push({ id: card.id, title: card.title, text: card.ideaText, parked: (parks.get(card.id) ?? 0) > 0 });
+            ready.push({ id: card.id, title: card.title, text: imagesAsWords(card.ideaText), parked: (parks.get(card.id) ?? 0) > 0 });
           } else {
             waiting.push({ title: card.title, waitsFor: left.map((link) => link.title!) });
           }
@@ -3664,6 +3779,7 @@ export class Hive {
     if (!writer) throw new HttpError(409, "This card has no spec writer to go back to.");
     const amendment = this.openAmendment(card);
     const options = this.checkedOptions(LANE_ROLE.spec!);
+    this.claimImages(cardId, text);
     return this.oneMoveAtATime(cardId, async () => {
       // History reads what you cut from the leaving lane's `narrow` event (docs/architecture/data-model.md).
       const settled = await this.leaveForRevision(card, "spec", amendment ? {} : { feedback: null, keeperFixes: null }, {
@@ -4265,11 +4381,13 @@ export class Hive {
     // What the deleted cards waited for, whose waitedBy loses them; and the cards that lose a wait, of which an idea
     // that waits for nothing more is ready from now.
     const waited = [cardId, ...chain].flatMap((id) => this.db.getCard(id, { binned: true })?.waitsFor ?? []);
+    const images = this.imagesOf([cardId, ...chain]);
     const freed = this.db.transaction(() => {
       const changed = this.db.deleteCards([cardId, ...chain]);
       this.restartReady(changed);
       return changed;
     });
+    this.images.unlink(images);
     this.pulse.dropCard(cardId);
     for (const id of [cardId, ...chain]) {
       this.reviews.delete(id);
@@ -4665,6 +4783,7 @@ export class Hive {
     const specText = card.specPath && card.worktreePath ? readSpec(card.worktreePath, card.specPath).text : null;
     const ideaBranches = [...new Set(chain.flatMap((id) => this.parkedBranches(id)))];
     const waited = chain.flatMap((id) => this.db.getCard(id)?.waitsFor ?? []);
+    const images = this.imagesOf(chain);
     return this.windDown(card, { name: "Drop", verb: "Dropped" }, ({ removalFailed, worktree }) => {
       const at = new Date().toISOString();
       const kept = card.branch ?? "its branch";
@@ -4695,6 +4814,7 @@ export class Hive {
         freed = [...changed, ...this.db.dropWaitsOn(cardId)].filter((id) => !chain.includes(id));
         this.restartReady(freed);
       });
+      this.images.unlink(images);
       if (removalFailed && worktree) {
         this.addNote(cardId, "done", `Drop couldn't remove the folder ${worktree}. Remove it by hand once nothing uses it.`);
       }
@@ -4947,8 +5067,13 @@ export class Hive {
     // Before your line or any note is written: no session could take the message.
     this.refuseWithoutWorktree(card);
     const session = this.requireLaneSession(cardId);
+    // A command is refused before anything is written, and otherwise goes as a message of its own that leaves an open
+    // question open (docs/changelog/2026-12-23-command-list-with-slash.md).
+    this.refuseCommand(card, session, text, "talk");
+    const command = commandWord(text) !== null;
     const open = this.db.openPendingFor(cardId);
     const answersQuestion = open?.item.kind === "question";
+    this.claimImages(cardId, text);
 
     // While a review runs or is being applied, the spec mustn't change outside it (spec: Review).
     if (card.lane === "spec") {
@@ -4964,8 +5089,9 @@ export class Hive {
     }
 
     // A message sent while a question waits talks it over, as Chat about this does: the question closes unanswered.
-    // It returns before the amendment takeover below, so chatting doesn't take an amendment over either.
-    if (open && canChatAbout(open.item)) {
+    // It returns before the amendment takeover below, so chatting doesn't take an amendment over either. A command
+    // talks nothing over: it waits behind the question.
+    if (!command && open && canChatAbout(open.item)) {
       this.answer(open.id, { chat: text.trim() });
       return;
     }
@@ -4973,7 +5099,7 @@ export class Hive {
     // its questions doesn't (docs/specs/2026-11-28-try-it-send-back.md, After the amendment turn). The note goes in before
     // your line, so the page's Esc, which walks back from the reply to your line and stops at any hive line, still finds
     // the message the reply answers (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md, What comes back).
-    if (!answersQuestion) {
+    if (!answersQuestion || command) {
       const amendment = card.lane === "spec" ? this.openAmendment(card) : null;
       // With no amendment turn running (its turn failed and waits for Retry), this message starts an ordinary Spec turn:
       // the amendment leaves `amending`, so that turn's end, and a review applied after it, aren't read as the amendment's.
@@ -4987,12 +5113,14 @@ export class Hive {
     }
     this.addChat(cardId, card.lane, "you", text.trim());
     // A question asked while a review is applied takes the message as its answer (docs/specs/2026-11-29-chat-about-this.md).
-    if (open && open.item.kind === "question") {
+    // A command answers nothing.
+    if (!command && open && open.item.kind === "question") {
       const answers = Object.fromEntries(open.item.questions.map((q) => [q.question, text.trim()]));
       this.answer(open.id, { answers }, { alreadyInChat: true });
       return;
     }
-    this.deliver(cardId, session.id, this.withPickLine(card, text.trim()));
+    // A line before a command would make it words, so a pick is told with the next message of words.
+    this.deliver(cardId, session.id, command ? text.trim() : this.withPickLine(card, text.trim()));
   }
 
   /**
@@ -5055,6 +5183,7 @@ export class Hive {
       }
     }
 
+    if (isAnswers(body)) this.claimImages(pending.cardId, ...Object.values(body.answers));
     this.db.setPendingAnswer(itemId, body);
     this.emitNextPending(pending.cardId);
     // Your answer stays in the chat however it was given, since the question card goes once it's answered.
@@ -5082,6 +5211,9 @@ export class Hive {
       this.waiters.delete(itemId);
       this.setState(pending.cardId, this.stillAsked(pending.cardId) ? "needs-you" : "working");
       waiter.resolve(body);
+      // A tool result is only text: the answer's images follow as a message that joins the running turn.
+      const images = pending.item.kind === "question" && isAnswers(body) ? imagesFollowUp(pending.item.questions, body) : null;
+      if (images) this.deliver(pending.cardId, pending.sessionId, images);
       return;
     }
     // The turn that asked is gone (a restart, or its canUseTool call was aborted): the answer goes to the session
@@ -5143,7 +5275,17 @@ export class Hive {
       throw new HttpError(400, "You can't chat about this. Answer it instead.");
     }
     const { questions } = pending.item;
-    const lane = this.db.getSession(pending.sessionId)?.lane ?? this.requireCard(pending.cardId).lane;
+    const session = this.db.getSession(pending.sessionId);
+    const lane = session?.lane ?? this.requireCard(pending.cardId).lane;
+    // A command leaves the question open, with no note and no result for the turn that asked: it waits behind the
+    // question, or starts a turn of its own when that turn is gone (docs/changelog/2026-12-23-command-list-with-slash.md).
+    if (session) this.refuseCommand(this.requireCard(pending.cardId), session, text, this.chatWording(pending.cardId, lane));
+    if (session && commandWord(text) !== null) {
+      if (!opts.alreadyInChat) this.addChat(pending.cardId, lane, "you", text);
+      this.deliver(pending.cardId, pending.sessionId, text);
+      return;
+    }
+    this.claimImages(pending.cardId, text);
     this.db.setPendingAnswer(pending.id, { chat: text });
     this.emitNextPending(pending.cardId);
     // Chat about this's press noted it already.
@@ -5155,6 +5297,8 @@ export class Hive {
       this.waiters.delete(pending.id);
       this.setState(pending.cardId, this.stillAsked(pending.cardId) ? "needs-you" : "working");
       waiter.resolve({ chat: text });
+      const images = imagesFollowUp(questions, { chat: text });
+      if (images) this.deliver(pending.cardId, pending.sessionId, images);
       return;
     }
     const wording = this.chatWording(pending.cardId, lane);
@@ -5187,6 +5331,41 @@ export class Hive {
   private chatWording(cardId: string, lane: Lane): ChatWording {
     const card = this.db.getCard(cardId);
     return CHAT_LANES.includes(lane) && !(card && this.amending(card)) ? "talk" : "ask-again";
+  }
+
+  /**
+   * The rules for a message that starts with a command, checked before anything is written: no `/hive:`, no refused
+   * command, no images, not where the turn must end with its report (`ask-again`), not while a hands-off turn runs on
+   * the session, and not where it would be joined to a stored message: while a retry waits for the plan's limit, while
+   * the hive is about to restart, and before the session's opening turn has run
+   * (docs/changelog/2026-12-23-command-list-with-slash.md).
+   */
+  private refuseCommand(card: CardRow, session: SessionRow, text: string, wording: ChatWording): void {
+    const role = this.whoOf(card, session);
+    const refusal = commandRefusal(text, `the ${role}`, ", which the card keeps for the whole lane");
+    if (refusal) throw new HttpError(400, refusal);
+    const word = commandWord(text);
+    if (word === null) return;
+    if (wording === "ask-again") {
+      throw new HttpError(409, `The ${role} has to finish its turn with a report: chat in words, or answer.`);
+    }
+    const running = this.turns.has(session.id);
+    if (running && this.waitsOnApi(card, session)) {
+      const then = `then run /${word}.`;
+      const amendment = this.amending(card);
+      throw new HttpError(409,
+        card.judging?.kind === "send-back" ? `Wait for the spec keeper to finish reading your feedback, ${then}`
+        : card.judging ? `Wait for the spec keeper to finish judging, ${then}`
+        : amendment && !amendment.takenOver ? `Wait for the spec writer to finish the amendment, ${then}`
+        : card.reviewApplying ? `Wait for the spec writer to finish applying the review, ${then}`
+        : `Wait for the ${role} to finish its turn, ${then}`);
+    }
+    const hold = this.hold.standing();
+    if (session.retryOnLift && hold) throw new HttpError(409, commandHeldLine(hold, `the ${role}`, word));
+    if (this.deps.gate?.up || this.db.heldForSession(session.id)) throw new HttpError(409, commandAtRestart(word));
+    if (!running && session.lastMessage && !this.db.lastTurnFor(session.id)) {
+      throw new HttpError(409, `The ${role}'s first turn hasn't run yet. Press Retry, then run /${word}.`);
+    }
   }
 
   async stop(cardId: string): Promise<void> {
@@ -5672,7 +5851,8 @@ export class Hive {
     return [
       CARD_LIST_HEAD,
       "",
-      ...listed.map((c) => `- ${c.id}: “${c.title}” (${name(c.lane)}). The idea: ${c.ideaText.trim()}`),
+      // Another card's images stay with it: its idea's markers are words here (docs/changelog/2026-12-23-pasted-images.md).
+      ...listed.map((c) => `- ${c.id}: “${c.title}” (${name(c.lane)}). The idea: ${imagesAsWords(c.ideaText).trim()}`),
     ].join("\n");
   }
 
@@ -6868,6 +7048,11 @@ export class Hive {
     // A lane after a failed pick sends the words that pick was reading.
     const text = typed || (lane ? card.sendBack?.text ?? "" : "");
     if (!text) throw new HttpError(400, "Write what's wrong first.");
+    // `/hive:accept` is one of the actions beside Send back, never feedback.
+    const hiveWord = hiveWordRefusal(text);
+    if (hiveWord) throw new HttpError(400, hiveWord);
+    // Words with images alone are feedback too; their images are the card's from here on.
+    this.claimImages(cardId, text);
     if (lane) return this.sendBackTo(cardId, lane, text, null);
     return this.startSendBack(cardId, text);
   }
@@ -7001,7 +7186,7 @@ export class Hive {
       this.emitIssues(cardId);
       this.emitCard(cardId);
       this.watchSpec(cardId);
-      this.addNote(cardId, "spec", `Amendment ${amendment.n}, from your Try it feedback: ${text}`);
+      this.addNote(cardId, "spec", `Amendment ${amendment.n}, from your Try it feedback: ${imagesAsWords(text)}`);
       if (reading) this.addNote(cardId, "spec", readingNote(reading.reason, reading.points));
       this.startAmendment(cardId, amendment, { kind: "tryit", settled });
       return this.summary(cardId);
@@ -8565,7 +8750,9 @@ export class Hive {
 
       const role = this.deps.role(roleName); // a broken role file fails here, before the merge
       const card = this.requireCard(cardId);
-      if (feedback) this.addNote(cardId, "build", `Sent back from ${card.shipAfterCheck ? "Ship" : "Try it"}: ${feedback}`);
+      if (feedback) {
+        this.addNote(cardId, "build", `Sent back from ${card.shipAfterCheck ? "Ship" : "Try it"}: ${imagesAsWords(feedback)}`);
+      }
       if (smallBugs.bugs.length) {
         this.addNote(cardId, "build",
           `${count(smallBugs.bugs.length, "small bug", "small bugs")} from Check ${smallBugs.bugs.length === 1 ? "rides" : "ride"} along.`);
@@ -9291,6 +9478,26 @@ export class Hive {
   }
 
   // ---------- Check's tester (docs/specs/2026-12-02-tester-in-check-for-web-apps.md) ----------
+
+  /** The image store: `images`, or one in the hive's data folder, made on first use. The image routes use it too. */
+  get images(): ImageStore {
+    if (this.deps.images) return this.deps.images;
+    this.ownImages ??= new ImageStore({ db: this.db, dir: join(this.dataDir(), "images"), log: (m) => this.log(m) });
+    return this.ownImages;
+  }
+
+  /**
+   * Claims the images your words name for the card, before or inside the write of the words, so a refusal ("An image
+   * in it is gone.") stores nothing (docs/changelog/2026-12-23-pasted-images.md).
+   */
+  private claimImages(cardId: string, ...texts: unknown[]): void {
+    for (const text of texts) if (typeof text === "string") this.images.claim(text, { kind: "card", id: cardId });
+  }
+
+  /** The cards' image ids, read before their rows go: the files are unlinked once the delete has committed. */
+  private imagesOf(cardIds: readonly string[]): string[] {
+    return cardIds.flatMap((id) => this.db.imagesOf("card", id));
+  }
 
   /** The hive's data folder: `dataDir`, or a temporary one made on first use. */
   private dataDir(): string {
@@ -11567,11 +11774,12 @@ export class Hive {
     card: CardRow, session: SessionRow, lane: Lane, message: string, origin: TurnOrigin, background: boolean,
   ): void {
     const existing = this.db.heldForSession(session.id);
-    if (existing) {
+    if (existing && joinsHeld(existing.message, message)) {
       this.db.appendHeld(existing.id, message, origin);
       return;
     }
     this.db.insertHeld({ cardId: card.id, sessionId: session.id, what: "turn", message, origin, background });
+    if (existing) return;
     const keeper = session.role === LANE_ROLE.spec && !!card.judging;
     // A talk session's ready or waiting spoke for its last turn, and the held one comes next.
     if (!background && !keeper && this.saysStatus(session.role) && card.turnStatus) {
@@ -11700,8 +11908,12 @@ export class Hive {
 
   /** The card turns the gate holds, oldest first, for the panel's "Waiting for the restart". */
   heldList(): RestartHeld[] {
+    const listed = new Set<string>();
     return this.db.listHeld().flatMap((row): RestartHeld[] => {
       if (!row.cardId) return [];
+      // A session whose messages hold a command has a row for each part, and is one line.
+      if (row.sessionId && listed.has(row.sessionId)) return [];
+      if (row.sessionId) listed.add(row.sessionId);
       const card = this.db.getCard(row.cardId);
       if (!card) return [];
       const session = row.sessionId ? this.db.getSession(row.sessionId) ?? null : null;
@@ -11719,12 +11931,14 @@ export class Hive {
     for (const [sessionId, messages] of this.followUps) {
       const session = this.db.getSession(sessionId);
       if (!session || !this.db.getCard(session.cardId)) continue;
-      const text = messages.join("\n\n");
-      const existing = this.db.heldForSession(sessionId);
-      if (existing) {
-        this.db.appendHeld(existing.id, text, "you");
-      } else {
-        this.db.insertHeld({ cardId: session.cardId, sessionId, what: "turn", message: text, origin: "you" });
+      // A row for each group, as a turn's end takes them, so a command still runs on its own after the restart.
+      for (let next = takeFollowUp(messages); next; next = takeFollowUp(next.rest)) {
+        const existing = this.db.heldForSession(sessionId);
+        if (existing && joinsHeld(existing.message, next.message)) {
+          this.db.appendHeld(existing.id, next.message, "you");
+          continue;
+        }
+        this.db.insertHeld({ cardId: session.cardId, sessionId, what: "turn", message: next.message, origin: "you" });
         made++;
       }
     }
@@ -11799,7 +12013,7 @@ export class Hive {
     // The session's turn already runs again (resumed after the restart): the message joins it, as yours would.
     const running = this.turns.get(session.id);
     if (running) {
-      if (!running.push(row.message)) this.followUps.set(session.id, [...(this.followUps.get(session.id) ?? []), row.message]);
+      this.joinTurn(session.id, running, row.message);
       return;
     }
     try {
@@ -12016,8 +12230,11 @@ export class Hive {
     this.withdrawn.delete(sessionId);
     if (!background) {
       // A talk session's ready or waiting speaks for the turn that said it, so the next one starts without it
-      // (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, What it's stored as). A keeper turn isn't its talk.
-      if (!keeper && this.saysStatus(session.role) && card.turnStatus) this.db.updateCard(cardId, { turnStatus: null });
+      // (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md, What it's stored as). A keeper turn isn't its talk, and
+      // a command's turn keeps it: only a set_status during it replaces it (docs/changelog/2026-12-23-command-list-with-slash.md).
+      if (!keeper && this.saysStatus(session.role) && card.turnStatus && commandWord(message) === null) {
+        this.db.updateCard(cardId, { turnStatus: null });
+      }
       this.setState(cardId, "working");
       this.deps.hub.emit({ type: "turn.started", cardId });
     }
@@ -12197,11 +12414,17 @@ export class Hive {
           this.settle(cardId);
           if (this.requireCard(cardId).specPath) this.refreshSpec(cardId);
 
-          const next = this.followUps.get(sessionId);
-          if (next) {
-            this.followUps.delete(sessionId);
+          // The follow-ups run a group at a time: the words up to a command joined, then the command alone, each
+          // starting the next turn when the one before ends. While the restart's gate is up no turn starts, so each
+          // group becomes a held row of its own at once (docs/changelog/2026-12-23-command-list-with-slash.md).
+          for (
+            let next = takeFollowUp(this.followUps.get(sessionId) ?? []); next;
+            next = this.deps.gate?.up ? takeFollowUp(next.rest) : null
+          ) {
+            if (next.rest.length) this.followUps.set(sessionId, next.rest);
+            else this.followUps.delete(sessionId);
             try {
-              this.startTurn(cardId, sessionId, next.join("\n\n"), { ...this.turnOptions(session.role), origin: "you" });
+              this.startTurn(cardId, sessionId, next.message, { ...this.turnOptions(session.role), origin: "you" });
             } catch (error) {
               this.addError(cardId, session.lane, `Your last message couldn't be sent: ${(error as Error).message}`, []);
             }
@@ -12327,8 +12550,18 @@ export class Hive {
       });
     }
     if (!running) return this.startTurn(cardId, sessionId, message, { ...(options ?? this.turnOptions(role)), origin: "you" });
-    if (running.push(message)) return;
-    this.followUps.set(sessionId, [...(this.followUps.get(sessionId) ?? []), message]);
+    this.joinTurn(sessionId, running, message);
+  }
+
+  /**
+   * A message for a running turn: words join it, or wait for it to end. A command never joins one, since only a message
+   * that starts a turn surely runs as a command, and whatever comes after it waits behind it, so the order holds
+   * (docs/changelog/2026-12-23-command-list-with-slash.md).
+   */
+  private joinTurn(sessionId: string, running: RunningTurn, message: string): void {
+    const queued = this.followUps.get(sessionId) ?? [];
+    if (commandWord(message) === null && queued.length === 0 && running.push(message)) return;
+    this.followUps.set(sessionId, [...queued, message]);
   }
 
   private async canUseTool(
@@ -12455,12 +12688,13 @@ export class Hive {
     if (item.kind === "question" && isTalk(answer)) return { behavior: "deny", message: talkResult() + sayListening() };
     // Your words about the question: it closes unanswered, and they come back as its result. No interrupt, so the
     // turn carries on: a hands-off session doesn't end without its report, and a chat lane's turn replies to you.
+    // Images in your words go in a message right after (Hive.answer, chatAbout): the result says they're coming.
     if (item.kind === "question" && isChat(answer)) {
       const wording = this.chatWording(cardId, session.lane);
-      return { behavior: "deny", message: chatResult(answer.chat, wording) + sayWaiting(wording) };
+      return { behavior: "deny", message: chatResult(imagesLater(answer.chat), wording) + sayWaiting(wording) };
     }
     if (item.kind === "question" && isAnswers(answer)) {
-      return { behavior: "allow", updatedInput: { ...input, answers: answer.answers } };
+      return { behavior: "allow", updatedInput: { ...input, answers: answersWithImagesLater(answer.answers) } };
     }
     return "allow" in answer && answer.allow
       ? { behavior: "allow", updatedInput: input }
@@ -14247,6 +14481,43 @@ function isChat(body: AnswerBody): body is { chat: string } {
 
 export function summarizeAnswers(answers: Record<string, string>): string {
   return Object.values(answers).join("\n");
+}
+
+/**
+ * Your words for a question's tool result, which can only be text: each image is left for the message that follows,
+ * "(with 2 images, in my next message)" (docs/changelog/2026-12-23-pasted-images.md).
+ */
+export function imagesLater(text: string): string {
+  const { words, ids } = splitImages(text);
+  if (ids.length === 0) return text;
+  const note = `(with ${ids.length === 1 ? "an image" : `${ids.length} images`}, in my next message)`;
+  return words ? `${words} ${note}` : note;
+}
+
+/** Every answer with its images left for the message that follows. */
+export function answersWithImagesLater(answers: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(answers).map(([q, a]) => [q, imagesLater(a)]));
+}
+
+/**
+ * The message that brings an answer's images, or Chat about this's, to the turn that asked, right after its result:
+ * "The images with my answer to “…”:" and their markers, each image once. Null when the words hold none; options
+ * alone never do.
+ */
+export function imagesFollowUp(
+  questions: readonly Question[], reply: { answers: Record<string, string> } | { chat: string },
+): string | null {
+  const sent = new Set<string>();
+  const parts: string[] = [];
+  const add = (head: string, text: string) => {
+    const ids = splitImages(text).ids.filter((id) => !sent.has(id));
+    if (ids.length === 0) return;
+    ids.forEach((id) => sent.add(id));
+    parts.push(`${head}\n${ids.map(imageMarker).join("\n")}`);
+  };
+  if ("chat" in reply) add(`The images with my message about “${questions[0]?.question ?? "your question"}”:`, reply.chat);
+  else for (const [question, answer] of Object.entries(reply.answers)) add(`The images with my answer to “${question}”:`, answer);
+  return parts.length ? parts.join("\n\n") : null;
 }
 
 /**

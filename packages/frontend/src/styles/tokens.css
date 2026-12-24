@@ -621,6 +621,11 @@
   --measure: 72ch;
   --project-filter-max-width: 200px;
 
+  /* Pasted images: a picture in the tray above a box you write in, its ✕, and a picture above your sent words */
+  --image-tray-size: 64px;
+  --image-remove-size: 24px;
+  --image-sent-size: 96px;
+
   /* The lane strip on a By project card and a mini tile: lanes passed, the card's own lane, lanes still to come */
   --color-lane-past: color-mix(in srgb, var(--accent) 45%, var(--surface-3));
   --color-lane-current: var(--accent);

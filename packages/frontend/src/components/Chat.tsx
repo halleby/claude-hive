@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { canChatAbout, isTalking, type CardDetail, type ChatAuthor, type ChatItem, type Lane, type LaneActionId, type LaneActionState } from "@hive/shared";
+import { canChatAbout, COMMAND_WITHOUT_IMAGES, commandWord, isTalking, joinImages, type CardDetail, type ChatAuthor, type ChatItem, type Lane, type LaneActionId, type LaneActionState } from "@hive/shared";
 import { api } from "../api/client";
+import { useCardCommands } from "./barCommands";
 import { LANE_ACTION_CALLS, actionOf, laneActionsFor, useLaneActionDone } from "./laneActions";
 import { ChatItems, ChatLog, isAtBottom, type ChatLogHandle } from "./ChatLog";
 import { comesBack, forgetSent, rememberSent, useEscToStop, usePutBack } from "./escToStop";
 import { focusAtEnd, noOpenQuestion, useFocusOnArrival } from "./focusOnArrival";
+import { ImageHead, imageBox } from "./ImageTray";
+import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
 import styles from "./Chat.module.css";
@@ -71,11 +74,11 @@ export function hasReplyBox(lane: Lane): boolean {
  * A finished lane's chat, looked back at: only what was said, with nothing to type into or press
  * (docs/specs/2026-11-27-card-lane-artifacts.md).
  */
-export function PastChat({ items }: { items: ChatItem[] }) {
+export function PastChat({ items, lane }: { items: ChatItem[]; lane?: string }) {
   if (items.length === 0) return <p className={styles.empty}>No chat in this lane.</p>;
   return (
     <div className={styles.past}>
-      <ChatItems items={items} />
+      <ChatItems items={items} lane={lane} />
     </div>
   );
 }
@@ -96,7 +99,12 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
   const logRef = useRef<ChatLogHandle>(null);
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const canSend = !closed && text.trim() !== "";
+  const tray = useImageTray({ keep: "reply" });
+  // Words, images or both; never while an image still uploads.
+  const commandImages = commandWord(text) !== null && tray.count > 0;
+  const canSend = !closed && (text.trim() !== "" || tray.ids.length > 0) && !tray.busy && !commandImages;
+  const shownHint = hint ?? (commandImages ? COMMAND_WITHOUT_IMAGES : tray.busy ? WAIT_FOR_IMAGES : null);
+  const commands = useCardCommands(detail);
   // One send at a time: a second Enter before the hive answers would send the same words again.
   const sending = useRef(false);
   // The lane's chat mounts afresh for each lane (it's keyed by lane), so this key is the arrival. Lanes without a reply
@@ -119,15 +127,18 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
   }, [talks]);
 
   async function send() {
-    const body = text.trim();
-    if (!body || sending.current) return;
+    const words = text.trim();
+    const { ids } = tray;
+    const body = joinImages(words, ids);
+    if (!canSend || sending.current) return;
     sending.current = true;
     setError(null);
     try {
       await api.sendMessage(detail.id, { text: body });
       rememberSent(`card:${detail.id}`, body);
-      // Words you typed while it was sent are kept.
-      setText((now) => (now.trim() === body ? "" : now));
+      // Words you typed, and images you added, while it was sent are kept.
+      setText((now) => (now.trim() === words ? "" : now));
+      tray.clear(ids);
       logRef.current?.jumpToBottom();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send the message.");
@@ -152,7 +163,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
   // Esc presses Stop, which the lane bar shows, and brings back the message the stopped reply was answering
   // (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md). Only in a lane with a reply form, open, and not while the card
   // waits for Claude's API: Spec's hands-off turns and the waits are left to the bar's Stop.
-  const putBack = usePutBack(replyRef, setText);
+  const putBack = usePutBack(replyRef, setText, tray);
   useEscToStop(replyRef, replies && !footer && stop !== undefined && !closed && detail.waiting === null, async () => {
     const back = comesBack(`card:${detail.id}`, detail.chat);
     if ((await run(() => LANE_ACTION_CALLS.stop(detail.id), "stop")) && back !== null) putBack(back);
@@ -173,11 +184,14 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
         ref={logRef}
         framed={framed}
         items={detail.chat}
+        lane={detail.lane}
         streaming={streaming}
         streamingFrom={LANE_AUTHOR[detail.lane] ?? "product-owner"}
         activity={activity}
         activityWait={activityWait}
         turnRunning={detail.turnRunning}
+        files={{ cardId: detail.id }}
+        commands={commands}
         pending={detail.pending}
         paused={detail.paused ? detail : null}
         onError={setError}
@@ -197,18 +211,27 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
         ) : !replies ? null : (
           <form
             className={styles.reply}
+            {...imageBox(tray, closed)}
             onSubmit={(event) => {
               event.preventDefault();
               if (canSend) void send();
             }}
           >
-            <label className={styles.label} htmlFor="reply">
-              Your reply
-            </label>
+            <ImageHead
+              tray={tray}
+              disabled={closed}
+              label={
+                <label className={styles.label} htmlFor="reply">
+                  Your reply
+                </label>
+              }
+            />
             <TextBox
               ref={replyRef}
               id="reply"
               className={styles.input}
+              files={{ source: { cardId: detail.id }, place: "above", className: styles.slot }}
+              commands={{ ...commands, place: "above" }}
               rows={3}
               value={text}
               placeholder={
@@ -220,7 +243,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
               canSend={canSend}
               onChange={(event) => setText(event.target.value)}
             />
-            {hint ? <p className={styles.hint}>{hint}</p> : null}
+            {shownHint ? <p className={styles.hint}>{shownHint}</p> : null}
             {/* Send sits beside the field at its height; the lane's actions are the bar's alone. While a question waits,
                 Send isn't primary: the question's own Send is the one lit action. */}
             <Button

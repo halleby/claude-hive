@@ -29,6 +29,8 @@ Change no other file.
 - **The result:** write a `## The result` section right after Outcome, from the brief's result. Use the exact form
   below. The hive reads it with a parser, and Sign off refuses a spec whose section is missing or doesn't read. Each
   step has one flag line and one `Read back:` line:
+- The person's images reach you as images, but they don't land on main. Put what matters in them into the spec in
+  words, and never point at one.
   - "Waits for your yes." for a step that waits for the person's yes in Try it.
   - "Runs in Build." for a step the developer runs in Build.
   - "Runs after the landing." for a step that runs only after the card lands.
