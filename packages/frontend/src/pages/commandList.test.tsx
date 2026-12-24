@@ -40,7 +40,7 @@ function show(over: Partial<CardDetail>) {
 const reply = () => screen.getByLabelText("Your reply");
 const list = () => screen.queryByRole("listbox", { name: "Commands" });
 const row = (name: string) => screen.findByRole("option", { name: new RegExp(`^/${name}`) });
-const rowNames = () => screen.getAllByRole("option").map((r) => /^\/[\w:-]+?(?=Hive|Yours|Claude Code)/.exec(r.textContent ?? "")?.[0]);
+const rowNames = () => screen.getAllByRole("option").map((r) => /^\/[\w:-]+?(?=<|Hive|Yours|Claude Code)/.exec(r.textContent ?? "")?.[0]);
 let commands: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
@@ -58,7 +58,7 @@ describe("the / list on the card page", () => {
     await userEvent.type(reply(), "/");
     await row("context");
     expect(commands).toHaveBeenCalledWith({ cardId: "c1" });
-    expect(rowNames()).toEqual(["/hive:good", "/hive:skip-mockup", "/hive:pause", "/context"]);
+    expect(rowNames()).toEqual(["/hive:good", "/hive:skip-mockup", "/hive:pause", "/hive:list", "/hive:read", "/context"]);
   });
 
   it("presses the bar's action: the word goes, nothing is sent, and the page reloads the card", async () => {
@@ -117,7 +117,8 @@ describe("the / list on the card page", () => {
     show({ lane: "spec", spec: null });
     await userEvent.type(reply(), "/hive");
     await row("hive:pause");
-    expect(rowNames()).toEqual(["/hive:pause"]);
+    // Once letters are typed, the closest name comes first.
+    expect(rowNames()).toEqual(["/hive:list", "/hive:read", "/hive:pause"]);
   });
 
   it("leaves Claude Code's commands out while an amendment signs off by itself", async () => {
@@ -213,7 +214,7 @@ describe("the / list in the talk box", () => {
     );
     await userEvent.type(screen.getByLabelText("Your message"), "/");
     await row("hive:pause");
-    expect(rowNames()).toEqual(["/hive:pause"]);
+    expect(rowNames()).toEqual(["/hive:pause", "/hive:list", "/hive:read"]);
     expect(commands).not.toHaveBeenCalled();
     await userEvent.keyboard("{Enter}");
     expect(pause).toHaveBeenCalledWith("c1");
@@ -246,17 +247,19 @@ describe("the / list in a project chat", () => {
     await userEvent.type(screen.getByLabelText("Your message"), "/");
     await row("context");
     expect(commands).toHaveBeenCalledWith({ projectId: "p1" });
-    expect(rowNames()).toEqual(["/hive:idea", "/hive:phases", "/context"]);
+    expect(rowNames()).toEqual(["/hive:idea", "/hive:phases", "/hive:list", "/hive:read", "/context"]);
     expect(screen.getByText(/Commands for flux$/)).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Your message"), "pha");
     await userEvent.keyboard("{Enter}");
     expect(draft).toHaveBeenCalledWith("ch1", "phases");
   });
 
-  it("greys both in a new chat", async () => {
+  it("greys both in a new chat, and leaves the two reading words open", async () => {
     open(null);
     await userEvent.type(screen.getByLabelText("Your message"), "/hive");
-    for (const option of await screen.findAllByRole("option")) expect(option).toHaveAttribute("aria-disabled", "true");
+    const greyed = (await screen.findAllByRole("option")).map((option) => option.getAttribute("aria-disabled") === "true");
+    expect(rowNames()).toEqual(["/hive:idea", "/hive:list", "/hive:read", "/hive:phases"]);
+    expect(greyed).toEqual([true, false, false, true]);
     expect(list()).not.toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-04T23:54:31.130Z",
+  "generatedAt": "2026-12-24T01:43:39.000Z",
   "title": "Design System: Claude Hive",
   "extensions": {
     "colorMeta": {
@@ -199,8 +199,7 @@
       "description": "The one bordered surface: surface-1, a hairline, no shadow, a ruled head in the heading face.",
       "html": "<section class=\"ds-panel\"><h3 class=\"ds-panel-title\">Brief</h3><p class=\"ds-panel-body\">What done looks like.</p></section>",
       "css": ".ds-panel { background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-6); color: var(--color-text); } .ds-panel-title { display: flex; align-items: center; min-height: var(--panel-head-min-height); margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) var(--space-5); padding: var(--space-2) var(--space-6); border-bottom: var(--border-width) solid var(--color-border); font-family: var(--font-head); font-size: var(--text-lg); font-weight: var(--weight-head); line-height: var(--leading-tight); } .ds-panel-body { margin: 0; font-family: var(--font-ui); font-size: var(--text-read); line-height: var(--leading-read); }"
-    }
-    ,
+    },
     {
       "name": "Fold Panel",
       "kind": "card",
@@ -216,6 +215,30 @@
       "description": "The stacked card page's chat closed to one row (below 60rem): a fold's head with the chevron, the chat's title, then the count in mono (\"12 messages ·\") and up to two lines of what the session does or said last, lined up under the title.",
       "html": "<button class=\"ds-chat-row\" aria-expanded=\"false\"><span class=\"ds-chat-chevron\">&#9662;</span><span class=\"ds-chat-title\">Spec writer</span><span class=\"ds-chat-summary\"><span class=\"ds-num\">12</span> messages · Reading the spec's open questions</span></button>",
       "css": ".ds-chat-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--space-4); width: 100%; min-height: var(--panel-head-min-height); padding: var(--space-3) var(--space-6); border: 0; border-radius: var(--radius-lg); background: transparent; color: var(--color-text); text-align: left; cursor: pointer; } .ds-chat-row:hover { background: var(--color-row-hover); } .ds-chat-chevron { display: inline-flex; color: var(--color-text-muted); transform: rotate(-90deg); } .ds-chat-title { font-family: var(--font-head); font-size: var(--text-lg); font-weight: var(--weight-head); line-height: var(--leading-tight); } .ds-chat-summary { grid-column: 2; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; color: var(--color-text-secondary); font-size: var(--text-md); overflow-wrap: anywhere; } .ds-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "List at a Text Box",
+      "kind": "custom",
+      "refersTo": "list-at-box",
+      "description": "A list that opens under or over a text box (@ files, / commands, the cards after /hive:read) is as wide as its box, on the popover ground with the one shadow. The highlighted row takes the popover hover ground and the full text colour, since muted words on it fall under 4.5:1 in Andon's shell. A key line stands at its foot on the desktop. Card rows are two lines at every width: the title, then the lane in a hairline chip and the time in mono.",
+      "html": "<div class=\"ds-list\" role=\"listbox\"><div class=\"ds-list-row\" role=\"option\" aria-selected=\"true\"><span>Printer names in the log</span><span class=\"ds-list-meta\"><span class=\"ds-list-lane\">Done</span><span class=\"ds-list-time\">02:27</span></span></div><div class=\"ds-list-row\" role=\"option\" aria-selected=\"false\"><span>Printer status in the header</span><span class=\"ds-list-meta\"><span class=\"ds-list-lane\">Build</span><span class=\"ds-list-time\">02:26</span></span></div></div>",
+      "css": ".ds-list { padding: var(--space-2); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-lg); background: var(--color-popover-bg); box-shadow: var(--shadow-popover); color: var(--color-text); font-family: var(--font-ui); font-size: var(--text-sm); line-height: var(--leading-tight); } .ds-list-row { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); cursor: pointer; } .ds-list-row[aria-selected=\"true\"] { background: var(--color-popover-hover); } .ds-list-meta { display: flex; align-items: center; gap: var(--space-3); color: var(--color-text-muted); font-size: var(--text-xs); } .ds-list-row[aria-selected=\"true\"] .ds-list-meta { color: var(--color-text); } .ds-list-lane { padding: 0 var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); } .ds-list-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Image Tray",
+      "kind": "custom",
+      "refersTo": "image-tray",
+      "description": "Images you're about to send stand above the box as 64px squares with a hairline, each with a 24px round remove button at its corner; a sent image is 96px in your bubble and opens full size on the page's own ground. A picture always stands on white (--color-picture-bg), so a drawing with dark lines shows in the dark theme.",
+      "html": "<ul class=\"ds-tray\"><li class=\"ds-tray-item\"><span class=\"ds-tray-picture\" role=\"img\" aria-label=\"Image 1\"></span><button class=\"ds-tray-remove\" aria-label=\"Remove image\">✕</button></li></ul>",
+      "css": ".ds-tray { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0; padding: var(--space-3) 0; list-style: none; } .ds-tray-item { position: relative; width: var(--image-tray-size); height: var(--image-tray-size); } .ds-tray-picture { display: block; box-sizing: border-box; width: 100%; height: 100%; border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-picture-bg); } .ds-tray-remove { position: absolute; top: calc(var(--image-remove-size) / -3); right: calc(var(--image-remove-size) / -3); width: var(--image-remove-size); height: var(--image-remove-size); padding: 0; border: var(--border-width) solid var(--color-border-strong); border-radius: 50%; background: var(--color-surface); color: var(--color-text); cursor: pointer; } .ds-tray-remove:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }"
+    },
+    {
+      "name": "Undo Line",
+      "kind": "custom",
+      "refersTo": "undo-line",
+      "description": "After Delete, one quiet line on the Board and Ideas says where the card is, with the time in mono and Undo; no lamp, no toast, and it stays until you close it or the hour is over.",
+      "html": "<p class=\"ds-undo\"><span>“Printer font size” is in the bin until <span class=\"ds-undo-time\">15:20</span>.</span><button class=\"ds-undo-button\">Undo</button></p>",
+      "css": ".ds-undo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin: 0; padding: var(--space-3) var(--space-5); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-muted); color: var(--color-text-secondary); font-family: var(--font-ui); font-size: var(--text-md); } .ds-undo-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; } .ds-undo-button { padding: 0 var(--space-4); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-md); background: transparent; color: var(--color-text); font: inherit; cursor: pointer; } .ds-undo-button:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }"
     }
   ],
   "narrative": {
@@ -231,7 +254,7 @@
     "rules": [
       {
         "name": "The Lit Means You Rule",
-        "body": "What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet. Working and versions never fill.",
+        "body": "What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet. Working never fills.",
         "section": "colors"
       },
       {
@@ -241,12 +264,12 @@
       },
       {
         "name": "The Colour Means Status Rule",
-        "body": "Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. Paused is grey. The accent never marks a state.",
+        "body": "Green, amber and red mean working, needs you and stopped, and nothing else. Paused and Dropped are grey. The accent never marks a state.",
         "section": "colors"
       },
       {
         "name": "The Paused Is Grey Rule",
-        "body": "Paused is a quiet grey from the neutral tokens (--color-paused*): Andon's is #6e7378 in light and #8a8f94 in dark, the skin's own neutral in the other skins. It never takes a lamp, and never the violet of versions. Tiles mark it with the pause icon and the word \"Paused\"; its coupon stub is the plain current outline.",
+        "body": "Paused is a quiet grey from the neutral tokens (--color-paused*): Andon's is #6e7378 in light and #8a8f94 in dark, the skin's own neutral in the other skins. It never takes a lamp. Tiles mark it with the pause icon and the word \"Paused\"; its coupon stub is the plain current outline.",
         "section": "colors"
       },
       {
@@ -281,7 +304,7 @@
       },
       {
         "name": "The Signature Track Rule",
-        "body": "The coupon track is every skin's signature: the card's journey as ten equal stubs. In miniature on Board tiles, mini tiles and Home entries; only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.",
+        "body": "The coupon track is every skin's signature: the card's journey as ten equal stubs. In miniature on Board tiles, mini tiles and Home entries, where a phone, and a mini tile at every width, draws a slim bar with no icons; on the desktop a mini tile's line says the lane and state in words. Only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.",
         "section": "components"
       },
       {
@@ -298,6 +321,11 @@
         "name": "The Quiet Board Rule",
         "body": "Amber is the lamp and nothing else: no amber phase bands, no needs-you tint or border on a tile, and no side rail on an error line.",
         "section": "colors"
+      },
+      {
+        "name": "The New Reply Dot Rule",
+        "body": "A project chat's reply you haven't seen is a round dot in the skin's accent (--color-unread, --unread-dot-size): after Chat's word, in a folder row's lamp place while the lamp is dark, and after the chat's name in the list, which turns semibold. Never amber, never a lamp; a chat that asks shows the hand instead.",
+        "section": "components"
       }
     ],
     "dos": [
@@ -318,5 +346,10 @@
       "Don't write dark or skin styles in a component; only tokens.css mentions data-theme and data-skin.",
       "Don't give an Ideas or Done card a track, show a card state mark Settings' Card state doesn't tick, or let Density change a reading size."
     ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "2046260f8f392e17bb227ca7545638527a0afa45a1718a2b52c964293610402d"
   }
 }

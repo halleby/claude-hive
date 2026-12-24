@@ -435,7 +435,6 @@ The palette is graphite and floor-grey with two lamp colours held in reserve. Ea
 - **Lamp amber** (`andon-light-lamp-waiting`, #f2b705, with graphite ink `andon-light-on-lamp-waiting`): needs you, as a filled lamp with its own ink on it. Other skins use a deeper orange or amber with white ink.
 - **Lamp red** (`andon-light-lamp-error`, #d7372f, white ink): stopped.
 - **Working green** (`andon-light-running`, #3b7550): half green, half secondary ink, so it is never as loud as a lamp. It appears as a 14% tint and a mark, never a fill.
-- **Versions violet** (`andon-light-paused`, #6a4fc0): versions to compare, tint only.
 
 ### Neutral
 - **Floor grey** (`andon-light-plane`, #e9eae6): the page ground. **Work pane** (`andon-light-surface-1`, #fbfbf9) holds panels; `surface-2` and `surface-3` are wells and fills; `border` is the hairline, `border-strong` the control edge.
@@ -445,11 +444,11 @@ The palette is graphite and floor-grey with two lamp colours held in reserve. Ea
 - **Project marks** (`project-*`): the project mark's colours, herdr's 28, one set for every skin and theme. The mark draws the project's icon in two tones of its colour: the colour with its lightness held to a range per theme, and a pale tint for the details.
 
 ### Named Rules
-**The Lit Means You Rule.** What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet. Working and versions never fill.
+**The Lit Means You Rule.** What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet. Working never fills.
 
 **The One Lit Thing Rule.** On the card page exactly one element is lit at a time. While a question waits, its card is the lit element and the coupon track's current stub drops its lamp (`data-dim`) and the lane bar's actions go quiet.
 
-**The Colour Means Status Rule.** Green, amber, red and violet mean working, needs you, stopped and versions, and nothing else. The accent never marks a state.
+**The Colour Means Status Rule.** Green, amber and red mean working, needs you and stopped, and nothing else. Paused and Dropped are grey. The accent never marks a state.
 
 **The Project Mark Rule.** A project is marked by its project mark: the project's icon in two tones of its colour, with no block behind it, its shape held to 3:1 on every ground, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only when Settings' Card state ticks Project mark; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by having no fill behind it, its fixed small size and its place.
 
@@ -517,6 +516,15 @@ The one lit thing: a 2px needs-you lamp border all round, a 24px square lamp wit
 
 ### The coupon track in miniature
 The same ten stubs on Board tiles, Home's mini tiles and entries, and the phone's Home (`LaneSteps` in its `compact` form): 16px tall (20px on a wide entry), 2px gap, ten stubs of one width so tracks line up, no names inside the stubs; the lane's name sits above the track. Lanes behind the card are filled quietly, lanes to come are a hairline outline, the current stub is outlined in ink and carries the state: lit as a lamp (with its own ink) for needs you and stopped, the loader in secondary ink while working, plain when done. A skipped lane (shared `skippedLanes`, `CardSummary.skipped`) is dashed with a hairline struck through it. A track under 10rem (Compact's lanes) drops the state's icon and keeps the lamp or outline. Only a card in progress carries a track: Ideas tiles, Done tiles and Home's "Ideas · ready" entry have none. An idea that needs you shows the lit hand before its title instead, under Lit track too (`data-untracked` on its icon mark). The track is aria-hidden; the pill, the mini tile's link name and the entry's tag speak the state and lane once. Delete shows over the end of the track row on hover and focus, taking no room.
+
+### Lists at a text box
+A list that opens under or over a text box (`@` files, `/` commands, the cards after `/hive:read`) is as wide as its box, on the popover ground with the one shadow. The highlighted row takes the popover hover ground and the full text colour, since muted words on it fall under 4.5:1 in Andon's shell. A key line stands at its foot on the desktop. Card rows are two lines at every width: the title, then the lane in a hairline chip and the time in mono.
+
+### Images
+Images you're about to send stand above the box as 64px squares with a hairline, each with a 24px round remove button at its corner; a sent image is 96px in your bubble and opens full size on the page's own ground. A picture always stands on white (`--color-picture-bg`), so a drawing with dark lines shows in the dark theme.
+
+### The Undo line
+After Delete, one quiet line on the Board and Ideas says where the card is, with the time in mono and Undo; no lamp, no toast, and it stays until you close it or the hour is over.
 
 ### Settings' Look panel
 Skin, Theme, Density and Card state are choices kept in this browser. Card state is five native checkboxes in rows, Lit track, Icon by title, Rail, Pill and Project mark, with a compact Outlined / Filled segmented control beside Pill; the last ticked state mark's tick is greyed and takes the hint as its description. At phone width Skin lists down the screen, one option a row, and Card state's rows are 44px tall. A switch's knob in every dark skin is that skin's `--on-accent` (`--knob-on`), so an on switch shows on a light accent; the light skins keep a white knob on a dark accent.
