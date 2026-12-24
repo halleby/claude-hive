@@ -6,7 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  IDEA_DRAFTING, PHASES_DRAFTING, commandWord, ideaDraftBlock, takeFollowUp, type CardSummary, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
+  IDEA_DRAFTING, PHASES_DRAFTING, commandWord, ideaDraftBlock, isTalk, takeFollowUp, type CardSummary, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
   type ProjectChatList, type ProjectChatSummary, type RestartHeld, type RestartRunning, type Rulebook,
 } from "@hive/shared";
 import type { ChatRow, HiveDb } from "../db";
@@ -14,7 +14,7 @@ import { titleFromIdea } from "../db/titleFromIdea";
 import type { EventHub } from "../events";
 import {
   answerAsMessage, answersWithImagesLater, chatAsMessage, chatNote, chatResult, commandAtRestart, commandHeldLine, commandRefusal,
-  heldMessageLine, HttpError, imagesFollowUp, imagesLater, joinsHeld, liftWhy, ROLE_TURNS, summarizeAnswers,
+  heldMessageLine, HttpError, imagesFollowUp, imagesLater, joinsHeld, liftWhy, ROLE_TURNS, summarizeAnswers, talkResult,
   toQuestions, type HeldWhy,
 } from "../hive";
 import { ImageStore } from "../images/store";
@@ -23,6 +23,8 @@ import type { LimitHold } from "../usage/limitHold";
 import type { HiveTools, Role, RunningTurn, SessionRunner, ToolDecision, TurnOutcome } from "../sessions/types";
 import { riderRules, rulesBlock } from "../rulebook/format";
 import { parseIdeaDraftReport, parsePhasesDraftReport } from "../spec/reports";
+import type { HiveToolName } from "../sessions/hiveTools";
+import { replacedLines, type ReplacedIdea } from "./replaced";
 import { chatSummary } from "./summary";
 
 export interface ProjectChatsDeps {
@@ -55,10 +57,24 @@ export interface ProjectChatsDeps {
   limit?: LimitHold;
   /**
    * Hive.addIdeaFromChat, for the chat's own add_idea (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md).
-   * server.ts passes it; without it, the chat is offered no tool.
+   * server.ts passes it; without it, the chat is offered no add_idea.
    */
-  addIdea?: (chatId: string, title: string, text: string) => CardSummary;
+  addIdea?: (chatId: string, title: string, text: string, waitsFor?: string[]) => CardSummary;
+  /**
+   * Hive.chatTools, the chat's other tools (docs/changelog/2026-12-23-project-chat-starts-and-edits-ideas.md): each
+   * answers in text or throws its refusal. server.ts passes it; without it, the chat is offered none of them.
+   */
+  tools?: (chatId: string) => ChatTools;
 }
+
+/** The tools of a project chat beside add_idea, bound to the chat. */
+export type ChatTools = Required<Pick<HiveTools, "listCards" | "readCard" | "addPhases" | "startIdea" | "editIdea">>;
+
+/**
+ * The most ideas a chat's start_idea starts in one turn. A start makes a worktree and runs a session, and text the chat
+ * read could ask for one as you can, so the count is held here and not only in the tool's words.
+ */
+export const STARTS_PER_TURN = 3;
 
 /** Why held chat turns carry on, in the chat's note. */
 const HELD_LEAD: Record<HeldWhy, string> = {
@@ -84,8 +100,8 @@ interface ChatTurn {
   startedAt: string;
 }
 
-/** What a waiting question gets: your answers, or your words to talk it over (Chat about this). */
-type QuestionReply = { answers: Record<string, string> } | { chat: string };
+/** What a waiting question gets: your answers, your words to talk it over, or Chat about this's press, with none. */
+type QuestionReply = { answers: Record<string, string> } | { chat: string } | { talk: true };
 
 /** A live turn waiting on the chat's question. */
 interface Waiter {
@@ -220,13 +236,18 @@ export class ProjectChats {
   }
 
   /**
-   * Your answer to the chat's question, `{ itemId, answers }`, or Chat about this, `{ itemId, chat }`. A turn that's
-   * gone (a restart) gets it as a message.
+   * Your answer to the chat's question, `{ itemId, answers }`, your words to talk it over, `{ itemId, chat }`, or Chat
+   * about this's press, `{ itemId, talk: true }`. A turn that's gone (a restart) gets an answer or words as a message,
+   * and nothing for a press: your next message follows the question in the transcript.
    */
   answer(chatId: string, body: unknown): void {
     const row = this.requireChat(chatId);
     const { itemId, answers, chat } = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
     if (!row.pending || row.pending.id !== itemId) throw new HttpError(404, "Nothing is waiting with that id.");
+    if (isTalk(body)) {
+      this.answerQuestion(row, row.pending.id, { talk: true });
+      return;
+    }
     if (body !== null && typeof body === "object" && "chat" in body) {
       const text = typeof chat === "string" ? chat.trim() : "";
       if (!text) throw new HttpError(400, "Write a message first.");
@@ -268,23 +289,23 @@ export class ProjectChats {
   private answerQuestion(row: ChatRow, itemId: string, reply: QuestionReply): void {
     const chatId = row.id;
     const pending = row.pending as Extract<PendingItem, { kind: "question" }>;
-    this.claimImages(chatId, ...("chat" in reply ? [reply.chat] : Object.values(reply.answers)));
+    if (!("talk" in reply)) this.claimImages(chatId, ...("chat" in reply ? [reply.chat] : Object.values(reply.answers)));
     this.db.updateChat(chatId, { pending: null, readAt: new Date().toISOString() });
     this.deps.hub.emit({ type: "projectChat.pending", chatId, pending: null });
-    if ("chat" in reply) {
-      this.addChat(chatId, "hive", chatNote(pending.questions));
-      this.addChat(chatId, "you", reply.chat);
-    } else {
+    if ("answers" in reply) {
       this.addChat(chatId, "you", summarizeAnswers(reply.answers));
+    } else {
+      this.addChat(chatId, "hive", chatNote(pending.questions));
+      if ("chat" in reply) this.addChat(chatId, "you", reply.chat);
     }
     const waiter = this.waiters.get(chatId);
     if (waiter && waiter.itemId === itemId) {
       this.waiters.delete(chatId);
       waiter.resolve(reply);
       // A tool result is only text: the images follow as a message that joins the running turn.
-      const images = imagesFollowUp(pending.questions, reply);
+      const images = "talk" in reply ? null : imagesFollowUp(pending.questions, reply);
       if (images) this.deliver(chatId, images);
-    } else {
+    } else if (!("talk" in reply)) {
       this.deliver(chatId, "chat" in reply
         ? chatAsMessage(pending.questions, reply.chat, "talk")
         : answerAsMessage(pending.questions, reply.answers));
@@ -377,6 +398,14 @@ export class ProjectChats {
   private noteIdea(chatId: string, title: string, cardId: string, started: boolean): void {
     const said = started ? "Made an idea and started it" : "Made an idea";
     this.addChat(chatId, "hive", `${said}: ${/[.!?]$/.test(title) ? title : `${title}.`}`, cardId);
+  }
+
+  /** The chat's tool started or changed one of its ideas: a note that links to the card, then what a change replaced. */
+  ideaNote(chatId: string, said: string, title: string, cardId: string, replaced: ReplacedIdea = {}): void {
+    if (!this.db.getChat(chatId) || this.deleting.has(chatId)) return;
+    const first = `${said}: ${/[.!?]$/.test(title) ? title : `${title}.`}`;
+    this.addChat(chatId, "hive", [first, ...replacedLines(replaced)].join("\n"), cardId);
+    this.emitUpdated(chatId);
   }
 
   /** Make it phases added phase `n` of `of`: the chat gets a note, which links to the card. */
@@ -717,26 +746,48 @@ export class ProjectChats {
    * (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md, The chat's side).
    */
   private chatTools(chatId: string, draft: DraftKind | null): HiveTools | undefined {
-    const addIdea = this.deps.addIdea;
-    if (!addIdea || !ROLE_TURNS[CHAT_ROLE]?.tools?.includes("add_idea")) return undefined;
+    const { addIdea } = this.deps;
+    const others = this.deps.tools?.(chatId);
+    if (!addIdea && !others) return undefined;
+    const answer = async (tool: HiveToolName, not: string, work: () => string | Promise<string>): Promise<string> => {
+      if (draft !== null) return `${not}: this turn drafts for the person's form. Your report is the whole answer.`;
+      if (this.deleting.has(chatId) || !this.db.getChat(chatId)) return `${not}: the chat is being deleted.`;
+      try {
+        return await work();
+      } catch (error) {
+        // The tool answers in text whatever went wrong, so nothing throws into the session.
+        if (!(error instanceof HttpError)) this.log(`${tool} in chat ${chatId} failed: ${String(error)}`);
+        return `${not}: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    };
+    let starts = 0; // this turn's, a start under way included: the tools are bound anew for every turn
     return {
-      addIdea: ({ title, text }) => {
-        if (draft !== null) {
-          return Promise.resolve("Not added: this turn drafts for the person's form. Your report is the whole answer.");
-        }
-        if (this.deleting.has(chatId) || !this.db.getChat(chatId)) {
-          return Promise.resolve("Not added: the chat is being deleted.");
-        }
-        try {
-          const card = addIdea(chatId, title, text);
+      ...(addIdea ? {
+        addIdea: ({ title, text, waitsFor }) => answer("add_idea", "Not added", () => {
+          const card = addIdea(chatId, title, text, waitsFor);
           const project = this.db.getProject(card.projectId)?.name ?? "";
-          return Promise.resolve(`Added the idea “${card.title}” to the Ideas lane of ${project}.`);
-        } catch (error) {
-          // The tool answers in text whatever went wrong, so nothing throws into the session.
-          if (!(error instanceof HttpError)) this.log(`add_idea in chat ${chatId} failed: ${String(error)}`);
-          return Promise.resolve(`Not added: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      },
+          const waits = card.waitsFor.map((link) => `“${link.title}”`).join(", ");
+          return `Added the idea “${card.title}” to the Ideas lane of ${project}.${waits ? ` It waits for ${waits}.` : ""}`;
+        }),
+      } : {}),
+      ...(others ? {
+        listCards: () => answer("list_cards", "Not listed", () => others.listCards()),
+        readCard: (input) => answer("read_card", "Not read", () => others.readCard(input)),
+        addPhases: (input) => answer("add_phases", "Not added", () => others.addPhases(input)),
+        startIdea: (input) => answer("start_idea", "Not started", async () => {
+          if (starts >= STARTS_PER_TURN) {
+            throw new HttpError(409, `This turn has started ${STARTS_PER_TURN} ideas, the most for one turn. Tell the person which are left.`);
+          }
+          starts++;
+          try {
+            return await others.startIdea(input);
+          } catch (error) {
+            starts--;
+            throw error;
+          }
+        }),
+        editIdea: (input) => answer("edit_idea", "Not changed", () => others.editIdea(input)),
+      } : {}),
     };
   }
 
@@ -852,8 +903,9 @@ export class ProjectChats {
       if (this.waiters.get(chatId)?.itemId === item.id) this.waiters.delete(chatId);
       return { behavior: "deny", message: "The question was withdrawn.", interrupt: true };
     }
-    // Chat about this: no interrupt, so the turn carries on and replies to your words. Images in them follow in a
-    // message of their own (answerQuestion), and the result says so.
+    // Chat about this, pressed or in words: no interrupt, so the turn says it's listening, or replies to your words.
+    // Images in them follow in a message of their own (answerQuestion), and the result says so.
+    if ("talk" in reply) return { behavior: "deny", message: talkResult() };
     if ("chat" in reply) return { behavior: "deny", message: chatResult(imagesLater(reply.chat), "talk") };
     return { behavior: "allow", updatedInput: { ...input, answers: answersWithImagesLater(reply.answers) } };
   }

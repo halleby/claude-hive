@@ -139,6 +139,9 @@ How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
   a project chat or a card whose lane has a reply box, you pick a chat, or the card moves to a new lane while you're
   on its page. It doesn't while a question waits, when the box is greyed out, when you're typing in another field, or
   on any live update afterwards. A chat screen gets this from `useFocusOnArrival` (`components/focusOnArrival.ts`).
+  **Chat about this** puts it there too, and opens a stacked page's closed chat row for it.
+- **The talk box** (`components/TalkBox.tsx`) stands in the question card's place, in its lit frame, in Plan, Build and
+  Check once you press Chat about this: the question's words, no options, a box and Send. It takes the cursor.
 - **Esc stops a chat's reply,** as the bar's Stop does, on a card in Refine, Mockup or Spec and in a project chat, while Stop
   is shown. It doesn't stop anything while you're typing in another field, on a card whose reply box is greyed out,
   or on a card that waits for Claude's API. It works on the hive's page only, not in the mockup's own tab. If the

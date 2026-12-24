@@ -16,12 +16,14 @@ claude-hive/
 │   │                          #   commands.ts: a box's / list: which message is a command, the refused and hidden ones, the `/hive:` names and words
 │   │                          #   sizes.ts: the card sizes, SIZE_GUIDE, the time and stats types, the past-figures words
 │   │                          #   words.ts: minutesText and tokenCount, shared so the backend can word figures
+│   │                          #   stats.ts: the Stats view's types and its pure sums
 │   │                          #   skippedLanes.ts: the lanes a card skipped (Mockup, and the lanes its route leaves out), for the card page and the tiles
 │   ├── backend/
 │   │   ├── assets/            # hive-icon.png: the notification image, public/favicon.svg rendered at 256 × 256; windows-toast.ps1: the script every Windows toast call runs
 │   │   └── src/
 │   │       ├── server.ts      # Express app: REST, SSE, serves the built page
 │   │       ├── routes/
+│   │       ├── pagePolicy.ts  # The page's Content-Security-Policy, with the hash of its inline script
 │   │       ├── board/         # Lanes, moves, round limits, loop guard; waits.ts: the Waits for pick check
 │   │       ├── sessions/      # Session runner, role loading, canUseTool, transcript reader, feed builder
 │   │       │                  #   userContent.ts: a message's image markers as image blocks, capped per message
@@ -32,7 +34,9 @@ claude-hive/
 │   │       ├── chats/         # Project chats: their turn loop, questions and drafts
 │   │       ├── spec/          # Spec keeper, review gate, spec-format loading
 │   │       ├── git/           # Worktrees, setup, checkpoints, ship
+│   │       ├── look/          # `npm run look`: a hive on fake sessions, shot and measured in every skin
 │   │       ├── preview/       # Ports, running apps, the local data set aside for the tester
+│   │       ├── stats/         # The Stats page's view: what every role cost and what the check roles caught, by project and week
 │   │       ├── history/       # Event log, lane diffs, archive; visits.ts: a card's lane history, built from its rows; time.ts: pure, how long a card worked and waited for you
 │   │       ├── usage/         # Plan usage: usageProcess.ts: the one kept Claude Code process for the quick read (the SDK's usage request) and the full /usage read; the tips parser, the service and its timers, the limit hold; history.ts: the transcript scan and the history read; project.ts: which project a message counts under; account.ts: the signed-in account
 │   │       ├── remote/        # Remote access over Meshnet: the address, the second listener, pairing, the word list
@@ -45,8 +49,8 @@ claude-hive/
 │       ├── public/            # Served at the page's root: favicon.svg, the hive's icon on its tile; fonts/: the skins' woff2 files, a folder per family with its OFL.txt; manifest.webmanifest, sw.js, the hive-icon PNGs and hive-badge-96.png for the phone app (loaded only on Meshnet)
 │       └── src/
 │           ├── styles/        # tokens.css in three layers: the primitives with Andon's values, hive's role names that point at them, then the other skins; global.css
-│           ├── pages/         # Home, Board, Card, Ideas, Next, History, Sessions, Tokens, Lane, Projects, Role prompts, Usage, Settings
-│           ├── icons/         # The icon sets' master copy: svg/ (57 line icons), icons.json (hive's ids for them), projects/ (124 two-tone project icons, one per id of shared PROJECT_ICONS), LICENSE-ICONS, icons.ts (IconName, iconMarkup, projectIconMarkup), README.md
+│           ├── pages/         # Home, Board, Card, Ideas, Next, History, Sessions, Tokens, Lane, Projects, Role prompts, Usage, Stats, Settings
+│           ├── icons/         # The icon sets' master copy: svg/ (58 line icons), icons.json (hive's ids for them), projects/ (124 two-tone project icons, one per id of shared PROJECT_ICONS), LICENSE-ICONS, icons.ts (IconName, iconMarkup, projectIconMarkup), README.md
 │           ├── components/
 │           │   ├── ui/        # Button, icon button, icon, segmented control, badge (the status pill), panel, chip, switch, chat bubble, text box, text field (TextField, the one-line twin of TextBox; both carry noPasswordManagers.ts's ignore attributes)
 │           │   └── ...        # Card tile, spec view with comments, mockup frame, version list
@@ -66,6 +70,7 @@ Runtime data lives outside the repo:
 ├── hive.db.lock               # One hive per database: a running hive holds an exclusive SQLite lock on it (db/lock.ts), which the system lets go however the process ends
 ├── remote-ca.json             # Remote access: the hive's own CA and its key, readable by you alone (mode 0600); made only when missing
 ├── remote-push.json           # Web Push: the hive's VAPID key pair, mode 0600; made only when missing, never replaced (a new key voids every phone's subscription)
+├── mockup-shots/<card>/       # The picture of each mockup you said Good to, for History; deleted with the card
 ├── set-aside/<card>/          # The tester's copy of a card's local data while its app runs; put back at the run's end, or at startup
 ├── images/<id>                # Pasted images, beside the hive.db in use, each owned by a card or a project chat and deleted with it
 ├── archive/<card>/            # Session files and lane diffs, saved at Done

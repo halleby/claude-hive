@@ -24,6 +24,7 @@ export * from "./drop";
 export * from "./projectOrder";
 export * from "./result";
 export * from "./adb";
+export * from "./stats";
 import type { ErrorAction, LaneActionState } from "./laneActions";
 import type { VerifyBullet } from "./specChapters";
 import type { ChainEntry, DeletedWith, WaitLink } from "./waits";
@@ -140,6 +141,8 @@ export interface MockupInfo {
   files: string[];
   /** The version you picked with Pick a version; null or missing until a pick, and after a new set_mockup. */
   picked?: MockupPick | null;
+  /** The picture taken of the pages at Good, by its id; missing until it's taken, and for a link. */
+  shot?: string | null;
 }
 
 // ---------- The spec and the plan ----------
@@ -752,6 +755,8 @@ export interface ShipPlan {
    * reads as false.
    */
   untested?: boolean;
+  /** Files the card changes that later sessions obey: any CLAUDE.md, `.claude/`, `.mcp.json`, the rulebook. Missing reads as none. */
+  instructions?: string[];
 }
 
 // ---------- Board ----------
@@ -975,6 +980,8 @@ export interface ProjectSummary {
   icon: ProjectIcon;
   /** Its cards notify you on macOS when they need you (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md). */
   notify: boolean;
+  /** An accepted card, and one whose route leaves out Try it, lands without your press. Missing reads as off. */
+  landByItself?: boolean;
 }
 
 export interface CardSummary {
@@ -1094,7 +1101,8 @@ export interface TurnStatus {
 /** What a waiting card shows on its tiles and in its chat: see `CardSummary.waiting`. */
 export type CardWaiting =
   | { kind: "limit"; name: string; resetsAt: string | null }
-  | { kind: "api"; attempt: 1 | 2 | 3; of: 3; at: string }
+  /** `of` is null once the first three tries are over and the hive tries every 30 minutes, for a day. */
+  | { kind: "api"; attempt: number; of: 3 | null; at: string }
   /**
    * The card holds a turn until the hive restarts (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md):
    * "Waits for the restart". Wins over any other wait.
@@ -1280,9 +1288,26 @@ export type ForYouWhatYouGet =
   | { from: "brief"; bullets: string[] }
   | { line: string };
 
-/** GET /api/for-you: every card waiting for you, the one waiting longest first. */
+/** A project chat that asks you something, as Home lists it (docs/changelog/2026-12-23-waiting-chats-on-home.md). */
+export interface ForYouChat {
+  chat: { id: string; projectId: string; title: string };
+  projectName: string;
+  projectColor: ProjectColor;
+  projectIcon: ProjectIcon;
+  /** When the question was asked (ISO time). */
+  since: string;
+  /** The question on one line, as a card's entry and a notification say it. */
+  text: string;
+  pending: Extract<PendingItem, { kind: "question" }>;
+}
+
+/**
+ * GET /api/for-you: every card waiting for you, and every project chat whose question waits, each list the one waiting
+ * longest first. Missing `chats` read as none.
+ */
 export interface ForYouResponse {
   items: ForYouItem[];
+  chats?: ForYouChat[];
 }
 
 // ---------- Role prompts ----------
@@ -1458,6 +1483,12 @@ export type PendingItem =
        * applied (docs/specs/2026-11-29-send-sign-off-on-the-review-s-questions.md).
        */
       offersSignoff?: boolean;
+      /**
+       * Set by Chat about this where the turn must end with its report (Plan, Build, Check, an amendment's own turn):
+       * the question stays open, its turn waits for your words, and the page shows a talk box in its place
+       * (docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md).
+       */
+      talking?: true;
     }
   | { id: string; kind: "permission"; toolName: string; detail: string };
 
@@ -1468,6 +1499,11 @@ export type PendingItem =
  */
 export function canChatAbout(item: PendingItem | null | undefined): boolean {
   return !!item && item.kind === "question" && !item.issueIds && !item.duringReview;
+}
+
+/** Whether you chose to talk the open question over where its turn waits for your words: it has no answers any more. */
+export function isTalking(item: PendingItem | null | undefined): boolean {
+  return !!item && item.kind === "question" && item.talking === true;
 }
 
 export interface CardDetail extends CardSummary {
@@ -1718,12 +1754,13 @@ export interface ProjectsResponse {
 
 /**
  * Change a project (PATCH /api/projects/:id): its color, any palette key, its icon, any of PROJECT_ICONS' ids (either
- * may be one another project uses), its notification switch, or any mix of them. At least one is required.
+ * may be one another project uses), its notification switch, its Land by itself switch, or any mix of them. At least one is required.
  */
 export interface UpdateProjectBody {
   color?: ProjectColor;
   icon?: ProjectIcon;
   notify?: boolean;
+  landByItself?: boolean;
 }
 
 /**
@@ -1843,9 +1880,40 @@ export interface PauseBeforePlannerBody {
   on: boolean;
 }
 
-/** What deleting a card left behind (DELETE /api/cards/:id): a line for each git step that failed, with git's reason. */
+/**
+ * What deleting for good left behind (DELETE /api/bin, DELETE /api/bin/:id, DELETE /api/projects/:id): a line for each git
+ * step that failed, with git's reason.
+ */
 export interface DeleteResult {
   left: string[];
+}
+
+/** How long a deleted card stays in the bin (docs/changelog/2026-12-24-deleted-cards-go-to-a-bin.md). */
+export const BIN_MS = 3_600_000;
+
+/**
+ * A card in the bin, with the ideas that went with it (GET /api/bin). `lane` is the lane it left, `stopped` the role whose
+ * turn Delete stopped, in words ("developer"), and `paused` whether Restore brings it back paused, with work to carry on.
+ * `branches` are the ones that go with it for good.
+ */
+export interface BinEntry {
+  card: { id: string; projectId: string; title: string; lane: Lane; onMain: boolean };
+  binnedAt: string;
+  goesAt: string;
+  stopped: string | null;
+  paused: boolean;
+  branches: string[];
+  ideas: { id: string; title: string }[];
+}
+
+/** Delete card (DELETE /api/cards/:id): the card went to the bin. */
+export interface BinCardResult {
+  entry: BinEntry;
+}
+
+/** Restore (POST /api/bin/:id/restore): the card, back where it was. */
+export interface RestoreResult {
+  card: CardSummary;
 }
 
 /**
@@ -1896,8 +1964,11 @@ export interface MessageBody {
 /**
  * Answer to a PendingItem (POST /api/for-you/:itemId).
  * question: `answers` maps each question's text to the picked label, comma-separated labels, or your own words.
- * question: `chat` closes it unanswered and gives the session your words to talk it over (Chat about this), only where
- * `canChatAbout` says so.
+ * question: `chat` closes it unanswered and gives the session your words to talk it over, only where `canChatAbout` says
+ * so: typed in the reply box while it waits, or in the talk box once it's `talking`.
+ * question: `talk: true` is Chat about this, with no words, only where `canChatAbout` says so. Where the session can
+ * wait for you, it closes the question and the turn ends. Where the turn must end with its report, it marks the question
+ * `talking`, and the turn waits for your `chat` (docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md).
  * question: `signoff: true` is Send & sign off, only on an item with `offersSignoff` while its review is applied: once
  * the review is applied, the card signs off by itself. Without it, the answer leaves Sign off to you
  * (docs/specs/2026-11-29-send-sign-off-on-the-review-s-questions.md).
@@ -1906,13 +1977,22 @@ export interface MessageBody {
 export type AnswerBody =
   | { answers: Record<string, string>; signoff?: boolean }
   | { allow: boolean }
-  | { chat: string };
+  | { chat: string }
+  | { talk: true };
+
+/** Whether an answer's body is Chat about this's press, `{ talk: true }`. */
+export function isTalk(body: unknown): body is { talk: true } {
+  return typeof body === "object" && body !== null && (body as { talk?: unknown }).talk === true;
+}
 
 /**
- * Answer to a project chat's question (POST /api/chats/:id/answer), or Chat about this with `chat`. A chat asks only
- * questions, never permissions.
+ * Answer to a project chat's question (POST /api/chats/:id/answer), your words to talk it over with `chat`, or Chat
+ * about this's press with `talk: true`, which closes the question. A chat asks only questions, never permissions.
  */
-export type ChatAnswerBody = { itemId: string; answers: Record<string, string> } | { itemId: string; chat: string };
+export type ChatAnswerBody =
+  | { itemId: string; answers: Record<string, string> }
+  | { itemId: string; chat: string }
+  | { itemId: string; talk: true };
 
 export interface ApiError {
   error: string;
@@ -1940,6 +2020,8 @@ export interface RemotePhone {
    * switch, else `not-asked` (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md).
    */
   notifications: PhoneNotifications;
+  /** It wasn't used for 90 days: it has to pair again (docs/changelog/2026-12-23-unused-phones-expire.md). */
+  expired?: true;
 }
 
 /** The open pairing offer: either the link or the passphrase pairs one phone, once, until `expiresAt`. */
@@ -1984,12 +2066,14 @@ export type PairBody = { code: string } | { passphrase: string };
 
 /**
  * GET /api/pair. On loopback `{ remote: false, paired: false, signedOut: false }`. Over Meshnet, `paired` with its
- * `mockupKey`, or not, with `signedOut` true when the phone's cookie names a phone that was signed out.
+ * `mockupKey`, or not, with `signedOut` true when the phone's cookie names a phone that was signed out, and `expired`
+ * when it names one that wasn't used for 90 days.
  */
 export interface PairStatus {
   remote: boolean;
   paired: boolean;
   signedOut: boolean;
+  expired?: true;
   mockupKey?: string;
 }
 
@@ -2004,6 +2088,7 @@ export interface NotPairedBody {
   error: string;
   paired: false;
   signedOut: boolean;
+  expired?: true;
 }
 
 // ---------- Plan usage (GET /api/usage, docs/specs/2026-11-29-usage-status.md) ----------
@@ -2252,8 +2337,10 @@ export type HiveEvent =
   /** A How to verify tick was set or cleared: the card's ticks as now stored. Never reloads Home. */
   | { type: "ticks.updated"; cardId: string; ticks: Record<string, TickMark> }
   | { type: "pending.updated"; cardId: string; pending: PendingItem | null }
-  /** The card was deleted: everything about it is gone (docs/specs/2026-11-27-delete-a-card.md). */
+  /** The card left the page: to the bin, or for good. A Restore brings it back with `card.updated`. */
   | { type: "card.deleted"; cardId: string }
+  /** A card went into the bin or left it: how many cards it holds now, the ideas that went with one not counted. */
+  | { type: "bin.updated"; count: number }
   | { type: "turn.started"; cardId: string }
   | { type: "turn.ended"; cardId: string }
   /**

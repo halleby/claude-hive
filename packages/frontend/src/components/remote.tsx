@@ -159,6 +159,7 @@ function PhoneGate({ children }: { children: ReactNode }) {
   return (
     <Pair
       signedOut={status.signedOut}
+      expired={status.expired}
       linkError={linkError}
       paired={justPaired}
       onPaired={paidWith}

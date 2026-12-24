@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { appendFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { gitEnv } from "./env";
 import { removeWorktreeFolder } from "./worktreeRemoval";
 
 const run = promisify(execFile);
@@ -33,10 +34,10 @@ interface GitResult {
   stderr: string;
 }
 
-async function git(cwd: string, args: string[]): Promise<GitResult> {
+export async function git(cwd: string, args: string[]): Promise<GitResult> {
   needFolder(cwd);
   try {
-    const { stdout, stderr } = await run("git", args, { cwd, maxBuffer: 16 * 1024 * 1024 });
+    const { stdout, stderr } = await run("git", args, { cwd, env: gitEnv(args), maxBuffer: 16 * 1024 * 1024 });
     return { ok: true, stdout, stderr };
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; message: string; code?: string };
@@ -185,7 +186,7 @@ export async function commitFile(
   const staged = await git(worktree, ["diff", "--cached", "--quiet", "--", path]);
   if (staged.ok) return false; // nothing staged for this file
   const verify = opts?.noVerify ? ["--no-verify"] : [];
-  const commit = await git(worktree, ["commit", "-q", ...verify, "-m", message, "--", path]);
+  const commit = await git(worktree, ["commit", "-q", ...verify, "-m", message, "--", `:(literal)${path}`]);
   if (!commit.ok) throw new GitError(reason(commit.stderr || commit.stdout));
   return true;
 }
@@ -276,14 +277,40 @@ export async function diffFile(worktree: string, commit: string, path: string): 
 
 /**
  * The tracked files that differ between a commit and the worktree as it is on disk, committed or not, leaving out one
- * path, matched literally: `git diff --name-only -z <commit> -- . :(exclude,literal)<path>`. An amendment with nothing
+ * path: `git diff --name-only -z --no-relative <commit>`, whose names start at the repo's top. An amendment with nothing
  * to build goes straight back to Try it only while this is empty
  * (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, An amendment with nothing to build).
  */
 export async function changedSince(worktree: string, commit: string, except: string): Promise<string[]> {
-  const r = await git(worktree, ["diff", "--name-only", "-z", commit, "--", ".", `:(exclude,literal)${except}`]);
+  const r = await git(worktree, ["diff", "--name-only", "--no-relative", "-z", commit, "--"]);
   if (!r.ok) throw new GitError(reason(r.stderr));
-  return r.stdout.split("\0").filter(Boolean);
+  return r.stdout.split("\0").filter((path) => path !== "" && path !== except);
+}
+
+/**
+ * The files changed by hand on the branch since a commit: those of its own commits, and in a merge only those that differ
+ * from what git merges by itself, so a resolved conflict counts and what main brought in doesn't
+ * (`git log --first-parent --remerge-diff`, git 2.35). Null when that can't be told: the commit isn't behind the branch any
+ * more, such as after a rebase, the worktree has something else checked out than `branch`, or a merge brought in commits that aren't on `base`, which a merge's own diff doesn't show
+ * (docs/changelog/2026-12-23-a-docs-conflict-skips-check.md).
+ */
+export async function changedByHand(worktree: string, commit: string, base: string, branch: string): Promise<string[] | null> {
+  // The branch is what lands, so it is what's read, and work left on another commit isn't passed over.
+  const head = `refs/heads/${branch}`;
+  if ((await git(worktree, ["symbolic-ref", "-q", "HEAD"])).stdout.trim() !== head) return null;
+  if (!(await git(worktree, ["merge-base", "--is-ancestor", commit, head])).ok) return null;
+  const merges = await git(worktree, ["log", "--first-parent", "--merges", "--format=%P", `${commit}..${head}`, "--"]);
+  if (!merges.ok) throw new GitError(reason(merges.stderr));
+  for (const line of merges.stdout.split("\n").filter(Boolean)) {
+    for (const parent of line.trim().split(" ").slice(1)) {
+      if (!(await git(worktree, ["merge-base", "--is-ancestor", parent, base])).ok) return null;
+    }
+  }
+  const r = await git(worktree, [
+    "log", "--first-parent", "--remerge-diff", "--no-renames", "--name-only", "--format=", "-z", `${commit}..${head}`, "--",
+  ]);
+  if (!r.ok) throw new GitError(reason(r.stderr));
+  return [...new Set(r.stdout.split(/[\0\n]/).filter(Boolean))];
 }
 
 /** What bringing in main did (docs/specs/2026-11-26-build-lane-developer.md, Starting the developer). */
@@ -336,13 +363,13 @@ export async function commitAll(worktree: string, message: string, local: readon
   const add = await git(worktree, ["add", "-A"]);
   if (!add.ok) throw new GitError(reason(add.stderr));
   if (local.length > 0) {
-    const literal = (paths: readonly string[]) => paths.map((path) => `:(literal)${path.replace(/\/+$/, "")}`);
-    const added = await git(worktree, ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z", "--", ...literal(local)]);
+    const names = local.map((path) => path.replace(/\/+$/, ""));
+    const added = await git(worktree, ["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z", "--", ...names]);
     if (!added.ok) throw new GitError(reason(added.stderr));
     const files = added.stdout.split("\0").filter(Boolean);
     // In parts, so a copied folder's many files don't pass the command line's limit.
     for (let i = 0; i < files.length; i += 100) {
-      const out = await git(worktree, ["reset", "-q", "--", ...literal(files.slice(i, i + 100))]);
+      const out = await git(worktree, ["reset", "-q", "--", ...files.slice(i, i + 100)]);
       if (!out.ok) throw new GitError(reason(out.stderr || out.stdout));
     }
   }
@@ -358,9 +385,9 @@ export async function commitAll(worktree: string, message: string, local: readon
  * unquoted, and `--no-renames` lists a rename as a delete and an add rather than as `old => new`.
  */
 export async function changedFiles(
-  worktree: string, base = "main",
+  worktree: string, base = "main", head = "HEAD",
 ): Promise<{ path: string; added: number | null; removed: number | null }[]> {
-  const r = await git(worktree, ["diff", "--numstat", "-z", "--no-renames", `${base}...HEAD`]);
+  const r = await git(worktree, ["diff", "--numstat", "-z", "--no-renames", `${base}...${head}`, "--"]);
   if (!r.ok) throw new GitError(reason(r.stderr));
   return r.stdout
     .split("\0")
@@ -476,6 +503,7 @@ export async function listTreeFiles(root: string, ref: string): Promise<ListedPa
   }
 }
 
+export * from "./instructions";
 export * from "./localFiles";
 export * from "./ship";
 export * from "./rulebook";

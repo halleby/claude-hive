@@ -131,6 +131,27 @@ describe("a plan that has to wait", { timeout: 30_000 }, () => {
     return { id: card.id, planner, writer, specFile, branch: detail.branch!, specPath: detail.spec!.path };
   }
 
+  // docs/changelog/2026-12-23-no-card-stands-still-unseen.md
+  it("gives a card stored as working with nothing running a line and Home, and leaves a paused or queued one", async () => {
+    const still = (["refine", "check", "ship"] as const).map((lane) => [lane, cardIn(lane, `Still in ${lane}`)] as const);
+    const paused = cardIn("plan", "Set aside");
+    hive.pause(paused);
+    const pausedState = hive.card(paused).state;
+    const queued = cardIn("ship", "In line");
+    db.updateCard(queued, { queueTicket: 1 });
+    db.updateCard(still[2]![1], { queueTicket: null });
+    hive.recoverAfterRestart();
+    for (const [lane, id] of still) {
+      expect(hive.card(id).state, lane).not.toBe("working");
+      expect(lastLine(id).kind, lane).toBe("error");
+      expect(hive.forYou().items.map((i) => i.card.id), lane).toContain(id);
+    }
+    // No session to send anything to again: the line offers no Retry it would refuse.
+    expect(lastLine(still[0]![1])).toMatchObject({ actions: [], message: expect.stringContaining("Park sends it back to Ideas") });
+    expect(hive.card(paused).state).toBe(pausedState);
+    expect(hive.card(paused).chat.some((l) => l.kind === "error")).toBe(false);
+  });
+
   /** A card in Plan whose planner waits for `waitsFor`. */
   async function waitingFor(waitsFor: unknown) {
     const s = await inPlan();

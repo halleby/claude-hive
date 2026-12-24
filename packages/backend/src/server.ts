@@ -17,12 +17,14 @@ import { ImageStore } from "./images/store";
 import { claimDatabase, lockPath } from "./db/lock";
 import { EventHub } from "./events";
 import * as git from "./git";
+import { MainWrites } from "./git/mainWrites";
 import { Hive } from "./hive";
 import { Notifier, PhoneNotifier, platformNotifications, Presence } from "./notifications";
 import { filePushKeyStore, loadPushKeys } from "./notifications/webPush";
 import { RemoteAccess } from "./remote/access";
 import { fileCaStore } from "./remote/tls";
 import { killRunsToEnd, processApps } from "./preview/apps";
+import { ChromeCamera } from "./preview/mockupShot";
 import { lsofPorts } from "./preview/ports";
 import { findProgramsOnPathOnly } from "./plainNames";
 import { Rulebooks } from "./rulebook";
@@ -146,8 +148,9 @@ const role = (name: string) => loadRole(name);
 // Each project's rulebook, `docs/hive/rulebook.md` on its base, held in memory so turn starts read it at once
 // (docs/specs/2026-11-30-project-rulebook-with-rules-per-role.md). The role order is Role prompts', read when a Save
 // writes the file.
+const mainWrites = new MainWrites();
 const rulebooks = new Rulebooks({
-  db, hub, git, roleOrder: () => hiveRef?.roles().roles.map((r) => r.name) ?? [], log: (message) => console.log(message), gate,
+  db, hub, git, roleOrder: () => hiveRef?.roles().roles.map((r) => r.name) ?? [], log: (message) => console.log(message), gate, mainWrites,
 });
 // Project chats run beside the hive, on the same database, event stream and session runner.
 // A chat turn that hits the plan's limit sets the one hold, marking nothing as notified, and runs again once it lifts
@@ -156,10 +159,12 @@ const rulebooks = new Rulebooks({
 // (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md, Wiring).
 const chats = new ProjectChats({
   db, hub, runner, role, rulebook: (projectId) => rulebooks.get(projectId), gate, limit, images,
-  addIdea: (chatId: string, title: string, text: string): CardSummary => hive.addIdeaFromChat(chatId, title, text),
+  addIdea: (chatId: string, title: string, text: string, waitsFor?: string[]): CardSummary =>
+    hive.addIdeaFromChat(chatId, title, text, waitsFor),
+  tools: (chatId) => hive.chatTools(chatId),
 });
 const hive = new Hive({
-  db, hub, git, runner, probe: new SdkTrustProbe(), role,
+  db, hub, git, mainWrites, runner, probe: new SdkTrustProbe(), role,
   listRoles: () => listRoles(), listShared: () => listShared(), specFormatDir,
   ports: lsofPorts,
   apps,
@@ -174,6 +179,7 @@ const hive = new Hive({
   hiveUrl: `http://localhost:${port}`,
   images,
   commands: new SdkCommandLists(),
+  camera: new ChromeCamera(),
 });
 hiveRef = hive;
 // Next (docs/changelog/2026-12-12-up-next.md, docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to
@@ -209,6 +215,7 @@ await rulebooks.refreshAll();
 // Its own CA lives beside the database, in a file only you can read, so a phone trusts it once for good.
 const remote = new RemoteAccess({
   db, hub, port, caStore: fileCaStore(join(dirname(dbPath), "remote-ca.json")), signedOut: (rows) => phones.signedOut(rows),
+  expired: (rows) => phones.expired(rows),
 });
 // What the last restart did, from the helper's record, before anything resumes: Home's line until you close it.
 const lastRestart = takeRestartRecord(dirname(resolve(dbPath)), db, { commit: runningCommit, version: APP_VERSION });

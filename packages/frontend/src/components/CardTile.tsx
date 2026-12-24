@@ -2,6 +2,8 @@ import { useEffect, useState, type DragEvent, type MouseEvent } from "react";
 import { LANES, startWaitReason, waitsLeft, type CardSummary, type DeletedWith, type ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { cardBadge, inProgress, queueLabel, STATE_ICON, stubStateOf } from "./cardBadge";
+import { showBinned } from "./binned";
+import { backFromBin } from "./binText";
 import { deleteQuestion } from "./deleteText";
 import { limitWaitLine, restartWaitLine } from "./waitWords";
 import { WaitText } from "./ActivityLine";
@@ -74,7 +76,8 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
     setDeleting(true);
     setDeleteError(null);
     try {
-      await api.deleteCard(card.id, deletedWith.goes.map((entry) => entry.id));
+      const { entry } = await api.deleteCard(card.id, deletedWith.goes.map((idea) => idea.id));
+      showBinned(entry);
       onDeleted?.(card);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Could not delete the card.");
@@ -155,6 +158,7 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
         <div className={styles.confirm} data-tile-keep data-takes-escape role="group" aria-label="Delete this card">
           <p className={styles.question}>{deleteQuestion(card, "tile", deletedWith.goes)}</p>
           <ChainList deletedWith={deletedWith} ownProjectId={card.projectId} />
+          <p className={styles.question}>{backFromBin(deletedWith.goes.length)}</p>
           <div className={styles.actions}>
             <Button size="sm" variant="danger" disabled={deleting} onClick={() => void remove()}>
               {deleting ? "Deleting…" : "Delete"}

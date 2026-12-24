@@ -16,7 +16,7 @@ import { parseRankReport, RANK_SCHEMA } from "../spec/reports";
 import { realSchedule, type LimitHold, type Schedule } from "../usage/limitHold";
 import {
   autoPicks, CHANGELOG_DIR, CHANGELOG_ENTRIES, changelogDetail, COMMIT_COUNT, DECLINED_KEPT, declinedSection,
-  NOTE_FILES, orderFromReport, orderView, rankMessage, suggestionIdeaText, suggestionsFromReport, suggestionsView,
+  FOLLOW_UPS_DIR, NOTE_FILES, orderFromReport, orderView, rankMessage, suggestionIdeaText, suggestionsFromReport, suggestionsView,
   type Declined, type NextBoard, type RankMessage, type RepoNotes, type StoredOrder,
 } from "./rank";
 
@@ -64,10 +64,11 @@ export interface NextDeps {
  * file that can't be read counts as missing, and a repo with no changelog folder has no entries.
  */
 export async function readRepoNotes(path: string): Promise<RepoNotes> {
-  const files = await Promise.all(NOTE_FILES.map(async (file) => ({
+  const files: RepoNotes["files"] = await Promise.all(NOTE_FILES.map(async (file) => ({
     path: file,
     text: await readFile(join(path, file), "utf8").catch(() => null),
   })));
+  files.push({ path: `${FOLLOW_UPS_DIR}/`, text: await readFollowUps(path) });
   const commits = await recentSubjects(path, COMMIT_COUNT).catch(() => []);
   // Entries are named YYYY-MM-DD-<slug>.md, so the names sort by day. Another file, such as a README.md, isn't an entry:
   // it would sort above every date and take a newest entry's place.
@@ -81,6 +82,18 @@ export async function readRepoNotes(path: string): Promise<RepoNotes> {
     detail: changelogDetail(await readFile(join(path, CHANGELOG_DIR, name), "utf8").catch(() => "")),
   })));
   return { files, commits, changelog: entries.filter((entry) => entry.detail) };
+}
+
+/** Every follow-up as one text, each under its file's name, in name order; null with no folder or no file in it. */
+async function readFollowUps(path: string): Promise<string | null> {
+  const names = (await readdir(join(path, FOLLOW_UPS_DIR)).catch(() => [] as string[]))
+    .filter((name) => name.endsWith(".md"))
+    .sort();
+  const texts = await Promise.all(names.map(async (name) => {
+    const text = (await readFile(join(path, FOLLOW_UPS_DIR, name), "utf8").catch(() => "")).trim();
+    return text ? `${FOLLOW_UPS_DIR}/${name}:\n${text}` : "";
+  }));
+  return texts.filter(Boolean).join("\n\n") || null;
 }
 
 /**

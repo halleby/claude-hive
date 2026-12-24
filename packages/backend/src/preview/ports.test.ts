@@ -50,7 +50,8 @@ describe("card ports", () => {
     expect(stopped.map((s) => s.port)).toEqual([inside]);
     await waitForAsync(async () => !(await listening(inside)));
     expect(await listening(outside)).toBe(true);
-  }, 20000);
+    // Two PowerShell starts on Windows, the sweep's read and the tree ender: 7 s beside three suites, over 20 s beside four.
+  }, 60_000);
 });
 
 // docs/specs/2026-12-06-ship-s-test-run-stops-failing-on-flaky-t.md: a test never listens on a fixed port.

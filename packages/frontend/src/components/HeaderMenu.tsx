@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { APP_VERSION, type UsageWindow } from "@hive/shared";
+import { useBinCount } from "./binCount";
 import { cantReach } from "./notifyProblems";
 import { usePhoneWidth, useStandalone } from "./phone";
 import { useInstallOffer } from "./phoneApp";
@@ -69,7 +70,7 @@ interface MenuState {
 
 /**
  * The ☰ disclosure at the end of the header (docs/specs/2026-11-27-role-prompts-page.md): links to Projects, Role
- * prompts and Settings, each with its icon, and the version at its foot. On a phone it opens with Board, Next
+ * prompts, Stats, Bin and Settings, each with its icon, and the version at its foot. On a phone it opens with Board, Next
  * (docs/specs/2026-12-12-next-on-its-own-page.md) and Usage.
  * It's a disclosure with a link in it, not an ARIA menu. The button looks current while a page behind it is open.
  */
@@ -87,8 +88,11 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
   const onRoles = pathname === "/roles" || pathname.startsWith("/roles/");
   const onProjects = pathname === "/projects";
   const onSettings = pathname === "/settings";
+  const onStats = pathname === "/stats";
+  const onBin = pathname === "/bin";
+  const inBin = useBinCount(open);
   const onNext = pathname === "/next";
-  const current = onRoles || onProjects || onSettings;
+  const current = onRoles || onProjects || onStats || onBin || onSettings;
   const { settings } = useNotifySettings();
   const { remote } = useRemote();
   // The mark is about the desktop's own notifications (terminal-notifier, Windows toasts). A paired phone's Settings
@@ -197,6 +201,28 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
               <Icon name="navigation.role-prompts" className={styles.itemIcon} />
               <span className={styles.itemName}>Role prompts</span>
               <span className={styles.itemNote}>What each lane's sessions are told</span>
+            </Link>
+          </li>
+          <li>
+            <Link to="/stats" className={styles.item} data-current={onStats || undefined} onClick={() => setOpen(false)}>
+              <Icon name="navigation.stats" className={styles.itemIcon} />
+              <span className={styles.itemName}>Stats</span>
+              <span className={styles.itemNote}>What every role costs, and what the check roles catch</span>
+            </Link>
+          </li>
+          <li>
+            <Link to="/bin" className={styles.item} data-current={onBin || undefined} onClick={() => setOpen(false)}>
+              <Icon name="navigation.bin" className={styles.itemIcon} />
+              <span className={styles.itemName}>Bin</span>
+              <span className={styles.itemNote}>
+                {inBin ? (
+                  <>
+                    <span className={styles.figure}>{inBin}</span> deleted {inBin === 1 ? "card" : "cards"} you can restore
+                  </>
+                ) : (
+                  "Deleted cards, kept for an hour"
+                )}
+              </span>
             </Link>
           </li>
           <li>

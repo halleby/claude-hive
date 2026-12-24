@@ -700,7 +700,7 @@ describe("Turns that hit the plan's usage limit", { timeout: process.platform ==
   });
 
   describe("passing API failures", () => {
-    it("tries the reviewer again after 30 s, 2 min and 5 min, then stops with its usual Retry", async () => {
+    it("tries the reviewer again after 30 s, 2 min and 5 min, then every 30 min for a day, then stops with its usual Retry", async () => {
       const { id, reviewer } = await inCheck();
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(Date.now());
@@ -728,8 +728,23 @@ describe("Turns that hit the plan's usage limit", { timeout: process.platform ==
         await retried.end(overloaded);
         if (i < 2) expect(notes(id).at(-1)).toBe(lines[i]);
       }
+      // docs/changelog/2026-12-23-an-api-outage-costs-no-night.md
+      const long = "Still overloaded. Trying again every 30 min, for a day. Stop ends the wait.";
+      expect(notes(id).at(-1)).toBe(long);
+      expect(hive.card(id)).toMatchObject({ state: "working", waiting: { kind: "api", attempt: 4, of: null } });
+      expect(hive.forYou().items.map((i) => i.card.id)).not.toContain(id);
+      let tries = 0;
+      while (hive.card(id).state === "working" && tries < 60) {
+        expect(apiTimers.pending().map((t) => t.ms)).toEqual([30 * 60_000]);
+        vi.setSystemTime(Date.now() + 30 * 60_000);
+        apiTimers.fire();
+        await lastOf("reviewer", id).end(overloaded);
+        tries++;
+      }
+      expect(tries).toBe(48);
+      expect(notes(id).filter((n) => n === long)).toHaveLength(1);
       expect(lastLine(id)).toMatchObject({
-        kind: "error", message: "The reviewer failed 4 times in 8 min: Claude's API is overloaded.", actions: ["retry"],
+        kind: "error", message: "The reviewer failed 52 times in 24 hours: Claude's API is overloaded.", actions: ["retry"],
       });
       expect(hive.card(id)).toMatchObject({ state: "stopped", waiting: null });
       expect(hive.forYou().items.map((i) => i.card.id)).toContain(id);
@@ -747,7 +762,7 @@ describe("Turns that hit the plan's usage limit", { timeout: process.platform ==
       expect(stored(id)).toBeNull();
     });
 
-    it("counts a blind review's retries across its new sessions, and stops it after the third with Review again", async () => {
+    it("counts a blind review's retries across its new sessions, and stops it after a day with Review again", async () => {
       const spec = await inSpec("Review");
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(Date.now());
@@ -765,9 +780,14 @@ describe("Turns that hit the plan's usage limit", { timeout: process.platform ==
         await lastOf("spec-reviewer", spec.id).end(overloaded);
       }
       expect(turnsOf("spec-reviewer", spec.id)).toHaveLength(4);
+      expect(stored(spec.id)).toMatchObject({ kind: "api", what: "review", attempt: 4, running: false });
+      vi.setSystemTime(Date.now() + 24 * 60 * 60_000);
+      apiTimers.fire();
+      await waitFor(() => turnsOf("spec-reviewer", spec.id).length === 5);
+      await lastOf("spec-reviewer", spec.id).end(overloaded);
       expect(apiTimers.pending()).toHaveLength(0);
       expect(lastLine(spec.id)).toMatchObject({
-        kind: "error", message: "The spec reviewer failed 4 times in 8 min: Claude's API is overloaded.", actions: ["review"],
+        kind: "error", message: "The spec reviewer failed 5 times in 24 hours: Claude's API is overloaded.", actions: ["review"],
       });
       expect(db.getCard(spec.id)).toMatchObject({ waiting: null, signoffAfterReview: false });
       expect(hive.card(spec.id).state).toBe("stopped");

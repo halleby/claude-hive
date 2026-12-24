@@ -53,6 +53,12 @@ describe("Pair", () => {
     expect(screen.getByText("This phone was signed out on your desktop.")).toBeTruthy();
   });
 
+  it("says a phone wasn't used for 90 days, and how it gets back in", () => {
+    show({ expired: true });
+    expect(screen.getByRole("alert").textContent).toBe("This phone wasn't used for 90 days, so the hive signed it out.");
+    expect(screen.getByText(/Pair it again to get back in/)).toBeTruthy();
+  });
+
   it("shows a used link's error above the passphrase field", () => {
     show({ linkError: "This pairing link has been used, or it's more than 10 minutes old." });
     const error = screen.getByText("This pairing link has been used, or it's more than 10 minutes old.");

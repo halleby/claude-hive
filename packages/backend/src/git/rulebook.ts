@@ -6,6 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { gitEnv } from "./env";
 import { needFolder } from "./index";
 import { commitAndTree, commitTree } from "./ship";
 
@@ -23,7 +24,7 @@ async function git(
   needFolder(cwd);
   try {
     const pending = run("git", args, {
-      cwd, maxBuffer: 16 * 1024 * 1024, env: opts.env ? { ...process.env, ...opts.env } : process.env,
+      cwd, maxBuffer: 16 * 1024 * 1024, env: gitEnv(args, opts.env),
     });
     if (opts.input !== undefined) {
       // execFile has no `input`: the child's stdin takes it and ends. A git that exits first fails on its own.

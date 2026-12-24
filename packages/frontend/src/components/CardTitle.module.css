@@ -118,6 +118,12 @@
     text-wrap: wrap;
   }
 
+  /* A finger's height to tap, taken from the space around it, so nothing moves */
+  .button {
+    margin-block: calc((1lh - var(--target-touch)) / 2);
+    padding-block: calc((var(--target-touch) - 1lh) / 2);
+  }
+
   .box {
     max-width: calc(100vw - 4 * var(--space-8));
   }

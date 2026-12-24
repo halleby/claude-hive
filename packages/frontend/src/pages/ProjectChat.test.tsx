@@ -380,9 +380,8 @@ describe("ProjectChat page", () => {
     const log = within(await screen.findByRole("log"));
     expect(screen.getByLabelText("Your message")).toHaveAttribute("placeholder", "Talk it over: the question closes unanswered");
     await userEvent.click(log.getByRole("button", { name: "Chat about this" }));
-    await userEvent.type(log.getByLabelText("Your message"), "tell me more");
-    await userEvent.click(log.getByRole("button", { name: "Send" }));
-    expect(answer).toHaveBeenCalledWith("c1", { itemId: "q1", chat: "tell me more" });
+    expect(answer).toHaveBeenCalledExactlyOnceWith("c1", { itemId: "q1", talk: true });
+    expect(screen.getByLabelText("Your message")).toHaveFocus();
   });
 
   it("shows Add, Add & start and Cancel; Add & start posts with start and refetches", async () => {
@@ -822,23 +821,6 @@ describe("ProjectChat's @ list", () => {
     expect(stop).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
     expect(stop).toHaveBeenCalledTimes(1);
-  });
-
-  it("lists the checkout's files in Chat about this", async () => {
-    const files = vi.spyOn(api, "files").mockResolvedValue(TOP);
-    open({
-      pending: {
-        id: "q1", kind: "question",
-        questions: [{ question: "Which?", header: "Pick", options: [{ label: "A", description: "a" }], multiSelect: false }],
-      } as ProjectChatDetail["pending"],
-    });
-    await userEvent.click(await screen.findByRole("button", { name: "Chat about this" }));
-    // The question card's own box, in the log; the reply box has the same label.
-    await userEvent.type(within(screen.getByRole("log")).getByRole("textbox", { name: "Your message" }), "@d");
-    expect(files).toHaveBeenLastCalledWith({ projectId: "p1", from: "checkout" }, "d");
-    // In the chat's history the list opens below the box, so the log's top edge can't cut it off.
-    const list = await within(screen.getByRole("log")).findByRole("listbox");
-    expect(list.closest("[data-place]")).toHaveAttribute("data-place", "below");
   });
 
   it("lists the project's main in Make it an idea's Idea", async () => {

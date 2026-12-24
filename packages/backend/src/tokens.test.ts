@@ -202,6 +202,11 @@ describe("a card's tokens", () => {
       expect(rideOf("Resumed after a restart")).toBeNull();
       expect(rideOf("Spec keeper · batch · resumed after a restart")).toBe("Spec keeper · batch");
       expect(rideOf("Spec amender · Amendment 1")).toBe("Spec amender · Amendment 1");
+      // A paused card's turn carries on the same way (docs/changelog/2026-12-23-stats-page.md).
+      expect(rideOf("Resumed after a pause")).toBeNull();
+      expect(rideOf("Review findings · resumed after a pause")).toBeNull();
+      expect(rideOf("Spec keeper · batch · resumed after a pause")).toBe("Spec keeper · batch");
+      expect(rideOf("Step · Post the page · resumed after a pause")).toBe("Step · Post the page");
     });
 
     it("puts a resumed turn on the session's own row, beside the turn the restart cut off", async () => {

@@ -101,7 +101,24 @@ export interface VerifyBullet {
   key: string;
   /** The bullet's bold lead without the `**` and the trailing colon, if it starts with one, else null. */
   lead: string | null;
+  /** Who checks it, from its closing `Checked by:` words. Missing on a bullet that doesn't say: the tester's. */
+  by?: VerifyBy;
 }
+
+/** Who checks a How to verify bullet: the tester in a browser, a test in the suite, or the person in Try it. */
+export type VerifyBy = "tester" | "test" | "you";
+
+/** A bullet's last words, such as "Checked by: a test, `src/limits.test.ts`." */
+const CHECKED_BY = /\bChecked by:\**\s*(?:the |an? )?(tester|unit test|test|you)\b(?!.*\bChecked by:)/i;
+
+function checkedBy(key: string): VerifyBy | null {
+  const who = CHECKED_BY.exec(key)?.[1]?.toLowerCase();
+  if (!who) return null;
+  return who === "tester" || who === "you" ? who : "test";
+}
+
+/** Whether the tester checks the bullet: it says so, or it doesn't say who does. */
+export const forTester = (bullet: VerifyBullet): boolean => (bullet.by ?? "tester") === "tester";
 
 const VERIFY_LABEL = /^(?:\*\*How to verify:?\*\*:?|#{2,6}[ \t]+How to verify:?)[ \t]*$/;
 const VERIFY_BULLET = /^([-*+]|\d+[.)])[ \t]+/;
@@ -135,7 +152,8 @@ export function scanHowToVerify(lines: string[]): { label: number; end: number; 
       const key = raw.map((l) => l.trim()).filter((l) => l !== "").join(" ");
       const bold = /^\*\*(.+?)\*\*/.exec(key);
       const lead = bold ? (bold[1] ?? "").replace(/:\s*$/, "").trim() : null;
-      return { markdown, key, lead };
+      const by = checkedBy(key);
+      return { markdown, key, lead, ...(by ? { by } : {}) };
     })
     .filter((bullet) => bullet.key !== "");
   return { label, end, verify };

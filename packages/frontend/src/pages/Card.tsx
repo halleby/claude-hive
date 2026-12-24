@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, wayOnLine, joinImages, landQuestion, setupUnfinished, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, wayOnLine, joinImages, landQuestion, setupUnfinished, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Decision, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
@@ -17,7 +17,7 @@ import { CardTitle } from "../components/CardTitle";
 import { useImageTray } from "../components/useImageTray";
 import { CardMenu } from "../components/CardMenu";
 import { DeleteCard } from "../components/DeleteCard";
-import { cameFromForYou, homeOf, useBackToHome } from "../components/fromForYou";
+import { cameFromForYou, cameToTalk, homeOf, useBackToHome } from "../components/fromForYou";
 import { ParkCard } from "../components/ParkCard";
 import { DropCard } from "../components/DropCard";
 import { DroppedPanel } from "../components/DroppedPanel";
@@ -32,7 +32,7 @@ import { FoldPanel } from "../components/ui/FoldPanel";
 import { YourWords } from "../components/YourWords";
 import { briefSummary, buildSummary, checkFound, checkSummary, planSummary } from "../components/foldSummaries";
 import { queueLabel } from "../components/cardBadge";
-import { Chat, PastChat } from "../components/Chat";
+import { Chat, hasReplyBox, PastChat } from "../components/Chat";
 import { Header } from "../components/Header";
 import { IdeaPanel, ideaChanged, ideaFilled, waitsForChanged } from "../components/IdeaPanel";
 import { waitIds } from "../components/waitPicks";
@@ -431,13 +431,23 @@ const quietFor = (detail: CardDetail) => detail.pending !== null && !detail.paus
  */
 function useChatRow(lane: Lane) {
   const stacked = useStackedWidth();
-  const [openLane, setOpenLane] = useState<Lane | null>(null);
+  // Chat about this on Home brought you here to write: the row with the reply box is open.
+  const toTalk = cameToTalk(useLocation().state);
+  const [openLane, setOpenLane] = useState<Lane | null>(toTalk && hasReplyBox(lane) ? lane : null);
+  const [talks, setTalks] = useState(0);
   const open = openLane === lane;
   return {
     stacked,
     open: stacked && open,
     collapsed: stacked && !open,
     toggle: () => setOpenLane(open ? null : lane),
+    talks,
+    /** Chat about this on the question over the closed row: the row opens, and its reply box takes the cursor. */
+    talk: () => {
+      if (!hasReplyBox(lane)) return;
+      setOpenLane(lane);
+      setTalks((n) => n + 1);
+    },
   };
 }
 
@@ -450,7 +460,7 @@ type ChatRowState = ReturnType<typeof useChatRow>;
  * stays at the log's end, one tap away. Drawn here and not in the log, one place at a time
  * (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked, below 60rem).
  */
-function Lead({ detail }: { detail: CardDetail }) {
+function Lead({ detail, onTalk }: { detail: CardDetail; onTalk: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const commands = useCardCommands(detail);
   const last = wayOnLine(detail.chat);
@@ -458,7 +468,20 @@ function Lead({ detail }: { detail: CardDetail }) {
   if (!line && !detail.pending) return null;
   return (
     <div className={styles.lead}>
-      {detail.pending ? <PendingCard item={detail.pending} onError={setError} files={{ cardId: detail.id }} commands={commands} paused={detail.paused != null} /> : null}
+      {detail.pending ? (
+        <PendingCard
+          item={detail.pending}
+          onError={setError}
+          files={{ cardId: detail.id }}
+          commands={commands}
+          paused={detail.paused != null}
+          // The row opens once the question is closed: opening it takes this away, and a refusal's words with it.
+          answer={async (id, body) => {
+            await api.answer(id, body);
+            if ("talk" in body) onTalk();
+          }}
+        />
+      ) : null}
       {line ? <ChatLine item={line} /> : null}
       {error ? (
         <p className={styles.error} role="alert">
@@ -540,6 +563,7 @@ function LaneChat({
         actions={actions}
         collapsed={row.collapsed}
         questionOutside={questionOutside}
+        talks={row.talks}
         footer={footer}
       />
     </Panel>
@@ -588,7 +612,7 @@ function ChatLane({
     <LaneColumns
       layout={layout}
       commands={{ detail, actions: shown }}
-      lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} /> : null}
+      lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} onTalk={row.talk} /> : null}
       bar={
         <LaneBarSlot
           cardId={detail.id}
@@ -770,12 +794,30 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
           <PutBackLine cardId={detail.id} route={detail.route} signedOffBefore={detail.signedOffBefore} onChanged={onMoved} />
           <KeepMockupLine detail={detail} />
           <AmendmentBand amendment={detail.amendment} />
+          <DecidedForYou decisions={detail.decisions.filter((decision) => decision.lane === "spec")} />
         </div>
         <div className={styles.specBody}>
           {detail.spec ? <SpecView spec={detail.spec} /> : <p className={styles.muted}>The spec writer is writing the spec…</p>}
         </div>
       </Panel>
     </ChatLane>
+  );
+}
+
+/** The answers the hive took for a minor or small card, so you read them before you sign off. Nothing without one. */
+export function DecidedForYou({ decisions }: { decisions: Decision[] }) {
+  if (decisions.length === 0) return null;
+  return (
+    <section className={styles.decided} aria-label="Decided for you">
+      <h3>Decided for you</h3>
+      <ul>
+        {decisions.map((decision) => (
+          <li key={decision.id}>
+            {decision.what} <span className={styles.muted}>Instead of: {decision.alternative}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -966,7 +1008,7 @@ function TryItView({ live, onMoved }: ViewProps) {
     <LaneColumns
       layout="side"
       commands={{ detail, actions: barActions }}
-      lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} /> : null}
+      lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} onTalk={row.talk} /> : null}
       bar={<LaneBarSlot cardId={detail.id} actions={barActions} calls={calls} onMoved={onMoved} quiet={quietFor(detail)} paused={detail} />}
       chat={<LaneChat live={live} title={PAST_CHAT_TITLE.tryit ?? "Your call"} actions={actions} row={row} footer={row.stacked ? undefined : feedback} questionOutside={!row.stacked} />}
     >

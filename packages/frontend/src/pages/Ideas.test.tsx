@@ -37,6 +37,7 @@ vi.mock("../api/events", async () => {
 });
 
 import { api } from "../api/client";
+import { binned } from "../components/binFixtures";
 import { NewIdeaProvider } from "../components/newIdeaContext";
 import { waitProject } from "../components/waitFixtures";
 import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "../components/projectFilterContext";
@@ -164,7 +165,7 @@ describe("Ideas", () => {
 
   it("drops a deleted idea at once", async () => {
     const load = vi.spyOn(api, "projectIdeas").mockResolvedValue(result(idea("c1", "One")));
-    vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     load.mockReturnValue(new Promise(() => {}));
@@ -214,7 +215,7 @@ describe("Ideas", () => {
           { ...idea("c3", "Three"), card: card("c3", "Three", { waitsFor: [link("c2", "Two", "ideas")] }) },
         ),
       );
-      const del = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+      const del = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
       renderPage();
       await screen.findByText("Text of One");
       await userEvent.click(within(screen.getAllByRole("listitem")[0]!).getByRole("button", { name: "Delete" }));
@@ -264,7 +265,7 @@ describe("Ideas", () => {
           },
         }),
       );
-      const del = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+      const del = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
       renderPage();
       await screen.findByText("Text of One");
       await userEvent.click(screen.getByRole("button", { name: "Delete" }));

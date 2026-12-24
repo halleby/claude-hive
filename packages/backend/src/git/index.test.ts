@@ -8,10 +8,12 @@ import {
   abortMerge,
   blobAt,
   cardSlug,
+  changedByHand,
   changedFiles,
   changedSince,
   commitAll,
   commitFile,
+  diffFile,
   createCardWorktree,
   ensureDataFolder,
   ensureWorktreesExcluded,
@@ -28,6 +30,7 @@ import {
   repoAt,
   worktreeStatus,
 } from "./index.js";
+import { gitEnv } from "./env";
 import { makeBareRemote, removeTemp } from "../testing.js";
 
 const dirs: string[] = [];
@@ -218,6 +221,79 @@ describe("changedSince", () => {
   it("throws GitError for a commit that isn't there", async () => {
     const root = makeRepo();
     await expect(changedSince(root, "0123456789abcdef0123456789abcdef01234567", "x.md")).rejects.toBeInstanceOf(GitError);
+  });
+});
+
+// docs/changelog/2026-12-23-a-docs-conflict-skips-check.md
+describe("changedByHand", () => {
+  it("lists the branch's own files and a conflict's, and none main only brought in", async () => {
+    const root = makeRepo();
+    writeFileSync(join(root, "notes.md"), "one\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "notes");
+    git(root, "checkout", "-q", "-b", "card");
+    writeFileSync(join(root, "notes.md"), "the card's\n");
+    git(root, "commit", "-qam", "card");
+    const from = git(root, "rev-parse", "HEAD").trim();
+    expect(await changedByHand(root, from, "main", "card")).toEqual([]);
+    git(root, "checkout", "-q", "main");
+    writeFileSync(join(root, "notes.md"), "main's\n");
+    writeFileSync(join(root, "app.txt"), "main's too\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "main moves");
+    git(root, "checkout", "-q", "card");
+    expect(() => git(root, "merge", "-q", "main")).toThrow();
+    writeFileSync(join(root, "notes.md"), "both\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "merge");
+    expect(await changedByHand(root, from, "main", "card")).toEqual(["notes.md"]);
+    writeFileSync(join(root, "a.txt"), "code\n");
+    git(root, "commit", "-qam", "code too");
+    expect((await changedByHand(root, from, "main", "card"))!.sort()).toEqual(["a.txt", "notes.md"]);
+    // A commit that isn't behind the branch says nothing about it.
+    expect(await changedByHand(root, git(root, "commit-tree", "HEAD^{tree}", "-m", "elsewhere").trim(), "main", "card")).toBeNull();
+    // Work on another commit than the branch, which is what lands.
+    git(root, "checkout", "-q", "--detach");
+    expect(await changedByHand(root, from, "main", "card")).toBeNull();
+  });
+
+  it("can't tell when a merge brought in commits that aren't on main", async () => {
+    const root = makeRepo();
+    git(root, "checkout", "-q", "-b", "side");
+    writeFileSync(join(root, "a.txt"), "unseen code\n");
+    git(root, "commit", "-qam", "side");
+    git(root, "checkout", "-q", "-b", "card", "main");
+    const from = git(root, "rev-parse", "HEAD").trim();
+    git(root, "merge", "-q", "--no-ff", "-m", "merge side", "side");
+    expect(await changedByHand(root, from, "main", "card")).toBeNull();
+  });
+});
+
+// docs/changelog/2026-12-23-git-takes-every-path-as-written.md
+describe("a path git could read as a pattern", () => {
+  it("is only itself: a commit, a diff and the left-out local files never take in another file", async () => {
+    const root = makeRepo();
+    for (const name of ["[id].md", "i.md", "[id].env", "i.env"]) writeFileSync(join(root, name), "one\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "routes");
+    const base = git(root, "rev-parse", "HEAD").trim();
+    for (const name of ["[id].md", "i.md"]) writeFileSync(join(root, name), "two\n");
+    expect(await diffFile(root, base, "[id].md")).not.toContain("b/i.md");
+    expect(await changedSince(root, base, "[id].md")).toEqual(["i.md"]);
+    expect(await commitFile(root, "[id].md", "One route")).toBe(true);
+    expect(git(root, "show", "--name-only", "--format=", "HEAD").trim()).toBe("[id].md");
+
+    for (const name of ["[ab].local", "a.local"]) writeFileSync(join(root, name), "x\n");
+    expect(await commitAll(root, "Checkpoint", ["[ab].local"])).toBe(true);
+    expect(git(root, "show", "--name-only", "--format=", "HEAD").trim().split("\n")).toEqual(["a.local", "i.md"]);
+  });
+
+  it("says so to git only for a call that names paths, and never to a commit, whose hooks inherit it", () => {
+    expect(gitEnv(["diff", "HEAD", "--", "a"]).GIT_LITERAL_PATHSPECS).toBe("1");
+    for (const args of [["push", "origin", "x"], ["log", "main", "--"], ["commit", "-m", "x", "--", "a"]]) {
+      expect(gitEnv(args)).not.toHaveProperty("GIT_LITERAL_PATHSPECS");
+    }
+    expect(gitEnv(["read-tree", "x"], { GIT_INDEX_FILE: "i" })).toMatchObject({ GIT_INDEX_FILE: "i" });
   });
 });
 

@@ -5,6 +5,7 @@ import {
   chmod, copyFile, lstat, mkdir, readFile, readdir, readlink, realpath, rm, symlink, writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
+import { gitEnv } from "../git/env";
 import { DATA_FOLDER } from "../git/index";
 import { isJunk, listLocalFiles } from "../git/localFiles";
 
@@ -80,7 +81,7 @@ const inDataFolder = (path: string) => path === DATA_FOLDER || path.startsWith(D
 
 async function gitOk(cwd: string, args: string[]): Promise<boolean> {
   try {
-    await run("git", args, { cwd, maxBuffer: 64 * 1024 * 1024 });
+    await run("git", args, { cwd, env: gitEnv(args), maxBuffer: 64 * 1024 * 1024 });
     return true;
   } catch {
     return false;

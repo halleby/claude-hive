@@ -399,6 +399,7 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
       const q = hive.card(id).pending as Extract<PendingItem, { kind: "question" }>;
       expect(q.questions[0]!.question).toContain(`The spec keeper changed “${STEP_NAME}”`);
       expect(q.questions[0]!.options[0]!.label).toBe("Keep the yes (Recommended)");
+      expect(q.questions[0]!.options[1]!.description).toBe("The developer runs the step in Build, before the landing, with no press of yours.");
       expect(hive.card(id).result?.steps[0]?.when).toBe("yes");
       expect(hive.card(id).lane).toBe("check");
     });
@@ -437,7 +438,7 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
       expect(hive.card(id).result?.steps[0]?.when).toBe("after");
     });
 
-    it("asks about a new Build step, and Let it run in Build takes the spec as it reads", async () => {
+    it("asks about a new Build step, and Let it run in Build sends the card to Build for it", async () => {
       const extra = "  2. Tag the release.\n     - Runs in Build.\n     - Read back: the tag is on origin.\n";
       const { id, q } = await keeperChanges(YES_SECTION, (spec) =>
         spec.replace("     - Read back: the page's version is new.\n", (line) => line + extra));
@@ -445,7 +446,45 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
       expect(q.questions[0]!.options[0]!.label).toBe("Wait for my yes (Recommended)");
       expect(hive.card(id).result?.steps).toHaveLength(1);
       hive.answer(q.id, { answers: { [q.questions[0]!.question]: "Let it run in Build" } });
-      await waitFor(() => hive.card(id).result?.steps.length === 2);
+      await waitFor(() => buildTurns().length === 2);
+      expect(hive.card(id)).toMatchObject({ lane: "build" });
+      expect(hive.card(id).result?.steps).toHaveLength(2);
+      expect(buildTurns()[1]!.request.message).toContain("Do what the list of steps says for it.");
+      expect(buildTurns()[1]!.request.message).toContain("Run it, and report what you did and its link.");
+      expect(buildTurns()[1]!.request.message).not.toContain("Don't run “Tag the release”");
+    });
+
+    it("asks again when the spec changed after the question, since your yes was to other words", async () => {
+      const { id, specFile, q } = await keeperChanges(YES_SECTION, (spec) => spec.replace("Waits for your yes.", "Runs after the landing."));
+      expect(q.questions[0]!.options[1]!.description).toContain("It runs after the landing");
+      writeFileSync(specFile, readFileSync(specFile, "utf8").replace("Runs after the landing.", "Runs in Build."));
+      hive.answer(q.id, { answers: { [q.questions[0]!.question]: "Drop the yes" } });
+      await waitFor(() => hive.card(id).pending !== null && hive.card(id).pending!.id !== q.id);
+      const again = hive.card(id).pending as Extract<PendingItem, { kind: "question" }>;
+      expect(again.questions[0]!.options[1]!.description).toContain("The developer runs the step in Build");
+      expect(hive.card(id).result?.steps[0]?.when).toBe("yes");
+      expect(buildTurns()).toHaveLength(1);
+    });
+
+    it("lets only the step you said yes to through, and tells the developer to leave the other", async () => {
+      const extra = "  2. Tag the release.\n     - Runs in Build.\n     - Read back: the tag is on origin.\n" +
+        "  3. Mail the list.\n     - Runs in Build.\n     - Read back: the mail is in Sent.\n";
+      const { id, q } = await keeperChanges(YES_SECTION, (spec) =>
+        spec.replace("     - Read back: the page's version is new.\n", (line) => line + extra));
+      expect(q.questions).toHaveLength(2);
+      const keepers = turnsOf("spec-writer").length;
+      hive.answer(q.id, { answers: {
+        [q.questions[0]!.question]: "Let it run in Build", [q.questions[1]!.question]: "Wait for my yes (Recommended)",
+      } });
+      await waitFor(() => turnsOf("spec-writer").length === keepers + 1);
+      expect(hive.card(id).result?.steps.map((s) => s.name)).toEqual([STEP_NAME, "Tag the release"]);
+      // The keeper doesn't do as asked: the step is asked about again, and never let through.
+      await turnsOf("spec-writer").at(-1)!.end();
+      await waitFor(() => waitsOnYou(hive.card(id)) && hive.card(id).pending !== null);
+      const again = hive.card(id).pending as Extract<PendingItem, { kind: "question" }>;
+      expect(again.questions[0]!.question).toContain("“Mail the list”");
+      expect(hive.card(id).result?.steps).toHaveLength(2);
+      expect(hive.card(id).lane).toBe("check");
     });
   });
 

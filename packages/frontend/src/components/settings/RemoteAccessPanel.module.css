@@ -158,6 +158,20 @@
   gap: var(--space-2);
 }
 
+/* A phone's buttons, together at the row's end */
+.phoneActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+@media (max-width: 40rem) {
+  .phoneActions {
+    margin-left: 0;
+  }
+}
+
 /* The warning tone: the needs-you tint, as the panel's own warning status uses */
 .notifyWarning {
   border-color: var(--color-needs-you-border);
@@ -174,6 +188,11 @@
   border: var(--border-width) solid var(--color-stopped-border);
   border-radius: var(--radius-sm);
   color: var(--color-stopped-text);
+}
+
+/* One phone's question takes a row of its own under the phone */
+.phone > .confirm {
+  flex-basis: 100%;
 }
 
 .confirm p {

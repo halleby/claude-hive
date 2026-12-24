@@ -91,6 +91,15 @@ describe("MockupLookBack", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  // docs/changelog/2026-12-23-the-picked-mockup-keeps-its-picture.md
+  it("shows the picture taken at Good, kept or not, also once the pages are gone", () => {
+    const { rerender } = render(<MockupLookBack cardId="c1" hasWorktree={false} mockup={pages({ kept: false, files: [], shot: "s1" })} />);
+    const picture = () => screen.getByRole("img", { name: "The mockup, as it was at Good" });
+    expect(picture()).toHaveAttribute("src", "/api/cards/c1/mockup-shot/s1");
+    rerender(<MockupLookBack cardId="c1" hasWorktree={false} mockup={pages({ kept: true, files: [], shot: "s1" })} />);
+    expect(picture()).toBeInTheDocument();
+  });
+
   it("says a mockup wasn't kept, with its pages while they exist", () => {
     render(<MockupLookBack cardId="c1" hasWorktree mockup={pages({ kept: false })} />);
     expect(screen.getByText("Not kept.")).toBeInTheDocument();

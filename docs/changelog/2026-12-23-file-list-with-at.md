@@ -23,7 +23,7 @@ checkout, or the project's main for an idea. Ports Martin's `9ce2cda`.
   again and lose its focus.
 - **Different from Martin's:** the box stays a `textbox` for screen readers, not a `combobox`, so no test that finds it
   by role changed. Ctrl+Enter still presses the box's button while the list is open. Enter picks on a phone too, since
-  Enter sends there in this hive. Chat about this lists under its box everywhere, also on Home. Narrow the scope's box
+  Enter sends there in this hive. The box for a question you talk over lists under itself everywhere, also on Home. Narrow the scope's box
   has the list too. Left out: his phone dock's placing and his handling of the iPhone's keyboard; the page shrinks above
   the keyboard here.
 - **No list in** a question's one-line own words, a title, Waits for's search and the Rulebook editor.

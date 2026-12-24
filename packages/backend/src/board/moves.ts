@@ -3,7 +3,7 @@
 import type {
   Bug, CheckRound, IssueLevel, IssueVerdict, Lane, SendBackPoint, SetupReport, SkipLane, StartCommand, VerifyBullet,
 } from "@hive/shared";
-import { DROP_LANES, PARK_LANES } from "@hive/shared";
+import { DROP_LANES, forTester, PARK_LANES } from "@hive/shared";
 import { openStart } from "./forYou";
 
 /** Dragging a card on the board: only Ideas → Refine so far. */
@@ -116,11 +116,14 @@ export function laneAfterCheckPasses(shipAfterCheck: boolean, skip: readonly Ski
  */
 export function laneAfterBuild(
   report: "done" | "blocked" | "missing", mergeUnfinished = false,
-  { skip = [], openIssues = 0, waitingIssues = 0, shipAfterCheck = false }: {
+  { skip = [], openIssues = 0, waitingIssues = 0, shipAfterCheck = false, docsOnly = false }: {
     skip?: readonly SkipLane[]; openIssues?: number; waitingIssues?: number; shipAfterCheck?: boolean;
+    /** A trip from Ship that settled a conflict in docs and changed nothing else: straight back to Ship. */
+    docsOnly?: boolean;
   } = {},
 ): Lane {
   if (report !== "done" || mergeUnfinished) return "build";
+  if (docsOnly && shipAfterCheck && openIssues === 0 && waitingIssues === 0) return "ship";
   if (!skip.includes("check") || openIssues > 0 || waitingIssues > 0) return "check";
   return laneAfterCheckPasses(shipAfterCheck, skip);
 }
@@ -175,7 +178,7 @@ export function laneAfterCheck(
  * Whether a Check round gets a tester, and why not, in the spec's order (A round, step 2):
  * - `setup-failed`: the setup failed or never ran, so no session, and every bullet is `cant-verify` with `reason`;
  * - `no-page`: the setup has no entry to open, so the round is the reviewer alone;
- * - `nothing-to-check`: no How-to-verify bullets and no kept mockup with pages;
+ * - `nothing-to-check`: no How-to-verify bullet for the tester and no kept mockup with pages;
  * - `run`: everything else, with the entry to open.
  * A setup that's still running isn't a plan: the caller waits for it, as Build does, and its end starts the tester.
  */
@@ -193,8 +196,9 @@ export function testerPlan(input: { setup: SetupReport | null; bullets: VerifyBu
   }
   const open = openStart(setup.start);
   if (!open) return { kind: "no-page", reason: "The worktree's setup has no page to open, so the reviewer checks alone." };
-  if (bullets.length === 0 && mockupPages.length === 0) {
-    return { kind: "nothing-to-check", reason: "The spec has no How-to-verify bullets, and there's no kept mockup to compare." };
+  if (!bullets.some(forTester) && mockupPages.length === 0) {
+    const none = bullets.length === 0 ? "The spec has no How-to-verify bullets" : "No How-to-verify bullet is the tester's to check";
+    return { kind: "nothing-to-check", reason: `${none}, and there's no kept mockup to compare.` };
   }
   return { kind: "run", open };
 }

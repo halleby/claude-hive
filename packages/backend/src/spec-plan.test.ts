@@ -12,6 +12,7 @@ import { answerAsMessage, Hive } from "./hive";
 import {
   type Finding, findingsMessage, PLAN_SCHEMA, REVIEW_SCHEMA, SIGNOFF_LINE, withoutSignoffLine,
 } from "./spec/reports";
+import { readReviewNote } from "./spec/reviewNote";
 import {
   FakeProbe, FakeRunner, holdOnce, makeRepo, makeSpecFormat, settle, waitedForYou, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
@@ -194,6 +195,15 @@ describe("Spec and Plan lanes", () => {
       await expect(hive.signoff(id)).resolves.toMatchObject({ lane: "plan" });
     });
 
+    it("writes a note the Stats page reads back as the review's numbers", async () => {
+      const { id } = await specWritten();
+      hive.review(id);
+      await reviewer().end(report([fix, { ...fix, where: "Outcome" }, decision]));
+      const notes = hive.card(id).chat.flatMap((c) => (c.kind === "message" && c.from === "hive" ? [c.text] : []));
+      const read = notes.map(readReviewNote).filter((n) => n !== null);
+      expect(read).toEqual([{ fixes: 2, decisions: 1 }]);
+    });
+
     it("lets you answer the writer's question during the review turn", async () => {
       const { id } = await specWritten();
       hive.review(id);
@@ -220,6 +230,7 @@ describe("Spec and Plan lanes", () => {
       const pending = hive.card(id).pending!;
       expect(pending).toMatchObject({ kind: "question", duringReview: true });
       expect(() => hive.answer(pending.id, { chat: "Tell me more about A" })).toThrow(expect.objectContaining({ status: 400 }));
+      expect(() => hive.answer(pending.id, { talk: true })).toThrow(expect.objectContaining({ status: 400 }));
       expect(hive.card(id).pending?.id).toBe(pending.id);
       hive.sendMessage(id, "A, please");
       await expect(decided).resolves.toMatchObject({ behavior: "allow", updatedInput: { answers: { "A or B?": "A, please" } } });

@@ -3,8 +3,10 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CardDetail } from "@hive/shared";
+import type { BinCardResult, CardDetail } from "@hive/shared";
 import { api } from "../api/client";
+import { binned } from "./binFixtures";
+import { BinnedLine } from "./BinnedLine";
 import { DeleteCard } from "./DeleteCard";
 import { waitProject } from "./waitFixtures";
 
@@ -13,6 +15,8 @@ const detail = {
 } as unknown as CardDetail;
 
 afterEach(() => vi.restoreAllMocks());
+
+vi.mock("../api/events", () => ({ useHiveEvents: () => {}, useStreamOpen: () => {} }));
 
 /** What the card's ☰ menu does: a Delete card button that opens the confirm row from outside. */
 function Opener({ detail: d, gone, open = false }: { detail: CardDetail; gone: boolean; open?: boolean }) {
@@ -25,21 +29,22 @@ function Opener({ detail: d, gone, open = false }: { detail: CardDetail; gone: b
   );
 }
 
-/** The card page at /cards/c1, with the board at /board. */
-function show(over: Partial<CardDetail> = {}, gone = false) {
-  return render(
+/** The card page at /cards/c1, with the board and its Undo line at /board. */
+function Pages({ over = {}, gone = false, open = false }: { over?: Partial<CardDetail>; gone?: boolean; open?: boolean }) {
+  return (
     <MemoryRouter initialEntries={["/cards/c1"]}>
       <Routes>
-        <Route path="/board" element={<p>The board</p>} />
-        <Route path="/cards/:id" element={<Opener detail={{ ...detail, ...over }} gone={gone} />} />
+        <Route path="/board" element={<><p>The board</p><BinnedLine /></>} />
+        <Route path="/cards/:id" element={<Opener detail={{ ...detail, ...over }} gone={gone} open={open} />} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
+const show = (over: Partial<CardDetail> = {}, gone = false) => render(<Pages over={over} gone={gone} />);
 
 describe("DeleteCard", () => {
   it("names the branch and the loss, then deletes and goes to the board", async () => {
-    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
     show();
     await userEvent.click(screen.getByRole("button", { name: "Delete card" }));
     expect(screen.getByText(
@@ -52,7 +57,7 @@ describe("DeleteCard", () => {
   });
 
   it("names the ideas that wait for the card, one through the other, and sends their ids", async () => {
-    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
     show({
       deletedWith: {
         goes: [
@@ -71,7 +76,7 @@ describe("DeleteCard", () => {
   });
 
   it("names the ideas that go and the ideas of other projects that stay, and sends only the ones that go", async () => {
-    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
     show({
       projectId: "p1",
       deletedWith: {
@@ -94,7 +99,7 @@ describe("DeleteCard", () => {
   });
 
   it("names only the ideas that stay, with their sentence in the singular, and sends none", async () => {
-    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
     show({
       projectId: "p1",
       deletedWith: { goes: [], stays: [{ id: "o1", title: "Claurity goes live", through: null, project: waitProject("p2", "claurity") }] },
@@ -106,32 +111,27 @@ describe("DeleteCard", () => {
     expect(deleted).toHaveBeenCalledWith("c1", []);
   });
 
-  it("says what was left behind instead of leaving", async () => {
-    vi.spyOn(api, "deleteCard").mockResolvedValue({ left: ["The branch hive/printer-font-c1: it's checked out elsewhere."] });
+  it("says the card can be taken back for an hour, and hands it to the board's Undo line", async () => {
+    vi.spyOn(api, "deleteCard").mockResolvedValue(binned({ card: { title: "T" } }));
     show();
     await userEvent.click(screen.getByRole("button", { name: "Delete card" }));
+    expect(screen.getByText("For an hour you can take it back from the bin.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(await screen.findByText("The branch hive/printer-font-c1: it's checked out elsewhere.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to the board" })).toBeInTheDocument();
+    expect(await screen.findByText("The board")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("“T” is in the bin until 15:58.");
   });
 
-  it("still says what was left behind when card.deleted arrives before the answer", async () => {
-    let answer!: (r: { left: string[] }) => void;
+  it("waits for the answer when card.deleted arrives before it, so the board's line has its card", async () => {
+    let answer!: (r: BinCardResult) => void;
     vi.spyOn(api, "deleteCard").mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const { rerender } = show();
     await userEvent.click(screen.getByRole("button", { name: "Delete card" }));
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
-    rerender(
-      <MemoryRouter initialEntries={["/cards/c1"]}>
-        <Routes>
-          <Route path="/board" element={<p>The board</p>} />
-          <Route path="/cards/:id" element={<Opener detail={detail} gone open />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+    rerender(<Pages gone open />);
     expect(screen.queryByText("The board")).not.toBeInTheDocument();
-    answer({ left: ["The branch hive/printer-font-c1: it's checked out elsewhere."] });
-    expect(await screen.findByText("The branch hive/printer-font-c1: it's checked out elsewhere.")).toBeInTheDocument();
+    answer(binned());
+    expect(await screen.findByText("The board")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("is in the bin until 15:58.");
   });
 
   it("says a landed card's commit stays, and closes on Escape", async () => {

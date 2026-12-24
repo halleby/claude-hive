@@ -283,11 +283,19 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // The small bugs that went to the developer with the card's current trip to Build, as JSON
   // (docs/changelog/2026-12-05-check-tester-test-data-and-park.md). Written at every entry to Build.
   { table: "cards", column: "small_bugs_sent", type: "TEXT" },
+  // The branch's commit at a landing's conflict in docs only (docs/changelog/2026-12-23-a-docs-conflict-skips-check.md).
+  { table: "cards", column: "docs_conflict", type: "TEXT" },
+  // The card is in the bin, as JSON (`BinnedStamp`). Readers leave a stamped card out unless they ask for it
+  // (docs/changelog/2026-12-24-deleted-cards-go-to-a-bin.md).
+  { table: "cards", column: "binned", type: "TEXT" },
   // When the card was last parked (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md): every row of the card at or
   // before it belongs to an earlier start, and the per-card reads that serve the card page and the roles cut it off.
   { table: "cards", column: "parked_at", type: "TEXT" },
   // Pause before the planner: the next sign-off pauses the card (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
   { table: "cards", column: "pause_before_planner", type: "INTEGER NOT NULL DEFAULT 0" },
+  // You pressed Land on main, or Retry, for this landing; 0 for a project that lands by itself
+  // (docs/changelog/2026-12-23-a-landing-names-changed-instructions.md).
+  { table: "cards", column: "land_pressed", type: "INTEGER NOT NULL DEFAULT 0" },
   // The spec's `## The result` as stored at sign-off, and each step's run by the step's key, as JSON
   // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
   { table: "cards", column: "result", type: "TEXT" },
@@ -309,6 +317,8 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   { table: "sessions", column: "label", type: "TEXT" },
   // Its cards notify you on macOS (docs/specs/2026-11-29-notifications-when-a-card-needs-you.md): on unless switched off.
   { table: "projects", column: "notify", type: "INTEGER NOT NULL DEFAULT 1" },
+  // Its cards land without your press (docs/changelog/2026-12-23-a-project-can-land-by-itself.md): off unless switched on.
+  { table: "projects", column: "land_by_itself", type: "INTEGER NOT NULL DEFAULT 0" },
   // The lane visit open when the turn started, and what it used, as JSON; null when not recorded
   // (docs/specs/2026-11-29-tokens-page-per-card-tokens-agents-and-d.md, What the hive stores).
   { table: "turns", column: "visit_id", type: "TEXT" },
@@ -329,6 +339,8 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // (docs/changelog/2026-12-12-project-chat-unread-replies.md).
   { table: "chats", column: "replied_at", type: "TEXT" },
   { table: "chats", column: "read_at", type: "TEXT" },
+  // When the chat's open question was asked, null with none (docs/changelog/2026-12-23-waiting-chats-on-home.md).
+  { table: "chats", column: "pending_since", type: "TEXT" },
   // The card's lane when the item opened, read from the card's row by insertPending; a lane change closes the open items
   // asked in the lane left (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md). Backfilled on arrival.
   { table: "pending_items", column: "lane", type: "TEXT" },
@@ -385,10 +397,27 @@ export interface CardPause {
   developerStarts?: boolean;
 }
 
+/**
+ * A card in the bin (docs/changelog/2026-12-24-deleted-cards-go-to-a-bin.md): since when, the card it went with (null for
+ * the card you deleted, that card's id for each idea that went with it), whether Delete paused it with work to carry on,
+ * and the ideas of other projects that lost their wait for it, which Restore gives back.
+ */
+export interface BinnedStamp {
+  at: string;
+  with: string | null;
+  staysPaused: boolean;
+  freed: string[];
+}
+
+/** Readers of cards leave the bin's out unless `binned` is set: a reader that forgets it takes a binned card as deleted. */
+export interface CardReadOptions {
+  binned?: boolean;
+}
+
 export type CardWait =
   | { kind: "limit"; what: "turn" | "review" | "landing"; sessionId: string | null; started: boolean; since: string }
   | {
-      kind: "api"; what: "turn" | "review"; sessionId: string; attempt: 1 | 2 | 3; at: string; firstAt: string;
+      kind: "api"; what: "turn" | "review"; sessionId: string; attempt: number; at: string; firstAt: string;
       cause: string; running: boolean;
     };
 
@@ -450,6 +479,8 @@ export interface MockupState {
    * (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md). Missing reads as null: no migration.
    */
   picked?: MockupPick | null;
+  /** The id of the picture taken at Good (preview/mockupShot.ts). Missing reads as none: no migration. */
+  shot?: string | null;
 }
 
 /**
@@ -505,6 +536,11 @@ export interface ChatRow {
   retryOnLift: string | null;
   /** The open question, or null. */
   pending: PendingItem | null;
+  /**
+   * When the open question was asked (ISO time). Null with none, and for one asked before the hive kept it: `updatedAt`
+   * stands in. Only `updateChat` writes it, with `pending`.
+   */
+  pendingSince: string | null;
   /** Make it an idea's draft while its form is open, or null. */
   draft: IdeaDraft | null;
   /** When the chat's last reply ended (ISO time), or null before its first. */
@@ -527,6 +563,8 @@ export interface ProjectRow {
   icon: ProjectIcon;
   /** Its cards notify you on macOS when they need you. */
   notify: boolean;
+  /** Its cards land on main without your press; missing reads as off. */
+  landByItself?: boolean;
 }
 
 export interface CardRow {
@@ -648,6 +686,13 @@ export interface CardRow {
    */
   smallBugsSent: Bug[];
   /**
+   * Where the branch stood when Ship sent the card back over a conflict in docs only, until Build ends
+   * (docs/changelog/2026-12-23-a-docs-conflict-skips-check.md); null otherwise.
+   */
+  docsConflict: string | null;
+  /** The card is in the bin; null for one that isn't. Set with `setBinned`, never with `insertCard` or `updateCard`. */
+  binned: BinnedStamp | null;
+  /**
    * When the card was last parked, or null for a card never parked (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md,
    * The current start). Rows at or before it belong to an earlier start: see `CUT`.
    */
@@ -662,6 +707,8 @@ export interface CardRow {
    * `Hive.signoff` at the move. Cleared here on any lane change, so the sign-off's move turns it off.
    */
   pauseBeforePlanner: boolean;
+  /** Your press started this landing. A landing without one doesn't change what later sessions follow. Cleared on a lane change. */
+  landPressed: boolean;
   /**
    * What the talk lane's session said through `set_status` as its last turn ended. Cleared when the role's next turn
    * starts, when a question opens, when a turn fails or stops, and here whenever the lane changes.
@@ -732,6 +779,49 @@ export interface TurnRow {
   visitId: string | null;
   /** What the turn used; null while it runs, and for a turn that ended without a count (before counting, or cut off). */
   usage: TurnUsage | null;
+}
+
+// ---------- The Stats page's rows (docs/changelog/2026-12-23-stats-page.md) ----------
+// Read across every card on the hive, a dropped one and every start of a parked one included: what it cost, it cost. A
+// card in the bin is left out, as a deleted one is.
+
+/** A card session, with its card's project. */
+export interface StatsSessionRow {
+  id: string;
+  cardId: string;
+  projectId: string;
+  role: string;
+  lane: Lane;
+  startedAt: string;
+  /** When the card's first lane visit began, any start's; null for a card with none. */
+  firstVisitAt: string | null;
+}
+
+/** A turn of a card session. */
+export type StatsTurnRow = Pick<TurnRow, "sessionId" | "startedAt" | "endedAt" | "outcome" | "label" | "usage">;
+
+/** A card event, with its data parsed. */
+export interface StatsEventRow {
+  cardId: string;
+  projectId: string;
+  type: string;
+  at: string;
+  data: any;
+}
+
+/** A spec issue Check found. */
+export interface StatsIssueRow extends SpecIssue {
+  cardId: string;
+  projectId: string;
+  createdAt: string;
+}
+
+/** A note the hive left in a card's Spec chat. */
+export interface StatsNoteRow {
+  cardId: string;
+  projectId: string;
+  at: string;
+  text: string;
 }
 
 /**
@@ -1011,7 +1101,7 @@ export class HiveDb {
                   JOIN cards dc ON dc.id = lv.card_id AND dc.project_id = ? AND dc.lane = 'done'
                   WHERE lv.lane = 'done' GROUP BY lv.card_id) v
          ON v.card_id = c.id
-       WHERE c.project_id = ? AND c.lane = 'done' AND c.dropped IS NULL
+       WHERE c.project_id = ? AND c.lane = 'done' AND c.dropped IS NULL AND c.binned IS NULL
        ORDER BY v.at IS NULL, v.at DESC, c.created_at DESC, c.rowid DESC
        LIMIT ?`,
     ).all(projectId, projectId, limit) as { title: string }[];
@@ -1217,6 +1307,11 @@ export class HiveDb {
     return this.db.prepare("UPDATE phones SET push_error = ? WHERE id = ?").run(error, id).changes > 0;
   }
 
+  /** One phone's row goes, its push subscription with it. Answers whether it was there. */
+  deletePhone(id: string): boolean {
+    return this.db.prepare("DELETE FROM phones WHERE id = ?").run(id).changes > 0;
+  }
+
   /** Sign out every phone. */
   deletePhones(): void {
     this.db.prepare("DELETE FROM phones").run();
@@ -1263,6 +1358,10 @@ export class HiveDb {
     this.db.prepare("UPDATE projects SET icon = ? WHERE id = ?").run(icon, id);
   }
 
+  setProjectLandByItself(id: string, on: boolean): void {
+    this.db.prepare("UPDATE projects SET land_by_itself = ? WHERE id = ?").run(on ? 1 : 0, id);
+  }
+
   setProjectNotify(id: string, notify: boolean): void {
     this.db.prepare("UPDATE projects SET notify = ? WHERE id = ?").run(notify ? 1 : 0, id);
   }
@@ -1274,8 +1373,21 @@ export class HiveDb {
 
   // ---------- cards ----------
 
-  listCards(): CardRow[] {
-    return (this.db.prepare("SELECT * FROM cards ORDER BY created_at, rowid").all() as any[]).map(toCard);
+  /** Every card, oldest first. The bin's only with `binned`. */
+  listCards(opts?: CardReadOptions): CardRow[] {
+    const where = opts?.binned ? "" : "WHERE binned IS NULL";
+    return (this.db.prepare(`SELECT * FROM cards ${where} ORDER BY created_at, rowid`).all() as any[]).map(toCard);
+  }
+
+  /** Puts a card and the ideas that go with it in the bin, or takes them out with null. */
+  setBinned(cardId: string, ideaIds: readonly string[], stamp: Omit<BinnedStamp, "with"> | null): void {
+    const set = this.db.prepare("UPDATE cards SET binned = ? WHERE id = ?");
+    this.transaction(() => {
+      set.run(stamp ? JSON.stringify({ ...stamp, with: null } satisfies BinnedStamp) : null, cardId);
+      for (const id of ideaIds) {
+        set.run(stamp ? JSON.stringify({ at: stamp.at, with: cardId, staysPaused: false, freed: [] } satisfies BinnedStamp) : null, id);
+      }
+    });
   }
 
   /** One more than the highest queue ticket any card holds: pressing order across the whole hive. */
@@ -1290,8 +1402,9 @@ export class HiveDb {
     return r.n;
   }
 
-  getCard(id: string): CardRow | undefined {
-    const r = this.db.prepare("SELECT * FROM cards WHERE id = ?").get(id);
+  /** The card. One in the bin only with `binned`. */
+  getCard(id: string, opts?: CardReadOptions): CardRow | undefined {
+    const r = this.db.prepare(`SELECT * FROM cards WHERE id = ?${opts?.binned ? "" : " AND binned IS NULL"}`).get(id);
     return r ? toCard(r) : undefined;
   }
 
@@ -1306,7 +1419,7 @@ export class HiveDb {
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "setupTicket" | "onceActive"
       | "ticks"
       | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
-      | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns" | "dropped"
+      | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns" | "dropped" | "docsConflict" | "binned" | "landPressed"
     > & { chatId?: string | null; waitsFor?: string[] },
   ): void {
     const at = now();
@@ -1344,7 +1457,7 @@ export class HiveDb {
    * when the card is `needs-you` after the patch, opens a needs-you span and restarts `waiting_since`: the card comes
    * back to Home as a new wait (docs/specs/2026-12-04-pause-a-card.md).
    */
-  updateCard(id: string, patch: Partial<Omit<CardRow, "id" | "projectId" | "waitingSince">>): void {
+  updateCard(id: string, patch: Partial<Omit<CardRow, "id" | "projectId" | "waitingSince" | "binned">>): void {
     const cols: Record<string, string> = {
       title: "title", ideaTitle: "idea_title", ideaText: "idea_text", lane: "lane", state: "state", branch: "branch",
       worktreePath: "worktree_path", brief: "brief", moveError: "move_error", specPath: "spec_path",
@@ -1358,7 +1471,7 @@ export class HiveDb {
       ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits",
       size: "size", route: "route", paused: "paused", checkRun: "check_run", seed: "seed", smallBugsSent: "small_bugs_sent",
       parkedAt: "parked_at", pauseBeforePlanner: "pause_before_planner", result: "result", stepRuns: "step_runs",
-      dropped: "dropped",
+      dropped: "dropped", docsConflict: "docs_conflict", landPressed: "land_pressed",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -1372,7 +1485,7 @@ export class HiveDb {
         values.push(value ? JSON.stringify(value) : null);
       }
       else if (["reviewApplying", "appStopped", "shipAfterCheck", "blockJudged", "signoffAfterReview",
-        "signoffAfterAnswers", "onceActive", "pauseBeforePlanner"].includes(key)) {
+        "signoffAfterAnswers", "onceActive", "pauseBeforePlanner", "landPressed"].includes(key)) {
         values.push(value ? 1 : 0);
       }
       // Always a list, never NULL, which the next open would fill from `waits_for`.
@@ -1424,6 +1537,7 @@ export class HiveDb {
       if (laneChanged && !("checkRun" in patch)) sets.push("check_run = NULL");
       // Pause before the planner lasts one Spec visit at most (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
       if (laneChanged && !("pauseBeforePlanner" in patch)) sets.push("pause_before_planner = 0");
+      if (laneChanged && !("landPressed" in patch)) sets.push("land_pressed = 0");
     }
     const spans = () => {
       if (spanOpens) this.openSpan(id, at);
@@ -1492,7 +1606,7 @@ export class HiveDb {
     const changed: string[] = [];
     this.transaction(() => {
       const gone = new Set(ids.filter((id) => {
-        const card = this.getCard(id);
+        const card = this.getCard(id, { binned: true });
         return !!card && card.lane !== "done" && card.landed === null;
       }));
       for (const id of ids) {
@@ -1508,7 +1622,7 @@ export class HiveDb {
         this.db.prepare("DELETE FROM cards WHERE id = ?").run(id);
       }
       if (gone.size === 0) return;
-      for (const card of this.listCards()) {
+      for (const card of this.listCards({ binned: true })) {
         const kept = card.waitsFor.filter((id) => !gone.has(id));
         if (kept.length === card.waitsFor.length) continue;
         this.updateCard(card.id, { waitsFor: kept });
@@ -1536,7 +1650,7 @@ export class HiveDb {
   cardsWaitingFor(id: string): CardRow[] {
     return (this.db
       .prepare(
-        `SELECT * FROM cards WHERE EXISTS (SELECT 1 FROM json_each(cards.waits) AS w WHERE w.value = ?)
+        `SELECT * FROM cards WHERE binned IS NULL AND EXISTS (SELECT 1 FROM json_each(cards.waits) AS w WHERE w.value = ?)
          ORDER BY created_at, rowid`,
       )
       .all(id) as any[]).map(toCard);
@@ -1709,6 +1823,69 @@ export class HiveDb {
       .all(cardId) as any[]).map(toTurn);
   }
 
+  // ---------- The Stats page: every card, every start (see StatsSessionRow) ----------
+
+  /** Every card session. */
+  statsSessions(): StatsSessionRow[] {
+    return (this.db.prepare(
+      `SELECT s.id, s.card_id, c.project_id, s.role, s.lane, s.started_at,
+         (SELECT MIN(v.entered_at) FROM lane_visits v WHERE v.card_id = s.card_id) AS first_visit_at
+       FROM sessions s JOIN cards c ON c.id = s.card_id WHERE c.binned IS NULL ORDER BY s.started_at, s.rowid`,
+    ).all() as any[]).map((r) => ({
+      id: r.id, cardId: r.card_id, projectId: r.project_id, role: r.role, lane: r.lane, startedAt: r.started_at,
+      firstVisitAt: r.first_visit_at ?? null,
+    }));
+  }
+
+  /** Every turn of every card session, oldest first. */
+  statsTurns(): StatsTurnRow[] {
+    return (this.db.prepare(
+      `SELECT t.session_id, t.started_at, t.ended_at, t.outcome, t.label, t.usage FROM turns t
+       JOIN sessions s ON s.id = t.session_id JOIN cards c ON c.id = s.card_id WHERE c.binned IS NULL ORDER BY t.started_at, t.rowid`,
+    ).all() as any[]).map((r) => ({
+      sessionId: r.session_id, startedAt: r.started_at, endedAt: r.ended_at ?? null, outcome: r.outcome ?? null,
+      label: r.label ?? null, usage: r.usage ? JSON.parse(r.usage) : null,
+    }));
+  }
+
+  /** Every card event of the given types, oldest first, with its data parsed. */
+  statsEvents(types: string[]): StatsEventRow[] {
+    if (types.length === 0) return [];
+    return (this.db.prepare(
+      `SELECT e.card_id, c.project_id, e.type, e.at, e.data FROM events e JOIN cards c ON c.id = e.card_id
+       WHERE c.binned IS NULL AND e.type IN (${types.map(() => "?").join(", ")}) ORDER BY e.at, e.rowid`,
+    ).all(...types) as any[]).map((r) => ({
+      cardId: r.card_id, projectId: r.project_id, type: r.type, at: r.at, data: JSON.parse(r.data),
+    }));
+  }
+
+  /** Every spec issue found in Check, oldest first. */
+  statsIssues(): StatsIssueRow[] {
+    return (this.db.prepare(
+      `SELECT i.*, c.project_id FROM issues i JOIN cards c ON c.id = i.card_id
+       WHERE c.binned IS NULL AND i.found_in = 'check' ORDER BY i.created_at, i.rowid`,
+    ).all() as any[]).map((r) => ({ ...toIssue(r), cardId: r.card_id, projectId: r.project_id, createdAt: r.created_at }));
+  }
+
+  /** Every amendment's points, by its id: an older Send back's reading. */
+  statsAmendments(): Map<string, SendBackPoint[]> {
+    const rows = this.db.prepare("SELECT id, points FROM amendments").all() as { id: string; points: string }[];
+    return new Map(rows.map((r) => [r.id, JSON.parse(r.points) as SendBackPoint[]]));
+  }
+
+  /**
+   * The hive's own Spec notes that start "The review found": the blind review's notes. GLOB, since LIKE ignores case.
+   */
+  statsReviewNotes(): StatsNoteRow[] {
+    return (this.db.prepare(
+      `SELECT e.card_id, c.project_id, e.at, json_extract(e.data, '$.text') AS text FROM events e
+       JOIN cards c ON c.id = e.card_id
+       WHERE c.binned IS NULL AND e.type = 'chat' AND json_extract(e.data, '$.from') = 'hive' AND json_extract(e.data, '$.lane') = 'spec'
+         AND json_extract(e.data, '$.text') GLOB 'The review found*'
+       ORDER BY e.at, e.rowid`,
+    ).all() as any[]).map((r) => ({ cardId: r.card_id, projectId: r.project_id, at: r.at, text: r.text }));
+  }
+
   /** The session's newest turn, if it has any. */
   lastTurnFor(sessionId: string): TurnRow | undefined {
     const r = this.db.prepare("SELECT * FROM turns WHERE session_id = ? ORDER BY n DESC LIMIT 1").get(sessionId);
@@ -1744,15 +1921,17 @@ export class HiveDb {
   }
 
   /**
-   * The card's unanswered item, if any: an open spec keeper item first, then the newest
+   * The card's unanswered item, if any: an open spec keeper item first, then a question you talk over, then the newest
    * (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md, The spec keeper's question). Home, the card page
-   * and the lane guards read this, so all of them show and route to the keeper's question while issues wait.
+   * and the lane guards read this, so all of them show and route to the keeper's question while issues wait. The one you
+   * talk over goes before a newer one, so a question asked beside it doesn't take the box you're writing in.
    */
   openPendingFor(cardId: string): PendingRow | undefined {
     const r = this.db
       .prepare(
         `SELECT * FROM pending_items WHERE card_id = ? AND answer IS NULL
-         ORDER BY json_extract(payload, '$.issueIds') IS NOT NULL DESC, created_at DESC, rowid DESC LIMIT 1`,
+         ORDER BY json_extract(payload, '$.issueIds') IS NOT NULL DESC, json_extract(payload, '$.talking') IS NOT NULL DESC,
+           created_at DESC, rowid DESC LIMIT 1`,
       )
       .get(cardId);
     return r ? toPending(r) : undefined;
@@ -1822,6 +2001,11 @@ export class HiveDb {
       }
     });
     return closed;
+  }
+
+  /** Chat about this on a question whose turn waits for your words: the row stays open, and its item says `talking`. */
+  setPendingTalking(id: string): void {
+    this.db.prepare("UPDATE pending_items SET payload = json_set(payload, '$.talking', json('true')) WHERE id = ?").run(id);
   }
 
   setPendingAnswer(id: string, answer: unknown): void {
@@ -2083,6 +2267,10 @@ export class HiveDb {
     for (const [key, value] of Object.entries(patch)) {
       const col = cols[key];
       if (!col) continue;
+      if (key === "pending") {
+        sets.push("pending_since = ?");
+        values.push(value ? now() : null);
+      }
       sets.push(`${col} = ?`);
       if (key === "pending" || key === "draft") values.push(value ? JSON.stringify(value) : null);
       else if (key === "existsYet" || key === "turnRunning") values.push(value ? 1 : 0);
@@ -2118,7 +2306,7 @@ export class HiveDb {
 
   /** The cards made from a chat, oldest first. */
   cardsFromChat(chatId: string): CardRow[] {
-    return (this.db.prepare("SELECT * FROM cards WHERE chat_id = ? ORDER BY created_at, rowid").all(chatId) as any[])
+    return (this.db.prepare("SELECT * FROM cards WHERE chat_id = ? AND binned IS NULL ORDER BY created_at, rowid").all(chatId) as any[])
       .map(toCard);
   }
 
@@ -2296,7 +2484,7 @@ function toChat(r: any): ChatRow {
   return {
     id: r.id, projectId: r.project_id, title: r.title, sessionId: r.session_id, existsYet: !!r.exists_yet,
     turnRunning: !!r.turn_running, lastMessage: r.last_message ?? null, retryOnLift: r.retry_on_lift ?? null,
-    pending: r.pending ? JSON.parse(r.pending) : null,
+    pending: r.pending ? JSON.parse(r.pending) : null, pendingSince: r.pending_since ?? null,
     draft: r.draft ? toDraft(JSON.parse(r.draft)) : null, repliedAt: r.replied_at ?? null, readAt: r.read_at ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,
   };
@@ -2337,6 +2525,7 @@ function parseJson<T>(text: unknown): T | undefined {
 function toProject(r: any): ProjectRow {
   return {
     id: r.id, name: r.name, path: r.path, trustWarning: !!r.trust_warning, color: r.color, icon: r.icon, notify: r.notify !== 0,
+    landByItself: r.land_by_itself === 1,
   };
 }
 
@@ -2386,7 +2575,8 @@ function toCard(r: any): CardRow {
     // A seed from before SeedRun.lane and SeedRun.changed ran in Try it.
     seed: r.seed ? { lane: "tryit", changed: [], ...JSON.parse(r.seed) } : null,
     smallBugsSent: r.small_bugs_sent ? JSON.parse(r.small_bugs_sent) : [], parkedAt: r.parked_at ?? null,
-    pauseBeforePlanner: !!r.pause_before_planner,
+    pauseBeforePlanner: !!r.pause_before_planner, landPressed: !!r.land_pressed, docsConflict: r.docs_conflict ?? null,
+    binned: r.binned ? JSON.parse(r.binned) : null,
     setup: r.setup ? JSON.parse(r.setup) : null, port: r.port ?? null, feedback: r.feedback ?? null,
     appStopped: !!r.app_stopped, onceActive: !!r.once_active, ticks: readTicks(r.tryit_ticks),
     landing: r.landing ? JSON.parse(r.landing) : null,
@@ -2506,5 +2696,5 @@ function toPending(r: any): PendingRow {
 }
 
 export function projectSummary(p: ProjectRow): ProjectSummary {
-  return { id: p.id, name: p.name, path: p.path, trustWarning: p.trustWarning, color: p.color, icon: p.icon, notify: p.notify };
+  return { id: p.id, name: p.name, path: p.path, trustWarning: p.trustWarning, color: p.color, icon: p.icon, notify: p.notify, landByItself: !!p.landByItself };
 }

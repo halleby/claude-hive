@@ -20,8 +20,11 @@ export function imageRoutes(r: Router, images: () => ImageStore): void {
 
   // An id never changes what it holds, so the browser keeps it for good.
   r.get("/images/:id", (req, res) => {
-    const image = images().read(param(req, "id"));
+    const id = param(req, "id");
+    const image = images().shown(id) ? images().read(id) : null;
     if (!image) {
+      // A card taken out of the bin has its images back.
+      res.setHeader("Cache-Control", "no-store");
       res.status(404).json({ error: "No such image." });
       return;
     }

@@ -170,14 +170,33 @@ export function LiveTestGuide({ detail, parts, text, addLine, removeLine, focusE
         <p className={styles.subHeading}>How to verify</p>
         <span className={styles.count}>{countText(parts.verify, ticks)}</span>
       </div>
-      {guide.passed.length > 0 ? (
+      {guide.passed.length > 0 || guide.covered.length > 0 ? (
         <>
           <p className={styles.subHeading}>Yours to try</p>
-          {guide.yours.length > 0 ? renderList(guide.yours) : <p className={styles.muted}>Nothing: the tester passed every bullet.</p>}
-          <p className={styles.subHeading}>
-            The tester passed {guide.passed.length}, in Check round {guide.round}
-          </p>
-          {renderList(guide.passed)}
+          {guide.passed.length === 0 && guide.why ? <p className={styles.muted}>{guide.why}</p> : null}
+          {guide.yours.length > 0 ? (
+            renderList(guide.yours)
+          ) : (
+            <p className={styles.muted}>
+              Nothing: {guide.covered.length === 0 ? "the tester passed" : guide.passed.length === 0 ? "tests check" : "the tester and the tests checked"} every bullet.
+            </p>
+          )}
+          {guide.passed.length > 0 ? (
+            <>
+              <p className={styles.subHeading}>
+                The tester passed {guide.passed.length}, in Check round {guide.round}
+              </p>
+              {renderList(guide.passed)}
+            </>
+          ) : null}
+          {guide.covered.length > 0 ? (
+            <>
+              <p className={styles.subHeading}>
+                Tests check {guide.covered.length}, read in Check round {guide.check}
+              </p>
+              {renderList(guide.covered)}
+            </>
+          ) : null}
         </>
       ) : (
         <>

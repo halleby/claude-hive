@@ -254,8 +254,11 @@ export function makeTreeEnder({ exec = realExec, log = (line: string) => console
   };
 }
 
-/** The tree ender every `killTree` on Windows uses, so its log line comes once per start of the hive. */
-const endTree = makeTreeEnder();
+/**
+ * The tree ender every `killTree` on Windows uses, and the sweep of a card's ports, so its log line comes once per start
+ * of the hive.
+ */
+export const endTree = makeTreeEnder();
 
 let cachedSh: string | null | undefined;
 

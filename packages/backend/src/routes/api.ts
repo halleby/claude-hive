@@ -152,6 +152,8 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   });
   r.get("/board", route(() => hive.board()));
   r.get("/roles", route(() => hive.roles()));
+  // The Stats page's cells, worked out on every GET (docs/changelog/2026-12-23-stats-page.md).
+  r.get("/stats", route(() => hive.stats()));
   // What landed cards of each size took (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md, Expected figures).
   r.get("/sizes", route(() => hive.sizeStats()));
   // The held plan usage, at once: opening the Usage page starts no read (docs/specs/2026-11-29-usage-status.md).
@@ -183,6 +185,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   // A card being deleted is gone to every request about it (docs/specs/2026-11-27-delete-a-card.md).
   r.use("/cards/:id", (req, res, next) => {
     if (hive.isDeleting(param(req, "id"))) res.status(404).json({ error: "No such card." });
+    else if (hive.inBin(param(req, "id"))) res.status(404).json({ error: "This card is in the bin." });
     else next();
   });
   r.use("/m/:key/cards/:id", (req, res, next) => {
@@ -195,12 +198,17 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   // project's checkout.
   r.get("/cards/:id/commands", route((req) => hive.commandsFor({ cardId: param(req, "id") })));
   r.get("/projects/:id/commands", route((req) => hive.commandsFor({ projectId: param(req, "id") })));
-  // `also`: the ideas that wait for the card, as the question named them, comma-separated; absent names none.
+  // Delete card, to the bin for an hour. `also`: the ideas that wait for the card, as the question named them, comma-separated; absent names none.
   r.delete("/cards/:id", route((req) => {
     const also = req.query.also;
     if (also !== undefined && typeof also !== "string") throw new HttpError(400, "also must be card ids, comma-separated.");
-    return hive.deleteCard(param(req, "id"), also ? also.split(",").filter(Boolean) : []);
+    return hive.binCard(param(req, "id"), also ? also.split(",").filter(Boolean) : []);
   }));
+  // The bin (docs/changelog/2026-12-24-deleted-cards-go-to-a-bin.md).
+  r.get("/bin", route(() => hive.bin()));
+  r.post("/bin/:id/restore", route((req) => hive.restore(param(req, "id"))));
+  r.delete("/bin/:id", route((req) => hive.deleteForGood(param(req, "id"))));
+  r.delete("/bin", route(() => hive.emptyBin()));
 
   // A missing folder answers { missing } so the page asks before creating it
   // (docs/specs/2026-11-28-folder-autocomplete-and-git-init-when-ad.md).
@@ -290,6 +298,18 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
       return;
     }
     serveMockup(req, res, next);
+  });
+  // The picture taken of the mockup at Good, for History (docs/changelog/2026-12-23-the-picked-mockup-keeps-its-picture.md).
+  r.get("/cards/:id/mockup-shot/:shot", (req, res) => {
+    const notFound = () => {
+      if (!res.headersSent) res.status(404).json({ error: "No such picture." });
+    };
+    try {
+      const { root, file } = hive.mockupShot(param(req, "id"), param(req, "shot"));
+      res.sendFile(file, { root, dotfiles: "allow", maxAge: "1y", immutable: true }, (error) => { if (error) notFound(); });
+    } catch {
+      notFound();
+    }
   });
   r.post("/cards/:id/review", route((req) => hive.reviewFromPage(param(req, "id"), req.body ?? {})));
   // Sign off takes no options; a stale page's `{ pause }` is refused (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).

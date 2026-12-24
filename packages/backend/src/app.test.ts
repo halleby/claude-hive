@@ -12,6 +12,7 @@ import * as git from "./git";
 import { Hive } from "./hive";
 import { Notifier, Presence } from "./notifications";
 import { freePort } from "./remote/harness";
+import { policyFor } from "./pagePolicy";
 import { Rulebooks } from "./rulebook";
 import {
   addOrigin, CAN_SYMLINK, FakeCommandLists, FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, okUsageRead,
@@ -94,9 +95,10 @@ describe("the API's local-only guard", () => {
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ status: "ok" });
     expect(r.headers["access-control-allow-origin"]).toBeUndefined();
-    // No other page may draw the hive inside itself (docs/changelog/2026-12-23-security-review-fixes.md).
+    // No other page may draw the hive inside itself (docs/changelog/2026-12-23-security-review-fixes.md), and the page
+    // loads nothing but the hive's own files (docs/changelog/2026-12-23-page-content-security-policy.md).
     expect(r.headers).toMatchObject({
-      "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY", "x-content-type-options": "nosniff",
+      "content-security-policy": policyFor([]), "x-frame-options": "DENY", "x-content-type-options": "nosniff",
     });
   });
 
@@ -231,6 +233,17 @@ describe("the API's local-only guard", () => {
     const r = await send("GET", "/api/cards/nope/visits", { host: `127.0.0.1:${port}` });
     expect(r.status).toBe(404);
     expect(r.body).toEqual({ error: expect.any(String) });
+  });
+
+  // docs/changelog/2026-12-23-stats-page.md
+  it("serves the Stats view: this week, no cells and no starts on an empty hive", async () => {
+    const r = await send("GET", "/api/stats", { host: `127.0.0.1:${port}` });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({
+      weeks: [expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)],
+      cells: [],
+      starts: { tokens: null, tester: null, smallBugs: null, seeder: null },
+    });
   });
 
   it("serves the roles, with the ones still to be written even when roles/ gives none", async () => {
@@ -1183,7 +1196,7 @@ describe("pasted images (docs/changelog/2026-12-23-pasted-images.md)", () => {
     }
   });
 
-  it("answers 404 for a card's images once the card is deleted, its file gone", async () => {
+  it("answers 404 for a card's images once the card is in the bin, and its file goes with it for good", async () => {
     const repo = makeRepo();
     try {
       await hive.addProject(repo.root);
@@ -1192,7 +1205,15 @@ describe("pasted images (docs/changelog/2026-12-23-pasted-images.md)", () => {
       const made = await send("POST", "/api/cards", JSON.stringify({ projectId, title: "Sketch", text: `[[image:${id}]]` }));
       expect(made.status).toBe(200);
       expect((await send("GET", `/api/images/${id}`)).status).toBe(200);
-      expect((await send("DELETE", `/api/cards/${json(made.raw).id}`)).status).toBe(200);
+      const card = json(made.raw).id;
+      expect((await send("DELETE", `/api/cards/${card}`)).status).toBe(200);
+      const hidden = await send("GET", `/api/images/${id}`);
+      expect([hidden.status, hidden.headers["cache-control"]]).toEqual([404, "no-store"]);
+      for (const list of ["files?q=", "commands"]) expect((await send("GET", `/api/cards/${card}/${list}`)).status).toBe(404);
+      expect((await send("POST", `/api/bin/${card}/restore`, "{}")).status).toBe(200);
+      expect((await send("GET", `/api/images/${id}`)).status).toBe(200);
+      expect((await send("DELETE", `/api/cards/${card}`)).status).toBe(200);
+      expect((await send("DELETE", `/api/bin/${card}`)).status).toBe(200);
       expect((await send("GET", `/api/images/${id}`)).status).toBe(404);
       expect(images.read(id)).toBeNull();
     } finally {

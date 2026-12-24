@@ -54,4 +54,8 @@
   .spec > :first-child > :first-child {
     margin-top: 0;
   }
+
+  .summary {
+    min-height: var(--target-touch);
+  }
 }

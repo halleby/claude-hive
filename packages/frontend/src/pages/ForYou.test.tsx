@@ -102,6 +102,25 @@ describe("ForYou page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Home");
   });
 
+  // docs/changelog/2026-12-23-waiting-chats-on-home.md
+  it("lists a project chat that asks in its place by time among the cards, and opens it to its question", async () => {
+    const at = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    vi.spyOn(api, "forYou").mockResolvedValue({
+      items: [{ ...base("a", "stuck", "build", "It stopped"), since: at(5) }, { ...base("b", "stuck", "build", "It stopped"), since: at(1) }],
+      chats: [{
+        chat: { id: "ch1", projectId: "p", title: "Sizes" }, projectName: "flux", projectColor: "blue", projectIcon: "anchor",
+        since: at(3), text: "Which size?",
+        pending: { id: "q1", kind: "question", questions: [{ question: "Which size?", header: "Size", multiSelect: false, options: [{ label: "A4", description: "" }] }] },
+      }],
+    });
+    show();
+    await screen.findByRole("link", { name: "Sizes" });
+    expect(screen.getAllByRole("article").map((a) => within(a).getAllByRole("link")[0]!.textContent)).toEqual(["Title a", "Sizes", "Title b"]);
+    expect(screen.queryByText("A4 · or your own words")).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Details for the chat “Sizes”" }));
+    expect(screen.getByText("A4 · or your own words")).toBeVisible();
+  });
+
   it("Home has no Next panel", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [base("a", "stuck", "build", "It stopped")] });
     const read = vi.spyOn(api, "next").mockResolvedValue({

@@ -140,6 +140,12 @@ export class ImageStore {
     }
   }
 
+  /** Whether the page may show it: not while its card is in the bin, whose own routes answer 404. */
+  shown(id: string): boolean {
+    const owner = isImageId(id) ? this.db.getImage(id)?.owner : null;
+    return owner?.kind !== "card" || this.db.getCard(owner.id) !== undefined;
+  }
+
   /** Unlinks the files of images whose rows are gone. A failure is logged: the startup sweep takes what's left. */
   unlink(ids: readonly string[] | undefined): void {
     for (const id of ids ?? []) {

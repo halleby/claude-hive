@@ -781,6 +781,8 @@
   --usage-phone-row-gap: 1px;
   --usage-share-col: 44px;
   --usage-period-min-width: 360px;
+  /* The least a usage window takes before it goes to the next row (docs/changelog/2026-12-23-usage-windows-side-by-side.md) */
+  --usage-window-min-width: 240px;
   --usage-top-label-width: 8.5em;
   --usage-spinner-size: 14px;
   --usage-spinner-border: 2px;
@@ -839,6 +841,27 @@
   --tokens-cell-min-width: 92px;
   --tokens-figure-size: var(--fs-5);
   --card-menu-width: 300px;
+}
+
+/* The Stats page (docs/changelog/2026-12-23-stats-page.md). The role matrix's shading is ten steps of the accent, clear of
+ * every status colour, and light enough that ink holds 4.5:1 on the darkest. */
+:root {
+  --stats-name-min-width: 132px;
+  --stats-col-min-width: 72px;
+  --stats-share-col: 34%;
+  --stats-share-min-width: 180px;
+  --stats-bars-min-width: 240px;
+  --stats-ramp-width: 96px;
+  --color-stats-share-1: color-mix(in srgb, var(--accent) 2.4%, transparent);
+  --color-stats-share-2: color-mix(in srgb, var(--accent) 4.8%, transparent);
+  --color-stats-share-3: color-mix(in srgb, var(--accent) 7.2%, transparent);
+  --color-stats-share-4: color-mix(in srgb, var(--accent) 9.6%, transparent);
+  --color-stats-share-5: color-mix(in srgb, var(--accent) 12%, transparent);
+  --color-stats-share-6: color-mix(in srgb, var(--accent) 14.4%, transparent);
+  --color-stats-share-7: color-mix(in srgb, var(--accent) 16.8%, transparent);
+  --color-stats-share-8: color-mix(in srgb, var(--accent) 19.2%, transparent);
+  --color-stats-share-9: color-mix(in srgb, var(--accent) 21.6%, transparent);
+  --color-stats-share-10: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 /* The History page: the visits' list, and the timeline beside it (sizes, so the same in both themes) */
@@ -910,7 +933,7 @@
    In progress column's left gutter, and how long the other headings take to slide out of the way and a dropped one to
    settle. Both point at primitives, so no skin needs a value of its own. */
 :root {
-  --reorder-grip-width: var(--sp-4);
+  --reorder-grip-width: var(--sp-5);
   --reorder-slide: var(--dur-1);
 }
 

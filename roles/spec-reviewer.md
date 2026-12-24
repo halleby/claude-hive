@@ -16,5 +16,7 @@ Read both, and follow the guide's "For the reviewer" part.
 - If you can't review the spec at all, for example because the file is missing or empty, report `blocked` with the
   reason.
 - Name a missing tool, and what you couldn't check, in `summary`.
+- **"Checked by:"** at the end of a How-to-verify bullet is the hive's own: the tester, a test or "you" (the person). It's
+  a finding only when the one it names can't check that bullet.
 - **A small spec:** hold it to the same bar, not to more findings. A short spec with nothing at critical or high gets
   an empty report.

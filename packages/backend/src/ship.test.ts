@@ -1,7 +1,7 @@
 // The Ship lane (docs/specs/2026-11-27-ship-lane.md), driven through a fake runner on a throwaway repo with a bare repo as
 // its origin.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,9 @@ import { LAND_UNTESTED_QUESTION, type SetupReport } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
+import type { MainWrites } from "./git/mainWrites";
+import type { TestQueue } from "./preview/testQueue";
+import { isDocFile } from "./git";
 import { Hive, resetWhen } from "./hive";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
@@ -16,7 +19,7 @@ import type { Role, TurnOutcome, TurnUsage } from "./sessions/types";
 import type { Schedule } from "./usage/limitHold";
 import { COMMIT_SCHEMA } from "./spec/reports";
 import {
-  addOrigin, FakeProbe, FakeRunner, FakeTranscripts, type FakeTurn, makeRepo, makeSpecFormat, settle, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
+  addOrigin, FakeProbe, FakeRunner, FakeTranscripts, type FakeTurn, makeRepo, makeSpecFormat, settle, waitFor, waitForAsync, type TempRepo, withResult, waitsOnYou } from "./testing";
 
 const brief = {
   title: "Printer font size", problem: "Labels are too small.", whoItsFor: "People with low vision",
@@ -342,6 +345,60 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 150_000 : 30_000
     expect(sh(bare, "show", "main:fonts.txt")).toBe("12 pt");
   });
 
+  // docs/changelog/2026-12-23-a-docs-conflict-skips-check.md
+  describe("a conflict in docs only", () => {
+    /** A card in Ship whose branch and main both wrote docs/notes.md, sent back to Build, with the merge resolved. */
+    async function docsConflict() {
+      const s = await inShip();
+      mkdirSync(join(s.worktree, "docs"), { recursive: true });
+      writeFileSync(join(s.worktree, "docs", "notes.md"), "Sizes: 12 pt\n");
+      sh(s.worktree, "add", "docs/notes.md");
+      sh(s.worktree, "commit", "-q", "-m", "Notes");
+      pushFromElsewhere("main.txt", "code from main\n");
+      mkdirSync(join(other, "docs"), { recursive: true });
+      pushFromElsewhere("docs/notes.md", "Colours: red\n");
+      await hive.land(s.id, {});
+      await waitFor(() => turnsOf("developer").length === 2);
+      writeFileSync(join(s.worktree, "docs", "notes.md"), "Sizes: 12 pt\nColours: red\n");
+      sh(s.worktree, "add", "-A");
+      sh(s.worktree, "commit", "-q", "--no-edit");
+      return { ...s, fixer: lastOf("developer") };
+    }
+
+    it("goes straight back to Ship, with no second Check round", async () => {
+      const { id, fixer } = await docsConflict();
+      await fixer.end({ kind: "ok", report: built });
+      await waitFor(() => hive.card(id).lane === "ship");
+      expect(turnsOf("reviewer")).toHaveLength(1);
+      expect(db.getCard(id)).toMatchObject({ shipAfterCheck: false, docsConflict: null });
+      await land(id);
+      await waitFor(() => hive.card(id).lane === "done");
+      expect(sh(bare, "show", "main:docs/notes.md")).toBe("Sizes: 12 pt\nColours: red");
+      expect(sh(bare, "show", "main:main.txt")).toBe("code from main");
+    });
+
+    it("goes through Check when the developer changed code too", async () => {
+      const { id, fixer, worktree } = await docsConflict();
+      writeFileSync(join(worktree, "fonts.txt"), "14 pt\n");
+      await fixer.end({ kind: "ok", report: built });
+      await waitFor(() => turnsOf("reviewer").length === 2);
+      expect(hive.card(id)).toMatchObject({ lane: "check", shipAfterCheck: true });
+    });
+
+    it("goes through Check when the developer reports a spec issue", async () => {
+      const { fixer } = await docsConflict();
+      await fixer.end({ kind: "ok", report: { ...built, issues: [{ where: "Outcome", problem: "Silent on units.", guess: "pt" }] } });
+      await waitFor(() => turnsOf("reviewer").length === 2);
+    });
+  });
+
+  it("knows a doc from a file somebody runs or obeys", () => {
+    for (const path of ["docs/notes.md", "packages/a/docs/x.txt", "README.md"]) expect(isDocFile(path)).toBe(true);
+    for (const path of ["CLAUDE.md", "docs/hive/rulebook.md", "roles/planner.md", "docs/build.js", "requirements.txt", "src/a.ts"]) {
+      expect(isDocFile(path)).toBe(false);
+    }
+  });
+
   it("stops on a failing test with Retry and Back to Build, putting the worktree back on its branch", async () => {
     const { id, worktree, branch } = await inShip({ test: "echo boom; exit 3" });
     await land(id);
@@ -663,6 +720,85 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 150_000 : 30_000
       expect(turnsOf("committer")).toHaveLength(0);
       expect(readFileSync(join(worktree, "fonts.txt"), "utf8")).toBe("fixed\n");
     });
+  });
+
+  // docs/changelog/2026-12-23-a-landing-never-leaves-the-branch.md
+  it("runs the tests on what would land with the worktree on its branch the whole way", async () => {
+    const seen = join(bare, "..", "seen").replace(/\\/g, "/");
+    const { id, worktree, branch } = await inShip({
+      test: `{ git branch --show-current; cat app.txt fonts.txt; } > '${seen}'; exit 3`,
+    });
+    pushFromElsewhere("app.txt", "main moved\n");
+    await land(id);
+    await waitFor(() => hive.card(id).state === "stopped");
+    expect(readFileSync(seen, "utf8")).toBe(`${branch}\nmain moved\n12 pt\n`);
+    expect(sh(worktree, "branch", "--show-current")).toBe(branch);
+    expect(hive.card(id).lane).toBe("ship");
+  });
+
+  // docs/changelog/2026-12-23-one-test-suite-at-a-time.md
+  describe("run_tests", () => {
+    /** A card in Build with its developer's turn running, and the suite `test`. */
+    async function building(test: string) {
+      const { id } = await inShip({ accept: false });
+      db.updateCard(id, { setup: { ...hive.card(id).setup!, test } });
+      const developers = turnsOf("developer").length;
+      await hive.feedback(id, { text: "It crashes", lane: "build" });
+      await waitFor(() => turnsOf("developer").length === developers + 1);
+      return { id, turn: lastOf("developer") };
+    }
+
+    it("hands the developer the suite's result, and says where a long run stands until it ends", async () => {
+      (hive as unknown as { deps: { testsWaitMs: number } }).deps.testsWaitMs = 200;
+      const go = join(bare, "..", "go").replace(/\\/g, "/");
+      const { turn } = await building(`until [ -f '${go}' ]; do sleep 0.1; done; echo 'FAIL src/a.test.ts > breaks'; exit 1`);
+      expect(turn.request.message).toContain("The whole suite: call the run_tests tool");
+      const tools = turn.request.hiveTools!;
+      expect(await tools.runTests!()).toBe("Still running. Call run_tests again to go on waiting.");
+      writeFileSync(go, "");
+      let answer = "";
+      await waitForAsync(async () => !(answer = await tools.runTests!()).startsWith("Still running"));
+      expect(answer).toMatch(/^The tests failed\. It exited with 1\.\n\nFailed:\nFAIL src\/a\.test\.ts > breaks/);
+    });
+
+    it("waits for a landing's suite, and ends with the turn that asked", async () => {
+      (hive as unknown as { deps: { testsWaitMs: number } }).deps.testsWaitMs = 100;
+      const { id, turn } = await building("sleep 600");
+      const queue = (hive as unknown as { testQueue: TestQueue }).testQueue;
+      const landing = new AbortController();
+      const held = queue.run({ command: "sleep 600", cwd: repo.root, timeoutMs: 60_000, signal: landing.signal, landing: true });
+      const tools = turn.request.hiveTools!;
+      expect(await tools.runTests!()).toBe("Not started yet: another card's tests are running. Call run_tests again to go on waiting.");
+      const stopped = hive.stop(id);
+      await turn.end({ kind: "ok", interrupted: true });
+      await stopped;
+      expect((queue as unknown as { waiting: unknown[] }).waiting).toHaveLength(0);
+      expect(await tools.runTests!()).toBe("No tests ran: the turn has ended.");
+      landing.abort();
+      expect(await held).toMatchObject({ ok: false });
+    });
+  });
+
+  // docs/changelog/2026-12-23-one-write-to-main-at-a-time.md
+  it("keeps the tests' result when only the hive itself wrote to main meanwhile, and runs them again otherwise", async () => {
+    const runs = join(bare, "..", "runs").replace(/\\/g, "/");
+    const go = join(bare, "..", "go").replace(/\\/g, "/");
+    const { id } = await inShip({ test: `echo run >> '${runs}'; until [ -f '${go}' ]; do sleep 0.2; done` });
+    const projectId = hive.card(id).projectId;
+    await land(id);
+    await waitFor(() => existsSync(runs));
+    const own = await git.recordOnMain(repo.root, "docs/record.md", "- 2026-12-23: done", "Font", "Record the step");
+    if (own.kind !== "recorded") throw new Error("expected a commit");
+    (hive as unknown as { mainWrites: MainWrites }).mainWrites.wrote(projectId, own.commit);
+    writeFileSync(go, "");
+    await waitFor(() => hive.card(id).lane === "done");
+    expect(readFileSync(runs, "utf8").trim().split("\n")).toHaveLength(1);
+    expect(shipChat(id)).toEqual(expect.arrayContaining([
+      "Main moved on meanwhile. Squashing again.",
+      "Only a rulebook's Save or a step's line reached main meanwhile, so the tests still count.",
+    ]));
+    expect(sh(bare, "log", "-2", "--format=%s", "main").split("\n")).toEqual(["Printers get their own font size", "Record the step"]);
+    expect(sh(bare, "show", "main:docs/record.md")).toContain("- 2026-12-23: done");
   });
 
   it("squashes again when main moves during the tests in a project with no remote", async () => {

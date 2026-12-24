@@ -19,6 +19,7 @@ import type {
   CardSummary,
   ForYouResponse,
   UsageHistory,
+  StatsView,
   UsageInfo,
   NotificationSettingsPatch,
   PlaySoundBody,
@@ -43,7 +44,10 @@ import type {
   SkipLane,
   UpdateIdeaBody,
   WaitOptions,
+  BinCardResult,
+  BinEntry,
   DeleteResult,
+  RestoreResult,
   AcceptBody,
   GoodBody,
   ReviewBody,
@@ -182,6 +186,11 @@ export function mockupHref(cardId: string, path: string): string {
   return `${base}/cards/${encodeURIComponent(cardId)}/mockup/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/** The URL of the picture taken of a mockup at Good. */
+export function mockupShotHref(cardId: string, shot: string): string {
+  return `/api/cards/${encodeURIComponent(cardId)}/mockup-shot/${encodeURIComponent(shot)}`;
+}
+
 /** The URL the hive serves a prepared output at. `path` is relative to the worktree. Built as a mockup file's is. */
 export function resultHref(cardId: string, path: string): string {
   const base = mockupKey === null ? "/api" : `/api/m/${encodeURIComponent(mockupKey)}`;
@@ -198,6 +207,7 @@ export const api = {
   board: () => request<BoardResponse>("GET", "/board"),
   forYou: () => request<ForYouResponse>("GET", "/for-you"),
   usage: () => request<UsageInfo>("GET", "/usage"),
+  stats: () => request<StatsView>("GET", "/stats"),
   // The phone on adb, in the desktop header (docs/specs/2026-12-14-phone-connection-status-in-the-header.md).
   adb: () => request<AdbStatus>("GET", "/adb"),
   // Next (docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to start next and the work it suggests,
@@ -255,7 +265,7 @@ export const api = {
     request<ProjectsResponse>("PUT", "/projects/order", { projectIds: ids } satisfies ReorderProjectsBody),
   /** Uploads an image, in base64, as a pending image; a send claims it by its marker. */
   uploadImage: (data: string) => request<{ id: string }>("POST", "/images", { data }),
-  updateProject: (id: string, body: Pick<UpdateProjectBody, "color" | "icon">) =>
+  updateProject: (id: string, body: Pick<UpdateProjectBody, "color" | "icon" | "landByItself">) =>
     request<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, body satisfies UpdateProjectBody),
   projectIdeas: (id: string) => request<ProjectIdeas>("GET", `/projects/${encodeURIComponent(id)}/ideas`),
   /** The cards an idea may wait for, loops flagged; `forId` is the idea being edited, left out for a new one. */
@@ -317,12 +327,17 @@ export const api = {
   editSendBack: (id: string) => request<CardSummary>("DELETE", `/cards/${encodeURIComponent(id)}/send-back`),
   // `land`: Accept & land on main. `owed`: you confirmed landing with a step still owed.
   accept: (id: string, body?: AcceptBody) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/accept`, body),
-  /** `also`: the ideas that wait for the card, as the question named them; the server refuses a chain that changed. */
+  /** To the bin. `also`: the ideas that wait for the card, as the question named them; the server refuses a chain that changed. */
   deleteCard: (id: string, also: string[] = []) =>
-    request<DeleteResult>(
+    request<BinCardResult>(
       "DELETE",
       `/cards/${encodeURIComponent(id)}${also.length ? `?also=${also.map(encodeURIComponent).join(",")}` : ""}`,
     ),
+  // The bin (docs/changelog/2026-12-24-deleted-cards-go-to-a-bin.md).
+  bin: () => request<BinEntry[]>("GET", "/bin"),
+  restoreFromBin: (id: string) => request<RestoreResult>("POST", `/bin/${encodeURIComponent(id)}/restore`),
+  deleteFromBin: (id: string) => request<DeleteResult>("DELETE", `/bin/${encodeURIComponent(id)}`),
+  emptyBin: () => request<DeleteResult>("DELETE", "/bin"),
   /** Drop moves the card to Done as Dropped; `also`: the ideas that wait for it, as the question named them, as Delete takes. */
   drop: (id: string, also: string[] = []) =>
     request<CardSummary>(
@@ -393,6 +408,7 @@ export const api = {
   checkRemote: () => request<RemoteInfo>("POST", "/remote/check"),
   openPairing: () => request<RemoteInfo>("POST", "/remote/pairing"),
   cancelPairing: () => request<RemoteInfo>("DELETE", "/remote/pairing"),
+  signOutPhone: (id: string) => request<RemoteInfo>("DELETE", `/remote/phones/${encodeURIComponent(id)}`),
   signOutPhones: () => request<RemoteInfo>("DELETE", "/remote/phones"),
   // The phone's way in: whether this browser is paired, and pairing it with the link's code or the passphrase.
   // `timeoutMs`: the gate's first read and Try again give up after it, so an app opened without Meshnet shows Can't

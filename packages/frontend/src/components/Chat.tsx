@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { canChatAbout, COMMAND_WITHOUT_IMAGES, commandWord, joinImages, type CardDetail, type ChatAuthor, type ChatItem, type Lane, type LaneActionId, type LaneActionState } from "@hive/shared";
+import { canChatAbout, COMMAND_WITHOUT_IMAGES, commandWord, isTalking, joinImages, type CardDetail, type ChatAuthor, type ChatItem, type Lane, type LaneActionId, type LaneActionState } from "@hive/shared";
 import { api } from "../api/client";
 import { useCardCommands } from "./barCommands";
 import { LANE_ACTION_CALLS, actionOf, laneActionsFor, useLaneActionDone } from "./laneActions";
 import { ChatItems, ChatLog, isAtBottom, type ChatLogHandle } from "./ChatLog";
 import { comesBack, forgetSent, rememberSent, useEscToStop, usePutBack } from "./escToStop";
-import { useFocusOnArrival } from "./focusOnArrival";
+import { focusAtEnd, noOpenQuestion, useFocusOnArrival } from "./focusOnArrival";
 import { ImageHead, imageBox } from "./ImageTray";
 import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { Button } from "./ui/Button";
@@ -52,6 +52,11 @@ interface Props {
   collapsed?: boolean;
   /** The question card is drawn over the lane's work, not in this chat. */
   questionOutside?: boolean;
+  /**
+   * Chat about this was pressed on the question over the closed chat row, which opened it: a new number each press, and
+   * the reply box takes the cursor.
+   */
+  talks?: number;
   /** The chat's root, for the chat row's `aria-controls`. */
   id?: string;
   className?: string;
@@ -59,6 +64,11 @@ interface Props {
 
 /** The lanes with no reply box: their sessions work on their own, and Try it has its feedback form instead. */
 const NO_REPLY: ReadonlySet<Lane> = new Set<Lane>(["plan", "build", "check", "tryit", "ship"]);
+
+/** Whether the lane's chat has a reply box: there Chat about this puts the cursor in it, and elsewhere in a talk box. */
+export function hasReplyBox(lane: Lane): boolean {
+  return !NO_REPLY.has(lane);
+}
 
 /**
  * A finished lane's chat, looked back at: only what was said, with nothing to type into or press
@@ -75,11 +85,13 @@ export function PastChat({ items, lane }: { items: ChatItem[]; lane?: string }) 
 
 export { isAtBottom };
 
-export function Chat({ detail, streaming, activity, activityWait, framed, footer, actions: given, collapsed = false, questionOutside = false, id, className }: Props) {
+export function Chat({ detail, streaming, activity, activityWait, framed, footer, actions: given, collapsed = false, questionOutside = false, talks = 0, id, className }: Props) {
   const actions = given ?? laneActionsFor(detail);
   const stop = actionOf(actions, "stop");
   const laneActionDone = useLaneActionDone();
-  const replies = !NO_REPLY.has(detail.lane);
+  const replies = hasReplyBox(detail.lane);
+  // An amendment's question you talk over: its turn waits, and the reply box takes your words, so no box of its own.
+  const talking = isTalking(detail.pending);
   const hint = replyHint(detail);
   const closed = hint !== null;
   const [text, setText] = useState("");
@@ -98,7 +110,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
   // The lane's chat mounts afresh for each lane (it's keyed by lane), so this key is the arrival. Lanes without a reply
   // box leave the ref null, and the hook does nothing there. A closed chat row uses the key up, so opening it later
   // doesn't take the cursor.
-  useFocusOnArrival(replyRef, `${detail.id}/${detail.lane}`, !closed && detail.pending === null && !collapsed);
+  useFocusOnArrival(replyRef, `${detail.id}/${detail.lane}`, !closed && noOpenQuestion(detail.pending) && !collapsed);
 
   // Opening the chat row shows the chat at its newest message. On a stacked page the window scrolls, not the log.
   const wasCollapsed = useRef(collapsed);
@@ -109,6 +121,10 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
     }
     wasCollapsed.current = collapsed;
   }, [collapsed]);
+
+  useEffect(() => {
+    if (talks > 0) focusAtEnd(replyRef.current);
+  }, [talks]);
 
   async function send() {
     const words = text.trim();
@@ -181,7 +197,8 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
         onError={setError}
         waiting={detail.waiting}
         leadOutside={collapsed}
-        questionOutside={questionOutside}
+        questionOutside={questionOutside || (replies && talking)}
+        onTalk={() => focusAtEnd(replyRef.current)}
       />
       <div ref={endRef} className={styles.footer}>
         {error ? (
@@ -217,7 +234,10 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
               commands={{ ...commands, place: "above" }}
               rows={3}
               value={text}
-              placeholder={canChatAbout(detail.pending) ? "Talk it over: the question closes unanswered" : undefined}
+              placeholder={
+                talking ? "Talk it over: the session waits for your words"
+                  : canChatAbout(detail.pending) ? "Talk it over: the question closes unanswered" : undefined
+              }
               disabled={closed}
               onSend={() => void send()}
               canSend={canSend}
@@ -229,7 +249,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
             <Button
               type="submit"
               className={styles.send}
-              variant={detail.pending === null ? "primary" : undefined}
+              variant={noOpenQuestion(detail.pending) ? "primary" : undefined}
               disabled={!canSend}
             >
               Send

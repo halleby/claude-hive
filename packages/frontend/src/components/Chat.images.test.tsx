@@ -90,7 +90,7 @@ describe("Chat's reply box and images", () => {
     await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(2));
     answer();
     await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(1));
-    expect(screen.getByRole("img")).toHaveAttribute("src", "blob:image-2");
+    expect(screen.getByRole("img")).toHaveAttribute("src", `/api/images/${imageId(2)}`);
   });
 
   it("says a dropped PDF isn't an image", () => {

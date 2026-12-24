@@ -78,11 +78,38 @@ export interface HiveTools {
   setMockup?(input: { page?: string; link?: string; versions?: { name: string; page: string }[] }): Promise<string>;
   /** Say whether the talk lane's work is ready, or waits for the person's reply. Returns the text handed back. */
   setStatus?(input: { status: "ready" | "waiting"; waitingFor?: string }): Promise<string>;
+  /** Run the project's whole test suite in its turn, or go on waiting for the run asked for before. Returns the text handed back. */
+  runTests?(): Promise<string>;
   /**
    * Add one idea to the chat's project, when the person asks for it in words
    * (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md). Returns the text handed back.
    */
-  addIdea?(input: { title: string; text: string }): Promise<string>;
+  addIdea?(input: { title: string; text: string; waitsFor?: string[] }): Promise<string>;
+  /**
+   * A project chat's other tools (docs/changelog/2026-12-23-project-chat-starts-and-edits-ideas.md): list the project's
+   * cards, and add phases, start an idea or change one when the person asks for it in words. Each returns the text
+   * handed back.
+   */
+  listCards?(): Promise<string>;
+  /** A project chat's read of one card of its project (docs/changelog/2026-12-23-project-chat-reads-cards.md). */
+  readCard?(input: { card: string }): Promise<string>;
+  addPhases?(input: AddPhasesInput): Promise<string>;
+  startIdea?(input: { card: string }): Promise<string>;
+  editIdea?(input: EditIdeaInput): Promise<string>;
+}
+
+/** What `add_phases` takes: the phases in order, and the cards the first one waits for. */
+export interface AddPhasesInput {
+  phases: { title: string; text: string }[];
+  waitsFor?: string[];
+}
+
+/** What `edit_idea` takes: a field left out keeps its value, and an empty `waitsFor` clears the list. */
+export interface EditIdeaInput {
+  card: string;
+  title?: string;
+  text?: string;
+  waitsFor?: string[];
 }
 
 export interface TurnRequest {

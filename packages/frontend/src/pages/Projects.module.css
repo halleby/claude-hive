@@ -151,6 +151,14 @@
 
 
 /* Remove project: at the right end, after a hairline, apart from the rulebook's Add a rule */
+.landing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
 .removeBar {
   display: flex;
   justify-content: flex-end;

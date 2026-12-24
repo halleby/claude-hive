@@ -1,7 +1,7 @@
 // The fixed-format reports of the spec reviewer, the planner, the developer, Check's reviewer and the idea draft. Each is checked against its JSON schema by the SDK
 // (outputFormat) and again here, and every report can say it's blocked (docs/architecture/sessions.md, Role reports).
 import {
-  CARD_SIZES,
+  CARD_SIZES, forTester,
   type BulletResult, type Bug, type CardSize, type Departure, type IssueJudgment, type OnceCommand, type Plan,
   type PlainIssue, type ReportedDecision, type ReportedIssue, type SendBackPoint, type SetupData, type VerifyBullet,
   type WayOut,
@@ -573,6 +573,17 @@ export const RANK_SCHEMA = {
   },
 } as const;
 
+/** The report of the session that summarizes a spec too long for read_card (docs/changelog/2026-12-23-project-chat-reads-cards.md). */
+export const SPEC_SUMMARY_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["status", "blockedReason", "summary"],
+  properties: {
+    ...blockable,
+    summary: { type: "string", description: "The summary in plain Markdown, under 12,000 characters; empty when blocked" },
+  },
+} as const;
+
 /**
  * The draft Make it an idea asks a project chat for (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md,
  * Make it an idea). Its field names are the spec's: `reason`, not `blockedReason`.
@@ -909,6 +920,14 @@ export function parseRankReport(raw: unknown): RankReport | null {
   return { status: "done", order, suggestions };
 }
 
+/** The spec summary's report, or null when there is none, it's empty, or it doesn't have the expected shape. */
+export function parseSpecSummaryReport(raw: unknown): { status: "done"; summary: string } | { status: "blocked"; reason: string } | null {
+  if (!isObject(raw)) return null;
+  if (raw.status === "blocked") return blocked(raw);
+  if (raw.status !== "done" || typeof raw.summary !== "string" || !raw.summary.trim()) return null;
+  return { status: "done", summary: raw.summary.trim() };
+}
+
 /** Check's reviewer's report, or null when there is none or it doesn't have the expected shape. */
 export function parseCheckReport(raw: unknown): CheckReport | null {
   if (!isObject(raw)) return null;
@@ -968,25 +987,33 @@ export const NOT_REPORTED = "The tester didn't report on this bullet.";
 /**
  * The tester's results joined to the bullets the hive numbered for it, in their order (The tester's report): an
  * unknown number is dropped, a repeated one keeps its first entry, and a missing one is `cant-verify`. Each result
- * carries the bullet's `howToVerify()` key, which the test guide matches by.
+ * carries the bullet's `howToVerify()` key, which the test guide matches by. A bullet for a test or for the person
+ * isn't the tester's, so it has no result.
  */
 export function joinBullets(
   bullets: VerifyBullet[], reported: { n: number; result: BulletResult["result"]; evidence: string }[],
 ): BulletResult[] {
   const byNumber = new Map<number, { result: BulletResult["result"]; evidence: string }>();
   for (const r of reported) if (!byNumber.has(r.n)) byNumber.set(r.n, r);
-  return bullets.map((bullet, i) => {
-    const r = byNumber.get(i + 1);
+  return testersBullets(bullets).map(({ bullet, n }) => {
+    const r = byNumber.get(n);
     return {
-      n: i + 1, key: bullet.key, text: bullet.markdown,
+      n, key: bullet.key, text: bullet.markdown,
       result: r?.result ?? "cant-verify", evidence: r?.evidence ?? NOT_REPORTED,
     };
   });
 }
 
-/** Every bullet as `cant-verify` with one reason, for a round whose tester didn't run or finish. */
+/** The tester's bullets, each with its number: its place among all the spec's bullets, from 1. */
+export function testersBullets(bullets: VerifyBullet[]): { bullet: VerifyBullet; n: number }[] {
+  return bullets.map((bullet, i) => ({ bullet, n: i + 1 })).filter(({ bullet }) => forTester(bullet));
+}
+
+/** Each of the tester's bullets as `cant-verify` with one reason, for a round whose tester didn't run or finish. */
 export function unverified(bullets: VerifyBullet[], reason: string): BulletResult[] {
-  return bullets.map((bullet, i) => ({ n: i + 1, key: bullet.key, text: bullet.markdown, result: "cant-verify", evidence: reason }));
+  return testersBullets(bullets).map(({ bullet, n }) => ({
+    n, key: bullet.key, text: bullet.markdown, result: "cant-verify", evidence: reason,
+  }));
 }
 
 export type KeeperReport =
@@ -1143,7 +1170,7 @@ export function parseSeederReport(raw: unknown): SeederReport | null {
 }
 
 /** The findings, as the one message the spec writer gets after a review. */
-export function findingsMessage(findings: Finding[], opts: { signoff?: boolean } = {}): string {
+export function findingsMessage(findings: Finding[], opts: { signoff?: boolean; decides?: boolean } = {}): string {
   const lines = findings.map((f, i) => {
     const options = f.options.map((o) => `   - ${o}`).join("\n");
     return `${i + 1}. [${f.kind}] ${f.category}, at ${f.where}\n   ${f.stakes}\n${options}`;
@@ -1156,6 +1183,7 @@ export function findingsMessage(findings: Finding[], opts: { signoff?: boolean }
     "- Put every finding marked decision to the person in one AskUserQuestion call, offering the options listed, so " +
       "the review asks them once. A call holds up to four questions: only with more decisions, ask the rest in a " +
       "second call. A decision the person already settled in this chat is noted in one line, not asked again.",
+    ...(opts.decides ? [SMALL_CARD_LINE] : []),
     "- Write the answers into the spec, and give a suggestion the person rejects one line in Alternatives considered.",
     "- Change nothing the review didn't raise. End with a short summary of what changed.",
     "",
@@ -1164,6 +1192,12 @@ export function findingsMessage(findings: Finding[], opts: { signoff?: boolean }
     ...(opts.signoff ? ["", SIGNOFF_LINE] : []),
   ].join("\n");
 }
+
+/** On a minor or small card, what the hive answers itself (docs/changelog/2026-12-23-small-cards-take-the-recommended-answers.md). */
+export const SMALL_CARD_LINE =
+  "- This card is small, so the hive answers with each option you mark (Recommended) and tells the person. Leave the mark " +
+  "off every option of a decision only the person may take: one their rules or CLAUDE.md say to ask, a step outside the " +
+  "repo, data that could be lost, a secret, a cost, a feature that goes, or a look they'd choose.";
 
 /** The line a Review & sign off request adds to the findings message. */
 export const SIGNOFF_LINE =

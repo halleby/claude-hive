@@ -7,7 +7,7 @@ import type { HiveEvent } from "@hive/shared";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
-import { Hive, type GitService } from "./hive";
+import { chatAsMessage, chatResult, Hive, type GitService } from "./hive";
 import type { Role } from "./sessions/types";
 import { DEVELOPER_SCHEMA } from "./spec/reports";
 import { FakeProbe, FakeRunner, type FakeTurn, keeperReport, makeRepo, makeSpecFormat, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
@@ -601,6 +601,81 @@ describe("Build lane", () => {
     await endTurn(developer, { kind: "ok", report: done }, id);
     await waitFor(() => hive.card(id).lane === "check");
     expect(hive.card(id).state).not.toBe("stopped");
+  });
+
+  // docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md
+  describe("Chat about this, pressed in Build", () => {
+    const rounding = (question = "Round up or down?") =>
+      ({ questions: [{ question, header: "Rounding", options: [{ label: "Up", description: "" }], multiSelect: false }] });
+    const notesOf = (id: string) =>
+      hive.card(id).chat.filter((c) => c.kind === "message" && c.text.startsWith("Not answered, to talk it over:"));
+    const ask = (turn: FakeTurn, question?: string) =>
+      turn.handlers.canUseTool("AskUserQuestion", rounding(question), new AbortController().signal);
+
+    it("keeps the turn waiting for your words, and the card on Home, with no way back to the options", async () => {
+      const { id, developer } = await inBuild();
+      let settled = false;
+      const asked = ask(developer);
+      void asked.then(() => (settled = true));
+      await waitFor(() => hive.card(id).pending !== null);
+      const itemId = hive.card(id).pending!.id;
+      hive.answer(itemId, { talk: true });
+
+      expect(hive.card(id)).toMatchObject({ state: "needs-you", pending: { id: itemId, talking: true } });
+      expect(events.filter((e) => e.type === "pending.updated").at(-1)).toMatchObject({ pending: { id: itemId, talking: true } });
+      expect(notesOf(id)).toMatchObject([{ from: "hive", text: "Not answered, to talk it over:\nRound up or down?" }]);
+      expect(hive.forYou().items.find((i) => i.card.id === id))
+        .toMatchObject({ kind: "question", text: "Not answered, to talk it over: Round up or down?" });
+      expect(settled).toBe(false);
+
+      expect(() => hive.answer(itemId, { talk: true })).toThrow(expect.objectContaining({ status: 409 }));
+      expect(() => hive.answer(itemId, { answers: { "Round up or down?": "Up" } })).toThrow(
+        expect.objectContaining({ status: 409, message: "You chose to talk this over. Write to the session instead." }));
+      expect(hive.card(id).pending).toMatchObject({ id: itemId, talking: true });
+
+      hive.answer(itemId, { chat: "What does the spec say about rounding?" });
+      await expect(asked).resolves.toEqual({
+        behavior: "deny", message: chatResult("What does the spec say about rounding?", "ask-again"),
+      });
+      expect(hive.card(id)).toMatchObject({ state: "working", pending: null });
+      expect(notesOf(id)).toHaveLength(1);
+      expect(hive.card(id).chat.at(-1)).toMatchObject({ from: "you", text: "What does the spec say about rounding?" });
+    });
+
+    it("keeps the one you talk over in front of a question asked beside it, then shows that one", async () => {
+      const { id, developer } = await inBuild();
+      const first = ask(developer);
+      await waitFor(() => hive.card(id).pending !== null);
+      const itemId = hive.card(id).pending!.id;
+      hive.answer(itemId, { talk: true });
+      const second = ask(developer, "Which printer first?");
+      await waitFor(() => db.openPendingForSession(developer.request.sessionId!).length === 2);
+      expect(hive.card(id).pending!.id).toBe(itemId);
+      hive.answer(itemId, { chat: "Why round?" });
+      await expect(first).resolves.toMatchObject({ behavior: "deny" });
+      expect(hive.card(id)).toMatchObject({ state: "needs-you", pending: { questions: [{ question: "Which printer first?" }] } });
+      expect(hive.card(id).pending).not.toHaveProperty("talking");
+      hive.answer(hive.card(id).pending!.id, { answers: { "Which printer first?": "Up" } });
+      await expect(second).resolves.toMatchObject({ behavior: "allow" });
+      expect(hive.card(id)).toMatchObject({ state: "working", pending: null });
+    });
+
+    it("sends your words after a restart as a message that says to ask again, with one note", async () => {
+      const { id, developer } = await inBuild();
+      void ask(developer);
+      await waitFor(() => hive.card(id).pending !== null);
+      const itemId = hive.card(id).pending!.id;
+      hive.answer(itemId, { talk: true });
+      const restarted = newHive();
+      restarted.recoverAfterRestart();
+      expect(restarted.card(id).pending).toMatchObject({ id: itemId, talking: true });
+      const resumed = lastOf("developer");
+      restarted.answer(itemId, { chat: "Why not down?" });
+      const sent = [...(runner.last === resumed ? [] : [runner.last.request.message]), ...resumed.pushed];
+      expect(sent).toEqual([chatAsMessage(rounding().questions, "Why not down?", "ask-again")]);
+      expect(notesOf(id)).toHaveLength(1);
+      restarted.close();
+    });
   });
 
   // A question belongs to the lane it was asked in (docs/specs/2026-12-06-old-questions-close-when-the-card-leaves.md).

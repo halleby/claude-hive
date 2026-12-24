@@ -12,6 +12,7 @@ import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
 import { boardSummary, inProgress } from "../components/cardBadge";
 import { estimatePanelHeight, placePanels } from "../components/boardPlacement";
+import { BinnedLine } from "../components/BinnedLine";
 import { Header } from "../components/Header";
 import { LaneSections } from "../components/LaneSections";
 import { usePhoneWidth } from "../components/phone";
@@ -225,6 +226,7 @@ export function Board() {
             {layout === "lane" && !phone ? <Switch label="Compact" checked={compact} onChange={toggleCompact} /> : null}
           </div>
         </div>
+        <BinnedLine />
         {moveError ? (
           <p className={styles.error} role="alert">
             {moveError}

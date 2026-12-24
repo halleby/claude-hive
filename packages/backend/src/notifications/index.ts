@@ -10,7 +10,7 @@ import {
   fillNotification, LANES, NOTIFY_EXAMPLES, NOTIFY_KIND_OF, NOTIFY_KINDS, type HiveEvent, type NotifyKind, type NotifyStatus,
   type ChatItem, type NotifyValues, type PlaySoundResult, type SettingsResponse, type TestNotificationResult,
 } from "@hive/shared";
-import { questionLine } from "../board/forYou";
+
 import type { ProjectChats } from "../chats";
 import { chatSummary } from "../chats/summary";
 import type { HiveDb } from "../db";
@@ -299,16 +299,17 @@ export class Notifier {
       });
     }
     const projects = new Map(this.deps.db.listProjects().map((p) => [p.id, p.name]));
-    for (const chat of this.deps.db.listChats()) {
-      if (chat.pending?.kind !== "question" || this.deps.chats.isDeleting(chat.id)) continue;
+    // Home's own list, so Home, its count and the notification agree
+    // (docs/changelog/2026-12-23-waiting-chats-on-home.md).
+    for (const { chat, projectName, text, pending } of forYou.chats ?? []) {
       waits.push({
-        key: `chat:${chat.id}@${chat.pending.id}`,
+        key: `chat:${chat.id}@${pending.id}`,
         kind: "chat-questions",
         projectId: chat.projectId,
         values: {
-          project: projects.get(chat.projectId) ?? "",
+          project: projectName,
           card: `Chat: ${chat.title}`,
-          what: questionLine(chat.pending.questions),
+          what: text,
           lane: "",
           kind: kindLabel("chat-questions"),
         },
@@ -374,7 +375,7 @@ export class Notifier {
         // waits carry the status, so it isn't sent again on its own.
         const settings = readNotificationSettings(this.deps.db);
         const quiet = settings.quietInFront && this.deps.presence.anyInFront();
-        const status = this.statusLine(forYou.items.map((item) => item.card.id));
+        const status = this.statusLine(forYou.items.map((item) => item.card.id), forYou.chats?.length ?? 0);
         phones.check({ keys, quiet, status, ready });
       }
       for (const wait of ready) await this.deliver(wait);
@@ -384,15 +385,15 @@ export class Notifier {
   }
 
   /**
-   * The phones' status line (The status notification): Home's count as needs you, and the cards outside Ideas and
-   * Done with no Home entry as working, across every project.
+   * The phones' status line (The status notification): Home's count, project chats that ask included, as needs you, and
+   * the cards outside Ideas and Done with no Home entry as working, across every project.
    */
-  private statusLine(waitingCards: string[]): string {
+  private statusLine(waitingCards: string[], waitingChats: number): string {
     const waiting = new Set(waitingCards);
     // A paused card is neither: it runs nothing and asks nothing (docs/specs/2026-12-04-pause-a-card.md).
     const working = this.deps.db.listCards()
       .filter((c) => c.lane !== "ideas" && c.lane !== "done" && !c.paused && !waiting.has(c.id));
-    return statusText(working.length, waitingCards.length);
+    return statusText(working.length, waitingCards.length + waitingChats);
   }
 
   /**

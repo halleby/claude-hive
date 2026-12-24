@@ -1,6 +1,6 @@
 # Commands in a list when you type /
 
-Typing `/` in a card's reply box, a project chat, Chat about this or Try it's feedback lists what you can run there,
+Typing `/` in a card's reply box, a project chat, a question you talk over or Try it's feedback lists what you can run there,
 wherever the `/` word stands. First come the hive's own buttons for that place, as `/hive:good`: a pick presses the
 button and sends nothing. Then come Claude Code's own commands and your skills, where the session can take them: a pick
 writes the name, and the message runs as a turn of its own. Ports Martin's `d568b13` and the list part of `47fd72c`.
@@ -11,7 +11,8 @@ writes the name, and the message runs as a turn of its own. Ports Martin's `d568
   entry there shows in every box with a `/` list, writes itself into the message, and follows every rule for words.
 - **Claude Code's commands show in Refine, Mockup, Spec and project chats only.** A Plan, Build or Check question, and
   an amendment's own turn, must end with a report, and a command's turn brings none: the server refuses one there with
-  409. Home can't tell an amendment, so its list shows them and the server refuses.
+  409. A box for a question you talk over shows only in those turns, on the card page and on Home, so it lists the
+  hive's buttons alone.
 - **A command never joins a running turn or another message.** It waits for the turn to end, then runs alone; words
   after it wait behind it. An open question stays open, since a command answers nothing.
 - **It's refused where it would join a stored message:** while a retry waits for the plan's limit, while a restart

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { imageUrl } from "../api/client";
 import { usePicksPhotos } from "./phone";
 import { PhotoButton } from "./PhotoButton";
 import type { ImageTrayState } from "./useImageTray";
@@ -18,7 +19,12 @@ export function ImageTray({ tray, disabled = false }: { tray: ImageTrayState; di
         <ul className={styles.thumbs} aria-label="Images to send">
           {images.map((image) => (
             <li key={image.key} className={styles.thumb} data-state={image.state}>
-              <img className={styles.image} src={image.previewUrl} alt="Image to send" />
+              {/* The hive's own copy, so an empty frame until it's uploaded: the page's policy shows no picture from a blob:. */}
+              {image.id ? (
+                <img className={styles.image} src={imageUrl(image.id)} alt="Image to send" />
+              ) : (
+                <span className={styles.image} role="img" aria-label="Image to send" />
+              )}
               <button
                 type="button"
                 className={styles.remove}

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { APP_VERSION, type BoardResponse, type ProjectSummary, type SettingsResponse } from "@hive/shared";
+import { binEntry } from "./binFixtures";
 import { HeaderMenu } from "./HeaderMenu";
 import { NotifySettingsProvider } from "./notifySettings";
 import { startPhoneApp, stopPhoneApp } from "./phoneApp";
@@ -53,7 +54,7 @@ describe("HeaderMenu", () => {
     await userEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     const links = screen.getAllByRole("link");
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/projects", "/roles", "/settings"]);
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/projects", "/roles", "/stats", "/bin", "/settings"]);
     expect(links[0]!.textContent).toContain("Projects");
     expect(links[0]!.textContent).toContain("Colors, rulebooks, trust and removing a project");
     const link = screen.getByRole("link", { name: /Role prompts/ });
@@ -72,6 +73,8 @@ describe("HeaderMenu", () => {
     expect(links.map((l) => [...l.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon")))).toEqual([
       ["navigation.projects"],
       ["navigation.role-prompts"],
+      ["navigation.stats"],
+      ["navigation.bin"],
       ["navigation.settings"],
     ]);
     for (const link of links) {
@@ -82,6 +85,8 @@ describe("HeaderMenu", () => {
     expect(links.map((l) => l.textContent)).toEqual([
       "ProjectsColors, rulebooks, trust and removing a project",
       "Role promptsWhat each lane's sessions are told",
+      "StatsWhat every role costs, and what the check roles catch",
+      "BinDeleted cards, kept for an hour",
       "SettingsLook, notifications and remote access",
     ]);
   });
@@ -109,6 +114,24 @@ describe("HeaderMenu", () => {
   it("looks current on /projects", () => {
     show("/projects");
     expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("data-current", "true");
+  });
+
+  it("counts what the bin holds in its note", async () => {
+    vi.spyOn(api, "bin").mockResolvedValue([binEntry(), binEntry({ card: { id: "c2" } })]);
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(await screen.findByText(/deleted cards you can restore/)).toHaveTextContent("2 deleted cards you can restore");
+    expect(screen.getByRole("link", { name: /Bin/ })).toHaveAttribute("href", "/bin");
+  });
+
+  it("lists Stats with its note, and looks current on /stats", async () => {
+    show("/stats");
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("data-current", "true");
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    const link = screen.getByRole("link", { name: /Stats/ });
+    expect(link).toHaveAttribute("href", "/stats");
+    expect(link).toHaveAttribute("data-current", "true");
+    expect(link.textContent).toContain("What every role costs, and what the check roles catch");
   });
 
   it("looks current on /roles and /roles/*, and not elsewhere", () => {
@@ -241,7 +264,7 @@ describe("HeaderMenu on a phone", () => {
     showPhone();
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     const hrefs = screen.getAllByRole("link").map((l) => l.getAttribute("href"));
-    expect(hrefs).toEqual(["/board", "/next", "/usage", "/projects", "/roles", "/settings"]);
+    expect(hrefs).toEqual(["/board", "/next", "/usage", "/projects", "/roles", "/stats", "/bin", "/settings"]);
     // The windows are the Usage item's one line, each its name and figure.
     await waitFor(() => expect(screen.getByRole("link", { name: /Usage/ })).toHaveTextContent("Session 42% · Week 17%"));
     expect(screen.getByRole("link", { name: /Usage/ })).toHaveAttribute("href", "/usage");

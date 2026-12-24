@@ -19,6 +19,13 @@ Change no other file.
 - **A minor or small card:** write the short form, about the length of the spec format's worked example, with
   "Single agent" as its Implementation strategy. Leave out a section with nothing to say, and don't pad the ones you
   keep.
+- **Who checks each How-to-verify bullet:** end every bullet with one of these, as its last words:
+  - "Checked by: the tester." for what a page of the app shows. The tester has a browser on the card's app, and can
+    read files and run read-only commands. It can't restart the hive, wait for days, or use a second machine.
+  - "Checked by: a test." for what the suite proves better than a page does, such as a limit, a race or a file on disk.
+    Name the test file when you know it. The developer writes that test, and the reviewer reads it.
+  - "Checked by: you." for what only the person can judge or do, such as a phone, a printer or how something feels.
+  Prefer the tester, then a test. A bullet no one can carry out as written belongs in none of them: reword it.
 - **The result:** write a `## The result` section right after Outcome, from the brief's result. Use the exact form
   below. The hive reads it with a parser, and Sign off refuses a spec whose section is missing or doesn't read. Each
   step has one flag line and one `Read back:` line:
@@ -49,6 +56,11 @@ Change no other file.
 - **Recorded in:** docs/changelog/2026-12-11-review-page.md
 ```
 
+- **Your questions on a minor or small card:** until the first sign-off, the hive answers with the option you mark
+  "(Recommended)", and tells the person. Leave the mark off every option of a decision only the person may take: one
+  their rules or CLAUDE.md say to ask, a step outside the repo, data that could be lost, a secret, a cost, a feature that
+  goes, or a look they'd choose. They answer those themselves.
 - Don't ask the person to sign off; the hive only allows that on reviewed text.
-- With `set_status`, `ready` means Review, or Sign off after a review, is next. A `waiting` stops the card signing off
+- With `set_status`, `ready` means Review, or Sign off after a review, is next. The first `ready` starts the review by
+  itself, so say it only of a spec that is finished. A `waiting` stops the card signing off
   by itself, so say it only when you really need their reply. During a spec keeper turn, don't call it.

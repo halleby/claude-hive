@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { MockupInfo } from "@hive/shared";
-import { api, mockupHref } from "../api/client";
+import { api, mockupHref, mockupShotHref } from "../api/client";
 import { ConfirmRow } from "./ConfirmRow";
 import { Button } from "./ui/Button";
 import { OPEN_MOCKUP, openMockupHref, versionLinks } from "./mockupLink";
@@ -179,6 +179,11 @@ export function MockupLookBack({
     );
   }
   const picked = pickedLine(mockup);
+  const shot = mockup.shot ? (
+    <a className={styles.shot} href={mockupShotHref(cardId, mockup.shot)} target="_blank" rel="noopener">
+      <img src={mockupShotHref(cardId, mockup.shot)} alt="The mockup, as it was at Good" loading="lazy" />
+    </a>
+  ) : null;
   const canOpen = hasWorktree && mockup.files.length > 0;
   const href = openMockupHref(cardId, mockup);
   const files = canOpen ? (
@@ -198,6 +203,7 @@ export function MockupLookBack({
         {picked ? <p>{picked}</p> : null}
         <p>{hasWorktree ? `Kept in ${mockup.folder}/` : `Kept: on main at ${mockup.folder}/.`}</p>
         {files}
+        {shot}
       </div>
     );
   }
@@ -207,6 +213,7 @@ export function MockupLookBack({
       {picked ? <p>{picked}</p> : null}
       <p>{canOpen ? "Not kept." : "Not kept. Its pages are gone."}</p>
       {canOpen && href ? <OpenLink href={href} /> : null}
+      {shot}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import type { ImageStore } from "./images/store";
 import type { Notifier, PhoneNotifier, Presence } from "./notifications";
 import type { Rulebooks } from "./rulebook";
 import { apiRouter } from "./routes/api";
+import { pagePolicy } from "./pagePolicy";
 import type { RemoteAccess } from "./remote/access";
 import type { RestartController } from "./restart/controller";
 import { localOnly } from "./security";
@@ -58,10 +59,12 @@ export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {
   const app = express();
   app.disable("x-powered-by");
   app.use(localOnly(options.ports, options.remote));
-  // No other page may draw the hive inside itself and have you press its buttons unseen. A mockup and a prepared output
-  // set their own policy (routes/api.ts), since a mockup's pages may frame each other.
+  // The page loads and runs nothing but the hive's own files, and no other page may draw the hive inside itself and have
+  // you press its buttons unseen (pagePolicy.ts). A mockup and a prepared output set their own policy (routes/api.ts),
+  // since a mockup's pages may frame each other.
+  const policy = pagePolicy(options.pageDir);
   app.use((_req, res, next) => {
-    res.set({ "Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff" });
+    res.set({ "Content-Security-Policy": policy(), "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff" });
     next();
   });
   // An image upload is base64 JSON, up to 3.75 MiB of image: its route alone gets a larger limit, after the guard, so an

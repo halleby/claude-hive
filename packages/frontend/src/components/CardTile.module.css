@@ -143,8 +143,10 @@ button.title {
    you point at the tile, and on keyboard focus, on the pane's ground so the stubs under it don't show through. */
 .delete {
   position: absolute;
-  inset-block: 0;
+  /* 24px tall, a little past the row, which is as tall as the track. */
+  top: calc(50% - var(--control-height-sm) / 2);
   right: 0;
+  height: var(--control-height-sm);
   display: flex;
   align-items: center;
   padding: 0 0 0 var(--space-2);

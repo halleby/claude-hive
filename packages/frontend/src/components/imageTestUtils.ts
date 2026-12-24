@@ -4,16 +4,12 @@ import { vi } from "vitest";
 import { api } from "../api/client";
 import { PHOTO_QUERY } from "./phone";
 
-let counter = 0;
 /** A uuid, as an image id has to be. */
 export const imageId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-/** createImageBitmap, createObjectURL and an upload that hands out ids one after the other. Returns the upload spy. */
+/** createImageBitmap and an upload that hands out ids one after the other. Returns the upload spy. */
 export function stubImages(options: { hold?: boolean } = {}) {
-  counter = 0;
   vi.stubGlobal("createImageBitmap", async () => ({ width: 10, height: 10, close() {} }));
-  URL.createObjectURL = vi.fn(() => `blob:image-${++counter}`);
-  URL.revokeObjectURL = vi.fn();
   const releases: Array<() => void> = [];
   const upload = vi.spyOn(api, "uploadImage").mockImplementation(
     () =>

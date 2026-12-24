@@ -42,7 +42,7 @@ describe("useImageTray", () => {
     box().dispatchEvent(event);
     await waitFor(() => expect(screen.getByTestId("ids")).toHaveTextContent(imageId(1)));
     expect(event.defaultPrevented).toBe(true);
-    expect(screen.getByRole("img", { name: "Image to send" })).toHaveAttribute("src", "blob:image-1");
+    expect(screen.getByRole("img", { name: "Image to send" })).toHaveAttribute("src", `/api/images/${imageId(1)}`);
     expect(api.uploadImage).toHaveBeenCalledTimes(1);
   });
 
@@ -114,14 +114,15 @@ describe("useImageTray", () => {
     render(<Box />);
     drop(box(), [picture()]);
     expect(screen.getByTestId("busy")).toHaveTextContent("true");
-    expect(screen.getByRole("img").closest("li")).toHaveAttribute("data-state", "uploading");
+    expect(screen.getByRole("img", { name: "Image to send" }).closest("li")).toHaveAttribute("data-state", "uploading");
+    // An empty frame: the page's policy shows no blob:, so the picture comes from the hive once it's there.
+    expect(screen.getByRole("img")).not.toHaveAttribute("src");
     await waitFor(() => expect(held.upload).toHaveBeenCalled());
     await act(async () => held.release());
     expect(screen.getByTestId("busy")).toHaveTextContent("false");
     await userEvent.click(screen.getByRole("button", { name: "Remove image" }));
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.getByTestId("ids")).toBeEmptyDOMElement();
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:image-1");
   });
 
   it("drops a failed upload and puts the server's reason in the line", async () => {

@@ -16,7 +16,7 @@ const code = import.meta.glob<string>("../pages/*.tsx", { query: "?raw", import:
 /** What's capped at `--page-max-width`. */
 const CAPPED = ["components/PageFrame", "pages/Card", "pages/ForYou"];
 /** The pages in the shared frame, from gutter to gutter, and those in its reading column. */
-const FULL = ["History", "ProjectChat", "RolePrompts", "Sessions", "Tokens"];
+const FULL = ["History", "ProjectChat", "RolePrompts", "Sessions", "Stats", "Tokens"];
 const READING = ["Ideas", "Projects", "Settings", "Usage"];
 
 /** The first rule for a selector: its body, from the selector to its closing brace. */

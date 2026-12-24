@@ -8,6 +8,8 @@
     "dev": "tsx watch src/server.ts",
     "prestart": "node ../../scripts/gen-version.mjs",
     "start": "tsx src/server.ts",
+    "prelook": "node ../../scripts/gen-version.mjs",
+    "look": "tsx src/look/cli.ts",
     "prebuild": "node ../../scripts/gen-version.mjs",
     "build": "tsc --noEmit -p tsconfig.json",
     "pretest": "node ../../scripts/gen-version.mjs",

@@ -25,7 +25,7 @@ export interface NextBoard {
 
 /** What the ranker reads from a repo, beside what the hive knows: the person's notes, main's last commits, the changelog. */
 export interface RepoNotes {
-  /** `TODO.md`, `docs/TODO.md` and `docs/CLAUDE_TODO.md`, each null when the repo has none. */
+  /** `NOTE_FILES`, then the follow-ups of `FOLLOW_UPS_DIR` as one text, each null when the repo has none. */
   files: { path: string; text: string | null }[];
   /** The subjects of main's last commits, newest first. */
   commits: string[];
@@ -35,6 +35,13 @@ export interface RepoNotes {
 
 /** The notes files the ranker reads, in this order. */
 export const NOTE_FILES = ["TODO.md", "docs/TODO.md", "docs/CLAUDE_TODO.md"] as const;
+
+/**
+ * The folder of Claude's follow-ups, one file each, named `<slug>.md`: two cards that each add one never meet in the same
+ * lines (docs/changelog/2026-12-23-one-file-for-each-follow-up.md). `docs/CLAUDE_TODO.md` is the older single file, which
+ * other repos still have.
+ */
+export const FOLLOW_UPS_DIR = "docs/follow-ups";
 
 /** How many of main's commits the ranker reads. */
 export const COMMIT_COUNT = 10;

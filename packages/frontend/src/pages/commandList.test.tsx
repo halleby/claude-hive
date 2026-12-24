@@ -178,22 +178,19 @@ describe("the / list in Try it", () => {
   });
 });
 
-describe("the / list in a question's Chat about this", () => {
-  it("sends a command, and goes back to the question, which stays open", async () => {
-    const answer = vi.spyOn(api, "answer").mockResolvedValue(undefined as never);
-    show({ lane: "refine", pending: question });
-    await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
-    await userEvent.type(screen.getByLabelText("Your message"), "/context");
-    await row("context");
-    await userEvent.keyboard("{Enter}{Enter}");
-    expect(answer).toHaveBeenCalledWith("q1", { chat: "/context" });
-    expect(await screen.findByRole("button", { name: "Chat about this" })).toBeEnabled();
-    expect(screen.queryByLabelText("Your message")).toBeNull();
+describe("the / list in the talk box", () => {
+  const talking = { ...question, talking: true } as PendingItem;
+
+  it("keeps a command the server refuses in the box, with the refusal's words", async () => {
+    vi.spyOn(api, "answer").mockRejectedValue(new Error("The developer can't run a command now."));
+    show({ lane: "build", pending: talking });
+    await userEvent.type(screen.getByLabelText("Your message"), "/context{Enter}");
+    expect(await screen.findByText("The developer can't run a command now.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Your message")).toHaveValue("/context");
   });
 
   it("lists the hive's entries alone in a lane whose session must report", async () => {
-    show({ lane: "build", pending: question });
-    await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
+    show({ lane: "build", pending: talking });
     await userEvent.type(screen.getByLabelText("Your message"), "/");
     expect(await row("hive:pause")).not.toHaveAttribute("aria-disabled");
     expect(commands).not.toHaveBeenCalled();
@@ -202,22 +199,22 @@ describe("the / list in a question's Chat about this", () => {
   it("works on Home, through the entry's own press", async () => {
     const pause = vi.spyOn(api, "pause").mockResolvedValue({} as never);
     const actions = laneActions({
-      lane: "refine", turnRunning: false, pending: true, lastChat: null, spec: null, landing: false, shipPlan: null, hasFeedback: false,
+      lane: "build", turnRunning: false, pending: true, lastChat: null, spec: null, landing: false, shipPlan: null, hasFeedback: false,
     }).filter((action) => action.id === "pause");
     const item: ForYouItem = {
-      card: { id: "c1", projectId: "p", title: "Seed it", lane: "refine", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [] },
+      card: { id: "c1", projectId: "p", title: "Seed it", lane: "build", state: "needs-you", moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [] },
       projectName: "flux", projectColor: "amber", projectIcon: "anchor", since: "2026-11-27T10:00:00Z", kind: "question", text: "Which one?",
-      pending: question, actions, app: null, once: null, mockup: null, whatYouGet: null, idea: null,
+      pending: talking, actions, app: null, once: null, mockup: null, whatYouGet: null, idea: null,
     };
     render(
       <MemoryRouter>
         <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
       </MemoryRouter>,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
     await userEvent.type(screen.getByLabelText("Your message"), "/");
-    await row("context");
-    expect(rowNames()).toEqual(["/hive:pause", "/context"]);
+    await row("hive:pause");
+    expect(rowNames()).toEqual(["/hive:pause"]);
+    expect(commands).not.toHaveBeenCalled();
     await userEvent.keyboard("{Enter}");
     expect(pause).toHaveBeenCalledWith("c1");
   });

@@ -800,6 +800,33 @@ describe("Check's tester", { timeout: process.platform === "win32" ? 100_000 : 3
       expect(hive.card(id)).toMatchObject({ lane: "check", check: null, checkRun: expect.objectContaining({ round: 1 }) });
     });
 
+    // docs/changelog/2026-12-23-a-slow-app-gets-a-second-start.md
+    it("starts an app that was slow to come up once more, and the tester runs when it comes up", async () => {
+      apps.behave("the app", "starting");
+      const { id, reviewer } = await inCheck();
+      await reviewer.end({ kind: "ok", report: review() });
+      await waitFor(() => apps.started.length === 1);
+      apps.finish(id, "the app", false);
+      await waitFor(() => apps.started.length === 2);
+      expect(notes(id, ["check"])).toContain("The app didn't come up in time, so the hive starts it once more.");
+      expect(turnsOf("tester")).toHaveLength(0);
+      apps.finish(id, "the app", true);
+      await waitFor(() => turnsOf("tester").length === 1);
+    });
+
+    it("reports an app that was slow twice as the bug it is, with no third start", async () => {
+      apps.behave("the app", "starting");
+      const { id, reviewer } = await inCheck();
+      await reviewer.end({ kind: "ok", report: review() });
+      await waitFor(() => apps.started.length === 1);
+      apps.finish(id, "the app", false);
+      await waitFor(() => apps.started.length === 2);
+      apps.finish(id, "the app", false);
+      await waitFor(() => hive.card(id).lane !== "check");
+      expect(turnsOf("tester")).toHaveLength(0);
+      expect(notes(id, ["check"]).some((n) => n.startsWith("The app didn't start: the app: Didn't come up in"))).toBe(true);
+    });
+
     it("refuses Pause while the tester's run begins, before its turn", async () => {
       apps.behave("the app", "starting");
       const { id, reviewer } = await inCheck();

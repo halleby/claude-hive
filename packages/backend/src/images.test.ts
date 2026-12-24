@@ -276,6 +276,65 @@ describe("pasted images", () => {
     });
   });
 
+  // docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md: a press carries no words, so it claims and sends none.
+  it("sends nothing after Chat about this's press, and the words after it carry their images", async () => {
+    const { id } = chats.create(projectId, "Explain something.");
+    const turn = runner.last;
+    const decision = turn.handlers.canUseTool("AskUserQuestion", { questions }, signal());
+    await settle();
+    chats.answer(id, { itemId: chats.detail(id).pending!.id, talk: true });
+    await expect(decision).resolves.toMatchObject({ behavior: "deny" });
+    expect(turn.pushed).toEqual([]);
+    const a = upload();
+    chats.send(id, joinImages("I mean this", [a]));
+    expect(turn.pushed).toEqual([joinImages("I mean this", [a])]);
+    expect(ownerOf(a)).toEqual({ kind: "chat", id });
+  });
+
+  describe("a project chat's tools", () => {
+    /** An idea with an image, made from a chat whose turn still runs. */
+    function ideaFromChat() {
+      const { id: chatId } = chats.create(projectId, "Tiles are small.");
+      const a = upload();
+      const card = hive.createCard(projectId, "Tiles", joinImages("Like this", [a]), chatId);
+      return { chatId, a, card, tools: hive.chatTools(chatId) };
+    }
+
+    it("list_cards and read_card say (image), never a marker", async () => {
+      const { card, tools } = ideaFromChat();
+      for (const text of [await tools.listCards(), await tools.readCard({ card: card.id })]) {
+        expect(text).toContain("(image)");
+        expect(text).not.toContain("[[image:");
+      }
+    });
+
+    it("edit_idea keeps the idea's images, and quotes the old words with (image)", async () => {
+      const { chatId, a, card, tools } = ideaFromChat();
+      const answer = await tools.editIdea({ card: card.id, text: "Bigger tiles\n\n(image)" });
+      expect(db.getCard(card.id)!.ideaText).toBe(joinImages("Bigger tiles", [a]));
+      expect(answer).toContain("Text was: Like this\n\n(image)");
+      const note = chats.detail(chatId).chat.findLast((c) => c.kind === "message" && c.from === "hive");
+      expect(note).toMatchObject({ text: expect.stringContaining("Text was: Like this\n\n(image)") });
+      // The old words again, as the chat reads them, change nothing but the words.
+      await tools.editIdea({ card: card.id, text: "Like this\n\n(image)" });
+      expect(db.getCard(card.id)!.ideaText).toBe(joinImages("Like this", [a]));
+      await expect(tools.editIdea({ card: card.id, text: "Like this" })).rejects.toThrow("That changes nothing.");
+    });
+
+    it("gives the card its own copy of an image you sent the chat after the idea was made", async () => {
+      const { chatId, card, tools } = ideaFromChat();
+      const late = upload();
+      chats.send(chatId, joinImages("And this one", [late]));
+      await tools.editIdea({ card: card.id, title: "Bigger tiles" });
+      const copy = db.chatFor(card.id, "ideas").flatMap((c) => (c.kind === "message" ? markers(c.text) : []));
+      expect(copy).toHaveLength(1);
+      expect(copy[0]).not.toBe(late);
+      expect(ownerOf(copy[0]!)).toEqual({ kind: "card", id: card.id });
+      chats.delete(chatId);
+      expect(images.read(copy[0]!)).not.toBeNull();
+    });
+  });
+
   describe("words-only places", () => {
     it("titles a chat from its first message with (image) for a marker", () => {
       expect(chats.create(projectId, joinImages("", [upload()])).title).toBe("(image)");
@@ -298,6 +357,26 @@ describe("pasted images", () => {
       expect(message).toContain(`- ${other.id}: “Other” (Ideas). The idea: Its sketch\n\n(image)`);
       expect(message).not.toContain("[[image:");
     });
+  });
+
+  it("keeps a binned card's images unseen, gives them back on Restore, and deletes them with it for good", async () => {
+    const a = upload();
+    const b = upload();
+    const card = hive.createCard(projectId, "Sketch", joinImages("", [a]));
+    const idea = hive.createCard(projectId, "Later", joinImages("", [b]), undefined, undefined, [card.id]);
+    const seen = () => [a, b].map((id) => images.shown(id));
+    await hive.binCard(card.id, [idea.id]);
+    expect(seen()).toEqual([false, false]);
+    images.sweep(true);
+    expect(images.read(a)).not.toBeNull();
+    hive.restore(card.id);
+    expect(seen()).toEqual([true, true]);
+    await hive.binCard(card.id, [idea.id]);
+    await hive.deleteForGood(card.id);
+    for (const id of [a, b]) {
+      expect(images.read(id)).toBeNull();
+      expect(db.getImage(id)).toBeNull();
+    }
   });
 
   it("deletes a card's images, rows and files, with the card", async () => {

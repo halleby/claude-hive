@@ -792,7 +792,7 @@ describe("Esc stops the reply (docs/specs/2026-12-01-esc-stops-a-chat-s-reply.md
   });
 });
 
-// docs/changelog/2026-12-23-file-list-with-at.md: the reply box and Chat about this list the card's files.
+// docs/changelog/2026-12-23-file-list-with-at.md: the reply box and the talk box list the card's files.
 describe("Chat's @ list", () => {
   afterEach(() => vi.restoreAllMocks());
   const CONC: FileMatches = {
@@ -816,7 +816,7 @@ describe("Chat's @ list", () => {
     expect(send).toHaveBeenCalledWith("c1", { text: "Look at `docs/CONCEPT.md`" });
   });
 
-  it("lists the card's files in Chat about this, below its box, and scrolls the log to the list and the box", async () => {
+  it("lists the card's files in the talk box, below it, and scrolls the log to the list and the box", async () => {
     // jsdom has no scrollIntoView: record which elements the reveal scrolls into view, in order.
     const scrolled: string[] = [];
     Element.prototype.scrollIntoView = function (this: Element) {
@@ -827,9 +827,9 @@ describe("Chat's @ list", () => {
       const question: CardDetail["pending"] = {
         id: "q1", kind: "question",
         questions: [{ question: "Which?", header: "Pick", options: [{ label: "A", description: "a" }], multiSelect: false }],
+        talking: true,
       } as CardDetail["pending"];
-      render(<Chat detail={{ ...base, pending: question }} streaming="" activity={null} framed />);
-      await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
+      render(<Chat detail={{ ...base, lane: "build", pending: question }} streaming="" activity={null} framed />);
       const box = screen.getByLabelText("Your message");
       await userEvent.type(box, "@conc");
       expect(files).toHaveBeenLastCalledWith({ cardId: "c1" }, "conc");
@@ -870,5 +870,42 @@ describe("Chat's @ list", () => {
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("group", { name: "Confirm Good · on to Mockup" })).toBeNull();
     expect(stop).not.toHaveBeenCalled();
+  });
+});
+
+// docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md
+describe("Chat about this", () => {
+  const question = {
+    id: "q1", kind: "question",
+    questions: [{ question: "Which?", header: "Pick", options: [{ label: "A", description: "a" }], multiSelect: false }],
+  } as CardDetail["pending"];
+  const talking = { ...question, talking: true } as CardDetail["pending"];
+
+  it("closes the question in Refine, and leaves the cursor in the reply box", async () => {
+    const answer = vi.spyOn(api, "answer").mockResolvedValue(undefined);
+    const { rerender } = render(<Chat detail={{ ...withChat("a"), pending: question }} streaming="" activity={null} />);
+    expect(screen.getByLabelText("Your reply")).not.toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith("q1", { talk: true });
+    rerender(<Chat detail={withChat("a")} streaming="" activity={null} />);
+    expect(screen.getByLabelText("Your reply")).toHaveFocus();
+  });
+
+  it("draws no second box in a lane with a reply box: an amendment's words go in the reply box", () => {
+    render(<Chat detail={{ ...withChat("a"), lane: "spec", pending: talking }} streaming="" activity={null} />);
+    expect(screen.queryByLabelText("Your message")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Your reply")).toHaveAttribute("placeholder", "Talk it over: the session waits for your words");
+    expect(screen.getByLabelText("Your reply")).toHaveFocus();
+  });
+
+  it("draws the talk box in Build, and drops it when the question goes", async () => {
+    const answer = vi.spyOn(api, "answer").mockResolvedValue(undefined);
+    const build: CardDetail = { ...base, lane: "build", state: "needs-you", pending: talking };
+    const { rerender } = render(<Chat detail={build} streaming="" activity={null} />);
+    expect(screen.queryByRole("button", { name: "A" })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Your message"), "use A{Enter}");
+    expect(answer).toHaveBeenCalledWith("q1", { chat: "use A" });
+    rerender(<Chat detail={{ ...build, pending: null }} streaming="" activity={null} />);
+    expect(screen.queryByLabelText("Your message")).not.toBeInTheDocument();
   });
 });

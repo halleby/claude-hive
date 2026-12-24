@@ -2231,6 +2231,50 @@ describe("the stacked page", () => {
     expect(before(screen.getByRole("group", { name: "Lane actions" }), inLog)).toBe(true);
   });
 
+  // docs/changelog/2026-12-23-chat-about-this-closes-at-the-press.md
+  it("opens the chat on Chat about this over the closed row, with the cursor in the reply box", async () => {
+    stackedWidth(true);
+    const answer = vi.spyOn(api, "answer").mockResolvedValue(undefined);
+    show({ ...specCard, pending: question });
+    await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith("q1", { talk: true });
+    expect(row("Spec writer")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("textbox", { name: "Your reply" })).toHaveFocus();
+    answer.mockRestore();
+  });
+
+  it("keeps the row closed and says why when the press is refused", async () => {
+    stackedWidth(true);
+    const answer = vi.spyOn(api, "answer").mockRejectedValue(new Error("The card is paused. Resume it first."));
+    show({ ...specCard, pending: question });
+    await userEvent.click(screen.getByRole("button", { name: "Chat about this" }));
+    expect(await screen.findByText("The card is paused. Resume it first.")).toBeInTheDocument();
+    expect(row("Spec writer")).toHaveAttribute("aria-expanded", "false");
+    answer.mockRestore();
+  });
+
+  it("leads with the talk box in Build, where no chat has a reply box", () => {
+    stackedWidth(true);
+    show({ ...detail, lane: "build", state: "needs-you", pending: { ...question, talking: true } as PendingItem });
+    const box = screen.getByRole("textbox", { name: "Your message" });
+    expect(before(box, screen.getByRole("group", { name: "Lane actions" }))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Keep it" })).toBeNull();
+  });
+
+  it("opens the chat when Chat about this on Home brought you here", () => {
+    stackedWidth(true);
+    liveCard.current = { detail: specCard, streaming: "", activity: null, activityWait: false };
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/cards/c1", state: { from: "for-you", home: "/", talk: true } }]}>
+        <Routes>
+          <Route path="/cards/:id" element={<Card />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(row("Spec writer")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("textbox", { name: "Your reply" })).toHaveFocus();
+  });
+
   it("says the chat's count and the session's last words on the closed row", () => {
     stackedWidth();
     show({ ...specCard, chat: [chat("you", "Per printer.", "y1"), chat("spec-writer", "Here's the spec.\nMore.", "s1")] });

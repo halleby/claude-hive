@@ -564,6 +564,19 @@ describe("the hive for Next", () => {
     ]);
   });
 
+  // docs/changelog/2026-12-23-one-file-for-each-follow-up.md
+  it("reads the follow-ups' files as one text, in name order, and has none without the folder", async () => {
+    const followUps = async () => (await readRepoNotes(repo.root)).files.find((f) => f.path === "docs/follow-ups/")!.text;
+    expect(await followUps()).toBeNull();
+    const dir = join(repo.root, "docs", "follow-ups");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "slow-stop.md"), "# Stop is slow\n");
+    writeFileSync(join(dir, "a-gap.md"), "# A gap\n\nWhy it matters.\n");
+    writeFileSync(join(dir, "empty.md"), "\n");
+    writeFileSync(join(dir, "notes.txt"), "Not one.");
+    expect(await followUps()).toBe("docs/follow-ups/a-gap.md:\n# A gap\n\nWhy it matters.\n\ndocs/follow-ups/slow-stop.md:\n# Stop is slow");
+  });
+
   it("lists each project's ideas that can start, the ones that wait with what they wait for, and its cards in progress", () => {
     const building = hive.createCard(projectId, "Building", "In Build.").id;
     place(building, "build");

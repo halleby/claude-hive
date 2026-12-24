@@ -37,6 +37,23 @@ export function stepAsks(before: CardResult | null, after: CardResult): { step: 
   return [...dropped, ...inBuild];
 }
 
+/**
+ * The spec's result with only the changes you accepted (`accepted`, by step key): every other step `stepAsks` names
+ * stays as you signed it off, so one yes never lets another step through.
+ */
+export function acceptedResult(before: CardResult | null, after: CardResult, accepted: ReadonlySet<string>): CardResult {
+  const steps = [...after.steps];
+  for (const { step, kind } of stepAsks(before, after)) {
+    if (accepted.has(step.key)) continue;
+    const at = steps.findIndex((s) => s.key === step.key);
+    const signed = before!.steps.findIndex((s) => s.key === step.key);
+    if (kind === "new-in-build") steps.splice(at, 1);
+    else if (at === -1) steps.splice(signed, 0, before!.steps[signed]!);
+    else steps[at] = before!.steps[signed]!;
+  }
+  return { ...after, steps };
+}
+
 /** What one step's line in a Build message tells the developer, by its `when` and its run. */
 export function buildStepLine(step: ResultStep, run: StepRun | undefined): string {
   if (step.when === "yes") return "Prepare it on the branch, report where, and don't run it.";

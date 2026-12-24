@@ -26,6 +26,12 @@ image lives beside `hive.db`, owned by its card or chat, goes when that is delet
 - **An answer's images follow it.** A question's result can only be text, so it says "(with 2 images, in my next
   message)" and the images go in as a message to the running turn. That message isn't in `lastMessage`: a Retry or a
   restart between the two loses the answer's images, though its words arrive.
+- **In the bin** a card keeps its images, but `GET /api/images/:id` answers 404 for them, as the card's own routes do.
+  They go with the card for good, not at Delete.
+- **A project chat's tools read an image as "(image)":** `list_cards`, `read_card` and the words `edit_idea` replaced.
+  The chat can't see the idea's images there, so an `edit_idea` keeps them; only an idea's Edit takes one out.
+- **An image shows in the box once it's uploaded,** and as an empty frame until then. The page's policy
+  (`page-content-security-policy`) shows no `blob:` picture, and it stays that strict.
 - **An image an idea's Edit drops stays with the card** until the card is deleted, since the idea's chats and copies may
   hold it too. The Sessions page shows an image as `[image]`.
 - **Paste rule:** the clipboard's image goes in unless plain text and HTML stand beside it, as in a spreadsheet's or

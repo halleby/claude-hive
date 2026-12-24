@@ -2,7 +2,7 @@
 // (docs/specs/2026-12-16-step-read-backs-only-you-can-fix-come-to.md, The fail count).
 import { describe, expect, it } from "vitest";
 import type { CardResult, ResultStep, StepRun } from "@hive/shared";
-import { buildStepLine, failingBuildSteps, stepAsks, stepBugs } from "./steps";
+import { acceptedResult, buildStepLine, failingBuildSteps, stepAsks, stepBugs } from "./steps";
 
 const step = (name: string, when: ResultStep["when"]): ResultStep => ({ key: name, name, when, readBack: `Find ${name}.` });
 const run = (over: Partial<StepRun>): StepRun => ({
@@ -76,6 +76,16 @@ describe("stepAsks", () => {
     expect(asks(step("Mail", "yes"), step("Publish", "yes"), step("Export", "after"), step("Tag", "yes"), step("Note", "after")))
       .toEqual([]);
     expect(asks(step("Mail", "yes"))).toEqual([]);
+  });
+
+  it("takes only the accepted changes, and keeps every other step as it was signed off", () => {
+    const now: CardResult = { ...signed, what: "New words.", steps: [step("Publish", "build"), step("Tag", "build"), step("Export", "build")] };
+    const whens = (accepted: string[]) =>
+      acceptedResult(signed, now, new Set(accepted.map((name) => step(name, "yes").key))).steps.map((s) => [s.name, s.when]);
+    expect(whens([])).toEqual([["Mail", "yes"], ["Publish", "after"], ["Export", "build"]]);
+    expect(whens(["Tag"])).toEqual([["Mail", "yes"], ["Publish", "after"], ["Tag", "build"], ["Export", "build"]]);
+    expect(whens(["Mail", "Publish", "Tag"])).toEqual([["Publish", "build"], ["Tag", "build"], ["Export", "build"]]);
+    expect(acceptedResult(signed, now, new Set()).what).toBe("New words.");
   });
 
   it("asks nothing on a card with no result before", () => {

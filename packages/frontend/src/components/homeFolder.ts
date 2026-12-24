@@ -4,7 +4,7 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router";
 import type { CardsInProgress } from "./cardsInProgress";
-import { useForYou } from "./forYou";
+import { entryProject, useForYou } from "./forYou";
 import { useProjectFilter } from "./projectFilterContext";
 import { folderAt, foldersFirst, homeUnits, projectFolders, type HomeUnit } from "./projectFolders";
 
@@ -56,7 +56,7 @@ export function useHomeFolder(board: CardsInProgress): HomeFolder {
   const [params] = useSearchParams();
   const address = params.get("folder");
   const { isShown } = useProjectFilter();
-  const { items } = useForYou();
+  const { items, entries } = useForYou();
 
   const folders = useMemo(() => projectFolders(board.projects), [board.projects]);
   const units = useMemo(
@@ -98,8 +98,8 @@ export function useHomeFolder(board: CardsInProgress): HomeFolder {
   const outsideEntries = useMemo(() => {
     if (!shownIds) return 0;
     const other = new Set(otherIds);
-    return items.filter((item) => other.has(item.card.projectId)).length;
-  }, [shownIds, otherIds, items]);
+    return entries.filter((entry) => other.has(entryProject(entry))).length;
+  }, [shownIds, otherIds, entries]);
 
   return { units, shown, folder, shownIds, unknown, needsYouIn, repliedIn, outside, outsideEntries };
 }

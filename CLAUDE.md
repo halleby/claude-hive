@@ -44,6 +44,16 @@ assume every request they see is current.
   "never existed", so the error the client got would have been wrong.
 ```
 
+## Follow-ups
+
+Work this repo owes and hasn't done, noted by Claude, is one file each in `docs/follow-ups/`, so two changes that each add one never meet in the same lines.
+
+- **Name it for the thing,** `<slug>.md`, with no date: `loaded-pc-process-trees.md`.
+- **Write** a `#` heading that says what is owed, a few lines on why it matters and what is known, and a last line `Surfaced by <changelog slug>.`
+- **Add to a file that already covers it** before you make another: `ls docs/follow-ups` first.
+- **Delete the file in the change that does the work.** `docs/changelog/` is the record.
+- Never start one because it's there. Mention it when work in its area comes up.
+
 ## Windows
 
 - Install with `npm ci --ignore-scripts`, then `node node_modules/esbuild/install.js`. Plain `npm ci` fails on a machine without Visual Studio's C++ tools: npm compiles `better-sqlite3`, whose shipped Windows build loads without that step.

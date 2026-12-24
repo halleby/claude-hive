@@ -27,6 +27,7 @@ vi.mock("../api/events", async () => {
 });
 
 import { api } from "../api/client";
+import { binned } from "../components/binFixtures";
 import { MAX_PANEL_COLUMNS } from "../components/panelColumns";
 import { waitProject } from "../components/waitFixtures";
 import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "../components/projectFilterContext";
@@ -436,7 +437,7 @@ describe("Board, Delete's question across projects", () => {
 
   it("names an idea of a project the filter hides, and sends only the ones that go", async () => {
     localStorage.setItem(PROJECT_FILTER_KEY, JSON.stringify(["B"]));
-    const del = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    const del = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
     const tile = await ask();
     expect(within(tile).getByRole("list", { name: "Ideas that stay" })).toHaveTextContent("B · Card other");
     await userEvent.click(within(tile).getAllByRole("button", { name: "Delete" })[0]!);

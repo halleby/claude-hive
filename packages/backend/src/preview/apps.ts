@@ -108,6 +108,11 @@ export function portFromUrl(url: string | null): number | null {
 
 const OUTPUT_LINES = 200;
 
+const SLOW_START = "Didn't come up in";
+
+/** Whether an app stopped only because it took longer to come up than the hive waits. */
+export const slowStart = (reason: string | null): boolean => !!reason?.startsWith(SLOW_START);
+
 interface Proc {
   entry: AppEntry;
   child: ChildProcess | null;
@@ -312,7 +317,7 @@ export function processApps(options: { readyMs?: number; graceMs?: number } = {}
       }
       if (Date.now() - started > readyMs) {
         proc.stopping = true;
-        proc.reason = `Didn't come up in ${Math.round(readyMs / 60_000) || 1} minutes.`;
+        proc.reason = `${SLOW_START} ${Math.round(readyMs / 60_000) || 1} minutes.`;
         void killGroup(child, "SIGTERM").then(() => {
           setTimeout(() => alive(child) && void killGroup(child, "SIGKILL"), graceMs).unref?.();
         });
@@ -746,6 +751,10 @@ export function killRunsToEnd(): void {
 
 /** Why a run `runToEnd` was given an aborted signal for ended (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md). */
 export const RUN_STOPPED = "It was stopped.";
+
+/** The result of a run that was stopped before it started. */
+export const stoppedRun = (): FailedRun =>
+  ({ ok: false, reason: RUN_STOPPED, output: [], code: null, failures: [], files: [] });
 
 /**
  * Runs a command to its end in a folder, as Ship runs the tests on the squash: whether it passed, why not, its last

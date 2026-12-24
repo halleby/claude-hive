@@ -52,6 +52,20 @@ function TryItSkipped({ detail }: { detail: Pick<CardDetail, "route" | "spec" | 
           </ul>
         </>
       ) : null}
+      {guide.covered.length > 0 ? (
+        <>
+          <h4 className={styles.subheading}>
+            Tests check {guide.covered.length}, read in Check round {guide.check}
+          </h4>
+          <ul className={styles.bullets}>
+            {guide.covered.map((entry) => (
+              <li key={entry.bullet.key}>
+                <Markdown>{entry.bullet.markdown}</Markdown>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {guide.yours.length > 0 ? (
         <>
           <h4 className={styles.subheading}>Not tried</h4>

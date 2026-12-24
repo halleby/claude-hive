@@ -79,7 +79,7 @@ function ErrorText({ message }: { message: string }) {
 
 /**
  * A chat's messages and error lines. A session's message and your own render as Markdown; the hive's notes stay plain,
- * and a message with a `cardId` links to that card. A message that directly follows one from the same author is a
+ * and a note with a `cardId` links to that card by its first line. A message that directly follows one from the same author is a
  * continued one: its name is kept for screen readers only. A Hive note or an error line ends a run.
  */
 export function ChatItems({ items, lane }: {
@@ -94,7 +94,7 @@ export function ChatItems({ items, lane }: {
     return (
       <ChatBubble key={item.id} from={item.from} continued={continued}>
         {item.cardId ? (
-          <Link to={`/cards/${item.cardId}`}>{item.text}</Link>
+          <CardNote text={item.text} cardId={item.cardId} />
         ) : item.from === "hive" ? (
           item.text
         ) : item.from === "you" ? (
@@ -107,6 +107,18 @@ export function ChatItems({ items, lane }: {
       </ChatBubble>
     );
   });
+}
+
+/** A note about a card: its first line is the link, and what a chat's edit replaced follows as plain text to copy back. */
+function CardNote({ text, cardId }: { text: string; cardId: string }) {
+  const cut = text.indexOf("\n");
+  if (cut === -1) return <Link to={`/cards/${cardId}`}>{text}</Link>;
+  return (
+    <>
+      <Link to={`/cards/${cardId}`}>{text.slice(0, cut)}</Link>
+      <span className={styles.replaced}>{text.slice(cut)}</span>
+    </>
+  );
 }
 
 /**
@@ -152,6 +164,8 @@ interface Props {
   files?: FileSource;
   /** What that box lists after `/`; left out, it lists nothing. */
   commands?: BoxCommands;
+  /** Chat about this, pressed: puts the cursor in the chat's reply box. */
+  onTalk?: () => void;
   /**
    * The page draws what waits for you above the lane bar, so the log leaves it out
    * (docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md, Stacked): the question card while one waits, else
@@ -190,7 +204,7 @@ function useSecondClock(active: boolean): number {
  * you're there, and flags what arrived while you were scrolled up.
  */
 export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
-  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, files, commands, leadOutside = false, questionOutside = false, framed, emptyText, lane },
+  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, files, commands, onTalk, leadOutside = false, questionOutside = false, framed, emptyText, lane },
   ref,
 ) {
   const now = useSecondClock(waiting?.kind === "api");
@@ -316,7 +330,7 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
         ))}
         {drawnPending ? (
           <div ref={questionRef}>
-            <PendingCard item={drawnPending} onError={onError} answer={answer} files={files} commands={commands} paused={isPaused} />
+            <PendingCard item={drawnPending} onError={onError} answer={answer} files={files} commands={commands} paused={isPaused} onTalk={onTalk} />
           </div>
         ) : null}
         {empty && emptyText ? <p className={styles.empty}>{emptyText}</p> : null}

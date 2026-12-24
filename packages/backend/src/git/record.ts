@@ -6,6 +6,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { hasRecordLine, withRecordLine } from "../spec/record";
+import { gitEnv } from "./env";
 import { GitError, commitFile, needFolder, objectAt } from "./index";
 import { blobAt, commitFileOnBase, readBlob, refCommit } from "./rulebook";
 import { hasOrigin, mainBase, mainCheckout, moveLocalMain, pushMain } from "./ship";
@@ -15,7 +16,7 @@ const run = promisify(execFile);
 async function git(cwd: string, args: string[]): Promise<{ ok: boolean; stdout: string; stderr: string }> {
   needFolder(cwd);
   try {
-    const { stdout, stderr } = await run("git", args, { cwd, maxBuffer: 16 * 1024 * 1024 });
+    const { stdout, stderr } = await run("git", args, { cwd, env: gitEnv(args), maxBuffer: 16 * 1024 * 1024 });
     return { ok: true, stdout, stderr };
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; message: string };

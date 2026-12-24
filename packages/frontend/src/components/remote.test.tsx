@@ -119,6 +119,12 @@ describe("RemoteGate", () => {
     expect(await screen.findByText("This phone was signed out on your desktop.")).toBeTruthy();
   });
 
+  it("not used for 90 days: says so", async () => {
+    vi.spyOn(api, "pairStatus").mockResolvedValue({ ...unpaired, expired: true });
+    show();
+    expect(await screen.findByText("This phone wasn't used for 90 days, so the hive signed it out.")).toBeTruthy();
+  });
+
   it("at /pair/<code> posts the code once, even under StrictMode, and offers Go to Home", async () => {
     const status = vi.spyOn(api, "pairStatus").mockResolvedValue(unpaired);
     const pair = vi.spyOn(api, "pair").mockResolvedValue({ paired: true, mockupKey: "key2" });

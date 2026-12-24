@@ -13,6 +13,7 @@ vi.mock("../api/events", () => ({
 }));
 
 import { api } from "../api/client";
+import { binned } from "./binFixtures";
 import { CardMenu } from "./CardMenu";
 import { DeleteCard } from "./DeleteCard";
 import { summary } from "./sessionFixtures";
@@ -195,7 +196,7 @@ describe("CardMenu", () => {
   });
 
   it("closes on Delete card and opens the confirm row, and confirming deletes the card", async () => {
-    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue({ left: [] });
+    const deleted = vi.spyOn(api, "deleteCard").mockResolvedValue(binned());
     mount(1);
     await open();
     await userEvent.click(screen.getByRole("button", { name: "Delete card" }));

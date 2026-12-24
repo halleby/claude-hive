@@ -2,11 +2,11 @@
 
 **Review gate.**
 
-1. **Review** is a button you press when you think the spec is ready.
+1. **Review** starts by itself the first time the spec writer ends its turn `ready` (`reviewWhenReady`, `docs/changelog/2026-12-23-the-spec-s-review-starts-by-itself.md`). After that it is a button you press when you think the spec is ready.
    - It stores the spec's hash and starts the blind spec reviewer, a one-off Fable session that is never resumed. Its transcript is kept, so the card's Sessions page shows it.
    - The reviewer is given only the spec path and `review.md`, and returns a fixed-format report of findings.
    - While it runs, you can't message the spec writer.
-2. **The findings go to the spec writer as one message.** It applies the fixes, and puts each decision to you with `AskUserQuestion`, using the reviewer's options. A decision you already settled is noted, not asked again.
+2. **The findings go to the spec writer as one message.** It applies the fixes, and puts each decision to you with `AskUserQuestion`, using the reviewer's options. A decision you already settled is noted, not asked again. On a minor or small card before its first sign-off, `canUseTool` answers a question with its "(Recommended)" options at once (`recommendedAnswers`), and records each as a decision; a question with nothing marked reaches you (`docs/changelog/2026-12-23-small-cards-take-the-recommended-answers.md`).
 3. **When that review turn finishes, the file's hash is recorded as the reviewed text,** so the answers you gave during it count as reviewed.
    - A review turn that is stopped, cut off or fails leaves the review unfinished, and Retry re-sends the findings.
    - Findings from a spec that changed during the review are dropped.

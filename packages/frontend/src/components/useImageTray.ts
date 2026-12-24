@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { IMAGES_PER_BOX, isImageId } from "@hive/shared";
-import { imageUrl } from "../api/client";
 import { uploadImageFile } from "./images";
 import { registerUnsent, takeUnsent } from "./unsentText";
 
@@ -9,8 +8,6 @@ export interface TrayImage {
   key: string;
   state: "uploading" | "ready" | "failed";
   id?: string;
-  /** An object URL of the file while it's in the box, or the hive's own URL for an image refilled from stored words. */
-  previewUrl: string;
 }
 
 export interface ImageTrayState {
@@ -57,7 +54,7 @@ function strayDrop(event: globalThis.DragEvent) {
   if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
 }
 
-const readyImage = (id: string, index: number): TrayImage => ({ key: `stored-${index}-${id}`, state: "ready", id, previewUrl: imageUrl(id) });
+const readyImage = (id: string, index: number): TrayImage => ({ key: `stored-${index}-${id}`, state: "ready", id });
 
 interface Options {
   /** The ids the tray starts with, as ready images: an idea's own, or what a field held before. Read once. */
@@ -78,7 +75,6 @@ export function useImageTray({ initial = [], keep }: Options = {}): ImageTraySta
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const live = useRef<TrayImage[]>(images);
-  const made = useRef(new Set<string>()); // object URLs this tray made, to revoke
   const counter = useRef(0);
   const mounted = useRef(true);
 
@@ -87,17 +83,10 @@ export function useImageTray({ initial = [], keep }: Options = {}): ImageTraySta
     if (mounted.current) setImages(next);
   }, []);
 
-  const revoke = useCallback((url: string) => {
-    if (made.current.delete(url)) URL.revokeObjectURL(url);
-  }, []);
-
   useEffect(() => {
     mounted.current = true;
-    const urls = made.current;
     return () => {
       mounted.current = false;
-      for (const url of urls) URL.revokeObjectURL(url);
-      urls.clear();
     };
   }, []);
 
@@ -131,13 +120,12 @@ export function useImageTray({ initial = [], keep }: Options = {}): ImageTraySta
       const found = live.current.find((image) => image.key === key);
       if (!found) return; // removed while it uploaded
       if (patch === null) {
-        revoke(found.previewUrl);
         write(live.current.filter((image) => image.key !== key));
       } else {
         write(live.current.map((image) => (image.key === key ? { ...image, ...patch } : image)));
       }
     },
-    [revoke, write],
+    [write],
   );
 
   const add = useCallback(
@@ -153,10 +141,8 @@ export function useImageTray({ initial = [], keep }: Options = {}): ImageTraySta
       setError(line);
       if (taken.length === 0) return;
       const added = taken.map((file): [TrayImage, File] => {
-        const previewUrl = URL.createObjectURL(file);
-        made.current.add(previewUrl);
         counter.current += 1;
-        return [{ key: `image-${counter.current}`, state: "uploading", previewUrl }, file];
+        return [{ key: `image-${counter.current}`, state: "uploading" }, file];
       });
       write([...live.current, ...added.map(([image]) => image)]);
       for (const [image, file] of added) {
@@ -175,31 +161,26 @@ export function useImageTray({ initial = [], keep }: Options = {}): ImageTraySta
 
   const remove = useCallback(
     (key: string) => {
-      const found = live.current.find((image) => image.key === key);
-      if (!found) return;
-      revoke(found.previewUrl);
       write(live.current.filter((image) => image.key !== key));
     },
-    [revoke, write],
+    [write],
   );
 
   const clear = useCallback(
     (sent?: readonly string[]) => {
       const goes = (image: TrayImage) => !sent || (image.id !== undefined && sent.includes(image.id));
-      for (const image of live.current) if (goes(image)) revoke(image.previewUrl);
       write(live.current.filter((image) => !goes(image)));
       setError(null);
     },
-    [revoke, write],
+    [write],
   );
 
   const set = useCallback(
     (ids: readonly string[]) => {
-      for (const image of live.current) revoke(image.previewUrl);
       write(ids.map(readyImage));
       setError(null);
     },
-    [revoke, write],
+    [write],
   );
 
   const onPaste = useCallback(

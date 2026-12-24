@@ -120,4 +120,13 @@
   .row[data-compact] .input {
     top: calc((var(--target-touch) - var(--switch-height)) / 2);
   }
+
+  .row:not([data-compact]) {
+    min-height: var(--target-touch);
+    padding-top: calc((var(--target-touch) - var(--switch-height)) / 2);
+  }
+
+  .row:not([data-compact]) .input {
+    top: calc((var(--target-touch) - var(--switch-height)) / 2);
+  }
 }

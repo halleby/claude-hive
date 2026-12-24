@@ -48,6 +48,20 @@
   font-size: var(--text-sm);
 }
 
+/* The picture taken at Good: the page's width, and a click opens it on its own. */
+.shot {
+  display: block;
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .files a {
   color: var(--color-link);
 }
