@@ -13,6 +13,7 @@ import { PausedSince } from "./PausedSince";
 import { ChainList, WaitsForLine } from "./WaitsForLine";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
+import { OpenMockupLink } from "./OpenMockupLink";
 import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./CardTile.module.css";
 
@@ -152,6 +153,11 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
           {card.title}
         </span>
       </button>
+      {/* A Mockup card's link, straight under the title (docs/specs/2026-12-24-one-mockup-link-with-the-versions-toggle.md,
+          The Board tile). The tile's click skips an anchor, so it opens the mockup and not the card. */}
+      {card.lane === "mockup" && card.mockup?.current ? (
+        <OpenMockupLink cardId={card.id} mockup={card.mockup} className={styles.mockupLink} />
+      ) : null}
       {card.lane === "ideas" ? <WaitsForLine links={card.waitsFor} ownProjectId={card.projectId} place="tile" /> : null}
       {/* The lane's name above the track, on a By project tile: every track then starts at the tile's edge, so tracks
           line up down a panel and keep room for the state's icon. */}

@@ -139,7 +139,11 @@ export function Board() {
       setProjects((prev) => applyProjectEvent(prev, event));
       setCards((prev) => prev.filter((card) => card.projectId !== event.projectId));
     } else if (event.type === "card.updated") setCards((prev) => upsert(prev, event.card));
-    else if (event.type === "card.deleted") setCards((prev) => prev.filter((card) => card.id !== event.cardId));
+    else if (event.type === "mockup.updated") {
+      // The tile's Open the mockup link follows the designer's set_mockup; a card the board doesn't know stays unknown.
+      const { folder, current } = event.mockup;
+      setCards((prev) => prev.map((card) => (card.id === event.cardId ? { ...card, mockup: { folder, current } } : card)));
+    } else if (event.type === "card.deleted") setCards((prev) => prev.filter((card) => card.id !== event.cardId));
     else if (event.type === "projectChat.updated") setChats((prev) => upsert(prev, event.chat));
     else if (event.type === "projectChat.deleted") setChats((prev) => prev.filter((chat) => chat.id !== event.chatId));
   });

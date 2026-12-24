@@ -22,13 +22,19 @@ function released(state: CardLive): CardLive {
   return rest;
 }
 
+function withoutMockup<T extends { mockup?: unknown }>(card: T): Omit<T, "mockup"> {
+  const { mockup: _mockup, ...rest } = card;
+  return rest;
+}
+
 /** Apply one event to the card page's state. Events for other cards change nothing. */
 export function applyCardEvent(state: CardLive, event: HiveEvent): CardLive {
   const id = state.detail.id;
   switch (event.type) {
     case "card.updated":
       if (event.card.id !== id) return state;
-      return { ...state, detail: { ...state.detail, ...event.card } };
+      // The summary's `mockup` is the tile's short form: it never replaces the detail's whole one.
+      return { ...state, detail: { ...state.detail, ...withoutMockup(event.card) } };
     case "project.updated":
       // A recolor or rename of this card's project. Other projects' events change nothing.
       if (event.project.id !== state.detail.projectId) return state;

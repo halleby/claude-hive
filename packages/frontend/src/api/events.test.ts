@@ -57,6 +57,21 @@ describe("event stream presence", () => {
     expect(presence).toHaveBeenCalledTimes(3);
   });
 
+  it("posts false while out of front, also with the focus, and its real state once it's off again", async () => {
+    const { events, presence } = await load();
+    events.subscribe(() => {});
+    FakeSource.all[0]!.onopen!();
+    expect(presence).toHaveBeenLastCalledWith({ tab: events.TAB_ID, inFront: true });
+    events.setOutOfFront(true);
+    expect(presence).toHaveBeenCalledTimes(2);
+    expect(presence).toHaveBeenLastCalledWith({ tab: events.TAB_ID, inFront: false });
+    window.dispatchEvent(new Event("focus"));
+    FakeSource.all[0]!.onopen!();
+    expect(presence).toHaveBeenLastCalledWith({ tab: events.TAB_ID, inFront: false });
+    events.setOutOfFront(false);
+    expect(presence).toHaveBeenLastCalledWith({ tab: events.TAB_ID, inFront: true });
+  });
+
   it("swallows a failed post", async () => {
     const { events, presence } = await load();
     presence.mockRejectedValue(new Error("down"));

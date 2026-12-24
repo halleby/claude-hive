@@ -40,9 +40,22 @@ let catchUpTimer: ReturnType<typeof setTimeout> | null = null;
 export const TAB_ID = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 let lastPosted: boolean | null = null;
+/** The mockup's viewer shows in this tab, which then never counts as the hive's page in front. */
+let outOfFront = false;
 
 function inFront(): boolean {
-  return document.visibilityState === "visible" && document.hasFocus();
+  return !outOfFront && document.visibilityState === "visible" && document.hasFocus();
+}
+
+/**
+ * While on, this tab posts `inFront: false`, also while it has the focus: the mockup's viewer sets it, so a
+ * notification still arrives while you compare versions
+ * (docs/specs/2026-12-24-one-mockup-link-with-the-versions-toggle.md, Notifications). Each call posts at once when the
+ * value changed, so StrictMode's double mount posts only what changed.
+ */
+export function setOutOfFront(on: boolean): void {
+  outOfFront = on;
+  postPresence(true);
 }
 
 /** Tell the server whether the page is in front. A failed post is dropped: the next change or reconnect posts again. */

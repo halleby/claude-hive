@@ -21,8 +21,9 @@ import { hiveCommandsOf } from "./hiveCommands";
 import { LandConfirm } from "./LandConfirm";
 import { usePhoneWidth } from "./phone";
 import { useRemote } from "./remote";
-import { OPEN_MOCKUP, openMockupHref } from "./mockupLink";
+import { openMockupHref } from "./mockupLink";
 import { VersionList } from "./MockupPanel";
+import { OpenMockupLink } from "./OpenMockupLink";
 import { PauseSwitch } from "./PauseSwitch";
 import { PendingCard } from "./PendingCard";
 import { Markdown } from "./ui/Markdown";
@@ -81,16 +82,21 @@ function AppLine({ app }: { app: ForYouApp | null }) {
  */
 function MockupLine({ cardId, mockup, pending }: { cardId: string; mockup: ForYouItem["mockup"]; pending: boolean }) {
   if (mockup?.current?.kind === "versions") {
+    // One link to the viewer, then a Pick per version (docs/specs/2026-12-24-one-mockup-link-with-the-versions-toggle.md).
     // A card on Home is never paused or waiting for Claude's API.
-    return <VersionList cardId={cardId} mockup={mockup} pick={{ reason: pickVersionReason({ pending, turnRunning: false }) }} />;
+    return (
+      <>
+        <p className={styles.app}>
+          <OpenMockupLink cardId={cardId} mockup={mockup} />
+        </p>
+        <VersionList cardId={cardId} mockup={mockup} pick={{ reason: pickVersionReason({ pending, turnRunning: false }) }} />
+      </>
+    );
   }
-  const href = openMockupHref(cardId, mockup);
-  if (!href) return <p className={styles.appLine}>No mockup yet</p>;
+  if (!openMockupHref(cardId, mockup)) return <p className={styles.appLine}>No mockup yet</p>;
   return (
     <p className={styles.app}>
-      <a href={href} target="_blank" rel="noopener">
-        {OPEN_MOCKUP}
-      </a>
+      <OpenMockupLink cardId={cardId} mockup={mockup} />
     </p>
   );
 }

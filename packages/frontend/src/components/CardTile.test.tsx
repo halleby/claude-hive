@@ -536,3 +536,31 @@ describe("CardTile, paused", () => {
     expect(container.querySelector('li[data-state="paused"]')).not.toBeNull();
   });
 });
+
+describe("CardTile, Open the mockup", () => {
+  const link = { kind: "link" as const, url: "https://claude.ai/design/x" };
+  const withMockup = (lane: CardSummary["lane"], current: typeof link | null): CardSummary => ({
+    ...base, lane, mockup: { folder: "docs/mockups/c1", current },
+  });
+
+  it("shows on a Mockup card with a mockup", () => {
+    render(<CardTile card={withMockup("mockup", link)} />);
+    expect(screen.getByRole("link", { name: "Open the mockup ↗" })).toHaveAttribute("href", link.url);
+  });
+
+  it("shows nothing without a named mockup, or in another lane", () => {
+    const { rerender } = render(<CardTile card={withMockup("mockup", null)} />);
+    expect(screen.queryByRole("link", { name: "Open the mockup ↗" })).toBeNull();
+    rerender(<CardTile card={withMockup("build", link)} />);
+    expect(screen.queryByRole("link", { name: "Open the mockup ↗" })).toBeNull();
+  });
+
+  it("opens the mockup and not the card on a click", () => {
+    const onOpen = vi.fn();
+    render(<CardTile card={withMockup("mockup", link)} onOpen={onOpen} />);
+    const anchor = screen.getByRole("link", { name: "Open the mockup ↗" });
+    anchor.addEventListener("click", (e) => e.preventDefault());
+    fireEvent.click(anchor);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+});

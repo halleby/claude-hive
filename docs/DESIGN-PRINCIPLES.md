@@ -97,7 +97,7 @@ The CSS is built so that the whole app can be restyled without touching any comp
 
 How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
 
-- **One frame.** Every page but Home, the Board and the card page stands in `PageFrame` (`components/PageFrame.tsx`):
+- **One frame.** Every page but Home, the Board, the card page and the mockup's page stands in `PageFrame` (`components/PageFrame.tsx`). The mockup's page (`pages/MockupView.tsx`) has its own frame: a bar that is the header's shell (`data-shell`), then the version's page filling the rest. Every other page has:
   the header, then one column with the same gutters (`--page-gutter`, `--page-gutter-phone`), top edge and gap. Ideas,
   Next, Projects, Settings and Usage are `reading`, one centred column of `--page-reading-width` (60rem). The rest run from
   gutter to gutter. A page's stylesheet sets no width or padding of its own.

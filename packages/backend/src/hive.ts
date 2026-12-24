@@ -14392,6 +14392,8 @@ export function cardSummary(
     parkCount,
     // Only a card in Done carries when it got there (docs/changelog/2026-12-06-done-shows-the-latest-landed-card.md).
     ...(c.lane === "done" ? { landedAt } : {}),
+    // Only a card in Mockup carries its mockup, for the tile's link (docs/specs/2026-12-24-one-mockup-link-with-the-versions-toggle.md).
+    ...(c.lane === "mockup" ? { mockup: c.mockup ? { folder: c.mockup.folder, current: c.mockup.current } : null } : {}),
     id: c.id, projectId: c.projectId, title: c.title, lane: c.lane, state, moveError: c.moveError,
     queuePlace, waiting: pageWaiting(c.waiting, limit), turnStatus: c.turnStatus, waitsFor: links ?? [], size: c.size, route: c.route,
     skipped: skippedLanes({ lane: c.lane, mockup: c.mockup, route: c.route, visited, dropped: c.dropped }),

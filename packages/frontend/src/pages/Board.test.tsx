@@ -731,3 +731,28 @@ describe("Board's lane heads", () => {
     }
   });
 });
+
+describe("Board, a Mockup card's link", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    listeners.clear();
+    vi.spyOn(api, "board").mockResolvedValue({ ...board, cards: [card("m1", "mockup")] });
+    vi.spyOn(api, "folders").mockResolvedValue({ folders: [], more: 0 });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  // docs/specs/2026-12-24-one-mockup-link-with-the-versions-toggle.md, The Board tile
+  it("shows Open the mockup once a mockup.updated event names a mockup", async () => {
+    await renderBoard();
+    expect(screen.queryByRole("link", { name: "Open the mockup ↗" })).toBeNull();
+    emit({
+      type: "mockup.updated",
+      cardId: "m1",
+      mockup: {
+        folder: "docs/mockups/m1", kept: null, files: [],
+        current: { kind: "link", url: "https://claude.ai/design/x" },
+      },
+    });
+    expect(screen.getByRole("link", { name: "Open the mockup ↗" })).toHaveAttribute("href", "https://claude.ai/design/x");
+  });
+});

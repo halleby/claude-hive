@@ -355,7 +355,7 @@ describe("ForYouEntry", () => {
     };
     const follows = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
-    it("lists each version with Open ↗ and Pick when the designer made versions", () => {
+    it("links every version from one Open the mockup ↗, then a Pick per version, when the designer made versions", () => {
       const versions = named({
         kind: "versions",
         versions: [
@@ -365,9 +365,15 @@ describe("ForYouEntry", () => {
       });
       show({ ...mockupItem, mockup: versions });
       const entry = within(screen.getByRole("article"));
+      const links = entry.getAllByRole("link", { name: "Open the mockup ↗" });
+      expect(links).toHaveLength(1);
+      expect(links[0]).toHaveAttribute("href", "/cards/c1/mockup");
+      expect(links[0]).toHaveAttribute("target", "mockup-c1");
+      expect(links[0]).not.toHaveAttribute("rel");
+      expect(entry.queryByText(/Its bar switches/)).toBeNull();
       expect(entry.getByText("A · Slider")).toBeInTheDocument();
       expect(entry.getByText("B · Field")).toBeInTheDocument();
-      expect(entry.getAllByRole("link", { name: "Open ↗" })).toHaveLength(2);
+      expect(entry.queryByRole("link", { name: "Open ↗" })).toBeNull();
       expect(entry.getAllByRole("button", { name: "Pick" })).toHaveLength(2);
     });
 

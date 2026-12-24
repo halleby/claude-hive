@@ -112,6 +112,14 @@
   font-weight: var(--weight-semibold);
 }
 
+/* A selected tab in a segmented tab list (the mockup viewer's versions) has the pressed item's look */
+[data-segmented] .button[aria-selected="true"] {
+  background: var(--color-selected-bg);
+  border-color: transparent;
+  color: var(--color-selected-text);
+  font-weight: var(--weight-semibold);
+}
+
 /* A greyed main button gives up its fill, which dimmed is still the heaviest thing on the page */
 .button[data-variant="primary"]:disabled {
   border-color: var(--color-border-strong);

@@ -4,11 +4,13 @@ import { api, mockupHref, mockupShotHref } from "../api/client";
 import { ConfirmRow } from "./ConfirmRow";
 import { Button } from "./ui/Button";
 import { OPEN_MOCKUP, openMockupHref, versionLinks } from "./mockupLink";
+import { OpenMockupLink } from "./OpenMockupLink";
 import styles from "./MockupPanel.module.css";
 
 export const LINK_WITHOUT_FILES_HINT =
   "The hive can't open this link. Give the designer a path to exported screens, or the spec goes by the chat alone.";
 
+/** A look-back's link, which opens what is left of the mockup in a new tab. */
 function OpenLink({ href }: { href: string }) {
   return (
     <a className={styles.open} href={href} target="_blank" rel="noopener">
@@ -39,14 +41,12 @@ function VersionRow({
   cardId,
   name,
   folder,
-  href,
   others,
   pick,
 }: {
   cardId: string;
   name: string;
   folder: string;
-  href: string;
   others: string[];
   pick: PickProp;
 }) {
@@ -71,12 +71,6 @@ function VersionRow({
     <li className={styles.version}>
       <div className={styles.versionHead}>
         <span className={styles.versionName}>{name}</span>
-        {/* No rel="noopener": it opens the tab in a new browsing context group, where the named target can't find it
-            again, so each click would open another tab. The page is served sandboxed with an opaque origin and no
-            allow-top-navigation, so it can neither read nor navigate the hive's tab. */}
-        <a className={styles.open} href={href} target={`mockup-${cardId}-${folder}`}>
-          Open ↗
-        </a>
         {pick && !asking ? (
           <Button compact disabled={pick.reason !== null} title={pick.reason ?? undefined} onClick={() => setAsking(true)}>
             Pick
@@ -103,7 +97,10 @@ function VersionRow({
   );
 }
 
-/** The versions the designer made, side by side: each opens in its own tab, and Pick keeps one and deletes the rest. */
+/**
+ * The versions the designer made, each by its name: Pick keeps one and deletes the rest. Open the mockup ↗ opens them
+ * all in the viewer, one tab per version (docs/specs/2026-12-24-one-mockup-link-with-the-versions-toggle.md).
+ */
 export function VersionList({ cardId, mockup, pick }: { cardId: string; mockup: MockupInfo | null; pick: PickProp }) {
   const links = versionLinks(cardId, mockup);
   return (
@@ -114,7 +111,6 @@ export function VersionList({ cardId, mockup, pick }: { cardId: string; mockup: 
           cardId={cardId}
           name={v.name}
           folder={v.folder}
-          href={v.href}
           others={links.filter((o) => o.folder !== v.folder).map((o) => o.name)}
           pick={pick}
         />
@@ -129,6 +125,10 @@ export function MockupPanel({ cardId, mockup, pick = null }: { cardId: string; m
   if (current?.kind === "versions") {
     return (
       <div className={styles.panel}>
+        <OpenMockupLink cardId={cardId} mockup={mockup} className={styles.open} />
+        <p className={styles.note}>
+          Its bar switches between the {current.versions.length} versions. Reload the tab after the designer&apos;s changes.
+        </p>
         <VersionList cardId={cardId} mockup={mockup} pick={pick} />
       </div>
     );
@@ -141,7 +141,7 @@ export function MockupPanel({ cardId, mockup, pick = null }: { cardId: string; m
   if (current.kind === "link") {
     return (
       <div className={styles.panel}>
-        <OpenLink href={href} />
+        <OpenMockupLink cardId={cardId} mockup={mockup} className={styles.open} />
         <code className={styles.path}>{current.url}</code>
         {mockup.files.length === 0 ? <p className={styles.hint}>{LINK_WITHOUT_FILES_HINT}</p> : null}
       </div>
@@ -149,7 +149,7 @@ export function MockupPanel({ cardId, mockup, pick = null }: { cardId: string; m
   }
   return (
     <div className={styles.panel}>
-      <OpenLink href={href} />
+      <OpenMockupLink cardId={cardId} mockup={mockup} className={styles.open} />
       <code className={styles.path}>{current.page}</code>
       {picked ? <p className={styles.note}>{picked}</p> : null}
       <p className={styles.note}>Reload the tab after the designer&apos;s changes.</p>

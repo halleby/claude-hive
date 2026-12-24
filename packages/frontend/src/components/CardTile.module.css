@@ -119,6 +119,23 @@ button.title {
   min-height: var(--pill-height-sm);
 }
 
+/* Open the mockup ↗ under a Mockup card's title: a target of the small control's height, since a missed tap opens the
+   card */
+.mockupLink {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--control-height-sm);
+  color: var(--color-link);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.mockupLink:hover {
+  text-decoration-line: var(--decoration-link);
+}
+
 /* The lane's name above the track, on a By project tile */
 .laneName {
   color: var(--color-text-secondary);

@@ -1079,6 +1079,12 @@ export interface CardSummary {
    */
   landedAt?: string | null;
   /**
+   * The card's mockup folder and what the designer last named, for the Board tile's Open the mockup link
+   * (docs/specs/2026-12-24-one-mockup-link-with-the-versions-toggle.md, The Board tile). Sent only for a card in
+   * Mockup; null when it has no mockup yet. Missing reads as null.
+   */
+  mockup?: Pick<MockupInfo, "folder" | "current"> | null;
+  /**
    * The first step outside the repo still owed, in the spec's order, or null
    * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md). Missing reads as null.
    */
@@ -1540,7 +1546,8 @@ export function isTalking(item: PendingItem | null | undefined): boolean {
   return !!item && item.kind === "question" && item.talking === true;
 }
 
-export interface CardDetail extends CardSummary {
+// The detail has the whole `MockupInfo`, the summary only what the Board tile's link needs.
+export interface CardDetail extends Omit<CardSummary, "mockup"> {
   projectName: string;
   projectColor: ProjectColor;
   projectIcon: ProjectIcon;

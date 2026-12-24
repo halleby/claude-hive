@@ -142,16 +142,18 @@ describe("MockupPanel, versions", () => {
     ...over,
   });
 
-  it("lists each version with an Open ↗ link into its own named tab", () => {
+  it("opens every version from one link into the viewer's named tab, then lists each version by its name", () => {
     render(<MockupPanel cardId="c1" mockup={versions()} pick={{ reason: null }} />);
+    const link = screen.getByRole("link", { name: "Open the mockup ↗" });
+    expect(screen.getAllByRole("link", { name: "Open the mockup ↗" })).toHaveLength(1);
+    expect(link).toHaveAttribute("href", "/cards/c1/mockup");
+    expect(link).toHaveAttribute("target", "mockup-c1");
+    // noopener would put the tab in a new browsing context group, and a second click would open another tab.
+    expect(link).not.toHaveAttribute("rel");
+    expect(screen.getByText("Its bar switches between the 2 versions. Reload the tab after the designer's changes.")).toBeInTheDocument();
     expect(screen.getByText("A · Slider")).toBeInTheDocument();
     expect(screen.getByText("B · Field")).toBeInTheDocument();
-    const links = screen.getAllByRole("link", { name: "Open ↗" });
-    expect(links).toHaveLength(2);
-    expect(links[1]).toHaveAttribute("href", "/api/cards/c1/mockup/b-field/index.html");
-    expect(links[1]).toHaveAttribute("target", "mockup-c1-b-field");
-    // noopener would put the tab in a new browsing context group, and a second click would open another tab.
-    expect(links[1]).not.toHaveAttribute("rel");
+    expect(screen.queryByRole("link", { name: "Open ↗" })).toBeNull();
   });
 
   it("asks before it picks, then calls pickVersion with the folder", async () => {
@@ -179,7 +181,8 @@ describe("MockupPanel, versions", () => {
     expect(buttons[0]).toHaveAttribute("title", "Answer the designer first");
     rerender(<MockupPanel cardId="c1" mockup={versions()} pick={null} />);
     expect(screen.queryByRole("button", { name: "Pick" })).toBeNull();
-    expect(screen.getAllByRole("link", { name: "Open ↗" })).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: "Open ↗" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Open the mockup ↗" })).toHaveLength(1);
   });
 
   it("says what was picked, in the panel and in the look-back", () => {
