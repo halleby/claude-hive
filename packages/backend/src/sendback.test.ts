@@ -12,7 +12,7 @@ import { FAIL_LINE, Hive } from "./hive";
 import { fakePorts } from "./preview/ports";
 import { ROLES_DIR } from "./sessions/roles";
 import type { Role } from "./sessions/types";
-import { AMENDMENT_SCHEMA, REVIEW_SCHEMA, SEND_BACK_SCHEMA } from "./spec/reports";
+import { AMENDMENT_SCHEMA, DIFFERENCES_LINE, REVIEW_SCHEMA, SEND_BACK_SCHEMA } from "./spec/reports";
 import {
   FakeProbe, FakeRunner, type FakeTurn, holdOnce, makeRepo, makeSpecFormat, TINY_PNG, waitedForYou, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
 
@@ -800,6 +800,78 @@ describe("Send back and amendments", { timeout: process.platform === "win32" ? 7
       expect(runner.last.request.message).toMatch(/Finish the amendment/);
       expect(runner.last.request.outputFormat).toBe(AMENDMENT_SCHEMA);
       restarted.close();
+    });
+  });
+
+  // docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md: an amendment shows no retelling and no list, and
+  // still signs off on its own.
+  describe("an amendment and what the spec really says", () => {
+    const RESULT = "## The result\n\n- **What:** The app.\n- **Goes to:** The app.\n- **Steps outside the repo:** none.\n";
+    const AMENDMENTS = "## Amendments\n\n- 2026-11-28: The limit is 32.\n";
+    const OPEN = "## Differences from the brief\n\n- **What done looks like**\n  - Brief: The size runs to 24 pt.\n" +
+      "  - Spec: The size runs to 32 pt.\n  - Why: You asked for 32 in Try it.\n";
+    const specWith = (differences: string) =>
+      `# Printer font size\n\nThe limit is 32.\n\n${RESULT}\n${differences}${differences ? "\n" : ""}${AMENDMENTS}`;
+    const retold = (findings: unknown[] = []) =>
+      ({ kind: "ok" as const, report: { ...noFindings, retelling: "It raises the limit to 32.", findings } });
+    const lastCopy = (id: string) => db.eventsOf(id, ["spec"]).at(-1)!.data;
+
+    it("tells its review to send the retelling empty, stores none, and signs off on its own with a difference open", async () => {
+      const s = await amending();
+      writeFileSync(s.specFile, specWith(OPEN));
+      const reviews = turnsOf("spec-reviewer").length;
+      await s.amender.end({ kind: "ok", report: amended(true) });
+      await waitFor(() => turnsOf("spec-reviewer").length === reviews + 1);
+      const reviewer = lastOf("spec-reviewer");
+      expect(reviewer.request.message).toContain("An amendment's review has no retelling: send it empty.");
+      const planners = turnsOf("planner").length;
+      await reviewer.end(retold());
+      await waitFor(() => turnsOf("planner").length === planners + 1);
+      expect(hive.card(s.id).lane).toBe("plan");
+      expect(amendmentOf(s.id)).toMatchObject({ signedOff: "auto", reviewed: true });
+      expect(db.getCard(s.id)!.retelling).toBeNull();
+      expect(lastCopy(s.id)).toEqual({ path: hive.card(s.id).spec!.path, text: specWith(OPEN) });
+      expect("retelling" in lastCopy(s.id)).toBe(false);
+    });
+
+    it("signs off on its own when the spec doesn't list its differences", async () => {
+      const s = await amending();
+      writeFileSync(s.specFile, specWith(""));
+      await signedOffOnItsOwn(s.id, s.amender);
+      expect(hive.card(s.id).lane).toBe("plan");
+      expect(amendmentOf(s.id).signedOff).toBe("auto");
+      expect("retelling" in lastCopy(s.id)).toBe(false);
+    });
+
+    it("sends its review's findings without the differences line", async () => {
+      const s = await amending();
+      writeFileSync(s.specFile, specWith(OPEN));
+      const reviews = turnsOf("spec-reviewer").length;
+      await s.amender.end({ kind: "ok", report: amended(true) });
+      await waitFor(() => turnsOf("spec-reviewer").length === reviews + 1);
+      const writers = turnsOf("spec-writer").length;
+      const fix = { kind: "fix", category: "Clarity", where: "Design", stakes: "Unclear.", options: ["Say it."] };
+      await lastOf("spec-reviewer").end(retold([fix]));
+      await waitFor(() => turnsOf("spec-writer").length === writers + 1);
+      expect(lastOf("spec-writer").request.message).toContain("A blind review of the spec found the following.");
+      expect(lastOf("spec-writer").request.message).not.toContain(DIFFERENCES_LINE);
+      expect(db.getCard(s.id)!.retelling).toBeNull();
+    });
+
+    it("leaves Home's says null while it's open", async () => {
+      const s = await amending();
+      writeFileSync(s.specFile, specWith(OPEN));
+      const asking = s.amender.handlers.canUseTool(
+        "AskUserQuestion", { questions: [{ question: "Cap at 32 for every printer?", header: "Cap", options: [{ label: "Yes" }, { label: "No" }], multiSelect: false }] },
+        new AbortController().signal,
+      );
+      await waitFor(() => hive.card(s.id).pending !== null);
+      const item = hive.forYou().items.find((i) => i.card.id === s.id);
+      expect(item).toMatchObject({ kind: "question", card: { lane: "spec" }, says: null });
+      const q = hive.card(s.id).pending as Extract<PendingItem, { kind: "question" }>;
+      hive.answer(q.id, { answers: { [q.questions[0]!.question]: "Yes" } });
+      await asking;
+      await signedOffOnItsOwn(s.id, s.amender);
     });
   });
 

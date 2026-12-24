@@ -1,9 +1,12 @@
 // For you: which cards wait for you, and what each one wants (docs/specs/2026-11-27-for-you.md). Plain code from what
 // the card already stores; the one line is the hive's own sentence, never a reading of a session's prose.
-import { laneActions, planWaitNow, runStepQuestion, turnStatusLine, waitedOnMain, waitsOver, whatYouGet } from "@hive/shared";
+import {
+  briefDifferences, laneActions, notSettled, planWaitNow, runStepQuestion, turnStatusLine, waitedOnMain, waitsOver, whatYouGet,
+} from "@hive/shared";
 import type {
-  AppProcess, Brief, CardState, ChatItem, ForYouApp, ForYouKind, ForYouWhatYouGet, Lane, LaneActionId, LaneActionInput,
-  LaneActionState, OnceProcess, OwedStep, PendingItem, Question, ReviewState, SetupReport, StartCommand, TurnStatus, WaitLink,
+  AppProcess, Brief, CardState, ChatItem, ForYouApp, ForYouKind, ForYouSays, ForYouWhatYouGet, Lane, LaneActionId,
+  LaneActionInput, LaneActionState, OnceProcess, OwedStep, PendingItem, Question, ReviewState, SetupReport, SpecRetelling,
+  StartCommand, TurnStatus, WaitLink,
 } from "@hive/shared";
 import { portFromUrl } from "../preview/apps";
 
@@ -47,6 +50,11 @@ export interface WaitInput {
    * designer turn names them (docs/specs/2026-12-16-mockup-versions-to-compare-side-by-side.md). Missing reads as none.
    */
   versions?: number;
+  /**
+   * A Spec entry's retelling and differences from the brief (`entrySays`): a fresh review's line names the differences
+   * you didn't settle (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, Home). Missing reads as none.
+   */
+  says?: ForYouSays | null;
 }
 
 /** A talk lane's Home line when its session said ready: what's ready, then the next step. */
@@ -100,7 +108,7 @@ export function whatItWants(input: WaitInput): { kind: ForYouKind; text: string 
       return talkLine(lane, turnStatus, "Reply to the designer, or say Good.", input.versions);
     case "spec":
       // The review's state says more than the writer's status does, so its two lines stay as they are.
-      if (review === "fresh") return { kind: "sign-off", text: "Reviewed. Sign off, or reply to the spec writer." };
+      if (review === "fresh") return { kind: "sign-off", text: reviewedLine(input.says ?? null) };
       if (review === "stale") {
         return { kind: "review-again", text: "The spec changed since its review. Press Review again, or reply." };
       }
@@ -241,6 +249,27 @@ export function entryOnce(
   if (once?.outOfDate) return { line: ONCE_OUT_OF_DATE, alert: true };
   const state = once?.state ?? "idle";
   return { line: `${command.what}: ${ONCE_WORD[state]}`, alert: state === "failed" };
+}
+
+/** A fresh review's Home line: the differences from the brief you didn't settle, or today's line when there are none. */
+function reviewedLine(says: ForYouSays | null): string {
+  const open = says ? notSettled(says.differences) : 0;
+  if (typeof open !== "number") return "Reviewed. The spec doesn't list its differences from the brief.";
+  if (open === 1) return "Reviewed. 1 difference from the brief isn't settled.";
+  if (open > 1) return `Reviewed. ${open} differences from the brief aren't settled.`;
+  return "Reviewed. Sign off, or reply to the spec writer.";
+}
+
+/**
+ * What the spec really says, for a Spec entry with a written spec and no open amendment: the reviewer's retelling and
+ * the spec's differences from the brief (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, Home). Null
+ * in every other lane, without spec text, and while an amendment is open, which shows neither.
+ */
+export function entrySays(
+  lane: Lane, spec: { text: string | null; retelling?: SpecRetelling | null } | null, amendmentOpen: boolean,
+): ForYouSays | null {
+  if (lane !== "spec" || amendmentOpen || spec?.text == null) return null;
+  return { retelling: spec.retelling ?? null, differences: briefDifferences(spec.text) };
 }
 
 /**

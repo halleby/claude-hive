@@ -56,6 +56,31 @@ Change no other file.
 - **Recorded in:** docs/changelog/2026-12-11-review-page.md
 ```
 
+- **Differences from the brief:** write a `## Differences from the brief` section right after The result, in the exact
+  form below. List each point the brief settled that the spec decides differently: in the brief's problem, What done
+  looks like, Out of scope or result. The top-level bullet names that part. A point the brief never raised is no
+  difference. With none, the section holds the one line `None.` The hive reads it with a parser. Review & sign off
+  doesn't sign the card off by itself while a difference isn't settled, or while the section is missing or doesn't read.
+  - `Settled:` only for a point the person asked for or chose after the brief. Say where: in the Mockup chat, by the
+    version they picked, or in the Spec chat, an answer to a question included.
+  - `Why:` for every other difference: your reason.
+  - An answer the hive took for the person on a minor or small card never settles a difference. Leave it with `Why:`.
+  - When the person only agrees with a listed difference, leave the list as it is. They settle it by pressing Sign off.
+  - Keep the list true to the spec on every change.
+
+```markdown
+## Differences from the brief
+
+- **Out of scope**
+  - Brief: The print preview stays as it is.
+  - Spec: The print preview uses the printer's font size.
+  - Why: Otherwise the preview and the paper differ.
+- **What done looks like**
+  - Brief: The size runs from 8 to 24 pt.
+  - Spec: The size runs from 8 to 32 pt.
+  - Settled: You asked for 32 in the Spec chat.
+```
+
 - **Your questions on a minor or small card:** until the first sign-off, the hive answers with the option you mark
   "(Recommended)", and tells the person. Leave the mark off every option of a decision only the person may take: one
   their rules or CLAUDE.md say to ask, a step outside the repo, data that could be lost, a secret, a cost, a feature that

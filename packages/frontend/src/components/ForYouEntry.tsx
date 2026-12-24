@@ -9,6 +9,7 @@ import { ago } from "./ago";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
+import { SpecSays } from "./SpecSays";
 import { ProjectMark } from "./ui/ProjectMark";
 import { LaneSteps } from "./LaneSteps";
 import { STATE_ICON } from "./cardBadge";
@@ -490,6 +491,15 @@ export function ForYouEntry({
         ) : null}
         {/* Decided on the lane, so a Mockup card with no stored mockup still says there's none yet. */}
         {item.card.lane === "mockup" ? <MockupLine cardId={item.card.id} mockup={item.mockup} pending={item.pending !== null} /> : null}
+        {item.says ? (
+          <SpecSays
+            retelling={item.says.retelling}
+            differences={item.says.differences}
+            place="home"
+            partClassName={styles.whatYouGet}
+            headClassName={styles.whatYouGetLabel}
+          />
+        ) : null}
         <WhatYouGet value={item.whatYouGet} />
         <TheResult cardId={item.card.id} result={item.result} />
         <TheIdea text={item.idea ?? null} />

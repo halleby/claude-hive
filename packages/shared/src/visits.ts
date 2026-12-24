@@ -3,7 +3,7 @@
 // builds it from rows the hive already stores; the History page only draws it.
 import type {
   AmendmentInfo, Brief, Bug, BuildRound, ChatItem, CheckRecord, FileChange, IssueLevel, IssueVerdict, Landed, Lane,
-  MockupInfo, Plan,
+  MockupInfo, Plan, SpecRetelling,
 } from "./index";
 import type { CardTime, SizeChange } from "./sizes";
 
@@ -65,6 +65,12 @@ export interface VisitSpec {
   text: string | null;
   at: string | null;
   commit: string | null;
+  /**
+   * The reviewer's retelling as the spec signed off, from the sign-off copy: set only when the copy carries the key,
+   * so a copy from before it shows no block (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md,
+   * History). The differences are read from `text`.
+   */
+  says?: { retelling: SpecRetelling | null };
 }
 
 /** A spec keeper's judgment made in the visit, beside the issue it judged. */

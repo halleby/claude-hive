@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { plainWords } from "../testing";
 import { howToVerify, type VerifyBullet } from "@hive/shared";
 import {
-  CHECK_SCHEMA, isEmptyCommand, joinBullets, KEEPER_SCHEMA, NOT_REPORTED, parseCheckReport, parseKeeperReport,
-  parsePhasesDraftReport, parsePlanReport, parseSeederReport, parseSetupReport, parseTesterReport, PHASES_DRAFT_SCHEMA,
-  PLAN_SCHEMA, SEEDER_SCHEMA, SETUP_SCHEMA, TESTER_SCHEMA, unverified,
+  CHECK_SCHEMA, DIFFERENCES_LINE, findingsMessage, isEmptyCommand, joinBullets, KEEPER_SCHEMA, NOT_REPORTED, parseCheckReport, parseKeeperReport,
+  parsePhasesDraftReport, parsePlanReport, parseReviewReport, parseSeederReport, parseSetupReport, parseTesterReport, PHASES_DRAFT_SCHEMA,
+  PLAN_SCHEMA, REVIEW_SCHEMA, SEEDER_SCHEMA, SETUP_SCHEMA, SMALL_CARD_LINE, TESTER_SCHEMA, unverified,
 } from "./reports";
 
 const judgment = (extra: Record<string, unknown> = {}) => ({
@@ -393,5 +393,42 @@ describe("the reviewer's small bugs", () => {
     });
     expect(parseCheckReport(check())).toMatchObject({ status: "done", smallBugs: [] });
     expect(parseCheckReport(check({ smallBugs: [{ where: 1 }] }))).toBeNull();
+  });
+});
+
+// What the spec really says, before sign-off (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md).
+describe("the reviewer's retelling", () => {
+  const review = (extra: Record<string, unknown> = {}) => ({
+    status: "done", blockedReason: null, summary: "Nothing cleared the bar.", findings: [], ...extra,
+  });
+
+  it("is a required string in the schema, written from the spec alone", () => {
+    expect(REVIEW_SCHEMA.required).toContain("retelling");
+    expect(REVIEW_SCHEMA.properties.retelling.type).toBe("string");
+    expect(REVIEW_SCHEMA.properties.retelling.description).toContain("as you take it from the spec alone");
+  });
+
+  it("is read, and a report without one, or with one that isn't a string, reads as empty", () => {
+    expect(parseReviewReport(review({ retelling: "It adds a size per printer." }))).toMatchObject({
+      status: "done", retelling: "It adds a size per printer.",
+    });
+    expect(parseReviewReport(review())).toMatchObject({ status: "done", retelling: "" });
+    expect(parseReviewReport(review({ retelling: 3 }))).toMatchObject({ status: "done", retelling: "" });
+  });
+});
+
+describe("findingsMessage's differences line", () => {
+  const fix = { kind: "fix" as const, category: "Clarity", where: "Design", stakes: "Unclear.", options: ["Say it."] };
+
+  it("is there outside an amendment, and left out inside one", () => {
+    expect(findingsMessage([fix])).toContain(DIFFERENCES_LINE);
+    expect(findingsMessage([fix], { amendment: false })).toContain(DIFFERENCES_LINE);
+    expect(findingsMessage([fix], { amendment: true })).not.toContain(DIFFERENCES_LINE);
+    expect(DIFFERENCES_LINE).toContain("A finding never settles a difference: only the person's answer does.");
+  });
+
+  it("tells a small card's spec writer that an answer the hive takes never settles a difference", () => {
+    expect(SMALL_CARD_LINE).toContain("An answer the hive takes never settles a difference from the brief");
+    expect(findingsMessage([fix], { decides: true })).toContain(SMALL_CARD_LINE);
   });
 });

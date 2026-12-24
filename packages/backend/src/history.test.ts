@@ -195,7 +195,10 @@ describe("a card's lane history", () => {
         const { visits } = await hive.cardVisits(s.id);
         const [spec1, spec2] = visitsIn(visits, "spec");
         expect(spec1!.artifact).toEqual({
-          lane: "spec", spec: { source: "copy", path: s.specPath, text: SIGNED, at: expect.any(String), commit: null },
+          lane: "spec",
+          spec: {
+            source: "copy", path: s.specPath, text: SIGNED, at: expect.any(String), commit: null, says: { retelling: null },
+          },
         });
         expect(spec2!.artifact).toEqual({
           lane: "spec", spec: { source: "copy", path: s.specPath, text: AMENDED, at: expect.any(String), commit: null },
@@ -225,7 +228,7 @@ describe("a card's lane history", () => {
   describe("the spec copy at sign-off", () => {
     it("writes one copy when you sign off, with the spec's path and text", async () => {
       const s = await inPlan();
-      expect(specCopies(s.id)).toEqual([{ path: s.specPath, text: SIGNED }]);
+      expect(specCopies(s.id)).toEqual([{ path: s.specPath, text: SIGNED, retelling: null }]);
     });
 
     it("writes one copy when Review & sign off signs off by itself", async () => {
@@ -234,7 +237,7 @@ describe("a card's lane history", () => {
       await lastOf("spec-reviewer").end({ kind: "ok", report: noFindings });
       // The planner's turn, after main comes in, ends the sign-off.
       await waitFor(() => hive.card(s.id).lane === "plan" && lastOf("planner") !== undefined);
-      expect(specCopies(s.id)).toEqual([{ path: s.specPath, text: SIGNED }]);
+      expect(specCopies(s.id)).toEqual([{ path: s.specPath, text: SIGNED, retelling: null }]);
     });
 
     it("writes none when sign-off is refused because the spec changed since the review", async () => {
@@ -269,8 +272,48 @@ describe("a card's lane history", () => {
         kind: "ok", report: { status: "done", blockedReason: null, summary: "32.", review: false, reason: "Small." },
       });
       await waitFor(() => turnsOf("planner").length === planners + 1);
-      expect(specCopies(s.id)).toEqual([{ path: s.specPath, text: SIGNED }, { path: s.specPath, text: AMENDED }]);
+      expect(specCopies(s.id)).toEqual([
+        { path: s.specPath, text: SIGNED, retelling: null }, { path: s.specPath, text: AMENDED },
+      ]);
       expect(readFileSync(s.specFile, "utf8")).toBe(AMENDED);
+    });
+  });
+
+  // docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, History
+  describe("the retelling at sign-off", () => {
+    const TOLD = "It adds a font size per printer, from 8 to 24 pt.";
+    const told = { ...noFindings, retelling: TOLD };
+    const specVisit = async (id: string) => visitsIn((await hive.cardVisits(id)).visits, "spec")[0]!;
+
+    it("keeps a stored retelling in the copy and gives the Spec visit says", async () => {
+      const s = await specWritten();
+      hive.review(s.id);
+      await runner.last.end({ kind: "ok", report: told });
+      await hive.signoff(s.id);
+      expect(specCopies(s.id)).toEqual([{ path: s.specPath, text: SIGNED, retelling: { text: TOLD, current: true } }]);
+      expect(await specVisit(s.id)).toMatchObject({
+        artifact: { lane: "spec", spec: { source: "copy", text: SIGNED, says: { retelling: { text: TOLD, current: true } } } },
+      });
+    });
+
+    it("says the retelling wasn't current when the spec writer applied fixes after the reviewer read it", async () => {
+      const s = await specWritten();
+      hive.review(s.id);
+      const fix = { kind: "fix", category: "Clarity", where: "Design", stakes: "Unclear.", options: ["Say it."] };
+      await runner.last.end({ kind: "ok", report: { ...told, findings: [fix] } });
+      const fixed = withResult(`${SIGNED_BODY}\nSaid plainly.\n`);
+      writeFileSync(s.specFile, fixed);
+      await runner.last.end();
+      await hive.signoff(s.id);
+      expect(specCopies(s.id)).toEqual([{ path: s.specPath, text: fixed, retelling: { text: TOLD, current: false } }]);
+    });
+
+    it("gives no says to a copy without the key, such as one from before it", async () => {
+      const s = await specWritten();
+      db.addEvent(s.id, "spec", { path: s.specPath, text: SIGNED }, "old-copy");
+      const visit = await specVisit(s.id);
+      expect(visit.artifact).toMatchObject({ lane: "spec", spec: { source: "copy", text: SIGNED } });
+      expect(visit.artifact?.lane === "spec" && "says" in visit.artifact.spec).toBe(false);
     });
   });
 

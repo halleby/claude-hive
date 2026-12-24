@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import css from "./ForYouEntry.module.css?raw";
-import { laneActions, whatYouGet, type ForYouItem, type MockupInfo } from "@hive/shared";
+import { briefDifferences, laneActions, whatYouGet, type ForYouItem, type MockupInfo } from "@hive/shared";
 import { api, imageUrl } from "../api/client";
 import { planWaitLine } from "./cardFixtures";
 import { ForYouEntry, tagText } from "./ForYouEntry";
@@ -1047,5 +1047,47 @@ describe("ForYouEntry's talk box @ list", () => {
     const list = await screen.findByRole("listbox");
     expect(list.closest("[data-place]")).toHaveAttribute("data-place", "below");
     files.mockRestore();
+  });
+});
+
+describe("ForYouEntry, what the spec really says", () => {
+  const differences = briefDifferences(
+    "## Differences from the brief\n\n- **Out of scope**\n  - Brief: A.\n  - Spec: B.\n  - Why: Because.\n",
+  );
+  const specItem: ForYouItem = {
+    ...item,
+    card: { ...item.card, lane: "spec" },
+    kind: "sign-off",
+    text: "Reviewed. Sign off, or reply to the spec writer.",
+    whatYouGet: { from: "spec", markdown: "- one" },
+    says: { retelling: { text: "It builds B.", current: true }, differences },
+  };
+  const show = (entry: ForYouItem) =>
+    render(
+      <MemoryRouter>
+        <ForYouEntry open onOpenChange={() => {}} item={entry} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+      </MemoryRouter>,
+    );
+
+  it("draws the retelling and the differences in grey sections above What you get, without the Why", () => {
+    show(specItem);
+    const entry = within(screen.getByRole("article"));
+    const retelling = entry.getByRole("region", { name: "The reviewer's retelling" });
+    const diffs = entry.getByRole("region", { name: "Differences from the brief" });
+    const get = entry.getByRole("region", { name: "What you get" });
+    expect(retelling).toHaveClass(styles.whatYouGet!);
+    expect(diffs).toHaveClass(styles.whatYouGet!);
+    expect(within(retelling).getByText("It builds B.")).toBeInTheDocument();
+    expect(within(diffs).getByText("Not settled")).toBeInTheDocument();
+    expect(within(diffs).queryByText("Because.")).toBeNull();
+    const follows = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(retelling, diffs)).toBe(true);
+    expect(follows(diffs, get)).toBe(true);
+  });
+
+  it("draws neither section without says", () => {
+    show({ ...specItem, says: null });
+    expect(screen.queryByRole("region", { name: "The reviewer's retelling" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Differences from the brief" })).toBeNull();
   });
 });

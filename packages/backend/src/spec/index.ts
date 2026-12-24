@@ -22,6 +22,16 @@ export function readSpec(worktree: string, specPath: string): SpecFile {
   }
 }
 
+/**
+ * Whether a spec's text is the one a stored hash was taken from. `readSpec` hashes the file's own bytes, which hold
+ * CRLF line ends on Windows, while a landed or dropped copy has plain LF: so the text is compared as LF and as CRLF.
+ */
+export function sameSpecText(text: string, hash: string): boolean {
+  const lf = text.replace(/\r\n/g, "\n");
+  const of = (t: string) => createHash("sha256").update(t).digest("hex");
+  return of(lf) === hash || of(lf.replace(/\n/g, "\r\n")) === hash;
+}
+
 /** Where the spec stands with the review gate, from the card's fields and what is running right now. */
 export function reviewState(input: {
   hash: string | null;

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import {
-  LANES, QUEUED_TO_LAND, canDrop, canPark, stoppedBy, wayOnLine, joinImages, landQuestion, setupUnfinished, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Decision, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
+  LANES, QUEUED_TO_LAND, briefDifferences, canDrop, canPark, stoppedBy, wayOnLine, joinImages, landQuestion, setupUnfinished, lanesBefore, pickVersionReason, routeSkip, type CardDetail, type Decision, type Lane, type LaneActionId, type LaneActionState, type SizeStats, type WaitLink,
 } from "@hive/shared";
 import { AmendmentBand, AmendmentView } from "../components/AmendmentView";
 import { BriefPanel } from "../components/BriefPanel";
+import { SpecSays } from "../components/SpecSays";
 import { PutBackLine, RouteLine, RouteSwitches } from "../components/RouteSwitches";
 import { BuildView } from "../components/BuildView";
 import { BuildRoundView } from "../components/BuildRoundView";
@@ -113,6 +114,17 @@ export const PAST_CHAT_TITLE: Partial<Record<Lane, string>> = {
   ship: "Landing",
 };
 
+/**
+ * What the spec really says, above the spec: the reviewer's retelling and the differences from the brief. Drawn once the
+ * spec is written, and not during an amendment, whose review has no retelling.
+ */
+function SpecSaysOf({ detail, place }: { detail: CardDetail; place: "live" | "back" }) {
+  const text = detail.spec?.text ?? null;
+  const differences = useMemo(() => briefDifferences(text), [text]);
+  if (text === null || detail.amendment) return null;
+  return <SpecSays retelling={detail.spec?.retelling ?? null} differences={differences} place={place} />;
+}
+
 /** What a finished lane produced, for the right-hand column. */
 function PastArtifact({ detail, lane }: { detail: CardDetail; lane: Lane }) {
   const none = (text: string) => <p className={styles.muted}>{text}</p>;
@@ -139,7 +151,14 @@ function PastArtifact({ detail, lane }: { detail: CardDetail; lane: Lane }) {
     case "spec":
       return (
         <Panel title="Spec">
-          {detail.spec?.text != null ? <SpecView spec={detail.spec} /> : none(specMissing(detail, "The spec"))}
+          {detail.spec?.text != null ? (
+            <>
+              <SpecSaysOf detail={detail} place="back" />
+              <SpecView spec={detail.spec} />
+            </>
+          ) : (
+            none(specMissing(detail, "The spec"))
+          )}
         </Panel>
       );
     case "plan":
@@ -797,6 +816,7 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
           <DecidedForYou decisions={detail.decisions.filter((decision) => decision.lane === "spec")} />
         </div>
         <div className={styles.specBody}>
+          <SpecSaysOf detail={detail} place="live" />
           {detail.spec ? <SpecView spec={detail.spec} /> : <p className={styles.muted}>The spec writer is writing the spec…</p>}
         </div>
       </Panel>

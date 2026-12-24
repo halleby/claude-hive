@@ -19,6 +19,7 @@ import {
   type VisitCause,
   type VisitEntry,
   type VisitJudgment,
+  briefDifferences,
 } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents } from "../api/events";
@@ -37,6 +38,7 @@ import { PlanView } from "../components/PlanView";
 import { Rounds } from "../components/Rounds";
 import { roleName } from "../components/sessionWords";
 import { DonePanel } from "../components/ShipPanel";
+import { SpecSays } from "../components/SpecSays";
 import { SpecView } from "../components/SpecView";
 import { dollarsCell, minutesText, tokenCount } from "../components/tokenWords";
 import { useOneAtATime } from "../components/useOneAtATime";
@@ -746,6 +748,9 @@ function Artifact({ cardId, entry, detail }: { cardId: string; entry: VisitEntry
       return (
         <Panel title="Spec, as this visit left it">
           <SpecSource artifact={art} landed={detail?.landed != null} />
+          {art.spec.says && art.spec.text !== null ? (
+            <SpecSays retelling={art.spec.says.retelling} differences={briefDifferences(art.spec.text)} place="back" />
+          ) : null}
           {art.spec.source === "gone" ? null : <SpecView spec={{ path: art.spec.path, text: art.spec.text }} />}
         </Panel>
       );

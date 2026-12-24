@@ -4,7 +4,7 @@
 import {
   LANES, wayOnLine,
   type AmendmentInfo, type Brief, type BuildRound, type CardVisits, type ChatItem, type CheckRecord, type FileChange,
-  type Landed, type Lane, type MockupInfo, type SpecIssue, type VisitArtifact, type VisitCause, type VisitEntry,
+  type Landed, type Lane, type MockupInfo, type SpecIssue, type SpecRetelling, type VisitArtifact, type VisitCause, type VisitEntry,
   type VisitJudgment, type VisitSession, type VisitSpec, type VisitTimes,
 } from "@hive/shared";
 import { testerOf, type SessionRow, type TurnRow, type VisitRow } from "../db";
@@ -252,6 +252,11 @@ function copyOf(slot: Slot): { at: string; data: any } | undefined {
   return eventsIn(slot, "spec").at(-1);
 }
 
+/** A sign-off copy's retelling, or null when it had none or doesn't read. */
+function retellingOf(raw: any): SpecRetelling | null {
+  return raw && typeof raw.text === "string" ? { text: raw.text, current: raw.current === true } : null;
+}
+
 function buildRound(d: any): BuildRound {
   return { summary: d.summary, departures: d.departures ?? [], issues: d.issues ?? [], decisions: d.decisions ?? [] };
 }
@@ -364,6 +369,9 @@ function artifactOf(
       let spec: VisitSpec | null = null;
       if (copy) {
         spec = { source: "copy", path: String(copy.data.path), text: String(copy.data.text), at: copy.at, commit: null };
+        // A sign-off copy outside an amendment keeps the reviewer's retelling; an older copy, an amendment's and Drop's
+        // have no key, and show no block (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, History).
+        if ("retelling" in copy.data) spec.says = { retelling: retellingOf(copy.data.retelling) };
       } else if (!slot.current && path) {
         // A landed card's branches are gone, its Parks' too: what git read before it landed no longer stands for it.
         // A signed-off spec still shows, from its copy above.

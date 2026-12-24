@@ -23,6 +23,7 @@ export * from "./park";
 export * from "./drop";
 export * from "./projectOrder";
 export * from "./result";
+export * from "./differences";
 export * from "./adb";
 export * from "./stats";
 export * from "./scratch";
@@ -34,6 +35,7 @@ import type { PhoneApp, PhoneNotifications } from "./phone";
 import type { RestartingScreen } from "./restart";
 import type { CardRoute, CardSizeInfo, SizeChange } from "./sizes";
 import type { BriefResult, CardResultView, ForYouResult, OwedStep } from "./result";
+import type { BriefDifferences } from "./differences";
 
 // ---------- Lanes ----------
 
@@ -176,6 +178,18 @@ export interface SpecInfo {
    * set; every review start writes it false (docs/specs/2026-11-29-send-sign-off-on-the-review-s-questions.md).
    */
   signoffAfterAnswers: boolean;
+  /**
+   * The blind reviewer's retelling of the spec, from the spec alone, and whether the spec on disk is still the text it
+   * read (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md). Null before a review stored one, or
+   * after Park; missing reads as null.
+   */
+  retelling?: SpecRetelling | null;
+}
+
+/** The reviewer's retelling as the page shows it: `current` is false once the spec has changed since it was read. */
+export interface SpecRetelling {
+  text: string;
+  current: boolean;
 }
 
 export interface PlanStep {
@@ -1275,6 +1289,18 @@ export interface ForYouItem {
    * result; missing reads as null.
    */
   result?: ForYouResult | null;
+  /**
+   * What the spec really says, for a Spec entry with a written spec and no open amendment: the reviewer's retelling
+   * and the spec's differences from the brief, drawn above What you get
+   * (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, Home). Null elsewhere; missing reads as null.
+   */
+  says?: ForYouSays | null;
+}
+
+/** A Spec entry's retelling and differences from the brief. */
+export interface ForYouSays {
+  retelling: SpecRetelling | null;
+  differences: BriefDifferences;
 }
 
 /** The running app's address, or its state in one line: "App starting…", "App stopped" or "App didn't start". */

@@ -2668,3 +2668,44 @@ it("follows an idea edited in another tab until you type, so Start saves no olde
   await waitFor(() => expect(move).toHaveBeenCalled());
   expect(update).not.toHaveBeenCalled();
 });
+
+// docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, The block on the card page
+describe("what the spec really says, in the Spec lane", () => {
+  const withDiffs = [
+    "# The spec",
+    "",
+    "## Differences from the brief",
+    "",
+    "- **Out of scope**",
+    "  - Brief: The preview stays.",
+    "  - Spec: The preview changes.",
+    "  - Why: The paper differs.",
+    "",
+  ].join("\n");
+  const spec = (over: Partial<NonNullable<CardDetail["spec"]>> = {}) => ({ ...specCard.spec!, text: withDiffs, retelling: { text: "Each printer has a size.", current: true }, ...over });
+
+  it("draws the retelling and the differences above the spec", () => {
+    page({ ...specCard, spec: spec() }, "/cards/c1");
+    const block = screen.getByRole("heading", { level: 3, name: "The reviewer's retelling" });
+    expect(screen.getByText("Each printer has a size.")).toBeInTheDocument();
+    const diffs = screen.getByRole("region", { name: "Differences from the brief" });
+    expect(within(diffs).getByRole("heading", { level: 3 })).toHaveTextContent("1 · 1 not settled");
+    // The spec's own text comes after the block.
+    const specTitle = screen.getByRole("heading", { name: "The spec" });
+    expect(block.compareDocumentPosition(specTitle) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it("draws nothing during an amendment, or before the spec is written", () => {
+    page({ ...specCard, spec: spec(), amendment: { ...amendment, summary: null, signedOff: null } }, "/cards/c1");
+    expect(screen.queryByRole("heading", { name: "The reviewer's retelling" })).toBeNull();
+    cleanup();
+    page({ ...specCard, spec: spec({ text: null }) }, "/cards/c1");
+    expect(screen.queryByRole("heading", { name: "The reviewer's retelling" })).toBeNull();
+  });
+
+  it("looks back at it, quietly, from a later lane", () => {
+    page({ ...specCard, lane: "plan", spec: spec(), pastChats: {} }, "/cards/c1?lane=spec");
+    expect(screen.getByText("Signed off as it is")).toBeInTheDocument();
+    expect(screen.queryByText("Not settled")).toBeNull();
+  });
+});

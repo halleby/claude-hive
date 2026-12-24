@@ -1,0 +1,299 @@
+/* What's new in this mockup. Everything else is the app's own CSS, copied into app.css. */
+
+/* ---- The new block: the reviewer's retelling, then the differences from the brief ---------------------------------- */
+.Says_block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+/* At the top of the Spec panel (version A): a hairline closes it off from the spec under it */
+.Says_block[data-where="spec"] {
+  margin-bottom: var(--space-6);
+  padding-bottom: var(--space-6);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.Says_part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.Says_head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: var(--text-doc-4);
+  font-weight: var(--weight-head);
+}
+
+.Says_count {
+  margin-left: var(--space-2);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The retelling is the reviewer's words, so it reads as a quote: the Markdown quote's rule, in ink */
+.Says_retelling {
+  max-width: var(--measure);
+  margin: 0;
+  padding-left: var(--space-5);
+  border-left: var(--space-1) solid var(--color-border-strong);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
+}
+
+.Says_note {
+  max-width: var(--measure);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.Says_waiting {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.Says_none {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.Says_list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One difference: the brief's words over the spec's. A settled one is quiet; an open one takes the needs-you tint, never
+   the lamp, since the coupon track's stub already lights the lane. */
+.Says_item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--measure);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.Says_item[data-settled="false"] {
+  border-color: var(--color-needs-you-border);
+  background: var(--color-needs-you-bg);
+}
+
+.Says_itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+  color: var(--color-text-secondary);
+}
+
+.Says_item[data-settled="false"] .Says_itemHead {
+  color: var(--color-needs-you-text);
+}
+
+.Says_part2 {
+  color: var(--color-text);
+}
+
+.Says_item[data-settled="false"] .Says_part2 {
+  color: inherit;
+}
+
+.Says_state {
+  margin-left: auto;
+  font-size: var(--text-sm);
+}
+
+.Says_item[data-settled="false"] .Says_state {
+  font-weight: var(--weight-semibold);
+}
+
+.Says_words {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.Says_words dt {
+  color: var(--color-text-muted);
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+}
+
+.Says_words dd {
+  margin: 0;
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
+}
+
+.Says_why {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+/* On Home, inside the grey section: the items stand on the surface, at the entry's body size */
+.Says_list[data-place="home"] .Says_item {
+  background: var(--color-surface);
+}
+
+.Says_list[data-place="home"] .Says_item[data-settled="false"] {
+  background: var(--color-needs-you-bg);
+}
+
+.Says_list[data-place="home"] .Says_words dd {
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+}
+
+.ForYouEntry_whatYouGetLabel .Says_count {
+  margin-left: var(--space-3);
+}
+
+/* ---- Version B: its own panel over the lane bar ------------------------------------------------------------------- */
+.Says_columns[data-place="bar"] {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "chat says"
+    "chat bar"
+    "chat work";
+}
+
+.Says_slot {
+  grid-area: says;
+  margin-bottom: var(--panel-gap);
+  min-height: 0;
+}
+
+/* It never pushes the bar off the window: past a third of it, the panel scrolls on its own */
+.Says_panel {
+  max-height: 38dvh;
+  overflow-y: auto;
+}
+
+.Says_backStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-gap);
+}
+
+.Says_backStack .Says_panel {
+  max-height: none;
+}
+
+@media (max-width: 60rem) {
+  .Says_slot {
+    margin-bottom: 0;
+  }
+
+  .Says_panel {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* ---- The mock bar ------------------------------------------------------------------------------------------------- */
+:root {
+  --mock-bar: 0px;
+}
+
+.mock-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 6px 16px;
+  border-bottom: 1px dashed var(--color-border-strong);
+  background: repeating-linear-gradient(135deg, transparent 0 8px, var(--color-row-hover) 8px 16px), var(--color-page);
+  font-size: 12px;
+}
+
+.mock-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.mock-group > b {
+  margin-right: 4px;
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.mock-group button {
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mock-group button:hover {
+  border-color: var(--color-border-strong);
+}
+
+.mock-group [aria-current="true"] {
+  background: var(--color-selected-bg);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.mock-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 50;
+  max-width: calc(100vw - 32px);
+  padding: 8px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 3px;
+  background: var(--color-popover-bg);
+  box-shadow: var(--shadow-popover);
+  color: var(--color-text);
+  transform: translateX(-50%);
+}
+
+.mock-toast[hidden] {
+  display: none;
+}
+
+.PCard_page {
+  height: calc(100dvh - var(--mock-bar));
+}
+
+@media (max-width: 60rem) {
+  .PCard_page {
+    height: auto;
+  }
+}

@@ -381,4 +381,19 @@ describe("History", () => {
       expect(screen.getByText("Waited for you: not recorded")).toBeInTheDocument();
     });
   });
+
+  it("shows what the spec really says above the Spec visit's copy, only when the copy carries it", async () => {
+    const text = "# T\n\n## Differences from the brief\n\n- **Out of scope**\n  - Brief: A.\n  - Spec: B.\n  - Why: C.\n";
+    const spec = (says?: { retelling: { text: string; current: boolean } | null }) =>
+      entry({ id: "s1", lane: "spec", n: 1, artifact: { lane: "spec", spec: { source: "copy", path: "docs/specs/x.md", text, at: at(30, 13, 2), commit: null, ...(says ? { says } : {}) } } });
+    vi.spyOn(api, "visits").mockResolvedValue({ visits: [spec({ retelling: { text: "It builds B.", current: true } })] });
+    const first = mount("/cards/c1/history/s1");
+    expect(await screen.findByText("It builds B.")).toBeInTheDocument();
+    expect(screen.getByText("Signed off as it is")).toBeInTheDocument();
+    first.unmount();
+    vi.spyOn(api, "visits").mockResolvedValue({ visits: [spec()] });
+    mount("/cards/c1/history/s1");
+    expect(await screen.findByText("The hive's copy")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "The reviewer's retelling" })).toBeNull();
+  });
 });

@@ -26,7 +26,7 @@ import { listRoles, listShared, loadRole } from "../sessions/roles";
 import type { TurnUsage } from "../sessions/types";
 import {
   FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, makeSpecFormat, okUsageRead, removeTemp, settle,
-  waitFor, withResult, type FakeTurn,
+  waitFor, withResult, DIFFERENCES_NONE, type FakeTurn,
 } from "../testing";
 import { UsageService } from "../usage";
 import { LimitHold } from "../usage/limitHold";
@@ -90,6 +90,18 @@ const TESTED = {
   ],
 };
 
+const DIFFERENCES = `## Differences from the brief
+
+- **Out of scope**
+  - Brief: The print preview stays as it is.
+  - Spec: The print preview uses the printer's font size.
+  - Why: Otherwise the preview and the paper differ.
+- **What done looks like**
+  - Brief: The size runs from 8 to 24 pt.
+  - Spec: The size runs from 8 to 48 pt.
+  - Settled: You asked for 48 in the Spec chat.
+`;
+
 const specText = (title: string) => withResult(`# ${title}
 
 ## Outcome
@@ -126,7 +138,7 @@ export function clampSize(size: number): number {
 ### Storage
 
 One integer column, 12 by default.
-`);
+`).replace(DIFFERENCES_NONE, DIFFERENCES);
 
 /** Seeds the hive and serves its page on 127.0.0.1. `port` 0 takes a free one. `pageDir` is the built page. */
 export async function startLook({ port, pageDir, log = () => {} }: {
@@ -260,7 +272,10 @@ export async function startLook({ port, pageDir, log = () => {} }: {
   };
   const reviewed = async (projectId: string, title: string, findings: unknown[] = []) => {
     const id = await written(projectId, title);
-    await reports(await turnOf("spec-reviewer", id), { status: "done", blockedReason: null, summary: "Clear.", findings });
+    await reports(await turnOf("spec-reviewer", id), {
+      status: "done", blockedReason: null, summary: "Clear.", findings,
+      retelling: "Each printer gets its own label font size, stored on the printer and read when a label is drawn. The size runs from 8 to 48 and a new printer starts at 12. The print preview uses the printer's size, so it matches the paper. A size outside the range is clamped.",
+    });
     await settle();
     return id;
   };

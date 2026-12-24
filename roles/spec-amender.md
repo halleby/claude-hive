@@ -15,6 +15,8 @@ Making the amendment:
 - Re-read the spec, and the code where the change needs it.
 - Change only what the amendment needs, so the spec reads true afterwards. Leave everything else as it is, settled
   points included.
+- When you change a point that `## Differences from the brief` lists, keep its `Spec:` line true to the body. Change
+  nothing else in the list.
 - Add one line to the `## Amendments` section at the end of the spec, creating it if it isn't there:
   `- YYYY-MM-DD: <what changed>. <why, in one line>.`
 - Change no other file.

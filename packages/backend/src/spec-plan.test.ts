@@ -12,6 +12,7 @@ import { answerAsMessage, Hive } from "./hive";
 import {
   type Finding, findingsMessage, PLAN_SCHEMA, REVIEW_SCHEMA, SIGNOFF_LINE, withoutSignoffLine,
 } from "./spec/reports";
+import { readSpec } from "./spec";
 import { readReviewNote } from "./spec/reviewNote";
 import {
   FakeProbe, FakeRunner, holdOnce, makeRepo, makeSpecFormat, settle, waitedForYou, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
@@ -1040,6 +1041,145 @@ describe("Spec and Plan lanes", () => {
       expect(withSignoff).toContain(SIGNOFF_LINE);
       expect(withoutSignoffLine(withSignoff)).toBe(plain);
       expect(withoutSignoffLine(plain)).toBe(plain);
+    });
+  });
+
+  // docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md
+  describe("what the spec really says", () => {
+    const notesIn = (chat: { kind: string; from?: string; text?: string }[] | undefined) =>
+      (chat ?? []).flatMap((c) => (c.kind === "message" && c.from === "hive" ? [c.text!] : []));
+    const specNotes = (id: string) => {
+      const card = hive.card(id);
+      return notesIn(card.lane === "spec" ? card.chat : card.pastChats.spec);
+    };
+    const turnsOf = (name: string) => runner.turns.filter((t) => t.request.role.name === name);
+    const told = (retelling: string, findings: unknown[] = []) =>
+      ({ kind: "ok" as const, report: { status: "done", blockedReason: null, summary: "", retelling, findings } });
+    const TOLD = "It adds a font size per printer, from 8 to 24 pt.";
+    const RESULT = "## The result\n\n- **What:** The app.\n- **Goes to:** The app.\n- **Steps outside the repo:** none.\n";
+    const item = (part: string, end: string) =>
+      `- **${part}**\n  - Brief: The size runs from 8 to 24 pt.\n  - Spec: The size runs from 8 to 32 pt.\n  - ${end}\n`;
+    const differences = (...items: string[]) => `## Differences from the brief\n\n${items.join("")}`;
+    const OPEN = item("What done looks like", "Why: Some printers print larger.");
+    const SETTLED = item("Out of scope", "Settled: You asked for 32 in the Spec chat.");
+    const spec = (section: string) => `# Printer font size\n\nThe spec.\n\n${RESULT}\n${section}`;
+    const ONE_OPEN = "The spec differs from the brief on 1 point you didn't settle, so Sign off is yours.";
+
+    describe("the retelling", () => {
+      it("stores a fresh review's retelling with the hash it read, until the spec changes", async () => {
+        const { id, path } = await specWritten();
+        hive.review(id);
+        expect(reviewer().request.message).not.toContain("retelling");
+        await reviewer().end(told(` ${TOLD} `));
+        const hash = readSpec(hive.card(id).worktreePath!, hive.card(id).spec!.path).hash;
+        expect(db.getCard(id)!.retelling).toEqual({ text: TOLD, hash, at: expect.any(String) });
+        expect(hive.card(id).spec!.retelling).toEqual({ text: TOLD, current: true });
+        expect(events.some((e) => e.type === "spec.updated" && e.spec.retelling?.text === TOLD)).toBe(true);
+        writeFileSync(path, withResult("# Printer font size\n\nThe spec, edited.\n"));
+        expect(hive.card(id).spec!.retelling).toEqual({ text: TOLD, current: false });
+      });
+
+      it("stores the retelling of a review with findings, before the spec writer applies them", async () => {
+        const { id, path } = await specWritten();
+        hive.review(id);
+        await reviewer().end(told(TOLD, [fix]));
+        expect(hive.card(id).spec!.retelling).toEqual({ text: TOLD, current: true });
+        writeFileSync(path, withResult("# Printer font size\n\nThe spec, with the fix.\n"));
+        await runner.last.end();
+        expect(hive.card(id).spec).toMatchObject({ review: "fresh", retelling: { text: TOLD, current: false } });
+      });
+
+      it("keeps the earlier retelling when a review is stopped, is blocked, reads a changed spec or retells nothing", async () => {
+        const { id, path } = await specWritten();
+        hive.review(id);
+        await reviewer().end(told(TOLD));
+        const stored = db.getCard(id)!.retelling;
+        hive.review(id);
+        await hive.stop(id);
+        await settle();
+        hive.review(id);
+        await reviewer().end({ kind: "ok", report: { status: "blocked", blockedReason: "Empty.", retelling: "Blocked." } });
+        hive.review(id);
+        writeFileSync(path, withResult("# Printer font size\n\nEdited during the review.\n"));
+        await reviewer().end(told("It reads a changed spec."));
+        hive.review(id);
+        await reviewer().end(told("   "));
+        expect(db.getCard(id)!.retelling).toEqual(stored);
+      });
+
+      it("is cleared by Park", async () => {
+        const { id } = await specWritten();
+        hive.review(id);
+        await reviewer().end(told(TOLD));
+        await hive.park(id);
+        expect(db.getCard(id)!.retelling).toBeNull();
+      });
+    });
+
+    describe("the gate", () => {
+      it("keeps Review & sign off in Spec while a difference isn't settled, and ends the request", async () => {
+        const { id } = await specWritten(spec(differences(OPEN, SETTLED)));
+        await hive.reviewFromPage(id, { signoff: true });
+        await reviewer().end(told(TOLD));
+        await waitFor(() => specNotes(id).at(-1) === ONE_OPEN);
+        expect(hive.card(id)).toMatchObject({ lane: "spec", spec: { review: "fresh", signoffAfterReview: false } });
+        expect(db.getCard(id)).toMatchObject({ signoffAfterReview: false, signoffAfterAnswers: false });
+        expect(turnsOf("planner")).toHaveLength(0);
+      });
+
+      it("keeps Review & sign off in Spec when the spec doesn't list its differences, and says to press Sign off", async () => {
+        const { id, path } = await specWritten();
+        writeFileSync(path, spec(""));
+        await hive.reviewFromPage(id, { signoff: true });
+        await reviewer().end(told(TOLD));
+        const note = "The spec doesn't list its differences from the brief, so Sign off is yours. The spec has no " +
+          "`## Differences from the brief` section. Read the spec, then press Sign off.";
+        await waitFor(() => specNotes(id).at(-1) === note);
+        expect(hive.card(id)).toMatchObject({ lane: "spec", spec: { review: "fresh", signoffAfterReview: false } });
+        expect(turnsOf("planner")).toHaveLength(0);
+      });
+
+      it.each([
+        ["every difference is settled", differences(SETTLED, item("The result", "Settled: You picked version B."))],
+        ["the list says None.", differences("None.\n")],
+      ])("lets Review & sign off sign off to Plan when %s", async (_, section) => {
+        const { id } = await specWritten(spec(section));
+        await hive.reviewFromPage(id, { signoff: true });
+        await reviewer().end(told(TOLD));
+        await waitFor(() => hive.card(id).lane === "plan" && runner.last.request.role.name === "planner");
+        expect(specNotes(id).at(-1)).toBe("Signed off by itself: the review asked you nothing.");
+      });
+
+      it("keeps Send & sign off in Spec while differences aren't settled", async () => {
+        const { id } = await specWritten(spec(differences(OPEN, item("Out of scope", "Why: The preview must match."))));
+        await hive.reviewFromPage(id);
+        await reviewer().end(told(TOLD, [fix, decision]));
+        const writer = runner.last;
+        const decided = writer.handlers.canUseTool("AskUserQuestion", {
+          questions: [{ question: "A or B?", header: "UX", multiSelect: false, options: [{ label: "A", description: "" }] }],
+        }, new AbortController().signal);
+        await settle();
+        const asked = hive.card(id).pending as Extract<PendingItem, { kind: "question" }>;
+        expect(asked).toMatchObject({ offersSignoff: true });
+        hive.answer(asked.id, { answers: { "A or B?": "A" }, signoff: true });
+        await decided;
+        await writer.end();
+        await waitFor(() => specNotes(id).at(-1) ===
+          "The spec differs from the brief on 2 points you didn't settle, so Sign off is yours.");
+        expect(hive.card(id)).toMatchObject({ lane: "spec", spec: { review: "fresh", signoffAfterReview: false } });
+        expect(db.getCard(id)!.signoffAfterAnswers).toBe(false);
+        expect(turnsOf("planner")).toHaveLength(0);
+      });
+
+      it("never refuses plain Sign off for a difference", async () => {
+        const { id } = await specWritten(spec(differences(OPEN)));
+        hive.review(id);
+        await reviewer().end(told(TOLD));
+        expect(hive.card(id).spec).toMatchObject({ review: "fresh" });
+        await hive.signoff(id);
+        await waitFor(() => hive.card(id).lane === "plan" && runner.last.request.role.name === "planner");
+        expect(specNotes(id)).not.toContain(ONE_OPEN);
+      });
     });
   });
 

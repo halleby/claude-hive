@@ -18,10 +18,17 @@ const blockable = {
 export const REVIEW_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["status", "blockedReason", "summary", "findings"],
+  required: ["status", "blockedReason", "summary", "retelling", "findings"],
   properties: {
     ...blockable,
     summary: { type: "string", description: "One or two sentences on what you found, or that nothing cleared the bar" },
+    // What the spec really says, before sign-off (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md).
+    retelling: {
+      type: "string",
+      description:
+        "Two to five sentences: what the spec builds, as you take it from the spec alone. Write it before you read any " +
+        "code or doc the spec points to. Plain words, and no judgment: findings go in findings.",
+    },
     findings: {
       type: "array",
       items: {
@@ -678,7 +685,8 @@ export interface Finding {
 }
 
 export type ReviewReport =
-  | { status: "done"; summary: string; findings: Finding[] }
+  /** `retelling` is "" for a report without one: an amendment's review, or an older fake report. */
+  | { status: "done"; summary: string; retelling: string; findings: Finding[] }
   | { status: "blocked"; reason: string };
 
 export type CheckReport =
@@ -775,7 +783,12 @@ export function parseReviewReport(raw: unknown): ReviewReport | null {
       typeof f.stakes === "string" && typeof f.category === "string" && strings(f.options),
   );
   if (findings.length !== raw.findings.length) return null;
-  return { status: "done", summary: typeof raw.summary === "string" ? raw.summary : "", findings };
+  return {
+    status: "done",
+    summary: typeof raw.summary === "string" ? raw.summary : "",
+    retelling: typeof raw.retelling === "string" ? raw.retelling : "",
+    findings,
+  };
 }
 
 /** The planner's report, or null when there is none or it doesn't have the expected shape. */
@@ -1169,8 +1182,13 @@ export function parseSeederReport(raw: unknown): SeederReport | null {
   return { status: "done", summary: raw.summary.trim(), made, where };
 }
 
-/** The findings, as the one message the spec writer gets after a review. */
-export function findingsMessage(findings: Finding[], opts: { signoff?: boolean; decides?: boolean } = {}): string {
+/**
+ * The findings, as the one message the spec writer gets after a review. Outside an amendment it says to keep the
+ * spec's differences from the brief true, since a fix can change a point the brief settled; `amendment` leaves that out.
+ */
+export function findingsMessage(
+  findings: Finding[], opts: { signoff?: boolean; decides?: boolean; amendment?: boolean } = {},
+): string {
   const lines = findings.map((f, i) => {
     const options = f.options.map((o) => `   - ${o}`).join("\n");
     return `${i + 1}. [${f.kind}] ${f.category}, at ${f.where}\n   ${f.stakes}\n${options}`;
@@ -1185,6 +1203,7 @@ export function findingsMessage(findings: Finding[], opts: { signoff?: boolean; 
       "second call. A decision the person already settled in this chat is noted in one line, not asked again.",
     ...(opts.decides ? [SMALL_CARD_LINE] : []),
     "- Write the answers into the spec, and give a suggestion the person rejects one line in Alternatives considered.",
+    ...(opts.amendment ? [] : [DIFFERENCES_LINE]),
     "- Change nothing the review didn't raise. End with a short summary of what changed.",
     "",
     ...lines,
@@ -1197,7 +1216,16 @@ export function findingsMessage(findings: Finding[], opts: { signoff?: boolean; 
 export const SMALL_CARD_LINE =
   "- This card is small, so the hive answers with each option you mark (Recommended) and tells the person. Leave the mark " +
   "off every option of a decision only the person may take: one their rules or CLAUDE.md say to ask, a step outside the " +
-  "repo, data that could be lost, a secret, a cost, a feature that goes, or a look they'd choose.";
+  "repo, data that could be lost, a secret, a cost, a feature that goes, or a look they'd choose. An answer the hive " +
+  "takes never settles a difference from the brief: leave that difference with its `Why:`.";
+
+/**
+ * Outside an amendment, the findings message's line on the spec's differences from the brief
+ * (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, The findings message).
+ */
+export const DIFFERENCES_LINE =
+  "- Keep `## Differences from the brief` true to the spec as your turn ends. A finding never settles a difference: " +
+  "only the person's answer does.";
 
 /** The line a Review & sign off request adds to the findings message. */
 export const SIGNOFF_LINE =

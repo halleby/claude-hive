@@ -67,12 +67,20 @@ export class FakeTurn implements RunningTurn {
 export const RESULT_NONE = "## The result\n\n- **What:** The app.\n- **Goes to:** The app.\n- **Steps outside the repo:** none.\n";
 
 /**
+ * A spec's differences from the brief when it has none: Review & sign off refuses to sign off by itself on a spec
+ * without the section (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md).
+ */
+export const DIFFERENCES_NONE = "## Differences from the brief\n\nNone.\n";
+
+/**
  * A spec's text with a `## The result` section added at its end: `RESULT_NONE` by default, or the section given. A
- * spec that already has one is returned as it is.
+ * spec that already has one keeps it. Either way, a spec without `## Differences from the brief` gets
+ * `DIFFERENCES_NONE` at its end, so a test that signs off by itself still does.
  */
 export function withResult(text: string, section: string = RESULT_NONE): string {
-  if (/^##[ \t]+The result[ \t]*$/m.test(text)) return text;
-  return `${text.replace(/\s*$/, "")}\n\n${section}`;
+  const resulted = /^##[ \t]+The result[ \t]*$/m.test(text) ? text : `${text.replace(/\s*$/, "")}\n\n${section}`;
+  if (/^##[ \t]+Differences from the brief[ \t]*$/m.test(resulted)) return resulted;
+  return `${resulted.replace(/\s*$/, "")}\n\n${DIFFERENCES_NONE}`;
 }
 
 /** A setup report that sets nothing up, for the fake runner's default setup turns. */

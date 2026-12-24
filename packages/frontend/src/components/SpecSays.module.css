@@ -1,0 +1,185 @@
+/* What the spec really says. Its look is the approved mockup's (Says_* in docs/mockups/show-what-the-spec-really-says-before-i-2a7ddd/mockup.css). */
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+/* In the Spec panel and a look-back at it: a hairline closes the block off from the spec under it */
+.block[data-place="live"],
+.block[data-place="back"] {
+  margin-bottom: var(--space-6);
+  padding-bottom: var(--space-6);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: var(--text-doc-4);
+  font-weight: var(--weight-head);
+}
+
+.count {
+  margin-left: var(--space-2);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The retelling is the reviewer's words, so it reads as a quote: a rule on the left */
+.retelling {
+  max-width: var(--measure);
+  margin: 0;
+  padding-left: var(--space-5);
+  border-left: var(--space-1) solid var(--color-border-strong);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
+}
+
+.retelling[data-place="home"] {
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+}
+
+.note {
+  max-width: var(--measure);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.waiting {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.error {
+  max-width: var(--measure);
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.none {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One difference: the brief's words over the spec's. A settled one is quiet; an open one takes the needs-you tint,
+   never the lamp, since the coupon track's stub already lights the lane. */
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--measure);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.item[data-settled="false"] {
+  border-color: var(--color-needs-you-border);
+  background: var(--color-needs-you-bg);
+}
+
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+  color: var(--color-text-secondary);
+}
+
+.item[data-settled="false"] .itemHead {
+  color: var(--color-needs-you-text);
+}
+
+.itemPart {
+  color: var(--color-text);
+}
+
+.item[data-settled="false"] .itemPart {
+  color: inherit;
+}
+
+.state {
+  margin-left: auto;
+  font-size: var(--text-sm);
+}
+
+.item[data-settled="false"] .state {
+  font-weight: var(--weight-semibold);
+}
+
+.words {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.words dt {
+  color: var(--color-text-muted);
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+}
+
+.words dd {
+  margin: 0;
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
+}
+
+.why {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+/* On Home, inside the grey section: the items stand on the surface, at the entry's body size */
+.list[data-place="home"] .item {
+  background: var(--color-surface);
+}
+
+.list[data-place="home"] .item[data-settled="false"] {
+  background: var(--color-needs-you-bg);
+}
+
+.list[data-place="home"] .words dd {
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+}

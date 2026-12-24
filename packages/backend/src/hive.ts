@@ -17,7 +17,7 @@ import type {
   AmendmentInfo, AnswerBody, BoardResponse, Brief, Bug, CardDetail, CardHistory, CardSummary, CardWaiting, ChatAuthor, ChatItem, CheckRound, ErrorAction,
   AcceptBody, ExplainedIssue, FeedbackBody, FileChange, FileMatches, FileSource, ForYouChat, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
   LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, MockupVersion, PendingItem, Plan, ProjectColor, ProjectIcon, ProjectIdeas, ProjectRemoval, ProjectsResponse,
-  ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, TickMark, TryItRound,
+  ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, SpecRetelling, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, StatsView, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
   RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
   SeedRun, TesterRound, BriefResult, CardResult, CardResultView, ForYouResult, OwedStep, ResultOutput, ResultStep, StepRecord, StepRun,
@@ -31,14 +31,16 @@ import {
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
   howToVerify, whatYouGet, PROJECT_ICONS, fillSlots, NO_BRIEF, resultOf, goesToPath, nextStep, owedSteps,
   runsAfterLandingReason, landOwedQuestion, LAND_UNTESTED_QUESTION, setupUnfinished, UNCOMMITTED_IN_TRY_IT, STEP_FLAG, PICK_FIRST, versionCount, stoppedBy,
-  DROP_KEEP_DAYS,
+  DROP_KEEP_DAYS, openDifferences,
 } from "@hive/shared";
 import {
   CHECK_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterCheckPasses, laneAfterOwed,
   laneAfterJudging, laneAfterAnswers, laneAfterEmptyPlan, laneAfterLanding, laneAfterPlan, laneAfterSendBack, roundBugs, seederPlan, testerPlan,
   type IssueFate,
 } from "./board/moves";
-import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, questionLine, waitsForYou, whatItWants } from "./board/forYou";
+import {
+  entryApp, entryOnce, entrySays, entryWhatYouGet, forYouActions, openStart, questionLine, waitsForYou, whatItWants,
+} from "./board/forYou";
 import { LOOP, chainCards, parkWaitTarget, waitLink, waitLinks, waitPickRefusal } from "./board/waits";
 import { setupOrder, setupPlaces } from "./board/setupQueue";
 import {
@@ -76,7 +78,7 @@ import type {
   TrustProbe, TurnOutcome, TurnUsage,
 } from "./sessions/types";
 import { ImageStore } from "./images/store";
-import { readSpec, reviewState, SpecWatch, specPathFor } from "./spec";
+import { readSpec, reviewState, sameSpecText, SpecWatch, specPathFor } from "./spec";
 import { reviewNote } from "./spec/reviewNote";
 import { MARKED_DONE_SAID, recordLine, verifierSaid } from "./spec/record";
 import {
@@ -2072,7 +2074,7 @@ export class Hive {
     if (!copy || typeof copy.data?.text !== "string") return null;
     return {
       path: String(copy.data.path ?? card.specPath ?? ""), text: copy.data.text, review: "fresh", signoffAfterReview: false,
-      signoffAfterAnswers: false,
+      signoffAfterAnswers: false, retelling: this.retellingOf(card, copy.data.text),
     };
   }
 
@@ -2080,7 +2082,18 @@ export class Hive {
     const text = card.landed && !card.worktreePath && card.specPath ? this.landedSpecs.get(card.id) : undefined;
     return text === undefined
       ? null
-      : { path: card.specPath!, text, review: "fresh", signoffAfterReview: false, signoffAfterAnswers: false };
+      : {
+          path: card.specPath!, text, review: "fresh", signoffAfterReview: false, signoffAfterAnswers: false,
+          retelling: this.retellingOf(card, text),
+        };
+  }
+
+  /**
+   * The card's stored retelling for a spec text read without its file's hash, such as a landed or dropped copy:
+   * `current` while the text is the one the reviewer read, compared as LF and as CRLF.
+   */
+  private retellingOf(card: CardRow, text: string): SpecRetelling | null {
+    return card.retelling ? { text: card.retelling.text, current: sameSpecText(text, card.retelling.hash) } : null;
   }
 
   /**
@@ -3012,10 +3025,11 @@ export class Hive {
         const owed = card.lane === "tryit" || card.lane === "ship"
           ? owedOf(card.result, card.stepRuns, this.checkLeftOut(card), card.landed !== null)
           : null;
+        const says = entrySays(card.lane, spec, card.lane === "spec" && !!this.openAmendment(card));
         const { kind, text } = whatItWants({
           lane: card.lane, pending, lastChat: lastChat ?? undefined, review: spec?.review ?? null,
           turnStatus: card.turnStatus, waitsFor: links, owed, landedCommit: card.landed?.commit ?? null,
-          versions: card.lane === "mockup" ? versionCount(card.mockup) : undefined,
+          versions: card.lane === "mockup" ? versionCount(card.mockup) : undefined, says,
         });
         // The Ship plan is never read here: it needs git on every reload, and the confirm row reads it instead.
         const input: LaneActionInput = {
@@ -3057,6 +3071,7 @@ export class Hive {
           whatYouGet: entryWhatYouGet(card.lane, card.brief, spec),
           idea: card.lane === "ideas" ? card.ideaText : null,
           result: (card.lane === "tryit" || card.lane === "ship") ? this.forYouResult(card, owed) : null,
+          says,
         };
       });
     // listCards is oldest card first, and the sort is stable, so equal times keep that order.
@@ -3484,7 +3499,13 @@ export class Hive {
       this.watch.unwatch(cardId);
       // The hive's copy of the spec as this Spec visit leaves it, written with the move, so a Done card keeps every
       // version it signed off (docs/specs/2026-12-01-a-card-s-lane-history-with-times.md, The spec of a Spec visit).
-      const { text } = readSpec(card.worktreePath!, card.specPath!);
+      const { text, hash: copyHash } = readSpec(card.worktreePath!, card.specPath!);
+      // Outside an amendment the copy keeps the reviewer's retelling as it stood, current or not; an amendment's copy
+      // leaves the key out (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, History).
+      const stored = this.requireCard(cardId).retelling;
+      const retold = amendment
+        ? {}
+        : { retelling: stored ? { text: stored.text, current: copyHash === stored.hash } : null };
       // Keeper fix rounds count from sign-off (docs/specs/2026-11-28-spec-keeper.md, After the batch).
       // The move ends a Review & sign off request in the same update (docs/specs/2026-11-29-review-sign-off.md).
       // Straight to Build, Check's rounds start over, as a new plan starts them.
@@ -3503,7 +3524,7 @@ export class Hive {
           lane: to, keeperRounds: 0, signoffAfterReview: false, ...(to === "build" ? { check: null } : {}),
           ...(pause ? { paused: pause } : {}), result,
         });
-        if (text !== null) this.db.addEvent(cardId, "spec", { path: card.specPath!, text }, randomUUID());
+        if (text !== null) this.db.addEvent(cardId, "spec", { path: card.specPath!, text, ...retold }, randomUUID());
       });
       this.emitResult(cardId);
       if (amendment) {
@@ -4615,6 +4636,8 @@ export class Hive {
           smallBugsSent: [],
           // The result and its runs belong to the earlier start's spec (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md).
           result: null, stepRuns: {},
+          // So does the reviewer's retelling (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md).
+          retelling: null,
           // It joins the cards the idea waited for before Start: those are on main, and the product owner reads them
           // again on the new start (docs/specs/2026-12-10-ideas-that-wait-for-several-cards-across.md, Open questions).
           ...(target ? { waitsFor: [...new Set([...card.waitsFor, target.id])] } : {}),
@@ -5672,6 +5695,8 @@ export class Hive {
             "```diff",
             amendmentDiff.trim() || "(no change)",
             "```",
+            "",
+            "An amendment's review has no retelling: send it empty.",
           ]
         : []),
     ].join("\n");
@@ -5702,6 +5727,13 @@ export class Hive {
       this.addNote(cardId, "spec", "The spec changed during the review, so its findings may not fit. Press Review again.");
       return;
     }
+    // The retelling of the text the reviewer read, with or without findings; an amendment's review stores none
+    // (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, The reviewer's retelling).
+    const retelling = report.retelling.trim();
+    if (retelling && !this.openAmendment(card)) {
+      this.db.updateCard(cardId, { retelling: { text: retelling, hash, at: new Date().toISOString() } });
+      this.refreshSpec(cardId);
+    }
     if (report.findings.length === 0) {
       this.db.updateCard(cardId, { reviewedSpecHash: hash });
       // With a Review & sign off request, the sign-off note follows instead (docs/specs/2026-11-29-review-sign-off.md).
@@ -5726,6 +5758,7 @@ export class Hive {
       this.startTurn(cardId, writer.id, findingsMessage(report.findings, {
         signoff: card.signoffAfterReview,
         decides: (card.size?.size === "minor" || card.size?.size === "small") && !card.result && !this.openAmendment(card),
+        amendment: !!this.openAmendment(card),
       }), options);
     } catch (error) {
       this.db.updateCard(cardId, { reviewApplying: false });
@@ -7450,7 +7483,8 @@ export class Hive {
     // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, The result, in the brief and the spec).
     const before = this.requireCard(cardId);
     if (before.specPath && before.worktreePath) {
-      const parsed = resultOf(readSpec(before.worktreePath, before.specPath).text);
+      const { text } = readSpec(before.worktreePath, before.specPath);
+      const parsed = resultOf(text);
       const asks = "error" in parsed ? [] : stepAsks(before.result, parsed);
       if (asks.length > 0) {
         const amendment = this.openAmendment(before);
@@ -7462,6 +7496,21 @@ export class Hive {
         const changes = [yes && `no longer waits for your yes on ${yes}`, inBuild && `now runs ${inBuild} in Build`]
           .filter(Boolean).join(" and ");
         this.addNote(cardId, "spec", `The spec ${changes}, so Sign off is yours. Read the change before you sign off.`);
+        this.refreshSpec(cardId);
+        this.emitCard(cardId);
+        return;
+      }
+      // A difference from the brief you didn't settle, or no list that reads, keeps Review & sign off and Send & sign
+      // off from signing off by themselves; an amendment's own sign-off doesn't read the list, and nor does Sign off
+      // (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, The gate).
+      const open = this.openAmendment(before) ? 0 : openDifferences(text);
+      if (open !== 0) {
+        this.db.updateCard(cardId, { signoffAfterReview: false, signoffAfterAnswers: false });
+        this.addNote(cardId, "spec", typeof open === "number"
+          ? `The spec differs from the brief on ${open === 1 ? "1 point" : `${open} points`} you didn't settle, so Sign ` +
+            "off is yours."
+          : `The spec doesn't list its differences from the brief, so Sign off is yours. ${open.error} Read the spec, ` +
+            "then press Sign off.");
         this.refreshSpec(cardId);
         this.emitCard(cardId);
         return;
@@ -13912,8 +13961,10 @@ export class Hive {
       }),
       signoffAfterReview: card.signoffAfterReview,
       signoffAfterAnswers: card.signoffAfterAnswers,
+      retelling: card.retelling ? { text: card.retelling.text, current: hash === card.retelling.hash } : null,
     };
-    const key = `${hash}|${spec.review}|${spec.signoffAfterReview}|${spec.signoffAfterAnswers}`;
+    const key = `${hash}|${spec.review}|${spec.signoffAfterReview}|${spec.signoffAfterAnswers}|` +
+      `${spec.retelling?.current ?? ""}|${spec.retelling?.text ?? ""}`;
     if (this.lastSpec.get(cardId) !== key) {
       this.lastSpec.set(cardId, key);
       this.deps.hub.emit({ type: "spec.updated", cardId, spec });

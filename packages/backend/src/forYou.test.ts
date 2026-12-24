@@ -10,7 +10,9 @@ import type {
   AppProcess, Brief, CardState, ChatItem, ErrorAction, Lane, LaneActionInput, OnceProcess, PendingItem, Question,
   SetupReport, StartCommand, WaitLink,
 } from "@hive/shared";
-import { entryApp, entryOnce, entryWhatYouGet, forYouActions, openStart, questionLine, waitsForYou, whatItWants } from "./board/forYou";
+import {
+  entryApp, entryOnce, entrySays, entryWhatYouGet, forYouActions, openStart, questionLine, waitsForYou, whatItWants,
+} from "./board/forYou";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
@@ -404,6 +406,53 @@ describe("what you get", () => {
   });
 });
 
+// docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, Home
+describe("what the spec really says, on Home", () => {
+  const item = (part: string, end: string) =>
+    `- **${part}**\n  - Brief: 8 to 24 pt.\n  - Spec: 8 to 32 pt.\n  - ${end}\n`;
+  const OPEN = item("What done looks like", "Why: Some printers print larger.");
+  const SETTLED = item("Out of scope", "Settled: You asked for it in the Spec chat.");
+  const text = (section: string) => `# Font\n\nThe spec.\n\n${section}`;
+  const list = (...items: string[]) => text(`## Differences from the brief\n\n${items.join("")}`);
+  const retelling = { text: "It adds a size per printer.", current: true };
+  const line = (specText: string) =>
+    whatItWants({ lane: "spec", pending: null, lastChat: undefined, review: "fresh", says: entrySays("spec", { text: specText }, false) });
+
+  it("names the differences you didn't settle in a fresh review's line, and keeps the kind", () => {
+    expect(line(list(OPEN, SETTLED))).toEqual({ kind: "sign-off", text: "Reviewed. 1 difference from the brief isn't settled." });
+    expect(line(list(OPEN, OPEN, SETTLED))).toEqual({
+      kind: "sign-off", text: "Reviewed. 2 differences from the brief aren't settled.",
+    });
+    expect(line(text(""))).toEqual({ kind: "sign-off", text: "Reviewed. The spec doesn't list its differences from the brief." });
+  });
+
+  it("keeps today's line with every difference settled, with None. and without the list's data", () => {
+    const today = { kind: "sign-off", text: "Reviewed. Sign off, or reply to the spec writer." };
+    expect(line(list(SETTLED))).toEqual(today);
+    expect(line(text("## Differences from the brief\n\nNone.\n"))).toEqual(today);
+    expect(whatItWants({ lane: "spec", pending: null, lastChat: undefined, review: "fresh" })).toEqual(today);
+    expect(whatItWants({ lane: "spec", pending: null, lastChat: undefined, review: "fresh", says: null })).toEqual(today);
+  });
+
+  it("carries the retelling and the parse for a written Spec card, and nothing elsewhere", () => {
+    expect(entrySays("spec", { text: list(OPEN), retelling }, false)).toEqual({
+      retelling,
+      differences: {
+        items: [{ part: "What done looks like", brief: "8 to 24 pt.", spec: "8 to 32 pt.", settled: null, why: "Some printers print larger." }],
+      },
+    });
+    expect(entrySays("spec", { text: text("") }, false)).toEqual({
+      retelling: null, differences: { error: "The spec has no `## Differences from the brief` section." },
+    });
+    expect(entrySays("spec", { text: null, retelling }, false)).toBeNull();
+    expect(entrySays("spec", null, false)).toBeNull();
+    expect(entrySays("spec", { text: list(OPEN), retelling }, true)).toBeNull();
+    for (const lane of ["ideas", "refine", "mockup", "plan", "build", "check", "tryit", "ship", "done"] as Lane[]) {
+      expect(entrySays(lane, { text: list(OPEN), retelling }, false)).toBeNull();
+    }
+  });
+});
+
 function cardRow(id: string, projectId: string, lane: Lane, state: Exclude<CardState, "paused" | "stopped">) {
   return {
     id, projectId, title: `Card ${id}`, ideaTitle: "x", ideaText: "x", lane, state, branch: null, worktreePath: null, brief: null,
@@ -574,6 +623,41 @@ describe("Hive.forYou", () => {
 
     writeFileSync(specFile, withResult("# Printer font size\n\nChanged by hand.\n"));
     expect(listed()[0]).toMatchObject({ kind: "review-again" });
+  });
+
+  // docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md, Home
+  it("carries a Spec entry's retelling and differences, and names an open one in the line", async () => {
+    const { id, po, worktree } = await inRefine();
+    await po.request.hiveTools!.writeBrief!(brief);
+    po.handlers.onSessionCreated();
+    await po.end();
+    await hive.good(id, { skipMockup: true });
+    const writer = runner.last;
+    const specFile = join(worktree, hive.card(id).spec!.path);
+    const open = "## Differences from the brief\n\n- **Out of scope**\n  - Brief: Fonts stay.\n  - Spec: Fonts change.\n  - Why: Labels.\n";
+    writeFileSync(specFile, withResult(`# Printer font size\n\n${open}`));
+    writer.handlers.onSessionCreated();
+    await writer.end();
+    expect(hive.forYou().items[0]!.says).toEqual({
+      retelling: null,
+      differences: { items: [{ part: "Out of scope", brief: "Fonts stay.", spec: "Fonts change.", settled: null, why: "Labels." }] },
+    });
+
+    hive.review(id);
+    await runner.last.end({
+      kind: "ok", report: { status: "done", blockedReason: null, summary: "", retelling: "It changes the fonts.", findings: [] },
+    });
+    expect(hive.forYou().items[0]).toMatchObject({
+      kind: "sign-off", text: "Reviewed. 1 difference from the brief isn't settled.",
+      says: { retelling: { text: "It changes the fonts.", current: true } },
+    });
+  });
+
+  it("carries no says outside Spec", async () => {
+    const { po } = await inRefine();
+    po.handlers.onSessionCreated();
+    await po.end();
+    expect(hive.forYou().items[0]).toMatchObject({ card: { lane: "refine" }, says: null });
   });
 
   // docs/specs/2026-12-01-what-you-get-on-home-s-refine-and-spec-e.md: what a Refine or Spec entry carries, from

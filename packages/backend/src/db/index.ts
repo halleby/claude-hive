@@ -303,6 +303,9 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // A Dropped card: when, from which lane, and when the sweep deleted its branches, as JSON; null for any other card
   // (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Stored data).
   { table: "cards", column: "dropped", type: "TEXT" },
+  // The blind reviewer's retelling of the spec, with the hash of the text it read, as JSON (`CardRetelling`)
+  // (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md).
+  { table: "cards", column: "retelling", type: "TEXT" },
   { table: "issues", column: "status", type: "TEXT NOT NULL DEFAULT 'open'" },
   { table: "issues", column: "recommendation", type: "TEXT" },
   { table: "issues", column: "repeats", type: "TEXT" },
@@ -741,6 +744,18 @@ export interface CardRow {
   result: CardResult | null;
   /** Each step's run, keyed by the step's one-line name, as `ticks` is by a bullet's; empty while none ran. */
   stepRuns: Record<string, StepRun>;
+  /**
+   * The last fresh review's retelling of the spec, outside an amendment, and the hash of the text it read; null before
+   * one, and after Park (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md).
+   */
+  retelling: CardRetelling | null;
+}
+
+/** The reviewer's retelling as the card stores it: `hash` is the spec text it read, `at` when the review ended. */
+export interface CardRetelling {
+  text: string;
+  hash: string;
+  at: string;
 }
 
 export interface SessionRow {
@@ -1435,6 +1450,7 @@ export class HiveDb {
       | "ticks"
       | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
       | "parkedAt" | "pauseBeforePlanner" | "result" | "stepRuns" | "dropped" | "docsConflict" | "binned" | "landPressed"
+      | "retelling"
     > & { chatId?: string | null; waitsFor?: string[] },
   ): void {
     const at = now();
@@ -1486,7 +1502,7 @@ export class HiveDb {
       ticks: "tryit_ticks", waiting: "waiting", turnStatus: "turn_status", waitsFor: "waits",
       size: "size", route: "route", paused: "paused", checkRun: "check_run", seed: "seed", smallBugsSent: "small_bugs_sent",
       parkedAt: "parked_at", pauseBeforePlanner: "pause_before_planner", result: "result", stepRuns: "step_runs",
-      dropped: "dropped", docsConflict: "docs_conflict", landPressed: "land_pressed",
+      dropped: "dropped", docsConflict: "docs_conflict", landPressed: "land_pressed", retelling: "retelling",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -1496,7 +1512,7 @@ export class HiveDb {
       sets.push(`${col} = ?`);
       if (["brief", "plan", "build", "check", "setup", "landing", "landed", "checklist", "judging", "keeperFixes", "mockup",
         "sendBack", "ticks", "waiting", "turnStatus", "size", "route", "paused", "checkRun", "seed", "smallBugsSent", "result",
-        "stepRuns", "dropped"].includes(key)) {
+        "stepRuns", "dropped", "retelling"].includes(key)) {
         values.push(value ? JSON.stringify(value) : null);
       }
       else if (["reviewApplying", "appStopped", "shipAfterCheck", "blockJudged", "signoffAfterReview",
@@ -2624,6 +2640,7 @@ function toCard(r: any): CardRow {
     paused: r.paused ? JSON.parse(r.paused) : null,
     result: r.result ? JSON.parse(r.result) : null, stepRuns: readStepRuns(r.step_runs),
     dropped: parseJson<CardDropInfo>(r.dropped) ?? null,
+    retelling: parseJson<CardRetelling>(r.retelling) ?? null,
   };
 }
 

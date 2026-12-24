@@ -62,6 +62,8 @@ Writing it for the person:
 
 Changing the spec:
 - For each issue you judge `spec-wrong` and `minor`, and that isn't a repeat, edit the spec so that it reads true.
+- When you change a point that `## Differences from the brief` lists, keep its `Spec:` line true to the body. Change
+  nothing else in the list.
 - For every change, add one line to a `## Amendments` section at the end of the spec, creating it if it isn't there:
   `- YYYY-MM-DD: <what changed>. <why, in one line>.`
 - Change nothing else in the spec for any other verdict, and change no other file.
