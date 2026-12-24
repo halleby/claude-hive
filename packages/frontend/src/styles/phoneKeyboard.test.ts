@@ -25,7 +25,7 @@ describe("phone keyboard", () => {
   });
 
   it("scrolls the fields above the buttons on a phone, and gives the box no layout of its own above 40rem", () => {
-    for (const path of ["NewIdea", "IdeaDraftForm", "PhaseListForm"]) {
+    for (const path of ["NewIdea", "PhaseListForm"]) {
       const source = stylesheets[`../components/${path}.module.css`]!;
       expect(source, path).toMatch(/\.fields\s*\{\s*display:\s*contents/);
       const phone = source.slice(source.indexOf("@media (max-width: 40rem)"));
@@ -35,11 +35,20 @@ describe("phone keyboard", () => {
     }
   });
 
+  // The chat's column caps the form's height, so its fields can be taller than the form in a wide window too.
+  it("scrolls the idea form's fields above the buttons at every width", () => {
+    const source = stylesheets["../components/IdeaDraftForm.module.css"]!;
+    expect(source).toMatch(/\.fields\s*\{[^}]*min-height:\s*0;\s*overflow-y:\s*auto/);
+    expect(source).toMatch(/\.fields > \*\s*\{\s*flex-shrink:\s*0/);
+    expect(source).toMatch(/\.actions\s*\{[^}]*flex-shrink:\s*0/);
+  });
+
   // The global focus ring stands outside each field; a scrolling box with no padding clips it on every tap.
   it("pads the scrolling fields box by the focus ring, where the fields sit straight in it", () => {
+    // The idea form's fields scroll at every width, so its rules stand outside the phone's block.
     for (const path of ["NewIdea", "IdeaDraftForm"]) {
       const source = stylesheets[`../components/${path}.module.css`]!;
-      const phone = source.slice(source.indexOf("@media (max-width: 40rem)"));
+      const phone = path === "NewIdea" ? source.slice(source.indexOf("@media (max-width: 40rem)")) : source;
       expect(phone, path).toMatch(/\.fields\s*\{[^}]*padding:\s*calc\(var\(--focus-width\) \+ var\(--focus-offset\)\)/);
       expect(phone, path).toMatch(/\.fields\s*\{[^}]*margin-inline:\s*calc\(-1 \* \(var\(--focus-width\) \+ var\(--focus-offset\)\)\)/);
     }

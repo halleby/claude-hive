@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { joinImages, splitImages, type IdeaDraft, type WaitLink } from "@hive/shared";
+import { joinImages, splitImages, type IdeaDraft, type ScratchFiles, type WaitLink } from "@hive/shared";
 import { api } from "../api/client";
 import { useKeepFieldInView } from "./keepFieldInView";
 import { waitIds } from "./waitPicks";
 import { WaitsForPicker } from "./WaitsForPicker";
+import { ChatPicturePicker } from "./ChatFiles";
 import { ImageField } from "./ImageTray";
 import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { Button } from "./ui/Button";
@@ -13,7 +14,7 @@ import { TextField } from "./ui/TextField";
 
 /** The draft form, in the chat column under the log: Title, Idea, Add and Cancel. Its text is local; a ready draft fills it, a failed one leaves it empty. */
 export function IdeaDraftForm({
-  projectId, chatId, draft, onChanged, chatImages = 0,
+  projectId, chatId, draft, onChanged, chatImages = 0, chatFiles = null,
 }: {
   projectId: string;
   chatId: string;
@@ -21,6 +22,8 @@ export function IdeaDraftForm({
   onChanged: () => void;
   /** How many images the chat's messages hold: they go with the idea, in its copy of the chat. */
   chatImages?: number;
+  /** What the chat's folder holds: its pictures can go into the idea. */
+  chatFiles?: ScratchFiles | null;
 }) {
   const textId = useId();
   const tray = useImageTray();
@@ -156,6 +159,7 @@ export function IdeaDraftForm({
             onChange={(e) => setText(e.target.value)}
           />
         </ImageField>
+        <ChatPicturePicker chatId={chatId} listing={chatFiles} tray={tray} disabled={locked} />
         {tray.busy ? <p className={styles.note}>{WAIT_FOR_IMAGES}</p> : null}
         {chatImages > 0 && !startFailed ? (
           <p className={styles.note}>

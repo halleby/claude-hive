@@ -2,11 +2,12 @@
 // (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md). Its own small turn loop on the session runner,
 // mirroring Hive.startTurn and deliver: nothing here knows about lanes, cards' sessions or For you.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  FILES_PER_REPLY, filesMadeLine, IDEA_DRAFTING, PHASES_DRAFTING, commandWord, ideaDraftBlock, isTalk, takeFollowUp, type CardSummary, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
+  FILES_PER_REPLY, filesMadeLine, IDEA_DRAFTING, IMAGES_PER_BOX, PHASES_DRAFTING, commandWord, ideaDraftBlock, isScratchImage, isTalk,
+  joinImages, takeFollowUp, type CardSummary, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
   type ProjectChatList, type ProjectChatSummary, type RestartHeld, type RestartRunning, type Rulebook,
   type ScratchFiles,
 } from "@hive/shared";
@@ -19,6 +20,7 @@ import {
   toQuestions, type HeldWhy,
 } from "../hive";
 import { ImageStore } from "../images/store";
+import { drawSvg } from "../preview/mockupShot";
 import type { RestartGate } from "../restart/gate";
 import type { LimitHold } from "../usage/limitHold";
 import type { HiveTools, Role, RunningTurn, SessionRunner, ToolDecision, TurnOutcome } from "../sessions/types";
@@ -73,6 +75,8 @@ export interface ProjectChatsDeps {
    * folder; without it, a chat makes no files.
    */
   filesDir?: string;
+  /** Draws an SVG as a PNG, for an idea's pictures: `drawSvg` in the installed browser unless a test says otherwise. */
+  drawSvg?: (svg: Buffer) => Promise<Buffer>;
 }
 
 /** The tools of a project chat beside add_idea, bound to the chat. */
@@ -219,6 +223,34 @@ export class ProjectChats {
   files(chatId: string): ScratchFiles {
     this.requireChat(chatId);
     return this.folders?.files(chatId) ?? { files: [], more: 0, stopped: false };
+  }
+
+  /**
+   * An idea's words with pictures of the chat's folder, stored as pasted images are, so every session that reads the idea
+   * sees them. An SVG goes in as a PNG, since a session reads none.
+   */
+  private async withPictures(chatId: string, text: string, paths: readonly string[] = []): Promise<string> {
+    if (paths.length > IMAGES_PER_BOX) throw new HttpError(400, `An idea takes ${IMAGES_PER_BOX} pictures at most.`);
+    // Every path is looked up first, so a wrong one stores nothing.
+    const files = paths.map((path) => {
+      const found = isScratchImage(path) ? this.file(chatId, path) : null;
+      if (!found) throw new HttpError(404, `There's no picture ${path} in your scratch folder.`);
+      return { path, file: join(found.root, found.file) };
+    });
+    const ids: string[] = [];
+    for (const { path, file } of files) {
+      const bytes = readFileSync(file);
+      if (!/\.svg$/i.test(path)) {
+        ids.push(this.images.add(bytes).id);
+        continue;
+      }
+      const png = await (this.deps.drawSvg ?? drawSvg)(bytes).catch((error: unknown) => {
+        this.log(`Drawing ${path} of chat ${chatId} failed: ${String(error)}`);
+        throw new HttpError(422, `${path} couldn't be drawn. Save it as a PNG, or add the idea without it.`);
+      });
+      ids.push(this.images.add(png).id);
+    }
+    return joinImages(text, ids);
   }
 
   /** One file of the chat's folder to serve or read, or null. */
@@ -824,8 +856,8 @@ export class ProjectChats {
     let starts = 0; // this turn's, a start under way included: the tools are bound anew for every turn
     return {
       ...(addIdea ? {
-        addIdea: ({ title, text, waitsFor }) => answer("add_idea", "Not added", () => {
-          const card = addIdea(chatId, title, text, waitsFor);
+        addIdea: ({ title, text, waitsFor, images }) => answer("add_idea", "Not added", async () => {
+          const card = addIdea(chatId, title, await this.withPictures(chatId, text, images), waitsFor);
           const project = this.db.getProject(card.projectId)?.name ?? "";
           const waits = card.waitsFor.map((link) => `“${link.title}”`).join(", ");
           return `Added the idea “${card.title}” to the Ideas lane of ${project}.${waits ? ` It waits for ${waits}.` : ""}`;
@@ -834,7 +866,11 @@ export class ProjectChats {
       ...(others ? {
         listCards: () => answer("list_cards", "Not listed", () => others.listCards()),
         readCard: (input) => answer("read_card", "Not read", () => others.readCard(input)),
-        addPhases: (input) => answer("add_phases", "Not added", () => others.addPhases(input)),
+        addPhases: (input) => answer("add_phases", "Not added", async () => {
+          const phases: { title: string; text: string }[] = [];
+          for (const { title, text, images } of input.phases) phases.push({ title, text: await this.withPictures(chatId, text, images) });
+          return others.addPhases({ ...input, phases });
+        }),
         startIdea: (input) => answer("start_idea", "Not started", async () => {
           if (starts >= STARTS_PER_TURN) {
             throw new HttpError(409, `This turn has started ${STARTS_PER_TURN} ideas, the most for one turn. Tell the person which are left.`);

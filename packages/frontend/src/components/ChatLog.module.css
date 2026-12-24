@@ -107,3 +107,9 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+@media (max-width: 40rem) {
+  .outputMore {
+    min-height: var(--target-touch);
+  }
+}

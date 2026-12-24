@@ -1,9 +1,10 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import type { ProjectChatSummary } from "@hive/shared";
+import { scratchDeleteLine, type ProjectChatSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { ago } from "./ago";
 import { useStackedWidth } from "./phone";
+import { SideFold } from "./SideFold";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { Panel } from "./ui/Panel";
@@ -38,6 +39,14 @@ function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; c
   // Its reply you haven't seen: the dot, and its title in bold. Not on the chat you have open, which reads it.
   const replied = chat.unread === true && !current;
   const [error, setError] = useState<string | null>(null);
+  // What goes with the chat, counted when you ask, since the folder changes while a chat works. No count, no line.
+  const [files, setFiles] = useState("");
+
+  function ask() {
+    setConfirming(true);
+    setFiles("");
+    api.chatFiles(chat.id).then((listing) => setFiles(scratchDeleteLine(listing)), () => {});
+  }
 
   function cancel() {
     setConfirming(false);
@@ -79,14 +88,14 @@ function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; c
         {chat.state === "asking" ? <AskingMark /> : null}
         {replied ? <UnreadDot className={styles.unread} label={REPLIED} /> : null}
         {confirming ? null : (
-          <Button size="sm" variant="ghost" className={styles.delete} aria-label={`Delete ${chat.title}`} onClick={() => setConfirming(true)}>
+          <Button size="sm" variant="ghost" className={styles.delete} aria-label={`Delete ${chat.title}`} onClick={ask}>
             Delete
           </Button>
         )}
       </div>
       {confirming ? (
         <div className={styles.confirm} role="group" aria-label="Delete this chat" data-takes-escape>
-          <p>Delete this chat? Ideas made from it keep their copy.</p>
+          <p>Delete this chat? Ideas made from it keep their copy.{files ? ` ${files}` : null}</p>
           <div className={styles.actions}>
             <Button compact variant="danger" disabled={deleting} onClick={() => void remove()}>
               {deleting ? "Deleting…" : "Delete"}
@@ -112,10 +121,6 @@ function ChatRow({ projectId, chat, current, onDeleted }: { projectId: string; c
  */
 export function ProjectChatList({ projectId, chats, currentId, onDeleted }: Props) {
   const stacked = useStackedWidth();
-  const [open, setOpen] = useState(false);
-  const bodyId = useId();
-  useEffect(() => setOpen(false), [currentId]);
-
   const list =
     chats.length > 0 ? (
       <ul className={styles.list}>
@@ -130,29 +135,20 @@ export function ProjectChatList({ projectId, chats, currentId, onDeleted }: Prop
     return <Panel title="Chats">{list}</Panel>;
   }
   return (
-    <Panel className={styles.fold}>
-      <h2 className={styles.foldTitle}>
-        <button
-          type="button"
-          className={styles.foldHead}
-          aria-expanded={open}
-          aria-controls={bodyId}
-          onClick={() => setOpen((was) => !was)}
-        >
-          <Icon name="controls.fold" className={styles.chevron} />
-          Chats
-          <span className={styles.foldSummary}>{chats.find((chat) => chat.id === currentId)?.title ?? "New chat"}</span>
-          {chats.some((chat) => chat.state === "asking") ? (
-            <AskingMark />
-          ) : chats.some((chat) => chat.unread && chat.id !== currentId) ? (
-            <UnreadDot className={styles.unread} label={REPLIED} />
-          ) : null}
-          <span className={styles.foldCount}>{chats.length}</span>
-        </button>
-      </h2>
-      <div id={bodyId} className={styles.foldBody} hidden={!open}>
-        {open ? list : null}
-      </div>
-    </Panel>
+    <SideFold
+      title="Chats"
+      summary={chats.find((chat) => chat.id === currentId)?.title ?? "New chat"}
+      mark={
+        chats.some((chat) => chat.state === "asking") ? (
+          <AskingMark />
+        ) : chats.some((chat) => chat.unread && chat.id !== currentId) ? (
+          <UnreadDot className={styles.unread} label={REPLIED} />
+        ) : null
+      }
+      count={chats.length}
+      closeOn={currentId}
+    >
+      {list}
+    </SideFold>
   );
 }

@@ -404,7 +404,7 @@ describe("Hive.roles()", () => {
     expect(chat).toMatchObject({ report: null, extras: [], taskTools: false });
     expect(chat.tools.map((t) => t.name)).toEqual(["list_cards", "read_card", "add_idea", "add_phases", "start_idea", "edit_idea"]);
     const input = chat.tools.find((t) => t.name === "add_idea")!.input as { properties: Record<string, unknown> };
-    expect(Object.keys(input.properties)).toEqual(["title", "text", "waitsFor"]);
+    expect(Object.keys(input.properties)).toEqual(["title", "text", "waitsFor", "images"]);
     expect(chat.instructions).toContain("AskUserQuestion");
     expect(chat.instructions).toContain("Never change the repo.");
     expect(chat.instructions).toContain("Your scratch folder is outside the repo");

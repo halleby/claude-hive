@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { joinImages, type IdeaDraft, type WaitLink } from "@hive/shared";
+import { joinImages, type IdeaDraft, type ScratchFiles, type WaitLink } from "@hive/shared";
 import { api } from "../api/client";
 import { useKeepFieldInView } from "./keepFieldInView";
 import { Icon } from "./ui/Icon";
 import { waitIds } from "./waitPicks";
 import { WaitsForPicker } from "./WaitsForPicker";
+import { ChatPicturePicker } from "./ChatFiles";
 import { ImageField } from "./ImageTray";
 import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { Button } from "./ui/Button";
@@ -28,7 +29,7 @@ interface Item {
  * ready draft fills the list, and a failed one leaves one empty phase under its reason.
  */
 export function PhaseListForm({
-  projectId, chatId, draft, onChanged, chatImages = 0,
+  projectId, chatId, draft, onChanged, chatImages = 0, chatFiles = null,
 }: {
   projectId: string;
   chatId: string;
@@ -36,6 +37,8 @@ export function PhaseListForm({
   onChanged: () => void;
   /** How many images the chat's messages hold: they go with each idea, in its copy of the chat. */
   chatImages?: number;
+  /** What the chat's folder holds: its pictures can go into a phase. */
+  chatFiles?: ScratchFiles | null;
 }) {
   const formRef = useRef<HTMLDivElement>(null);
   const nextKey = useRef(0);
@@ -165,6 +168,8 @@ export function PhaseListForm({
                 <PhaseText
                   n={n}
                   projectId={projectId}
+                  chatId={chatId}
+                  chatFiles={chatFiles}
                   value={item.text}
                   drafting={drafting}
                   canAdd={canAdd}
@@ -225,11 +230,13 @@ function fill(draft: IdeaDraft, blank: () => Item): Item[] {
 
 /** One phase's Idea box, with the tray of its own images: it reports the ready ids and the upload state up to the list. */
 function PhaseText({
-  n, projectId, value, drafting, canAdd, onSend, onText, onImages,
+  n, projectId, chatId, chatFiles, value, drafting, canAdd, onSend, onText, onImages,
 }: {
   n: number;
   /** The chat's project: a phase's Idea lists its main's files after @. */
   projectId: string;
+  chatId: string;
+  chatFiles: ScratchFiles | null;
   value: string;
   drafting: boolean;
   canAdd: boolean;
@@ -246,19 +253,22 @@ function PhaseText({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idsKey, tray.busy]);
   return (
-    <ImageField tray={tray} label="Idea" htmlFor={id} className={styles.field} disabled={drafting}>
-      <TextBox
-        id={id}
-        className={styles.control}
-        files={{ source: { projectId, from: "base" }, place: "below" }}
-        aria-label={`Idea of phase ${n}`}
-        rows={3}
-        value={value}
-        disabled={drafting}
-        onSend={onSend}
-        canSend={canAdd}
-        onChange={(e) => onText(e.target.value)}
-      />
-    </ImageField>
+    <>
+      <ImageField tray={tray} label="Idea" htmlFor={id} className={styles.field} disabled={drafting}>
+        <TextBox
+          id={id}
+          className={styles.control}
+          files={{ source: { projectId, from: "base" }, place: "below" }}
+          aria-label={`Idea of phase ${n}`}
+          rows={3}
+          value={value}
+          disabled={drafting}
+          onSend={onSend}
+          canSend={canAdd}
+          onChange={(e) => onText(e.target.value)}
+        />
+      </ImageField>
+      <ChatPicturePicker chatId={chatId} listing={chatFiles} tray={tray} disabled={drafting} />
+    </>
   );
 }

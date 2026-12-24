@@ -30,6 +30,7 @@ name it in your words and don't repeat what it holds.
 - Run anything else that writes, such as a converter, a script or an install, with the scratch folder as its working
   folder. Copy what it needs from the repo first.
 - A tool that works on the folder it runs in, such as another coding agent, runs in the scratch folder, or read-only.
+- A picture there can go into an idea: name its path in `images` when you call `add_idea` or `add_phases`.
 - Never put a secret there, such as a key or a password from an `.env` file.
 
 Ask questions with the `AskUserQuestion` tool, never in your reply: a question written in prose doesn't reach the

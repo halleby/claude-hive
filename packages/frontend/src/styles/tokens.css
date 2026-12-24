@@ -625,6 +625,8 @@
   --image-tray-size: 64px;
   --image-remove-size: 24px;
   --image-sent-size: 96px;
+  /* What a project chat's picture stands on, in every skin and theme: the white a drawing expects */
+  --color-picture-bg: #ffffff;
 
   /* The lane strip on a By project card and a mini tile: lanes passed, the card's own lane, lanes still to come */
   --color-lane-past: color-mix(in srgb, var(--accent) 45%, var(--surface-3));

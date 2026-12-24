@@ -79,3 +79,42 @@ export async function uploadImageFile(file: File): Promise<string> {
   const { id } = await api.uploadImage(data);
   return id;
 }
+
+/** The long edge an SVG is drawn at: large enough to read, whatever size the file gives itself. */
+const SVG_EDGE_MIN = 1000;
+
+/**
+ * A picture of a project chat's folder as a file a tray takes (docs/changelog/2026-12-24-a-project-chat-makes-files-in-its-own-folder.md).
+ * An SVG becomes a PNG on white, since a session reads no SVG: drawn from its own URL, as an image, so nothing in it runs.
+ */
+export async function chatPicture(url: string, path: string): Promise<File> {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const unreadable = () => new Error(`Could not read ${path}.`);
+  if (!/\.svg$/i.test(name)) {
+    const response = await fetch(url);
+    if (!response.ok) throw unreadable();
+    const blob = await response.blob();
+    return new File([blob], name, { type: blob.type });
+  }
+  const image = new Image();
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(unreadable());
+    image.src = url;
+  });
+  const width = image.naturalWidth || SVG_EDGE_MIN;
+  const height = image.naturalHeight || SVG_EDGE_MIN;
+  const longest = Math.max(width, height);
+  const scale = Math.min(IMAGE_MAX_EDGE, Math.max(SVG_EDGE_MIN, longest)) / longest;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw unreadable();
+  context.fillStyle = "white";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const png = await canvasBlob(canvas, "image/png");
+  if (!png) throw unreadable();
+  return new File([png], name.replace(/\.svg$/i, ".png"), { type: "image/png" });
+}

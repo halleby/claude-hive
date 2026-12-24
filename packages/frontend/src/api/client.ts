@@ -32,6 +32,7 @@ import type {
   Rulebook,
   RulebookSaveBody,
   RulebookSaveResult,
+  ScratchFiles,
   FeedbackBody,
   ShipPlan,
   TicksBody,
@@ -196,6 +197,26 @@ export function resultHref(cardId: string, path: string): string {
   const base = mockupKey === null ? "/api" : `/api/m/${encodeURIComponent(mockupKey)}`;
   return `${base}/cards/${encodeURIComponent(cardId)}/result/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
+
+/**
+ * The URL a project chat's file opens at in a tab of its own: with the phone's key, as a mockup, since a page there reads
+ * its own files without the cookie.
+ */
+export function chatFileHref(chatId: string, path: string): string {
+  const base = mockupKey === null ? "/api" : `/api/m/${encodeURIComponent(mockupKey)}`;
+  return `${base}${chatFilePath(chatId, path)}`;
+}
+
+/**
+ * The URL the page draws a chat's picture from. `version` changes when the file does: without it the browser keeps showing
+ * what it drew first.
+ */
+export function chatPictureUrl(chatId: string, path: string, version: string): string {
+  return `/api${chatFilePath(chatId, path)}?v=${encodeURIComponent(version)}`;
+}
+
+const chatFilePath = (chatId: string, path: string) =>
+  `/chats/${encodeURIComponent(chatId)}/files/${path.split("/").map(encodeURIComponent).join("/")}`;
 
 /** The same for a `MockupRef` page, which is relative to the worktree: the folder prefix is cut off first. */
 export function mockupPageHref(cardId: string, mockup: Pick<MockupInfo, "folder">, page: string): string {
@@ -400,6 +421,8 @@ export const api = {
   addPhases: (chatId: string, body: NewPhasesBody) =>
     request<PhasesResponse>("POST", `/chats/${encodeURIComponent(chatId)}/phases`, body),
   closeDraft: (id: string) => request<unknown>("DELETE", `/chats/${encodeURIComponent(id)}/draft`),
+  /** What a project chat's scratch folder holds. */
+  chatFiles: (id: string) => request<ScratchFiles>("GET", `/chats/${encodeURIComponent(id)}/files`),
   deleteChat: (id: string) => request<unknown>("DELETE", `/chats/${encodeURIComponent(id)}`),
   // Remote access, from the desktop's Settings page only: the hive answers 403 to a phone
   // (docs/specs/2026-12-01-mobile-view-over-meshnet.md, Desktop routes). Each answers with the whole state.

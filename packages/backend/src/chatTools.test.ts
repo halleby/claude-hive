@@ -1,7 +1,7 @@
 // A project chat's tools beside add_idea: list_cards, add_phases, start_idea and edit_idea
 // (docs/changelog/2026-12-23-project-chat-starts-and-edits-ideas.md). A real Hive and chats on a fake runner.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { HiveEvent } from "@hive/shared";
+import { joinImages, type HiveEvent } from "@hive/shared";
 import { ProjectChats } from "./chats";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
@@ -122,6 +122,9 @@ describe("a project chat's tools", () => {
     expect(await tools.addIdea({ title: " Tiles ", text: "Bigger. " })).toBe("Not added: That idea was already added.");
     expect(await tools.addPhases({ phases: [{ title: "New", text: "New." }, { title: "Tiles", text: "Bigger." }] })).toBe(
       "Not added: “Tiles” was already added.");
+    // Its pictures get new ids at every call, so they never make it another idea.
+    const { id } = hive.images.add(Buffer.from([0x89, 0x50, 0x4e, 0x47, 1]));
+    expect(await tools.addIdea({ title: "Tiles", text: joinImages("Bigger.", [id]) })).toBe("Not added: That idea was already added.");
     expect(db.listCards()).toHaveLength(1);
     await hive.deleteCard(ideaOf("Tiles").id);
     expect(await tools.addIdea({ title: "Tiles", text: "Bigger." })).toContain("Added the idea");

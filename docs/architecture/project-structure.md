@@ -73,6 +73,7 @@ Runtime data lives outside the repo:
 ├── mockup-shots/<card>/       # The picture of each mockup you said Good to, for History; deleted with the card
 ├── set-aside/<card>/          # The tester's copy of a card's local data while its app runs; put back at the run's end, or at startup
 ├── images/<id>                # Pasted images, beside the hive.db in use, each owned by a card or a project chat and deleted with it
+├── chats/<chat>/              # A project chat's scratch folder, beside the hive.db in use; removed with the chat
 ├── archive/<card>/            # Session files and lane diffs, saved at Done
 └── logs/
 ```

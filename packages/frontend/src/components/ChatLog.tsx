@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   type FileSource,
@@ -7,6 +7,7 @@ import {
 import { apiWaitLine, limitWaitLine, pausedChatLines, restartWaitLine } from "./waitWords";
 import { ActivityLine } from "./ActivityLine";
 import type { BoxCommands } from "./barCommands";
+import { ReplyFiles } from "./ChatFiles";
 import { PendingCard, type AnswerFn } from "./PendingCard";
 import { Button } from "./ui/Button";
 import { ChatBubble } from "./ui/ChatBubble";
@@ -82,16 +83,20 @@ function ErrorText({ message }: { message: string }) {
  * and a note with a `cardId` links to that card by its first line. A message that directly follows one from the same author is a
  * continued one: its name is kept for screen readers only. A Hive note or an error line ends a run.
  */
-export function ChatItems({ items, lane }: {
+export function ChatItems({ items, lane, chatId }: {
   items: ChatItem[];
   /** The lane the chat belongs to, for the image viewer's caption ("You · Refine · 10:41"). */
   lane?: string;
+  /** The project chat the messages belong to: its replies show the files they made. */
+  chatId?: string;
 }) {
   return items.map((item, index) => {
     if (item.kind !== "message") return <ChatLine key={item.id} item={item} />;
     const prev = items[index - 1];
     const continued = item.from !== "hive" && prev?.kind === "message" && prev.from === item.from;
-    return (
+    const files =
+      chatId && item.files?.length ? <ReplyFiles chatId={chatId} itemId={item.id} files={item.files} gone={item.filesGone} /> : null;
+    const bubble = (
       <ChatBubble key={item.id} from={item.from} continued={continued}>
         {item.cardId ? (
           <CardNote text={item.text} cardId={item.cardId} />
@@ -104,7 +109,17 @@ export function ChatItems({ items, lane }: {
         ) : (
           <Markdown variant="chat">{item.text}</Markdown>
         )}
+        {item.from === "hive" ? null : files}
       </ChatBubble>
+    );
+    // A Hive note is one clamped line, so its files stand under it.
+    return item.from === "hive" && files ? (
+      <Fragment key={item.id}>
+        {bubble}
+        {files}
+      </Fragment>
+    ) : (
+      bubble
     );
   });
 }
@@ -180,6 +195,8 @@ interface Props {
   emptyText?: string;
   /** The lane the chat belongs to, for the image viewer's caption. */
   lane?: string;
+  /** The project chat it shows, whose replies carry files. */
+  chatId?: string;
 }
 
 export interface ChatLogHandle {
@@ -204,7 +221,7 @@ function useSecondClock(active: boolean): number {
  * you're there, and flags what arrived while you were scrolled up.
  */
 export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
-  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, files, commands, onTalk, leadOutside = false, questionOutside = false, framed, emptyText, lane },
+  { items, streaming, streamingFrom, activity, activityWait, turnRunning, waiting = null, pending, paused = null, onError, answer, files, commands, onTalk, leadOutside = false, questionOutside = false, framed, emptyText, lane, chatId },
   ref,
 ) {
   const now = useSecondClock(waiting?.kind === "api");
@@ -314,7 +331,7 @@ export const ChatLog = forwardRef<ChatLogHandle, Props>(function ChatLog(
   return (
     <div className={styles.logBox} data-framed={framed || undefined}>
       <div className={styles.log} role="log" aria-live="polite" ref={logRef} onScroll={onLogScroll}>
-        <ChatItems items={shown} lane={lane} />
+        <ChatItems items={shown} lane={lane} chatId={chatId} />
         {streaming ? (
           <ChatBubble from={streamingFrom} streaming continued={streamingContinued}>
             {streamingFrom === "hive" ? streaming : <Markdown variant="chat">{streaming}</Markdown>}

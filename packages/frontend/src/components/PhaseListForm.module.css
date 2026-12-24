@@ -167,6 +167,10 @@ textarea.control {
     overflow: visible;
   }
 
+  .control {
+    min-height: var(--target-touch);
+  }
+
   .actions {
     flex-shrink: 0;
   }

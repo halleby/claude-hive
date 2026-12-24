@@ -21,7 +21,7 @@ import type {
   NewPhasesBody, PhasesResponse, StatsView, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
   RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
   SeedRun, TesterRound, BriefResult, CardResult, CardResultView, ForYouResult, OwedStep, ResultOutput, ResultStep, StepRecord, StepRun,
-  StepWhen, WayOut, ClaudeCommand, CommandList, CommandSource,
+  ScratchFiles, StepWhen, WayOut, ClaudeCommand, CommandList, CommandSource,
 } from "@hive/shared";
 import {
   CARD_PORTS, FILE_MATCH_LIMIT, LANES, START_OR_CLOSE, canChatAbout, isTalk, isTalking, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
@@ -296,6 +296,8 @@ export interface HiveDeps {
     /** Make it phases added phase `n` of `of`: the chat gets a note, which links to the card. */
     phaseMade(chatId: string, n: number, of: number, title: string, cardId: string, started: boolean): void;
     delete(chatId: string): void;
+    /** What the chat's scratch folder holds, for the count of what a removed project takes with it. */
+    files?(chatId: string): ScratchFiles;
     /** Whether the chat is on its way out: Home lists nothing of it. */
     isDeleting(chatId: string): boolean;
     /** The chat started or changed one of its ideas: it gets a note, which links to the card. */
@@ -2322,7 +2324,12 @@ export class Hive {
     }
     let unlanded = 0;
     for (const card of cards) if (await this.hasUnlandedWork(project.path, card, base)) unlanded++;
-    return { cards: cards.length, unlanded, chats: this.db.listChats(projectId).length };
+    const chats = this.db.listChats(projectId);
+    const chatFiles = chats.reduce((sum, chat) => {
+      const { files, more } = this.deps.chats?.files?.(chat.id) ?? { files: [], more: 0 };
+      return sum + files.length + more;
+    }, 0);
+    return { cards: cards.length, unlanded, chats: chats.length, ...(chatFiles > 0 ? { chatFiles } : {}) };
   }
 
   /**
@@ -2591,9 +2598,11 @@ export class Hive {
    * in now, and adds nothing of the call.
    */
   private refuseRepeat(chatId: string, ideas: readonly { title: string; text: string }[]): void {
+    // Its pictures are stored anew by every call, so the words alone say whether it's the same idea.
+    const words = (text: string) => splitImages(text).words;
     const made = this.db.cardsFromChat(chatId).filter((card) => !card.dropped && !this.deleting.has(card.id));
     for (const idea of ideas) {
-      if (!made.some((card) => card.ideaTitle === idea.title.trim() && card.ideaText === idea.text.trim())) continue;
+      if (!made.some((card) => card.ideaTitle === idea.title.trim() && words(card.ideaText) === words(idea.text))) continue;
       throw new HttpError(409, ideas.length > 1 ? `“${idea.title.trim()}” was already added.` : "That idea was already added.");
     }
   }

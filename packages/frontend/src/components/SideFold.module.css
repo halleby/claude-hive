@@ -1,0 +1,74 @@
+/* Stacked: a list of the side column is one row, as a fold's head (ui/FoldPanel), and opens in place */
+.fold.fold {
+  padding: 0;
+}
+
+.foldTitle {
+  font: inherit;
+}
+
+.foldHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: var(--panel-head-min-height);
+  padding: var(--space-2) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+  text-align: left;
+  cursor: pointer;
+}
+
+.foldHead:hover {
+  background: var(--color-row-hover);
+}
+
+/* Right while closed, down while open */
+.chevron {
+  flex: none;
+  color: var(--color-text-muted);
+  transform: rotate(-90deg);
+}
+
+.foldHead[aria-expanded="true"] .chevron {
+  transform: none;
+}
+
+.foldSummary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.foldCount {
+  flex: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Part of the window at most, so the reply box stays near */
+.foldBody {
+  max-height: var(--chat-reply-max-height);
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-5) var(--space-5);
+}
+
+.foldBody[hidden] {
+  display: none;
+}

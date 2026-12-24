@@ -22,9 +22,10 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
  * chats are named whenever it has any, since they go with it.
  */
 export function removalText(name: string, removal: ProjectRemoval): string {
-  const { cards, unlanded, chats } = removal;
+  const { cards, unlanded, chats, chatFiles = 0 } = removal;
+  const files = chatFiles === 0 ? "" : `, with the ${chatFiles === 1 ? "file" : `${chatFiles} files`} made there`;
   const chatsGo = (also: string) =>
-    chats === 0 ? "" : ` Its ${chats} ${plural(chats, "chat is", "chats are")} deleted${also}.`;
+    chats === 0 ? "" : ` Its ${chats} ${plural(chats, "chat is", "chats are")} deleted${also}${files}.`;
   if (cards === 0) return `Remove ${name}? It has no cards.${chatsGo("")} The folder stays as it is.`;
   const goes = `Its ${cards} ${plural(cards, "card is deleted with its worktree, branch", "cards are deleted with their worktrees, branches")} and history.`;
   let work: string;

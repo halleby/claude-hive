@@ -59,7 +59,8 @@ export function useProjectChatLive(id: string | undefined) {
       setLive(next);
       setError(null);
       // The chat changed meanwhile: what an update doesn't carry is only in a fetch.
-      if (buffer.some((event) => event.type === "projectChat.updated" && event.chat.id === id)) void load();
+      if (buffer.some((event) =>
+        (event.type === "projectChat.updated" && event.chat.id === id) || (event.type === "projectChat.files" && event.chatId === id))) void load();
     } catch (err) {
       if (mine !== latestLoad.current) return;
       bufferRef.current = null;
@@ -90,6 +91,8 @@ export function useProjectChatLive(id: string | undefined) {
       liveRef.current = next;
       setLive(next);
       if (event.type === "projectChat.updated" && event.chat.id === prev.detail.id) void load();
+      // Its folder changed: which of its replies' files are gone is in a fetch.
+      if (event.type === "projectChat.files" && event.chatId === prev.detail.id) void load();
     });
     // Whatever happened while the stream was down (a hive restart, a slow connect) is in the chat itself.
     // The page's first open on the phone app holds too while a turn runs; the desktop's streams on as before.

@@ -1790,6 +1790,8 @@ export interface ProjectRemoval {
   unlanded: number;
   /** The project's chats, which go with it. */
   chats: number;
+  /** How many files those chats made in their own folders, which go too; left out with none. */
+  chatFiles?: number;
 }
 
 /** One folder that completes a typed path: `value` is the field's new text, ending in `/` (docs/specs/2026-11-28-folder-autocomplete-and-git-init-when-ad.md). */

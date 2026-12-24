@@ -3,12 +3,13 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ChatItem, HiveEvent } from "@hive/shared";
+import { splitImages, type CardSummary, type ChatItem, type HiveEvent } from "@hive/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectChats } from "./chats";
 import { SCRATCH_LOOK_MS } from "./chats/scratch";
 import { HiveDb } from "./db";
 import { EventHub } from "./events";
+import { ImageStore } from "./images/store";
 import { startHarness, type Harness } from "./remote/harness";
 import { FakeRunner } from "./testing";
 
@@ -160,6 +161,80 @@ describe("a project chat's files", () => {
     utimesSync(join(filesDir, id, "a.svg"), new Date(0), new Date(0));
     await runner.last.end();
     expect(messages(id).at(-1)!.files).toEqual(["a.svg"]);
+  });
+});
+
+describe("a picture of the chat's folder in an idea", () => {
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  let root: string;
+  let db: HiveDb;
+  let runner: FakeRunner;
+  let images: ImageStore;
+  let drawn: Buffer[];
+  let added: string[];
+  let id: string;
+  const tools = () => runner.last.request.hiveTools!;
+  const imagesIn = (text: string) => splitImages(text).ids.map((image) => images.read(image)!.bytes);
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "hive-chat-pictures-"));
+    db = new HiveDb(":memory:");
+    db.insertProject({ id: "p1", name: "flux", path: root, trustWarning: false, color: "blue", icon: "anchor", notify: true });
+    runner = new FakeRunner();
+    images = new ImageStore({ db, dir: join(root, "images") });
+    drawn = [];
+    added = [];
+    const none = async () => "";
+    const chats = new ProjectChats({
+      db, hub: new EventHub(), runner, log: () => {}, filesDir: join(root, "chats"), images,
+      role: (name) => ({ name, model: "opus", kind: "conversation", instructions: "" }),
+      addIdea: (_chat, title, text) => {
+        added.push(text);
+        return { title, projectId: "p1", waitsFor: [] } as unknown as CardSummary;
+      },
+      tools: () => ({
+        listCards: none, readCard: none, startIdea: none, editIdea: none,
+        addPhases: async ({ phases }) => {
+          added.push(...phases.map((phase) => phase.text));
+          return "Added.";
+        },
+      }),
+      drawSvg: async (svg) => {
+        if (svg.toString() === "bad") throw new Error("no");
+        drawn.push(svg);
+        return PNG;
+      },
+    });
+    id = chats.create("p1", "Draw the board.").id;
+    const dir = join(root, "chats", id);
+    writeFileSync(join(dir, "board.png"), PNG);
+    writeFileSync(join(dir, "board.svg"), "<svg/>");
+    writeFileSync(join(dir, "bad.svg"), "bad");
+    writeFileSync(join(dir, "fake.png"), "not a picture");
+    writeFileSync(join(root, "chats", "outside.png"), PNG);
+  });
+  afterEach(() => {
+    db.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("stores the picture for the idea, an SVG as the PNG drawn from it", async () => {
+    expect(await tools().addIdea!({ title: "Lanes", text: "Show them.", images: ["board.png", "board.svg"] })).toContain("Added the idea");
+    expect(splitImages(added[0]!).words).toBe("Show them.");
+    expect(imagesIn(added[0]!)).toEqual([PNG, PNG]);
+    expect(drawn.map(String)).toEqual(["<svg/>"]);
+    await tools().addPhases!({ phases: [{ title: "1", text: "One.", images: ["board.png"] }, { title: "2", text: "Two." }] });
+    expect(imagesIn(added[1]!)).toEqual([PNG]);
+    expect(added[2]).toBe("Two.");
+  });
+
+  it("adds nothing for a picture that isn't in the folder, isn't one, or can't be drawn", async () => {
+    const add = (path: string) => tools().addIdea!({ title: "Lanes", text: "Show them.", images: [path] });
+    for (const path of ["none.png", "../outside.png", "..\\outside.png", join(root, "chats", "outside.png")]) {
+      expect(await add(path)).toBe(`Not added: There's no picture ${path} in your scratch folder.`);
+    }
+    expect(await add("fake.png")).toMatch(/^Not added: Only PNG/);
+    expect(await add("bad.svg")).toMatch(/^Not added: bad.svg couldn't be drawn/);
+    expect(added).toEqual([]);
   });
 });
 

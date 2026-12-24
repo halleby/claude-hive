@@ -79,6 +79,47 @@ export class ChromeCamera implements MockupCamera {
   }
 }
 
+/** The long edge an SVG is drawn at: a small icon still comes out large enough to read, and a huge one stays a picture. */
+const SVG_EDGE = { min: 1000, max: 2000 };
+const SVG_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * An SVG as a PNG on white (docs/changelog/2026-12-24-a-project-chat-makes-files-in-its-own-folder.md). The page shows it in
+ * an <img>, where a browser runs no script of it and loads nothing it names; the page itself reaches only these two files.
+ */
+export async function drawSvg(svg: Buffer): Promise<Buffer> {
+  if (svg.length > SVG_MAX_BYTES) throw new Error("the SVG is over 5 MiB");
+  const browser = await launchBrowser(["--host-resolver-rules=MAP * ~NOTFOUND"]);
+  try {
+    const context = await browser.newContext({
+      viewport: { width: SVG_EDGE.min, height: SVG_EDGE.min }, serviceWorkers: "block", acceptDownloads: false, reducedMotion: "reduce",
+    });
+    await context.route("**/*", (route) => {
+      const path = shotPath(route.request().url());
+      if (path === "drawing.svg") return route.fulfill({ body: svg, contentType: "image/svg+xml" });
+      if (path === "") return route.fulfill({ body: '<body style="margin:0;background:white"><img style="display:block" src="drawing.svg">', contentType: "text/html" });
+      return route.abort();
+    });
+    const tab = await context.newPage();
+    await tab.goto(`${ORIGIN}/`, { waitUntil: "load", timeout: TIMEOUT_MS });
+    const size = (await tab.evaluate(`(() => {
+      const img = document.images[0];
+      const { naturalWidth: w, naturalHeight: h } = img;
+      if (!w || !h) return null;
+      const edge = Math.max(w, h);
+      const scale = Math.min(${SVG_EDGE.max}, Math.max(${SVG_EDGE.min}, edge)) / edge;
+      const size = { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
+      Object.assign(img.style, { width: size.width + "px", height: size.height + "px" });
+      return size;
+    })()`)) as { width: number; height: number } | null;
+    if (!size) throw new Error("the browser couldn't read the SVG");
+    await tab.setViewportSize(size);
+    return await tab.screenshot({ type: "png", animations: "disabled", timeout: TIMEOUT_MS });
+  } finally {
+    await browser.close();
+  }
+}
+
 /** The installed Google Chrome, or Microsoft Edge where there's no Chrome, headless. Nothing is downloaded. */
 export async function launchBrowser(args: string[] = []): Promise<Browser> {
   const require = createRequire(import.meta.url);

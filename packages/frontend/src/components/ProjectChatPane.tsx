@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  COMMAND_WITHOUT_IMAGES, HIVE_IDEA_COMMAND, HIVE_PHASES_COMMAND, IDEA_DRAFTING, PHASES_DRAFTING, canChatAbout, commandWord, ideaDraftBlock, joinImages, splitImages, type ProjectChatSummary,
+  COMMAND_WITHOUT_IMAGES, HIVE_IDEA_COMMAND, HIVE_PHASES_COMMAND, IDEA_DRAFTING, PHASES_DRAFTING, canChatAbout, commandWord, ideaDraftBlock, joinImages, splitImages, type ProjectChatSummary, type ScratchFiles,
 } from "@hive/shared";
 import { api } from "../api/client";
 import { IdeaDraftForm } from "./IdeaDraftForm";
@@ -30,6 +30,8 @@ interface Props {
   chatId: string | undefined;
   /** The chat's live state; null for a new chat. */
   live: ProjectChatLive | null;
+  /** What the chat's scratch folder holds; null until it's known. */
+  files?: ScratchFiles | null;
   /** The first Send made the chat. */
   onCreated: (chat: ProjectChatSummary) => void;
   /** The draft form added an idea or closed: fetch the chat again. */
@@ -37,7 +39,7 @@ interface Props {
 }
 
 /** The chat column: the log, the draft form while one is open, the reply row, and under it Stop while a turn runs, Make it an idea and Make it phases. */
-export function ProjectChatPane({ projectId, projectName, chatId, live, onCreated, onChanged }: Props) {
+export function ProjectChatPane({ projectId, projectName, chatId, live, files = null, onCreated, onChanged }: Props) {
   const detail = live?.detail ?? null;
   const drafting = detail?.draft?.status === "drafting";
   const block = ideaDraftBlock({
@@ -154,6 +156,7 @@ export function ProjectChatPane({ projectId, projectName, chatId, live, onCreate
       <ChatLog
         ref={logRef}
         framed
+        chatId={chatId}
         items={detail?.chat ?? []}
         streaming={live?.streaming ?? ""}
         streamingFrom="project-chat"
@@ -169,9 +172,9 @@ export function ProjectChatPane({ projectId, projectName, chatId, live, onCreate
       {/* A start-failed draft is always the idea form's, whatever list it came from. */}
       {detail?.draft && chatId ? (
         detail.draft.kind === "phases" && detail.draft.status !== "start-failed" ? (
-          <PhaseListForm projectId={projectId} chatId={chatId} draft={detail.draft} onChanged={onChanged} chatImages={chatImages} />
+          <PhaseListForm projectId={projectId} chatId={chatId} draft={detail.draft} onChanged={onChanged} chatImages={chatImages} chatFiles={files} />
         ) : (
-          <IdeaDraftForm projectId={projectId} chatId={chatId} draft={detail.draft} onChanged={onChanged} chatImages={chatImages} />
+          <IdeaDraftForm projectId={projectId} chatId={chatId} draft={detail.draft} onChanged={onChanged} chatImages={chatImages} chatFiles={files} />
         )
       ) : null}
       <div className={styles.footer}>

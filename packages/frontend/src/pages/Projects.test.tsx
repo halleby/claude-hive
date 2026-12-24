@@ -516,6 +516,8 @@ describe("Projects page", () => {
         "Remove flux? Its 1 card is deleted with its worktree, branch and history. It has no work that isn't on main. The folder and its main stay as they are.",
       );
       expect(removalText("flux", { cards: 4, unlanded: 1, chats: 0 })).toContain("1 of them has work that isn't on main");
+      expect(removalText("flux", { cards: 0, unlanded: 0, chats: 2, chatFiles: 5 })).toContain(
+        "Its 2 chats are deleted, with the 5 files made there. The folder stays as it is.");
       expect(removalText("flux", { cards: 1, unlanded: 0, chats: 1 })).toContain(
         "It has no work that isn't on main. Its 1 chat is deleted too. The folder and its main stay as they are.",
       );

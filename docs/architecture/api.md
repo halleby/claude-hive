@@ -58,6 +58,8 @@ POST   /api/for-you/:itemId               Answer { answers, signoff? }, allow { 
 GET    /api/projects/:id/chats            The project's chats, newest first
 POST   /api/projects/:id/chats            New chat with its first message { text }
 GET    /api/chats/:id                     One chat, with its messages, question and draft
+GET    /api/chats/:id/files               What the chat's scratch folder holds { files: [{ path, bytes, modifiedAt }], more, stopped }: 500 files at most, more counts the rest, stopped when the look hit its limit
+GET    /api/chats/:id/files/<path>        A file of that folder: an HTML page or an SVG sandboxed, never cached; 404 for a path outside it or a link
 POST   /api/chats/:id/messages            Chat { text }
 POST   /api/chats/:id/answer              Answer the chat's question { itemId, answers }, press Chat about this { itemId, talk: true }, or talk it over { itemId, chat }
 POST   /api/chats/:id/stop                Stop the chat's turn
@@ -116,6 +118,7 @@ PUT    /api/phone/push · DELETE           Store or drop its push subscription (
 POST   /api/phone/test                    One test push to this phone
 GET    /api/pair                          On Meshnet { remote: true, paired, signedOut, expired?, mockupKey? }; on loopback { remote: false, … }
 POST   /api/pair                          Pair this phone { code } or { passphrase }, from the Meshnet listener only: sets its cookie
+GET    /api/m/:key/chats/:id/files/<path> A file of a chat's scratch folder under a paired phone's key, as the chat's own route serves it
 GET    /api/m/:key/cards/:id/mockup/<path> A file of the card's mockup folder under a paired phone's key, as the mockup route serves it
 GET    /api/m/:key/cards/:id/result/<path> A file of the card's result under a paired phone's key, as the result route serves it
 GET    /hive-ca.crt                       On the Meshnet address only, over http or https: the hive's CA certificate, for a phone to install
@@ -129,7 +132,9 @@ GET    /api/adb                           The phone on adb, for the header's adb
 
 **Pasted images go through the guard like every other route.** It runs before any body is read, so a phone that isn't paired gets its 401 before the upload. The body is JSON, so the JSON-only rule needs no exception. An id is a uuid the server made and has a row, so no name from a client reaches the disk.
 
-The mockup route and the result route are the exceptions to the local-only guard: a sandboxed mockup page, or a sandboxed prepared `.html` output, runs in an opaque origin, so its own module scripts, fonts and `fetch()` calls arrive with `Origin: null`. Only `GET` and `HEAD` of a mockup file or a result file are let through with it, and only those routes send `Access-Control-Allow-Origin: *`. The result route serves only the paths in `Hive.resultPaths` (the card's stored `prepared` paths and a Goes to file), resolved inside the worktree, so another page can't read the card's git-ignored local files through it. Every other route still refuses any Origin that isn't the hive's own, and on loopback any API request whose `Sec-Fetch-Site` is `cross-site` or `same-site`, since another site's image or redirect carries no Origin. Over Meshnet the same holds for the keyed routes, `/api/m/<key>/cards/:id/mockup/…` and `/api/m/<key>/cards/:id/result/…`: the sandboxed page's own files are cross-site requests that never carry the phone's `SameSite=Strict` cookie, so the phone's key in the path lets them through, and `mockupHref` builds that path once the page knows the key.
+A project chat's files are served as a mockup's are (`routes/sandboxed.ts`), so a page there runs in an opaque origin too, and the guard lets its `Origin: null` reads through for that route alone (`docs/changelog/2026-12-24-a-project-chat-makes-files-in-its-own-folder.md`).
+
+The mockup route and the result route are the first exceptions to the local-only guard: a sandboxed mockup page, or a sandboxed prepared `.html` output, runs in an opaque origin, so its own module scripts, fonts and `fetch()` calls arrive with `Origin: null`. Only `GET` and `HEAD` of a mockup file or a result file are let through with it, and only those routes send `Access-Control-Allow-Origin: *`. The result route serves only the paths in `Hive.resultPaths` (the card's stored `prepared` paths and a Goes to file), resolved inside the worktree, so another page can't read the card's git-ignored local files through it. Every other route still refuses any Origin that isn't the hive's own, and on loopback any API request whose `Sec-Fetch-Site` is `cross-site` or `same-site`, since another site's image or redirect carries no Origin. Over Meshnet the same holds for the keyed routes, `/api/m/<key>/cards/:id/mockup/…` and `/api/m/<key>/cards/:id/result/…`: the sandboxed page's own files are cross-site requests that never carry the phone's `SameSite=Strict` cookie, so the phone's key in the path lets them through, and `mockupHref` builds that path once the page knows the key.
 
 A paired phone whose last use was 90 days ago or more has expired: its cookie gets 401 `{ paired: false, expired: true }`, `GET /api/pair` says the same, and its mockup key opens nothing (`docs/changelog/2026-12-23-unused-phones-expire.md`). Only the cookie's right secret learns that.
 

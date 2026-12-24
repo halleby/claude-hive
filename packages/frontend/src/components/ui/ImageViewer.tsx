@@ -13,6 +13,8 @@ interface Props {
   onClose: () => void;
   /** "You · Refine · 10:41". */
   caption?: string;
+  /** Where an id's picture comes from: a pasted image's URL when left out. */
+  src?: (id: string) => string;
 }
 
 /**
@@ -21,7 +23,7 @@ interface Props {
  * and Next, which the arrow keys press too, and don't wrap around. Esc and a press beside the image close it. Open, it
  * carries `data-takes-escape`, so Esc stops no chat's reply. Nothing in it moves.
  */
-export function ImageViewer({ open, ids, index, onIndex, onClose, caption }: Props) {
+export function ImageViewer({ open, ids, index, onIndex, onClose, caption, src = imageUrl }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -69,7 +71,7 @@ export function ImageViewer({ open, ids, index, onIndex, onClose, caption }: Pro
               if (event.target === event.currentTarget) onClose();
             }}
           >
-            <img className={styles.image} src={imageUrl(ids[index])} alt={`Image ${index + 1} of ${ids.length}`} />
+            <img className={styles.image} src={src(ids[index])} alt={`Image ${index + 1} of ${ids.length}`} />
           </div>
           <div className={styles.bar}>
             <div className={styles.info}>

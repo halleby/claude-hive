@@ -1,7 +1,7 @@
 // The hive's own tools: their names, descriptions and input shapes, with no SDK in sight. sdkRunner.ts wraps them
 // with the SDK's tool(), and the Role prompts page shows the same definitions (docs/specs/2026-11-27-role-prompts-page.md).
 import { z } from "zod";
-import { CARD_SIZES, SKIP_LANES, type RoleTool } from "@hive/shared";
+import { CARD_SIZES, IMAGES_PER_BOX, SKIP_LANES, type RoleTool } from "@hive/shared";
 
 export const briefShape = {
   title: z.string().describe("A short name for the card"),
@@ -71,12 +71,15 @@ export const addIdeaShape = {
       "lists of requirements, no design"),
   waitsFor: z.array(z.string()).optional().describe(
     "Only when the person asks: the cards this idea waits for, as card ids from list_cards"),
+  images: z.array(z.string()).max(IMAGES_PER_BOX).optional().describe(
+    "Pictures in your scratch folder that show the idea, by their path in it, such as board.svg: SVG, PNG, JPEG, GIF or " +
+      "WebP. The person sees them on the idea, and so does each session that works on it"),
 };
 
 const cardIds = (what: string) => z.array(z.string()).optional().describe(`${what}: card ids, from list_cards`);
 
 export const addPhasesShape = {
-  phases: z.array(z.object({ title: addIdeaShape.title, text: addIdeaShape.text })).min(1).describe("The phases, in the order they're built"),
+  phases: z.array(z.object({ title: addIdeaShape.title, text: addIdeaShape.text, images: addIdeaShape.images })).min(1).describe("The phases, in the order they're built"),
   waitsFor: cardIds("Only when the person asks: the cards the first phase waits for"),
 };
 

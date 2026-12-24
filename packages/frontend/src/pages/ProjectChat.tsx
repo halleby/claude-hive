@@ -4,7 +4,9 @@ import type { ProjectChatSummary } from "@hive/shared";
 import { rememberChat } from "../components/lastChat";
 import { PageFrame, PageHead } from "../components/PageFrame";
 import { ProjectChatList } from "../components/ProjectChatList";
+import { ChatFiles } from "../components/ChatFiles";
 import { ProjectChatPane } from "../components/ProjectChatPane";
+import { useChatFiles } from "../components/useChatFiles";
 import { useProjectChatList } from "../components/useProjectChatList";
 import { useProjectChatLive } from "../components/useProjectChatLive";
 import { useReadWhileInView } from "../components/chatRead";
@@ -21,6 +23,7 @@ export function ProjectChat() {
   const navigate = useNavigate();
   const list = useProjectChatList(projectId);
   const { live, error, reload, gone } = useProjectChatLive(chatId);
+  const files = useChatFiles(chatId);
   const newChatPath = `/projects/${projectId}/chat`;
 
   // This chat was deleted, here or in another tab: on to a new one.
@@ -78,12 +81,10 @@ export function ProjectChat() {
         </p>
       ) : null}
       <div className={styles.columns}>
-        <ProjectChatList
-          projectId={projectId}
-          chats={list.chats}
-          currentId={chatId}
-          onDeleted={deleted}
-        />
+        <div className={styles.side}>
+          <ProjectChatList projectId={projectId} chats={list.chats} currentId={chatId} onDeleted={deleted} />
+          {chatId ? <ChatFiles chatId={chatId} listing={files} /> : null}
+        </div>
         {loading ? (
           <p className={styles.loading}>Loading the chat…</p>
         ) : error && !shown && chatId !== undefined ? (
@@ -96,6 +97,7 @@ export function ProjectChat() {
             projectName={projectName ?? null}
             chatId={chatId}
             live={shown}
+            files={files}
             onCreated={created}
             onChanged={() => void reload()}
           />

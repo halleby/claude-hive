@@ -72,6 +72,10 @@ const setUp = (port: number) => ({
   start: [{ what: "the app", command: `PORT=${port} npm run dev`, url: `http://localhost:${port}` }],
   test: "npm test", shared: ["the Postgres database in .env"], notes: "", data: { kind: "worktree", where: ".hive-data/" },
 });
+const LABEL_PATH = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160" font-family="sans-serif" font-size="13">
+<g fill="none" stroke="#333"><rect x="10" y="60" width="80" height="40"/><rect x="220" y="15" width="90" height="40"/>
+<rect x="220" y="105" width="90" height="40"/><path d="M90 80h60M150 80V35h70M150 80v45h70"/></g>
+<text x="34" y="84">Label</text><text x="246" y="39">Zebra</text><text x="242" y="129">Brother</text></svg>`;
 const REVIEWED = { status: "done", blockedReason: null, summary: "The code matches the spec.", bugs: [], issues: [] };
 const SEEDED = {
   status: "done", blockedReason: null, summary: "Two printers.",
@@ -146,6 +150,7 @@ export async function startLook({ port, pageDir, log = () => {} }: {
   const rulebooks = new Rulebooks({ db, hub, git, roleOrder: () => [], log: quiet, gate });
   const chats: ProjectChats = new ProjectChats({
     db, hub, runner, role, gate, limit, addIdea: (chatId, title, text) => hive.addIdeaFromChat(chatId, title, text),
+    filesDir: join(dataDir, "chats"),
   });
   const hive: Hive = new Hive({
     db, hub, git, runner, probe: new FakeProbe(), role, listRoles: () => listRoles(), listShared: () => listShared(), log: quiet,
@@ -396,8 +401,13 @@ export async function startLook({ port, pageDir, log = () => {} }: {
   talk.handlers.onSessionCreated();
   talk.handlers.onTextBlock(
     "Three: Zebra ZD421, Brother QL-820 and any printer Windows lists.\n\n| Printer | Driver |\n| --- | --- |\n" +
-      "| Zebra | ZPL, in `src/zpl.ts` |\n| Brother | Raster |",
+      "| Zebra | ZPL, in `src/zpl.ts` |\n| Brother | Raster |\n\nI drew how a label reaches each, and put the full list in a table.",
   );
+  const scratch = join(dataDir, "chats", chat);
+  mkdirSync(join(scratch, "tables"));
+  writeFileSync(join(scratch, "label-path.svg"), LABEL_PATH);
+  writeFileSync(join(scratch, "label-path.html"), "<!doctype html><title>Label path</title><h1>How a label reaches a printer</h1>");
+  writeFileSync(join(scratch, "tables", "printers-and-their-drivers.csv"), "Printer,Driver\nZebra,ZPL\nBrother,Raster\n".repeat(60));
   await ends(talk);
   const asking = chats.create(press, "Should the header show ink levels?").id;
   await settle();

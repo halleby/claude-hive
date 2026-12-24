@@ -84,7 +84,7 @@ export interface HiveTools {
    * Add one idea to the chat's project, when the person asks for it in words
    * (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md). Returns the text handed back.
    */
-  addIdea?(input: { title: string; text: string; waitsFor?: string[] }): Promise<string>;
+  addIdea?(input: { title: string; text: string; waitsFor?: string[]; images?: string[] }): Promise<string>;
   /**
    * A project chat's other tools (docs/changelog/2026-12-23-project-chat-starts-and-edits-ideas.md): list the project's
    * cards, and add phases, start an idea or change one when the person asks for it in words. Each returns the text
@@ -98,9 +98,9 @@ export interface HiveTools {
   editIdea?(input: EditIdeaInput): Promise<string>;
 }
 
-/** What `add_phases` takes: the phases in order, and the cards the first one waits for. */
+/** What `add_phases` takes: the phases in order, each with pictures of the chat's scratch folder, and the cards the first one waits for. */
 export interface AddPhasesInput {
-  phases: { title: string; text: string }[];
+  phases: { title: string; text: string; images?: string[] }[];
   waitsFor?: string[];
 }
 

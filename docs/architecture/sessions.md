@@ -36,6 +36,12 @@ query({
 - **An answer's images follow it.** A tool result is only text, so `canUseTool` (the hive's and `ProjectChats`') gives the session your answer, or Chat about this's words, with its markers turned into "(with 2 images, in my next message)" (`imagesLater`), while the chat stores the markers. Right after the waiter resolves, `Hive.answer`, `chatAbout` and `ProjectChats.answerQuestion` `deliver()` "The images with my answer to “<question>”:" (Chat about this: "…my message about…") and the markers (`imagesFollowUp`), which joins the running turn. An option alone sends none. The follow-up isn't in `lastMessage`: a Retry or restart between the answer and it loses the images.
 - **A report stands.** That follow-up may run as a queued message with a result of its own: the runner keeps the report an earlier result of the turn brought when a later "success" brings no `structured_output`, as it already did for a message a hook blocked.
 
+**A project chat's scratch folder** (`docs/changelog/2026-12-24-a-project-chat-makes-files-in-its-own-folder.md`). `ScratchFolders` makes `chats/<chat>/` beside the database before each turn that isn't a draft, and the chat's instructions name it. The session still runs in the project's folder.
+
+- **The guard** is `writesOnlyIn` on the turn's request: a `PreToolUse` hook in `SdkRunner` refuses Write, Edit and NotebookEdit outside that folder, links resolved. Bash isn't held.
+- **What a turn made** is the difference between a listing before it and one after, by size and time. The files go on the turn's last reply, or on a line of the hive's when the turn wrote none. `projectChat.files` goes out after each tool call that changed the folder.
+- **A picture in an idea:** `add_idea` and `add_phases` take `images`, paths in the folder. `ProjectChats.withPictures` stores each through the `ImageStore`, an SVG as the PNG `drawSvg` (`preview/mockupShot.ts`) draws in the installed browser with no way out.
+
 **Commands** (`docs/changelog/2026-12-23-command-list-with-slash.md`). `commandWord()` in shared reads the command a message starts with; the `HIVE_WORD_COMMANDS` are words, never commands.
 
 - **The list** is `SdkCommandLists` (`sessions/commands.ts`): `initializationResult().commands` of a query that is sent no message, with no tools, hooks or MCP servers, in the card's worktree or the project's checkout. One read per folder at a time, 15 s at most, kept 60 s. `HIDDEN_COMMANDS` names what it leaves out, and the `refused` ones the server also refuses when typed.

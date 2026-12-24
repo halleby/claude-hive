@@ -562,6 +562,26 @@ describe("project colors and removing a project", () => {
       expect(await hive.projectRemoval(project.id)).toEqual({ cards: 0, unlanded: 0, chats: 2 });
     });
 
+    it("counts the files its chats made in their own folders", async () => {
+      const root = mkdtempSync(join(tmpdir(), "hive-removal-files-"));
+      const hub = new EventHub();
+      const chats = new ProjectChats({ db, hub, runner, role, filesDir: root });
+      hive.close();
+      hive = new Hive({
+        db, hub, git, runner, probe: new FakeProbe(), role, log: (m) => logged.push(m), specFormatDir: format.dir,
+        ports: fakePorts(), apps: fakeApps(), chats,
+      });
+      const project = await addProject();
+      const { id } = chats.create(project.id, "Draw the board.");
+      writeFileSync(join(root, id, "board.svg"), "<svg/>");
+      writeFileSync(join(root, id, "board.csv"), "a,b");
+      await runner.last.end();
+      expect(await hive.projectRemoval(project.id)).toEqual({ cards: 0, unlanded: 0, chats: 1, chatFiles: 2 });
+      await hive.removeProject(project.id);
+      expect(existsSync(join(root, id))).toBe(false);
+      rmSync(root, { recursive: true, force: true });
+    });
+
     it("gives 0 and 0 for a project with no cards, and 404 for an unknown one", async () => {
       const project = await addProject();
       expect(await hive.projectRemoval(project.id)).toEqual({ cards: 0, unlanded: 0, chats: 0 });
