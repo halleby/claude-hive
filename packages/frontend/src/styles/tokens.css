@@ -874,6 +874,12 @@
   --history-dot-size-now: 14px;
 }
 
+/* The card list after /hive:read: the lines a title wraps to, and the list's height, about five rows of two lines */
+:root {
+  --card-list-title-lines: 2;
+  --card-list-max-height: calc(5 * (2 * var(--text-sm) * var(--leading-tight) + 2 * var(--space-3) + var(--space-1)));
+}
+
 /* Settings: the sound picker and the notification texts */
 :root {
   --notify-example-width: 320px;

@@ -53,8 +53,11 @@ export function takesCommands(detail: Pick<CardDetail, "lane" | "amendment">): b
   return detail.lane === "spec" && !(detail.amendment && detail.amendment.signedOff === null && !detail.amendment.takenOver);
 }
 
-/** What a card page's box lists after `/`: the lane bar's actions, and Claude Code's commands where the session takes them. */
+/**
+ * What a card page's box lists after `/`: the lane bar's actions, and Claude Code's commands where the session takes
+ * them; and after `/hive:read`, the project's other cards.
+ */
 export function useCardCommands(detail: Pick<CardDetail, "id" | "lane" | "amendment">): BoxCommands {
   const hive = useContext(Entries);
-  return { hive, claude: takesCommands(detail) ? { cardId: detail.id } : null };
+  return { hive, claude: takesCommands(detail) ? { cardId: detail.id } : null, cards: { cardId: detail.id } };
 }

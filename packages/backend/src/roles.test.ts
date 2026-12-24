@@ -358,15 +358,19 @@ describe("Hive.roles()", () => {
 
     expect(by("planner")).toMatchObject({
       model: "opus", kind: "work", instructions: "You are the plan role.",
-      extras: [join("/formats", "format.md")], tools: [],
+      extras: [join("/formats", "format.md")],
     });
+    // The six roles your words reach read the project's cards (docs/changelog/2026-12-24-hive-list-and-hive-read.md).
+    expect(by("planner").tools.map((t) => t.name)).toEqual(["list_cards", "read_card"]);
+    expect(by("reviewer").tools.map((t) => t.name)).toEqual(["run_tests", "list_cards", "read_card"]);
+    expect(by("committer").tools).toEqual([]);
     expect(by("planner").report).toBe(PLAN_SCHEMA);
     expect(by("reviewer").report).toBe(CHECK_SCHEMA);
     expect(by("committer").report).toBe(COMMIT_SCHEMA);
     expect(by("spec-writer")).toMatchObject({ extras: [join("/formats", "format.md")], report: null });
     // The three talk roles say ready or waiting (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md).
-    expect(by("spec-writer").tools.map((t) => t.name)).toEqual(["set_status"]);
-    expect(by("product-owner").tools.map((t) => t.name)).toEqual(["write_brief", "size_card", "set_status"]);
+    expect(by("spec-writer").tools.map((t) => t.name)).toEqual(["set_status", "list_cards", "read_card"]);
+    expect(by("product-owner").tools.map((t) => t.name)).toEqual(["write_brief", "size_card", "set_status", "list_cards", "read_card"]);
     const status = by("spec-writer").tools[0]!.input as { properties: Record<string, unknown> };
     expect(Object.keys(status.properties)).toEqual(["status", "waitingFor"]);
 
@@ -389,7 +393,7 @@ describe("Hive.roles()", () => {
     const designer = hiveWith([real!]).roles().roles.find((r) => r.name === "designer")!;
     expect(designer).toMatchObject({ lane: "mockup", model: "opus", kind: "conversation", report: null, extras: [] });
     expect(designer).not.toHaveProperty("planned");
-    expect(designer.tools.map((t) => t.name)).toEqual(["set_mockup", "set_status"]);
+    expect(designer.tools.map((t) => t.name)).toEqual(["set_mockup", "set_status", "list_cards", "read_card"]);
     const input = designer.tools[0]!.input as { properties: Record<string, unknown> };
     expect(Object.keys(input.properties)).toEqual(["page", "link", "versions"]);
   });

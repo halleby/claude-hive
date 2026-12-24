@@ -1,6 +1,7 @@
 // The `/` word a box's command list follows, anywhere in its text, and how the list matches it
-// (docs/changelog/2026-12-23-command-list-with-slash.md). Pure, like `mentionAt`.
-import type { ClaudeCommand, HiveWordCommand } from "@hive/shared";
+// (docs/changelog/2026-12-23-command-list-with-slash.md), and which card a word after `/hive:read` names
+// (docs/changelog/2026-12-24-hive-list-and-hive-read.md). Pure, like `mentionAt`.
+import { HIVE_READ_COMMAND, type ClaudeCommand, type HiveWordCommand, type ReadableCards } from "@hive/shared";
 
 /** The `/` word the cursor is in: `start` is the `/`, `end` where the word ends, `query` what lies between `/` and the cursor. */
 export interface CommandWord {
@@ -167,4 +168,76 @@ export function matchCommands(query: string, hive: readonly HiveCommand[], claud
       a.entry.name.localeCompare(b.entry.name),
   );
   return ranked.map((r) => r.entry);
+}
+
+/** The card word the cursor is in: like `CommandWord`, `start` is its first character, there is no `/`. */
+export interface CardWord {
+  start: number;
+  end: number;
+  query: string;
+}
+
+/**
+ * The word the cursor is in, when the word before it is exactly `/hive:read` (any case), or null: each `/hive:read` in
+ * the text has its own. The cursor right after the whitespace that follows `/hive:read` counts, with an empty query. A
+ * selection, a cursor inside a run of whitespace and a word that starts with `@` or `/` (the other lists') are none.
+ */
+export function cardWordAt(value: string, caret: number, selectionEnd: number = caret): CardWord | null {
+  if (selectionEnd !== caret) return null;
+  let start = caret;
+  while (start > 0 && !isSpace(value[start - 1]!)) start -= 1;
+  let end = caret;
+  while (end < value.length && !isSpace(value[end]!)) end += 1;
+  if (start === end && caret < value.length && isSpace(value[caret]!)) return null;
+  let b = start;
+  while (b > 0 && isSpace(value[b - 1]!)) b -= 1;
+  if (b === start) return null;
+  let a = b;
+  while (a > 0 && !isSpace(value[a - 1]!)) a -= 1;
+  if (value.slice(a, b).toLowerCase() !== `/${HIVE_READ_COMMAND}`) return null;
+  if (value[start] === "@" || value[start] === "/") return null;
+  return { start, end, query: value.slice(start, caret) };
+}
+
+/** A card of the list, as `api.readableCards` answers. */
+export type ReadableCard = ReadableCards["cards"][number];
+
+/** A row of the card list: the card, and which letters of its title matched, as `[from, to)`, or null (an id match). */
+export interface CardMatch {
+  card: ReadableCard;
+  hit: [number, number] | null;
+}
+
+/**
+ * The cards that match `query`, best first, case-insensitive: the title starts with it, a word of the title starts
+ * with it, the title contains it, then the id starts with it. Ties keep the input order; a card that matches nothing is
+ * left out, and an empty query keeps every card.
+ */
+export function matchCards(query: string, cards: readonly ReadableCard[]): CardMatch[] {
+  const q = query.toLowerCase();
+  if (q === "") return cards.map((card) => ({ card, hit: null }));
+  const ranked: { match: CardMatch; tier: number; order: number }[] = [];
+  cards.forEach((card, order) => {
+    const title = card.title.toLowerCase();
+    let tier = -1;
+    let at = 0;
+    if (title.startsWith(q)) tier = 0;
+    else {
+      for (let i = 1; i < title.length; i += 1) {
+        if (/\s/.test(title[i - 1]!) && title.startsWith(q, i)) {
+          tier = 1;
+          at = i;
+          break;
+        }
+      }
+      if (tier < 0 && title.includes(q)) {
+        tier = 2;
+        at = title.indexOf(q);
+      }
+    }
+    if (tier >= 0) ranked.push({ match: { card, hit: [at, at + q.length] }, tier, order });
+    else if (card.id.toLowerCase().startsWith(q)) ranked.push({ match: { card, hit: null }, tier: 3, order });
+  });
+  ranked.sort((a, b) => a.tier - b.tier || a.order - b.order);
+  return ranked.map((r) => r.match);
 }

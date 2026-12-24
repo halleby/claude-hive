@@ -133,6 +133,9 @@ How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
   difference: after other words nothing is highlighted until ↑ or ↓, so Enter still sends, and Tab picks the best match.
   A pick of the hive's own presses the place's button, and what can't be undone always asks first, in a row that takes
   the focus.
+- **The card list after `/hive:read` has the @ list's keys** (`components/ui/CardPicks.tsx`,
+  `docs/changelog/2026-12-24-hive-list-and-hive-read.md`). It is as wide as its box. A row is two lines at every width:
+  the title, on up to two lines, and under it the lane and a short time in mono.
 - **One-line fields keep the browser's own Enter,** except Waits for's search, where Enter does nothing: it would save
   the idea around it.
 - **A chat's reply box takes the cursor when you arrive,** or when Esc puts your message back in it (below): you open

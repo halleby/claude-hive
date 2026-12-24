@@ -7,6 +7,7 @@ import { waitIds } from "./waitPicks";
 import { WaitsForPicker } from "./WaitsForPicker";
 import { ChatPicturePicker } from "./ChatFiles";
 import { ImageField } from "./ImageTray";
+import { ideaCommands } from "./hiveCommands";
 import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
@@ -259,6 +260,7 @@ function PhaseText({
           id={id}
           className={styles.control}
           files={{ source: { projectId, from: "base" }, place: "below" }}
+          commands={ideaCommands({ projectId })}
           aria-label={`Idea of phase ${n}`}
           rows={3}
           value={value}

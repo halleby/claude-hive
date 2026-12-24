@@ -1,6 +1,6 @@
-// A project's cards as text, for a session to read: a project chat's list_cards and read_card
-// (docs/changelog/2026-12-23-project-chat-starts-and-edits-ideas.md,
-// docs/changelog/2026-12-23-project-chat-reads-cards.md). It only reads: no row, note or event is written.
+// A project's cards as text, for a session to read: list_cards and read_card, for a project chat and for a card's own
+// sessions (docs/changelog/2026-12-23-project-chat-starts-and-edits-ideas.md,
+// docs/changelog/2026-12-23-project-chat-reads-cards.md, docs/changelog/2026-12-24-hive-list-and-hive-read.md). It only reads: no row, note or event is written.
 import { join } from "node:path";
 import {
   imagesAsWords, LANES, routeSkip, stepOwed, type CardState, type ChainEntry, type CheckRound, type Lane, type StepRun, type WaitLink,
@@ -97,10 +97,15 @@ export class CardReads {
 
   /** "landed 2026-12-23" or "dropped 2026-12-23"; null for a card that has done neither. */
   private ended(card: CardRow): string | null {
-    if (card.dropped) return `dropped ${dayOf(card.dropped.at)}`;
-    if (!card.landed) return null;
-    const at = this.deps.db.eventsOf(card.id, ["landed"]).at(-1)?.at;
-    return at ? `landed ${dayOf(at)}` : "landed";
+    if (!card.dropped && !card.landed) return null;
+    const at = this.endedAt(card);
+    return `${card.dropped ? "dropped" : "landed"}${at ? ` ${dayOf(at)}` : ""}`;
+  }
+
+  /** When a card landed or was dropped (ISO); null for one that has done neither, or whose landing has no event. */
+  endedAt(card: CardRow): string | null {
+    if (card.dropped) return card.dropped.at;
+    return card.landed ? (this.deps.db.eventsOf(card.id, ["landed"]).at(-1)?.at ?? null) : null;
   }
 
   /**

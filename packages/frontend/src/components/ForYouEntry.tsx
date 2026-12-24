@@ -466,6 +466,7 @@ export function ForYouEntry({
               hive: hiveCommandsOf(actions, (action) => void press(action, false, true)),
               // Only a question you talk over has a box here, and its turn takes no command of Claude Code's.
               claude: null,
+              cards: { cardId: item.card.id },
             }}
             // Chat about this closes the question, and the card page opens on the box you write in.
             answer={async (id, body) => {

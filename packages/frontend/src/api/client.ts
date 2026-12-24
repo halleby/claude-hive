@@ -7,6 +7,7 @@ import type {
   FileMatches,
   FileSource,
   CommandList,
+  ReadableCards,
   CommandSource,
   AnswerBody,
   ChatAnswerBody,
@@ -269,6 +270,14 @@ export const api = {
     request<CommandList>(
       "GET",
       "cardId" in source ? `/cards/${encodeURIComponent(source.cardId)}/commands` : `/projects/${encodeURIComponent(source.projectId)}/commands`,
+    ),
+  // The cards a box offers after /hive:read, newest first, without the card that asks.
+  readableCards: (source: CommandSource) =>
+    request<ReadableCards>(
+      "GET",
+      "cardId" in source
+        ? `/cards/${encodeURIComponent(source.cardId)}/readable-cards`
+        : `/projects/${encodeURIComponent(source.projectId)}/readable-cards`,
     ),
   // A box's @ list: the best matches for `query` in a card's or a project's files.
   files: (source: FileSource, query: string) =>

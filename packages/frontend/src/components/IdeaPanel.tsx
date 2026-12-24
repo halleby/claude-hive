@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { joinImages, splitImages, type CardDetail, type WaitLink } from "@hive/shared";
 import { api } from "../api/client";
 import { ImageField } from "./ImageTray";
+import { ideaCommands } from "./hiveCommands";
 import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { Button } from "./ui/Button";
 import { Panel } from "./ui/Panel";
@@ -113,6 +114,7 @@ export function IdeaPanel({ detail, title, text, onTitle, onText, waitsFor, onWa
             id={`idea-text-${detail.id}`}
             className={styles.control}
             files={{ source: { cardId: detail.id }, place: "below" }}
+            commands={ideaCommands({ cardId: detail.id })}
             rows={8}
             value={words}
             onSend={saveNow}

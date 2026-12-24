@@ -655,6 +655,8 @@ export interface CardRow {
    * while it is (docs/specs/2026-11-27-for-you.md). Meaningless while the card is working.
    */
   waitingSince: string;
+  /** When the card was made (ISO time): nothing changes it, Park included. */
+  createdAt: string;
   /**
    * The card's ticket in its project's Land on main queue: held only in Ship, while it waits its turn, never while it
    * lands. Lower lands first (docs/specs/2026-11-29-queue-land-on-main.md).
@@ -1415,7 +1417,7 @@ export class HiveDb {
   insertCard(
     c: Omit<
       CardRow,
-      | "waitingSince" | "checklist" | "judging" | "keeperFixes" | "keeperRounds" | "blockJudged" | "mockup" | "sendBack"
+      | "waitingSince" | "createdAt" | "checklist" | "judging" | "keeperFixes" | "keeperRounds" | "blockJudged" | "mockup" | "sendBack"
       | "amendment" | "chatId" | "signoffAfterReview" | "signoffAfterAnswers" | "queueTicket" | "setupTicket" | "onceActive"
       | "ticks"
       | "waiting" | "turnStatus" | "waitsFor" | "size" | "route" | "paused" | "checkRun" | "seed" | "smallBugsSent"
@@ -1457,7 +1459,7 @@ export class HiveDb {
    * when the card is `needs-you` after the patch, opens a needs-you span and restarts `waiting_since`: the card comes
    * back to Home as a new wait (docs/specs/2026-12-04-pause-a-card.md).
    */
-  updateCard(id: string, patch: Partial<Omit<CardRow, "id" | "projectId" | "waitingSince" | "binned">>): void {
+  updateCard(id: string, patch: Partial<Omit<CardRow, "id" | "projectId" | "waitingSince" | "createdAt" | "binned">>): void {
     const cols: Record<string, string> = {
       title: "title", ideaTitle: "idea_title", ideaText: "idea_text", lane: "lane", state: "state", branch: "branch",
       worktreePath: "worktree_path", brief: "brief", moveError: "move_error", specPath: "spec_path",
@@ -2596,7 +2598,7 @@ function toCard(r: any): CardRow {
     judging: r.judging ? JSON.parse(r.judging) : null, keeperFixes: r.keeper_fixes ? JSON.parse(r.keeper_fixes) : null,
     keeperRounds: r.keeper_rounds ?? 0, blockJudged: !!r.block_judged, mockup: r.mockup ? JSON.parse(r.mockup) : null,
     sendBack: r.send_back ? JSON.parse(r.send_back) : null, amendment: r.amendment ?? null,
-    chatId: r.chat_id ?? null, waitingSince: r.waiting_since ?? r.created_at, queueTicket: r.queue_ticket ?? null,
+    chatId: r.chat_id ?? null, waitingSince: r.waiting_since ?? r.created_at, createdAt: r.created_at, queueTicket: r.queue_ticket ?? null,
     setupTicket: r.setup_ticket ?? null,
     waiting: r.waiting ? JSON.parse(r.waiting) : null, turnStatus: r.turn_status ? JSON.parse(r.turn_status) : null,
     waitsFor: r.waits ? JSON.parse(r.waits) : [], size: r.size ? JSON.parse(r.size) : null, route: r.route ? JSON.parse(r.route) : null,

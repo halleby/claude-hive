@@ -87,8 +87,10 @@ describe("the / list", () => {
     render(<Box hive={[hiveEntry("hive:good")]} />);
     await userEvent.type(box(), "/");
     const rows = await screen.findAllByRole("option");
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(6);
     expect(rows[0]).toHaveTextContent("/hive:goodHiveGood · on to Mockup");
+    expect(rows[1]).toHaveTextContent("/hive:listHiveList the project's cards");
+    expect(rows[2]).toHaveTextContent("/hive:read<card>HiveRead one of the project's cards");
     const compact = rows.find((r) => r.textContent?.startsWith("/compact"))!;
     expect(compact).toHaveTextContent("<instructions>");
     expect(compact).toHaveTextContent("Claude Code");
@@ -227,7 +229,7 @@ describe("the / list", () => {
     render(<Box hive={[hiveEntry("hive:good")]} />);
     await userEvent.type(box(), "/");
     await waitFor(() => expect(screen.queryByText("Looking…")).toBeNull());
-    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(screen.getAllByRole("option").map((row) => row.textContent?.split("Hive")[0])).toEqual(["/hive:good", "/hive:list", "/hive:read<card>"]);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

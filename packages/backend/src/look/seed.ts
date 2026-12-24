@@ -17,6 +17,7 @@ import { Hive } from "../hive";
 import { Next, ORDER_SETTING } from "../next";
 import { Notifier, Presence } from "../notifications";
 import { fakeApps } from "../preview/apps";
+import { ChromeCamera } from "../preview/mockupShot";
 import { fakePorts } from "../preview/ports";
 import type { RemoteAccess } from "../remote/access";
 import { RestartGate } from "../restart/gate";
@@ -154,7 +155,7 @@ export async function startLook({ port, pageDir, log = () => {} }: {
   });
   const hive: Hive = new Hive({
     db, hub, git, runner, probe: new FakeProbe(), role, listRoles: () => listRoles(), listShared: () => listShared(), log: quiet,
-    specFormatDir: format.dir, ports: fakePorts(), apps: fakeApps(), chats, limit, gate, dataDir,
+    specFormatDir: format.dir, ports: fakePorts(), apps: fakeApps(), chats, limit, gate, dataDir, camera: new ChromeCamera(),
   });
   const presence = new Presence();
   const next = new Next({

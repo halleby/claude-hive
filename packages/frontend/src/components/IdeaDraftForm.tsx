@@ -6,6 +6,7 @@ import { waitIds } from "./waitPicks";
 import { WaitsForPicker } from "./WaitsForPicker";
 import { ChatPicturePicker } from "./ChatFiles";
 import { ImageField } from "./ImageTray";
+import { ideaCommands } from "./hiveCommands";
 import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
@@ -151,6 +152,7 @@ export function IdeaDraftForm({
             id={textId}
             className={styles.control}
             files={{ source: { projectId, from: "base" }, place: "below", className: styles.growSlot }}
+            commands={ideaCommands({ projectId })}
             rows={4}
             value={text}
             disabled={locked}

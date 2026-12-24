@@ -20,6 +20,8 @@ export interface TextBoxCommands {
   hive: HiveCommand[];
   /** Whose commands Claude Code reports; null lists the hive's entries alone, where no session takes a command. */
   claude: CommandSource | null;
+  /** Whose project's cards the list after `/hive:read` offers (CardPicks.tsx); a card's leaves the card itself out. */
+  cards?: CommandSource;
   /** Over the box (a chat's box), or under it (a question's), as `TextBoxFiles.place`. */
   place: "above" | "below";
   /** The project the key line names for a project's commands ("Commands for flux"). */
@@ -282,7 +284,7 @@ export function useCommands(
 
 const EMPTY: ClaudeCommand[] = [];
 const EMPTY_HIVE: HiveCommand[] = [];
-/** The `/hive:` words as entries; none until shared's `HIVE_WORD_COMMANDS` names one. */
+/** The `/hive:` words as entries. */
 const WORDS = wordEntries(HIVE_WORD_COMMANDS);
 const EMPTY_ENTRIES: CommandEntry[] = [];
 

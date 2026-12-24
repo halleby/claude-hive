@@ -1,7 +1,18 @@
 // The hive's own entries in a box's `/` list: the place's lane actions, named `hive:<name>`
 // (docs/changelog/2026-12-23-command-list-with-slash.md).
-import { HIVE_COMMAND_NAME, runStepQuestion, type CardDetail, type LaneActionId, type LaneActionState } from "@hive/shared";
+import { HIVE_COMMAND_NAME, runStepQuestion, type CardDetail, type CommandSource, type LaneActionId, type LaneActionState } from "@hive/shared";
+import type { TextBoxCommands } from "./ui/CommandList";
 import type { HiveCommand } from "./ui/commandWord";
+
+const NO_ACTIONS: HiveCommand[] = [];
+
+/**
+ * What an idea's box lists after `/`: `/hive:list` and `/hive:read` alone, since no session takes a command there. The
+ * product owner reads them in the idea's text. No `cards`, as before a project is chosen, lists none after `/hive:read`.
+ */
+export function ideaCommands(cards: CommandSource | undefined): TextBoxCommands {
+  return { hive: NO_ACTIONS, claude: null, cards, place: "below" };
+}
 
 /**
  * The actions that have a `hive:` name, as list entries, in the place's order: Stop, Send back, Start and Park have

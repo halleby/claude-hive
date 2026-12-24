@@ -1,5 +1,6 @@
 // Commands in a chat box's `/` list (docs/changelog/2026-12-23-command-list-with-slash.md): Claude Code's own list for a
 // folder, read without a turn by the backend and matched by the page, and the hive's lane actions named `hive:<name>`.
+import type { Lane } from "./index";
 import type { LaneActionId } from "./laneActions";
 
 /** One command Claude Code reports for a folder (its `SlashCommand`), as `GET …/commands` answers it. */
@@ -22,6 +23,20 @@ export interface CommandList {
   commands: ClaudeCommand[];
 }
 
+/**
+ * `GET /api/cards/:id/readable-cards` and `GET /api/projects/:id/readable-cards`: the cards a box's `/hive:read` may
+ * name, newest first by `at` (docs/changelog/2026-12-24-hive-list-and-hive-read.md).
+ */
+export interface ReadableCards {
+  cards: {
+    id: string;
+    title: string;
+    lane: Lane;
+    /** An ISO time: when a card on main landed or a Dropped one was dropped, and when any other card was made. */
+    at: string;
+  }[];
+}
+
 /** A `/hive:` name the session reads as words, as `HIVE_WORD_COMMANDS` lists it. */
 export interface HiveWordCommand {
   /** With its `hive:`, in lower case: "hive:list". */
@@ -32,13 +47,19 @@ export interface HiveWordCommand {
   argumentHint: string;
 }
 
+/** The two words that ask a session for the project's cards: its `list_cards`, and its `read_card` on one. */
+export const HIVE_LIST_COMMAND = "hive:list";
+export const HIVE_READ_COMMAND = "hive:read";
+
 /**
  * The `/hive:` names that are words to the hive and not its buttons: the `/` list writes one into the message instead
  * of pressing anything, and every rule for words applies to a message that starts with one. This is the one place to
- * add one, such as a word that asks the session to list the project's cards: the list, `commandWord` and the server's
- * refusals all read it. It is empty until the sessions have the tools such a word needs.
+ * add one: the list, `commandWord` and the server's refusals all read it.
  */
-export const HIVE_WORD_COMMANDS: readonly HiveWordCommand[] = [];
+export const HIVE_WORD_COMMANDS: readonly HiveWordCommand[] = [
+  { name: HIVE_LIST_COMMAND, description: "List the project's cards", argumentHint: "" },
+  { name: HIVE_READ_COMMAND, description: "Read one of the project's cards", argumentHint: "<card>" },
+];
 
 /** Whether a name, in any case, is one of `HIVE_WORD_COMMANDS`. */
 export function isWordCommand(name: string, words: readonly HiveWordCommand[] = HIVE_WORD_COMMANDS): boolean {
@@ -56,6 +77,24 @@ const FIRST_WORD = /^\s*\/([A-Za-z0-9_.:-]+)(?=\s|$)/;
 export function commandWord(text: string, words: readonly HiveWordCommand[] = HIVE_WORD_COMMANDS): string | null {
   const name = FIRST_WORD.exec(text)?.[1] ?? null;
   return name === null || isWordCommand(name, words) ? null : name;
+}
+
+/** Whether a message starts with one of `HIVE_WORD_COMMANDS`, where Claude Code would read a command. */
+export function startsWithWordCommand(text: string): boolean {
+  const name = FIRST_WORD.exec(text)?.[1] ?? null;
+  return name !== null && isWordCommand(name);
+}
+
+/**
+ * Which of `HIVE_WORD_COMMANDS` a text holds, anywhere: each a whole word, at the start or after whitespace, in any
+ * case. One that is quoted, bracketed or inside a path is none.
+ */
+export function wordCommandsIn(text: string): Set<string> {
+  const found = new Set<string>();
+  for (const m of text.matchAll(/(?<=^|\s)\/([A-Za-z0-9_.:-]+)(?=\s|$)/g)) {
+    if (isWordCommand(m[1]!)) found.add(m[1]!.toLowerCase());
+  }
+  return found;
 }
 
 /** A `hive:` name, in any case, is one of the hive's actions, picked from the list and never sent to a session. */

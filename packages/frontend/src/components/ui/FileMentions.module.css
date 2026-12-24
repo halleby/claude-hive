@@ -101,6 +101,11 @@
   color: var(--color-text-muted);
 }
 
+/* On the highlight's ground, muted text falls under 4.5:1 in New idea's dark shell. */
+.option[aria-selected="true"] :is(.sign, .folder) {
+  color: var(--color-text);
+}
+
 .looking {
   padding: var(--space-3) var(--space-4);
   color: var(--color-text-muted);

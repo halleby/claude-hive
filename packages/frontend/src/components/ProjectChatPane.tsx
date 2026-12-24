@@ -126,6 +126,7 @@ export function ProjectChatPane({ projectId, projectName, chatId, live, files = 
       { name: HIVE_PHASES_COMMAND, label: "Make it phases", enabled: makes, reason: block, press: () => void make("phases") },
     ],
     claude: { projectId },
+    cards: { projectId },
     from: projectName ?? undefined,
   };
   function make(kind?: "phases") {

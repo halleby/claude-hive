@@ -43,6 +43,11 @@
   color: var(--color-text-muted);
 }
 
+/* On the highlight's ground, muted text falls under 4.5:1 in New idea's dark shell. */
+.row[aria-selected="true"]:not([aria-disabled="true"]) :is(.hint, .kind, .description) {
+  color: var(--color-text);
+}
+
 /* A phone's row is too narrow for both: the description takes a line of its own under the name. */
 @media (max-width: 40rem) {
   .row {

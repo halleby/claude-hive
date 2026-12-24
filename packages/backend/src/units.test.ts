@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { joinImages } from "@hive/shared";
 import {
   CHECK_ROUNDS, KEEPER_FIX_ROUNDS, afterBlocking, canMove, fateOf, laneAfter, laneAfterBuild, laneAfterCheck, laneAfterJudging, laneAfterAnswers,
   laneAfterSendBack,
   laneAfterEmptyPlan, laneAfterPlan,
 } from "./board/moves";
 import { loadRole, parseRole } from "./sessions/roles";
+import { WORDS_LEAD } from "./sessions/hiveTools";
 import { describeTool, InputQueue } from "./sessions/sdkRunner";
 import { parseIdeaDraftReport } from "./spec/reports";
 
@@ -193,6 +195,24 @@ describe("the SDK runner's helpers", () => {
     expect((await waiting).value?.message.content).toBe("two");
     q.end();
     expect((await it.next()).done).toBe(true);
+  });
+
+  it("puts the lead before a message that starts with /hive:list or /hive:read, so Claude Code reads no command", async () => {
+    const q = new InputQueue();
+    const texts = ["/hive:read abc123 what did it settle?", "  /Hive:List", "/hive:readme", "/context", "then /hive:read abc"];
+    for (const text of texts) q.push(text);
+    q.end();
+    const sent: unknown[] = [];
+    for await (const message of q) sent.push(message.message.content);
+    expect(sent).toEqual([`${WORDS_LEAD}\n\n${texts[0]}`, `${WORDS_LEAD}\n\n${texts[1]}`, ...texts.slice(2)]);
+
+    const image = "0b6d7c4e-1f2a-4b3c-8d9e-0a1b2c3d4e5f";
+    const withImages = new InputQueue({ size: () => 3, read: () => ({ mediaType: "image/png", bytes: Buffer.from([1, 2, 3]) }) });
+    withImages.push(joinImages("/hive:read abc123 like this?", [image]));
+    const first = await withImages[Symbol.asyncIterator]().next();
+    expect(first.value?.message.content).toEqual([
+      { type: "text", text: `${WORDS_LEAD}\n\n/hive:read abc123 like this?` }, expect.objectContaining({ type: "image" }),
+    ]);
   });
 
   it("describes tool calls as passing activity lines", () => {

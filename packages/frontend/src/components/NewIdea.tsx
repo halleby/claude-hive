@@ -13,6 +13,7 @@ import { Icon } from "./ui/Icon";
 import { IconButton } from "./ui/IconButton";
 import { TextBox } from "./ui/TextBox";
 import { registerUnsent, takeUnsent } from "./unsentText";
+import { ideaCommands } from "./hiveCommands";
 import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { waitIds } from "./waitPicks";
 import { WaitsForPicker } from "./WaitsForPicker";
@@ -491,6 +492,7 @@ export function NewIdea() {
                     // Main's files, where the card's worktree will start; none until a project is chosen, though the
                     // wrapper is there from the start, so choosing one doesn't mount the box again.
                     files={{ source: projectId ? { projectId, from: "base" } : null, place: "below" }}
+                    commands={ideaCommands(projectId ? { projectId } : undefined)}
                     rows={3}
                     placeholder="Two sentences is enough."
                     value={text}

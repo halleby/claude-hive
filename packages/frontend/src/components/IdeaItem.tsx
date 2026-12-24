@@ -8,6 +8,7 @@ import { backFromBin } from "./binText";
 import { deleteQuestion } from "./deleteText";
 import { ideaChanged, ideaFilled } from "./IdeaPanel";
 import { ImageField } from "./ImageTray";
+import { ideaCommands } from "./hiveCommands";
 import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { pickedStartReason, sameWaits, waitIds } from "./waitPicks";
 import { Badge } from "./ui/Badge";
@@ -158,6 +159,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted }: 
               id={`idea-text-${card.id}`}
               className={styles.control}
               files={{ source: { cardId: card.id }, place: "below" }}
+              commands={ideaCommands({ cardId: card.id })}
               rows={4}
               value={draft}
               onSend={saveNow}

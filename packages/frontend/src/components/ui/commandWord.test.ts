@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClaudeCommand } from "@hive/shared";
-import { commandAt, matchCommands, onlyCommandWord, wordEntries, type HiveCommand } from "./commandWord";
+import { cardWordAt, commandAt, matchCards, matchCommands, onlyCommandWord, wordEntries, type HiveCommand } from "./commandWord";
 
 const claude = (name: string, over: Partial<ClaudeCommand> = {}): ClaudeCommand => ({
   name,
@@ -176,5 +176,82 @@ describe("wordEntries", () => {
     });
     expect(entries[0]).toMatchObject({ insert: true });
     expect(entries[0]).not.toHaveProperty("press");
+  });
+});
+
+describe("cardWordAt", () => {
+  it("matches right after the space, with an empty query", () => {
+    expect(cardWordAt("/hive:read ", 11)).toEqual({ start: 11, end: 11, query: "" });
+  });
+
+  it("matches in the second word, up to the cursor", () => {
+    expect(cardWordAt("/hive:read the bin", 14)).toEqual({ start: 11, end: 14, query: "the" });
+    expect(cardWordAt("  /Hive:Read ab", 15)).toEqual({ start: 13, end: 15, query: "ab" });
+  });
+
+  it("is none in the first word, a third word, a selection or without the space", () => {
+    expect(cardWordAt("/hive:read", 10)).toBeNull();
+    expect(cardWordAt("/hive:read abc def", 16)).toBeNull();
+    expect(cardWordAt("/hive:read abc", 14, 12)).toBeNull();
+    expect(cardWordAt("/hive:read abc", 5)).toBeNull();
+  });
+
+  it("is none for another first word, and leaves an @ second word to the @ list", () => {
+    expect(cardWordAt("/hive:readme x", 14)).toBeNull();
+    expect(cardWordAt("/hive:good x", 12)).toBeNull();
+    expect(cardWordAt("/hive:read @src", 15)).toBeNull();
+  });
+});
+
+describe("cardWordAt partway", () => {
+  it("follows a /hive:read after other words", () => {
+    expect(cardWordAt("Compare /hive:read ab", 21)).toEqual({ start: 19, end: 21, query: "ab" });
+    expect(cardWordAt("Compare /hive:read ", 19)).toEqual({ start: 19, end: 19, query: "" });
+  });
+
+  it("gives each of two /hive:read words its own card word", () => {
+    const v = "/hive:read abc and /hive:read de";
+    expect(cardWordAt(v, 14)).toEqual({ start: 11, end: 14, query: "abc" });
+    expect(cardWordAt(v, v.length)).toEqual({ start: 30, end: 32, query: "de" });
+  });
+
+  it("is none when /hive:read isn't a whole word, or the next word is a / or @ word, a third word or inside spaces", () => {
+    expect(cardWordAt("x/hive:read ab", 14)).toBeNull();
+    expect(cardWordAt("/hive:readme x", 14)).toBeNull();
+    expect(cardWordAt("a /hive:read /go", 16)).toBeNull();
+    expect(cardWordAt("a /hive:read @src", 17)).toBeNull();
+    expect(cardWordAt("a /hive:read abc def", 20)).toBeNull();
+    expect(cardWordAt("/hive:read   x", 12)).toBeNull();
+  });
+
+  it("reads /hive:read in any case", () => {
+    expect(cardWordAt("see /HIVE:Read ab", 17)).toEqual({ start: 15, end: 17, query: "ab" });
+  });
+});
+
+describe("matchCards", () => {
+  const cards = [
+    { id: "aaaa1111bbbb", title: "Fix the bin", lane: "build" as const, at: "2026-12-12T15:05:00.000Z" },
+    { id: "bbbb2222cccc", title: "Bin page", lane: "done" as const, at: "2026-12-12T15:05:00.000Z" },
+    { id: "cccc3333dddd", title: "Robin hood", lane: "spec" as const, at: "2026-12-12T15:05:00.000Z" },
+    { id: "binx4444eeee", title: "Something else", lane: "plan" as const, at: "2026-12-12T15:05:00.000Z" },
+    { id: "dddd5555ffff", title: "Bin again", lane: "ideas" as const, at: "2026-12-12T15:05:00.000Z" },
+  ];
+
+  it("keeps every card in order for an empty query", () => {
+    expect(matchCards("", cards).map((m) => m.card.id)).toEqual(cards.map((c) => c.id));
+  });
+
+  it("ranks starts-with, then a word's start, then contains, then the id, ties in input order", () => {
+    const found = matchCards("BIN", cards);
+    expect(found.map((m) => m.card.title)).toEqual(["Bin page", "Bin again", "Fix the bin", "Robin hood", "Something else"]);
+    expect(found[0]!.hit).toEqual([0, 3]);
+    expect(found[2]!.hit).toEqual([8, 11]);
+    expect(found[3]!.hit).toEqual([2, 5]);
+    expect(found[4]!.hit).toBeNull();
+  });
+
+  it("leaves out a card that matches nothing", () => {
+    expect(matchCards("zzz", cards)).toEqual([]);
   });
 });

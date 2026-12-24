@@ -21,11 +21,12 @@ import type {
   NewPhasesBody, PhasesResponse, StatsView, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
   RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
   SeedRun, TesterRound, BriefResult, CardResult, CardResultView, ForYouResult, OwedStep, ResultOutput, ResultStep, StepRecord, StepRun,
-  ScratchFiles, StepWhen, WayOut, ClaudeCommand, CommandList, CommandSource,
+  ScratchFiles, StepWhen, WayOut, ClaudeCommand, CommandList, CommandSource, ReadableCards,
 } from "@hive/shared";
 import {
   CARD_PORTS, FILE_MATCH_LIMIT, LANES, START_OR_CLOSE, canChatAbout, isTalk, isTalking, lanesBefore, limitWords, ordinal, resetWords, skippedLanes,
-  imageMarker, imagesAsWords, joinImages, splitImages, hasImages, COMMAND_WITHOUT_IMAGES, commandWord, isHiveWord, refusedCommand, takeFollowUp,
+  imageMarker, imagesAsWords, joinImages, splitImages, hasImages, COMMAND_WITHOUT_IMAGES, commandWord, isHiveWord, refusedCommand, takeFollowUp, HIVE_LIST_COMMAND,
+  HIVE_READ_COMMAND, wordCommandsIn,
   deletedWith, startWaitReason, waitingChain, waitProject, waitsLeft, waitsOver, BIN_MS, CARD_SIZES, SIZE_BY_NAME, SIZE_GUIDE, SKIP_LANES, SKIP_LANE_NAME, cardTotals,
   leavesOutLine, pastFiguresText, pastSizesLines, routeSkip, PAUSE_WHILE_LANDING, planWaitMessage, planWaitWords,
   howToVerify, whatYouGet, PROJECT_ICONS, fillSlots, NO_BRIEF, resultOf, goesToPath, nextStep, owedSteps,
@@ -531,33 +532,38 @@ export interface RoleTurn {
   browser?: boolean;
 }
 
+/** What reads the project's cards (cards/reads.ts), in a project chat and in the sessions of six card roles. */
+const CARD_READS = ["list_cards", "read_card"] as const;
+
 /**
  * The one table of what each role gets beyond its file. turnOptions(), startTurn(), the committer's turn and the Role
  * prompts page all read it, so the page can't drift from what sessions get
  * (docs/specs/2026-11-27-role-prompts-page.md, Key decisions).
  */
 export const ROLE_TURNS: Record<string, RoleTurn> = {
-  "product-owner": { tools: ["write_brief", "size_card", "set_status"] },
-  designer: { tools: ["set_mockup", "set_status"] },
+  // The six roles your words reach list and read the project's cards; the spec keeper, feedback reader and amender get
+  // both through the spec writer's session (docs/changelog/2026-12-24-hive-list-and-hive-read.md).
+  "product-owner": { tools: ["write_brief", "size_card", "set_status", ...CARD_READS] },
+  designer: { tools: ["set_mockup", "set_status", ...CARD_READS] },
   setup: { report: SETUP_SCHEMA, tools: ["copy_local_files"] },
-  "spec-writer": { specFormat: ["format.md"], tools: ["set_status"] },
+  "spec-writer": { specFormat: ["format.md"], tools: ["set_status", ...CARD_READS] },
   "spec-keeper": { report: KEEPER_SCHEMA, ridesIn: "spec-writer" },
   "feedback-reader": { report: SEND_BACK_SCHEMA, ridesIn: "spec-writer" },
   "spec-amender": { report: AMENDMENT_SCHEMA, ridesIn: "spec-writer" },
   "spec-reviewer": { report: REVIEW_SCHEMA },
-  planner: { specFormat: ["format.md"], report: PLAN_SCHEMA },
-  developer: { report: DEVELOPER_SCHEMA, taskTools: true, tools: ["run_tests"] },
+  planner: { specFormat: ["format.md"], report: PLAN_SCHEMA, tools: [...CARD_READS] },
+  developer: { report: DEVELOPER_SCHEMA, taskTools: true, tools: ["run_tests", ...CARD_READS] },
   // Run the step: a turn in the developer's session after your yes, and the read-only verifier that reads it back
   // (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Lane actions, turns and roles).
   "step-runner": { report: STEP_SCHEMA, ridesIn: "developer" },
   verifier: { report: VERIFY_SCHEMA },
-  reviewer: { report: CHECK_SCHEMA, tools: ["run_tests"] },
+  reviewer: { report: CHECK_SCHEMA, tools: ["run_tests", ...CARD_READS] },
   tester: { report: TESTER_SCHEMA, browser: true },
   seeder: { report: SEEDER_SCHEMA },
   committer: { report: COMMIT_SCHEMA },
   // A project chat's own tool, which ProjectChats binds to the chat on every turn, draft turns too
   // (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md). Card sessions never run as project-chat.
-  "project-chat": { tools: ["list_cards", "read_card", "add_idea", "add_phases", "start_idea", "edit_idea"] },
+  "project-chat": { tools: [...CARD_READS, "add_idea", "add_phases", "start_idea", "edit_idea"] },
   // Ride in a project chat's session, at the top of each draft message (chats/index.ts).
   "idea-draft": { report: IDEA_DRAFT_SCHEMA, ridesIn: "project-chat" },
   "phases-draft": { report: PHASES_DRAFT_SCHEMA, ridesIn: "project-chat" },
@@ -615,6 +621,24 @@ function refineFirstMessage(
         "",
       ]
     : [];
+  const words = wordCommandsIn(idea);
+  const readFirst = [
+    ...(words.has(HIVE_LIST_COMMAND)
+      ? [
+          "The idea's text has /hive:list in it: the person asks you to list the project's cards with list_cards. Do " +
+            "that before you write the brief.",
+          "",
+        ]
+      : []),
+    ...(words.has(HIVE_READ_COMMAND)
+      ? [
+          "The idea's text has /hive:read in it: the person asks you to read each card named after a /hive:read with " +
+            "read_card, by its id or, when it's named in words, after finding it with list_cards. Do that before you " +
+            "write the brief.",
+          "",
+        ]
+      : []),
+  ];
   return [
     `A new idea for the project ${projectName}:`,
     "",
@@ -622,6 +646,7 @@ function refineFirstMessage(
     "",
     `The idea: ${idea}`,
     "",
+    ...readFirst,
     ...fromChat,
     ...earlier.flatMap(earlierParagraph),
     ...sizeParagraph(pastSizes),
@@ -2306,6 +2331,23 @@ export class Hive {
     if (!project || this.removingProjects.has(projectId)) throw new HttpError(404, "No such project.");
     const dir = !card ? project.path : this.hasWorktree(card) ? card.worktreePath! : null;
     return { commands: dir && this.deps.commands ? await this.deps.commands.list(dir) : [] };
+  }
+
+  /**
+   * The cards a box offers after `/hive:read` (GET /api/cards/:id/readable-cards and /api/projects/:id/readable-cards):
+   * what list_cards lists for the project, without the card that asks, newest first by when it landed or was dropped,
+   * else by when it was made.
+   */
+  readableCards(source: CommandSource): ReadableCards {
+    const asking = "cardId" in source ? this.db.getCard(source.cardId) : null;
+    if ("cardId" in source && (!asking || this.deleting.has(asking.id))) throw new HttpError(404, "No such card.");
+    const projectId = "cardId" in source ? asking!.projectId : source.projectId;
+    if (!this.db.getProject(projectId) || this.removingProjects.has(projectId)) throw new HttpError(404, "No such project.");
+    const cards = this.cardReads.projectCards(projectId)
+      .filter((card) => card.id !== asking?.id)
+      .map((card) => ({ id: card.id, title: card.title, lane: card.lane, at: this.cardReads.endedAt(card) ?? card.createdAt }));
+    // The sort is stable, so equal times keep the board's order.
+    return { cards: cards.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) };
   }
 
   /**
@@ -12166,6 +12208,13 @@ export class Hive {
           }
         : {}),
       ...(names.includes("run_tests") ? { runTests: () => this.runTests(cardId, sessionId) } : {}),
+      // Both only read, so a turn Park stopped may still call them. They're bound to the card's own project.
+      ...(names.includes("list_cards")
+        ? { listCards: () => this.cardRead("Not listed", cardId, (card) => this.cardReads.cardList(card.projectId, { cardId })) }
+        : {}),
+      ...(names.includes("read_card")
+        ? { readCard: (input: { card: string }) => this.cardRead("Not read", cardId, (card) => this.cardReads.readCardText(card.projectId, input.card)) }
+        : {}),
       ...(names.includes("set_status")
         ? {
             setStatus: (input: { status: "ready" | "waiting"; waitingFor?: string }) =>
@@ -12173,6 +12222,17 @@ export class Hive {
           }
         : {}),
     };
+  }
+
+  /** A card session's list_cards or read_card: a failure is an answer in text, as a project chat's is. */
+  private async cardRead(failed: string, cardId: string, read: (card: CardRow) => string | Promise<string>): Promise<string> {
+    const card = this.db.getCard(cardId);
+    if (!card || this.deleting.has(cardId)) return `${failed}: this card is gone.`;
+    try {
+      return await read(card);
+    } catch (err) {
+      return `${failed}: ${err instanceof Error ? err.message : String(err)}`;
+    }
   }
 
   /** Whether a role's sessions say ready or waiting as their turns end: the three talk lanes' roles. */

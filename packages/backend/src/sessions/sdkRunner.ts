@@ -9,7 +9,8 @@ import { dirname, join, relative, sep } from "node:path";
 import { insideScratch } from "../chats/scratch";
 import { classifyApiError, type ApiError } from "./apiError";
 import { ChecklistReader } from "./checklist";
-import { HIVE_TOOLS } from "./hiveTools";
+import { startsWithWordCommand } from "@hive/shared";
+import { HIVE_TOOLS, WORDS_LEAD } from "./hiveTools";
 import { TokenCounter } from "./tokenCounter";
 import { toUserContent, type ImageSource } from "./userContent";
 import type { HiveTools, RunningTurn, SessionRunner, StdioServer, TurnHandlers, TurnOutcome, TurnRequest } from "./types";
@@ -31,7 +32,9 @@ export const HANDS_OFF_ENV = {
 /**
  * An async iterable the query reads its prompt from; messages pushed mid-turn join the running turn. With the
  * images, a message's `[[image:<id>]]` markers go as the images themselves, whether the message starts the turn or joins
- * it (docs/changelog/2026-12-23-pasted-images.md); without one, as they are.
+ * it (docs/changelog/2026-12-23-pasted-images.md); without one, as they are. A message that starts with `/hive:list` or
+ * `/hive:read` goes after `WORDS_LEAD`, so Claude Code reads words and no command. Only what goes to Claude Code
+ * changes, never the stored message (docs/changelog/2026-12-24-hive-list-and-hive-read.md).
  */
 export class InputQueue implements AsyncIterable<SDKUserMessage> {
   private items: SDKUserMessage[] = [];
@@ -43,9 +46,10 @@ export class InputQueue implements AsyncIterable<SDKUserMessage> {
   /** Queue a message; false once the input has ended, when nothing will read it any more. */
   push(text: string): boolean {
     if (this.ended) return false;
+    const words = startsWithWordCommand(text) ? `${WORDS_LEAD}\n\n${text}` : text;
     const message: SDKUserMessage = {
       type: "user",
-      message: { role: "user", content: this.images ? toUserContent(text, this.images) : text },
+      message: { role: "user", content: this.images ? toUserContent(words, this.images) : words },
       parent_tool_use_id: null,
     };
     if (this.waiting) {

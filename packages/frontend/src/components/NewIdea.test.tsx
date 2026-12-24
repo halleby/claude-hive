@@ -1169,3 +1169,36 @@ describe("NewIdea's @ list", () => {
     expect(files).not.toHaveBeenCalled();
   });
 });
+
+// docs/changelog/2026-12-24-hive-list-and-hive-read.md: an idea's box lists the two words alone, and the chosen
+// project's cards after /hive:read.
+describe("NewIdea's / list", () => {
+  const CARDS = { cards: [{ id: "aaaa1111", title: "Printer fonts", lane: "done" as const, at: "2026-12-10T09:00:00.000Z" }] };
+
+  it("lists /hive:list and /hive:read alone, asking Claude Code for nothing", async () => {
+    board(project("p1", "flux"));
+    const commands = vi.spyOn(api, "commands");
+    renderForm();
+    await openForm();
+    await userEvent.type(await screen.findByLabelText("Idea"), "/");
+    const rows = within(await screen.findByRole("listbox", { name: "Commands" })).getAllByRole("option");
+    expect(rows.map((row) => row.textContent?.split("Hive")[0])).toEqual(["/hive:list", "/hive:read<card>"]);
+    expect(commands).not.toHaveBeenCalled();
+  });
+
+  it("lists the project's cards partway through the idea, and a pick writes the card's id", async () => {
+    board(project("p1", "flux"), project("p2", "hive"));
+    const read = vi.spyOn(api, "readableCards").mockResolvedValue(CARDS);
+    renderForm();
+    await openForm();
+    const select = await screen.findByLabelText("Project");
+    await userEvent.type(screen.getByLabelText("Idea"), "Builds on /hive:read ");
+    expect(read).not.toHaveBeenCalled();
+    await userEvent.selectOptions(select, "hive");
+    await userEvent.type(screen.getByLabelText("Idea"), "pri");
+    expect(read).toHaveBeenLastCalledWith({ projectId: "p2" });
+    await screen.findByRole("option", { name: /Printer fonts/ });
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByLabelText("Idea")).toHaveValue("Builds on /hive:read aaaa1111 ");
+  });
+});

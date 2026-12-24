@@ -479,6 +479,20 @@ describe("the API's local-only guard", () => {
       expect(await send("GET", "/api/projects/p1/commands", own())).toMatchObject({ status: 404, body: { error: "No such project." } });
       expect(commandLists.reads).toHaveLength(1);
     });
+
+    it("answers the cards /hive:read offers for a card, without itself, and for a project (docs/changelog/2026-12-24-hive-list-and-hive-read.md)", async () => {
+      card("c1", null);
+      card("c2", null);
+      const row = (id: string) => ({ id, title: id, lane: "refine", at: expect.any(String) });
+      expect(await send("GET", "/api/cards/c1/readable-cards", own())).toMatchObject({ status: 200, body: { cards: [row("c2")] } });
+      const all = await send("GET", "/api/projects/p1/readable-cards", own());
+      expect(all).toMatchObject({ status: 200 });
+      expect((all.body as { cards: unknown[] }).cards).toHaveLength(2);
+      expect((await send("GET", "/api/cards/nope/readable-cards", own())).status).toBe(404);
+      removing();
+      expect(await send("GET", "/api/projects/p1/readable-cards", own())).toMatchObject({ status: 404, body: { error: "No such project." } });
+      expect(await send("GET", "/api/cards/c1/readable-cards", own())).toMatchObject({ status: 404, body: { error: "No such project." } });
+    });
   });
 
   // docs/changelog/2026-12-23-file-list-with-at.md

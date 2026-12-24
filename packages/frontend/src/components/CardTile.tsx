@@ -60,7 +60,9 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
   // The tile's state, for the rail and the state's icon that Card state can tick: gray once it has landed, and none
   // for an idea.
   const state = badge?.tone ?? (card.lane === "done" ? "done" : undefined);
-  const stateIcon = badge ? STATE_ICON[badge.tone] : undefined;
+  // "Dropped" is no Card state mark: it always shows, in words with its icon, since a card in Done has no track to say it.
+  const dropped = badge?.tone === "dropped";
+  const stateIcon = badge && !dropped ? STATE_ICON[badge.tone] : undefined;
 
   async function start() {
     if (!onStart) return;
@@ -196,7 +198,7 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
           ) : null}
           {/* Compact's pill is its mark alone, the same size on every tile, so it sits after the track and the
               tracks still line up. */}
-          {badge && compact && badge.tone !== "dropped" ? (
+          {badge && compact && !dropped ? (
             <Badge
               markOnly
               tone={badge.tone}
@@ -207,16 +209,16 @@ export function CardTile({ card, onOpen, onDragStart, onDragEnd, onDeleted, show
               {badge.label}
             </Badge>
           ) : null}
+          {dropped ? <Badge size="sm" tone="dropped" className={styles.pill}>{badge.label}</Badge> : null}
           <button type="button" className={styles.delete} onClick={() => setConfirming(true)}>
             Delete
           </button>
         </div>
       )}
       {/* The pill: shown when Card state ticks Pill, on its own line so it never shortens the track, and kept for
-          screen readers otherwise (global.css, data-card-mark), where it takes no room. "Dropped" is no
-          Card state mark: it always shows, in words, since a card in Done has no track to say it. */}
-      {badge && (!compact || badge.tone === "dropped") && !confirming ? (
-        <Badge size="sm" tone={badge.tone} data-card-mark={badge.tone === "dropped" ? undefined : "pill"} className={styles.pill}>
+          screen readers otherwise (global.css, data-card-mark), where it takes no room. */}
+      {badge && !compact && !dropped && !confirming ? (
+        <Badge size="sm" tone={badge.tone} data-card-mark="pill" className={styles.pill}>
           {badge.label}
         </Badge>
       ) : null}

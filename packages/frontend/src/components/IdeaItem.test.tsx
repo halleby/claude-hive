@@ -313,4 +313,15 @@ describe("IdeaItem's @ list", () => {
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByLabelText("Idea")).toBeNull();
   });
+
+  it("lists the project's other cards after /hive:read", async () => {
+    const read = vi.spyOn(api, "readableCards").mockResolvedValue({
+      cards: [{ id: "aaaa1111", title: "Printer fonts", lane: "done", at: "2026-12-10T09:00:00.000Z" }],
+    });
+    render(<Harness value={idea()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.type(screen.getByLabelText("Idea"), " /hive:read ");
+    expect(await screen.findByRole("option", { name: /Printer fonts/ })).toBeInTheDocument();
+    expect(read).toHaveBeenCalledWith({ cardId: "c1" });
+  });
 });

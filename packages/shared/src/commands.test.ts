@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   COMMAND_WITHOUT_IMAGES, HIDDEN_COMMANDS, HIVE_COMMAND_NAME, HIVE_WORD_COMMANDS, commandWord, hiddenCommand, isHiveWord, isWordCommand,
-  refusedCommand, takeFollowUp,
+  refusedCommand, startsWithWordCommand, takeFollowUp, wordCommandsIn,
 } from "./commands";
 
 const WORDS = [{ name: "hive:list", description: "", argumentHint: "" }, { name: "hive:read", description: "", argumentHint: "<card>" }];
@@ -48,6 +48,31 @@ describe("commandWord", () => {
 
   it("reads /tmp is full as tmp, as Claude Code does", () => {
     expect(commandWord("/tmp is full")).toBe("tmp");
+  });
+});
+
+describe("startsWithWordCommand", () => {
+  it("is true for /hive:list and /hive:read as the first word, in any case", () => {
+    expect(startsWithWordCommand("/hive:list")).toBe(true);
+    expect(startsWithWordCommand("  /Hive:Read abc")).toBe(true);
+    expect(startsWithWordCommand("/hive:readme")).toBe(false);
+    expect(startsWithWordCommand("/hive:good")).toBe(false);
+    expect(startsWithWordCommand("then /hive:read abc")).toBe(false);
+  });
+});
+
+describe("wordCommandsIn", () => {
+  it("finds each word anywhere, in any case, back to back too", () => {
+    expect([...wordCommandsIn("/hive:read x")]).toEqual(["hive:read"]);
+    expect([...wordCommandsIn("see /hive:list")]).toEqual(["hive:list"]);
+    expect([...wordCommandsIn("see\n/hive:READ x and /hive:read y")]).toEqual(["hive:read"]);
+    expect([...wordCommandsIn("/hive:list /hive:read")]).toEqual(["hive:list", "hive:read"]);
+  });
+
+  it("ignores one glued to something, quoted, bracketed or longer", () => {
+    for (const text of ["x/hive:read", "(/hive:read)", "`/hive:read`", "/hive:readme", "/hive:good", "no word"]) {
+      expect(wordCommandsIn(text).size, text).toBe(0);
+    }
   });
 });
 

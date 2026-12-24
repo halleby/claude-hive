@@ -17,3 +17,5 @@ For a change to what the page shows or does, before you report it complete:
 1. Start the app at the repo root on a scratch database: `HIVE_DB=$(mktemp -d)/hive.db npm run dev`. Without `HIVE_DB` it opens the real board in `~/.claude-hive/hive.db`. It needs ports 4317 and 5173 free: if `lsof -nP -iTCP:4317 -iTCP:5173 -sTCP:LISTEN` shows anything, the page would reach that hive instead, so ask the user before going on.
 2. Drive the changed feature in a browser via Playwright MCP, relying on the page snapshot.
 3. Check console messages and network requests for errors.
+
+To see what a page looks like, `npm run look -- --shoot --pages home,tryit --out <folder>` at the root is quicker: a hive on fake sessions with a card in every lane, shot in the skins, themes and widths you name, on a port of its own.

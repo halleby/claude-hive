@@ -153,6 +153,9 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   // project's checkout.
   r.get("/cards/:id/commands", route((req) => hive.commandsFor({ cardId: param(req, "id") })));
   r.get("/projects/:id/commands", route((req) => hive.commandsFor({ projectId: param(req, "id") })));
+  // The cards a box offers after /hive:read (docs/changelog/2026-12-24-hive-list-and-hive-read.md).
+  r.get("/cards/:id/readable-cards", route((req) => hive.readableCards({ cardId: param(req, "id") })));
+  r.get("/projects/:id/readable-cards", route((req) => hive.readableCards({ projectId: param(req, "id") })));
   // Delete card, to the bin for an hour. `also`: the ideas that wait for the card, as the question named them, comma-separated; absent names none.
   r.delete("/cards/:id", route((req) => {
     const also = req.query.also;
