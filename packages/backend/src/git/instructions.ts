@@ -27,6 +27,10 @@ export function isDocFile(path: string): boolean {
   return /^(?:.*\/)?docs\/.+\.(?:mdx?|txt|rst|adoc)$/i.test(path) || /^[^/]+\.md$/i.test(path);
 }
 
+/** The longest word read as a path, and the most places a commit's imports may end in all: past either, nobody can tell. */
+const LONGEST_PATH = 1024;
+const MOST_ENDS = 100_000;
+
 /** A path from the repo's top, as git names it: no `./`, no `//` and no slash at its end. `.` is the top itself. */
 const inRepo = (path: string): string => posix.normalize(path).replace(/(?<=.)\/+$/, "");
 
@@ -35,13 +39,16 @@ const inRepo = (path: string): string => posix.normalize(path).replace(/(?<=.)\/
  * Markdown, so a heading's name, a code span, bold or a sentence's own marks may end it, and a file may hold any of them
  * in its name. So each place it could end gives a path, and only the ones that name a file count. A path in code counts
  * too, though Claude Code leaves it out: one path too many only asks for a press. A path outside the repo is left out.
+ * Null when the text holds a word too long to be a path, or more places than `ends.left`, which it counts down.
  */
-export function importsOf(text: string, from: string): string[] {
+export function importsOf(text: string, from: string, ends = { left: MOST_ENDS }): string[] | null {
   const found = new Set<string>();
   // Looked ahead, so a second `@` inside the first one's word, as in `@a.md`/`@b.md`, is found too.
-  for (const [, word] of text.matchAll(/(?<![A-Za-z0-9])@(?=((?:\\ |\S)+))/g)) {
+  for (const [, word] of text.matchAll(/(?<![A-Za-z0-9@])@(?=((?:\\ |\S){1,1025}))/g)) {
+    if (word!.length > LONGEST_PATH) return null;
     for (let end = 1; end <= word!.length; end++) {
       if (end < word!.length && /[A-Za-z0-9]/.test(word![end]!)) continue;
+      if (ends.left-- <= 0) return null;
       const path = word!.slice(0, end);
       for (const name of [path.replace(/\\ /g, " "), path.replace(/\\ /g, " ").replace(/\\/g, "/"), path.replace(/\\(?=[^A-Za-z0-9])/g, "")]) {
         if (/^(~|\/|[a-z]:)/i.test(name)) continue;
@@ -75,9 +82,10 @@ async function treeOf(root: string, commit: string): Promise<{ files: string[]; 
 
 /**
  * Every file of a commit that later sessions read without its own path saying so, in lower case: what an instruction file
- * imports with `@path`, directly or through another file, and what a symbolic link in their place points at.
+ * imports with `@path`, directly or through another file, and what a symbolic link in their place points at. Null when
+ * the imports are too many or too long to read, so any file may be one.
  */
-export async function importedInstructions(root: string, commit: string): Promise<Set<string>> {
+export async function importedInstructions(root: string, commit: string): Promise<Set<string> | null> {
   const { files, links } = await treeOf(root, commit);
   const imported = new Set<string>();
   // By its lower case, since the file system of a Mac or a Windows PC finds a file whatever its case.
@@ -110,10 +118,13 @@ export async function importedInstructions(root: string, commit: string): Promis
   // A link where a file or a folder of instructions stands: CLAUDE.md, `.claude` itself or one of its skills.
   const linked = files.filter((path) => links.has(path.toLowerCase()) && (isInstructionFile(path) || isInstructionFile(`${path}/x.md`)));
   let next = [...obeyed, ...linked.flatMap(reach)];
+  const ends = { left: MOST_ENDS };
   for (let depth = 0; depth < IMPORT_DEPTH && next.length > 0; depth++) {
     const reached: string[] = [];
     for (const [from, line] of await linesWithAt(root, commit, next)) {
-      for (const path of importsOf(line, from)) reached.push(...reach(path));
+      const paths = importsOf(line, from, ends);
+      if (paths === null) return null;
+      for (const path of paths) reached.push(...reach(path));
     }
     next = reached;
   }
@@ -139,9 +150,10 @@ async function linesWithAt(root: string, commit: string, paths: readonly string[
 
 /**
  * Tells which paths later sessions obey, as the repo stands before and after a change: a file either side imports counts,
- * so a card can't take a doc out of CLAUDE.md, or put it in, and change it unseen.
+ * so a card can't take a doc out of CLAUDE.md, or put it in, and change it unseen. Every path does when a side's imports
+ * can't be read.
  */
 export async function instructionTest(root: string, commits: readonly string[]): Promise<(path: string) => boolean> {
   const sets = await Promise.all(commits.map((commit) => importedInstructions(root, commit)));
-  return (path) => isInstructionFile(path) || sets.some((set) => set.has(path.toLowerCase()));
+  return (path) => isInstructionFile(path) || sets.some((set) => set === null || set.has(path.toLowerCase()));
 }

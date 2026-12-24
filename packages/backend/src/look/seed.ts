@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ProjectColor, ProjectIcon } from "@hive/shared";
+import { PRICES, type ProjectColor, type ProjectIcon, type RemoteInfo } from "@hive/shared";
 import { createApp } from "../app";
 import { ProjectChats } from "../chats";
 import { HiveDb } from "../db";
@@ -18,9 +18,11 @@ import { Next, ORDER_SETTING } from "../next";
 import { Notifier, Presence } from "../notifications";
 import { fakeApps } from "../preview/apps";
 import { fakePorts } from "../preview/ports";
+import type { RemoteAccess } from "../remote/access";
 import { RestartGate } from "../restart/gate";
 import { Rulebooks } from "../rulebook";
 import { listRoles, listShared, loadRole } from "../sessions/roles";
+import type { TurnUsage } from "../sessions/types";
 import {
   FakeProbe, FakeRunner, FakeSender, FakeSounds, FakeUsageSource, makeRepo, makeSpecFormat, okUsageRead, removeTemp, settle,
   waitFor, withResult, type FakeTurn,
@@ -65,11 +67,11 @@ const BUILT = {
   departures: [{ step: "Show it in the print dialog", what: "Used the existing number field.", why: "It already clamps." }],
   issues: [], decisions: [{ what: "Half sizes round down", alternative: "Refuse a half size in the field" }],
 };
-const SETUP = {
+const setUp = (port: number) => ({
   status: "done", blockedReason: null, installed: "npm install",
-  start: [{ what: "the app", command: "PORT=5200 npm run dev", url: "http://localhost:5200" }],
+  start: [{ what: "the app", command: `PORT=${port} npm run dev`, url: `http://localhost:${port}` }],
   test: "npm test", shared: ["the Postgres database in .env"], notes: "", data: { kind: "worktree", where: ".hive-data/" },
-};
+});
 const REVIEWED = { status: "done", blockedReason: null, summary: "The code matches the spec.", bugs: [], issues: [] };
 const SEEDED = {
   status: "done", blockedReason: null, summary: "Two printers.",
@@ -170,7 +172,14 @@ export async function startLook({ port, pageDir, log = () => {} }: {
     turn.handlers.onSessionCreated();
     return turn;
   };
-  const reports = (turn: FakeTurn, report: unknown) => turn.end({ kind: "ok", report });
+  // What a turn used: more the longer its instructions are, so the figures differ by role and stay the same by run.
+  const used = ({ request }: FakeTurn): TurnUsage => {
+    const size = request.message.length + (request.role.name.length * 997) % 6000;
+    const model = PRICES.find((p) => p.family.toLowerCase() === request.role.model)?.id ?? PRICES[0]!.id;
+    return { own: { [model]: { input: size, cacheWrite: size * 9, cacheWrite1h: 0, cacheRead: size * 160, output: size * 4 } }, subagents: [] };
+  };
+  const ends = (turn: FakeTurn) => turn.end({ kind: "ok", usage: used(turn) });
+  const reports = (turn: FakeTurn, report: unknown) => turn.end({ kind: "ok", report, usage: used(turn) });
   const says = (turn: FakeTurn, status: "ready") => turn.request.hiveTools!.setStatus!({ status });
   const ask = async (turn: FakeTurn, question: string, header: string, options: { label: string; description: string }[]) => {
     void turn.handlers.canUseTool("AskUserQuestion", { questions: [{ question, header, multiSelect: false, options }] }, new AbortController().signal);
@@ -185,7 +194,10 @@ export async function startLook({ port, pageDir, log = () => {} }: {
   // Setups run one at a time beside the lanes, and Check starts its seeder and tester when it's ready for them, so each
   // is ended as it starts.
   const byItself = setInterval(() => {
-    for (const turn of runner.setupTurns) void once(turn, SETUP);
+    for (const turn of runner.setupTurns) {
+      const id = db.listCards().find((c) => c.worktreePath === turn.request.cwd)?.id;
+      if (id) void once(turn, setUp(hive.card(id).port ?? 5200));
+    }
     for (const turn of runner.turns) {
       if (turn.request.role.name === "seeder") void once(turn, SEEDED);
       if (turn.request.role.name === "tester") void once(turn, TESTED);
@@ -226,7 +238,7 @@ export async function startLook({ port, pageDir, log = () => {} }: {
   const refined = async (projectId: string, title: string, text = "The font is too small. Make it adjustable.") => {
     const { id, owner } = await refine(projectId, title, text);
     await says(owner, "ready");
-    await owner.end();
+    await ends(owner);
     return id;
   };
   /** In Spec, with the writer done and its first review waiting for a report. */
@@ -237,7 +249,7 @@ export async function startLook({ port, pageDir, log = () => {} }: {
     writeFileSync(join(hive.card(id).worktreePath!, hive.card(id).spec!.path), specText(title));
     writer.handlers.onTextBlock("The spec is written. I chose one integer column over a settings file, since the printers table already exists.");
     await says(writer, "ready");
-    await writer.end();
+    await ends(writer);
     return id;
   };
   const reviewed = async (projectId: string, title: string, findings: unknown[] = []) => {
@@ -335,18 +347,25 @@ export async function startLook({ port, pageDir, log = () => {} }: {
     });
     designer.handlers.onTextBlock("Two versions: a slider and a field.");
     await says(designer, "ready");
-    await designer.end();
+    await ends(designer);
     return id;
   });
   await card("spec", () => reviewed(flux, "Queue limit per printer"));
-  await card("specAsk", () => reviewed(press, "Print two copies by default", [{
-    kind: "decision", where: "Key decisions", what: "What do existing printers get?", stakes: "Old printers change on the next print.",
-    category: "ux",
-    options: [
-      { label: "Keep one copy (Recommended)", description: "Nothing changes for them." },
-      { label: "Two copies", description: "All printers behave the same." },
-    ],
-  }]));
+  // A small card takes a recommended answer by itself, and only you give the other.
+  for (const [name, title, mark] of [["specAsk", "Print two copies by default", ""], ["specDecided", "Print in the background", " (Recommended)"]] as const) {
+    await card(name, async () => {
+      const id = await reviewed(press, title, [{
+        kind: "decision", where: "Key decisions: what do existing printers get?", stakes: "Old printers change on the next print.",
+        category: "ux", options: ["Keep one copy", "Two copies"],
+      }]);
+      // The spec writer brings the review's decision to you.
+      await ask(await turnOf("spec-writer", id), "What do existing printers get?", "Printers", [
+        { label: `Keep one copy${mark}`, description: "Nothing changes for them." },
+        { label: "Two copies", description: "All printers behave the same." },
+      ]);
+      return id;
+    });
+  }
   await card("plan", () => planning(notes, "Search in all notebooks"));
   await card("build", () => building(flux, "Label preview before print"));
   await card("buildStopped", async () => {
@@ -379,7 +398,7 @@ export async function startLook({ port, pageDir, log = () => {} }: {
     "Three: Zebra ZD421, Brother QL-820 and any printer Windows lists.\n\n| Printer | Driver |\n| --- | --- |\n" +
       "| Zebra | ZPL, in `src/zpl.ts` |\n| Brother | Raster |",
   );
-  await talk.end();
+  await ends(talk);
   const asking = chats.create(press, "Should the header show ink levels?").id;
   await settle();
   const asks = runner.turns.at(-1)!;
@@ -427,7 +446,17 @@ export async function startLook({ port, pageDir, log = () => {} }: {
   });
   const at = (server.address() as AddressInfo).port;
   const notifier = new Notifier({ hive, chats, db, hub, sender: new FakeSender(), sounds: new FakeSounds(), presence, ports: [at], hivePort: at });
-  server.on("request", createApp(hive, hub, { ports: [at], pageDir, chats, usage, notifier, presence, rulebooks, next }));
+  // Settings' paired phones, to look at: nothing listens for a phone, and a press on them does nothing.
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const remote: RemoteInfo = {
+    on: true, address: "https://100.64.0.1:4317", problem: null, pairing: null, certificate: null,
+    phones: [
+      { id: "a", name: "Android · Chrome", pairedAt: daysAgo(20), lastSeenAt: daysAgo(0), app: "installed", notifications: "on" },
+      { id: "b", name: "iPhone · Safari", pairedAt: daysAgo(200), lastSeenAt: daysAgo(120), app: null, notifications: "not-asked", expired: true },
+    ],
+  };
+  const phones = { info: () => remote, current: () => null } as unknown as RemoteAccess;
+  server.on("request", createApp(hive, hub, { remote: phones, ports: [at], pageDir, chats, usage, notifier, presence, rulebooks, next }));
 
   return {
     url: `http://127.0.0.1:${at}`,

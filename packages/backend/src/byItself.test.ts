@@ -320,6 +320,18 @@ describe("what the hive does by itself", { timeout: process.platform === "win32"
     expect(obeyed("docs/other.md")).toBe(false);
   });
 
+  it("counts every file when the imports are too long or too many to read", async () => {
+    expect(importsOf(`@${"a/".repeat(513)}b.md`, "CLAUDE.md")).toBeNull();
+    const start = Date.now();
+    expect(importsOf("@!".repeat(500_000), "CLAUDE.md")).toBeNull();
+    expect(importsOf("@! ".repeat(500_000), "CLAUDE.md")).toBeNull();
+    expect(Date.now() - start).toBeLessThan(5000);
+    writeFileSync(join(repo.root, "CLAUDE.md"), `@${"x".repeat(2000)}`);
+    repo.git("add", ".");
+    repo.git("commit", "-qm", "a word no path can be");
+    expect((await instructionTest(repo.root, ["HEAD"]))("docs/any.md")).toBe(true);
+  });
+
   it("follows links inside a linked folder, and ends on links that point at each other", async () => {
     const link = (path: string, target: string) => {
       const sha = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo.root, input: target, encoding: "utf8" }).trim();
@@ -346,7 +358,7 @@ describe("what the hive does by itself", { timeout: process.platform === "win32"
   it("reads a CLAUDE.md's imports, in code too, and leaves paths outside the repo out", () => {
     expect(importsOf("- @docs/CONCEPT.md — what it does.\nSee @../shared/rules.md.\n", "packages/CLAUDE.md"))
       .toEqual(expect.arrayContaining(["packages/docs/CONCEPT.md", "shared/rules.md"]));
-    const found = importsOf("Mail me@home.md, `@docs/a.md`, @~/mine.md, @/etc/b.md, @../c.md\n```\n@docs/d.md\n```\n", "CLAUDE.md");
+    const found = importsOf("Mail me@home.md, `@docs/a.md`, @~/mine.md, @/etc/b.md, @../c.md\n```\n@docs/d.md\n```\n", "CLAUDE.md")!;
     expect(found).toEqual(expect.arrayContaining(["docs/a.md", "docs/d.md"]));
     expect(found.filter((path) => /home|mine|etc|c\.md/.test(path))).toEqual([]);
   });

@@ -31,6 +31,15 @@ process.on("unhandledRejection", (error) => {
   process.exit(1);
 });
 
+const asked = (list: string, known: readonly string[], what: string): string[] => {
+  const names = list.split(",");
+  const unknown = names.filter((name) => !known.includes(name));
+  if (unknown.length) throw new Error(`No ${what} ${unknown.join(", ")}. There are: ${known.join(", ")}.`);
+  return names;
+};
+const skins = asked(values.skins, SKINS, "skin");
+const themes = asked(values.themes, THEMES, "theme");
+
 console.log("Building the page…");
 execFileSync(process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "build", "--logLevel", "error"], {
   cwd: join(root, "packages/frontend"), stdio: "inherit",
@@ -53,9 +62,8 @@ process.on("SIGINT", () => void look.close().then(() => process.exit(0)));
 async function shoot(look: Look): Promise<boolean> {
   const out = resolve(values.out);
   mkdirSync(out, { recursive: true });
-  const names = values.pages?.split(",") ?? Object.keys(look.pages);
-  const unknown = names.filter((name) => !look.pages[name]);
-  if (unknown.length) throw new Error(`No page ${unknown.join(", ")}. There are: ${Object.keys(look.pages).join(", ")}.`);
+  const known = Object.keys(look.pages);
+  const names = values.pages === undefined ? known : asked(values.pages, known, "page");
   const said = new Set<string>();
   const browser = await launchBrowser();
   try {
@@ -63,8 +71,8 @@ async function shoot(look: Look): Promise<boolean> {
       const { tab, errors } = await openTab(browser, width);
       for (const name of names) {
         await openPage(tab, look, name);
-        for (const skin of values.skins.split(",")) {
-          for (const theme of values.themes.split(",")) {
+        for (const skin of skins) {
+          for (const theme of themes) {
             await dress(tab, skin, theme);
             const { contrast, targets, structure } = await measure(tab, width);
             for (const line of [...errors.splice(0), ...contrast.map((c) => `${skin} ${theme} contrast: ${c}`), ...targets.map((t) => `small: ${t}`), ...structure]) {

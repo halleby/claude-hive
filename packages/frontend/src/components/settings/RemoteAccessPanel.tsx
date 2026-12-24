@@ -78,7 +78,7 @@ function SignOutConfirm({ label, question, action, busy, onConfirm, onCancel }: 
     <div ref={box} className={styles.confirm} role="group" aria-label={label} tabIndex={-1}>
       <p>{question}</p>
       <div className={styles.actions}>
-        <Button compact variant="primary" disabled={busy} onClick={onConfirm}>
+        <Button compact variant="danger" disabled={busy} onClick={onConfirm}>
           {action}
         </Button>
         <Button compact disabled={busy} onClick={onCancel}>
