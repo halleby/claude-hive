@@ -2285,6 +2285,13 @@ export class HiveDb {
     return rows.map(toChatItem);
   }
 
+  /** The files a chat's turn made, put on its last reply once the turn has ended. False when that row is gone. */
+  setChatEventFiles(id: string, files: string[]): boolean {
+    return this.db
+      .prepare("UPDATE chat_events SET data = json_set(data, '$.files', json(?)) WHERE id = ? AND type = 'chat'")
+      .run(JSON.stringify(files), id).changes > 0;
+  }
+
   /** A chat's newest `count` items, oldest first: the tail of chatItems, without reading the whole chat. */
   recentChatItems(chatId: string, count: number): ChatItem[] {
     const rows = this.db
@@ -2383,7 +2390,11 @@ function toHeld(r: any): HeldTurnRow {
 function toChatItem(r: any): ChatItem {
   const d = JSON.parse(r.data);
   return r.type === "chat"
-    ? { kind: "message", id: r.id, at: r.at, from: d.from, text: d.text, ...(typeof d.cardId === "string" ? { cardId: d.cardId } : {}) }
+    ? {
+        kind: "message", id: r.id, at: r.at, from: d.from, text: d.text,
+        ...(typeof d.cardId === "string" ? { cardId: d.cardId } : {}),
+        ...(Array.isArray(d.files) && d.files.length > 0 ? { files: d.files } : {}),
+      }
     : { kind: "error", id: r.id, at: r.at, message: d.message, actions: [] };
 }
 

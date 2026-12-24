@@ -22,6 +22,7 @@ export * from "./projectOrder";
 export * from "./result";
 export * from "./adb";
 export * from "./stats";
+export * from "./scratch";
 import type { ErrorAction, LaneActionState } from "./laneActions";
 import type { VerifyBullet } from "./specChapters";
 import type { ChainEntry, DeletedWith, WaitLink } from "./waits";
@@ -1412,6 +1413,13 @@ export type ChatItem =
        * docs/specs/2026-12-18-a-stopped-card-keeps-its-way-on-after-a.md). Missing reads as a plain line.
        */
       aside?: true;
+      /**
+       * The files a project chat's turn made or changed in its scratch folder, on the turn's last reply, or on a hive note
+       * when it wrote none (docs/changelog/2026-12-24-a-project-chat-makes-files-in-its-own-folder.md).
+       */
+      files?: string[];
+      /** Those of the first FILES_PER_REPLY `files` that aren't in the folder any more, read as the chat is. */
+      filesGone?: string[];
     }
   | {
       kind: "error"; id: string; at: string; message: string; actions: ErrorAction[];
@@ -2365,6 +2373,8 @@ export type HiveEvent =
   /** A passing line such as "reading src/market.ts…". Null clears it. Never stored. */
   | { type: "projectChat.activity"; chatId: string; text: string | null }
   | { type: "projectChat.pending"; chatId: string; pending: PendingItem | null }
+  /** The chat's scratch folder changed, or a turn that may have changed it ended. The page reads the list again. */
+  | { type: "projectChat.files"; chatId: string }
   /** A usage read finished, whatever its outcome: the whole state as the hive now holds it. */
   | { type: "usage.updated"; usage: UsageInfo }
   /** Next changed: its order, its suggestions, its ranking state, its line or Auto mode. The whole view, so the page replaces it. */

@@ -213,7 +213,7 @@ describe("the API's local-only guard", () => {
   it("serves For you", async () => {
     const r = await send("GET", "/api/for-you", { host: `127.0.0.1:${port}` });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ items: [] });
+    expect(r.body).toEqual({ items: [], chats: [] });
   });
 
   // docs/specs/2026-11-29-tokens-page-per-card-tokens-agents-and-d.md
@@ -700,7 +700,7 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
   it("switches a project's notifications, and answers 400 for a notify that isn't a boolean", async () => {
     const ok = await send("PATCH", "/api/projects/p1", { notify: false });
     expect(ok.status).toBe(200);
-    expect(ok.body).toEqual({ id: "p1", name: "flux", path: "/nowhere/flux", trustWarning: false, color: "blue", icon: "anchor", notify: false });
+    expect(ok.body).toEqual({ id: "p1", name: "flux", path: "/nowhere/flux", trustWarning: false, color: "blue", icon: "anchor", notify: false, landByItself: false });
     expect((await send("GET", "/api/projects")).body.projects[0].notify).toBe(false);
     const bad = await send("PATCH", "/api/projects/p1", { notify: "no" });
     expect(bad).toMatchObject({ status: 400, body: { error: "notify must be true or false." } });
@@ -732,7 +732,7 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
     const r = await send("GET", "/api/projects/p1/ideas");
     expect(r.status).toBe(200);
     expect(r.body).toEqual({
-      project: { id: "p1", name: "flux", path: "/nowhere/flux", trustWarning: false, color: "blue", icon: "anchor", notify: true },
+      project: { id: "p1", name: "flux", path: "/nowhere/flux", trustWarning: false, color: "blue", icon: "anchor", notify: true, landByItself: false },
       ideas: [{ card, text: "Make it adjustable.", fromChat: null, deletedWith: { goes: [], stays: [] } }],
     });
     expect(await send("GET", "/api/projects/nope/ideas")).toMatchObject({ status: 404, body: { error: "No such project." } });

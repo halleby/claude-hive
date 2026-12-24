@@ -141,6 +141,12 @@ export interface TurnRequest {
    * text it reads from a repo can't make it run anything (docs/changelog/2026-12-12-up-next.md).
    */
   noTools?: boolean;
+  /**
+   * The one folder the file tools write in, beside `cwd` and outside it: a project chat's scratch folder, or null when
+   * they write nowhere (docs/changelog/2026-12-24-a-project-chat-makes-files-in-its-own-folder.md). Left out, they
+   * write as auto mode lets them. A command the session runs isn't held by it.
+   */
+  writesOnlyIn?: string | null;
 }
 
 /** A stdio MCP server the hive asks Claude Code to run for a session. */

@@ -3,8 +3,9 @@
 // mirroring Hive.startTurn and deliver: nothing here knows about lanes, cards' sessions or For you.
 import { randomUUID } from "node:crypto";
 import {
-  IDEA_DRAFTING, PHASES_DRAFTING, ideaDraftBlock, isTalk, type CardSummary, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
+  FILES_PER_REPLY, filesMadeLine, IDEA_DRAFTING, PHASES_DRAFTING, ideaDraftBlock, isTalk, type CardSummary, type ChatAuthor, type ChatItem, type IdeaDraft, type PendingItem, type ProjectChatDetail,
   type ProjectChatList, type ProjectChatSummary, type RestartHeld, type RestartRunning, type Rulebook,
+  type ScratchFiles,
 } from "@hive/shared";
 import type { ChatRow, HiveDb } from "../db";
 import { titleFromIdea } from "../db/titleFromIdea";
@@ -20,6 +21,7 @@ import { riderRules, rulesBlock } from "../rulebook/format";
 import { parseIdeaDraftReport, parsePhasesDraftReport } from "../spec/reports";
 import type { HiveToolName } from "../sessions/hiveTools";
 import { replacedLines, type ReplacedIdea } from "./replaced";
+import { resolveScratch, ScratchFolders, type ScratchTurn } from "./scratch";
 import { chatSummary } from "./summary";
 
 export interface ProjectChatsDeps {
@@ -55,6 +57,12 @@ export interface ProjectChatsDeps {
    * answers in text or throws its refusal. server.ts passes it; without it, the chat is offered none of them.
    */
   tools?: (chatId: string) => ChatTools;
+  /**
+   * Where each chat's scratch folder is made, `<filesDir>/<chat id>/`
+   * (docs/changelog/2026-12-24-a-project-chat-makes-files-in-its-own-folder.md). server.ts passes `chats` in the hive's data
+   * folder; without it, a chat makes no files.
+   */
+  filesDir?: string;
 }
 
 /** The tools of a project chat beside add_idea, bound to the chat. */
@@ -90,6 +98,16 @@ interface ChatTurn {
   startedAt: string;
 }
 
+/** What a chat's session is told about its folder, on every turn, since an older chat was told it may make no file. */
+const scratchBlock = (dir: string) => [
+  "# Your scratch folder",
+  "",
+  `${dir}`,
+  "",
+  "This folder is this chat's own, outside the repo. Make, change and delete files in it, and nowhere else, whatever you",
+  "said about files earlier in this chat.",
+].join("\n");
+
 /** What a waiting question gets: your answers, your words to talk it over, or Chat about this's press, with none. */
 type QuestionReply = { answers: Record<string, string> } | { chat: string } | { talk: true };
 
@@ -114,7 +132,19 @@ export class ProjectChats {
   // Turns ended by kill() as the hive exits to restart: their end writes nothing, so the chat stays marked running.
   private killed = new Set<RunningTurn>();
 
+  private folders: ScratchFolders | null = null;
+
   constructor(private deps: ProjectChatsDeps) {
+    if (deps.filesDir) {
+      this.folders = new ScratchFolders({
+        root: deps.filesDir,
+        changed: (chatId) => {
+          if (!this.deleting.has(chatId)) deps.hub.emit({ type: "projectChat.files", chatId });
+        },
+        log: (message) => this.log(message),
+      });
+      this.folders.finishRemovals();
+    }
     deps.limit?.onLift((reason, lifted) => this.retryOnLift(liftWhy(reason, lifted)));
   }
 
@@ -147,8 +177,28 @@ export class ProjectChats {
       draft: row.draft,
       // A "Made an idea" note links to its card while the card exists; a deleted card's line comes back as plain text.
       chat: this.db.chatItems(chatId).map((item) =>
-        item.kind === "message" && item.cardId && !this.db.getCard(item.cardId) ? withoutCard(item) : item),
+        this.withFilesGone(chatId, item.kind === "message" && item.cardId && !this.db.getCard(item.cardId) ? withoutCard(item) : item)),
     };
+  }
+
+  /** A reply's files that the folder no longer holds are named, so the page doesn't link to them. */
+  private withFilesGone(chatId: string, item: ChatItem): ChatItem {
+    if (item.kind !== "message" || !item.files) return item;
+    const dir = this.folders?.dir(chatId);
+    const filesGone = item.files.slice(0, FILES_PER_REPLY).filter((path) => !dir || resolveScratch(dir, path) === null);
+    return filesGone.length > 0 ? { ...item, filesGone } : item;
+  }
+
+  /** What the chat's scratch folder holds. */
+  files(chatId: string): ScratchFiles {
+    this.requireChat(chatId);
+    return this.folders?.files(chatId) ?? { files: [], more: 0, stopped: false };
+  }
+
+  /** One file of the chat's folder to serve or read, or null. */
+  file(chatId: string, path: string): { root: string; file: string } | null {
+    this.requireChat(chatId);
+    return this.folders ? resolveScratch(this.folders.dir(chatId), path) : null;
   }
 
   isDeleting(chatId: string): boolean {
@@ -331,14 +381,14 @@ export class ProjectChats {
   /** The chat's note that it made an idea, linking to the card. */
   private noteIdea(chatId: string, title: string, cardId: string, started: boolean): void {
     const said = started ? "Made an idea and started it" : "Made an idea";
-    this.addChat(chatId, "hive", `${said}: ${/[.!?]$/.test(title) ? title : `${title}.`}`, cardId);
+    this.addChat(chatId, "hive", `${said}: ${/[.!?]$/.test(title) ? title : `${title}.`}`, { cardId });
   }
 
   /** The chat's tool started or changed one of its ideas: a note that links to the card, then what a change replaced. */
   ideaNote(chatId: string, said: string, title: string, cardId: string, replaced: ReplacedIdea = {}): void {
     if (!this.db.getChat(chatId) || this.deleting.has(chatId)) return;
     const first = `${said}: ${/[.!?]$/.test(title) ? title : `${title}.`}`;
-    this.addChat(chatId, "hive", [first, ...replacedLines(replaced)].join("\n"), cardId);
+    this.addChat(chatId, "hive", [first, ...replacedLines(replaced)].join("\n"), { cardId });
     this.emitUpdated(chatId);
   }
 
@@ -346,7 +396,7 @@ export class ProjectChats {
   phaseMade(chatId: string, n: number, of: number, title: string, cardId: string, started: boolean): void {
     if (!this.db.getChat(chatId) || this.deleting.has(chatId)) return;
     const said = started ? `Made phase ${n} of ${of} and started it` : `Made phase ${n} of ${of}`;
-    this.addChat(chatId, "hive", `${said}: ${/[.!?]$/.test(title) ? title : `${title}.`}`, cardId);
+    this.addChat(chatId, "hive", `${said}: ${/[.!?]$/.test(title) ? title : `${title}.`}`, { cardId });
     this.emitUpdated(chatId);
   }
 
@@ -393,6 +443,7 @@ export class ProjectChats {
     this.waiters.delete(chatId);
     this.followUps.delete(chatId);
     this.db.deleteChat(chatId);
+    this.folders?.remove(chatId); // a turn that still runs may write once more: its end removes it again
     this.deps.hub.emit({ type: "projectChat.deleted", chatId });
     if (!running) this.deleting.delete(chatId);
   }
@@ -593,6 +644,10 @@ export class ProjectChats {
     const role = this.deps.role(CHAT_ROLE);
     const rules = rulesBlock(this.deps.rulebook?.(row.projectId) ?? null, CHAT_ROLE);
     const hiveTools = this.chatTools(chatId, draft);
+    // A draft turn answers with a report, and makes no files.
+    const scratch = draft === null ? this.folders?.begin(chatId) ?? null : null;
+    const extra = [scratch ? scratchBlock(scratch.dir) : null, rules].filter(Boolean).join("\n\n");
+    let lastReply: string | null = null;
     this.db.updateChat(chatId, { turnRunning: true });
     this.emitUpdated(chatId);
     // A draft turn's output, a deleted chat's late output, and anything after the turn's end go nowhere.
@@ -609,7 +664,8 @@ export class ProjectChats {
           role,
           message,
           ...(draft ? { outputFormat: ROLE_TURNS[draft === "phases" ? PHASES_ROLE : DRAFT_ROLE]!.report! } : {}),
-          ...(rules ? { extraInstructions: rules } : {}),
+          ...(extra ? { extraInstructions: extra } : {}),
+          writesOnlyIn: scratch?.dir ?? null,
           ...(hiveTools ? { hiveTools } : {}),
         },
         {
@@ -617,14 +673,17 @@ export class ProjectChats {
             if (loud()) this.deps.hub.emit({ type: "projectChat.delta", chatId, text });
           },
           onTextBlock: (text) => {
-            if (loud()) this.addChat(chatId, "project-chat", text);
+            if (loud()) lastReply = this.addChat(chatId, "project-chat", text);
           },
           onActivity: (text) => {
             if (loud()) this.deps.hub.emit({ type: "projectChat.activity", chatId, text });
           },
           onChecklist: () => {},
           // A project chat has no feed page (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md, Non-goals).
-          onMessage: () => {},
+          // Each message is a moment the session may have made a file.
+          onMessage: () => {
+            if (loud()) scratch?.look();
+          },
           onSessionCreated: () => {
             if (live && !this.deleting.has(chatId)) this.db.updateChat(chatId, { existsYet: true });
           },
@@ -632,6 +691,7 @@ export class ProjectChats {
         },
       );
     } catch (error) {
+      scratch?.end();
       // The turn never started: take its mark back, the way a turn's normal end does. Callers report it.
       this.db.updateChat(chatId, { turnRunning: false });
       this.emitUpdated(chatId);
@@ -647,12 +707,13 @@ export class ProjectChats {
       }))
       .then((outcome) => {
         live = false;
+        const made = scratch?.end() ?? [];
         // A turn killed as the hive exits to restart writes nothing: the chat stays marked running, and the next start
         // gives it its cut-off line.
         if (this.killed.has(turn)) return;
         const endWork = this.deps.gate?.begin();
         try {
-          this.onTurnEnded(chatId, turn, draft, outcome);
+          this.onTurnEnded(chatId, turn, draft, outcome, scratch ? { made, lastReply } : null);
         } finally {
           endWork?.();
         }
@@ -712,15 +773,20 @@ export class ProjectChats {
     };
   }
 
-  private onTurnEnded(chatId: string, turn: RunningTurn, draft: DraftKind | null, outcome: TurnOutcome): void {
+  private onTurnEnded(
+    chatId: string, turn: RunningTurn, draft: DraftKind | null, outcome: TurnOutcome,
+    scratch: { made: string[]; lastReply: string | null } | null,
+  ): void {
     if (this.turns.get(chatId)?.turn === turn) this.turns.delete(chatId);
     const stopped = this.stopping.delete(chatId);
     // A deleted chat: nothing is written back.
     if (this.deleting.has(chatId) || !this.db.getChat(chatId)) {
       this.deleting.delete(chatId);
       this.followUps.delete(chatId);
+      this.folders?.remove(chatId);
       return;
     }
+    if (scratch) this.showFiles(chatId, scratch.made, scratch.lastReply);
     // A reply ended: unread until you look, unless you stopped it yourself, it's a draft (the form shows it), or it hit
     // the plan's limit and runs again by itself once the limit lifts.
     const limited = outcome.kind === "error" && outcome.apiError?.kind === "limit";
@@ -761,6 +827,14 @@ export class ProjectChats {
     if (row?.retryOnLift) this.retryChat(row, liftWhy("timer", null));
   }
 
+  /** The files a turn made or changed, a stopped or failed one too, go on its last reply, or on a line of their own. */
+  private showFiles(chatId: string, made: string[], lastReply: string | null): void {
+    if (made.length > 0 && !(lastReply && this.db.setChatEventFiles(lastReply, made))) {
+      this.addChat(chatId, "hive", filesMadeLine(made.length), { files: made });
+    }
+    this.deps.hub.emit({ type: "projectChat.files", chatId });
+  }
+
   /** ready with the drafted title and text, or phases; failed with the reason; nothing when it was stopped. */
   private onDraftEnded(chatId: string, kind: DraftKind, outcome: TurnOutcome, stopped: boolean): void {
     if (stopped || (outcome.kind === "ok" && outcome.interrupted)) {
@@ -793,7 +867,15 @@ export class ProjectChats {
       return { behavior: "deny", message: "The chat is being deleted.", interrupt: true };
     }
     // Anything else that reaches here is a permission request auto mode passed on: a chat never needs to change anything.
-    if (toolName !== "AskUserQuestion") return { behavior: "deny", message: "A project chat doesn't change anything." };
+    // Its own folder never asks: the runner's hook lets the file tools write there (writesOnlyIn).
+    if (toolName !== "AskUserQuestion") {
+      return {
+        behavior: "deny",
+        message: this.folders && !draft
+          ? `A project chat changes nothing outside its scratch folder, ${this.folders.dir(chatId)}.`
+          : "A project chat doesn't change anything.",
+      };
+    }
     if (draft) return { behavior: "deny", message: "Draft from what you have; leave open points in the text." };
 
     // A chat shows one question at a time. A second one asked beside it would replace it, and the first would wait for good.
@@ -825,13 +907,17 @@ export class ProjectChats {
 
   // ---------- helpers ----------
 
-  /** A message row. `cardId` is set only on a "Made an idea" note, and stays in the row for good. */
-  private addChat(chatId: string, from: ChatAuthor, text: string, cardId?: string): void {
-    const item: ChatItem = {
-      kind: "message", id: randomUUID(), at: new Date().toISOString(), from, text, ...(cardId ? { cardId } : {}),
-    };
-    this.db.addChatEvent(chatId, "chat", { from, text, ...(cardId ? { cardId } : {}) }, item.id, item.at);
+  /**
+   * A message row, and its id. `cardId` is set only on a "Made an idea" note, and stays in the row for good; `files` only
+   * on the hive's line for a turn that made files and wrote nothing.
+   */
+  private addChat(
+    chatId: string, from: ChatAuthor, text: string, extra: { cardId?: string; files?: string[] } = {},
+  ): string {
+    const item: ChatItem = { kind: "message", id: randomUUID(), at: new Date().toISOString(), from, text, ...extra };
+    this.db.addChatEvent(chatId, "chat", { from, text, ...extra }, item.id, item.at);
     this.deps.hub.emit({ type: "projectChat.message", chatId, item });
+    return item.id;
   }
 
   /** An error line. A chat has no lane actions: you carry on by sending a message. */

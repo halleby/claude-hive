@@ -1,7 +1,10 @@
 // The runner's activity line, driven through a mocked query(): the tests never call the real Claude API.
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { SdkRunner } from "./sdkRunner";
+import { SdkRunner, writeOptions } from "./sdkRunner";
 import type { TurnHandlers, TurnRequest } from "./types";
 
 const script = vi.hoisted(() => ({ messages: [] as unknown[] }));
@@ -456,6 +459,38 @@ describe("SdkRunner added MCP servers", () => {
   it("gives a session with noTools no built-in tool, and leaves every other session's tools as they are", async () => {
     expect((await optionsFor({ noTools: true, strictMcp: true })).tools).toEqual([]);
     expect((await optionsFor({})).tools).toBeUndefined();
+  });
+
+  it("lets the file tools write in the turn's one folder only, or nowhere, and leaves other turns as they are", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hive-writes-"));
+    const cwd = join(root, "repo");
+    const folder = join(root, "chats", "one");
+    mkdirSync(cwd);
+    mkdirSync(folder, { recursive: true });
+    try {
+      const decide = async (writesOnlyIn: string | null, tool_input: unknown) => {
+        const { hooks } = writeOptions({ cwd, writesOnlyIn });
+        const [matcher] = hooks!.PreToolUse;
+        expect(["Write", "Edit", "MultiEdit", "NotebookEdit"].every((name) => matcher!.matcher!.split("|").includes(name))).toBe(true);
+        const answer = await matcher!.hooks[0]!({ tool_input } as never, "t", { signal: new AbortController().signal });
+        return (answer as { hookSpecificOutput: { permissionDecision: string } }).hookSpecificOutput.permissionDecision;
+      };
+      expect(await decide(folder, { file_path: join(folder, "a", "new.svg") })).toBe("allow");
+      expect(await decide(folder, { notebook_path: join(folder, "b.ipynb") })).toBe("allow");
+      for (const file_path of [join(cwd, "a.ts"), "a.ts", join(folder, "..", "two", "a.ts"), folder, `${folder}x/a.ts`, 7, undefined]) {
+        expect(await decide(folder, { file_path }), String(file_path)).toBe("deny");
+      }
+      expect(await decide(folder, null)).toBe("deny");
+      expect(await decide(null, { file_path: join(folder, "a.svg") })).toBe("deny");
+
+      const options = await optionsFor({ writesOnlyIn: folder });
+      expect(options.additionalDirectories).toEqual([folder]);
+      expect(options.hooks?.PreToolUse).toHaveLength(1);
+      expect((await optionsFor({ writesOnlyIn: null })).additionalDirectories).toBeUndefined();
+      expect(await optionsFor({})).not.toHaveProperty("hooks");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("runs the browser beside the hive's own server, allows all its tools, and keeps the person's servers out", async () => {

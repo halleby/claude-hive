@@ -1,13 +1,13 @@
 // Only the hive's own page may call the API (spec: Workspace). Binding to 127.0.0.1 doesn't stop a web page
 // you visit from reaching the hive through DNS rebinding, and this API starts full-access sessions on paths and
 // prompts the caller picks. So: the Host must be the hive itself, a foreign Origin is refused, and a request body must
-// be JSON. The one exception is a card's mockup folder: its sandboxed pages run in an opaque origin, so their module
+// be JSON. The one exception is the files sessions make (SESSION_FILE): their sandboxed pages run in an opaque origin, so their module
 // scripts, fonts and fetch() send `Origin: null`, and only GET or HEAD of those files is let through with it. That
 // route alone also sends a CORS header (docs/specs/2026-11-28-mockup-lane-and-designer-role.md).
 //
 // A foreign Origin isn't the only sign of another site: a page you visit can load an image from the API, or send you to
 // it, and the browser then sends no Origin at all. So an API request whose Sec-Fetch-Site says it came from another site
-// is refused too, but for the mockup and result files. A typed address ("none") and a request without the header, which
+// is refused too, but for the files sessions make. A typed address ("none") and a request without the header, which
 // isn't a browser's, go on to the other checks.
 //
 // The guard checks per listener (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The listener and the guard). A
@@ -15,7 +15,7 @@
 // there, since only loopback names are allowed. A request from the Meshnet listener must name the Meshnet address and
 // port in its Host and any Origin, and then, in order: /api/remote* is 403 for every phone; the hive's CA certificate
 // is handed out; over plain http, only the page passes (it says how to trust the hive), and everything else is 403;
-// over https, the page's files pass for GET and HEAD, GET and POST /api/pair pass, a mockup read under a paired
+// over https, the page's files pass for GET and HEAD, GET and POST /api/pair pass, a session's file under a paired
 // phone's key passes, and everything else needs a paired phone's cookie, else 401 { paired: false }.
 //
 // Express routes case-insensitively, and doesn't resolve dot segments or decode the path before matching. So what's
@@ -39,14 +39,16 @@ export function phoneOf(req: IncomingMessage): PhoneRow | null {
 }
 
 /**
- * A read of a card's mockup file, or of its result's prepared output, the only requests an opaque origin
- * (`Origin: null`) may make (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, The result route's scope).
+ * A read of a file a session made: a card's mockup, its result's prepared output
+ * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, The result route's scope), or a project chat's file
+ * (docs/changelog/2026-12-24-a-project-chat-makes-files-in-its-own-folder.md). The only requests an opaque origin
+ * (`Origin: null`) may make.
  */
-const MOCKUP_FILE = /^\/api\/cards\/[^/]+\/(?:mockup|result)\/./;
-const isMockupRead = (req: Request) => (req.method === "GET" || req.method === "HEAD") && MOCKUP_FILE.test(req.path);
+const SESSION_FILE = /^\/api\/(?:cards\/[^/]+\/(?:mockup|result)|chats\/[^/]+\/files)\/./;
+const isSessionFileRead = (req: Request) => (req.method === "GET" || req.method === "HEAD") && SESSION_FILE.test(req.path);
 
-/** A mockup or result read under a phone's key, as Express routes it (any case, raw path): the key is the first group. */
-const KEYED_MOCKUP_FILE = /^\/api\/m\/([^/]+)\/cards\/[^/]+\/(?:mockup|result)\/./i;
+/** The same read under a phone's key, as Express routes it (any case, raw path): the key is the first group. */
+const KEYED_SESSION_FILE = /^\/api\/m\/([^/]+)\/(?:cards\/[^/]+\/(?:mockup|result)|chats\/[^/]+\/files)\/./i;
 /** GET and POST /api/pair, as Express routes them: any case, with or without a trailing slash. */
 const PAIR_ROUTE = /^\/api\/pair\/?$/i;
 
@@ -97,7 +99,7 @@ export function localOnly(ports: number[], remote?: RemoteAccess) {
     }
     const secure = isRemoteSecure(req);
     const reading = req.method === "GET" || req.method === "HEAD";
-    const keyed = reading && secure ? KEYED_MOCKUP_FILE.exec(req.path) : null;
+    const keyed = reading && secure ? KEYED_SESSION_FILE.exec(req.path) : null;
     const origin = req.headers.origin;
     if (origin !== undefined && origin !== `${secure ? "https" : "http"}://${self}` && !(origin === "null" && keyed)) {
       res.status(403).json({ error: "Requests from other sites are refused." });
@@ -155,7 +157,7 @@ export function localOnly(ports: number[], remote?: RemoteAccess) {
         return next();
       }
     }
-    // `Origin: null` is let through only on a mockup read under a paired phone's key.
+    // `Origin: null` is let through only on a read of a session's file under a paired phone's key.
     if (origin === "null") {
       res.status(403).json({ error: "Requests from other sites are refused." });
       return;
@@ -181,12 +183,12 @@ export function localOnly(ports: number[], remote?: RemoteAccess) {
       return;
     }
     const origin = req.headers.origin;
-    if (origin !== undefined && !origins.has(origin) && !(origin === "null" && isMockupRead(req))) {
+    if (origin !== undefined && !origins.has(origin) && !(origin === "null" && isSessionFileRead(req))) {
       res.status(403).json({ error: "Requests from other sites are refused." });
       return;
     }
     const site = req.headers["sec-fetch-site"];
-    if ((site === "cross-site" || site === "same-site") && isApiPath(pathForms(req.path)) && !isMockupRead(req)) {
+    if ((site === "cross-site" || site === "same-site") && isApiPath(pathForms(req.path)) && !isSessionFileRead(req)) {
       res.status(403).json({ error: "Requests from other sites are refused." });
       return;
     }

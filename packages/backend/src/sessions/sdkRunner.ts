@@ -2,10 +2,11 @@
 // docs/architecture/sessions.md fixes (Sessions); the options here were checked against the SDK's own type definitions.
 import { createSdkMcpServer, getSessionMessages, query, tool } from "@anthropic-ai/claude-agent-sdk";
 import type {
-  McpServerConfig, SDKAssistantMessageError, SDKMessage, SDKRateLimitInfo, SDKUserMessage,
+  HookCallbackMatcher, McpServerConfig, SDKAssistantMessageError, SDKMessage, SDKRateLimitInfo, SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
+import { insideScratch } from "../chats/scratch";
 import { classifyApiError, type ApiError } from "./apiError";
 import { ChecklistReader } from "./checklist";
 import { HIVE_TOOLS } from "./hiveTools";
@@ -241,6 +242,49 @@ export function mcpOptions(request: Pick<TurnRequest, "hiveTools" | "mcp" | "str
   };
 }
 
+/** The tools that write a file, by the names a hook's matcher takes. */
+const FILE_TOOLS = "Write|Edit|MultiEdit|NotebookEdit";
+
+/**
+ * A turn that may write files in one folder only, or in none. The answer comes from a hook, since auto mode lets a write
+ * in `cwd` through without asking `canUseTool`. Anything it can't read is refused.
+ */
+export function writeOptions(request: Pick<TurnRequest, "cwd" | "writesOnlyIn">): {
+  additionalDirectories?: string[];
+  hooks?: { PreToolUse: HookCallbackMatcher[] };
+} {
+  const folder = request.writesOnlyIn;
+  if (folder === undefined) return {};
+  const allowed = (input: unknown): boolean => {
+    const { file_path, notebook_path } = (input ?? {}) as Record<string, unknown>;
+    const path = file_path ?? notebook_path;
+    try {
+      return folder !== null && typeof path === "string" && insideScratch(folder, request.cwd, path);
+    } catch {
+      return false;
+    }
+  };
+  const why = folder === null ? "This turn writes no files." : `This chat writes files only in its scratch folder, ${folder}.`;
+  return {
+    ...(folder === null ? {} : { additionalDirectories: [folder] }),
+    hooks: {
+      PreToolUse: [{
+        matcher: FILE_TOOLS,
+        hooks: [async (input) => {
+          const ok = allowed((input as { tool_input?: unknown }).tool_input);
+          return {
+            hookSpecificOutput: {
+              hookEventName: "PreToolUse",
+              permissionDecision: ok ? "allow" : "deny",
+              ...(ok ? {} : { permissionDecisionReason: why }),
+            },
+          };
+        }],
+      }],
+    },
+  };
+}
+
 /**
  * `@playwright/mcp`'s cli.js, found through the package's own package.json (its `exports` doesn't list cli.js), so
  * the hive runs it with its own Node and never through npx or a shell (docs/specs/2026-12-05-bring-in-martin-s-check-
@@ -434,6 +478,7 @@ export class SdkRunner implements SessionRunner {
           // every response (docs/specs/2026-11-29-tokens-page-per-card-tokens-agents-and-d.md, Counting a turn).
           forwardSubagentText: true,
           ...mcpOptions(request),
+          ...writeOptions(request),
           ...(request.noTools ? { tools: [] } : {}),
           ...(request.outputFormat ? { outputFormat: { type: "json_schema", schema: request.outputFormat } } : {}),
           ...(kept ? {} : { persistSession: false }),

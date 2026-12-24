@@ -156,6 +156,7 @@ const chats = new ProjectChats({
   addIdea: (chatId: string, title: string, text: string, waitsFor?: string[]): CardSummary =>
     hive.addIdeaFromChat(chatId, title, text, waitsFor),
   tools: (chatId) => hive.chatTools(chatId),
+  filesDir: join(dirname(resolve(dbPath)), "chats"),
 });
 const hive = new Hive({
   db, hub, git, mainWrites, runner, probe: new SdkTrustProbe(), role,

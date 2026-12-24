@@ -78,6 +78,9 @@ export interface Harness {
   db: HiveDb;
   hub: EventHub;
   hive: Hive;
+  chats: ProjectChats;
+  /** Where the chats' scratch folders are. */
+  filesDir: string;
   remote: RemoteAccess;
   presence: Presence;
   /** The phones' notifier, with the harness's fake push service. */
@@ -185,7 +188,8 @@ export async function startHarness(
   hub.subscribe((event) => events.push(event));
   const runner = new FakeRunner();
   const role = (name: string) => ({ name, model: "opus", kind: "conversation", instructions: "" });
-  const chats = new ProjectChats({ db, hub, runner, role });
+  const filesDir = join(base, "chats");
+  const chats = new ProjectChats({ db, hub, runner, role, filesDir });
   const usage = new UsageService({ source: new FakeUsageSource(), hub });
   const hive = new Hive({ db, hub, git, runner, probe: new FakeProbe(), role, specFormatDir: "/nonexistent", chats });
   const presence = new Presence();
@@ -261,7 +265,7 @@ export async function startHarness(
     });
 
   const harness: Harness = {
-    db, hub, hive, remote, presence, phones, pushService, notifier, events, logs, localPort, remotePort, interfaces, clock,
+    db, hub, hive, chats, filesDir, remote, presence, phones, pushService, notifier, events, logs, localPort, remotePort, interfaces, clock,
     card: { id: cardId, folder },
     pageDir,
     cookieName: remote.cookieName,
