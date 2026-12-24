@@ -194,6 +194,28 @@ describe("the bin", { timeout: 30_000 }, () => {
     expect(hive.card(far).waitsFor).toEqual([]);
   });
 
+  // docs/changelog/2026-12-24-pieces-that-met.md
+  it("doesn't bring an idea back ready because the card it waited for was dropped meanwhile", async () => {
+    const base = idea("Base");
+    const next = idea("Next", [base]);
+    await hive.moveCard(base, "refine");
+    await hive.binCard(next);
+    await hive.drop(base);
+    hive.restore(next);
+    expect(hive.card(next).waitsFor).toEqual([]);
+    expect(hive.forYou().items.some((item) => item.card.id === next)).toBe(false);
+  });
+
+  it("gives the wait back to an idea that is in the bin itself", async () => {
+    const base = idea("Base");
+    const far = idea("Far", [base], otherId);
+    await hive.binCard(base);
+    await hive.binCard(far);
+    hive.restore(base);
+    hive.restore(far);
+    expect(hive.card(far).waitsFor.map((w) => w.id)).toEqual([base]);
+  });
+
   it("restores an idea only after the card it waits for", async () => {
     const base = idea("Base");
     const next = idea("Next", [base]);

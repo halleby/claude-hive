@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   LANE_ACTION_LABEL, landQuestion, type LaneActionState, type OwedStep, type ShipPlan,
 } from "@hive/shared";
 import { api } from "../api/client";
+import { useFocusGivenBack } from "./focusGivenBack";
 import { landActions } from "./laneActions";
 import { ShipPlanWarnings } from "./ShipPlanView";
 import { Button } from "./ui/Button";
@@ -32,9 +33,14 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
   const panel = useRef<HTMLDivElement>(null);
   // Only when the panel appears: a later change of the prop moves nothing.
   const focusNow = useRef(takeFocus);
+  const giveBack = useFocusGivenBack();
   useEffect(() => {
     if (focusNow.current) panel.current?.focus();
   }, []);
+  const cancel = useCallback(() => {
+    onClose();
+    if (focusNow.current) giveBack();
+  }, [onClose, giveBack]);
   const [plan, setPlan] = useState<ShipPlan | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const owedName = card.owed && card.owed.when !== "after" ? card.owed.name : null;
@@ -63,11 +69,11 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
   useEffect(() => {
     if (landing) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") cancel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [landing, onClose]);
+  }, [landing, cancel]);
 
   async function land(discard: boolean) {
     setLanding(true);
@@ -141,7 +147,7 @@ export function LandConfirm({ card, onClose, onLanded, mode = "land", takeFocus 
             {action.label}
           </Button>
         ))}
-        <Button compact disabled={landing} onClick={onClose}>
+        <Button compact disabled={landing} onClick={cancel}>
           Cancel
         </Button>
       </div>

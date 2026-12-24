@@ -408,6 +408,19 @@ describe("Turns that hit the plan's usage limit", { timeout: process.platform ==
       expect(db.getSession(po.request.sessionId)!.retryOnLift).not.toBeNull();
     });
 
+    // docs/changelog/2026-12-24-pieces-that-met.md
+    it("keeps a reply that waits through the bin, though the limit lifts meanwhile, and Restore sends it", async () => {
+      const { id, po } = await poHit();
+      await hive.binCard(id);
+      const before = runner.turns.length;
+      hive.retryAll();
+      expect(runner.turns).toHaveLength(before);
+      expect(db.getSession(po.request.sessionId)!.retryOnLift).not.toBeNull();
+      hive.restore(id);
+      expect(runner.turns).toHaveLength(before + 1);
+      expect(runner.last.request.message).toBe(po.request.message);
+    });
+
     it("holds back a sign-off's planner under a talk hit's hold, while your message to another product owner still starts it", async () => {
       const b = await reviewed("Labels");
       const other = await inRefine("Other");

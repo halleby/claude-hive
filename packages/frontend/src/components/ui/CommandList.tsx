@@ -7,7 +7,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { HIVE_WORD_COMMANDS, hiddenCommand, type ClaudeCommand, type CommandSource } from "@hive/shared";
 import { api } from "../../api/client";
 import { commandAt, matchCommands, wordEntries, type CommandEntry, type CommandWord, type HiveCommand } from "./commandWord";
-import { keepInView } from "./FileMentions";
+import { keepBoxFocus, keepInView } from "./FileMentions";
 import { insertPick, type PickedText } from "./fileMention";
 import panel from "./FileMentions.module.css";
 import styles from "./CommandList.module.css";
@@ -329,7 +329,7 @@ export function CommandList({ panelRef, place, listId, optionId, entries, lookin
   }, [highlight, entries]);
 
   return (
-    <div ref={panelRef} className={panel.panel} data-place={place}>
+    <div ref={panelRef} className={panel.panel} data-place={place} onMouseDown={keepBoxFocus}>
       <ul ref={listRef} className={panel.list} role="listbox" id={listId} aria-label="Commands" aria-busy={looking || undefined}>
         {entries.map((entry, i) => {
           const text = entry.enabled ? entry.description : (entry.reason ?? entry.description);
@@ -344,7 +344,7 @@ export function CommandList({ panelRef, place, listId, optionId, entries, lookin
               onMouseDown={(event) => {
                 // The box keeps the focus, and a greyed entry can't be picked.
                 event.preventDefault();
-                if (entry.enabled) onPick(entry);
+                if (entry.enabled && event.button === 0) onPick(entry);
               }}
               onMouseMove={() => onHover(i)}
             >

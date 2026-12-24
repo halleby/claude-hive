@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { LaneActionState } from "@hive/shared";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
+import { useFocusGivenBack } from "./focusGivenBack";
 import styles from "./ConfirmRow.module.css";
 
 interface Props {
@@ -18,7 +19,7 @@ interface Props {
   busyLabel?: string;
   /**
    * The row takes focus when it appears, so the Enter that opened it presses nothing more: Home's collapsed row opens
-   * it from its own button (docs/specs/2026-12-04-collapsed-entries-on-home.md, The main action).
+   * it from its own button (docs/specs/2026-12-04-collapsed-entries-on-home.md, The main action). Cancel gives it back.
    */
   takeFocus?: boolean;
 }
@@ -32,18 +33,24 @@ export function ConfirmRow({ action, onConfirm, onCancel, busy = false, busyLabe
   const row = useRef<HTMLDivElement>(null);
   // Only when the row appears: a later change of the prop moves nothing.
   const focusNow = useRef(takeFocus);
+  const giveBack = useFocusGivenBack();
   useEffect(() => {
     if (focusNow.current) row.current?.focus();
   }, []);
 
+  const cancel = useCallback(() => {
+    onCancel();
+    if (focusNow.current) giveBack();
+  }, [onCancel, giveBack]);
+
   useEffect(() => {
     if (busy) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCancel();
+      if (event.key === "Escape") cancel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onCancel]);
+  }, [busy, cancel]);
 
   return (
     <div
@@ -62,7 +69,7 @@ export function ConfirmRow({ action, onConfirm, onCancel, busy = false, busyLabe
         <Button compact variant="primary" icon={action.id ? `laneActions.${action.id}` : undefined} disabled={busy} onClick={onConfirm}>
           {busy && busyLabel ? busyLabel : action.label}
         </Button>
-        <Button compact disabled={busy} onClick={onCancel}>
+        <Button compact disabled={busy} onClick={cancel}>
           Cancel
         </Button>
       </div>

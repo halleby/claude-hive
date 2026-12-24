@@ -81,6 +81,10 @@ Judged up to `60e19e2`. Each was read in his repo, then written again on this fo
 - **A docs-only conflict could skip Check with an instruction change unseen.** It no longer does.
 - **A project chat's tools act on words.** Code can't tell your ask from text the chat read. So the limits protect you: only ideas
   made from that chat, only while they are in Ideas, at most three starts a reply, and a line in the chat for each.
+- **Two fresh reviews at the end** read how the pieces work together, one the server and one the page. They found 16 faults,
+  2 medium and 14 small, and all are fixed with a test each (`2026-12-24-pieces-that-met`). The two medium ones: a restart
+  swapped the words of a project chat's reply and its idea form, and an idea restored from the bin could forget what it
+  waits for and read ready.
 - **The look** found phone controls under 44 px, muted words at 4.34:1 on a highlighted row, and "Dropped" marked twice.
 
 ## Existing tests changed
@@ -102,6 +106,8 @@ None was skipped. Each pinned behaviour that an accepted change replaced, or an 
 | `CommandList.test.tsx` | the rows each list shows | The two reading words |
 | `DeleteCard.test.tsx` | the two about what was left behind | The branch goes an hour later, from the bin |
 | `CardTile`, `CardMenu`, `IdeaItem`, `Board`, `Ideas` tests | what the replaced `deleteCard` answers | The answer is the bin's entry |
+| `commandList.test.tsx` | "works on Home, through the entry's own press" | It also checks that a second pick waits |
+| `visits.test.ts` | set-up only | A session row has the new `afterRetry` field |
 | `HeaderMenu.test.tsx`, `icons.test.ts`, `pageWidth.test.ts` | link, icon and page lists | Stats and Bin |
 | `phoneKeyboard.test.ts` | the idea form taken off one list, with a test of its own; one test reads the whole file | Its fields scroll at every width |
 | `TryItFeedback.test.tsx`, `mockup.test.ts`, `ship.test.ts` and others | set-up and imports only | |

@@ -204,6 +204,7 @@ export function ProjectChatPane({ projectId, projectName, chatId, live, files = 
           <TextBox
             ref={replyRef}
             id="chat-reply"
+            keep={`${window.location.pathname}|chat-reply`}
             className={chatStyles.input}
             files={{ source: { projectId, from: "checkout" }, place: "above", className: chatStyles.slot }}
             commands={{ ...commands, place: "above" }}

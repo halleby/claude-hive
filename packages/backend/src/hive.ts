@@ -4304,10 +4304,12 @@ export class Hive {
     const again = this.db.transaction(() => {
       this.db.setBinned(cardId, ideas, null);
       // The ideas of other projects wait for it again, unless they started meanwhile or the two would wait for each other.
+      // One in the bin itself does too: it comes back waiting.
+      const cards = this.db.listCards({ binned: true });
       return stamp.freed.filter((id) => {
-        const idea = this.db.getCard(id);
+        const idea = this.db.getCard(id, { binned: true });
         if (idea?.lane !== "ideas" || idea.waitsFor.includes(cardId)) return false;
-        if (waitPickRefusal(cardId, { ideaId: id, cards: this.db.listCards(), deleting: this.deleting })) return false;
+        if (waitPickRefusal(cardId, { ideaId: id, cards, deleting: this.deleting })) return false;
         this.db.updateCard(id, { waitsFor: [...idea.waitsFor, cardId] });
         return true;
       });
@@ -5633,7 +5635,7 @@ export class Hive {
     const role = this.deps.role(SPEC_REVIEWER);
     // You judged the spec ready: the writer's pending retry mustn't run beside the review, held back or not.
     const writerRetry = this.db.getSessionFor(cardId, "spec", LANE_ROLE.spec!);
-    if (writerRetry?.retryOnLift) this.db.updateSession(writerRetry.id, { retryOnLift: null });
+    if (writerRetry?.retryOnLift) this.db.updateSession(writerRetry.id, { retryOnLift: null, afterRetry: [] });
     // While the restart's gate is up, the review is held with its sign-off request, and starts after as a review that
     // waited does (docs/specs/2026-12-02-restart-and-update-the-hive-from-its-pag.md, No new turn starts).
     if (this.deps.gate?.up) {
@@ -11608,15 +11610,15 @@ export class Hive {
 
   /**
    * A talk or setup turn that hit the limit runs again as Retry, or Set up again, would run it: the same session and
-   * message, with the options `optionsFor` picks, not told why it stopped. On a paused card it waits, field and all,
-   * for Resume. Otherwise the field goes first, so it runs once; it doesn't run when the card has moved on (the field
+   * message, with the options `optionsFor` picks, not told why it stopped. On a paused card, or one in the bin, it waits,
+   * field and all, for Resume or Restore. Otherwise the field goes first, so it runs once; it doesn't run when the card has moved on (the field
    * was cleared then) or a race left it somewhere it can't. Under the restart's gate, startTurn holds it as a held row.
    */
   private retryOnLift(sessionId: string, why: string): void {
     const session = this.db.getSession(sessionId);
     if (!session?.retryOnLift) return;
     const card = this.db.getCard(session.cardId);
-    if (card?.paused) return;
+    if (card?.paused || this.inBin(session.cardId)) return;
     this.db.updateSession(sessionId, { retryOnLift: null });
     if (!card || this.deleting.has(card.id)) return;
     if (session.role === SETUP) {
@@ -12363,7 +12365,13 @@ export class Hive {
     }
     this.turns.set(sessionId, turn);
     // A turn on the session is moving on from a turn that hit the limit: its pending retry goes.
-    if (this.db.getSession(sessionId)?.retryOnLift) this.db.updateSession(sessionId, { retryOnLift: null });
+    // What waited behind that turn goes once this one ends.
+    const stored = this.db.getSession(sessionId);
+    if (stored?.retryOnLift) this.db.updateSession(sessionId, { retryOnLift: null });
+    if (stored?.afterRetry.length) {
+      this.followUps.set(sessionId, [...stored.afterRetry, ...(this.followUps.get(sessionId) ?? [])]);
+      this.db.updateSession(sessionId, { afterRetry: [] });
+    }
     if (session.lane === "spec") this.refreshSpec(cardId);
     // Every setup turn holds the setup queue's slot: one the pump started, one resumed after a restart, and a held one
     // that starts after the gate goes down (docs/specs/2026-12-18-worktree-setups-take-turns.md, The pump).
@@ -12483,6 +12491,15 @@ export class Hive {
           this.settle(cardId);
           if (this.requireCard(cardId).specPath) this.refreshSpec(cardId);
 
+          // This turn hit the limit and runs again once it lifts: a follow-up started now would take that retry's place,
+          // so they wait for it, stored, as the limit can outlast this run of the hive.
+          const limited = this.db.getSession(sessionId);
+          const behind = this.followUps.get(sessionId);
+          if (limited?.retryOnLift && behind) {
+            this.followUps.delete(sessionId);
+            this.db.updateSession(sessionId, { afterRetry: [...limited.afterRetry, ...behind] });
+          }
+
           // The follow-ups run a group at a time: the words up to a command joined, then the command alone, each
           // starting the next turn when the one before ends. While the restart's gate is up no turn starts, so each
           // group becomes a held row of its own at once (docs/changelog/2026-12-23-command-list-with-slash.md).
@@ -12590,7 +12607,7 @@ export class Hive {
   /**
    * A message for the session: it joins the running turn, or waits for it to end, or starts a new turn, with `options`
    * when given, else the role's. A session whose turn hit the limit and waits to run again keeps it for that retry while
-   * the limit holds.
+   * the limit holds: joined to the retry's message, or behind it where a command must run alone.
    */
   private deliver(cardId: string, sessionId: string, message: string, options?: TurnOptions): void {
     const running = this.turns.get(sessionId);
@@ -12598,9 +12615,9 @@ export class Hive {
     const role = session.role;
     const hold = this.hold.standing();
     if (!running && !session.turnRunning && session.retryOnLift && hold) {
-      this.db.updateSession(sessionId, {
-        lastMessage: session.lastMessage ? `${session.lastMessage}\n\n${message}` : message,
-      });
+      this.db.updateSession(sessionId, session.afterRetry.length > 0 || !joinsHeld(session.lastMessage ?? "", message)
+        ? { afterRetry: [...session.afterRetry, message] }
+        : { lastMessage: session.lastMessage ? `${session.lastMessage}\n\n${message}` : message });
       this.addNote(cardId, session.lane, heldMessageLine(hold));
       // Home's entry reads the lane's last line, which is no longer the limit line: card.updated has it fetch again.
       this.emitCard(cardId);

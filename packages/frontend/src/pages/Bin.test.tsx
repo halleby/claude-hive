@@ -107,6 +107,26 @@ describe("Bin", () => {
     expect(await screen.findByText("The bin is empty.")).toBeInTheDocument();
   });
 
+  // docs/changelog/2026-12-24-pieces-that-met.md
+  it("keeps the focus with you: in the question, back on its button, and on the title once the card is gone", async () => {
+    const list = await show([binEntry()]);
+    vi.spyOn(api, "deleteFromBin").mockResolvedValue({ left: [] });
+    const ask = () => screen.getByRole("button", { name: "Delete for good" });
+    ask().focus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("group", { name: "Delete for good" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(ask()).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Cancel" }));
+    expect(ask()).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    list.mockResolvedValue([]);
+    await userEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Delete for good" }));
+    await screen.findByText("The bin is empty.");
+    expect(screen.getByRole("heading", { name: "Bin" })).toHaveFocus();
+  });
+
   it("follows the bin's own event", async () => {
     const list = await show([]);
     list.mockResolvedValue([binEntry()]);

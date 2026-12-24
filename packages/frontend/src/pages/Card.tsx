@@ -979,9 +979,11 @@ function TryItView({ live, onMoved }: ViewProps) {
   const barActions = actions.filter((action) => action.id !== "send-back");
   const calls: LaneActionCalls = {
     "send-back": async () => {
-      await api.feedback(detail.id, joinImages(text, tray.ids));
-      setText("");
-      tray.clear();
+      const { ids } = tray;
+      await api.feedback(detail.id, joinImages(text, ids));
+      // What you wrote or added while it was on its way stays.
+      setText((now) => (now === text ? "" : now));
+      tray.clear(ids);
     },
     // Its question, asked first in the bar's confirm row, was the yes to landing with a step still owed.
     ...(owedStep || untested

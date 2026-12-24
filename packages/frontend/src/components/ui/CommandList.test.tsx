@@ -142,6 +142,29 @@ describe("the / list", () => {
     expect(box()).toHaveValue("/review-pr ");
   });
 
+  // docs/changelog/2026-12-24-pieces-that-met.md
+  it("picks nothing on a right or middle click", async () => {
+    vi.spyOn(api, "commands").mockResolvedValue({ commands: COMMANDS });
+    const press = vi.fn();
+    render(<Box hive={[hiveEntry("hive:good", { press })]} />);
+    await userEvent.type(box(), "/good");
+    const row = await screen.findByRole("option", { name: /hive:good/ });
+    fireEvent.mouseDown(row, { button: 2 });
+    fireEvent.mouseDown(row, { button: 1 });
+    expect(press).not.toHaveBeenCalled();
+    expect(box()).toHaveValue("/good");
+  });
+
+  it("stays open, with the cursor in the box, on a press on its key line", async () => {
+    vi.spyOn(api, "commands").mockResolvedValue({ commands: COMMANDS });
+    render(<Box />);
+    await userEvent.type(box(), "/con");
+    await findRow("context");
+    await userEvent.click(screen.getByText(/to move/));
+    expect(box()).toHaveFocus();
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+  });
+
   it("removes the word, keeps the rest of the box and presses a hive entry", async () => {
     vi.spyOn(api, "commands").mockResolvedValue({ commands: COMMANDS });
     const press = vi.fn();

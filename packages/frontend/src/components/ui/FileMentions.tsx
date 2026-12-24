@@ -251,6 +251,9 @@ function Name({ name, hit }: { name: string; hit: [number, number] | null }) {
   );
 }
 
+/** A press anywhere in a box's list, its key line too, leaves the focus in the box: without it the list would close. */
+export const keepBoxFocus = (event: { preventDefault(): void }) => event.preventDefault();
+
 /** Scrolls `list` by the least that shows all of `row`, or its top when it's taller than the list. */
 export function keepInView(list: HTMLElement, row: HTMLElement): void {
   const view = list.getBoundingClientRect();
@@ -291,7 +294,7 @@ export function FileMentionList({ panelRef, place, listId, optionId, entries, lo
   }, [highlight, entries, looking]);
 
   return (
-    <div ref={panelRef} className={styles.panel} data-place={place}>
+    <div ref={panelRef} className={styles.panel} data-place={place} onMouseDown={keepBoxFocus}>
       <ul ref={listRef} className={styles.list} role="listbox" id={listId} aria-label="Files" aria-busy={looking || undefined}>
         {entries.length === 0 ? (
           <li className={styles.looking} role="option" aria-disabled="true" aria-selected="false">
@@ -312,7 +315,7 @@ export function FileMentionList({ panelRef, place, listId, optionId, entries, lo
                 onMouseDown={(event) => {
                   // The box keeps the focus, and a greyed row from an earlier query can't be picked.
                   event.preventDefault();
-                  if (!looking) onPick(match);
+                  if (!looking && event.button === 0) onPick(match);
                 }}
                 // A pointer that moves, not one the list opened or scrolled under: Chrome sends mouseenter, but no
                 // mousemove, when the chat log scrolls the list under a resting mouse, which would take the highlight

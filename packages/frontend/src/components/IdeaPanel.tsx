@@ -112,6 +112,7 @@ export function IdeaPanel({ detail, title, text, onTitle, onText, waitsFor, onWa
         <ImageField tray={tray} label="Idea" htmlFor={`idea-text-${detail.id}`} className={styles.field} disabled={busy}>
           <TextBox
             id={`idea-text-${detail.id}`}
+            keep={`${window.location.pathname}|idea`}
             className={styles.control}
             files={{ source: { cardId: detail.id }, place: "below" }}
             commands={ideaCommands({ cardId: detail.id })}

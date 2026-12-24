@@ -46,7 +46,8 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted }: 
   const [title, setTitle] = useState(card.title);
   // The draft holds the idea's words; its images are the tray's, filled from the stored markers.
   const [draft, setDraft] = useState(() => splitImages(text).words);
-  const tray = useImageTray();
+  // Kept over a reload only while Edit is open, as the box's words are: a cancelled edit's images aren't unsent.
+  const tray = useImageTray({ initial: splitImages(text).ids, ...(mode === "edit" ? { keep: `idea ${card.id}` } : {}) });
   // Until you touch the picks, they follow the live list: a card that lands while Edit is open reads on main.
   const [picked, setPicked] = useState<WaitLink[] | null>(null);
   const pick = picked ?? card.waitsFor;
@@ -157,6 +158,7 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted }: 
           <ImageField tray={tray} label="Idea" htmlFor={`idea-text-${card.id}`} className={styles.field} disabled={saving}>
             <TextBox
               id={`idea-text-${card.id}`}
+              keep={`${window.location.pathname}|idea ${card.id}`}
               className={styles.control}
               files={{ source: { cardId: card.id }, place: "below" }}
               commands={ideaCommands({ cardId: card.id })}

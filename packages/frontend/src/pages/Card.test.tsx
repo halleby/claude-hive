@@ -1261,6 +1261,21 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
       expect(left.getByRole("button", { name: "Send back" })).toBeEnabled();
     });
 
+    // docs/changelog/2026-12-24-pieces-that-met.md
+    it("keeps what you write while Send back is on its way", async () => {
+      let done = () => {};
+      const feedback = vi.spyOn(api, "feedback").mockReturnValue(new Promise((resolve) => (done = () => resolve(undefined as never))));
+      show(tryit);
+      const box = screen.getByRole("textbox", { name: "What you found" });
+      await userEvent.type(box, "It crashes.");
+      await userEvent.click(screen.getByRole("button", { name: "Send back" }));
+      expect(feedback).toHaveBeenCalledWith("c1", "It crashes.");
+      await userEvent.type(box, " And the label overlaps.");
+      done();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Send back" })).toBeEnabled());
+      expect(box).toHaveValue("It crashes. And the label overlaps.");
+    });
+
     it("says the keeper is reading once, in the log, with your words in the box's place", () => {
       show({
         ...tryit,

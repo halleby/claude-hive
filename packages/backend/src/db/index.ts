@@ -333,6 +333,10 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   // A talk, setup or chat turn that hit the plan's usage limit runs again by itself once the limit lifts: the ISO time
   // of the hit, or null (upstream a2f807b, docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md).
   { table: "sessions", column: "retry_on_lift", type: "TEXT" },
+  // Messages that wait for that retry's turn to end, as a JSON list: a command, and what was typed after one, are never
+  // joined to the message that runs again (docs/changelog/2026-12-24-pieces-that-met.md).
+  { table: "sessions", column: "after_retry", type: "TEXT" },
+  { table: "chats", column: "after_retry", type: "TEXT" },
   { table: "sessions", column: "last_origin", type: "TEXT" },
   { table: "chats", column: "retry_on_lift", type: "TEXT" },
   // When the chat's last reply ended, and when you last had the chat in view: a reply after the read is unread
@@ -534,6 +538,8 @@ export interface ChatRow {
   lastMessage: string | null;
   /** The ISO time a chat turn hit the plan's usage limit, while it waits to run again once the limit lifts; or null. */
   retryOnLift: string | null;
+  /** Your messages that go after that turn, each as you sent it: a command, and whatever came after one. */
+  afterRetry: string[];
   /** The open question, or null. */
   pending: PendingItem | null;
   /**
@@ -754,6 +760,8 @@ export interface SessionRow {
   label: string | null;
   /** The ISO time a talk or setup turn hit the plan's usage limit, while it waits to run again once it lifts; or null. */
   retryOnLift: string | null;
+  /** Your messages that go after that turn, each as you sent it: a command, and whatever came after one. */
+  afterRetry: string[];
   /**
    * Who started the turn `lastMessage` belongs to, stored with it, so a turn that never started keeps its origin through
    * Retry, the carry-on and Resume; null for a row from before the column, which falls back to the last turn row
@@ -991,6 +999,11 @@ export class HiveDb {
             'check')
           ELSE (SELECT sessions.lane FROM sessions WHERE sessions.id = pending_items.session_id)
         END`);
+      }
+      // A landing under way when the column arrives was pressed: no project landed by itself before it.
+      if (column === "land_pressed") {
+        this.db.exec(`UPDATE cards SET land_pressed = 1 WHERE lane = 'ship'
+          AND (queue_ticket IS NOT NULL OR json_extract(waiting, '$.what') = 'landing')`);
       }
       // Cards already there when the column arrives take their newest history row as the start of their wait.
       if (column === "waiting_since") {
@@ -1570,7 +1583,8 @@ export class HiveDb {
       const setupKeeps = SETUP_RETRY_LANES.includes(patch.lane!);
       this.db
         .prepare(
-          "UPDATE sessions SET retry_on_lift = NULL WHERE card_id = ? AND retry_on_lift IS NOT NULL AND NOT (role = ? AND ?)",
+          `UPDATE sessions SET retry_on_lift = NULL, after_retry = NULL
+           WHERE card_id = ? AND retry_on_lift IS NOT NULL AND NOT (role = ? AND ?)`,
         )
         .run(id, SETUP_ROLE, setupKeeps ? 1 : 0);
       const after = this.db.prepare("SELECT amendment FROM cards WHERE id = ?").get(id) as { amendment: string | null };
@@ -1637,25 +1651,25 @@ export class HiveDb {
   /**
    * Drop takes the card out of every card's list of waits, so no idea reads a Dropped card as on main
    * (docs/specs/2026-12-16-way-out-for-stopped-cards.md, Drop). Returns the ids of the cards it changed. The caller runs
-   * it inside Drop's transaction.
+   * it inside Drop's transaction. An idea in the bin loses it too, or Restore would bring back one that reads ready.
    */
   dropWaitsOn(cardId: string): string[] {
     const changed: string[] = [];
-    for (const card of this.cardsWaitingFor(cardId)) {
+    for (const card of this.cardsWaitingFor(cardId, { binned: true })) {
       this.updateCard(card.id, { waitsFor: card.waitsFor.filter((id) => id !== cardId) });
       changed.push(card.id);
     }
     return changed;
   }
 
-  /** The cards whose list of waits names `id`, oldest first: the ideas that wait, or waited, for it. */
-  cardsWaitingFor(id: string): CardRow[] {
+  /** The cards whose list of waits names `id`, oldest first: the ideas that wait, or waited, for it; the bin's on ask. */
+  cardsWaitingFor(id: string, opts: { binned?: boolean } = {}): CardRow[] {
     return (this.db
       .prepare(
-        `SELECT * FROM cards WHERE binned IS NULL AND EXISTS (SELECT 1 FROM json_each(cards.waits) AS w WHERE w.value = ?)
+        `SELECT * FROM cards WHERE (binned IS NULL OR ?) AND EXISTS (SELECT 1 FROM json_each(cards.waits) AS w WHERE w.value = ?)
          ORDER BY created_at, rowid`,
       )
-      .all(id) as any[]).map(toCard);
+      .all(opts.binned ? 1 : 0, id) as any[]).map(toCard);
   }
 
   /**
@@ -1771,7 +1785,7 @@ export class HiveDb {
     id: string,
     patch: {
       turnRunning?: boolean; existsYet?: boolean; lastMessage?: string | null; retryOnLift?: string | null;
-      lastOrigin?: TurnOrigin | null;
+      afterRetry?: string[]; lastOrigin?: TurnOrigin | null;
     },
   ): void {
     if (patch.turnRunning !== undefined)
@@ -1782,6 +1796,9 @@ export class HiveDb {
       this.db.prepare("UPDATE sessions SET last_message = ? WHERE id = ?").run(patch.lastMessage, id);
     if (patch.retryOnLift !== undefined)
       this.db.prepare("UPDATE sessions SET retry_on_lift = ? WHERE id = ?").run(patch.retryOnLift, id);
+    if (patch.afterRetry !== undefined)
+      this.db.prepare("UPDATE sessions SET after_retry = ? WHERE id = ?")
+        .run(patch.afterRetry.length > 0 ? JSON.stringify(patch.afterRetry) : null, id);
     if (patch.lastOrigin !== undefined)
       this.db.prepare("UPDATE sessions SET last_origin = ? WHERE id = ?").run(patch.lastOrigin, id);
   }
@@ -2257,12 +2274,12 @@ export class HiveDb {
   updateChat(
     id: string,
     patch: Partial<Pick<ChatRow,
-      "existsYet" | "turnRunning" | "lastMessage" | "retryOnLift" | "pending" | "draft" | "repliedAt" | "readAt" |
-      "updatedAt">>,
+      "existsYet" | "turnRunning" | "lastMessage" | "retryOnLift" | "afterRetry" | "pending" | "draft" | "repliedAt" |
+      "readAt" | "updatedAt">>,
   ): void {
     const cols: Record<string, string> = {
       existsYet: "exists_yet", turnRunning: "turn_running", lastMessage: "last_message", retryOnLift: "retry_on_lift",
-      pending: "pending", draft: "draft", repliedAt: "replied_at", readAt: "read_at", updatedAt: "updated_at",
+      afterRetry: "after_retry", pending: "pending", draft: "draft", repliedAt: "replied_at", readAt: "read_at", updatedAt: "updated_at",
     };
     const sets: string[] = [];
     const values: unknown[] = [];
@@ -2276,6 +2293,7 @@ export class HiveDb {
       sets.push(`${col} = ?`);
       if (key === "pending" || key === "draft") values.push(value ? JSON.stringify(value) : null);
       else if (key === "existsYet" || key === "turnRunning") values.push(value ? 1 : 0);
+      else if (key === "afterRetry") values.push((value as string[]).length > 0 ? JSON.stringify(value) : null);
       else values.push(value);
     }
     if (sets.length === 0) return;
@@ -2497,6 +2515,7 @@ function toChat(r: any): ChatRow {
   return {
     id: r.id, projectId: r.project_id, title: r.title, sessionId: r.session_id, existsYet: !!r.exists_yet,
     turnRunning: !!r.turn_running, lastMessage: r.last_message ?? null, retryOnLift: r.retry_on_lift ?? null,
+    afterRetry: r.after_retry ? JSON.parse(r.after_retry) : [],
     pending: r.pending ? JSON.parse(r.pending) : null, pendingSince: r.pending_since ?? null,
     draft: r.draft ? toDraft(JSON.parse(r.draft)) : null, repliedAt: r.replied_at ?? null, readAt: r.read_at ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,
@@ -2675,6 +2694,7 @@ function toSession(r: any): SessionRow {
     id: r.id, cardId: r.card_id, lane: r.lane, role: r.role, kind: r.kind, startedAt: r.started_at,
     turnRunning: !!r.turn_running, existsYet: !!r.exists_yet, lastMessage: r.last_message,
     cwd: r.cwd ?? null, label: r.label ?? null, retryOnLift: r.retry_on_lift ?? null,
+    afterRetry: r.after_retry ? JSON.parse(r.after_retry) : [],
     lastOrigin: r.last_origin === "you" || r.last_origin === "hive" ? r.last_origin : null,
   };
 }

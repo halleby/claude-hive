@@ -1,7 +1,7 @@
 // The card page's boxes and its lane bar share one press (docs/changelog/2026-12-23-command-list-with-slash.md).
 // The bar holds the confirm rows, the calls and the errors, and the boxes with a `/` list sit beside it in the lane's
 // columns, so the bar hands its press up to `BarCommands` and the boxes read their entries from there.
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CardDetail, LaneActionState } from "@hive/shared";
 import { hiveCommandsOf, listQuestion } from "./hiveCommands";
 import type { TextBoxCommands } from "./ui/CommandList";
@@ -12,6 +12,7 @@ export type BarPress = (action: LaneActionState, question: string | null) => voi
 
 const Entries = createContext<HiveCommand[]>([]);
 const Bind = createContext<((press: BarPress | null) => void) | null>(null);
+const Busy = createContext<(busy: boolean) => void>(() => {});
 
 /** Around a lane's columns: `actions` are what the lane bar offers, so the list and the bar never differ. */
 export function BarCommands({ detail, actions, children }: { detail: CardDetail; actions: readonly LaneActionState[]; children: ReactNode }) {
@@ -19,20 +20,29 @@ export function BarCommands({ detail, actions, children }: { detail: CardDetail;
   const bind = useCallback((next: BarPress | null) => {
     press.current = next;
   }, []);
+  // One of the bar's presses is on its way: the list's entries wait with the bar's buttons.
+  const [busy, setBusy] = useState(false);
   const entries = useMemo(
-    () => hiveCommandsOf(actions, (action) => press.current?.(action, action.confirm ? null : listQuestion(action.id, detail))),
-    [actions, detail],
+    () => hiveCommandsOf(actions, (action) => press.current?.(action, action.confirm ? null : listQuestion(action.id, detail)), busy),
+    [actions, detail, busy],
   );
   return (
     <Bind.Provider value={bind}>
-      <Entries.Provider value={entries}>{children}</Entries.Provider>
+      <Busy.Provider value={setBusy}>
+        <Entries.Provider value={entries}>{children}</Entries.Provider>
+      </Busy.Provider>
     </Bind.Provider>
   );
 }
 
-/** The lane bar gives its press to the boxes around it; outside `BarCommands` it does nothing. */
-export function useBindBarPress(press: BarPress): void {
+/** The lane bar gives its press to the boxes around it, and whether one runs; outside `BarCommands` it does nothing. */
+export function useBindBarPress(press: BarPress, busy: boolean): void {
   const bind = useContext(Bind);
+  const say = useContext(Busy);
+  useLayoutEffect(() => {
+    say(busy);
+    return () => say(false);
+  }, [say, busy]);
   // Every render: the press reads the bar's own latest state.
   useLayoutEffect(() => {
     bind?.(press);

@@ -12,6 +12,7 @@ import styles from "./ImageTray.module.css";
  */
 export function ImageTray({ tray, disabled = false }: { tray: ImageTrayState; disabled?: boolean }) {
   const { images, error, dragging } = tray;
+  const touch = usePicksPhotos();
   if (images.length === 0 && !error && !dragging) return null;
   return (
     <div className={styles.tray}>
@@ -30,7 +31,10 @@ export function ImageTray({ tray, disabled = false }: { tray: ImageTrayState; di
                 className={styles.remove}
                 aria-label="Remove image"
                 disabled={disabled}
-                onClick={() => tray.remove(image.key)}
+                onClick={(event) => {
+                  focusAfter(event.currentTarget, !touch);
+                  tray.remove(image.key);
+                }}
               >
                 <Icon name="navigation.close" size="md" />
               </button>
@@ -46,6 +50,21 @@ export function ImageTray({ tray, disabled = false }: { tray: ImageTrayState; di
       ) : null}
     </div>
   );
+}
+
+/**
+ * Where the focus goes as a ✕ takes itself away: the next ✕, else the one before it, else the box, so your place isn't
+ * lost. Not the box on touch, where it would open the keyboard.
+ */
+function focusAfter(button: HTMLButtonElement, toBox: boolean): void {
+  const all = [...(button.closest("ul")?.querySelectorAll("button") ?? [])];
+  const at = all.indexOf(button);
+  const next = all[at + 1] ?? all[at - 1];
+  if (next) return next.focus();
+  if (!toBox) return;
+  let around = button.parentElement;
+  while (around && !around.querySelector("textarea, input[type='text']")) around = around.parentElement;
+  around?.querySelector<HTMLElement>("textarea, input[type='text']")?.focus();
 }
 
 interface HeadProps {

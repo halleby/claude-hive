@@ -5,6 +5,7 @@ import type { TextBoxCommands } from "./ui/CommandList";
 import type { HiveCommand } from "./ui/commandWord";
 
 const NO_ACTIONS: HiveCommand[] = [];
+const PRESS_RUNS = "Your last press is still on its way.";
 
 /**
  * What an idea's box lists after `/`: `/hive:list` and `/hive:read` alone, since no session takes a command there. The
@@ -17,13 +18,16 @@ export function ideaCommands(cards: CommandSource | undefined): TextBoxCommands 
 /**
  * The actions that have a `hive:` name, as list entries, in the place's order: Stop, Send back, Start and Park have
  * none, so they're left out. Each entry carries the action's label and its greyed reason, and picking it presses the
- * action through the place's own press, so its confirm row and its error come from there.
+ * action through the place's own press, so its confirm row and its error come from there. While a press of the place
+ * runs (`busy`), all of them wait, as its buttons do.
  */
-export function hiveCommandsOf(actions: readonly LaneActionState[], press: (action: LaneActionState) => void): HiveCommand[] {
+export function hiveCommandsOf(
+  actions: readonly LaneActionState[], press: (action: LaneActionState) => void, busy = false,
+): HiveCommand[] {
   return actions.flatMap((action) => {
     const name = (HIVE_COMMAND_NAME as Record<string, string | undefined>)[action.id];
     if (!name) return [];
-    return [{ name, label: action.label, enabled: action.enabled, reason: action.reason, press: () => press(action) }];
+    return [{ name, label: action.label, enabled: action.enabled && !busy, reason: action.reason ?? (busy ? PRESS_RUNS : null), press: () => press(action) }];
   });
 }
 

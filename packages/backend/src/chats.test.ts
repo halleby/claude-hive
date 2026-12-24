@@ -1273,6 +1273,33 @@ describe("project chats and the plan's usage limit", () => {
     expect(runner.last.request.message).toBe(`${turn.request.message}\n\nAnd one more thing.`);
   });
 
+  // docs/changelog/2026-12-24-pieces-that-met.md
+  it("sends words typed after a waiting command as a turn of their own", async () => {
+    const { chatId } = await hitChat("/review-x");
+    chats.send(chatId, "Also check Y.");
+    limit.retryAll();
+    expect(runner.turns).toHaveLength(2);
+    expect(runner.last.request.message).toBe("/review-x");
+    await runner.last.end();
+    expect(runner.last.request.message).toBe("Also check Y.");
+    expect(db.getChat(chatId)).toMatchObject({ retryOnLift: null, afterRetry: [] });
+  });
+
+  it("runs a command queued behind a turn that hit the limit only after that turn's retry", async () => {
+    const { id: chatId } = chats.create(projectId, "Hello there.");
+    const turn = runner.last;
+    turn.handlers.onSessionCreated();
+    chats.send(chatId, "/usage");
+    await turn.end(limitHit());
+    expect(runner.turns).toHaveLength(1);
+    expect(db.getChat(chatId)).toMatchObject({ afterRetry: ["/usage"], retryOnLift: expect.any(String) });
+    limit.retryAll();
+    expect(runner.last.request.message).toBe(turn.request.message);
+    await runner.last.end();
+    expect(runner.turns).toHaveLength(3);
+    expect(runner.last.request.message).toBe("/usage");
+  });
+
   // docs/changelog/2026-12-23-a-waiting-chat-reply-survives-a-draft.md
   it("keeps the waiting message through Make it an idea at the limit, and sends it at the lift", async () => {
     const { chatId, turn } = await hitChat("Hello there.");

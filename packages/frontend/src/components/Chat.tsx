@@ -229,6 +229,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
             <TextBox
               ref={replyRef}
               id="reply"
+              keep={`${window.location.pathname}|reply`}
               className={styles.input}
               files={{ source: { cardId: detail.id }, place: "above", className: styles.slot }}
               commands={{ ...commands, place: "above" }}

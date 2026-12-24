@@ -8,7 +8,7 @@ import { api } from "../../api/client";
 import { fullWhen, shortWhen } from "../when";
 import type { TextBoxCommands } from "./CommandList";
 import { cardWordAt, matchCards, type CardMatch, type CardWord, type ReadableCard } from "./commandWord";
-import { keepInView } from "./FileMentions";
+import { keepBoxFocus, keepInView } from "./FileMentions";
 import { insertPick, type PickedText } from "./fileMention";
 import panel from "./FileMentions.module.css";
 import styles from "./CardPicks.module.css";
@@ -242,7 +242,7 @@ export function CardList({ panelRef, place, listId, optionId, entries, looking, 
   }, [highlight, entries, looking]);
 
   return (
-    <div ref={panelRef} className={panel.panel} data-place={place}>
+    <div ref={panelRef} className={panel.panel} data-place={place} onMouseDown={keepBoxFocus}>
       <ul ref={listRef} className={`${panel.list} ${styles.list}`} role="listbox" id={listId} aria-label="Cards" aria-busy={looking || undefined}>
         {looking ? (
           <li className={panel.looking} role="option" aria-disabled="true" aria-selected="false">
@@ -259,7 +259,7 @@ export function CardList({ panelRef, place, listId, optionId, entries, looking, 
               aria-selected={i === highlight}
               onMouseDown={(event) => {
                 event.preventDefault();
-                onPick(match);
+                if (event.button === 0) onPick(match);
               }}
               onMouseMove={() => onHover(i)}
             >

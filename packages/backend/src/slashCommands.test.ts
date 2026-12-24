@@ -235,6 +235,56 @@ describe("a command in a card's chat", () => {
       expect(db.getSession(po.request.sessionId)!.lastMessage).toContain("Also this.");
     });
 
+    // docs/changelog/2026-12-24-pieces-that-met.md
+    const limitHit = () => ({
+      kind: "error" as const, message: "You've hit your 5-hour limit",
+      apiError: { kind: "limit" as const, error: "rate_limit" as const, text: "You've hit your 5-hour limit", limit: { type: "five_hour" as const, resetsAt: new Date(Date.now() + 3_600_000).toISOString() } },
+    });
+
+    it("keeps words typed after a command that waits for the limit out of the command, and sends them after it", async () => {
+      const { id, po } = await inRefine();
+      await po.end();
+      hive.sendMessage(id, "/review-x");
+      await runner.last.end(limitHit());
+      hive.sendMessage(id, "Also check Y.");
+      hive.sendMessage(id, "And Z.");
+      expect(runner.turns).toHaveLength(2);
+      limit.retryAll();
+      expect(runner.turns).toHaveLength(3);
+      expect(runner.last.request.message).toBe("/review-x");
+      expect(db.getSession(po.request.sessionId)).toMatchObject({ retryOnLift: null, afterRetry: [] });
+      await runner.last.end();
+      expect(runner.last.request.message).toBe("Also check Y.\n\nAnd Z.");
+    });
+
+    it("keeps a command queued behind a turn that hits the limit from taking that turn's retry", async () => {
+      const { id, po } = await inRefine();
+      await po.end();
+      hive.sendMessage(id, "Per printer, please.");
+      const reply = runner.last;
+      hive.sendMessage(id, "/usage");
+      await reply.end(limitHit());
+      expect(runner.turns).toHaveLength(2);
+      // Stored, so a stop of the hive while the limit holds doesn't lose it.
+      expect(db.getSession(po.request.sessionId)).toMatchObject({ afterRetry: ["/usage"], retryOnLift: expect.any(String) });
+      limit.retryAll();
+      expect(runner.last.request.message).toBe(reply.request.message);
+      await runner.last.end();
+      expect(runner.turns).toHaveLength(4);
+      expect(runner.last.request.message).toBe("/usage");
+    });
+
+    it("drops what waits behind the retry when the card moves on", async () => {
+      const { id, po } = await inRefine();
+      await po.request.hiveTools!.writeBrief!(brief);
+      await po.end();
+      hive.sendMessage(id, "/review-x");
+      await runner.last.end(limitHit());
+      hive.sendMessage(id, "Also check Y.");
+      db.updateCard(id, { lane: "spec" });
+      expect(db.getSession(po.request.sessionId)).toMatchObject({ retryOnLift: null, afterRetry: [] });
+    });
+
     it("lets words that merely start with a path through", async () => {
       const { id, po } = await inRefine();
       await po.end();

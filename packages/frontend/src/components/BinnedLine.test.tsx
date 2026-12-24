@@ -9,6 +9,7 @@ import { binEntry } from "./binFixtures";
 import { BinnedLine } from "./BinnedLine";
 
 const listeners = new Set<(event: HiveEvent) => void>();
+const opened = new Set<() => void>();
 vi.mock("../api/events", async () => {
   const { useEffect, useRef } = await import("react");
   return {
@@ -23,7 +24,17 @@ vi.mock("../api/events", async () => {
         };
       }, []);
     },
-    useStreamOpen: () => {},
+    useStreamOpen: (handler: () => void) => {
+      const ref = useRef(handler);
+      ref.current = handler;
+      useEffect(() => {
+        const listener = () => ref.current();
+        opened.add(listener);
+        return () => {
+          opened.delete(listener);
+        };
+      }, []);
+    },
   };
 });
 const emit = (event: HiveEvent) => act(async () => listeners.forEach((listener) => listener(event)));
@@ -58,6 +69,18 @@ describe("BinnedLine", () => {
     await userEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The card is still stopping. Restore it in a moment.");
     expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+  });
+
+  // docs/changelog/2026-12-24-pieces-that-met.md
+  it("goes when the stream opens again and its card left the bin meanwhile", async () => {
+    showBinned(binEntry());
+    show();
+    const list = vi.spyOn(api, "bin").mockResolvedValue([binEntry()]);
+    await act(async () => opened.forEach((listener) => listener()));
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    list.mockResolvedValue([]);
+    await act(async () => opened.forEach((listener) => listener()));
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("goes on Close, and once its card is out of the bin, but not for another card's", async () => {

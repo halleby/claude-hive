@@ -305,10 +305,13 @@ export class ProjectChats {
       return;
     }
     this.addChat(chatId, "you", message);
-    // A retry waits for the limit to lift: your message goes in with it. A stale mark (no hold) sends as usual.
+    // A retry waits for the limit to lift: your message goes in with it, or behind it where a command must run alone. A
+    // stale mark (no hold) sends as usual.
     const hold = this.deps.limit?.standing() ?? null;
     if (row.retryOnLift && hold && !this.turns.has(chatId)) {
-      this.db.updateChat(chatId, { lastMessage: row.lastMessage ? `${row.lastMessage}\n\n${message}` : message });
+      this.db.updateChat(chatId, row.afterRetry.length > 0 || !joinsHeld(row.lastMessage ?? "", message)
+        ? { afterRetry: [...row.afterRetry, message] }
+        : { lastMessage: row.lastMessage ? `${row.lastMessage}\n\n${message}` : message });
       this.addChat(chatId, "hive", heldMessageLine(hold));
       this.emitUpdated(chatId);
       return;
@@ -809,7 +812,15 @@ export class ProjectChats {
       throw error;
     }
     this.turns.set(chatId, { turn, draft, startedAt: new Date().toISOString() });
-    if (row.retryOnLift && draft === null) this.db.updateChat(chatId, { retryOnLift: null });
+    if (draft === null) {
+      // What waited behind the turn that hit the limit goes once this one ends.
+      const { retryOnLift, afterRetry } = this.db.getChat(chatId) ?? row;
+      if (retryOnLift) this.db.updateChat(chatId, { retryOnLift: null });
+      if (afterRetry.length > 0) {
+        this.followUps.set(chatId, [...afterRetry, ...(this.followUps.get(chatId) ?? [])]);
+        this.db.updateChat(chatId, { afterRetry: [] });
+      }
+    }
 
     void turn.done
       .catch((error: unknown): TurnOutcome => ({
@@ -930,6 +941,15 @@ export class ProjectChats {
 
     this.deps.hub.emit({ type: "projectChat.activity", chatId, text: null });
     this.emitUpdated(chatId);
+
+    // This turn hit the limit and runs again once it lifts: a follow-up started now would take that retry's place, so they
+    // wait for it, stored, as the limit can outlast this run of the hive.
+    const waits = this.db.getChat(chatId);
+    const behind = this.followUps.get(chatId);
+    if (waits?.retryOnLift && behind) {
+      this.followUps.delete(chatId);
+      this.db.updateChat(chatId, { afterRetry: [...waits.afterRetry, ...behind] });
+    }
 
     // A group at a time: the words up to a command joined, then the command alone. While the restart's gate is up no
     // turn starts, so each group becomes a held row of its own at once.

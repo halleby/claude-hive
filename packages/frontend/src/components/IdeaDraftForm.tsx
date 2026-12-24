@@ -27,7 +27,7 @@ export function IdeaDraftForm({
   chatFiles?: ScratchFiles | null;
 }) {
   const textId = useId();
-  const tray = useImageTray();
+  const tray = useImageTray({ keep: "idea-draft" });
   const formRef = useRef<HTMLDivElement>(null);
   const [title, setTitle] = useState(draft.status === "ready" || draft.status === "start-failed" ? draft.title : "");
   const [text, setText] = useState(() => draftWords(draft));
@@ -150,6 +150,7 @@ export function IdeaDraftForm({
         <ImageField tray={tray} label="Idea" htmlFor={textId} className={`${styles.field} ${styles.grow}`} disabled={locked}>
           <TextBox
             id={textId}
+            keep={`${window.location.pathname}|idea-draft`}
             className={styles.control}
             files={{ source: { projectId, from: "base" }, place: "below", className: styles.growSlot }}
             commands={ideaCommands({ projectId })}

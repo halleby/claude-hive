@@ -226,6 +226,8 @@ export function ForYouEntry({
   const setError = (message: string) => setFailed({ about, message });
   const { reload } = useForYou();
   const [busy, setBusy] = useState(false);
+  // The same, read before the next render: two quick presses are one.
+  const running = useRef(false);
   // Land on main's confirm row, or Try it's Accept & land on main, which asks in the same one.
   const [confirming, setConfirming] = useState<"land" | "accept-land" | null>(null);
   // An action whose session says to wait asks first, in the same row the card page draws.
@@ -251,6 +253,7 @@ export function ForYouEntry({
   }, [open]);
 
   async function press(action: LaneActionState, confirmed = false, row = false) {
+    if (running.current) return;
     if (action.id === "land" || action.id === "accept-land") {
       setFromRow(row);
       setConfirming(action.id);
@@ -264,6 +267,7 @@ export function ForYouEntry({
       return;
     }
     setAsking(null);
+    running.current = true;
     setBusy(true);
     try {
       // Start has no lane-action call of its own: it's the idea's move to Refine, as on the Ideas page.
@@ -275,6 +279,7 @@ export function ForYouEntry({
       // The error line is in the body: a failed press from the row opens the entry to show it.
       onOpenChange(true);
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }
@@ -463,7 +468,7 @@ export function ForYouEntry({
             placement="entry"
             files={{ cardId: item.card.id }}
             commands={{
-              hive: hiveCommandsOf(actions, (action) => void press(action, false, true)),
+              hive: hiveCommandsOf(actions, (action) => void press(action, false, true), busy),
               // Only a question you talk over has a box here, and its turn takes no command of Claude Code's.
               claude: null,
               cards: { cardId: item.card.id },

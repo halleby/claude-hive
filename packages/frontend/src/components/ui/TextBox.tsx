@@ -53,6 +53,8 @@ export function TextBox({ onSend, canSend, onKeyDown, keep, files, commands, ref
     [ref],
   );
 
+  // Two boxes without a label of their own on one page need a `keep` each: numbered in the order they mount, they'd swap
+  // words when a reload mounts them in another (docs/changelog/2026-12-24-pieces-that-met.md).
   const label = rest["aria-label"] ?? rest.name ?? rest.placeholder ?? "box";
   const base = keep === false ? null : (keep ?? `${window.location.pathname}|${label}`);
   useEffect(() => {

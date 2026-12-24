@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { BinEntry } from "@hive/shared";
 import { api } from "../api/client";
-import { useHiveEvents } from "../api/events";
+import { useHiveEvents, useStreamOpen } from "../api/events";
 import { showBinned, useBinned } from "./binned";
 import { binnedWords } from "./binText";
 import { clockTime } from "./usageTime";
@@ -31,14 +31,19 @@ function Line({ entry }: { entry: BinEntry }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const check = () => {
+    api.bin().then((entries) => {
+      if (!entries.some((e) => e.card.id === entry.card.id)) showBinned(null);
+    }, () => {});
+  };
   // Restored or gone for good, here or in another tab.
   useHiveEvents((event) => {
     if (event.type !== "bin.updated") return;
     if (event.count === 0) return showBinned(null);
-    api.bin().then((entries) => {
-      if (!entries.some((e) => e.card.id === entry.card.id)) showBinned(null);
-    }, () => {});
+    check();
   });
+  // Its hour may have run out while the stream was down.
+  useStreamOpen(check);
 
   async function undo() {
     setBusy(true);

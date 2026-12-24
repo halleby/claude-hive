@@ -194,7 +194,7 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
     if (phone) (document.activeElement as HTMLElement | null)?.blur?.();
     else root.current?.scrollIntoView?.({ block: "nearest" });
     void press(question ? { ...action, confirm: question } : action);
-  });
+  }, busy);
   const [more, setMore] = useState(false);
   const pausedNote = paused ? pausedBarNote(paused) : null;
   const all = barOrder(actions).filter((action) => !phone || (action.id !== "pause" && (!quiet || action.enabled)));

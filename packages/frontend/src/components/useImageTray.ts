@@ -57,7 +57,7 @@ function strayDrop(event: globalThis.DragEvent) {
 const readyImage = (id: string, index: number): TrayImage => ({ key: `stored-${index}-${id}`, state: "ready", id });
 
 interface Options {
-  /** The ids the tray starts with, as ready images: an idea's own, or what a field held before. Read once. */
+  /** The ids the tray starts with, as ready images: an idea's own, or what a field held before. Read once, and as `keep` comes. */
   initial?: readonly string[];
   /**
    * Which box of the page this is, so its ready images survive a restart's reload and a look at an earlier lane beside
@@ -103,15 +103,19 @@ export function useImageTray({ initial = [], keep }: Options = {}): ImageTraySta
   }, []);
 
   const base = keep === undefined ? null : `${window.location.pathname}|images:${keep}`;
-  const start = useRef(initial.join(","));
+  // What the box held as it appeared: only a change of it is kept.
+  const start = useRef("");
+  const saved = useRef(initial);
+  saved.current = initial;
   useEffect(() => {
     if (base === null) return;
+    start.current = saved.current.join(",");
     const { key, off } = registerUnsent(base, () => {
       const now = live.current.flatMap((image) => (image.state === "ready" && image.id ? [image.id] : [])).join(",");
       return now === start.current ? "" : now;
     });
-    const saved = takeUnsent(key)?.split(",").filter(isImageId) ?? [];
-    if (saved.length > 0) write(saved.map(readyImage));
+    const back = takeUnsent(key)?.split(",").filter(isImageId) ?? [];
+    if (back.length > 0) write(back.map(readyImage));
     return off;
   }, [base, write]);
 

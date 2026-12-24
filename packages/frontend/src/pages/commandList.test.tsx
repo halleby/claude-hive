@@ -88,6 +88,39 @@ describe("the / list on the card page", () => {
     expect(good).toHaveBeenCalledTimes(1);
   });
 
+  // docs/changelog/2026-12-24-pieces-that-met.md
+  it("gives the cursor back to the box when you cancel what the list asked", async () => {
+    show({ lane: "refine", brief, turnStatus: { status: "waiting", waitingFor: "per printer or all" } });
+    for (const leave of [() => userEvent.keyboard("{Escape}"), () => userEvent.click(screen.getByRole("button", { name: "Cancel" }))]) {
+      await userEvent.clear(reply());
+      await userEvent.type(reply(), "/goo");
+      await row("hive:good");
+      await userEvent.keyboard("{Enter}");
+      expect(await screen.findByRole("group", { name: /^Confirm Good/ })).toHaveFocus();
+      await leave();
+      expect(screen.queryByRole("group", { name: /^Confirm Good/ })).toBeNull();
+      expect(reply()).toHaveFocus();
+    }
+  });
+
+  it("greys the hive's entries while a press is on its way, as the bar's buttons are", async () => {
+    let done = () => {};
+    const pause = vi.spyOn(api, "pause").mockReturnValue(new Promise((resolve) => (done = () => resolve({} as never))));
+    show({ lane: "refine", brief });
+    await userEvent.type(reply(), "/pau");
+    await row("hive:pause");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.clear(reply());
+    await userEvent.type(reply(), "/pau");
+    expect(await row("hive:pause")).toHaveAttribute("aria-disabled", "true");
+    expect(await row("hive:pause")).toHaveTextContent("Your last press is still on its way.");
+    await userEvent.keyboard("{Enter}");
+    expect(reply()).toHaveValue("/pau");
+    expect(pause).toHaveBeenCalledTimes(1);
+    done();
+    await waitFor(async () => expect(await row("hive:pause")).not.toHaveAttribute("aria-disabled"));
+  });
+
   it("takes the focus out of the box on a phone, where the pinned bar hides while you type", async () => {
     vi.stubGlobal("matchMedia", (media: string) => ({
       media, matches: media === PHONE_QUERY || media === STACKED_QUERY, addEventListener: () => {}, removeEventListener: () => {},
@@ -198,7 +231,8 @@ describe("the / list in the talk box", () => {
   });
 
   it("works on Home, through the entry's own press", async () => {
-    const pause = vi.spyOn(api, "pause").mockResolvedValue({} as never);
+    let done = () => {};
+    const pause = vi.spyOn(api, "pause").mockReturnValue(new Promise((resolve) => (done = () => resolve({} as never))));
     const actions = laneActions({
       lane: "build", turnRunning: false, pending: true, lastChat: null, spec: null, landing: false, shipPlan: null, hasFeedback: false,
     }).filter((action) => action.id === "pause");
@@ -218,6 +252,14 @@ describe("the / list in the talk box", () => {
     expect(commands).not.toHaveBeenCalled();
     await userEvent.keyboard("{Enter}");
     expect(pause).toHaveBeenCalledWith("c1");
+    // While it's on its way, a second pick sends nothing.
+    await userEvent.clear(screen.getByLabelText("Your message"));
+    await userEvent.type(screen.getByLabelText("Your message"), "/pau");
+    expect(await row("hive:pause")).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Enter}");
+    expect(pause).toHaveBeenCalledTimes(1);
+    done();
+    await waitFor(async () => expect(await row("hive:pause")).not.toHaveAttribute("aria-disabled", "true"));
   });
 });
 

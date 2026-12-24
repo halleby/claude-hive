@@ -26,7 +26,7 @@ export function NarrowRow({ cardId, onMoved, onCancel }: Props) {
   const [error, setError] = useState<string | null>(null);
   const laneActionDone = useLaneActionDone();
   const id = useId();
-  const tray = useImageTray();
+  const tray = useImageTray({ keep: "narrow" });
   const said = joinImages(text, tray.ids);
   const canSend = said !== "" && !busy && !tray.busy;
 
@@ -59,6 +59,7 @@ export function NarrowRow({ cardId, onMoved, onCancel }: Props) {
       <ImageField tray={tray} label="What to cut" htmlFor={id} className={styles.field} disabled={busy}>
         <TextBox
           id={id}
+          keep={`${window.location.pathname}|narrow`}
           className={styles.control}
           files={{ source: { cardId }, place: "below" }}
           rows={3}

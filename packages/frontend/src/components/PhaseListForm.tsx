@@ -246,7 +246,7 @@ function PhaseText({
   onImages: (ids: string[], busy: boolean) => void;
 }) {
   const id = useId();
-  const tray = useImageTray();
+  const tray = useImageTray({ keep: `phase ${n}` });
   const idsKey = tray.ids.join(",");
   useEffect(() => {
     onImages(tray.ids, tray.busy);

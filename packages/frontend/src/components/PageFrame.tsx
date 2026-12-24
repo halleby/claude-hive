@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { Link, useNavigationType } from "react-router";
 import type { CardDetail } from "@hive/shared";
 import { Header } from "./Header";
@@ -32,6 +32,8 @@ export function PageFrame({ width = "full", fill = false, children }: FrameProps
 
 interface HeadProps {
   title: ReactNode;
+  /** The title, where the focus goes when what had it on the page is gone. */
+  titleRef?: Ref<HTMLHeadingElement>;
   /** Beside the title, such as a count. */
   meta?: ReactNode;
   /** The page's own actions, at the right end of the title's row: Refresh, or a stacked page's way back to its list. */
@@ -41,11 +43,11 @@ interface HeadProps {
 }
 
 /** A page's head: its title, first on every page, so it stands at the same height on all of them. */
-export function PageHead({ title, meta, actions, children }: HeadProps) {
+export function PageHead({ title, titleRef, meta, actions, children }: HeadProps) {
   return (
     <div className={styles.head}>
       <div className={styles.titleRow}>
-        <h1 className={styles.title}>{title}</h1>
+        <h1 ref={titleRef} className={styles.title} tabIndex={titleRef ? -1 : undefined}>{title}</h1>
         {meta}
         {actions ? <div className={styles.actions}>{actions}</div> : null}
       </div>

@@ -29,6 +29,9 @@ export function Bin() {
   const [failure, setFailure] = useState<{ at: string; message: string } | null>(null);
   const [left, setLeft] = useState<string[]>([]);
   const [restored, setRestored] = useState<CardSummary | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  /** The card, or `all`, whose button or question had the focus when it went: the focus goes back near it. */
+  const refocus = useRef<string | null>(null);
   // A load that a newer one overtook is dropped, whichever way it ends.
   const counter = useRef(0);
 
@@ -62,18 +65,34 @@ export function Bin() {
     return () => clearInterval(timer);
   }, []);
 
+  // The button that asked is back, or the card is gone and the title takes the focus. Never from where you went meanwhile.
+  useEffect(() => {
+    const at = refocus.current;
+    if (at === null || busy !== null || asking !== null) return;
+    refocus.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const button = [...document.querySelectorAll<HTMLElement>("[data-asks]")].find((el) => el.dataset.asks === at);
+    (button ?? title.current)?.focus();
+  }, [asking, busy, entries]);
+
+  const cancel = useCallback((at: string) => {
+    refocus.current = at;
+    setAsking(null);
+  }, []);
+
   // Escape closes the question with nothing done.
   useEffect(() => {
     if (!asking || busy) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setAsking(null);
+      if (event.key === "Escape") cancel(asking);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [asking, busy]);
+  }, [asking, busy, cancel]);
 
   /** One call at a time: its error shows where you pressed, and the list is read again either way. */
   async function run(at: string, call: () => Promise<void>) {
+    refocus.current = at;
     setBusy(at);
     setFailure(null);
     setRestored(null);
@@ -118,27 +137,18 @@ export function Bin() {
     ) : null;
 
   const question = (at: string, words: string, button: string, press: () => void) => (
-    <div className={styles.confirm} role="group" aria-label={button} data-takes-escape>
-      <p className={styles.question}>{words}</p>
-      <div className={styles.actions}>
-        <Button compact variant="danger" disabled={busy !== null} onClick={press}>
-          {busy === at ? "Deleting…" : button}
-        </Button>
-        <Button compact disabled={busy !== null} onClick={() => setAsking(null)}>
-          Cancel
-        </Button>
-      </div>
-    </div>
+    <Question key={at} words={words} button={button} busy={busy !== null} deleting={busy === at} onPress={press} onCancel={() => cancel(at)} />
   );
 
   return (
     <PageFrame width="reading">
       <PageHead
         title="Bin"
+        titleRef={title}
         meta={entries.length > 0 ? <span className={styles.count}>{entries.length}</span> : null}
         actions={
           entries.length > 0 ? (
-            <Button compact disabled={busy !== null || asking === ALL} onClick={() => ask(ALL)}>
+            <Button compact data-asks={ALL} disabled={busy !== null || asking === ALL} onClick={() => ask(ALL)}>
               Empty the bin
             </Button>
           ) : null
@@ -210,7 +220,7 @@ export function Bin() {
                     <Button compact disabled={busy !== null} onClick={() => void restore(id)}>
                       {busy === id ? "Restoring…" : "Restore"}
                     </Button>
-                    <Button compact className={styles.forGood} disabled={busy !== null} onClick={() => ask(id)}>
+                    <Button compact data-asks={id} className={styles.forGood} disabled={busy !== null} onClick={() => ask(id)}>
                       Delete for good
                     </Button>
                   </div>
@@ -222,5 +232,31 @@ export function Bin() {
         </ul>
       )}
     </PageFrame>
+  );
+}
+
+/** What Delete for good and Empty the bin ask. It takes the focus as it opens, so a second Enter deletes nothing. */
+function Question({ words, button, busy, deleting, onPress, onCancel }: {
+  words: string;
+  button: string;
+  busy: boolean;
+  deleting: boolean;
+  onPress: () => void;
+  onCancel: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus(), []);
+  return (
+    <div ref={box} className={styles.confirm} role="group" aria-label={button} tabIndex={-1} data-takes-escape>
+      <p className={styles.question}>{words}</p>
+      <div className={styles.actions}>
+        <Button compact variant="danger" disabled={busy} onClick={onPress}>
+          {deleting ? "Deleting…" : button}
+        </Button>
+        <Button compact disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
   );
 }

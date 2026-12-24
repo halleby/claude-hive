@@ -146,6 +146,27 @@ describe("cards.waits_for", () => {
     }
   });
 
+  // docs/changelog/2026-12-24-pieces-that-met.md
+  it("reads a landing that waits when the hive is updated as pressed", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hive-pressed-"));
+    const path = join(dir, "hive.db");
+    try {
+      const first = new HiveDb(path);
+      first.insertProject({ id: "p", name: "repo", path: "/repo", trustWarning: false, color: "blue", icon: "anchor", notify: true });
+      for (const id of ["queued", "limit", "idle"]) first.insertCard(card(id, { lane: "ship" }));
+      first.updateCard("queued", { queueTicket: 1 });
+      first.updateCard("limit", { waiting: { kind: "limit", what: "landing", sessionId: null, started: true, since: "2026-12-23T10:00:00.000Z" } });
+      // As the version before the column left it.
+      first.db.exec("ALTER TABLE cards DROP COLUMN land_pressed");
+      first.close();
+      const updated = new HiveDb(path);
+      expect(updated.listCards().filter((c) => c.landPressed).map((c) => c.id).sort()).toEqual(["limit", "queued"]);
+      updated.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("reads a stored draft without a kind as an idea's, with no phases", () => {
     db.insertChat({ id: "chat", projectId: "p", title: "Hi", sessionId: "s" });
     db.db.prepare("UPDATE chats SET draft = ? WHERE id = 'chat'")
