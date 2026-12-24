@@ -44,7 +44,7 @@ const inRepo = (path: string): string => posix.normalize(path).replace(/(?<=.)\/
 export function importsOf(text: string, from: string, ends = { left: MOST_ENDS }): string[] | null {
   const found = new Set<string>();
   // Looked ahead, so a second `@` inside the first one's word, as in `@a.md`/`@b.md`, is found too.
-  for (const [, word] of text.matchAll(/(?<![A-Za-z0-9@])@(?=((?:\\ |\S){1,1025}))/g)) {
+  for (const [, word] of text.matchAll(/(?<![A-Za-z0-9])@(?=((?:\\ |\S){1,1025}))/g)) {
     if (word!.length > LONGEST_PATH) return null;
     for (let end = 1; end <= word!.length; end++) {
       if (end < word!.length && /[A-Za-z0-9]/.test(word![end]!)) continue;

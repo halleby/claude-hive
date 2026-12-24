@@ -320,11 +320,18 @@ describe("what the hive does by itself", { timeout: process.platform === "win32"
     expect(obeyed("docs/other.md")).toBe(false);
   });
 
+  it("reads an import after an escaped or a doubled @", () => {
+    for (const text of ["\\@@docs/a.md", "@@docs/a.md", "!@@@docs/a.md"]) {
+      expect(importsOf(text, "CLAUDE.md"), text).toContain("docs/a.md");
+    }
+  });
+
   it("counts every file when the imports are too long or too many to read", async () => {
     expect(importsOf(`@${"a/".repeat(513)}b.md`, "CLAUDE.md")).toBeNull();
     const start = Date.now();
     expect(importsOf("@!".repeat(500_000), "CLAUDE.md")).toBeNull();
     expect(importsOf("@! ".repeat(500_000), "CLAUDE.md")).toBeNull();
+    expect(importsOf("@".repeat(1_000_000), "CLAUDE.md")).toBeNull();
     expect(Date.now() - start).toBeLessThan(5000);
     writeFileSync(join(repo.root, "CLAUDE.md"), `@${"x".repeat(2000)}`);
     repo.git("add", ".");
