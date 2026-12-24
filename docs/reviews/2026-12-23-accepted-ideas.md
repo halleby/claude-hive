@@ -17,6 +17,9 @@ main at `aff499f`. Each changelog entry holds its own decisions, rejected ways a
 | Q | History keeps a picture of the mockup | `2026-12-23-the-picked-mockup-keeps-its-picture` | Drawn in the installed Chrome or Edge, with no way out to the network |
 | + | Review & sign off on Home's closed row | `2026-12-23-review-and-sign-off-on-the-closed-row` |  |
 
+The phone check the function review left open, the hive's mark and not a bell in the phone's status bar (card
+`51b4da0a`), was answered the same evening: it is fine now.
+
 ## The ideas from the reviews
 
 | Nr | What | Changelog entry | Decided on the way |
