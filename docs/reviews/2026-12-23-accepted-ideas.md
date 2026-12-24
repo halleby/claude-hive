@@ -124,4 +124,14 @@ None was skipped. Each pinned behaviour that an accepted change replaced, or an 
 
 ## The full run
 
-Pending.
+On 2026-12-24, on the code with all 16 fixes, one suite after the other. The type check of all three packages and the page's
+build pass.
+
+| Suite | Files | Tests |
+| --- | --- | --- |
+| shared | 22 of 22 | 286 passed |
+| page | 201 of 201 | 3873 passed |
+| server | 164 of 165 | 3339 passed, 7 skipped |
+
+The one file is `look/drawn.test.ts`: a made-up card hadn't reached Try it when its time ran out, so its 2 tests were skipped.
+Run alone, both pass. The other 5 skipped tests skip themselves on this computer.
