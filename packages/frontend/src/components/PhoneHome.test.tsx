@@ -180,7 +180,7 @@ describe("PhoneHome by status", () => {
 });
 
 describe("PhoneHome by project", () => {
-  it("goes in board order: entries, then tiles, or Nothing in progress, and hides the project mark", async () => {
+  it("goes in board order: entries, then cards, or the row alone, and hides the project mark", async () => {
     mockData([entry("a", "p1")], { cards: [card("a", "p1", "tryit", "needs-you"), card("b", "p1", "build")] });
     show();
     await screen.findByText("Text a");
@@ -192,7 +192,8 @@ describe("PhoneHome by project", () => {
     const text = first.textContent ?? "";
     expect(text.indexOf("Text a")).toBeGreaterThan(-1);
     expect(text.indexOf("Text a")).toBeLessThan(text.indexOf("Card b"));
-    expect(within(sections[1]!).getByText("Nothing in progress.")).toBeTruthy();
+    // A project with nothing going on is its row alone (docs/changelog/2026-12-25-phone-projects-in-one-panel.md).
+    expect(sections[1]!.textContent).toBe("hive");
     // The heading names the project once; the entry and the tile don't repeat it.
     expect(within(first).getAllByText("flux")).toHaveLength(1);
     // Each group opens with the big heading: the large mark and the name.
@@ -433,24 +434,20 @@ describe("PhoneHome folds and filters", () => {
     expect(screen.queryByRole("checkbox", { name: "hive" })).toBeNull();
   });
 
-  it("folds a project's entries and tiles in By project, keeps the heading, and remembers it in this browser", async () => {
+  // docs/changelog/2026-12-25-phone-projects-in-one-panel.md
+  it("offers no fold in By project, and shows a project the desktop's column folded, whose fold stays stored", async () => {
+    localStorage.setItem(FOLDED_PROJECTS_KEY, JSON.stringify(["p1"]));
+    resetFoldedProjects();
     mockData([entry("a", "p1")], { cards: [card("a", "p1", "tryit", "needs-you"), card("b", "p1", "build")] });
-    const { unmount } = show();
+    show();
     await screen.findByText("Text a");
     await userEvent.click(screen.getByRole("button", { name: "By project" }));
     const fluxGroup = await screen.findByRole("region", { name: "flux" });
-    await userEvent.click(within(fluxGroup).getByRole("button", { name: "Fold flux" }));
-    expect(within(fluxGroup).getByRole("button", { name: "Unfold flux" })).toHaveAttribute("aria-expanded", "false");
-    expect(within(fluxGroup).getByText("Text a")).not.toBeVisible();
-    expect(within(fluxGroup).getByText(/Card b/)).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: /^(Fold|Unfold) / })).toBeNull();
     expect(within(fluxGroup).getByRole("heading", { level: 3, name: "flux" })).toBeVisible();
-    expect(within(screen.getByRole("region", { name: "hive" })).getByText("Nothing in progress.")).toBeVisible();
+    expect(within(fluxGroup).getByText("Text a")).toBeVisible();
+    expect(within(fluxGroup).getByText(/Card b/)).toBeVisible();
     expect(JSON.parse(localStorage.getItem(FOLDED_PROJECTS_KEY)!)).toEqual(["p1"]);
-    unmount();
-    resetFoldedProjects();
-    show();
-    const again = await screen.findByRole("region", { name: "flux" });
-    expect(within(again).getByRole("button", { name: "Unfold flux" })).toBeInTheDocument();
   });
 
   it("offers no fold in By status's Projects list", async () => {
@@ -512,13 +509,16 @@ describe("PhoneHome with project folders", () => {
     expect(screen.queryByRole("region", { name: "b" })).toBeNull();
   });
 
-  it("By project at /?folder= shows Back to Home, the folder's name and only its projects", async () => {
+  it("By project at /?folder= shows Back to Home, the folder's name, what waits in it and only its projects", async () => {
     data("project");
     showAt("/?folder=clau-apps");
     expect(await screen.findByRole("link", { name: /^Back to Home/ })).toHaveAttribute("href", "/");
     expect(screen.getByRole("heading", { level: 2, name: "clau-apps" })).toBeTruthy();
     const a = await screen.findByRole("region", { name: "a" });
-    expect(within(a).getByText("Text e")).toBeTruthy();
+    // What waits stands over the projects, once (docs/changelog/2026-12-25-phone-projects-in-one-panel.md).
+    const waits = await screen.findByText("Text e");
+    expect(a.contains(waits)).toBe(false);
+    expect(waits.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(a).getByRole("link", { name: /^Card t/ })).toBeTruthy();
     expect(screen.getByRole("region", { name: "b" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "claude-hive" })).toBeNull();
@@ -536,10 +536,7 @@ describe("PhoneHome with project folders", () => {
     expect(link).toHaveAttribute("href", "/cards/i1");
     expect(link).toHaveAttribute("title", "It unblocks the rest");
     expect(link.parentElement!.textContent).toBe("Next: Idea one");
-    // Folded, the project's Next line folds away with its cards, as on the desktop.
-    await userEvent.click(within(loose).getByRole("button", { name: "Fold claude-hive" }));
-    expect(within(loose).getByRole("link", { name: "Idea one", hidden: true }).closest("[hidden]")).not.toBeNull();
-    await userEvent.click(within(loose).getByRole("button", { name: "Unfold claude-hive" }));
+    expect(link).toBeVisible();
     top.unmount();
 
     const inside = showAt("/?folder=clau-apps", next);
@@ -555,18 +552,19 @@ describe("PhoneHome with project folders", () => {
     expect(screen.queryByText("Next:")).toBeNull();
   });
 
-  // docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md
-  /** By project's sections by name, and its line as "line". */
+  // docs/changelog/2026-12-25-phone-projects-in-one-panel.md
+  /** By project's folders and projects by name, in the page's order. */
   const byProjectOrder = () =>
-    Array.from(document.querySelectorAll("main > section, main > hr")).map((el) =>
-      el.tagName === "HR" ? "line" : el.getAttribute("aria-label"),
-    );
+    Array.from(document.querySelectorAll("main section")).map((el) => el.getAttribute("aria-label"));
 
-  it("By project at / shows the clau-apps row first, a hairline, then claude-hive", async () => {
+  it("By project at / shows the clau-apps card first, then claude-hive, each under its title and with no line", async () => {
     data("project");
     showAt("/");
     await screen.findByRole("link", { name: /^Open clau-apps: 2 projects/ });
-    expect(byProjectOrder()).toEqual(["clau-apps", "line", "claude-hive"]);
+    expect(byProjectOrder()).toEqual(["clau-apps", "claude-hive"]);
+    expect(screen.getByRole("heading", { level: 2, name: "Folders" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: /^Projects/ })).toBeTruthy();
+    expect(screen.queryByRole("separator")).toBeNull();
   });
 
   it("By project at /?folder= draws no line", async () => {
@@ -577,20 +575,15 @@ describe("PhoneHome with project folders", () => {
     expect(screen.queryByRole("separator")).toBeNull();
   });
 
-  it("folding a By project heading hides its Next line with its entries and tiles, and unfolding shows them", async () => {
+  it("By project shows a Next line with its project's cards inside a folder, with no fold to hide them", async () => {
     const next = new Map<string, NextIdea>([["p2", { cardId: "i2", projectId: "p2", title: "Idea two", reason: null }]]);
     data("project");
     showAt("/?folder=clau-apps", next);
     const a = await screen.findByRole("region", { name: "a" });
-    await within(a).findByText("Text e");
-    await userEvent.click(within(a).getByRole("button", { name: "Fold a" }));
-    expect(within(a).getByRole("link", { name: "Idea two", hidden: true })).not.toBeVisible();
-    expect(within(a).getByText("Text e")).not.toBeVisible();
-    expect(within(a).getByRole("link", { name: /^Card t/, hidden: true })).not.toBeVisible();
-    expect(within(a).getByRole("heading", { level: 3, name: "a" })).toBeVisible();
-    await userEvent.click(within(a).getByRole("button", { name: "Unfold a" }));
     expect(within(a).getByRole("link", { name: "Idea two" })).toBeVisible();
-    expect(within(a).getByText("Text e")).toBeVisible();
+    expect(within(a).getByRole("link", { name: /^Card t/ })).toBeVisible();
+    expect(within(a).getByRole("heading", { level: 3, name: "a" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^(Fold|Unfold) / })).toBeNull();
   });
 
   it("By status lists only the folder's projects and cards, flat, with the way back", async () => {

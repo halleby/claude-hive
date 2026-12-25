@@ -13,3 +13,13 @@
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
 }
+
+/* The phone's folder card: filled, so it says folder before you read the name */
+.mark[data-size="lg"] {
+  width: var(--folder-mark-size-lg);
+  height: var(--folder-mark-size-lg);
+  border-color: transparent;
+  border-radius: var(--radius-lg);
+  background: var(--color-selected-bg);
+  color: var(--color-selected-text);
+}

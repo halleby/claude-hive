@@ -1,0 +1,171 @@
+/* Home's By project on a phone (docs/changelog/2026-12-25-phone-projects-in-one-panel.md). PhoneHome renders it only at
+   phone width, and these rules sit under the same query. */
+@media (max-width: 40rem) {
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .group + .group {
+    margin-top: var(--space-2);
+  }
+
+  .title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-family: var(--font-label);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+  }
+
+  .title[data-needs-you] {
+    color: var(--color-needs-you-text);
+  }
+
+  .count {
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A folder is a card of its own, so it never reads as one more project's row */
+  .folder {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .folder:hover {
+    border-color: var(--color-border-strong);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .folderText {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .folderName {
+    margin: 0;
+    font-family: var(--font-head);
+    font-size: var(--text-xl);
+    font-weight: var(--weight-head);
+    line-height: var(--leading-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .folderCounts {
+    color: var(--color-text-secondary);
+    font-size: var(--text-md);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The hand and how many wait, as tall as a button, so it is the first thing you see */
+  .lamp {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-needs-you-lamp);
+    color: var(--color-on-needs-you-lamp);
+    font-family: var(--font-mono);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .replied {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .open {
+    color: var(--color-text-secondary);
+  }
+
+  .head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--target-touch);
+    color: var(--color-link);
+    font-size: var(--text-base);
+    text-decoration-line: var(--decoration-link);
+  }
+
+  .headRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  /* One panel for every project. Clipped, not hidden, which would stop an open entry's buttons from sticking. */
+  .panel {
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    overflow: clip;
+  }
+
+  .project + .project {
+    border-top: var(--border-width) solid var(--color-border);
+  }
+
+  /* What goes on in a project starts under its name */
+  .next,
+  .cards {
+    padding: 0 var(--space-5) 0 calc(var(--space-5) + var(--project-mark-size) + var(--space-5));
+  }
+
+  /* The heading ends in room its buttons don't use */
+  .next {
+    margin-top: calc(-1 * var(--space-1));
+  }
+
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding-bottom: var(--space-3);
+    list-style: none;
+  }
+
+  /* An entry has no box of its own here: the panel is the box. It takes the whole width, since it holds buttons. */
+  .entries {
+    --entry-box-border-width: 0;
+    --entry-box-radius: 0;
+  }
+
+  .entries > [role="status"] {
+    margin: 0 var(--space-5) var(--space-4);
+  }
+}

@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import type { ProgressCounts } from "./cardsInProgress";
 import type { HeadingGrip } from "./HomeProjectHeading";
 import { folderHref, needsYouTitle, type NeedsYou } from "./homeFolder";
 import { FolderMark } from "./ui/FolderMark";
@@ -14,10 +15,17 @@ export function repliedTitle(projects: readonly string[]): string {
   return `New replies in ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} chats`;
 }
 
-/** "13 projects · 4 in progress", "1 project · nothing in progress". */
-export function folderCounts(projects: number, inProgress: number): string {
-  const many = `${projects} ${projects === 1 ? "project" : "projects"}`;
-  return `${many} · ${inProgress === 0 ? "nothing in progress" : `${inProgress} in progress`}`;
+/**
+ * "13 projects · 4 in progress · 2 paused". With neither, it ends in `nothing`: the column says "nothing in progress",
+ * and the phone says no more than the projects.
+ */
+export function folderCounts(projects: number, { inProgress, paused }: ProgressCounts, nothing = "nothing in progress"): string {
+  return [
+    `${projects} ${projects === 1 ? "project" : "projects"}`,
+    inProgress > 0 ? `${inProgress} in progress` : null,
+    paused > 0 ? `${paused} paused` : null,
+    inProgress + paused === 0 ? nothing : null,
+  ].filter(Boolean).join(" · ");
 }
 
 interface Props {
@@ -29,6 +37,8 @@ interface Props {
   /** How many of its projects the Projects filter shows, and their cards in progress. */
   projects: number;
   inProgress: number;
+  /** Its cards you paused, which `inProgress` leaves out. */
+  paused?: number;
   /** What needs you in it, which lights the lamp; null for nothing. */
   needsYou: NeedsYou | null;
   /**
@@ -45,8 +55,8 @@ interface Props {
  * grip in the gutter, as a project heading's, then one link that is the whole row and opens Home for the folder alone.
  * The lamp lights while something in it needs you. It has no Chat, Ideas or fold.
  */
-export function FolderRow({ name, address, folderKey, projects, inProgress, needsYou, replied = [], grip }: Props) {
-  const counts = folderCounts(projects, inProgress);
+export function FolderRow({ name, address, folderKey, projects, inProgress, paused = 0, needsYou, replied = [], grip }: Props) {
+  const counts = folderCounts(projects, { inProgress, paused });
   const newReply = !needsYou && replied.length > 0 ? repliedTitle(replied) : null;
   return (
     <div className={styles.row}>

@@ -5,8 +5,9 @@ import styles from "./Icon.module.css";
 interface Props {
   /** Hive's id for the icon: `lanes.build`, `laneActions.retry`, `badges.needs-you`. */
   name: IconName;
-  /** 16px beside 13px words (the default), 14px beside 11px words, 12px in a small pill. */
-  size?: "lg" | "md" | "sm";
+  /** 16px beside 13px words (the default), 14px beside 11px words, 12px in a small pill, 20px alone in a phone's button, 26px in a phone's
+   *  folder mark. */
+  size?: "2xl" | "xl" | "lg" | "md" | "sm";
   className?: string;
 }
 

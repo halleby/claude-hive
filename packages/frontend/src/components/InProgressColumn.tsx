@@ -1,6 +1,6 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from "react";
 import type { NextIdea } from "@hive/shared";
-import { useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
+import { countsOf, useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
 import { FolderHead } from "./FolderHead";
 import { FolderRow } from "./FolderRow";
 import { useFoldedProjects } from "./foldedProjects";
@@ -20,7 +20,6 @@ type ColumnItem =
   | { kind: "project"; key: string; name: string; band?: "project"; group: ProgressGroup }
   | { kind: "folder"; key: string; name: string; band: "folder"; unit: FolderUnit; groups: ProgressGroup[] };
 
-const inProgressOf = (groups: ProgressGroup[]) => groups.reduce((sum, group) => sum + group.cards.length, 0);
 
 /**
  * Home's In progress column (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md): every project shown, each under
@@ -183,7 +182,7 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
         address={item.unit.folder.address}
         folderKey={item.key}
         projects={item.groups.length}
-        inProgress={inProgressOf(item.groups)}
+        {...countsOf(item.groups)}
         needsYou={home.needsYouIn(item.unit.shownIds)}
         replied={home.repliedIn(item.unit.shownIds)}
         grip={move.grip(item.key)}
@@ -198,7 +197,7 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
           name={folder.folder.name}
           headingId={folderHeadId}
           projects={items.length}
-          inProgress={inProgressOf(items.flatMap((item) => (item.kind === "project" ? [item.group] : [])))}
+          {...countsOf(items.flatMap((item) => (item.kind === "project" ? [item.group] : [])))}
           outside={home.outside}
         />
       ) : (
@@ -245,7 +244,7 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
               address={move.copy.unit.folder.address}
               folderKey={move.copy.key}
               projects={move.copy.groups.length}
-              inProgress={inProgressOf(move.copy.groups)}
+              {...countsOf(move.copy.groups)}
               needsYou={home.needsYouIn(move.copy.unit.shownIds)}
               replied={home.repliedIn(move.copy.unit.shownIds)}
               grip={{ lifted: true }}

@@ -2,7 +2,7 @@ import { Link, useLocation } from "react-router";
 import { LANES, ordinal, type CardSummary, type ProjectSummary } from "@hive/shared";
 import { cardBadge, queueLabel, STATE_ICON, stubStateOf } from "./cardBadge";
 import { fromHome } from "./fromForYou";
-import { limitWaitLine, pausedTime, restartWaitLine } from "./waitWords";
+import { limitWaitLine, pausedDay, pausedTime, restartWaitLine } from "./waitWords";
 import { WaitText } from "./ActivityLine";
 import { PausedSince } from "./PausedSince";
 import { Icon } from "./ui/Icon";
@@ -23,6 +23,11 @@ interface Props {
   projectName?: string;
   /** False in By project, where the heading above says the project. */
   showProject?: boolean;
+  /**
+   * The phone's By project: a flat row of two lines in the project's panel, the title on one, then the lane, its state
+   * in words and a short track (docs/changelog/2026-12-25-phone-projects-in-one-panel.md).
+   */
+  row?: boolean;
 }
 
 /**
@@ -35,7 +40,7 @@ interface Props {
  * the state in words, "Build · Working", unless Pill is ticked. The other ticked marks draw their own (global.css,
  * data-card-mark).
  */
-export function MiniTile({ card, mark, projectName, showProject = true }: Props) {
+export function MiniTile({ card, mark, projectName, showProject = true, row = false }: Props) {
   const phone = usePhoneWidth();
   const location = useLocation();
   const laneName = LANES.find((lane) => lane.id === card.lane)?.name ?? card.lane;
@@ -55,6 +60,7 @@ export function MiniTile({ card, mark, projectName, showProject = true }: Props)
       state={fromHome(location.pathname + location.search)}
       className={styles.tile}
       data-state={badge?.tone}
+      data-row={row || undefined}
       aria-label={label}
     >
       {phone && showProject && projectName ? (
@@ -82,8 +88,10 @@ export function MiniTile({ card, mark, projectName, showProject = true }: Props)
         <span className={styles.lane}>
           {laneName}
           {/* The state's word, since the slim bar has no icons: "Build · Working". The dot is the span's own text, so
-              Pill ticked hides both. A phone keeps the lane alone: its headings say the state. */}
-          {!phone && badge ? <span className={styles.state}>{` · ${badge.label}`}</span> : null}
+              Pill ticked hides both. A phone keeps the lane alone, since its headings say the state, but in By project. */}
+          {row && card.paused ? (
+            ` · Paused since ${pausedDay(card.paused.since)}`
+          ) : (!phone || row) && badge ? <span className={styles.state}>{` · ${badge.label}`}</span> : null}
         </span>
         <LaneSteps current={card.lane} compact slim state={stubStateOf(card)} hint={queued} skipped={card.skipped ?? []} />
       </span>
@@ -95,7 +103,7 @@ export function MiniTile({ card, mark, projectName, showProject = true }: Props)
         </Badge>
       ) : null}
       {queued ? <span className={styles.queued}>{queued}</span> : null}
-      {card.paused ? <PausedSince since={card.paused.since} /> : null}
+      {card.paused && !row ? <PausedSince since={card.paused.since} /> : null}
       {waitLine ? (
         <span className={styles.waiting}>
           <Icon name={waitIcon} size="sm" className={styles.waitingIcon} />

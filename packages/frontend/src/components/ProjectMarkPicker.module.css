@@ -232,12 +232,19 @@
     grid-template-columns: repeat(var(--project-color-columns-touch), var(--target-touch));
   }
 
-  /* The mark sits at the button's start, so it stands at the page's edge with the slot. */
+  /* The mark stands at the slot's edge. A place with room before the mark gives it as --picker-reach, and the target
+     then starts there, so it ends before the name and a tap on the name never opens the picker. */
   .markButton {
     justify-content: flex-start;
     width: var(--target-touch);
     height: var(--target-touch);
-    margin-inline-start: 0;
+    margin-inline-start: calc(-1 * var(--picker-reach, 0rem));
+    padding-inline-start: var(--picker-reach, 0rem);
+  }
+
+  /* It can start at the window's edge, which would cut a ring outside it */
+  .markButton:focus-visible {
+    outline-offset: calc(-1 * var(--focus-width));
   }
 
   /* A sheet across the width at the foot of the screen, where a thumb reaches it and the sticky header can't cover it. */

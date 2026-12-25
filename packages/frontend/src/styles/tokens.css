@@ -699,7 +699,10 @@
   /* What you press, until you let go (global.css) */
   --press-opacity: 0.6;
   /* A line icon (ui/Icon, the only reader): 16px beside 13px words, 14px beside 11px words, in a small button, a
-     pill and the lane steps, and 12px in a small pill */
+     pill and the lane steps, 12px in a small pill, 20px where it stands alone in a phone's button, and 26px in a phone's
+     folder mark */
+  --icon-size-2xl: 26px;
+  --icon-size-xl: 20px;
   --icon-size: 16px;
   --icon-size-md: 14px;
   --icon-size-sm: 12px;
@@ -890,6 +893,8 @@
   --project-mark-row-padding-md: max(0px, calc((var(--project-mark-size-md) - 1lh) / 2));
   /* The folder mark's square: 13 of the large mark's 16 units, the square the project icons' ink keeps to */
   --folder-mark-size: calc(var(--project-mark-size) * 13 / 16);
+  /* The folder mark on a phone's folder card, as tall as the card's two lines */
+  --folder-mark-size-lg: 44px;
   /* The mark's picker: its 28 colors in two rows of 14, its icons on the same column tracks, scrolling at this height;
      on a phone, 44px targets, both 7 across. Seven 44px targets fit a 375px screen, not 360px
      (docs/changelog/2026-12-06-sixteen-project-colours.md) */
@@ -1148,6 +1153,8 @@
   /* A phone's: a slim bar across the entry's foot */
   --slim-track-height: 5px;
   --slim-track-gap: 3px;
+  /* The track at the end of a card's row, on the phone's By project */
+  --row-track-width: 84px;
   /* The least room a phone's entry leaves its words before the button takes a row of its own */
   --entry-says-min-width: 152px;
   /* The most room a Home entry's main action takes before its words wrap */

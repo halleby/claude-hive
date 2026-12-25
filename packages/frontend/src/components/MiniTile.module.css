@@ -137,4 +137,31 @@
   .title {
     font-size: var(--text-base);
   }
+
+  /* By project's row: no box, since the project's panel is the box */
+  .tile[data-row] {
+    justify-content: center;
+    gap: var(--space-1);
+    padding: 0 0 0 calc(3 * var(--card-rail-width));
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .tile[data-row] .title {
+    display: block;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tile[data-row] .meta {
+    grid-template-columns: minmax(0, 1fr) var(--row-track-width);
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .tile[data-row] .lane {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }

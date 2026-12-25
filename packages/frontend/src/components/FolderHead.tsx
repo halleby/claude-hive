@@ -19,6 +19,8 @@ interface Props {
   /** How many of its projects the Projects filter shows, and their cards in progress. */
   projects: number;
   inProgress: number;
+  /** Its cards you paused, which `inProgress` leaves out. */
+  paused?: number;
   /** What needs you outside the folder, which gives Back to Home its asking form; null for nothing. */
   outside: NeedsYou | null;
 }
@@ -28,7 +30,7 @@ interface Props {
  * a plain link to all of Home with a count of what waits outside the folder, never lit; then the folder's mark, name
  * and counts. The link carries `data-folder-back`, so the column can put the focus on it.
  */
-export function FolderHead({ name, headingId, projects, inProgress, outside }: Props) {
+export function FolderHead({ name, headingId, projects, inProgress, paused = 0, outside }: Props) {
   const title = outside ? needsYouTitle(outside) : undefined;
   return (
     <div className={styles.head}>
@@ -44,7 +46,7 @@ export function FolderHead({ name, headingId, projects, inProgress, outside }: P
           <h2 id={headingId} className={styles.name}>
             {name}
           </h2>
-          <span className={styles.counts}>{folderCounts(projects, inProgress)}</span>
+          <span className={styles.counts}>{folderCounts(projects, { inProgress, paused })}</span>
         </div>
       </div>
     </div>

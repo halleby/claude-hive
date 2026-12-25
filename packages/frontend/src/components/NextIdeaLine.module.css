@@ -22,3 +22,18 @@
 .link:hover {
   color: var(--color-link);
 }
+
+/* A phone: the whole line is the link, a thumb high, its words at the top, close to the heading */
+@media (max-width: 40rem) {
+  .next {
+    position: relative;
+    min-height: var(--target-touch);
+    font-size: var(--text-md);
+  }
+
+  .link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+}

@@ -15,6 +15,14 @@ export function pausedLine(since: string): string {
   return `Paused since ${resetWords(since)}`;
 }
 
+/** The day in "Paused since 15 Dec", or the time on the same day: for a row with no room for both. */
+export function pausedDay(since: string, now: Date = new Date()): string {
+  const at = new Date(since);
+  if (Number.isNaN(at.getTime())) return "";
+  if (at.toDateString() === now.toDateString()) return pausedTime(since);
+  return at.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
 /** The time in "Paused since 14:02", for a place that draws it in mono. */
 export const pausedTime = (since: string): string => resetWords(since);
 

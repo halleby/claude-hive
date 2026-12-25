@@ -1,19 +1,16 @@
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { NextIdea } from "@hive/shared";
 import { entryKey, entryProject, useForYou } from "./forYou";
-import { useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
-import { FolderHead } from "./FolderHead";
+import { useCardsInProgress, type CardsInProgress } from "./cardsInProgress";
 import { FolderNote } from "./FolderNote";
-import { FolderRow } from "./FolderRow";
 import { useHomeFolder } from "./homeFolder";
-import { useFoldedProjects } from "./foldedProjects";
 import { EntryList, HomeGroups } from "./HomeGroups";
 import { useHomeLayout } from "./homeLayout";
 import { useReceipts, type Receipts } from "./homeReceipt";
 import { HomeProjectHeading } from "./HomeProjectHeading";
 import { MiniTile } from "./MiniTile";
-import { NextIdeaLine } from "./NextIdeaLine";
 import { OneAtATime } from "./OneAtATime";
+import { PhoneFolder, PhoneFolderHead, PhoneGroup, PhoneProject, PhoneProjectPanel } from "./PhoneProjects";
 import { ProjectFilter } from "./ProjectFilter";
 import { blockedFix, blockedTitle } from "./settings/PhoneNotifications";
 import { useAppKind } from "./phoneApp";
@@ -24,6 +21,7 @@ import { RestartControl } from "./RestartControl";
 import type { OpenEntries } from "./openEntries";
 import { Button } from "./ui/Button";
 import { Panel } from "./ui/Panel";
+import { Segmented } from "./ui/Segmented";
 import styles from "./PhoneHome.module.css";
 
 /** Where this browser remembers Home's grouping on a phone, as the Board remembers `hive.boardLayout`. */
@@ -132,10 +130,9 @@ function NotifyOffer() {
 /**
  * Home on a phone (docs/specs/2026-12-01-mobile-view-over-meshnet.md, The page at phone width): one list, By status or
  * By project, built from the same data as the desktop's column and list. It uses no secure-context API. The Projects
- * filter sits beside By status / By project, and By project's headings fold a project's cards away
- * (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md). By project names each project's
- * next idea under its heading, inside a folder too; Next itself has its own page
- * (docs/specs/2026-12-12-next-on-its-own-page.md).
+ * filter sits beside By status / By project (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md).
+ * By project is a card for each folder, then one panel of projects with nothing folded away; inside a folder what needs
+ * you comes first (docs/changelog/2026-12-25-phone-projects-in-one-panel.md, PhoneProjects.tsx).
  */
 export function PhoneHome(props: PhoneHomeProps) {
   return props.board ? <Phone {...props} board={props.board} /> : <OwnBoard {...props} />;
@@ -156,8 +153,6 @@ interface PhoneHomeProps {
 function OwnBoard(props: PhoneHomeProps) {
   return <Phone {...props} board={useCardsInProgress()} />;
 }
-
-const inProgressOf = (groups: ProgressGroup[]) => groups.reduce((sum, group) => sum + group.cards.length, 0);
 
 function Phone({
   nowMs = Date.now(),
@@ -183,8 +178,6 @@ function Phone({
   const own = useReceipts(waiting);
   const receipts = given ?? own;
   const [by, setBy] = useState<By>(readBy);
-  const folds = useFoldedProjects();
-  const id = useId();
   const { remote } = useRemote();
   const standalone = useStandalone();
 
@@ -210,81 +203,83 @@ function Phone({
   const working = useMemo(() => quiet.filter(({ card }) => !card.paused), [quiet]);
   const paused = useMemo(() => quiet.filter(({ card }) => card.paused), [quiet]);
 
-  const projectSection = ({ project, cards, ideas, chats }: ProgressGroup) => {
-    const entries = waiting.filter((entry) => entryProject(entry) === project.id);
-    const tiles = cards.filter((card) => !waitingIds.has(card.id));
-    const cardsId = `${id}-cards-${project.id}`;
-    return (
-      <section key={project.id} className={styles.section} aria-label={project.name}>
-        <HomeProjectHeading
-          project={project}
-          chats={chats}
-          ideas={ideas}
-          fold={{ folded: folds.isFolded(project.id), onToggle: () => folds.toggle(project.id), controls: cardsId }}
-        />
-        <div id={cardsId} className={styles.foldable} hidden={folds.isFolded(project.id)}>
-          {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
-          <EntryList
-            entries={entries}
-            nowMs={nowMs}
-            openEntries={openEntries}
-            showProject={false}
-            receipt={receipts.receipt?.projectId === project.id ? receipts.receipt : null}
-            note={receipts.note}
-          />
-          {tiles.length > 0 ? (
-            <ul className={styles.tiles}>
-              {tiles.map((card) => (
-                <li key={card.id}>
-                  <MiniTile card={card} mark={project} projectName={project.name} showProject={false} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {entries.length + tiles.length === 0 ? <p className={styles.none}>Nothing in progress.</p> : null}
-        </div>
-      </section>
-    );
-  };
-
   const groupOf = new Map(groups.map((group) => [group.project.id, group]));
   const projectsIn = (ids: string[]) => ids.flatMap((projectId) => groupOf.get(projectId) ?? []);
+  const entriesIn = (ids: string[]) => waiting.filter((entry) => ids.includes(entryProject(entry)));
+  const entryList = (ids: string[], showProject: boolean) => {
+    const entries = entriesIn(ids);
+    const receipt = receipts.receipt && ids.includes(receipts.receipt.projectId) ? receipts.receipt : null;
+    if (entries.length === 0 && !receipt) return null;
+    return (
+      <EntryList
+        entries={entries}
+        nowMs={nowMs}
+        openEntries={openEntries}
+        showProject={showProject}
+        receipt={receipt}
+        note={receipts.note}
+      />
+    );
+  };
+  /** The panel of projects. Inside a folder their entries stand over it, in Needs you, and not in their rows. */
+  const projectPanel = (ids: string[], entriesInRows: boolean) => {
+    const shown = projectsIn(ids);
+    if (shown.length === 0) return null;
+    return (
+      <PhoneGroup title="Projects" count={shown.length}>
+        <PhoneProjectPanel>
+          {shown.map((group) => {
+            const idea = next?.get(group.project.id);
+            return (
+              <PhoneProject
+                key={group.project.id}
+                group={group}
+                // An idea that waits as an entry is already on the page.
+                next={idea && !waitingIds.has(idea.cardId) ? idea : undefined}
+                cards={group.cards.filter((card) => !waitingIds.has(card.id))}
+                entries={entriesInRows ? entryList([group.project.id], false) : null}
+              />
+            );
+          })}
+        </PhoneProjectPanel>
+      </PhoneGroup>
+    );
+  };
+  const folders = home.shown.flatMap((unit) => (unit.kind === "folder" ? [unit] : []));
+  const insideFolder = home.folder ? entryList(home.folder.shownIds, true) : null;
   const byProject = home.folder ? (
     <>
-      <FolderHead
+      <PhoneFolderHead
         name={home.folder.folder.name}
-        projects={home.folder.shownIds.length}
-        inProgress={inProgressOf(projectsIn(home.folder.shownIds))}
+        groups={projectsIn(home.folder.shownIds)}
         outside={home.outside}
       />
-      {projectsIn(home.folder.shownIds).map(projectSection)}
+      {insideFolder ? (
+        <PhoneGroup title="Needs you" count={waiting.length} needsYou>
+          {insideFolder}
+        </PhoneGroup>
+      ) : null}
+      {projectPanel(home.folder.shownIds, false)}
     </>
   ) : (
-    // The folder rows first, then one hairline, then the loose projects
-    // (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md).
-    home.shown.flatMap((unit, index) => {
-      if (unit.kind === "project") {
-        const group = groupOf.get(unit.key);
-        if (!group) return [];
-        return home.shown[index - 1]?.kind === "folder"
-          ? [<hr key="divider" className={styles.divider} />, projectSection(group)]
-          : [projectSection(group)];
-      }
-      const inside = projectsIn(unit.shownIds);
-      return (
-        <section key={unit.key} className={styles.section} aria-label={unit.folder.name}>
-          <FolderRow
-            name={unit.folder.name}
-            address={unit.folder.address}
-            folderKey={unit.key}
-            projects={inside.length}
-            inProgress={inProgressOf(inside)}
-            needsYou={home.needsYouIn(unit.shownIds)}
-            replied={home.repliedIn(unit.shownIds)}
-          />
-        </section>
-      );
-    })
+    <>
+      {folders.length > 0 ? (
+        <PhoneGroup title="Folders">
+          {folders.map((unit) => (
+            <PhoneFolder
+              key={unit.key}
+              name={unit.folder.name}
+              address={unit.folder.address}
+              groups={projectsIn(unit.shownIds)}
+              needsYou={home.needsYouIn(unit.shownIds)}
+              waiting={entriesIn(unit.shownIds).length}
+              replied={home.repliedIn(unit.shownIds)}
+            />
+          ))}
+        </PhoneGroup>
+      ) : null}
+      {projectPanel(home.shown.flatMap((unit) => (unit.kind === "project" ? [unit.key] : [])), true)}
+    </>
   );
 
   // One card at a time (Settings' Home): the card first, then what works on and the projects. By project is the list's.
@@ -296,7 +291,7 @@ function Phone({
       {remote && standalone ? <NotifyOffer /> : null}
       {one ? null : (
         <div className={styles.controls}>
-          <div className={styles.by} role="group" aria-label="Sort Home">
+          <Segmented label="Sort Home" className={styles.by}>
             {/* Short words so both fit one line at 360px; the names stay whole for screen readers. */}
             <Button aria-label="By status" aria-pressed={by === "status"} onClick={() => choose("status")}>
               Status
@@ -304,7 +299,7 @@ function Phone({
             <Button aria-label="By project" aria-pressed={by === "project"} onClick={() => choose("project")}>
               Project
             </Button>
-          </div>
+          </Segmented>
           <ProjectFilter />
         </div>
       )}

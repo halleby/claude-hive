@@ -22,6 +22,11 @@ interface Props {
    * mark and the name at the UI's size, for the phone's By status Projects list.
    */
   size?: "heading" | "row";
+  /**
+   * The phone's By project: Chat and Ideas are their icons alone, each at one place on every row
+   * (docs/changelog/2026-12-25-phone-projects-in-one-panel.md). Their words stay their names.
+   */
+  icons?: boolean;
   /** The grip that moves the project; left out while the column shows fewer than two projects. */
   grip?: HeadingGrip;
   /** The toggle that folds the project's cards away under the heading; left out where Home lists no cards under it. */
@@ -63,12 +68,12 @@ export interface HeadingGrip {
  * gutter left of the mark and moves the project (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md,
  * Project order).
  */
-export function HomeProjectHeading({ project, chats, ideas, size = "heading", grip, fold }: Props) {
+export function HomeProjectHeading({ project, chats, ideas, size = "heading", icons = false, grip, fold }: Props) {
   const { asking, replied, label } = chatButtonState(chats);
   const lastId = useLastChat(project.id);
 
   return (
-    <div className={styles.heading} data-size={size}>
+    <div className={styles.heading} data-size={size} data-icons={icons || undefined}>
       {grip ? (
         <button
           type="button"
@@ -94,24 +99,27 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", gr
       <span className={styles.actions}>
         <ButtonLink
           size="sm"
+          variant={icons ? "ghost" : undefined}
           className={styles.link}
           asking={asking}
           to={chatPath(project.id, chats, lastId)}
-          aria-label={label}
-          title={label}
+          aria-label={label ?? (icons ? "Chat" : undefined)}
+          title={label ?? (icons ? "Chat" : undefined)}
         >
-          Chat
+          {icons ? <Icon name="navigation.chat" size="xl" /> : "Chat"}
           {replied ? <UnreadDot /> : null}
         </ButtonLink>
         <ButtonLink
           size="sm"
+          variant={icons ? "ghost" : undefined}
           className={styles.link}
           to={`/projects/${project.id}/ideas`}
-          aria-label={ideas > 0 ? `Ideas, ${ideas}` : undefined}
+          aria-label={ideas > 0 ? `Ideas, ${ideas}` : icons ? "Ideas" : undefined}
+          title={icons ? "Ideas" : undefined}
         >
-          Ideas
-          {/* In the phone's list the figure has a slot of its own, so Chat doesn't move with the count */}
-          {ideas > 0 || size === "row" ? <span className={styles.count}>{ideas > 0 ? ideas : null}</span> : null}
+          {icons ? <Icon name="navigation.ideas" size="xl" /> : "Ideas"}
+          {/* On a phone the figure has a slot of its own, so Chat doesn't move with the count */}
+          {ideas > 0 || size === "row" || icons ? <span className={styles.count}>{ideas > 0 ? ideas : null}</span> : null}
         </ButtonLink>
         {fold ? (
           <Button

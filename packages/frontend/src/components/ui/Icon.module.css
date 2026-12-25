@@ -5,6 +5,16 @@
   height: var(--icon-size);
 }
 
+.icon[data-size="2xl"] {
+  width: var(--icon-size-2xl);
+  height: var(--icon-size-2xl);
+}
+
+.icon[data-size="xl"] {
+  width: var(--icon-size-xl);
+  height: var(--icon-size-xl);
+}
+
 .icon[data-size="md"] {
   width: var(--icon-size-md);
   height: var(--icon-size-md);

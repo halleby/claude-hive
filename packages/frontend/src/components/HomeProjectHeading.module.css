@@ -134,3 +134,64 @@
   min-width: 2ch;
   text-align: right;
 }
+
+/* A phone (DESIGN-PRINCIPLES, Phone width) */
+@media (max-width: 40rem) {
+  /* The mark's target reaches out into the gutter, and ends where the name starts */
+  .title {
+    --picker-reach: var(--page-gutter-phone);
+  }
+
+  /* By project's row: one line in the panel, with the two icons at one place on every row */
+  .heading[data-icons] {
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+    min-height: calc(var(--target-touch) + var(--space-2));
+    padding: 0 var(--space-1) 0 var(--space-5);
+  }
+
+  .heading[data-icons] .title {
+    gap: var(--space-5);
+    padding-block: var(--space-2);
+  }
+
+  .heading[data-icons] .actions {
+    flex: none;
+    gap: 0;
+  }
+
+  .heading[data-icons] .link {
+    position: relative;
+    padding-inline: var(--space-2);
+  }
+
+  /* Lit, it grows to its start for the hand, and the chat icon keeps its place */
+  .heading[data-icons] .link[data-asking] {
+    padding-inline-end: calc(var(--space-4) - var(--border-width));
+  }
+
+  .heading[data-icons] .link:not([data-asking]) {
+    color: var(--color-text-secondary);
+  }
+
+  /* The new-reply dot sits on the icon's corner, so the icon keeps its place */
+  .heading[data-icons] .link > :not(svg, .count) {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+  }
+
+  /* A slot two figures wide, so the icons line up whatever the count */
+  .heading[data-icons] .count {
+    display: inline-block;
+    min-width: 2ch;
+    margin-left: 0;
+    color: var(--color-text);
+    font-size: var(--text-md);
+  }
+
+  /* The small mark's 44px target fits before the name */
+  .title[data-size="row"] {
+    gap: var(--space-6);
+  }
+}

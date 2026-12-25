@@ -22,20 +22,25 @@
   .controls {
     position: relative;
     display: flex;
-    align-items: center;
     gap: var(--space-2);
   }
 
-  /* By status / By project: the pressed-button group of the Board's By lane / By project, across the rest of the row */
-  .by {
+  /* By status / By project: one segmented control, across the rest of the row */
+  .controls > .by {
     display: flex;
     flex: 1;
-    gap: var(--space-1);
+    flex-wrap: nowrap;
     min-width: 0;
   }
 
   .by > * {
     flex: 1;
+  }
+
+  /* The filter is as tall as the segmented control beside it */
+  .controls > :not(.by),
+  .controls > :not(.by) > button {
+    align-self: stretch;
   }
 
   .section {
@@ -44,30 +49,10 @@
     gap: var(--space-4);
   }
 
-  /* Space alone sets the sections apart, in By status and By project, with no rule, as on Home's In progress column
+  /* Space alone sets By status's sections apart, with no rule, as on Home's In progress column
      (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md). It doubles the page's gap. */
   .section + .section {
     padding-top: var(--space-6);
-  }
-
-  /* The one hairline in By project, between the folder rows and the loose projects
-     (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md). It stands between two sections, so
-     `.section + .section` adds no padding there, and the page's gap on either side sets the folders and the projects as
-     far apart as two projects. */
-  .divider {
-    margin: 0;
-    border: 0;
-    border-top: var(--border-width) solid var(--color-border);
-  }
-
-  /* What a heading's chevron folds away: the project's Next line, entries and tiles. It adds no box, so the group's gap
-     holds. */
-  .foldable {
-    display: contents;
-  }
-
-  .foldable[hidden] {
-    display: none;
   }
 
   .sectionTitle {

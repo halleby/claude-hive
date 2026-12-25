@@ -16,6 +16,18 @@ export interface ProgressGroup {
   chats: ProjectChatSummary[];
 }
 
+/** The cards among some projects: how many go on, and how many you paused. */
+export interface ProgressCounts {
+  inProgress: number;
+  paused: number;
+}
+
+export function countsOf(groups: readonly ProgressGroup[]): ProgressCounts {
+  const cards = groups.flatMap((group) => group.cards);
+  const paused = cards.filter((card) => card.paused).length;
+  return { inProgress: cards.length - paused, paused };
+}
+
 export interface CardsInProgress {
   /** Every project the Projects filter shows, in board order, with or without a card in progress. */
   groups: ProgressGroup[];

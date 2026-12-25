@@ -1,7 +1,8 @@
 /* A Home entry (docs/changelog/2026-12-25-home-that-leads.md). Closed: where it is, its title, what it wants, its
    journey, then Details and one button. Open: what you decide, what helps you decide, folds, and the quiet row. The frame
    is EntryShell.tsx; a card and a project chat share it. Under the Card state setting's default the lit stub is its one
-   state mark; other ticked marks join it. */
+   state mark; other ticked marks join it. A container that is itself the box, the phone's panel of projects, drops the
+   entry's own: --entry-box-border-width and --entry-box-radius. */
 .entry {
   position: relative;
   grid-column: 1 / -1;
@@ -11,8 +12,8 @@
   align-items: center;
   padding: var(--entry-padding-block) var(--entry-padding-inline) var(--entry-padding-block)
     calc(var(--entry-padding-inline) + var(--card-rail-width-wide));
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border: var(--entry-box-border-width, var(--border-width)) solid var(--color-border);
+  border-radius: var(--entry-box-radius, var(--radius-lg));
   background: var(--color-surface);
   /* The rail's corners. Never hidden: that would keep the phone's buttons from sticking to the window's foot. */
   overflow: clip;
@@ -651,7 +652,7 @@
   :global(:root[data-density="compact"]) .entry:not([data-pane]) {
     grid-template-columns: minmax(0, 1fr);
     padding: var(--space-4) var(--space-5) var(--space-2) calc(var(--space-5) + var(--card-rail-width-wide));
-    border-radius: var(--radius-lg);
+    border-radius: var(--entry-box-radius, var(--radius-lg));
   }
 
   :global(:root[data-density="compact"]) .entry:not([data-pane]) + .entry {

@@ -304,7 +304,7 @@
       },
       {
         "name": "The Signature Track Rule",
-        "body": "The coupon track is full size on the card page. A Home entry and a mini tile draw it as a slim bar without icons at every width, and a Board line as thin bars with the card's own stub standing up from them, its icon in it (a slim bar under 60rem); on the desktop a mini tile's lane line says the state in words (\"Build · Working\"); only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.",
+        "body": "The coupon track is full size on the card page. A Home entry and a mini tile draw it as a slim bar without icons at every width, and a Board line as thin bars with the card's own stub standing up from them, its icon in it (a slim bar under 60rem); on the desktop a mini tile's lane line says the state in words (\"Build · Working\"); only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane. On a phone's By project it is a short bar at the end of the card's row, whose line says the state in words too.",
         "section": "components"
       },
       {
@@ -324,7 +324,7 @@
       },
       {
         "name": "The New Reply Dot Rule",
-        "body": "A project chat's reply you haven't seen is a round dot in the skin's accent (--color-unread, --unread-dot-size), after Chat's word, in a folder row's lamp place while the lamp is dark, and after the chat's name in the list, which turns semibold; never amber, never a lamp, and a chat that asks shows the hand instead.",
+        "body": "A project chat's reply you haven't seen is a round dot in the skin's accent (--color-unread, --unread-dot-size), after Chat's word, on the chat icon's corner in the phone's By project, in a folder row's lamp place while the lamp is dark, and after the chat's name in the list, which turns semibold; never amber, never a lamp, and a chat that asks shows the hand instead.",
         "section": "components"
       },
       {
@@ -365,6 +365,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "7fe7f0c83e24731a2d78b43cebc31f318050af09e9fda7388156f180c3601add"
+    "digest": "06213166c06fa715cabe263bd0dd189073f58a3908f4be6f10b0d6c233733699"
   }
 }
