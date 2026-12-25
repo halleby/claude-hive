@@ -7,10 +7,13 @@ import { FolderNote } from "./FolderNote";
 import { FolderRow } from "./FolderRow";
 import { useHomeFolder } from "./homeFolder";
 import { useFoldedProjects } from "./foldedProjects";
-import { HomeEntry } from "./HomeEntry";
+import { EntryList, HomeGroups } from "./HomeGroups";
+import { useHomeLayout } from "./homeLayout";
+import { useReceipts, type Receipts } from "./homeReceipt";
 import { HomeProjectHeading } from "./HomeProjectHeading";
 import { MiniTile } from "./MiniTile";
 import { NextIdeaLine } from "./NextIdeaLine";
+import { OneAtATime } from "./OneAtATime";
 import { ProjectFilter } from "./ProjectFilter";
 import { blockedFix, blockedTitle } from "./settings/PhoneNotifications";
 import { useAppKind } from "./phoneApp";
@@ -146,6 +149,8 @@ interface PhoneHomeProps {
   board?: CardsInProgress;
   /** Each project's first idea in Next, for its By project heading (docs/specs/2026-12-12-next-on-its-own-page.md). */
   next?: ReadonlyMap<string, NextIdea>;
+  /** The last press's receipt, held by the page; without it the list holds its own. */
+  receipts?: Receipts;
 }
 
 function OwnBoard(props: PhoneHomeProps) {
@@ -159,8 +164,10 @@ function Phone({
   openEntries,
   board,
   next,
+  receipts: given,
 }: PhoneHomeProps & { board: CardsInProgress }) {
-  const { entries: allEntries, error } = useForYou();
+  const { entries: allEntries, error, loaded } = useForYou();
+  const { layout } = useHomeLayout();
   const { groups: allGroups, loaded: boardLoaded } = board;
   const home = useHomeFolder(board);
   // Inside a folder By status lists only that folder's cards and projects, as the desktop's list does.
@@ -173,6 +180,8 @@ function Phone({
     () => (inFolder ? allGroups.filter((group) => inFolder.has(group.project.id)) : allGroups),
     [allGroups, inFolder],
   );
+  const own = useReceipts(waiting);
+  const receipts = given ?? own;
   const [by, setBy] = useState<By>(readBy);
   const folds = useFoldedProjects();
   const id = useId();
@@ -215,9 +224,14 @@ function Phone({
         />
         <div id={cardsId} className={styles.foldable} hidden={folds.isFolded(project.id)}>
           {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
-          {entries.map((entry) => (
-            <HomeEntry key={entryKey(entry)} entry={entry} nowMs={nowMs} openEntries={openEntries} showProject={false} />
-          ))}
+          <EntryList
+            entries={entries}
+            nowMs={nowMs}
+            openEntries={openEntries}
+            showProject={false}
+            receipt={receipts.receipt?.projectId === project.id ? receipts.receipt : null}
+            note={receipts.note}
+          />
           {tiles.length > 0 ? (
             <ul className={styles.tiles}>
               {tiles.map((card) => (
@@ -273,29 +287,33 @@ function Phone({
     })
   );
 
+  // One card at a time (Settings' Home): the card first, then what works on and the projects. By project is the list's.
+  const one = layout === "one";
   return (
-    <main className={styles.home} data-by={by}>
+    <main className={styles.home} data-by={by} data-layout={layout}>
       <h1 className={styles.hidden}>Home</h1>
       <RestartControl place="home" />
       {remote && standalone ? <NotifyOffer /> : null}
-      <div className={styles.controls}>
-        <div className={styles.by} role="group" aria-label="Sort Home">
-          {/* Short words so both fit one line at 360px; the names stay whole for screen readers. */}
-          <Button aria-label="By status" aria-pressed={by === "status"} onClick={() => choose("status")}>
-            Status
-          </Button>
-          <Button aria-label="By project" aria-pressed={by === "project"} onClick={() => choose("project")}>
-            Project
-          </Button>
+      {one ? null : (
+        <div className={styles.controls}>
+          <div className={styles.by} role="group" aria-label="Sort Home">
+            {/* Short words so both fit one line at 360px; the names stay whole for screen readers. */}
+            <Button aria-label="By status" aria-pressed={by === "status"} onClick={() => choose("status")}>
+              Status
+            </Button>
+            <Button aria-label="By project" aria-pressed={by === "project"} onClick={() => choose("project")}>
+              Project
+            </Button>
+          </div>
+          <ProjectFilter />
         </div>
-        <ProjectFilter />
-      </div>
+      )}
       {error ? (
         <p className={styles.error} role="alert">
           {error}
         </p>
       ) : null}
-      {by === "status" ? (
+      {one || by === "status" ? (
         <>
           {home.folder ? (
             <FolderNote
@@ -304,15 +322,19 @@ function Phone({
               empty={waiting.length === 0}
             />
           ) : null}
-          <section className={styles.section} aria-labelledby="phone-needs-you">
-            <h2 className={styles.sectionTitle} id="phone-needs-you">
-              Needs you{" "}
-              {waiting.length > 0 ? <span className={styles.count}>{waiting.length}</span> : null}
-            </h2>
-            {waiting.map((entry) => (
-              <HomeEntry key={entryKey(entry)} entry={entry} nowMs={nowMs} openEntries={openEntries} />
-            ))}
-          </section>
+          {one ? (
+            <OneAtATime
+              entries={waiting}
+              nowMs={nowMs}
+              openEntries={openEntries}
+              receipts={receipts}
+              working={working.length}
+              loaded={loaded}
+              tools={<ProjectFilter />}
+            />
+          ) : (
+            <HomeGroups entries={waiting} nowMs={nowMs} openEntries={openEntries} receipts={receipts} />
+          )}
           <section className={styles.section} aria-labelledby="phone-working">
             <h2 className={styles.sectionTitle} id="phone-working">
               Working{" "}

@@ -1,0 +1,289 @@
+/* Home one card at a time (docs/changelog/2026-12-25-home-that-leads.md). On the desktop the queue and the projects stand
+   on the left and the card beside them; on a phone the card fills the window under its pager. */
+.desk {
+  display: grid;
+  grid-template-columns: var(--progress-col-width) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--page-gutter);
+  width: 100%;
+  max-width: var(--home-max-width);
+  margin: 0 auto;
+  padding: 0 var(--page-gutter);
+}
+
+/* It stays in view while a long card scrolls, and scrolls on its own when it's taller than the window under the header,
+   so its last project is never below the window's edge */
+.side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  max-height: calc(100vh - var(--home-desk-header));
+  overflow-y: auto;
+  margin-inline: calc(-1 * var(--space-6));
+  padding: var(--page-gutter) var(--space-6);
+}
+
+.sideTitle,
+.thenTitle {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+.count {
+  margin-left: var(--space-2);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.queue {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queue > li + li {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* A waiting card in the queue: its lamp, its title on one line, and where it is */
+.queued {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.queued:hover {
+  background: var(--color-surface-muted);
+}
+
+.queued[aria-current="true"] {
+  background: var(--color-selected-bg);
+}
+
+.lamp {
+  display: inline-flex;
+  grid-row: 1 / span 2;
+  align-items: center;
+  justify-content: center;
+  width: var(--lamp-size);
+  height: var(--lamp-size);
+  border-radius: var(--radius-sm);
+  background: var(--state-lamp);
+  color: var(--state-on-lamp);
+}
+
+.queuedTitle,
+.queuedWhere {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.queuedTitle {
+  font-family: var(--font-label);
+  font-size: var(--text-control);
+  font-weight: var(--weight-label);
+}
+
+.queuedWhere {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* The card, over the rest of the frame, as tall as the window so its buttons stand at the window's foot */
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+  min-height: calc(100vh - var(--home-desk-header));
+  padding-top: var(--page-gutter);
+}
+
+.card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.card[hidden] {
+  display: none;
+}
+
+/* The phone page's heading, for screen readers: the pager says the rest */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The next card slides in from the side you went to */
+.card[data-from="next"] {
+  animation: card-in-next var(--duration-medium) ease-out;
+}
+
+.card[data-from="back"] {
+  animation: card-in-back var(--duration-medium) ease-out;
+}
+
+.pane[data-still] > .card {
+  animation: none;
+  transition: none;
+}
+
+@keyframes card-in-next {
+  from {
+    opacity: 0;
+    transform: translateX(var(--space-8));
+  }
+}
+
+@keyframes card-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--space-8)));
+  }
+}
+
+.empty {
+  color: var(--color-text-secondary);
+}
+
+.empty > p {
+  margin: var(--space-2) 0 0;
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-head);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-head);
+}
+
+/* A small desktop window: the queue gives way first, as Home's list does */
+@media (max-width: 72rem) {
+  .desk {
+    grid-template-columns: var(--progress-col-width-narrow) minmax(0, 1fr);
+  }
+}
+
+/* A narrow window: the queue steps aside; J, K and Later still go through the cards */
+@media (max-width: 60rem) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .phone {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* The pager stays under the header, so you always know where you are in the pile */
+  .pager {
+    position: sticky;
+    top: var(--header-height-phone);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    /* From edge to edge, flush under the header */
+    margin: calc(-1 * var(--space-5)) calc(-1 * var(--page-gutter-phone)) 0;
+    padding: var(--space-1);
+    border-bottom: var(--border-width) solid var(--color-border);
+    background: var(--color-page);
+  }
+
+  .turn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--target-touch);
+    height: var(--target-touch);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-text);
+    cursor: pointer;
+  }
+
+  .turn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .place {
+    min-width: var(--home-pager-width);
+    color: var(--color-text-secondary);
+    font-family: var(--font-mono);
+    font-size: var(--text-md);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .tools {
+    margin-left: auto;
+    padding-right: var(--space-3);
+  }
+
+  /* The card moves sideways under your finger, and the page still scrolls up and down */
+  .pane {
+    min-height: calc(100dvh - var(--header-height-phone) - var(--target-touch));
+    padding-top: var(--space-5);
+    overflow-x: clip;
+    touch-action: pan-y;
+  }
+
+  .card {
+    transition: transform var(--duration-medium) ease-out;
+  }
+
+  .pane[data-swiping] > .card {
+    transform: translateX(var(--swipe-x));
+    transition: none;
+  }
+
+  .then {
+    padding-top: var(--space-6);
+  }
+
+  .thenTitle {
+    color: var(--color-text-secondary);
+    font-size: var(--text-md);
+  }
+
+  .queued {
+    padding-inline: 0;
+  }
+
+  .queuedTitle {
+    font-size: var(--text-base);
+  }
+}

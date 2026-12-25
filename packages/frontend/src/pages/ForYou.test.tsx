@@ -16,6 +16,7 @@ import { ForYouEntry } from "../components/ForYouEntry";
 import { ThemeProvider } from "../components/theme";
 import { cameFromForYou } from "../components/fromForYou";
 import { PROJECT_FILTER_KEY, ProjectFilterProvider } from "../components/projectFilterContext";
+import { resetHomeLayoutForTests } from "../components/homeLayout";
 import { ForYou } from "./ForYou";
 
 const base = (id: string, kind: ForYouItem["kind"], lane: ForYouItem["card"]["lane"], text: string): ForYouItem => ({
@@ -60,7 +61,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("ForYou page", () => {
-  it("renders tag, project and title, and text per kind, with the title as the card's one link", async () => {
+  it("renders tag, project and title, and text per kind, with the title and Open the card as the card's links", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({
       items: [
         base("a", "try-it", "tryit", "Test it by hand"),
@@ -68,6 +69,8 @@ describe("ForYou page", () => {
         base("c", "stuck", "build", "It stopped"),
       ],
     });
+    // The Try it entry's test guide, still loading.
+    vi.spyOn(api, "card").mockReturnValue(new Promise(() => {}));
     show();
     for (const id of ["a", "b", "c"]) await openEntry(id);
     expect(await screen.findByText("Test it by hand")).toBeTruthy();
@@ -75,13 +78,14 @@ describe("ForYou page", () => {
     expect(screen.queryByText(/holding up a card/)).toBeNull();
     expect(screen.getByText("Spec · sign off")).toBeTruthy();
     expect(screen.getByText("Build · stuck")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Title a" }).parentElement?.textContent).toBe("flux · Title a");
+    expect(screen.getByRole("link", { name: "Title a" }).closest("h3")?.textContent).toBe("Title a");
+    expect(screen.getAllByText("flux")).toHaveLength(3);
     expect(screen.getAllByText("2 h ago").length).toBe(3);
-    // The title is the way to the card: no second link says it again, not even on a Try it entry, whose app has its own.
+    // The title and the open entry's Open the card are the ways to the card, and nothing else says it again.
     expect(screen.queryByRole("link", { name: "Try it" })).toBeNull();
     for (const id of ["a", "b", "c"]) {
       const links = screen.getAllByRole("link").filter((l) => l.getAttribute("href") === `/cards/${id}`);
-      expect(links.map((l) => l.textContent)).toEqual([`Title ${id}`]);
+      expect(links.map((l) => l.textContent)).toEqual([`Title ${id}`, "Open the card"]);
     }
   });
 
@@ -89,14 +93,14 @@ describe("ForYou page", () => {
     const spy = vi.spyOn(api, "forYou").mockResolvedValue({ items: [base("a", "stuck", "build", "It stopped")] });
     const { container, unmount } = show();
     const entry = await screen.findByRole("link", { name: "Title a" });
-    const list = container.querySelector("main > div:last-child")!;
+    const list = container.querySelector("main > div")!;
     expect(list.firstElementChild!.contains(entry)).toBe(true);
     unmount();
     spy.mockResolvedValue({ items: [] });
     const second = show();
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     await act(async () => {});
-    const empty = second.container.querySelector("main > div:last-child")!;
+    const empty = second.container.querySelector("main > div")!;
     expect(empty.children).toHaveLength(0);
     expect(empty.textContent).toBe("");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Home");
@@ -132,7 +136,8 @@ describe("ForYou page", () => {
       for (const phone of [false, true]) {
         vi.stubGlobal("matchMedia", () => ({ matches: phone, addEventListener() {}, removeEventListener() {} }));
         const { unmount } = show();
-        await screen.findByRole("link", { name: "Title a" });
+        // A phone's title is words, not a link.
+        await screen.findByRole("heading", { level: 3, name: "Title a" });
         await waitFor(() => expect(read).toHaveBeenCalled());
         await act(async () => {});
         expect(screen.queryByRole("region", { name: "Next" })).toBeNull();
@@ -309,7 +314,7 @@ describe("ForYou page", () => {
     expect(screen.queryByText("That has already been answered.")).toBeNull();
   });
 
-  it("renders no action primary, greys a disabled one with its reason, and none on question or Try it", async () => {
+  it("fills only an open entry's main action, greys a disabled one with its reason, and none on question or Try it", async () => {
     const spec = base("s", "sign-off", "spec", "Sign the spec off");
     spec.actions = [
       { id: "review", label: "Review", primary: true, enabled: true, reason: null },
@@ -326,14 +331,15 @@ describe("ForYou page", () => {
     for (const id of ["s", "q", "t"]) await openEntry(id);
     expect(await screen.findByText("Sign the spec off")).toBeTruthy();
     const review = screen.getByRole("button", { name: "Review" });
-    expect(review.getAttribute("data-variant")).toBe("secondary");
+    expect(review.getAttribute("data-variant")).toBe("primary");
     const signoff = screen.getByRole("button", { name: "Sign off" }) as HTMLButtonElement;
     expect(signoff.disabled).toBe(true);
+    expect(signoff.getAttribute("data-variant")).toBe("ghost");
     expect(signoff.title).toBe("Run the review first");
     // Its reason is its tooltip: the line under the buttons is the main action's alone, and Review is enabled.
     expect(screen.queryByText(/Run the review first/)).toBeNull();
-    // The question entry has only its form's buttons, and the Try it entry none.
-    expect(Array.from(document.querySelectorAll("article button:not([aria-expanded])")).map((b) => b.textContent)).toEqual(["Review", "Sign off", "Up", "Send", "Chat about this"]);
+    // The question entry, first among the quick answers, has only its form's buttons, and the Try it entry none.
+    expect(Array.from(document.querySelectorAll("article button:not([aria-expanded])")).map((b) => b.textContent)).toEqual(["Up", "Send", "Chat about this", "Review", "Sign off"]);
   });
 
   it("presses Review & sign off with a sign-off request, and greys it with Review's reason", async () => {
@@ -375,7 +381,9 @@ describe("ForYou page", () => {
     forYou.mockResolvedValue({ items: [] });
     finish();
     await waitFor(() => expect(forYou).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(document.querySelector("main > div:last-child")!.children).toHaveLength(0));
+    // Its place holds one line that says what the press did.
+    await waitFor(() => expect(document.querySelector("article")).toBeNull());
+    expect(within(document.querySelector("main > div") as HTMLElement).getByRole("status").textContent).toBe("Title sGood. The designer starts on the mockup.");
   });
 
   it("calls the matching api for Back to Spec, and shows a refusal in the entry", async () => {
@@ -410,16 +418,16 @@ describe("ForYou page", () => {
       chats: [],
     };
 
-    it("shows a card that waits for you both as a mini tile and as its entry, the column first", async () => {
+    it("shows a card that waits for you once, as its entry, with the cards that work beside it", async () => {
       vi.spyOn(api, "board").mockResolvedValue(board);
       vi.spyOn(api, "forYou").mockResolvedValue({ items: [base("a", "stuck", "build", "It stopped")] });
       show();
-      const tile = await screen.findByRole("link", { name: "Title a, Build, needs you" });
-      const entryTitle = screen.getByRole("link", { name: "Title a" });
-      expect(screen.getByRole("link", { name: "Title w, Plan, working" })).toBeTruthy();
-      expect(tile.compareDocumentPosition(entryTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const entryTitle = await screen.findByRole("link", { name: "Title a" });
+      expect(await screen.findByRole("link", { name: "Title w, Plan, working" })).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "Title a, Build, needs you" })).toBeNull();
+      // What waits for you comes first, for the eye and for Tab.
       const column = screen.getByRole("complementary", { name: "In progress" });
-      expect(column.compareDocumentPosition(entryTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(entryTitle.compareDocumentPosition(column) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it("opens a card from its mini tile's meta row, remembering For you", async () => {
@@ -456,7 +464,7 @@ describe("ForYou page", () => {
     show();
     await waitFor(() => expect(spy).toHaveBeenCalled());
     await act(async () => {});
-    expect(document.querySelector("main > div:last-child")!.children).toHaveLength(0);
+    expect(document.querySelector("main > div")!.children).toHaveLength(0);
   });
 });
 
@@ -473,7 +481,7 @@ describe("a still Home", () => {
     await act(async () => {});
     await screen.findByText("No cards in progress.");
     const main = container.querySelector("main")!;
-    const list = container.querySelector("main > div:last-child")!;
+    const list = container.querySelector("main > div")!;
     expect(list.textContent).toBe("");
     expect(list.children).toHaveLength(0);
     expect(container.querySelector("header")!.hasAttribute("data-clear")).toBe(false);
@@ -511,7 +519,7 @@ describe("a still Home", () => {
     await act(async () => {
       await reloadHome();
     });
-    const list = container.querySelector("main > div:last-child")!;
+    const list = container.querySelector("main > div")!;
     expect(list.firstElementChild!.contains(screen.getByRole("link", { name: "Title a" }))).toBe(true);
     expect(screen.queryByText(EMPTY)).toBeNull();
     const after = container.querySelector("header")!;
@@ -602,7 +610,7 @@ describe("ForYou inside a folder", () => {
   }
 
   const where = () => screen.getByTestId("where").textContent;
-  const list = () => document.querySelector("main > div:last-child") as HTMLElement;
+  const list = () => document.querySelector("main > div") as HTMLElement;
   const entryTitles = () => within(list()).queryAllByRole("link", { name: /^Title / }).map((link) => link.textContent);
 
   beforeEach(() => {
@@ -623,6 +631,22 @@ describe("ForYou inside a folder", () => {
     expect(list().textContent).not.toContain("Nothing in clau-apps");
     // A fresh load at the folder's address stays inside.
     expect(where()).toBe("/?folder=clau-apps");
+  });
+
+  it("counts only the folder's cards as working, one at a time", async () => {
+    localStorage.setItem("hive.homeLayout", "one");
+    resetHomeLayoutForTests();
+    const working = (id: string, projectId: string) =>
+      ({ ...inProject(id, projectId).card, state: "working", title: `Title ${id}` }) as CardSummary;
+    vi.spyOn(api, "board").mockResolvedValue({
+      ...folderBoard,
+      cards: [working("w1", "p-doe"), working("w2", "p-hive"), working("w3", "p-hive")],
+    });
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    showAt(["/?folder=clau-apps"]);
+    expect(await screen.findByText("1 card is working. The next one that needs you opens here.")).toBeInTheDocument();
+    localStorage.removeItem("hive.homeLayout");
+    resetHomeLayoutForTests();
   });
 
   it("says 2 more wait, and nothing inside waits, in words", async () => {

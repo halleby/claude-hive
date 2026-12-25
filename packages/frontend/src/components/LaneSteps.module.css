@@ -324,3 +324,29 @@
 .strip[data-slim] > .segment[data-status="current"][data-state="stopped"] {
   background: var(--state-lamp);
 }
+
+/* A line of the Board (docs/changelog/2026-12-25-board-as-an-overview.md): the lanes behind and to come as thin bars, a
+   skipped lane a hairline, and the card's own stub standing up from them */
+.strip[data-line] {
+  align-items: center;
+  height: var(--board-stub-height);
+}
+
+.strip[data-line] > .segment:not([data-status="current"]) {
+  height: var(--board-bar-height);
+  border: 0;
+  background: var(--color-stub-future-border);
+}
+
+.strip[data-line] > .segment[data-status="past"] {
+  background: var(--color-text-muted);
+}
+
+.strip[data-line] > .segment[data-status="skipped"] {
+  height: var(--border-width);
+  background: var(--color-text-muted);
+}
+
+.strip[data-line] > .segment[data-status="current"] {
+  align-self: stretch;
+}

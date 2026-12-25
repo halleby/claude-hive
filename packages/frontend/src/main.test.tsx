@@ -58,7 +58,7 @@ describe("the phone's gate", () => {
     mountAt("/");
     await waitFor(() => expect(api.forYou).toHaveBeenCalled());
     await act(async () => {});
-    expect(document.querySelector("main > div:last-child")!.children).toHaveLength(0);
+    expect(document.querySelector("main > div")!.children).toHaveLength(0);
     expect(pairStatus).not.toHaveBeenCalled();
   });
 });
@@ -68,7 +68,7 @@ describe("routes", () => {
     mountAt("/");
     await waitFor(() => expect(api.forYou).toHaveBeenCalled());
     await act(async () => {});
-    expect(document.querySelector("main > div:last-child")!.children).toHaveLength(0);
+    expect(document.querySelector("main > div")!.children).toHaveLength(0);
     expect(screen.getByRole("link", { name: "Home" }).getAttribute("aria-current")).toBe("page");
   });
 
@@ -101,7 +101,7 @@ describe("routes", () => {
     mountAt("/for-you");
     await waitFor(() => expect(api.forYou).toHaveBeenCalled());
     await act(async () => {});
-    expect(document.querySelector("main > div:last-child")!.children).toHaveLength(0);
+    expect(document.querySelector("main > div")!.children).toHaveLength(0);
     expect(window.location.pathname).toBe("/");
     expect(window.history.length).toBe(length);
   });

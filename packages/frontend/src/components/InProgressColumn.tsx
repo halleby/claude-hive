@@ -39,16 +39,27 @@ const inProgressOf = (groups: ProgressGroup[]) => groups.reduce((sum, group) => 
  * The folder rows come first, then one hairline, then the loose projects, and the chevron folds a project's Next line
  * away with its cards (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md).
  */
-export function InProgressColumn({ board, next }: { board?: CardsInProgress; next?: ReadonlyMap<string, NextIdea> }) {
-  return board ? <Column board={board} next={next} /> : <OwnBoard next={next} />;
+export function InProgressColumn({ board, ...props }: ColumnProps & { board?: CardsInProgress }) {
+  return board ? <Column board={board} {...props} /> : <OwnBoard {...props} />;
 }
 
-function OwnBoard({ next }: { next?: ReadonlyMap<string, NextIdea> }) {
-  return <Column board={useCardsInProgress()} next={next} />;
+interface ColumnProps {
+  next?: ReadonlyMap<string, NextIdea>;
+  /** The cards Home already lists because they wait for you: a tile here would only repeat them. */
+  waiting?: ReadonlySet<string>;
+  /** Inside a column that sticks and scrolls by itself, as beside one card at a time. */
+  inside?: boolean;
 }
 
-function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<string, NextIdea> }) {
-  const { groups, count, loaded, error, reorder, saveError } = board;
+function OwnBoard(props: ColumnProps) {
+  return <Column board={useCardsInProgress()} {...props} />;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & { board: CardsInProgress }) {
+  const { groups, loaded, error, reorder, saveError } = board;
+  const count = groups.reduce((sum, group) => sum + group.cards.filter((card) => !waiting.has(card.id)).length, 0);
   const home = useHomeFolder(board);
   const folds = useFoldedProjects();
   const id = useId();
@@ -115,8 +126,9 @@ function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<st
     }
   }, [loaded, folderKey]);
 
-  const projectSection = ({ project, cards, ideas, chats }: ProgressGroup) => {
+  const projectSection = ({ project, cards: all, ideas, chats }: ProgressGroup) => {
     const grip = move.grip(project.id);
+    const cards = all.filter((card) => !waiting.has(card.id));
     return (
       <section
         key={project.id}
@@ -141,9 +153,9 @@ function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<st
             controls. */}
         <div id={`${id}-cards-${project.id}`} className={styles.foldable} hidden={folds.isFolded(project.id)}>
           {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
-          {cards.length === 0 ? (
+          {all.length === 0 ? (
             <p className={styles.none}>Nothing in progress.</p>
-          ) : (
+          ) : cards.length === 0 ? null : (
             <ul className={styles.tiles}>
               {cards.map((card) => (
                 <li key={card.id}>
@@ -180,7 +192,7 @@ function Column({ board, next }: { board: CardsInProgress; next?: ReadonlyMap<st
   );
 
   return (
-    <aside {...move.columnProps} ref={columnRef} className={styles.column} aria-labelledby={folder ? folderHeadId : id}>
+    <aside {...move.columnProps} ref={columnRef} className={styles.column} data-inside={inside || undefined} aria-labelledby={folder ? folderHeadId : id}>
       {folder ? (
         <FolderHead
           name={folder.folder.name}

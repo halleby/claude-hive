@@ -17,6 +17,7 @@ import { TextsPanel } from "../components/settings/TextsPanel";
 import { useTextDrafts } from "../components/settings/useTextDrafts";
 import { Button } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
+import { HOME_LAYOUTS, useHomeLayout } from "../components/homeLayout";
 import { Segmented } from "../components/ui/Segmented";
 import { Switch } from "../components/ui/Switch";
 import { CARD_MARKS, DENSITIES, PILL_STYLES, SKINS, STATE_MARKS, useTheme, type PillStyle, type ThemeChoice } from "../components/theme";
@@ -239,7 +240,7 @@ function DesktopNotifications() {
 }
 
 /**
- * Card state (docs/changelog/2026-12-05-card-state-marks-you-mix.md): a tick for each mark the Board's tiles and Home's
+ * Card state (docs/changelog/2026-12-05-card-state-marks-you-mix.md): a tick for each mark Home's mini tiles and
  * entries can show a card's state with, in any mix, and the pill's look beside Pill. One of the four state marks stays
  * ticked: its tick greys while it's the only one. Project mark says the project, so it never counts.
  */
@@ -288,7 +289,7 @@ function CardStateField() {
         })}
       </div>
       <p className={styles.lookHint} id={hintId}>
-        Tick the marks that show a card&apos;s state on the Board&apos;s tiles and Home&apos;s entries. Without Lit track, the
+        Tick the marks that show a card&apos;s state on Home. Without Lit track, the
         track still shows the lane. One of Lit track, Icon by title, Rail and Pill stays ticked. The card page&apos;s track
         always shows the state.
       </p>
@@ -317,6 +318,7 @@ function AutoModePanel() {
 export function Settings() {
   const { remote } = useRemote();
   const { choice, systemDark, system, setChoice, skin, setSkin, density, setDensity } = useTheme();
+  const { layout, setLayout } = useHomeLayout();
   return (
     <PageFrame width="reading">
       <PageHead title="Settings">
@@ -324,12 +326,12 @@ export function Settings() {
           {remote ? "How the hive looks, and this phone's notifications." : "How the hive looks, and notifications when a card needs you."}
         </PageNote>
       </PageHead>
-      {/* Needs nothing from the server, so it shows while the notification settings load or fail. The skin and the
-          theme side by side: the theme picks the skin's light or dark version. Then the density and how a card shows
-          its state, which the Board and Home follow. */}
+      {/* Needs nothing from the server, so it shows while the notification settings load or fail. The skins in a row
+          of their own, over the theme, which picks the skin's light or dark version. Then the density and how a card shows
+          its state, which Home follows. */}
       <Panel title="Look" className={styles.panel}>
         <div className={styles.lookRow}>
-          <div className={styles.lookField}>
+          <div className={`${styles.lookField} ${styles.wide}`}>
             <span className={styles.lookLabel}>Skin</span>
             <Segmented label="Skin" className={`${styles.themeChoice} ${styles.stackOnPhone}`}>
               {SKINS.map((entry) => (
@@ -351,7 +353,7 @@ export function Settings() {
             <p className={styles.lookHint}>
               {choice === "system"
                 ? `Follows ${system}, and switches when ${system} does. ${system === "your system" ? "Your system" : system} is ${systemDark ? "dark" : "light"} now.`
-                : "Kept in this browser, like the board's layout."}
+                : "Kept in this browser."}
             </p>
           </div>
           <div className={styles.lookField}>
@@ -363,7 +365,23 @@ export function Settings() {
                 </Button>
               ))}
             </Segmented>
-            <p className={styles.lookHint}>Compact makes Home&apos;s entries rows and fits the Board to the window. What you read keeps its size.</p>
+            <p className={styles.lookHint}>Compact joins Home&apos;s cards into rows and tightens lists. What you read keeps its size.</p>
+          </div>
+          <div className={styles.lookField}>
+            <span className={styles.lookLabel}>Home</span>
+            <Segmented label="Home" className={styles.themeChoice}>
+              {HOME_LAYOUTS.map((entry) => (
+                <Button key={entry.layout} aria-pressed={layout === entry.layout} onClick={() => setLayout(entry.layout)}>
+                  {entry.label}
+                </Button>
+              ))}
+            </Segmented>
+            <p className={styles.lookHint}>
+              {layout === "one"
+                ? "Each card fills the page, and the next one comes as you finish it. On a phone you swipe between them."
+                : "Every card that needs you, the quick ones first."}{" "}
+              Kept in this browser, so your phone can have its own.
+            </p>
           </div>
           <CardStateField />
         </div>

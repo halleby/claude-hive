@@ -90,14 +90,14 @@ afterEach(() => {
 });
 
 describe("PhoneHome by status", () => {
-  it("shows Needs you and Working with their counts, leaving out a card that has a Home entry", async () => {
+  it("shows what needs you in its group and Working, with their counts, leaving out a card that has a Home entry", async () => {
     mockData([entry("a", "p1")], {
       cards: [card("a", "p1", "tryit", "needs-you"), card("b", "p1", "build"), card("c", "p2", "plan")],
     });
     show();
-    const needs = await screen.findByRole("region", { name: /Needs you/ });
-    // The section shows before its count does, as Working's does below: wait for the count.
-    await waitFor(() => expect(within(needs).getByRole("heading", { name: "Needs you 1" })).toBeTruthy());
+    // A Try it card stands under Try and land (docs/changelog/2026-12-25-home-that-leads.md).
+    const needs = await screen.findByRole("region", { name: "Try and land 1" });
+    expect(screen.getAllByRole("region").map((s) => s.querySelector("h2")!.textContent!.trim())).toEqual(["Try and land 1", "Working 2", "Projects"]);
     expect(within(needs).getByText("Text a")).toBeTruthy();
     const working = await screen.findByRole("region", { name: /Working/ });
     await waitFor(() => expect(within(working).getByRole("heading", { name: "Working 2" })).toBeTruthy());
@@ -109,7 +109,7 @@ describe("PhoneHome by status", () => {
   });
 
   // docs/changelog/2026-12-23-waiting-chats-on-home.md
-  it("lists a project chat that asks under Needs you, counted, and in its project's group", async () => {
+  it("lists a project chat that asks under Quick answers, counted, and in its project's group", async () => {
     mockData([entry("a", "p1")], { cards: [card("a", "p1", "tryit", "needs-you")] });
     vi.spyOn(api, "forYou").mockResolvedValue({
       items: [entry("a", "p1")],
@@ -119,21 +119,21 @@ describe("PhoneHome by status", () => {
       }],
     });
     show();
-    const needs = await screen.findByRole("region", { name: /Needs you/ });
-    await waitFor(() => expect(within(needs).getByRole("heading", { name: "Needs you 2" })).toBeTruthy());
+    const needs = await screen.findByRole("region", { name: "Quick answers 1" });
+    expect(screen.getByRole("region", { name: "Try and land 1" })).toBeTruthy();
     expect(within(needs).getByRole("link", { name: "Open the chat “Sizes”" })).toHaveAttribute("href", "/projects/p2/chat/ch1");
     await userEvent.click(screen.getByRole("button", { name: "By project" }));
     const group = screen.getByRole("region", { name: "hive" });
-    expect(within(group).getByRole("link", { name: "Sizes" })).toBeTruthy();
+    expect(within(group).getByRole("heading", { level: 3, name: "Sizes" })).toBeTruthy();
+    expect(within(group).getByRole("link", { name: "Open the chat “Sizes”" })).toBeTruthy();
     expect(within(group).queryByText("Nothing in progress.")).toBeNull();
   });
 
-  it("lists a stopped card's entry under Needs you, drawn as stopped, and not as a Working tile", async () => {
+  it("lists a stopped card's entry under Quick answers, drawn as stopped, and not as a Working tile", async () => {
     const stopped: ForYouItem = { ...entry("a", "p1"), card: card("a", "p1", "build", "stopped"), kind: "stuck" };
     mockData([stopped], { cards: [card("a", "p1", "build", "stopped"), card("b", "p1", "plan")] });
     show();
-    const needs = await screen.findByRole("region", { name: /Needs you/ });
-    expect(within(needs).getByRole("heading", { name: "Needs you 1" })).toBeTruthy();
+    const needs = await screen.findByRole("region", { name: "Quick answers 1" });
     expect(within(needs).getByRole("article")).toHaveAttribute("data-state", "stopped");
     const working = await screen.findByRole("region", { name: /Working/ });
     await waitFor(() => expect(within(working).getByRole("heading", { name: "Working 1" })).toBeTruthy());
@@ -144,9 +144,9 @@ describe("PhoneHome by status", () => {
     mockData([], {});
     show();
     expect(await screen.findByText("Nothing is working right now.")).toBeTruthy();
-    const needs = document.getElementById("phone-needs-you")!;
-    expect(needs.textContent!.trim()).toBe("Needs you");
-    expect(needs.parentElement!.children).toHaveLength(1);
+    // An empty group isn't drawn: Working and Projects are all there is.
+    expect(screen.getAllByRole("region").map((s) => s.querySelector("h2")!.textContent!.trim())).toEqual(["Working", "Projects"]);
+    expect(document.querySelector("article")).toBeNull();
   });
 
   it("lists each shown project's heading with Chat, its asking form and Ideas", async () => {
@@ -197,7 +197,7 @@ describe("PhoneHome by project", () => {
     expect(within(first).getAllByText("flux")).toHaveLength(1);
     // Each group opens with the big heading: the large mark and the name.
     for (const section of sections) {
-      const title = within(section).getByRole("heading", { level: 3 }).parentElement!;
+      const title = within(section).getByRole("heading", { level: 3, name: section.getAttribute("aria-label")! }).parentElement!;
       expect(title.getAttribute("data-size")).toBe("heading");
       const mark = within(title).getByRole("button", { name: /^Color and icon of / }).firstElementChild;
       expect(mark).toHaveAttribute("data-size", "lg");

@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Hive Home mockup</title>
+<meta name="claude:search" content="A clickable mockup of a kanban tool's Home page for Claude Code work, with sample cards. Open and act on cards in two layouts, a grouped list and one card at a time, see a simpler board, and switch between six themes in light and dark, at phone or desktop width.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..800&family=Atkinson+Hyperlegible+Mono:wght@400..700&family=Atkinson+Hyperlegible+Next:wght@400..700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Caprasimo&family=DM+Mono:wght@400;500&family=Geist+Mono:wght@400..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400..600&family=Jost:wght@400..700&family=Work+Sans:wght@400..700&display=swap">
+<style>
+/* The four skins as they are on main, out of tokens.css (build.mjs). Only the last two are new. */
+/*SKINS*/
+
+/* New, a draft: Hi-fi. A 1974 receiver: champagne faceplate, walnut case, amber dial lamps, one teal pointer. */
+.app[data-skin="hifi"] {
+  --face-ui: "Work Sans", system-ui, sans-serif; --face-label: "Jost", system-ui, sans-serif;
+  --face-head: "Caprasimo", Georgia, serif; --face-mono: "DM Mono", ui-monospace, monospace;
+  --fw-label: 600; --fw-head: 400; --fs-1: 12.5px; --fs-2: 14px; --fs-3: 18px; --fs-4: 22px; --fs-read: 15px; --fs-control: 16px;
+  --r-1: 3px; --r-2: 8px; --r-3: 12px;
+  --plane: #d8cfbb; --surface-1: #f6f0e1; --surface-2: #ebe2cd; --surface-3: #dacfb6; --border: #c5b799; --border-strong: #7c6a50;
+  --ink: #2b1c12; --ink-2: #4a3626; --ink-muted: #5d4936; --ink-faint: #a8977c;
+  --accent: #5b321d; --accent-soft: rgba(91, 50, 29, .1); --on-accent: #fdf3dd;
+  --st-running: #4b5f3a; --st-waiting: #855000; --st-error: #b32a17; --st-idle: #6f6252;
+  --lamp-waiting: #f5a80c; --on-lamp-waiting: #2b1c12; --lamp-error: #c5321c; --on-lamp-error: #fff;
+  --shell: #3f2415; --shell-2: #52311f; --shell-3: #69432d; --on-shell: #f8ead0; --on-shell-2: #d9c09c; --shell-line: #69432d; --shell-line-strong: #a88460;
+  --link: #0d5a63; --focus: #0d5a63; --shadow: 0 10px 28px -12px rgba(43, 28, 18, .4);
+}
+.app[data-skin="hifi"][data-theme="dark"] {
+  --plane: #150e0a; --surface-1: #231810; --surface-2: #2c2017; --surface-3: #3b2b1f; --border: #453324; --border-strong: #8b7054;
+  --ink: #fbeccf; --ink-2: #dcc7a4; --ink-muted: #bfa784; --ink-faint: #6c5641;
+  --accent: #ecd2a0; --accent-soft: rgba(236, 210, 160, .1); --on-accent: #2b1c12;
+  --st-running: #b4c69a; --st-waiting: #f5a80c; --st-error: #ef6a50; --st-idle: #a08b70;
+  --lamp-error: #ef6a50; --on-lamp-error: #2b1c12; --shell: #2c190f; --shell-2: #3f2415; --shell-3: #52311f; --shell-line: #52311f;
+  --link: #7fd0cb; --focus: #7fd0cb;
+}
+/* New, a draft: Munich '72. The sky blue, white and grid of Otl Aicher's Olympics, from the December round. */
+.app[data-skin="munich"] {
+  --face-ui: "Archivo", system-ui, sans-serif; --face-label: "Archivo", system-ui, sans-serif; --face-head: "Archivo", system-ui, sans-serif; --face-mono: "Archivo", system-ui, sans-serif;
+  --fw-label: 600; --fw-head: 700; --fs-1: 12.5px; --fs-2: 14px; --fs-3: 17px; --fs-4: 22px; --fs-read: 15px; --fs-control: 14.5px;
+  --r-1: 0px; --r-2: 0px; --r-3: 0px;
+  --plane: #e6f0f7; --surface-1: #ffffff; --surface-2: #eef5fa; --surface-3: #d3e5f1; --border: #bcd4e4; --border-strong: #5d7f98;
+  --ink: #14294a; --ink-2: #33496a; --ink-muted: #48607f; --ink-faint: #93abc1;
+  --accent: #14294a; --accent-soft: rgba(98, 168, 218, .2); --on-accent: #ffffff;
+  --st-running: #2c6a4e; --st-waiting: #845600; --st-error: #bd3312; --st-idle: #5d7288;
+  --lamp-waiting: #f7a600; --on-lamp-waiting: #14294a; --lamp-error: #d8431c; --on-lamp-error: #ffffff;
+  --shell: #6fb4e0; --shell-2: #8cc4e8; --shell-3: #a9d4ef; --on-shell: #10233f; --on-shell-2: #1d3a5e; --shell-line: #569fce; --shell-line-strong: #2f658c;
+  --link: #14609c; --focus: #14609c; --shadow: 0 10px 28px -12px rgba(20, 41, 74, .35);
+}
+.app[data-skin="munich"][data-theme="dark"] {
+  --plane: #0c1a30; --surface-1: #142543; --surface-2: #1a2e51; --surface-3: #243c66; --border: #2a4470; --border-strong: #6d8bb3;
+  --ink: #f2f8fd; --ink-2: #c5d8ea; --ink-muted: #9db7d0; --ink-faint: #4f6a90;
+  --accent: #8ccaf0; --accent-soft: rgba(140, 202, 240, .14); --on-accent: #0c1a30;
+  --st-running: #8fd0b0; --st-waiting: #f7a600; --st-error: #ff7f5c; --st-idle: #8aa2bd;
+  --lamp-error: #ff7f5c; --on-lamp-error: #0c1a30; --shell: #1d5b8a; --shell-2: #266a9e; --shell-3: #3079b0; --on-shell: #ffffff; --on-shell-2: #d3e8f7; --shell-line: #3079b0;
+  --link: #8ccaf0; --focus: #8ccaf0;
+}
+
+* { box-sizing: border-box; min-width: 0; margin: 0; }
+html, body { height: 100%; }
+body { background: #17191b; color: #eef0ee; font: 14px/1.45 "IBM Plex Sans", system-ui, sans-serif; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+button { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+ul, ol { list-style: none; padding: 0; }
+
+/* The mockup's own bar: not part of the hive */
+#bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; padding-top: calc(6px + env(safe-area-inset-top, 0px)); border-bottom: 1px solid #3a3e42; }
+#bar .seg { display: flex; border: 1px solid #6b7176; border-radius: 6px; overflow: hidden; }
+#bar .seg button { border: 0; background: none; padding: 0 12px; min-height: 40px; }
+#bar .seg button[aria-pressed="true"] { background: #eef0ee; color: #17191b; font-weight: 600; }
+#bar select, #bar > button { min-height: 40px; background: #17191b; border: 1px solid #6b7176; border-radius: 6px; padding: 0 10px; font-size: 16px; }
+#bar :focus-visible { outline: 2px solid #a9c8f5; outline-offset: 2px; }
+#bar p { color: #b9bec2; font-size: 13px; flex: 1 1 260px; }
+#stage { flex: 1; min-height: 0; display: grid; justify-items: center; align-items: center; }
+#app { width: 100%; height: 100%; overflow: hidden; container: app / inline-size; position: relative; }
+#stage[data-size="phone"] { padding: 14px; }
+#stage[data-size="phone"] #app { width: 390px; height: 100%; max-height: 844px; border-radius: 26px; border: 1px solid #55595d; }
+
+/* The hive */
+.app { background: var(--plane); color: var(--ink); font: 400 var(--fs-2)/1.45 var(--face-ui); display: flex; flex-direction: column;
+  --amber-bg: color-mix(in srgb, var(--st-waiting) 14%, transparent); --amber-text: color-mix(in srgb, var(--st-waiting) 70%, var(--ink)); --amber-line: color-mix(in srgb, var(--st-waiting) 55%, transparent);
+  --red-text: color-mix(in srgb, var(--st-error) 62%, var(--ink)); }
+.app[data-theme="dark"] { color-scheme: dark; }
+.app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.app svg.i { width: 16px; height: 16px; flex: none; }
+.app .mono { font-family: var(--face-mono); font-variant-numeric: tabular-nums; }
+header { flex: none; display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 12px; background: var(--shell); color: var(--on-shell); border-bottom: 1px solid var(--shell-line); }
+header .brand { font: var(--fw-head) var(--fs-3)/1 var(--face-head); margin-right: 14px; }
+header button { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; border-radius: var(--r-2); min-height: 44px; padding: 0 12px; color: var(--on-shell-2); font: var(--fw-label) var(--fs-control)/1 var(--face-label); }
+header button[aria-current] { background: var(--shell-2); color: var(--on-shell); }
+header .n { background: var(--lamp-waiting); color: var(--on-lamp-waiting); border-radius: var(--r-1); padding: 3px 7px; font-size: var(--fs-1); }
+header .meter { margin-left: auto; color: var(--on-shell-2); font-size: var(--fs-1); display: flex; gap: 12px; }
+header .meter b { color: var(--on-shell); font-weight: 500; }
+main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: var(--border-strong) transparent; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 6px 14px; border: 1px solid var(--border-strong); border-radius: var(--r-2); background: var(--surface-1); color: var(--ink); font: var(--fw-label) var(--fs-control)/1.15 var(--face-label); text-align: center; }
+@media (hover: hover) and (pointer: fine) { .btn:hover { background: var(--surface-2); } }
+.btn, .opt, .qi, .bl { transition: transform .12s ease-out; }
+.btn:active, .opt:active, .qi:active, .bl:active { transform: scale(.98); }
+.btn.fill { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.ghost { border-color: transparent; background: none; color: var(--ink-2); }
+@media (hover: hover) and (pointer: fine) { .btn.ghost:hover { background: var(--surface-2); } }
+.btn[aria-expanded] svg { transition: transform .16s cubic-bezier(.2, .8, .2, 1); }
+.btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.txt { border: 0; background: none; color: var(--link); min-height: 44px; padding: 0 2px; font: var(--fw-label) var(--fs-2)/1.2 var(--face-label); }
+@media (hover: hover) and (pointer: fine) { .txt:hover { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* A card. Closed: where, what it wants, one action. Open: decide, then what helps, then folds. */
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--r-3); scroll-margin-top: 8px; }
+.top { display: grid; gap: 4px; padding: 12px 14px 10px; cursor: pointer; }
+.where { display: flex; justify-content: space-between; gap: 10px; color: var(--ink-muted); font-size: var(--fs-1); }
+.where b { color: var(--ink-2); font-weight: 600; }
+.card h3 { font: var(--fw-label) var(--fs-3)/1.25 var(--face-label); text-wrap: pretty; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.card.open h3 { -webkit-line-clamp: 9; }
+.ask { color: var(--ink-2); text-wrap: pretty; }
+.card.red .ask { color: var(--red-text); }
+.track { display: flex; gap: 3px; margin-top: 6px; }
+.track i { flex: 1; height: 4px; border-radius: var(--r-1); background: var(--surface-3); }
+.track i.past { background: var(--ink-muted); }
+.track i.skip { height: 1px; align-self: center; background: var(--ink-faint); }
+.track i.now { background: var(--lamp-waiting); }
+.track i.work { background: var(--ink); }
+.red .track i.now { background: var(--lamp-error); }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px 12px 4px; }
+.foot .do { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.foot small { color: var(--ink-muted); font-size: var(--fs-1); }
+
+.body { padding: 4px 14px 6px; display: grid; gap: 14px; }
+.decide { display: grid; gap: 10px; }
+.decide h4, .know h4 { font: var(--fw-label) var(--fs-2)/1.3 var(--face-label); color: var(--ink-muted); }
+.decide .q { font-size: calc(var(--fs-read) + 1px); font-weight: 600; line-height: 1.35; text-wrap: pretty; }
+.decide p, .know li, .bul li { font-size: var(--fs-read); line-height: 1.5; }
+.bul { display: grid; gap: 4px; }
+.bul li { position: relative; padding-left: 16px; }
+.bul li::before { content: ""; position: absolute; left: 3px; top: .65em; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-faint); }
+.opts { display: grid; gap: 8px; }
+.opt { display: grid; grid-template-columns: 20px 1fr; gap: 2px 10px; text-align: left; padding: 11px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-2); background: var(--surface-1); min-height: 44px; }
+.opt span { font: var(--fw-label) var(--fs-control)/1.3 var(--face-label); }
+.opt em { grid-column: 2; font-style: normal; color: var(--ink-2); }
+.opt .ring { width: 18px; height: 18px; border: 1.5px solid var(--border-strong); border-radius: 50%; margin-top: 1px; display: grid; place-items: center; }
+.opt[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.opt[aria-checked="true"] .ring { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.opt[aria-checked="true"] .ring svg { width: 12px; height: 12px; }
+.own { width: 100%; min-height: 44px; font-size: 16px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--r-2); background: var(--surface-2); }
+.own::placeholder { color: var(--ink-muted); opacity: 1; }
+.diff { border: 1px solid var(--amber-line); background: var(--amber-bg); border-radius: var(--r-2); padding: 12px; display: grid; gap: 8px; }
+.diff strong { display: flex; gap: 8px; align-items: center; color: var(--amber-text); font: var(--fw-label) var(--fs-control)/1.2 var(--face-label); }
+.diff dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: var(--fs-read); }
+.diff dt { color: var(--ink-2); font-size: var(--fs-1); padding-top: 3px; }
+.vers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ver { border: 1px solid var(--border); border-radius: var(--r-2); padding: 10px; display: grid; gap: 8px; align-content: space-between; }
+.ver b { font: var(--fw-label) var(--fs-2)/1.25 var(--face-label); }
+.shot { height: 92px; border-radius: var(--r-1); background: #20242b; color: #d8dce2; border: 1px solid var(--border); padding: 10px; display: grid; gap: 6px; align-content: center; font: 10px/1.2 system-ui, sans-serif; }
+.shot .bar { height: 3px; border-radius: 3px; background: linear-gradient(90deg, #8ab4ff 62%, #4b5563 62%); position: relative; }
+.shot .bar::after { content: ""; position: absolute; left: 58%; top: -4px; width: 11px; height: 11px; border-radius: 50%; background: #d8dce2; }
+.shot .box { border: 1px solid #6b7280; border-radius: 3px; padding: 4px 6px; width: 60px; }
+.try { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
+.try:first-of-type { border: 0; padding-top: 0; }
+.pf { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pf .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.know { border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 6px; color: var(--ink-2); align-content: start; }
+.more { border-top: 1px solid var(--border); }
+.fold { display: grid; grid-template-columns: 16px auto minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; min-height: 44px; border: 0; background: none; text-align: left; color: var(--ink-muted); padding: 0; }
+.fold span { font: var(--fw-label) var(--fs-2)/1.2 var(--face-label); color: var(--ink-2); }
+.fold small { font-size: var(--fs-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fold svg { transform: rotate(-90deg); width: 14px !important; }
+.fold[aria-expanded="true"] svg { transform: none; }
+.in { padding: 0 0 12px 24px; color: var(--ink-2); line-height: 1.5; }
+.quiet { display: flex; flex-wrap: wrap; gap: 0 18px; border-top: 1px solid var(--border); padding-top: 4px; }
+.sure { display: grid; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--border); }
+.sure div { display: flex; justify-content: flex-end; gap: 8px; }
+.receipt { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-3); color: var(--ink-2); animation: in .22s cubic-bezier(.2, .8, .2, 1); }
+.receipt b { color: var(--ink); font-weight: 600; }
+@keyframes in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* A: the list */
+.home { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 32px; max-width: 80rem; margin: 0 auto; padding: 24px; align-items: start; }
+.list { display: grid; gap: 28px; }
+.group { display: grid; gap: 8px; }
+h2 { font: var(--fw-head) var(--fs-3)/1.2 var(--face-head); display: flex; align-items: baseline; gap: 10px; }
+h2 small { font: 400 var(--fs-2)/1 var(--face-ui); color: var(--ink-muted); }
+.side { display: grid; gap: 28px; }
+.rows { border-top: 1px solid var(--border); margin-top: 8px; }
+.row { display: grid; gap: 2px; padding: 9px 0; border: 0; border-bottom: 1px solid var(--border); background: none; width: 100%; text-align: left; min-height: 44px; }
+@media (hover: hover) and (pointer: fine) { .row:hover .t { color: var(--link); } }
+.row .t { font-weight: 500; }
+.row .s { color: var(--ink-muted); font-size: var(--fs-1); display: flex; gap: 6px; align-items: center; }
+.proj { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 48px; border-bottom: 1px solid var(--border); }
+.proj .btn { min-height: 36px; padding: 4px 10px; }
+.mark { width: 20px; height: 20px; color: oklch(from var(--pc) .52 c h); --icon-detail: oklch(from var(--pc) .75 calc(c * .6) h); }
+.app[data-theme="dark"] .mark { color: oklch(from var(--pc) .72 c h); --icon-detail: oklch(from var(--pc) .46 calc(c * .6) h); }
+@container app (min-width: 60rem) {
+  .home .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .home .top { padding: 12px 16px 13px; }
+  .home .track { max-width: 260px; }
+  .home .foot { padding: 0 14px 0 0; align-self: center; }
+  .home .open .foot { align-self: start; padding-top: 14px; }
+  .home .foot .do { min-width: 178px; }
+  .home .btn { min-height: 34px; }
+  .home .body, .home .sure { grid-column: 1 / -1; padding-left: 16px; padding-right: 16px; }
+  .home .body.two { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: 28px; }
+  .home .body.two > .more, .home .body.two > .quiet { grid-column: 1 / -1; }
+  .home .body.two > .know { border-top: 0; padding-top: 0; }
+  .where { justify-content: flex-start; }
+  .where .mono::before { content: "· "; }
+}
+
+/* B: one at a time. Phone: the card fills the screen. Desktop: the queue, then the card beside it. */
+.one { display: grid; grid-template-columns: 23rem minmax(0, 1fr); height: 100%; overflow: hidden; }
+.queue { overflow-y: auto; border-right: 1px solid var(--border); background: var(--surface-2); }
+.queue h2 { padding: 16px 16px 10px; }
+.qi { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 1px 10px; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--border); background: none; padding: 10px 16px; min-height: 44px; }
+.qi .lamp { grid-row: 1 / 3; width: 24px; height: 24px; border-radius: var(--r-1); display: grid; place-items: center; background: var(--lamp-waiting); color: var(--on-lamp-waiting); }
+.qi.red .lamp { background: var(--lamp-error); color: var(--on-lamp-error); }
+.qi b { font: var(--fw-label) var(--fs-control)/1.3 var(--face-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qi small { color: var(--ink-muted); font-size: var(--fs-1); }
+.qi[aria-current] { background: var(--surface-1); }
+@media (hover: hover) and (pointer: fine) { .qi:hover { background: var(--surface-3); } }
+.pane { display: flex; flex-direction: column; min-height: 0; background: var(--surface-1); }
+.step { flex: none; display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border-bottom: 1px solid var(--border); background: var(--surface-1); }
+.step button { width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.pane .card { border: 0; border-radius: 0; max-width: 46rem; margin: 0 auto; padding: 14px 6px; }
+.pane .top { cursor: default; }
+.pane .card h3 { font: var(--fw-head) var(--fs-4)/1.2 var(--face-head); }
+.pane .track i:not(.skip) { height: 6px; }
+.pin { flex: none; display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface-1); justify-content: flex-end; align-items: center; }
+.pin .keys { margin-right: auto; color: var(--ink-muted); font-size: var(--fs-1); }
+kbd { font: 500 11px/1 var(--face-mono); border: 1px solid var(--border-strong); border-radius: 3px; padding: 2px 5px; }
+.then { padding: 6px 14px 20px; }
+.then h2 { font-size: var(--fs-2); color: var(--ink-muted); padding: 10px 0 0; }
+.pane .receipt { margin: 10px 14px 0; }
+
+/* The Board as an overview: one line per card */
+.board { max-width: 84rem; margin: 0 auto; padding: 24px; display: grid; gap: 14px; }
+.line { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) 8.5rem; gap: 20px; align-items: center; }
+.lanes { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.lanes span { font: var(--fw-label) var(--fs-1)/1.2 var(--face-label); color: var(--ink-muted); text-align: center; }
+.bp { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--r-3); padding: 0 14px; }
+.bp > .line { min-height: 46px; }
+.bp h3 { display: flex; align-items: center; gap: 10px; font: var(--fw-head) var(--fs-3)/1.2 var(--face-head); }
+.bp .cnt { grid-column: 2 / 4; color: var(--ink-muted); font-size: var(--fs-1); text-align: right; }
+.bl { width: 100%; border: 0; border-top: 1px solid var(--border); background: none; text-align: left; min-height: 40px; padding: 6px 0; }
+@media (hover: hover) and (pointer: fine) { .bl:hover .bt { color: var(--link); } }
+.bl .bt { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bl .st { color: var(--ink-muted); font-size: var(--fs-1); text-align: right; white-space: nowrap; }
+.bl.you .st { color: var(--amber-text); font-weight: 600; } .bl.red .st { color: var(--red-text); font-weight: 600; }
+.bl .lanes i { height: 6px; border-radius: var(--r-1); background: var(--surface-3); align-self: center; }
+.bl .lanes i.past { background: var(--ink-faint); } .bl .lanes i.skip { height: 1px; background: var(--ink-faint); }
+.bl .lanes i.now { height: 22px; display: grid; place-items: center; background: none; border: 1px solid var(--border-strong); color: var(--ink-2); }
+.bl .lanes i.now svg { width: 13px; height: 13px; }
+.bl.you .lanes i.now { background: var(--lamp-waiting); border-color: var(--lamp-waiting); color: var(--on-lamp-waiting); }
+.bl.red .lanes i.now { background: var(--lamp-error); border-color: var(--lamp-error); color: var(--on-lamp-error); }
+.bl.paused { color: var(--ink-muted); }
+
+#toast { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--ink); color: var(--plane); padding: 10px 16px; border-radius: var(--r-2); width: max-content; max-width: 88%; box-shadow: var(--shadow); }
+#toast[hidden] { display: none; }
+
+@container app (max-width: 59.99rem) {
+  .home { grid-template-columns: minmax(0, 1fr); }
+}
+@container app (max-width: 40rem) {
+  header .word, header .brand, header .wide { display: none; }
+  header { gap: 0; padding: 0 6px; }
+  header .meter { flex-direction: column; gap: 0; margin: 0 auto 0 8px; order: -1; line-height: 1.35; }
+  .home { padding: 14px 12px 32px; gap: 30px; }
+  .home .open .foot { position: sticky; bottom: 0; background: var(--surface-1); border-top: 1px solid var(--border); padding: 10px 14px 10px 4px; border-radius: 0 0 var(--r-3) var(--r-3); z-index: 1; }
+  .home .open .foot .btn.fill { min-width: 170px; }
+  .one { grid-template-columns: minmax(0, 1fr); }
+  .queue { display: none; }
+  .step { display: flex; }
+  .pane .card { padding: 4px 0; }
+  .pin .btn.fill { flex: 1; } .pin .keys { display: none; }
+  .board { padding: 14px 12px 32px; }
+  .board > .line { display: none; }
+  .bp .line { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+  .bp .cnt { grid-column: auto; }
+  .proj .btn { min-height: 44px; }
+  .pin, .home .open .foot { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .bl { padding: 9px 0 11px; }
+  .bl .lanes { grid-column: 1 / -1; grid-row: 2; }
+  .bl .lanes i, .bl .lanes i.now { height: 4px; border: 0; } .bl .lanes i.now { background: var(--ink); } .bl .lanes i.now svg { display: none; }
+}
+@container app (min-width: 40.01rem) { .then { display: none; } }
+@media (max-width: 700px) {
+  #bar { padding-inline: 8px; gap: 5px 6px; } #bar p, #bar #sizes { display: none; } #bar .seg { flex: 1 1 100%; } #bar .seg button { flex: 1; padding: 0 4px; } #bar select { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="bar">
+  <div class="seg" id="views" role="group" aria-label="What to look at">
+    <button data-view="list">A · List</button><button data-view="one">B · One at a time</button><button data-view="board">Board</button>
+  </div>
+  <select id="skin" aria-label="Theme">
+    <option value="andon">Andon</option><option value="fluent">Fluent calm</option><option value="swiss">Swiss precision</option><option value="legible">Hyperlegible</option>
+    <option value="hifi">New: Hi-fi</option><option value="munich">New: Munich ’72</option>
+  </select>
+  <button id="theme">Dark</button>
+  <div class="seg" id="sizes" role="group" aria-label="Width"><button data-size="phone">Phone</button><button data-size="desktop">Desktop</button></div>
+  <button id="reset">Start over</button>
+  <p id="note"></p>
+</div>
+<div id="stage"><div id="app" class="app"></div></div>
+<script>
+{
+/*ICONS*/
+const $ = (s, r = document) => r.querySelector(s);
+const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const PROJECTS = {
+  flux: { icon: "printer", color: "#5b8def", ideas: 1, done: 3, next: "Export the label history to CSV", chat: "" },
+  "press-room": { icon: "wrench", color: "#3fae6a", ideas: 1, done: 1, next: "Paper size presets", chat: "ask" },
+  notes: { icon: "book-open", color: "#e3814f", ideas: 0, done: 5, next: "", chat: "" },
+};
+const mark = (p) => `<svg class="mark" style="--pc:${PROJECTS[p].color}" viewBox="0 0 16 16" aria-hidden="true">${MARKS[PROJECTS[p].icon].replace(/printer-gap2/g, "g" + Math.random().toString(36).slice(2, 8))}</svg>`;
+const LANES = ["ideas", "refine", "mockup", "spec", "plan", "build", "check", "tryit", "ship", "done"];
+const LANE = { ideas: "Ideas", refine: "Refine", mockup: "Mockup", spec: "Spec", plan: "Plan", build: "Build", check: "Check", tryit: "Try it", ship: "Ship", done: "Done" };
+const bul = (list) => `<ul class="bul">${list.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+const GET = ["Each printer has its own font size.", "A new printer starts at 12."];
+const RETELL = "Each printer gets its own label font size, stored on the printer and read when a label is drawn. The size runs from 8 to 48 and a new printer starts at 12. The print preview uses the printer's size, so it matches the paper.";
+
+// front: the closed card's one button. act: pick (press, press again to send), open, do, ask (asks first), say.
+const CARDS = [
+  { id: "status", p: "press-room", lane: "build", skip: ["mockup"], red: 1, age: "4 min", group: "quick", title: "Printer status in the header",
+    ask: "The developer's session ended before it handed in a report.", front: { label: "Retry", icon: "retry", act: "do" }, done: "The developer carries on where it stopped.",
+    decide: `<h4>Where it stopped</h4>${bul(["Done: add the setting", "Stopped in: show it in the print dialog", "Left: run the tests"])}`, more: [["Developer's last message", "The setting is in. Now the field…", "The setting is in. Now the field in the print dialog."]], quiet: ["Back to Spec"] },
+  { id: "font", p: "flux", lane: "refine", age: "2 h", group: "quick", title: "Printer font size",
+    ask: "Should the size be per printer, or one size for all printers?", opts: [["Per printer", "Two printers often stand side by side with different labels.", 1], ["One for all", "One setting in Preferences."]],
+    done: "Answered. The product owner carries on.", more: [["The brief so far", "3 points", bul(["Each printer has its own font size, from 8 to 48", "A new printer starts at 12", "The preview shows the size before you print"])]], quiet: ["Chat about this"] },
+  { id: "copies", p: "press-room", lane: "spec", skip: ["mockup"], age: "38 min", group: "quick", title: "Print two copies by default",
+    ask: "What do existing printers get?", opts: [["Keep one copy", "Nothing changes for them."], ["Two copies", "All printers behave the same."]],
+    done: "Answered. The spec writer carries on.", more: [["What you get", "2 points", bul(GET)], ["The reviewer's retelling", "from the spec alone", RETELL], ["Differences from the brief", "2 · 1 not settled", "You settle these at sign-off, after this answer."]], quiet: ["Chat about this"] },
+  { id: "ink", p: "press-room", lane: "chat", age: "1 h", group: "quick", title: "Should the header show ink levels?",
+    ask: "Which printers should show their ink?", front: { label: "Open the chat", icon: "chat", act: "say", say: "Opens the project chat on the question." },
+    decide: `<h4>It asks</h4><p class="q">Which printers should show their ink?</p>${bul(["All of them", "Only those that report it (Recommended)"])}`, more: [], quiet: [] },
+  { id: "last", p: "press-room", lane: "refine", age: "3 h", group: "read", title: "Remember the last used printer in the print dialog, also after a restart of the app on another computer",
+    ask: "The brief is ready.", front: { label: "Good · on to Mockup", icon: "good", act: "do" }, hint: "",
+    done: "Good. The designer starts on the mockup.", two: 1,
+    decide: `<h4>What done looks like</h4>${bul(["Each user's last printer is remembered", "It holds after a restart, on any computer", "A removed printer falls back to the default"])}`,
+    know: `<h4>Left out</h4>${bul(["Remembering paper size"])}<p>Mockup is next because you will see a new field.</p>`,
+    more: [["Problem and who it's for", "People in the packing room", "The dialog forgets the printer, so labels go to the wrong one. For people who print from more than one computer."], ["Lanes it takes", "all of them", "Plan, Check and Try it are on. Turn one off here."]], quiet: ["Skip to Spec", "Reply"] },
+  { id: "dark", p: "notes", lane: "mockup", age: "5 h", group: "read", title: "Dark mode for the reading view",
+    ask: "2 versions are ready to compare.", front: { label: "Compare 2 versions", icon: "mockup", act: "say", say: "Opens the mockup page, one tab per version." },
+    done: "Picked. The other version is gone, and Good is next.",
+    decide: `<div class="vers"><div class="ver"><div class="shot">Page brightness<div class="bar"></div></div><b>A · Slider in the page</b><button class="btn" data-do="pickver">Pick A</button></div><div class="ver"><div class="shot">Theme<div class="box">Dark</div></div><b>B · Field in settings</b><button class="btn" data-do="pickver">Pick B</button></div></div>`,
+    more: [["What done looks like", "3 points", bul(["The page turns dark at night", "Pictures keep their colours", "The choice is kept per device"])]], quiet: ["Reply"] },
+  { id: "queue", p: "flux", lane: "spec", skip: ["mockup"], age: "50 min", group: "read", title: "Queue limit per printer",
+    ask: "One point differs from the brief and isn't settled.", front: { label: "See the difference", icon: "spec", act: "open" }, main: { label: "Sign off as it is", icon: "sign", act: "do" },
+    done: "Signed off. The planner starts.", two: 1,
+    decide: `<div class="diff"><strong>${icon("hand")} Out of scope: not settled</strong><dl><dt>Brief</dt><dd>“The print preview stays as it is.”</dd><dt>Spec</dt><dd>“The print preview uses the printer's font size.”</dd><dt>Why</dt><dd>Otherwise the preview and the paper differ.</dd></dl></div>`,
+    know: `<h4>What you get</h4>${bul(GET)}`,
+    more: [["The reviewer's retelling", "from the spec alone", RETELL], ["Settled differences", "1", "The size runs to 48, not 24. You asked for 48 in the Spec chat."], ["Pause before the planner", "off", "Turn this on to sign off and wait."]], quiet: ["Ask for a change", "Read the spec"] },
+  { id: "zebra", p: "flux", lane: "tryit", skip: ["mockup"], age: "12 min", group: "land", title: "Zebra printers print sideways",
+    ask: "Two checks are yours. The tester passed the rest.", front: { label: "See what to try", icon: "tryit", act: "open" }, frontWide: { label: "Open the app ↗", icon: "tryit", act: "say", say: "Opens the card's app on localhost:5300." }, main: { label: "Accept & land on main", icon: "land", act: "ask" },
+    sure: "Accept it and push one commit to main?", yes: "Accept & land", done: "Accepted. It lands on main once the tests pass.",
+    decide: `<h4>Yours to try</h4>${["Restart the app. The size is still 24.", "Print a label and read it from two metres."].map((t, i) => `<div class="try"><p>${t}</p><div class="pf"><button class="btn" data-pf="${i}p">${icon("check_")} Pass</button><button class="btn" data-pf="${i}f">${icon("x")} Fail</button></div></div>`).join("")}`,
+    more: [["The tester passed 1, tests check 1", "round 1", bul(["Set the size to 24. The preview grows.", "Set 49. The field says “8 to 48”."])], ["Test data", "ready", "Two printers, Zebra and Brother. Login demo / demo."], ["Decided for you", "1", "Half sizes round down."]], quiet: ["Send back with feedback", "Accept without landing"] },
+  { id: "undo", p: "notes", lane: "ship", skip: ["mockup"], age: "just now", group: "land", title: "Undo for deleted notes",
+    ask: "Accepted, and ready to land.", front: { label: "Land on main", icon: "land", act: "ask" }, sure: "Push one commit to main? The tests run first.", yes: "Land on main", done: "Landing. The tests run now.",
+    decide: `<h4>What lands</h4><p>One commit: “Undo for deleted notes”. 4 files, with their tests.</p>`, more: [["Check", "passed in round 1", "The tester passed 5 of 6."], ["Build", "1 departure from the plan", "It reused the existing toast."]], quiet: ["Back to Try it"] },
+];
+const GROUPS = [["quick", "Quick answers"], ["read", "Read and decide"], ["land", "Try and land"]];
+const WORKING = [
+  ["Label preview before print", "flux", "build", "Editing src/PrintDialog.tsx", ["mockup"]], ["Print in the background", "press-room", "spec", "The spec writer is writing", ["mockup"]],
+  ["Search in all notebooks", "notes", "plan", "The planner is reading the code", ["mockup"]], ["Tags in the side bar", "notes", "check", "The reviewer is reading the branch", ["mockup"]],
+];
+const PAUSED = [["Barcode under the text", "flux", "plan", "Paused since 00:43", ["mockup"]]];
+const NOTES = {
+  list: "A: the same list, grouped by how much time a card takes. Tap a card to open it.",
+  one: "B: one card at a time, with the action always under your thumb. J, K and Enter work.",
+  board: "The Board as an overview only: one line per card.",
+};
+
+const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
+const view0 = location.hash.slice(1);
+const S = { view: NOTES[view0] ? view0 : "list", skin: "andon", dark: dark(), size: innerWidth > 900 ? "desktop" : "phone", open: {}, folds: {}, pick: {}, own: {}, pf: {}, done: {}, sure: null, order: CARDS.map((c) => c.id), cur: CARDS[1].id, last: null };
+try { Object.assign(S, JSON.parse(localStorage.getItem("hive-mock") || "{}")); } catch {}
+if (NOTES[view0]) S.view = view0;
+const app = $("#app");
+const wide = () => app.clientWidth > 640;
+const byId = (id) => CARDS.find((c) => c.id === id);
+const left = () => S.order.filter((id) => !S.done[id]).map(byId);
+
+const track = (lane, skip = [], now = "now", tall) => `<div class="${tall ? "lanes" : "track"}" aria-hidden="true">${LANES.map((l, i) => {
+  const at = LANES.indexOf(lane), cls = i === at ? now : skip.includes(l) ? "skip" : i < at ? "past" : "";
+  return `<i class="${cls}">${tall && i === at ? icon(tall) : ""}</i>`;
+}).join("")}</div>`;
+
+function frontOf(c) {
+  if (c.opts) {
+    const rec = c.opts.findIndex((o) => o[2]), picked = S.pick[c.id];
+    if (S.own[c.id]) return { label: "Send your words", act: "do", fill: 1 };
+    if (picked != null) return { label: `Send “${c.opts[picked][0]}”`, act: "do", fill: 1 };
+    return rec >= 0 ? { label: c.opts[rec][0], act: "pick", n: rec, note: "Recommended" } : { label: "Answer", act: "open" };
+  }
+  return wide() && c.frontWide ? c.frontWide : c.front;
+}
+// Open, the button is the card's decision: greyed never, since a question's options are right above it.
+function mainOf(c) { const f = frontOf(c); return c.main ?? (c.opts && f.act !== "do" ? { label: "Pick an answer", act: "none" } : f); }
+const button = (b, id, fill) => `<button class="btn ${fill || b.fill ? "fill" : ""}" data-k="main-${id}" data-main="${b.act}" data-id="${id}" ${b.n != null ? `data-n="${b.n}"` : ""}>${b.icon ? icon(b.icon) : ""}${b.label}</button>`;
+
+function decideOf(c) {
+  if (!c.opts) return c.decide.replace(/data-pf="(\w+)"/g, (m, k) => `${m} data-id="${c.id}" aria-pressed="${S.pf[c.id + k[0]] === k[1]}"`);
+  return `<p class="q">${c.ask}</p><div class="opts" role="radiogroup" aria-label="${c.ask}">${c.opts.map((o, i) => `<button class="opt" role="radio" aria-checked="${S.pick[c.id] === i}" data-k="opt-${c.id}-${i}" data-opt="${i}" data-id="${c.id}"><i class="ring">${S.pick[c.id] === i ? icon("check_") : ""}</i><span>${o[0]}${o[2] ? " (Recommended)" : ""}</span><em>${o[1]}</em></button>`).join("")}</div>
+    <input class="own" id="own-${c.id}" data-own="${c.id}" data-k="own-${c.id}" placeholder="Or answer in your own words" aria-label="Or answer in your own words" value="${(S.own[c.id] ?? "").replace(/"/g, "&quot;")}">`;
+}
+const bodyOf = (c) => `<div class="body ${c.two ? "two" : ""}" id="body-${c.id}">
+  <div class="decide">${decideOf(c)}</div>${c.know ? `<div class="know">${c.know}</div>` : ""}
+  ${c.more.length ? `<div class="more">${c.more.map(([t, s, x], i) => { const k = `${c.id}-${i}`; return `<button class="fold" data-fold="${k}" data-k="fold-${k}" aria-expanded="${!!S.folds[k]}">${icon("chev")}<span>${t}</span><small>${s}</small></button>${S.folds[k] ? `<div class="in">${x}</div>` : ""}`; }).join("")}</div>` : ""}
+  <div class="quiet">${[...c.quiet, "Open the card", ...(c.lane === "chat" ? [] : ["Pause"])].map((q) => `<button class="txt" data-say="${q}">${q}</button>`).join("")}</div></div>`;
+const topOf = (c, one) => `<div class="top" ${one ? "" : `data-toggle="${c.id}"`}><div class="where"><span><b>${c.p}</b> · ${c.lane === "chat" ? "Chat" : LANE[c.lane]}${c.red ? " · stopped" : ""}</span><span class="mono">${c.age}</span></div>
+  <h3>${c.title}</h3>${c.opts && (one || S.open[c.id]) ? "" : `<p class="ask">${c.ask}</p>`}${c.lane === "chat" ? "" : track(c.lane, c.skip)}</div>`;
+const sureOf = (c) => `<div class="sure" role="group" aria-label="${c.sure}"><p>${c.sure}</p><div><button class="btn ghost" data-cancel data-k="cancel">Cancel</button><button class="btn fill" data-yes="${c.id}" data-k="yes">${c.yes}</button></div></div>`;
+const receipt = (id) => `<div class="receipt" role="status">${icon("check_")}<span><b>${byId(id).title.length > 40 ? byId(id).title.slice(0, 38) + "…" : byId(id).title}</b><br>${S.done[id]}</span></div>`;
+
+function cardOf(c) {
+  if (S.done[c.id]) return receipt(c.id);
+  const open = !!S.open[c.id], f = open ? mainOf(c) : frontOf(c);
+  const foot = `<div class="foot"><button class="btn ghost" data-toggle="${c.id}" data-k="tog-${c.id}" aria-expanded="${open}" aria-controls="body-${c.id}" aria-label="${open ? "Less" : "Details"}: ${c.title}">${icon("chev")}${open ? "Less" : "Details"}</button>
+    <div class="do">${f.note && !open ? `<small>${f.note}</small>` : ""}${f.act === "none" ? `<small>${f.label}</small>` : button(f, c.id, open)}</div></div>`;
+  const bar = S.sure === c.id ? sureOf(c) : foot, body = open ? bodyOf(c) : "";
+  // On the phone the foot comes last and sticks; on the desktop the button keeps its place at the right of the head.
+  return `<article class="card ${open ? "open" : ""} ${c.red ? "red" : ""}" id="card-${c.id}">${topOf(c)}${app.clientWidth >= 960 ? (S.sure === c.id ? body + bar : bar + body) : body + bar}</article>`;
+}
+const rowOf = ([t, p, lane, s], ic) => `<button class="row" data-say="Open the card"><span class="t">${t}</span><span class="s">${icon(ic)} ${p} · ${LANE[lane]} · ${s}</span></button>`;
+
+function listView() {
+  return `<div class="home"><div class="list">${GROUPS.map(([g, name]) => { const all = CARDS.filter((c) => c.group === g), n = all.filter((c) => !S.done[c.id]).length; return `<section class="group"><h2>${name} <small>${n || "all done"}</small></h2>${all.map(cardOf).join("")}</section>`; }).join("")}</div>
+    <div class="side"><section><h2>Working <small>${WORKING.length}</small></h2><div class="rows">${WORKING.map((w) => rowOf(w, "loader")).join("")}</div></section>
+    <section><h2>Paused <small>1</small></h2><div class="rows">${PAUSED.map((w) => rowOf(w, "pause")).join("")}</div></section>
+    <section><h2>Projects</h2><div class="rows">${Object.entries(PROJECTS).map(([p, x]) => `<div class="proj">${mark(p)}<div><b>${p}</b>${x.next ? `<br><small style="color:var(--ink-muted)">Next: ${x.next}</small>` : ""}</div><button class="btn" data-say="Opens ${p}'s chats.">Chat</button></div>`).join("")}</div></section></div></div>`;
+}
+function oneView() {
+  const rest = left(), i = Math.max(0, rest.findIndex((c) => c.id === S.cur)), c = rest[i];
+  if (!c) return `<div class="one"><div class="queue"><h2>Needs you <small>0</small></h2></div><div class="pane"><div class="scroll">${S.last ? receipt(S.last) : ""}<div class="card"><div class="top"><h3>Nothing needs you</h3><p class="ask">4 cards are working. The next one that needs you opens here.</p></div></div></div></div></div>`;
+  S.cur = c.id;
+  const item = (x) => `<button class="qi ${x.red ? "red" : ""}" data-go="${x.id}" data-k="go-${x.id}" ${x.id === c.id ? 'aria-current="true"' : ""}><span class="lamp">${icon(x.red ? "stop" : "hand")}</span><b>${x.title}</b><small>${x.p} · ${x.lane === "chat" ? "Chat" : LANE[x.lane]} · ${x.age}</small></button>`;
+  const m = mainOf(c), first = c.frontWide || (c.front?.act === "say" && c.main) ? frontOf(c) : null;
+  return `<div class="one"><nav class="queue" aria-label="Needs you"><h2>Needs you <small>${rest.length}</small></h2>${rest.map(item).join("")}</nav>
+    <div class="pane"><div class="step"><button data-step="-1" data-k="prev" aria-label="Previous card">${icon("prev")}</button><span class="mono">${i + 1} of ${rest.length}</span><button data-step="1" data-k="nextc" aria-label="Next card">${icon("next")}</button></div>
+    <div class="scroll" id="scroll">${S.last ? receipt(S.last) : ""}<article class="card open ${c.red ? "red" : ""}">${topOf(c, 1)}${bodyOf(c)}</article>
+      ${rest.length > 1 ? `<div class="then"><h2>Then</h2>${rest.filter((x) => x !== c).map(item).join("")}</div>` : ""}</div>
+    ${S.sure === c.id ? sureOf(c) : `<div class="pin"><span class="keys"><kbd>J</kbd> <kbd>K</kbd> next, previous &nbsp; <kbd>Enter</kbd> does it</span><button class="btn ghost" data-step="1" data-k="later">Later</button>${first && first.act === "say" ? button(first, c.id + "~") : ""}${m.act === "none" ? `<button class="btn" data-main="focus" data-id="${c.id}" data-k="main-${c.id}">${m.label}</button>` : button(m, c.id, 1)}</div>`}</div></div>`;
+}
+function boardView() {
+  const cards = [...CARDS.filter((c) => c.lane !== "chat").map((c) => ({ t: c.title, p: c.p, lane: c.lane, skip: c.skip, cls: S.done[c.id] ? "" : c.red ? "red" : "you", st: S.done[c.id] ? "Working" : c.red ? `Stopped · ${c.age}` : `Needs you · ${c.age}`, ic: S.done[c.id] ? "loader" : c.red ? "stop" : "hand", id: c.id })),
+    ...WORKING.map(([t, p, lane, , skip]) => ({ t, p, lane, skip, cls: "", st: "Working", ic: "loader" })), ...PAUSED.map(([t, p, lane, , skip]) => ({ t, p, lane, skip, cls: "paused", st: "Paused", ic: "pause" }))];
+  return `<div class="board"><div class="line"><h2>Board</h2><div class="lanes">${LANES.map((l) => `<span>${LANE[l]}</span>`).join("")}</div><span></span></div>
+    ${Object.entries(PROJECTS).map(([p, x]) => { const mine = cards.filter((c) => c.p === p).sort((a, b) => LANES.indexOf(b.lane) - LANES.indexOf(a.lane)); return `<section class="bp"><div class="line"><h3>${mark(p)}${p}</h3><span class="cnt">${x.ideas ? `${x.ideas} idea · ` : ""}${mine.length} in progress · ${x.done} landed</span></div>
+      ${mine.map((c) => `<button class="line bl ${c.cls}" data-board="${c.id ?? ""}"><span class="bt">${c.t}</span>${track(c.lane, c.skip, "now", c.ic)}<span class="st">${c.st}</span></button>`).join("")}</section>`; }).join("")}</div>`;
+}
+
+function draw(keep) {
+  const focus = document.activeElement?.dataset?.k, old = $("main", app), y = keep === false ? 0 : old?.scrollTop ?? 0, oy = $("#scroll")?.scrollTop ?? 0, n = left().length;
+  Object.assign(app.dataset, { skin: S.skin, theme: S.dark ? "dark" : "light" });
+  $("#stage").dataset.size = innerWidth > 700 ? S.size : "desktop";
+  document.querySelectorAll("#views button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === S.view));
+  document.querySelectorAll("#sizes button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.size === S.size));
+  $("#skin").value = S.skin; $("#theme").textContent = S.dark ? "Light" : "Dark"; $("#note").textContent = NOTES[S.view];
+  const home = S.view !== "board";
+  app.innerHTML = `<header><span class="brand">Claude Hive</span><button data-nav="home" ${home ? 'aria-current="page"' : ""}>Home <span class="n mono">${n}</span></button><button data-nav="board" ${home ? "" : 'aria-current="page"'}>Board</button><button class="wide" data-say="Next stays as it is.">Next</button>
+    <span class="meter mono"><span>Session <b>43%</b></span><span>Week <b>61%</b></span></span><button data-say="Opens New idea." aria-label="New idea">${icon("plus")}<span class="word">New idea</span></button><button data-say="Opens the menu." aria-label="Menu">${icon("menu")}</button></header>
+    <main ${S.view === "one" ? 'style="overflow:hidden"' : ""}></main><div id="toast" role="status" hidden></div>`;
+  const main = $("main", app);
+  main.innerHTML = S.view === "list" ? listView() : S.view === "one" ? oneView() : boardView();
+  main.scrollTop = y; if (keep !== false && $("#scroll")) $("#scroll").scrollTop = oy;
+  if (focus) app.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+  try { const { sure, ...rest } = S; localStorage.setItem("hive-mock", JSON.stringify(rest)); } catch {}
+}
+let toastT;
+function say(text) { const t = $("#toast"); t.textContent = text; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { const x = $("#toast"); if (x) x.hidden = true; }, 2200); }
+function finish(id) {
+  const c = byId(id), rest = left(), i = rest.indexOf(c), next = rest[i + 1] ?? rest[i - 1];
+  S.done[id] = c.done ?? "Done."; S.sure = null; S.last = id; delete S.open[id]; if (next) S.cur = next.id;
+  draw(S.view === "one" ? false : undefined);
+}
+function openCard(id) { S.open[id] = true; draw(); app.querySelector(`#card-${id}`)?.scrollIntoView({ block: "start" }); $(`#card-${id} .opt`)?.focus({ preventScroll: true }); }
+function press(id, act, n) {
+  const c = byId(id.replace("~", ""));
+  if (act === "pick") { S.pick[c.id] = n; draw(); }
+  else if (act === "open") openCard(c.id);
+  else if (act === "ask") { S.sure = c.id; draw(); $("[data-yes]")?.focus(); }
+  else if (act === "say") say(c.frontWide && wide() ? c.frontWide.say : c.front.say);
+  else if (act === "focus") $(".opt", app)?.focus();
+  else finish(c.id);
+}
+function step(d) { const r = left(); if (!r.length) return; const i = r.findIndex((c) => c.id === S.cur); S.cur = r[(i + d + r.length) % r.length].id; S.last = null; S.sure = null; draw(false); $(".qi[aria-current]", app)?.scrollIntoView({ block: "nearest" }); }
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button, .top[data-toggle]"); if (!b) return; const d = b.dataset;
+  if (d.view) { S.view = d.view; S.last = null; S.sure = null; history.replaceState(null, "", "#" + d.view); draw(false); }
+  else if (d.size) { S.size = d.size; draw(); }
+  else if (b.id === "theme") { S.dark = !S.dark; draw(); }
+  else if (b.id === "reset") { Object.assign(S, { open: {}, folds: {}, pick: {}, own: {}, pf: {}, done: {}, sure: null, last: null, cur: CARDS[1].id }); draw(false); }
+  else if (d.nav) { S.view = d.nav === "board" ? "board" : S.view === "board" ? "list" : S.view; draw(false); }
+  else if (d.toggle) { if (window.getSelection()?.toString()) return; S.sure = null; if (S.open[d.toggle]) { delete S.open[d.toggle]; draw(); $(`#card-${d.toggle}`)?.scrollIntoView({ block: "nearest" }); } else { S.open[d.toggle] = true; draw(); } }
+  else if (d.main) press(d.id, d.main, d.n != null ? +d.n : undefined);
+  else if (d.opt) { S.pick[d.id] = +d.opt; delete S.own[d.id]; draw(); }
+  else if (d.pf) { const k = d.id + d.pf[0]; S.pf[k] = S.pf[k] === d.pf[1] ? undefined : d.pf[1]; draw(); }
+  else if (d.fold) { S.folds[d.fold] = !S.folds[d.fold]; draw(); }
+  else if (d.do === "pickver") finish("dark");
+  else if (d.yes) finish(d.yes);
+  else if ("cancel" in d) { S.sure = null; draw(); }
+  else if (d.go) { S.cur = d.go; S.last = null; S.sure = null; draw(false); }
+  else if (d.step) step(+d.step);
+  else if ("board" in d) { if (d.board && !S.done[d.board]) { S.view = "one"; S.cur = d.board; draw(false); } else say("Opens the card page."); }
+  else if (d.say) say(d.say === "Open the card" ? "Opens the card page." : d.say.endsWith(".") ? d.say : `${d.say}: works as today.`);
+});
+document.addEventListener("input", (e) => { const id = e.target.dataset?.own; if (!id) return; S.own[id] = e.target.value; delete S.pick[id]; const at = e.target.selectionStart; draw(); const x = $(`#own-${id}`); x.focus(); x.setSelectionRange(at, at); });
+$("#skin").addEventListener("change", (e) => { S.skin = e.target.value; draw(); });
+document.addEventListener("keydown", (e) => {
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { if (e.key === "Enter" && e.target.dataset.own && e.target.value) press(e.target.dataset.own, "do"); return; }
+  if (e.key === "Escape" && S.sure) { S.sure = null; draw(); }
+  if (S.view !== "one" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "j") step(1); if (e.key === "k") step(-1);
+  if (e.key === "Enter" && e.target === document.body) $(".pin .fill", app)?.click();
+});
+addEventListener("hashchange", () => { const v = location.hash.slice(1); if (NOTES[v] && v !== S.view) { S.view = v; draw(false); } });
+let w = app.clientWidth; addEventListener("resize", () => { if (app.clientWidth !== w) { w = app.clientWidth; draw(); } });
+draw(false);
+}
+</script>
+</body>
+</html>

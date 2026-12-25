@@ -1,4 +1,4 @@
-// How a card shows its state on the Board's tiles, Home's mini tiles and Home's entries
+// How a card shows its state on Home's mini tiles and Home's entries
 // (docs/changelog/2026-12-03-coupon-track-on-tiles-and-home.md, docs/changelog/2026-12-05-card-state-marks-you-mix.md):
 // every mark is drawn, tagged data-card-mark, and the stylesheets show each mark Settings' Card state ticks. With Lit
 // track ticked, the default, the track carries the state on its own stub; without it the track only marks the lane.
@@ -7,7 +7,6 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CardSummary, ForYouItem } from "@hive/shared";
-import { CardTile } from "./CardTile";
 import { ForYouEntry } from "./ForYouEntry";
 import { LaneSteps } from "./LaneSteps";
 import { MiniTile } from "./MiniTile";
@@ -37,108 +36,6 @@ const card = (over: Partial<CardSummary> = {}): CardSummary => ({
 });
 
 const current = (container: HTMLElement) => container.querySelector('ol li[data-status="current"]')!;
-
-describe("the coupon track on a Board tile", () => {
-  it("carries a needs-you card's state on its own stub, the hand in it, and the lane's place in the tooltip", () => {
-    const { container } = render(<CardTile card={card()} />);
-    const track = container.querySelector("ol")!;
-    expect(track).toHaveAttribute("aria-hidden", "true");
-    expect(track).toHaveAttribute("title", "Refine · Needs you");
-    expect(current(container)).toHaveAttribute("data-state", "needs-you");
-    expect(current(container).querySelector('svg[data-icon="badges.needs-you"]')).not.toBeNull();
-    expect(track.querySelectorAll("svg")).toHaveLength(1);
-  });
-
-  it("carries the loader on a working card's stub, and a queued card's place in the tooltip", () => {
-    const { container } = render(<CardTile card={card({ lane: "ship", state: "working", queuePlace: 2 })} />);
-    expect(current(container)).toHaveAttribute("data-state", "working");
-    expect(current(container).querySelector('svg[data-icon="badges.working"]')).not.toBeNull();
-    expect(container.querySelector("ol")).toHaveAttribute("title", "Ship · Working · Queued · 2nd");
-  });
-
-  it("draws no track on an idea or a landed card: only a card in progress has one", () => {
-    const { container, rerender } = render(<CardTile card={card({ lane: "ideas" })} onStart={async () => {}} />);
-    expect(container.querySelector("ol")).toBeNull();
-    rerender(<CardTile card={card({ lane: "done" })} />);
-    expect(container.querySelector("ol")).toBeNull();
-    rerender(<CardTile card={card({ lane: "done" })} compact />);
-    expect(container.querySelector("ol")).toBeNull();
-  });
-
-  it("draws no track on a ready idea, whose pill says it needs you", () => {
-    const ready = card({ lane: "ideas", waitsFor: [{ id: "w1", title: "Phase 1", lane: "done", project: null }] });
-    const { container } = render(
-      <MemoryRouter>
-        <CardTile card={ready} />
-      </MemoryRouter>,
-    );
-    expect(container.querySelector("ol")).toBeNull();
-    expect(screen.getByText("Needs you")).toHaveAttribute("data-card-mark", "pill");
-  });
-
-  it("marks a ready idea's hand as having no track, so the coupon track still shows it, and a card in progress's not", () => {
-    const ready = card({ lane: "ideas", waitsFor: [{ id: "w1", title: "Phase 1", lane: "done", project: null }] });
-    const { container, rerender } = render(
-      <MemoryRouter>
-        <CardTile card={ready} />
-      </MemoryRouter>,
-    );
-    const hand = container.querySelector('[data-card-mark="icon"]')!;
-    expect(hand.querySelector('svg[data-icon="badges.needs-you"]')).not.toBeNull();
-    expect(hand).toHaveAttribute("data-untracked");
-    rerender(
-      <MemoryRouter>
-        <CardTile card={card()} />
-      </MemoryRouter>,
-    );
-    expect(container.querySelector('[data-card-mark="icon"]')).not.toHaveAttribute("data-untracked");
-  });
-
-  it("strikes a lane the card skipped, from its summary, and draws none when the summary names none", () => {
-    const { container, rerender } = render(<CardTile card={card({ lane: "build", state: "working", skipped: ["mockup"] })} />);
-    const statuses = () => [...container.querySelectorAll("ol li")].map((li) => li.getAttribute("data-status"));
-    expect(statuses().slice(0, 6)).toEqual(["past", "past", "skipped", "past", "past", "current"]);
-    rerender(<CardTile card={card({ lane: "build", state: "working" })} />);
-    expect(statuses()).not.toContain("skipped");
-  });
-
-  it("puts a Comfortable tile's pill on its own line, after the track's row, and a Compact one's beside the track", () => {
-    const { container, rerender } = render(<CardTile card={card({ lane: "build", state: "working" })} showLane />);
-    const pill = screen.getByText("Working");
-    expect(pill.parentElement).toBe(container.querySelector("article"));
-    expect(container.querySelector("ol")!.parentElement!.contains(pill)).toBe(false);
-    rerender(<CardTile compact card={card({ lane: "build", state: "working" })} />);
-    expect(container.querySelector("ol")!.parentElement!.contains(screen.getByRole("img", { name: "Working" }))).toBe(true);
-  });
-
-  it("tags the pill and the icon by the title with their Card state marks, and keeps the icon out of the title's name", () => {
-    const { container } = render(<CardTile card={card()} onOpen={() => {}} />);
-    expect(screen.getByText("Needs you")).toHaveAttribute("data-card-mark", "pill");
-    const title = screen.getByRole("button", { name: "Adjustable printer font" });
-    const icon = title.querySelector('[data-card-mark="icon"]')!;
-    expect(icon.querySelector('svg[data-icon="badges.needs-you"]')).not.toBeNull();
-    expect(title.firstElementChild).toBe(icon);
-    expect(container.querySelector('[data-card-mark="project"]')).toBeNull();
-  });
-
-  it("tags a Compact tile's mark-only pill too", () => {
-    render(<CardTile compact card={card()} />);
-    expect(screen.getByRole("img", { name: "Needs you" })).toHaveAttribute("data-card-mark", "pill");
-  });
-
-  it("gives the whole title as a tooltip on its words, since it wraps to two lines at most", () => {
-    render(<CardTile card={card({ title: "A very long title" })} />);
-    expect(screen.getByText("A very long title")).toHaveAttribute("title", "A very long title");
-  });
-
-  it("puts the lane's name on its own line above the track on a By project tile", () => {
-    const { container } = render(<CardTile card={card({ lane: "build", state: "working" })} showLane />);
-    const name = screen.getByText("Build");
-    expect(name.parentElement).toBe(container.querySelector("article"));
-    expect(name.compareDocumentPosition(container.querySelector("ol")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container.querySelector("ol")!.parentElement!.contains(name)).toBe(false);
-  });
-});
 
 describe("the coupon track on a mini tile", () => {
   it("strikes a skipped lane, and puts its pill on its own line", () => {
@@ -220,7 +117,7 @@ describe("the coupon track on a Home entry", () => {
     idea: null,
   };
 
-  it("lights the stub of the lane the card waits in, with the tag beside the track", () => {
+  it("lights the stub of the lane the card waits in, with the tag on the line over the title", () => {
     const { container } = render(
       <MemoryRouter>
         <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
@@ -230,7 +127,9 @@ describe("the coupon track on a Home entry", () => {
     expect(current(container)).toHaveAttribute("data-state", "needs-you");
     const tag = screen.getByText("Try it", { selector: "span[data-tone]" });
     expect(tag).toHaveAttribute("data-card-mark", "tag");
-    expect(tag.parentElement).toBe(container.querySelector("ol")!.parentElement);
+    const follows = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(tag, screen.getByRole("heading", { level: 3 }))).toBe(true);
+    expect(follows(screen.getByRole("heading", { level: 3 }), container.querySelector("ol")!)).toBe(true);
   });
 
   it("draws no track for a ready idea, whose tag says Ideas · ready, and strikes a skipped lane on a card's", () => {
@@ -343,9 +242,7 @@ describe("the Card state rules", () => {
     const on = rule(tokens, ':root[data-card-marks~="rail"]');
     expect(on).toContain("--card-rail-width: var(--rail-width);");
     expect(on).toContain("--card-rail-width-wide: var(--rail-width-wide);");
-    for (const name of ["CardTile.module.css", "MiniTile.module.css"]) {
-      expect(rule(sheet(name), ".tile::before")).toContain("width: var(--card-rail-width);");
-    }
+    expect(rule(sheet("MiniTile.module.css"), ".tile::before")).toContain("width: var(--card-rail-width);");
     expect(rule(sheet("ForYouEntry.module.css"), ".entry::before")).toContain("width: var(--card-rail-width-wide);");
   });
 
@@ -358,10 +255,6 @@ describe("the Card state rules", () => {
     expect(quiet).toContain("background: var(--color-surface);");
     expect(quiet).toContain("border-color: var(--color-stub-current-border);");
     expect(rule(steps, ':global(:root[data-card-marks]:not([data-card-marks~="track"])) .segmentMark')).toContain("display: none;");
-  });
-
-  it("stands a tile's button or track at its foot, so those of tiles side by side line up", () => {
-    expect(rule(sheet("CardTile.module.css"), ".meta")).toContain("margin-top: auto;");
   });
 
   it("keeps the ten stubs one width, and the lane's name above a mini tile's track, so tracks line up", () => {
@@ -387,7 +280,9 @@ describe("the Card state rules", () => {
     const plain = rule(entry, ':global(:root:not([data-card-marks~="pill"])) .tag');
     expect(plain).toContain("background: none;");
     expect(plain).toContain("padding: 0;");
-    expect(plain).toContain("color: var(--color-text-secondary);");
+    // As quiet as the line it stands on.
+    expect(plain).toContain("color: inherit;");
+    expect(rule(entry, ".meta")).toContain("color: var(--color-text-muted);");
     expect(rule(entry, ':global(:root:not([data-card-marks~="pill"])) .tag > svg')).toContain("display: none;");
   });
 });
@@ -466,19 +361,21 @@ describe("the Density rules", () => {
 
   it("lays a Home entry out in the same columns in both densities, and stacks it on a phone", () => {
     const entry = sheet("ForYouEntry.module.css");
-    // The list's columns, so every row's age and main action line up.
+    // The list's columns, so every entry's Details and main action line up, through its group.
     expect(rule(sheet("ForYou.module.css"), ".list")).toContain(
-      "grid-template-columns: auto minmax(0, 1fr) auto fit-content(var(--entry-action-max-width));",
+      "grid-template-columns: minmax(0, 1fr) auto fit-content(var(--entry-action-max-width));",
     );
+    expect(rule(sheet("HomeGroups.module.css"), ".group")).toContain("grid-template-columns: subgrid;");
     expect(rule(entry, ".entry")).toContain("grid-template-columns: subgrid;");
-    expect(rule(entry, ".head")).toContain('grid-template-areas: "title age main" "where age main";');
+    expect(rule(entry, ".head")).toContain("grid-column: 1;");
     expect(rule(entry, ':global(:root[data-density="compact"]) .head')).toBe("");
-    expect(rule(entry, ".main")).toContain("grid-area: main;");
+    expect(rule(entry, ".foot")).toContain("grid-column: 2 / -1;");
+    expect(rule(entry, ".foot")).toContain("grid-template-columns: subgrid;");
     // One track width, whatever the tag beside it.
-    expect(rule(entry, ".where > ol")).toContain("width: var(--entry-track-width);");
+    expect(rule(entry, ".track")).toContain("max-width: var(--entry-track-width);");
     const phone = strip(entry).slice(strip(entry).indexOf("@media (max-width: 40rem)"));
-    expect(rule(phone, ".head")).toContain(
-      'grid-template-areas: "project tag age ." "title title title title" "foot foot foot foot" "track track track track";',
-    );
+    // One column, the buttons under the words, each a thumb high (Button.module.css).
+    expect(phone).toMatch(/:global\(:root\[data-density="compact"\]\) \.entry:not\(\[data-pane\]\) \{\s*grid-template-columns: minmax\(0, 1fr\);/);
+    expect(rule(phone, ".foot")).toContain("grid-column: 1;");
   });
 });

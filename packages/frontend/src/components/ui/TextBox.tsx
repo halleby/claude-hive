@@ -85,7 +85,7 @@ export function TextBox({ onSend, canSend, onKeyDown, keep, files, commands, ref
     if (canSend) onSend();
   }
 
-  if (!files && !commands) return <textarea {...rest} {...NO_PASSWORD_MANAGERS} ref={setRef} onKeyDown={keyDown} />;
+  if (!files && !commands) return <textarea enterKeyHint="send" {...rest} {...NO_PASSWORD_MANAGERS} ref={setRef} onKeyDown={keyDown} />;
 
   const readCaret = () => {
     mentions.readCaret();
@@ -104,6 +104,7 @@ export function TextBox({ onSend, canSend, onKeyDown, keep, files, commands, ref
       data-takes-escape={mentions.open || slash.open || cards.open || undefined}
     >
       <textarea
+        enterKeyHint="send"
         {...rest}
         {...(cards.open ? cards.boxAria : slash.open || !files ? slash.boxAria : mentions.boxAria)}
         {...NO_PASSWORD_MANAGERS}

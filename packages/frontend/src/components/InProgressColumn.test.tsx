@@ -382,6 +382,28 @@ describe("InProgressColumn", () => {
       expect(live()).toBe("Dropped empty at position 1 of 3.");
     });
 
+    it("keeps the lifted copy inside the window, however far the pointer goes", async () => {
+      show();
+      await screen.findByRole("region", { name: "empty" });
+      const handle = drag("flux", window.innerHeight + 500);
+      const copy = column().querySelector<HTMLElement>('[inert][aria-hidden="true"]')!;
+      expect(copy.style.getPropertyValue("--lifted-top")).toBe(`${window.innerHeight - ROW}px`);
+      fireEvent.pointerMove(handle, at(-500));
+      expect(copy.style.getPropertyValue("--lifted-top")).toBe("0px");
+      fireEvent.pointerCancel(handle, at(-500));
+    });
+
+    it("scrolls what holds the column when the column doesn't scroll itself, beside one card at a time", async () => {
+      show();
+      await screen.findByRole("region", { name: "empty" });
+      const holder = column().parentElement!;
+      holder.setAttribute("data-scrolls-column", "");
+      const handle = drag("flux", 300);
+      await waitFor(() => expect(holder.scrollTop).toBeGreaterThan(0));
+      expect(column().scrollTop).toBe(0);
+      fireEvent.pointerCancel(handle, at(300));
+    });
+
     it("does nothing for a press that moves less than 4px", async () => {
       show();
       await screen.findByRole("region", { name: "empty" });
@@ -605,9 +627,9 @@ describe("InProgressColumn", () => {
       expect(rule(css("/InProgressColumn.module.css"), ".heading")).not.toContain("min-height");
     });
 
-    it("makes Home a grid of the column and the list, and the list alone below the same 60rem", () => {
+    it("makes Home a grid of the list and the column, and the list alone below the same 60rem", () => {
       const source = css("/ForYou.module.css");
-      expect(rule(source, ".main")).toContain("grid-template-columns: var(--progress-col-width) minmax(0, 1fr)");
+      expect(rule(source, ".main")).toContain("grid-template-columns: minmax(0, 1fr) var(--progress-col-width)");
       expect(rule(media(source, "(max-width: 60rem)"), ".main")).toContain("grid-template-columns: minmax(0, 1fr)");
     });
   });

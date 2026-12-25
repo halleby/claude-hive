@@ -1,7 +1,7 @@
 // `npm run look`: a hive to look at, on fake sessions (docs/changelog/2026-12-23-look-at-every-page.md).
 //   npm run look                     serves it on 127.0.0.1:4391 until Ctrl+C (LOOK_PORT picks another port)
 //   npm run look -- --shoot          shoots every page and says what is wrong with each, then ends
-//     --skins andon,swiss            all four unless given
+//     --skins andon,swiss            all six unless given
 //     --themes light                 light and dark unless given
 //     --widths 1440,390              these two unless given
 //     --pages home,tryit             every page unless given

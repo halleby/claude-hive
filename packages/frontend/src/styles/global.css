@@ -45,6 +45,31 @@ select {
   color: inherit;
 }
 
+/* A finger gets an answer the moment it lands: what you press dims until you let go. It dims rather than moves, so it
+   needs no still form for reduced motion. The browser's own grey tap flash is off, and a double tap doesn't zoom. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(a, button, summary, label, [role="button"]) {
+  touch-action: manipulation;
+}
+
+a:active,
+button:active:not(:disabled, [data-lifted]),
+summary:active {
+  opacity: var(--press-opacity);
+}
+
+/* A long press on a control is a press, not a text selection. Text you read stays selectable. */
+@media (pointer: coarse) {
+  :where(button, summary, [role="button"]) {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
 /* A field's placeholder in muted ink, which holds AA on every surface; the browser's own gray doesn't */
 ::placeholder {
   color: var(--color-text-muted);

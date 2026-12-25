@@ -254,17 +254,17 @@
     "rules": [
       {
         "name": "The Lit Means You Rule",
-        "body": "What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet. Working never fills.",
+        "body": "What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet.",
         "section": "colors"
       },
       {
         "name": "The One Lit Thing Rule",
-        "body": "On the card page exactly one element is lit at a time. While a question waits, its card is the lit element and the coupon track's current stub drops its lamp.",
+        "body": "On the card page exactly one element is lit at a time.",
         "section": "colors"
       },
       {
         "name": "The Colour Means Status Rule",
-        "body": "Green, amber and red mean working, needs you and stopped, and nothing else. Paused and Dropped are grey. The accent never marks a state.",
+        "body": "Green, amber and red mean working, needs you and stopped, and nothing else. Paused is grey.",
         "section": "colors"
       },
       {
@@ -274,7 +274,7 @@
       },
       {
         "name": "The Project Mark Rule",
-        "body": "A project is marked by its project mark: the project's icon in two tones of its colour, with no block behind it, its shape held to 3:1 on every ground, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only when Settings' Card state ticks Project mark; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by having no fill behind it, its fixed small size and its place.",
+        "body": "A project is marked by its mark: its icon in two tones of its colour, with no block behind it, `lg` 24px, `md` 20px or `sm` 16px, always by its name, never a stripe, a rail, a tile border or a coupon stub; a card carries the `sm` mark only when Settings' Card state ticks Project mark. The shape takes the colour's own lightness in a band 0.08 wide per theme (from 0.49 in light, 0.66 in dark, 0.72 in Andon light's shell), and the details a fixed step from it (+0.22, −0.23, −0.24) with 60% of the chroma, so the details hold 1.5:1 on every ground. All 124 icons have one optical size and centre, written into their files by `scripts/size-project-icons.mjs`; the ink starts at the column's edge; and by a name the mark stands in `ui/MarkSlot`, its centre on the name's centre (`--project-mark-name-centre`). The folder mark's square is 13/16 of the large mark (`--folder-mark-size`, 19.5px).",
         "section": "colors"
       },
       {
@@ -284,7 +284,7 @@
       },
       {
         "name": "The Bundled Fonts Rule",
-        "body": "Fonts are bundled OFL files in public/fonts/, served by the hive; nothing loads from the network. Fluent calm uses the system's.",
+        "body": "Fonts are bundled OFL files in public/fonts/, declared with @font-face in tokens.css and served by the hive; nothing loads from the network.",
         "section": "typography"
       },
       {
@@ -294,17 +294,17 @@
       },
       {
         "name": "The Earlier Work Folds Rule",
-        "body": "Earlier work folds to one row with a summary: a Fold Panel is Panel's frame with a head that is one button (chevron, title, a one-line summary cut with an ellipsis, two lines below 40rem), counts in mono with tabular numerals. Open, the body shows under it; which folds are open is kept in this browser (hive.openFolds). Fold rows sit closer together than panels.",
+        "body": "Earlier work folds to one row with a summary: a FoldPanel is Panel's frame with a head that is one button (chevron, title, a one-line summary cut with an ellipsis, two lines below 40rem), its counts in mono with tabular numerals; open, the body shows under it, and which folds are open is kept in this browser (hive.openFolds). Fold rows sit in .folds, closer together than panels.",
         "section": "components"
       },
       {
         "name": "The Chat Closes To A Row Rule",
-        "body": "On the stacked card page (below 60rem) the chat closes to one row: chevron, the chat's title, then \"12 messages ·\" and up to two lines of what the session does or said last. In the side layout a session's message has no box (--bubble-session-* set on the chat panel).",
+        "body": "On the stacked card page (below 60rem) the chat closes to one row, a ChatRow: chevron, the chat's title, then \"12 messages ·\" and up to two lines (one on a phone) of what the session does or said last. In the side layout, and in every chat on a phone, a session's message has no box, set through --bubble-session-* on the chat panel.",
         "section": "components"
       },
       {
         "name": "The Signature Track Rule",
-        "body": "The coupon track is every skin's signature: the card's journey as ten equal stubs. In miniature on Board tiles, mini tiles and Home entries, where a phone, and a mini tile at every width, draws a slim bar with no icons; on the desktop a mini tile's line says the lane and state in words. Only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.",
+        "body": "The coupon track is full size on the card page. A Home entry and a mini tile draw it as a slim bar without icons at every width, and a Board line as thin bars with the card's own stub standing up from them, its icon in it (a slim bar under 60rem); on the desktop a mini tile's lane line says the state in words (\"Build · Working\"); only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.",
         "section": "components"
       },
       {
@@ -319,13 +319,28 @@
       },
       {
         "name": "The Quiet Board Rule",
-        "body": "Amber is the lamp and nothing else: no amber phase bands, no needs-you tint or border on a tile, and no side rail on an error line.",
+        "body": "Amber is the lamp and nothing else: no needs-you tint or border on a tile or a Board line, and no side rail on an error line. The Board is an overview: one line per card, each one link, with no buttons.",
         "section": "colors"
       },
       {
         "name": "The New Reply Dot Rule",
-        "body": "A project chat's reply you haven't seen is a round dot in the skin's accent (--color-unread, --unread-dot-size): after Chat's word, in a folder row's lamp place while the lamp is dark, and after the chat's name in the list, which turns semibold. Never amber, never a lamp; a chat that asks shows the hand instead.",
+        "body": "A project chat's reply you haven't seen is a round dot in the skin's accent (--color-unread, --unread-dot-size), after Chat's word, in a folder row's lamp place while the lamp is dark, and after the chat's name in the list, which turns semibold; never amber, never a lamp, and a chat that asks shows the hand instead.",
         "section": "components"
+      },
+      {
+        "name": "The Hive Icon Rule",
+        "body": "The hive's icon is the comb on a Honey tile (#a16207), in the Clau kit's grammar: Borealis' 192 grid, a superellipse corner over 29% of each edge with exponent 2.9, lighter at the top-left (+0.045 lightness, +0.05 saturation), and the comb in white, its top cell frosted from 50% to 88%. scripts/hive-icons.py writes every icon file from scripts/hive-icons/symbol.svg, in fixed colours. In the page HiveMark draws the same comb in one token, --color-logo (the skin's accent; the shell's ink in Andon light's header), its frost from --logo-frost-top and --logo-frost-bottom.",
+        "section": "components"
+      },
+      {
+        "name": "The Next Step Rule",
+        "body": "A closed Home entry has one button, the one that fits it, never filled. Open, it reads from the decision down: what you decide, what helps you decide, one-line folds, then the quiet row of other actions. Its main button is the only filled one, and on a phone it stays at the window's foot. No box stands inside an entry but what you press or tick.",
+        "section": "layout"
+      },
+      {
+        "name": "The Two Homes Rule",
+        "body": "Settings' Home shows the same entries as a list in three groups (Quick answers, Read and decide, Try and land) or one at a time. A swipe moves between cards and never answers one, and buttons do all a swipe does.",
+        "section": "layout"
       }
     ],
     "dos": [
@@ -350,6 +365,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "2046260f8f392e17bb227ca7545638527a0afa45a1718a2b52c964293610402d"
+    "digest": "7fe7f0c83e24731a2d78b43cebc31f318050af09e9fda7388156f180c3601add"
   }
 }

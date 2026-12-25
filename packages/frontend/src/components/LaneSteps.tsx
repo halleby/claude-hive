@@ -36,6 +36,8 @@ interface Props {
    * behind in muted ink, the card's own in its lamp, lanes to come faint, and a skipped lane a gap.
    */
   slim?: boolean;
+  /** The miniature on a line of the Board: thin bars, with the card's own stub standing up from them, its icon in it. */
+  line?: boolean;
   /**
    * On the card page: finished lanes link to themselves, and the lane being looked back at is `viewing`
    * (docs/specs/2026-11-27-card-lane-artifacts.md). Without it, the strip only shows where the card is.
@@ -77,6 +79,7 @@ export function LaneSteps({
   current,
   compact = false,
   slim = false,
+  line = false,
   viewing = null,
   navigable = false,
   skipped = [],
@@ -99,7 +102,7 @@ export function LaneSteps({
     const mark = state ? STATE_MARK[state] : null;
     const laneName = LANES[currentIndex]?.name ?? current;
     return (
-      <ol className={styles.strip} data-slim={slim || undefined} aria-hidden="true" title={[laneName, mark?.word, hint].filter(Boolean).join(" · ")}>
+      <ol className={styles.strip} data-slim={slim || undefined} data-line={line || undefined} aria-hidden="true" title={[laneName, mark?.word, hint].filter(Boolean).join(" · ")}>
         {LANES.map((lane, index) => {
           // A skipped lane (CardSummary.skipped on a tile), behind the card or still to come, is a dashed stub struck through,
           // as on the card page.

@@ -55,7 +55,7 @@ claude-hive/
 │           │   ├── ui/        # Button, icon button, icon, segmented control, badge (the status pill), panel, chip, switch, chat bubble, text box, text field (TextField, the one-line twin of TextBox; both carry noPasswordManagers.ts's ignore attributes)
 │           │   └── ...        # Card tile, spec view with comments, mockup frame, version list
 │           └── api/           # REST client and SSE subscription
-├── .impeccable/              # config.json (design detector ignores); design.json, DESIGN.md's sidecar
+├── .impeccable/              # config.json (design detector ignores); design.json, DESIGN.md's sidecar, which holds its hash: change both together (docs/changelog/2026-12-25-design-record-changes-as-a-pair.md)
 ├── PRODUCT.md                 # The product in brief, written from CONCEPT.md, which wins where they differ
 ├── DESIGN.md                  # The design system as built: every skin's tokens per theme, components, named rules
 ├── package.json               # npm workspaces

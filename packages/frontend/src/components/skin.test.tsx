@@ -32,12 +32,14 @@ afterEach(() => {
 });
 
 describe("readSkin and storeSkin", () => {
-  it("lists the four skins in Settings' order, Andon first and the default", () => {
+  it("lists the six skins in Settings' order, Andon first and the default", () => {
     expect(SKINS.map((entry) => [entry.skin, entry.label])).toEqual([
       ["andon", "Andon"],
       ["fluent", "Fluent calm"],
       ["swiss", "Swiss precision"],
       ["legible", "Hyperlegible"],
+      ["hifi", "Hi-fi"],
+      ["munich", "Munich '72"],
     ]);
     expect(DEFAULT_SKIN).toBe("andon");
   });

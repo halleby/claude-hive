@@ -1,11 +1,12 @@
-/* The In progress column, then the list: the full frame, from gutter to gutter. */
+/* What needs you, then the projects beside it (docs/changelog/2026-12-25-home-that-leads.md): a frame no wider than reads
+   well, so a card's button stands near its words. */
 .main {
   display: grid;
-  grid-template-columns: var(--progress-col-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--progress-col-width);
   align-items: start;
   gap: var(--space-8);
   width: 100%;
-  max-width: var(--page-max-width);
+  max-width: var(--home-max-width);
   margin: 0 auto;
   padding: var(--page-gutter);
 }
@@ -20,15 +21,24 @@
   white-space: nowrap;
 }
 
-/* The entries, oldest first: rows apart in Comfortable, one joined list in Compact (Settings' Density). Each entry
-   takes its columns from here (subgrid): the toggle, the title over the track, the age, and the main action, as wide
-   as the widest one. */
+/* The groups, each with its entries. Every entry takes its columns from here (subgrid): the words, Details, and the one
+   button, as wide as the widest one. */
 .list {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto fit-content(var(--entry-action-max-width));
+  grid-template-columns: minmax(0, 1fr) auto fit-content(var(--entry-action-max-width));
   align-content: start;
-  gap: var(--home-list-gap) var(--space-3);
+  gap: var(--space-8) var(--space-3);
   min-width: 0;
+}
+
+/* The error and the folder's note, over the one card */
+.over {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--home-max-width);
+  margin: 0 auto;
+  padding: var(--page-gutter) var(--page-gutter) 0;
 }
 
 .list > .error,
@@ -49,14 +59,15 @@
   color: var(--color-stopped-text);
 }
 
-/* A small desktop window: the column and the action give way, so a title keeps room to be read. A longer button wraps. */
+/* A small desktop window: the column and the action give way first, so a title keeps room
+   (docs/changelog/2026-12-06-wider-in-progress-column.md) */
 @media (max-width: 72rem) {
   .main {
-    grid-template-columns: var(--progress-col-width-narrow) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) var(--progress-col-width-narrow);
   }
 
   .list {
-    grid-template-columns: auto minmax(0, 1fr) auto fit-content(var(--entry-action-max-width-narrow));
+    grid-template-columns: minmax(0, 1fr) auto fit-content(var(--entry-action-max-width-narrow));
   }
 }
 

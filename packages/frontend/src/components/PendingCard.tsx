@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { createPortal } from "react-dom";
 import { canChatAbout, isTalking, joinImages, type AnswerBody, type FileSource, type PendingItem } from "@hive/shared";
 import { api } from "../api/client";
 import { buildAnswers, isComplete, pickOption, typeOwnWords, type QuestionInput } from "./answers";
@@ -79,6 +80,21 @@ interface CardProps<T> {
   paused?: boolean;
 }
 
+/**
+ * What a Home entry holds for its question (docs/changelog/2026-12-25-home-that-leads.md): the picks and words, so its
+ * closed front shows and sends the same answer, and where Send and Chat about this stand when they're pinned under a
+ * thumb. `into` is null until that place is drawn.
+ */
+export interface HeldAnswer {
+  input: QuestionInput;
+  setInput: Dispatch<SetStateAction<QuestionInput>>;
+  /** Whether a picture of the answer still uploads. */
+  onBusy: (busy: boolean) => void;
+  into?: HTMLElement | null;
+}
+
+export const NO_ANSWER: QuestionInput = { picks: {}, free: {} };
+
 /** The line under a paused card's question (docs/specs/2026-12-04-pause-a-card.md). */
 export const PAUSED_QUESTION_NOTE = "The question waits until you resume the card.";
 
@@ -87,9 +103,10 @@ function PausedNote() {
 }
 
 function QuestionCard({
-  item, onError, answer: sendAnswer, placement, paused = false, onTalk,
-}: CardProps<QuestionItem> & { onTalk?: () => void }) {
-  const [input, setInput] = useState<QuestionInput>({ picks: {}, free: {} });
+  item, onError, answer: sendAnswer, placement, paused = false, onTalk, held,
+}: CardProps<QuestionItem> & { onTalk?: () => void; held?: HeldAnswer }) {
+  const own = useState<QuestionInput>(NO_ANSWER);
+  const [input, setInput] = held ? [held.input, held.setInput] : own;
   const [sending, setSending] = useState(false);
   // Each question's own words appear afresh, empty, when you pick an option; this says which field is the live one.
   const [resets, setResets] = useState<Record<string, number>>({});
@@ -98,6 +115,8 @@ function QuestionCard({
   const generations = useRef<Record<string, number>>({});
   const [uploading, setUploading] = useState<Record<string, boolean>>({});
   const waiting = Object.values(uploading).some(Boolean);
+  const tellBusy = held?.onBusy;
+  useEffect(() => tellBusy?.(waiting), [tellBusy, waiting]);
   // On a phone each option is a full-width button with its description in it.
   const phone = usePhoneWidth();
   const answers = buildAnswers(item.questions, input);
@@ -172,6 +191,45 @@ function QuestionCard({
     );
   }
 
+  const sendRow = (
+    <div className={styles.options}>
+      {waiting ? <p className={styles.hint}>{WAIT_FOR_IMAGES}</p> : null}
+      {item.offersSignoff ? (
+        <div className={styles.sendRow}>
+          <Button
+            variant="secondary"
+            disabled={!complete || sending || paused}
+            title="Send your answers. Once the review is applied, you press Sign off."
+            onClick={() => void send(false)}
+          >
+            Send
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={!complete || sending || paused}
+            title="Send your answers. Once the review is applied, the card signs off and goes to Plan."
+            onClick={() => void send(true)}
+          >
+            Send & sign off
+          </Button>
+        </div>
+      ) : (
+        <Button variant="primary" disabled={!complete || sending || paused} onClick={() => void send(false)}>
+          Send
+        </Button>
+      )}
+      {canChatAbout(item) ? (
+        <Button
+          disabled={sending || paused}
+          title="Closes the question unanswered, so you can talk it over."
+          onClick={() => void talk()}
+        >
+          Chat about this
+        </Button>
+      ) : null}
+    </div>
+  );
+
   return (
     <div className={styles.card} data-placement={placement} data-paused={paused || undefined}>
       {item.questions.map((q, n) => {
@@ -233,42 +291,7 @@ function QuestionCard({
         );
       })}
       {paused ? <PausedNote /> : null}
-      <div className={styles.options}>
-        {waiting ? <p className={styles.hint}>{WAIT_FOR_IMAGES}</p> : null}
-        {item.offersSignoff ? (
-          <div className={styles.sendRow}>
-            <Button
-              variant="secondary"
-              disabled={!complete || sending || paused}
-              title="Send your answers. Once the review is applied, you press Sign off."
-              onClick={() => void send(false)}
-            >
-              Send
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={!complete || sending || paused}
-              title="Send your answers. Once the review is applied, the card signs off and goes to Plan."
-              onClick={() => void send(true)}
-            >
-              Send & sign off
-            </Button>
-          </div>
-        ) : (
-          <Button variant="primary" disabled={!complete || sending || paused} onClick={() => void send(false)}>
-            Send
-          </Button>
-        )}
-        {canChatAbout(item) ? (
-          <Button
-            disabled={sending || paused}
-            title="Closes the question unanswered, so you can talk it over."
-            onClick={() => void talk()}
-          >
-            Chat about this
-          </Button>
-        ) : null}
-      </div>
+      {held?.into === undefined ? sendRow : held.into ? createPortal(sendRow, held.into) : null}
     </div>
   );
 }
@@ -317,6 +340,7 @@ export function PendingCard({
   commands,
   paused = false,
   onTalk,
+  held,
 }: {
   item: PendingItem;
   onError: (message: string) => void;
@@ -331,13 +355,15 @@ export function PendingCard({
   paused?: boolean;
   /** Chat about this: puts the cursor in the chat's own reply box, where it has one. */
   onTalk?: () => void;
+  /** The answer a Home entry holds, for its closed front too; left out, the question keeps its own. */
+  held?: HeldAnswer;
 }) {
   if (item.kind === "question" && isTalking(item)) {
     return <TalkBox key={item.id} item={item} onError={onError} answer={answer} placement={placement} files={files} commands={commands} paused={paused} />;
   }
   // Keyed by id so a new item starts with fresh picks.
   return item.kind === "question" ? (
-    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} onTalk={onTalk} />
+    <QuestionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} onTalk={onTalk} held={held} />
   ) : (
     <PermissionCard key={item.id} item={item} onError={onError} answer={answer} placement={placement} paused={paused} />
   );

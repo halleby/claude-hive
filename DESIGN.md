@@ -220,6 +220,98 @@ colors:
   project-dark-mint: "#a3ecd5"
   project-light-gold: "#c07b12"
   project-dark-gold: "#c4934a"
+  hifi-light-plane: "#ece6d8"
+  hifi-light-surface-1: "#fbf6ea"
+  hifi-light-surface-2: "#f2ebdb"
+  hifi-light-surface-3: "#ddd2ba"
+  hifi-light-border: "#c5b799"
+  hifi-light-border-strong: "#7c6a50"
+  hifi-light-ink: "#2b1c12"
+  hifi-light-ink-2: "#4a3626"
+  hifi-light-ink-muted: "#5d4936"
+  hifi-light-ink-faint: "#a8977c"
+  hifi-light-accent: "#5b321d"
+  hifi-light-on-accent: "#fdf3dd"
+  hifi-light-running: "#455830"
+  hifi-light-waiting: "#855000"
+  hifi-light-error: "#b32a17"
+  hifi-light-paused: "#6a3a63"
+  hifi-light-lamp-waiting: "#f5a80c"
+  hifi-light-on-lamp-waiting: "#2b1c12"
+  hifi-light-lamp-error: "#c5321c"
+  hifi-light-on-lamp-error: "#ffffff"
+  hifi-light-link: "#0d5a63"
+  hifi-light-shell: "#3f2415"
+  hifi-light-on-shell: "#f8ead0"
+  hifi-dark-plane: "#150e0a"
+  hifi-dark-surface-1: "#231810"
+  hifi-dark-surface-2: "#2c2017"
+  hifi-dark-surface-3: "#3b2b1f"
+  hifi-dark-border: "#453324"
+  hifi-dark-border-strong: "#8b7054"
+  hifi-dark-ink: "#fbeccf"
+  hifi-dark-ink-2: "#dcc7a4"
+  hifi-dark-ink-muted: "#bfa784"
+  hifi-dark-ink-faint: "#6c5641"
+  hifi-dark-accent: "#ecd2a0"
+  hifi-dark-on-accent: "#2b1c12"
+  hifi-dark-running: "#b6c48f"
+  hifi-dark-waiting: "#f5a80c"
+  hifi-dark-error: "#ef6a50"
+  hifi-dark-paused: "#d3a3cb"
+  hifi-dark-lamp-waiting: "#f5a80c"
+  hifi-dark-on-lamp-waiting: "#2b1c12"
+  hifi-dark-lamp-error: "#ef6a50"
+  hifi-dark-on-lamp-error: "#2b1c12"
+  hifi-dark-link: "#7fd0cb"
+  hifi-dark-shell: "#2c190f"
+  hifi-dark-on-shell: "#f8ead0"
+  munich-light-plane: "#e6f0f7"
+  munich-light-surface-1: "#ffffff"
+  munich-light-surface-2: "#eef5fa"
+  munich-light-surface-3: "#d3e5f1"
+  munich-light-border: "#bcd4e4"
+  munich-light-border-strong: "#5d7f98"
+  munich-light-ink: "#14294a"
+  munich-light-ink-2: "#33496a"
+  munich-light-ink-muted: "#48607f"
+  munich-light-ink-faint: "#93abc1"
+  munich-light-accent: "#14294a"
+  munich-light-on-accent: "#ffffff"
+  munich-light-running: "#296a5b"
+  munich-light-waiting: "#845600"
+  munich-light-error: "#bd3312"
+  munich-light-paused: "#5b4a9c"
+  munich-light-lamp-waiting: "#f7a600"
+  munich-light-on-lamp-waiting: "#14294a"
+  munich-light-lamp-error: "#d23d18"
+  munich-light-on-lamp-error: "#ffffff"
+  munich-light-link: "#14609c"
+  munich-light-shell: "#6fb4e0"
+  munich-light-on-shell: "#10233f"
+  munich-dark-plane: "#0c1a30"
+  munich-dark-surface-1: "#142543"
+  munich-dark-surface-2: "#1a2e51"
+  munich-dark-surface-3: "#243c66"
+  munich-dark-border: "#2a4470"
+  munich-dark-border-strong: "#6d8bb3"
+  munich-dark-ink: "#f2f8fd"
+  munich-dark-ink-2: "#c5d8ea"
+  munich-dark-ink-muted: "#9db7d0"
+  munich-dark-ink-faint: "#4f6a90"
+  munich-dark-accent: "#8ccaf0"
+  munich-dark-on-accent: "#0c1a30"
+  munich-dark-running: "#8ad4ba"
+  munich-dark-waiting: "#f7a600"
+  munich-dark-error: "#ff7f5c"
+  munich-dark-paused: "#b9a8f0"
+  munich-dark-lamp-waiting: "#f7a600"
+  munich-dark-on-lamp-waiting: "#14294a"
+  munich-dark-lamp-error: "#ff7f5c"
+  munich-dark-on-lamp-error: "#0c1a30"
+  munich-dark-link: "#8ccaf0"
+  munich-dark-shell: "#173f69"
+  munich-dark-on-shell: "#ffffff"
 typography:
   andon-head:
     fontFamily: '"Barlow Semi Condensed", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'
@@ -317,6 +409,54 @@ typography:
     fontWeight: 400
     lineHeight: 1.45
     letterSpacing: "0"
+  hifi-head:
+    fontFamily: '"Caprasimo", "Cooper Black", Georgia, serif'
+    fontSize: "22px"
+    fontWeight: 400
+    lineHeight: 1.25
+    letterSpacing: "0"
+  hifi-label:
+    fontFamily: '"Jost", "Work Sans", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "15px"
+    fontWeight: 600
+    lineHeight: 1.45
+    letterSpacing: "0"
+  hifi-body:
+    fontFamily: '"Work Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.55
+    letterSpacing: "0"
+  hifi-mono:
+    fontFamily: '"DM Mono", "Cascadia Mono", ui-monospace, "SF Mono", Menlo, monospace'
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.45
+    letterSpacing: "0"
+  munich-head:
+    fontFamily: '"Archivo", "Helvetica Neue", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "22px"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "0"
+  munich-label:
+    fontFamily: '"Archivo", "Helvetica Neue", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "14.5px"
+    fontWeight: 600
+    lineHeight: 1.45
+    letterSpacing: "0"
+  munich-body:
+    fontFamily: '"Archivo", "Helvetica Neue", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "0"
+  munich-mono:
+    fontFamily: '"IBM Plex Mono", "Cascadia Mono", ui-monospace, "SF Mono", Menlo, monospace'
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.45
+    letterSpacing: "0"
 rounded:
   andon-sm: "2px"
   andon-md: "3px"
@@ -330,6 +470,12 @@ rounded:
   legible-sm: "3px"
   legible-md: "6px"
   legible-lg: "8px"
+  hifi-sm: "3px"
+  hifi-md: "8px"
+  hifi-lg: "12px"
+  munich-sm: "0px"
+  munich-md: "0px"
+  munich-lg: "0px"
   pill: "999px"
 spacing:
   xs: "4px"
@@ -428,9 +574,9 @@ components:
 <!-- impeccable:design-map -->
 Name: Claude Hive
 Colors: primary: andon-light-accent #2b2f33; secondary: andon-light-lamp-waiting #f2b705; tertiary: andon-light-running #3b7550; neutral: andon-light-plane #e9eae6 (+1 more in the sidecar)
-Fonts: Barlow Semi Condensed (andon-head, andon-label); IBM Plex Sans (andon-body, swiss-label, swiss-body); IBM Plex Mono (andon-mono); Segoe UI Variable Display (fluent-head); Segoe UI Variable Text (fluent-label, fluent-body); Cascadia Mono (fluent-mono); Geist Mono (swiss-...
+Fonts: Barlow Semi Condensed (andon-head, andon-label); IBM Plex Sans (andon-body, swiss-label, swiss-body); IBM Plex Mono (andon-mono); Segoe UI Variable Display (fluent-head); Segoe UI Variable Text (fluent-label, fluent-body); Cascadia Mono (fluent-mono); Geist Mono (swiss-...; Caprasimo (hifi-head); Jost (hifi-label); Work Sans (hifi-body); DM Mono (hifi-mono); Archivo (munich-head, munich-label, munich-body); IBM Plex Mono (munich-mono)
 Spacing: xs 4px, sm 8px, md 12px, lg 16px, xl 24px, xxl 32px
-Radius: andon-sm 2px, andon-md 3px, andon-lg 4px, fluent-sm 2px, fluent-md 4px, fluent-lg 8px, swiss-sm 2px, swiss-md 2px, swiss-lg 2px, legible-sm 3px, legible-md 6px, legible-lg 8px, pill 999px
+Radius: andon-sm 2px, andon-md 3px, andon-lg 4px, fluent-sm 2px, fluent-md 4px, fluent-lg 8px, swiss-sm 2px, swiss-md 2px, swiss-lg 2px, legible-sm 3px, legible-md 6px, legible-lg 8px, hifi-sm 3px, hifi-md 8px, hifi-lg 12px, munich-sm 0px, munich-md 0px, munich-lg 0px, pill 999px
 North Star: "The Andon Line"
 Rules:
 - The Lit Means You Rule. What needs you (needs you, stopped) is lit as a filled lamp; what is running stays quiet.
@@ -439,8 +585,10 @@ Rules:
 - The Paused Is Grey Rule. Paused is a quiet grey from the neutral tokens (`--color-paused*`): Andon's is `#6e7378` in light and `#8a8f94` in dark, the skin's own neutral in the other skins. It never takes a lamp. Tiles mark it with the pause icon and the word "Paused"; its coupon stub is the plain current outline.
 - The Project Mark Rule. A project is marked by its mark: its icon in two tones of its colour, with no block behind it, `lg` 24px, `md` 20px or `sm` 16px, always by its name, never a stripe, a rail, a tile border or a coupon stub; a card carries the `sm` mark only when Settings' Card state ticks Project mark. The shape takes the colour's own lightness in a band 0.08 wide per theme (from 0.49 in light, 0.66 in dark, 0.72 in Andon light's shell), and the details a fixed step from it (+0.22, −0.23, −0.24) with 60% of the chroma, so the details hold 1.5:1 on every ground. All 124 icons have one optical size and centre, written into their files by `scripts/size-project-icons.mjs`; the ink starts at the column's edge; and by a name the mark stands in `ui/MarkSlot`, its centre on the name's centre (`--project-mark-name-centre`). The folder mark's square is 13/16 of the large mark (`--folder-mark-size`, 19.5px).
 - The Hive Icon Rule. The hive's icon is the comb on a Honey tile (`#a16207`), in the Clau kit's grammar: Borealis' 192 grid, a superellipse corner over 29% of each edge with exponent 2.9, lighter at the top-left (+0.045 lightness, +0.05 saturation), and the comb in white, its top cell frosted from 50% to 88%. `scripts/hive-icons.py` writes every icon file from `scripts/hive-icons/symbol.svg`, in fixed colours. In the page `HiveMark` draws the same comb in one token, `--color-logo` (the skin's accent; the shell's ink in Andon light's header), its frost from `--logo-frost-top` and `--logo-frost-bottom`.
-- The Quiet Board Rule. Amber is the lamp: no amber phase bands, no needs-you tile tint, no side rail on the error line.
-- The Signature Track Rule. The coupon track is full size on the card page and in miniature on tiles, mini tiles and Home entries, which a phone draws as a slim bar without icons; a mini tile draws the slim bar at every width, and on the desktop its lane's line says the state in words ("Build · Working"); only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.
+- The Quiet Board Rule. Amber is the lamp and nothing else: no needs-you tint or border on a tile or a Board line, and no side rail on an error line. The Board is an overview: one line per card, each one link, with no buttons.
+- The Signature Track Rule. The coupon track is full size on the card page. A Home entry and a mini tile draw it as a slim bar without icons at every width, and a Board line as thin bars with the card's own stub standing up from them, its icon in it (a slim bar under 60rem); on the desktop a mini tile's lane line says the state in words ("Build · Working"); only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.
+- The Next Step Rule. A closed Home entry has one button, the one that fits it, never filled. Open, it reads from the decision down: what you decide, what helps you decide, one-line folds, then the quiet row of other actions. Its main button is the only filled one, and on a phone it stays at the window's foot. No box stands inside an entry but what you press or tick.
+- The Two Homes Rule. Settings' Home shows the same entries as a list in three groups (Quick answers, Read and decide, Try and land) or one at a time. A swipe moves between cards and never answers one, and buttons do all a swipe does.
 - The Sentence Case Rule. Sentence case everywhere: no `text-transform`, no letter-spacing, in any skin.
 - The Bundled Fonts Rule. Fonts are bundled OFL files in `public/fonts/`, declared with `@font-face` in `tokens.css` and served by the hive; nothing loads from the network.
 - The Flat Rule. No shadow outside popovers.

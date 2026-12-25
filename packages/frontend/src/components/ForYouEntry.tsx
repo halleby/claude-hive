@@ -1,34 +1,32 @@
-import { Fragment, useCallback, useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
-  LANES, isTalking, leavesOutLine, pickVersionReason, routeSkip, type ForYouApp, type ForYouItem, type ForYouKind, type ForYouWhatYouGet, type LaneActionState,
+  LANES, isTalking, leavesOutLine, notSettled, routeSkip,
+  type ForYouItem, type ForYouKind, type LaneActionState,
 } from "@hive/shared";
-import { api, resultHref } from "../api/client";
+import { api } from "../api/client";
+import { buildAnswers, pickOption, type QuestionInput } from "./answers";
+import { ConfirmRow } from "./ConfirmRow";
 import { ResultWhat } from "./ResultParts";
-import { ago } from "./ago";
-import { Badge } from "./ui/Badge";
-import { Button } from "./ui/Button";
-import { Icon } from "./ui/Icon";
-import { SpecSays } from "./SpecSays";
-import { ProjectMark } from "./ui/ProjectMark";
-import { LaneSteps } from "./LaneSteps";
-import { STATE_ICON } from "./cardBadge";
+import { AppLine, EntryFold, MockupLine, TheIdea, TheResult, WhatYouGet, whatYouGetLabel } from "./EntryParts";
+import { EntryShell, type PaneFoot } from "./EntryShell";
 import { useForYou } from "./forYou";
 import { fromHome } from "./fromForYou";
-import { greyedReason, LANE_ACTION_CALLS, useStillAsking, type LaneActionCall } from "./laneActions";
-import { ConfirmRow } from "./ConfirmRow";
 import { hiveCommandsOf } from "./hiveCommands";
+import { bareLabel, carriesOn, frontOf, mainAction, receiptOf } from "./homeFront";
+import { HomeTryGuide } from "./HomeTryGuide";
+import { greyedReason, LANE_ACTION_CALLS, useStillAsking, type LaneActionCall } from "./laneActions";
 import { LandConfirm } from "./LandConfirm";
+import { PauseSwitch } from "./PauseSwitch";
+import { NO_ANSWER, PendingCard } from "./PendingCard";
 import { usePhoneWidth } from "./phone";
 import { useRemote } from "./remote";
-import { openMockupHref } from "./mockupLink";
-import { VersionList } from "./MockupPanel";
-import { OpenMockupLink } from "./OpenMockupLink";
-import { PauseSwitch } from "./PauseSwitch";
-import { PendingCard } from "./PendingCard";
-import { Markdown } from "./ui/Markdown";
-import { YourWords } from "./YourWords";
+import { countWords, SpecSays } from "./SpecSays";
+import { Button, ButtonAnchor } from "./ui/Button";
 import styles from "./ForYouEntry.module.css";
+
+export { opensEntry } from "./EntryShell";
+export { mainAction } from "./homeFront";
 
 const KIND_LABEL: Partial<Record<ForYouKind, string>> = {
   question: "question",
@@ -50,187 +48,52 @@ export function tagText(item: ForYouItem): string {
   return label ? `${lane} · ${label}` : lane;
 }
 
-/** A Try it entry's link to the running app, or the line that says why there's none; nothing for other entries. */
-function AppLine({ app }: { app: ForYouApp | null }) {
-  const { remote } = useRemote();
-  if (!app) return null;
-  if ("url" in app) {
-    if (remote) {
-      // A phone can't reach the card's app: say where it runs.
-      let host = app.url;
-      try {
-        host = new URL(app.url).host;
-      } catch {
-        // Not an address: show it as it is.
-      }
-      return <p className={styles.appLine}>The app runs on your desktop, at {host}.</p>;
-    }
-    return (
-      <p className={styles.app}>
-        <a href={app.url} target="_blank" rel="noreferrer">
-          {app.url}
-        </a>
-      </p>
-    );
-  }
-  return <p className={styles.appLine}>{app.line}</p>;
-}
+/** Two quick taps on the recommended answer only pick it: the press that sends is one you mean. */
+const SEND_AFTER_MS = 400;
+
+const message = (err: unknown, fallback: string): string => (err instanceof Error ? err.message : fallback);
 
 /**
- * A Mockup entry's link to the designer's current mockup, built as the card page's Mockup panel builds it, or the line
- * that says there's none yet (docs/specs/2026-11-30-mockup-entry-on-for-you-links-to-the-moc.md).
+ * A card on Home (docs/changelog/2026-12-25-home-that-leads.md). Closed, it says what it wants and holds the one button
+ * that fits it. Open, what you decide comes first, then what helps you decide, then folds, then the quiet row with the
+ * other actions. Its main button is the only filled one.
  */
-function MockupLine({ cardId, mockup, pending }: { cardId: string; mockup: ForYouItem["mockup"]; pending: boolean }) {
-  if (mockup?.current?.kind === "versions") {
-    // One link to the viewer, then a Pick per version (docs/specs/2026-12-24-one-mockup-link-with-the-versions-toggle.md).
-    // A card on Home is never paused or waiting for Claude's API.
-    return (
-      <>
-        <p className={styles.app}>
-          <OpenMockupLink cardId={cardId} mockup={mockup} />
-        </p>
-        <VersionList cardId={cardId} mockup={mockup} pick={{ reason: pickVersionReason({ pending, turnRunning: false }) }} />
-      </>
-    );
-  }
-  if (!openMockupHref(cardId, mockup)) return <p className={styles.appLine}>No mockup yet</p>;
-  return (
-    <p className={styles.app}>
-      <OpenMockupLink cardId={cardId} mockup={mockup} />
-    </p>
-  );
-}
-
-/**
- * What a Refine or Spec card will deliver, open in a grey panel: the spec's What you get, drawn as the Spec view draws
- * its Outcome, or the brief's What done looks like, listed as the brief does; or the muted line that says there's none
- * yet. Nothing for other entries (docs/specs/2026-12-01-what-you-get-on-home-s-refine-and-spec-e.md).
- */
-function WhatYouGet({ value }: { value: ForYouWhatYouGet | null }) {
-  if (!value) return null;
-  if ("line" in value) return <p className={styles.appLine}>{value.line}</p>;
-  const label = value.from === "spec" ? "What you get" : "What done looks like";
-  return (
-    <section className={styles.whatYouGet} aria-label={label}>
-      <h3 className={styles.whatYouGetLabel}>{label}</h3>
-      {/* The page look, as SpecView: the chat variant's line breaks would cut a hard-wrapped bullet. */}
-      {value.from === "spec" ? (
-        <Markdown>{value.markdown}</Markdown>
-      ) : (
-        <ul className={styles.whatYouGetList}>
-          {value.bullets.map((bullet, i) => (
-            <li key={i}>{bullet}</li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/**
- * What the card delivers and the step still owed, in the same grey panel, with Open the draft for a prepared .html file
- * (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Home).
- */
-function TheResult({ cardId, result }: { cardId: string; result: ForYouItem["result"] }) {
-  if (!result) return null;
-  const draft = result.prepared !== null && /.html?$/i.test(result.prepared) ? result.prepared : null;
-  return (
-    <section className={styles.whatYouGet} aria-label="The result">
-      <h3 className={styles.whatYouGetLabel}>The result</h3>
-      <ResultWhat what={result.what} goesTo={result.goesTo} />
-      {result.owed ? <p className={styles.ideaText}>Still owed: “{result.owed.name}”.</p> : null}
-      {draft ? (
-        <p className={styles.app}>
-          <a href={resultHref(cardId, draft)} target="_blank" rel="noopener">
-            Open the draft ↗
-          </a>
-        </p>
-      ) : null}
-    </section>
-  );
-}
-
-/** A ready idea's text, in the same grey panel: the entry is where you decide to Start it. */
-function TheIdea({ text }: { text: string | null }) {
-  if (!text) return null;
-  return (
-    <section className={styles.whatYouGet} aria-label="The idea">
-      <h3 className={styles.whatYouGetLabel}>The idea</h3>
-      <YourWords text={text} caption={{ who: "You", lane: "ideas" }}>
-        {(words) => <p className={styles.ideaText}>{words}</p>}
-      </YourWords>
-    </section>
-  );
-}
-
-/** The kinds whose collapsed row has no lane action: the answer, or the card page, comes first. */
-const NO_MAIN_ACTION: ReadonlySet<ForYouKind> = new Set<ForYouKind>(["question", "permission", "stuck", "waiting"]);
-
-/**
- * What the row's one button says for those kinds: "Answer" for a question or a permission, "Reply" for a question you
- * talk over, "See why" for a card that stopped. It opens the entry, where the question, the talk box or the reason is; it
- * isn't a lane action.
- */
-export function openLabel(item: ForYouItem): "Answer" | "Reply" | "See why" | null {
-  if (item.kind === "question" && isTalking(item.pending)) return "Reply";
-  if (item.kind === "question" || item.kind === "permission") return "Answer";
-  if (item.kind === "stuck" || item.kind === "waiting") return "See why";
-  return null;
-}
-
-/**
- * The button an entry shows on its row, collapsed and open alike (docs/specs/2026-12-04-collapsed-entries-on-home.md, The main action):
- * none for a question, a permission, a stuck card or one with nothing running; otherwise the first enabled primary
- * action, or else Try it's enabled Accept, as when a step is owed but can't run now, or Spec's enabled Review & sign
- * off, while Sign off still waits for a review. A greyed action never shows on the row: its reason is in the open entry.
- */
-export function mainAction(item: ForYouItem): LaneActionState | null {
-  if (NO_MAIN_ACTION.has(item.kind)) return null;
-  const primary = item.actions.find((action) => action.primary && action.enabled);
-  if (primary) return primary;
-  const next = item.card.lane === "tryit" ? "accept" : item.card.lane === "spec" ? "review-signoff" : null;
-  return item.actions.find((action) => action.id === next && action.enabled) ?? null;
-}
-
-/** What a click inside these doesn't open or close the entry for: they do something of their own. */
-const OWN_CLICK = "a, button, input, textarea, select, label";
-
-/**
- * Whether a click on an entry's head opens or closes it: anywhere on it, but not one meant for a link or a button in it,
- * and not the end of a text selection.
- */
-export function opensEntry(event: MouseEvent<HTMLDivElement>): boolean {
-  if (event.target instanceof Element && event.target.closest(OWN_CLICK)) return false;
-  const selection = window.getSelection();
-  return !(selection && !selection.isCollapsed && selection.toString() !== "");
-}
-
 export function ForYouEntry({
   item,
   nowMs,
   open,
   onOpenChange,
   showProject = true,
+  pane,
+  onDone,
 }: {
   item: ForYouItem;
   nowMs: number;
   /** The entry shows its body: Home holds which entries are open (useOpenEntries), so they outlive a re-mount. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** On a phone, the card's project shows small on the top line; By project leaves it out, its heading says it. */
+  /** Left out in the phone's By project, whose heading says it. */
   showProject?: boolean;
+  /** One card at a time: always open, with its buttons and Later at its foot. */
+  pane?: PaneFoot;
+  /** What a press did, once the hive took it: Home shows it in the card's place when the card is gone. */
+  onDone?: (receipt: string) => void;
 }) {
   const phone = usePhoneWidth();
+  const { remote } = useRemote();
   const location = useLocation();
   const navigate = useNavigate();
   // The card page reads this, and takes you back to this Home address, folder and all, after a lane action.
   const fromHere = fromHome(location.pathname + location.search);
-  const bodyId = useId();
   // The entry is keyed by card, so it outlives one question: an error counts only for the item it was about.
   const about = item.pending?.id ?? item.kind;
   const [failed, setFailed] = useState<{ about: string; message: string } | null>(null);
   const error = failed?.about === about ? failed.message : null;
-  const setError = (message: string) => setFailed({ about, message });
+  const setError = (text: string) => {
+    setFailed({ about, message: text });
+    // The error line is in the body.
+    onOpenChange(true);
+  };
   const { reload } = useForYou();
   const [busy, setBusy] = useState(false);
   // The same, read before the next render: two quick presses are one.
@@ -239,13 +102,33 @@ export function ForYouEntry({
   const [confirming, setConfirming] = useState<"land" | "accept-land" | null>(null);
   // An action whose session says to wait asks first, in the same row the card page draws.
   const [asking, setAsking] = useState<LaneActionState | null>(null);
-  // The confirm row or Land on main panel was opened from the row's button: it takes focus, so a second Enter presses
-  // nothing.
-  const [fromRow, setFromRow] = useState(false);
   const dropAsking = useCallback(() => setAsking(null), []);
   const actions = item.actions;
   const asked = useStillAsking(actions, asking, dropAsking);
 
+  // The answer so far, for the closed front and the open question alike; a new question starts afresh.
+  const [answer, setAnswer] = useState<{ about: string; input: QuestionInput }>({ about, input: NO_ANSWER });
+  const input = answer.about === about ? answer.input : NO_ANSWER;
+  const setInput = useCallback(
+    (next: React.SetStateAction<QuestionInput>) =>
+      setAnswer((prev) => {
+        const was = prev.about === about ? prev.input : NO_ANSWER;
+        return { about, input: typeof next === "function" ? next(was) : next };
+      }),
+    [about],
+  );
+  const [uploading, setUploading] = useState(false);
+  const pickedAt = useRef(0);
+  // The front's pick turns its button into Send, another button: the focus goes with it.
+  const focusSend = useRef(false);
+  const sendRef = useCallback((button: HTMLButtonElement | null) => {
+    if (button && focusSend.current) button.focus();
+    focusSend.current = false;
+  }, []);
+  // Where Send stands on a phone and in the pane, once it's drawn.
+  const [sendPlace, setSendPlace] = useState<HTMLElement | null>(null);
+
+  const shown = open || pane !== undefined;
   // The card moved on: Land on main's confirm row goes with the action it asks about.
   const canLand = confirming === null || actions.some((action) => action.id === confirming);
   useEffect(() => {
@@ -253,242 +136,272 @@ export function ForYouEntry({
   }, [canLand]);
 
   // Closing the entry cancels its confirm row or Land on main panel, as Cancel does: both listen for Escape on window.
+  const wasShown = useRef(shown);
   useEffect(() => {
-    if (open) return;
+    if (wasShown.current && !shown) {
+      setAsking(null);
+      setConfirming(null);
+    }
+    wasShown.current = shown;
+  }, [shown]);
+
+  // The question stood in the buttons' place, so the button that asked it is gone: a cancel puts the focus on Details, or
+  // on the title in the pane, unless the question gave it back itself.
+  const decide = useRef<HTMLDivElement>(null);
+  const cancelled = useRef(false);
+  const cancelAsked = () => {
+    cancelled.current = true;
     setAsking(null);
     setConfirming(null);
-  }, [open]);
+  };
+  useEffect(() => {
+    if (!cancelled.current) return;
+    cancelled.current = false;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    decide.current?.closest("article")?.querySelector<HTMLElement>("[data-entry-toggle], [data-entry-title]")?.focus({ preventScroll: true });
+  }, [asking, confirming]);
 
-  async function press(action: LaneActionState, confirmed = false, row = false) {
+  async function run(call: () => Promise<unknown>, receipt: string, fallback: string) {
     if (running.current) return;
-    if (action.id === "land" || action.id === "accept-land") {
-      setFromRow(row);
-      setConfirming(action.id);
-      onOpenChange(true);
-      return;
-    }
-    if (action.confirm && !confirmed) {
-      setFromRow(row);
-      setAsking(action);
-      onOpenChange(true);
-      return;
-    }
-    setAsking(null);
     running.current = true;
     setBusy(true);
     try {
-      // Start has no lane-action call of its own: it's the idea's move to Refine, as on the Ideas page.
-      if (action.id === "start") await api.moveCard(item.card.id, { lane: "refine" });
-      else await LANE_ACTION_CALLS[action.id as LaneActionCall](item.card.id);
-      reload();
+      await call();
+      onDone?.(receipt);
+      void reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Could not ${action.label.toLowerCase()}.`);
-      // The error line is in the body: a failed press from the row opens the entry to show it.
-      onOpenChange(true);
+      setError(message(err, fallback));
     } finally {
       running.current = false;
       setBusy(false);
     }
   }
 
-  const toggle = useRef<HTMLButtonElement>(null);
+  async function press(action: LaneActionState, confirmed = false) {
+    if (running.current) return;
+    if (action.id === "land" || action.id === "accept-land") {
+      setConfirming(action.id);
+      return;
+    }
+    if (action.confirm && !confirmed) {
+      setAsking(action);
+      return;
+    }
+    setAsking(null);
+    await run(
+      // Start has no lane-action call of its own: it's the idea's move to Refine, as on the Ideas page.
+      () => (action.id === "start" ? api.moveCard(item.card.id, { lane: "refine" }) : LANE_ACTION_CALLS[action.id as LaneActionCall](item.card.id)),
+      receiptOf(action.id, item),
+      `Could not ${action.label.toLowerCase()}.`,
+    );
+  }
+
   const cardPath = `/cards/${item.card.id}`;
-  const answered = item.kind === "question" || item.kind === "permission";
+  const pending = item.pending;
+  const answered = (item.kind === "question" || item.kind === "permission") && pending !== null;
   // Every entry waits for you, and a stopped card's entry says so with its own state, as its tile shows it.
   const state = item.card.state === "stopped" ? "stopped" : "needs-you";
   const main = mainAction(item);
-  const leavesOut = item.card.lane === "refine" ? leavesOutLine(routeSkip(item.card.route)) : null;
-  // The row keeps its main action when the entry opens, so the button never moves; the body's row has the others.
+  const front = frontOf(item, phone || remote);
+  // The row keeps its main action when the entry opens; the quiet row has the others.
   const others = actions.filter((action) => action !== main);
-  // Its own question is open in the body: the button waits for that answer.
-  const asks = main !== null && (confirming !== null ? confirming === main.id : asked?.id === main.id);
-  // On a phone the main action comes after what the entry wants, so an open entry keeps that line, in full, and the
-  // button stays under it.
-  const lineInHead = !open || (phone && main !== null);
-  // The project's mark by its name on an entry: when Card state ticks Project mark (global.css, data-card-mark).
-  // Home's project headings always carry it.
-  const projectMark = (
-    <span className={styles.projectMark} data-card-mark="project">
-      <ProjectMark size="sm" color={item.projectColor} icon={item.projectIcon} />
-    </span>
-  );
-  // Spec's Pause before the planner, wherever Sign off is offered: right after it, or on a phone a row of its own under
-  // it (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md, Where it shows).
+  const developer = routeSkip(item.card.route).includes("plan");
   const hasSignoff = actions.some((action) => action.id === "signoff");
-  // Only in the opened entry: on the closed row it squeezed the one action.
-  const pauseSwitch = hasSignoff && open ? (
-    <PauseSwitch
-      compact
-      cardId={item.card.id}
-      on={item.card.pauseBeforePlanner === true}
-      developer={routeSkip(item.card.route).includes("plan")}
-      className={phone ? styles.pauseRow : styles.pauseInline}
-    />
-  ) : null;
-  // A closed row says in words that its Sign off pauses, so a pause is never a surprise.
-  const pauses =
-    hasSignoff && !open && item.card.pauseBeforePlanner === true
-      ? `Pauses before the ${routeSkip(item.card.route).includes("plan") ? "developer" : "planner"}.`
-      : null;
-  const openText = open ? null : openLabel(item);
-  const reason = greyedReason(actions);
-  const line = lineInHead ? (
-    <p className={styles.line} title={item.text}>
-      {item.text}
-    </p>
-  ) : null;
-  // What the main action goes ahead with: an open entry shows Sign off's pause switch and a closed one says that it's
-  // on; and a Refine card's route says what it leaves out, so neither is pressed blind.
-  const notes = (
-    <>
-      {main?.note ? <span className={styles.leavesOut}>{main.note}</span> : null}
-      {leavesOut ? <span className={styles.leavesOut}>{leavesOut}</span> : null}
-      {pauses ? <span className={styles.leavesOut}>{pauses}</span> : null}
-    </>
-  );
-  // A question or a stopped card has no main action: its button opens the entry.
-  const rowButton = openText ? (
+  const differences = item.says?.differences ?? null;
+  const unsettled = differences ? notSettled(differences) : 0;
+  const openPoints = typeof unsettled === "number" ? unsettled : 0;
+
+  // What the main action goes ahead with, so it's never pressed blind: which Good is recommended, the lanes a Refine
+  // card's route leaves out, and a sign-off that pauses (the open entry has its switch).
+  const notes = [
+    main?.note ?? null,
+    item.card.lane === "refine" ? leavesOutLine(routeSkip(item.card.route)) : null,
+    hasSignoff && !shown && item.card.pauseBeforePlanner === true ? `Pauses before the ${developer ? "developer" : "planner"}.` : null,
+  ].filter((note): note is string => !!note);
+
+  // The one question the front can answer: picked, by the front or in the open entry, it's one press from sent.
+  const only = pending?.kind === "question" && pending.questions.length === 1 && !pending.offersSignoff && !isTalking(pending) ? pending : null;
+  const ready = only ? buildAnswers(only.questions, input) : {};
+  const readyWords = only ? ready[only.questions[0]!.question] : undefined;
+  const picked = only ? (input.picks[only.questions[0]!.question] ?? []) : [];
+
+  const openIt = (label: string) => (
     <Button
       compact
+      aria-label={`${label} “${item.card.title}”`}
       aria-expanded={false}
-      aria-controls={bodyId}
-      aria-label={`${openText} “${item.card.title}”`}
-      onClick={() => {
+      onClick={(event) => {
+        // The button goes as the entry opens: the focus moves to the toggle, which stays.
+        event.currentTarget.closest("article")?.querySelector<HTMLElement>("[data-entry-toggle]")?.focus();
         onOpenChange(true);
-        // The button goes as the entry opens: the keyboard carries on from the entry's own toggle.
-        toggle.current?.focus();
       }}
     >
-      {openText}
+      {label}
     </Button>
-  ) : main ? (
-    <>
-      <Button
-        compact
-        // A phone's button stands beside the entry's words: its own words alone, so the longest fits.
-        icon={phone ? undefined : `laneActions.${main.id}`}
-        disabled={busy || asks}
-        onClick={() => void press(main, false, true)}
-      >
-        {main.label}
-      </Button>
-      {main.id === "signoff" ? pauseSwitch : null}
-    </>
+  );
+  const actionButton = (action: LaneActionState, filled: boolean) => (
+    <Button
+      compact
+      variant={filled ? "primary" : "secondary"}
+      // A phone's button has its words alone, so the longest fits.
+      icon={phone ? undefined : `laneActions.${action.id}`}
+      disabled={busy}
+      data-main={filled || undefined}
+      onClick={() => void press(action)}
+    >
+      {action.id === "signoff" && shown && openPoints > 0 ? "Sign off as it is" : action.label}
+    </Button>
+  );
+
+  function closedFront() {
+    if (only && readyWords !== undefined) {
+      return (
+        <Button
+          ref={sendRef}
+          compact
+          variant="primary"
+          disabled={busy || uploading}
+          // Enter still held from the pick presses this button again and again: only a new press sends.
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && event.repeat) event.preventDefault();
+          }}
+          onClick={() => {
+            if (Date.now() - pickedAt.current < SEND_AFTER_MS) return;
+            void run(() => api.answer(only.id, { answers: ready }), carriesOn(item.card.lane), "Could not send the answer.");
+          }}
+        >
+          {picked.length === 1 ? `Send “${bareLabel(picked[0]!)}”` : "Send your answer"}
+        </Button>
+      );
+    }
+    if (!front) return null;
+    if (front.act === "open") return openIt(front.label);
+    if (front.act === "app") {
+      return (
+        <ButtonAnchor compact href={front.url} target="_blank" rel="noreferrer">
+          Open the app ↗
+        </ButtonAnchor>
+      );
+    }
+    if (front.act === "action") return actionButton(front.action, false);
+    return (
+      <>
+        <small className={styles.recommended}>Recommended</small>
+        <Button
+          compact
+          onClick={() => {
+            pickedAt.current = Date.now();
+            focusSend.current = true;
+            setInput((prev) => pickOption(prev, only!.questions[0]!, front.option));
+          }}
+        >
+          {front.label}
+        </Button>
+      </>
+    );
+  }
+
+  // On a phone and in the pane a question's Send stands at the foot, under your thumb; in the desktop's list it stays
+  // under the options.
+  const sendAtFoot = phone || pane !== undefined;
+  const action = shown ? (
+    answered && pending.kind === "question" && !isTalking(pending) ? (
+      sendAtFoot ? <div ref={setSendPlace} className={styles.sendPlace} /> : null
+    ) : answered || !main ? null : (
+      actionButton(main, true)
+    )
+  ) : (
+    closedFront()
+  );
+
+  const confirm = confirming ? (
+    <LandConfirm
+      card={item.card}
+      mode={confirming}
+      takeFocus
+      onClose={cancelAsked}
+      onLanded={() => {
+        setConfirming(null);
+        onDone?.(receiptOf(confirming, item));
+        void reload();
+      }}
+    />
+  ) : asked ? (
+    <ConfirmRow action={asked} busy={busy} takeFocus onConfirm={() => void press(asked, true)} onCancel={cancelAsked} />
   ) : null;
-  const actionsRow = others.length > 0 ? (
-    <div className={styles.actions}>
-      {others.map((action) => (
-        <Fragment key={action.id}>
-          <Button
-            compact
-            icon={`laneActions.${action.id}`}
-            disabled={busy || !action.enabled}
-            title={action.reason ?? undefined}
-            onClick={() => void press(action)}
-          >
-            {action.label}
-          </Button>
-          {action.id === "signoff" && !phone ? pauseSwitch : null}
-        </Fragment>
-      ))}
-      {phone && main?.id !== "signoff" ? pauseSwitch : null}
-    </div>
+
+  const whatYouGet = item.whatYouGet;
+  const get = whatYouGet && !("line" in whatYouGet) ? whatYouGet : null;
+  const getFold = get ? (
+    <EntryFold title={whatYouGetLabel(get)}>
+      <WhatYouGet value={get} bare />
+    </EntryFold>
   ) : null;
-  return (
-    <article className={styles.entry} data-kind={item.kind} data-state={state} data-open={open}>
-      {/* The entry's one toggle, for keyboards and screen readers: a click on the head does the same. */}
-      <button
-        ref={toggle}
-        type="button"
-        className={styles.toggle}
-        aria-expanded={open}
-        aria-controls={bodyId}
-        aria-label={`Details for “${item.card.title}”`}
-        title={open ? "Close this entry" : "Open this entry"}
-        onClick={() => onOpenChange(!open)}
+  const says = item.says;
+  const saysPart = (only: "retelling" | "differences") =>
+    says ? (
+      <SpecSays
+        retelling={says.retelling}
+        differences={says.differences}
+        place="home"
+        only={only}
+        partClassName={styles.whatYouGet}
+        headClassName={styles.whatYouGetLabel}
       />
-      {/* What a collapsed entry shows, and the top of an open one. Every card-state mark sits here, so each mix of Card
-          state marks draws as before in both states. */}
-      <div className={styles.head} onClick={(event) => (opensEntry(event) ? onOpenChange(!open) : undefined)}>
-        {phone && showProject ? (
-          <span className={styles.project}>
-            {projectMark}
-            {item.projectName}
-          </span>
-        ) : null}
-        <span className={styles.title}>
-          {/* Icon by title (Settings' Card state): the hand before the title; under Lit track too for a ready idea,
-              which has no track to light. */}
-          <span className={styles.stateIcon} data-card-mark="icon" data-untracked={item.card.lane === "ideas" || undefined}>
-            <Icon name={STATE_ICON[state]!} size="md" />
-          </span>
-          {/* On a phone the project sits on the top line, or in By project's heading, so the title goes alone. */}
-          {phone ? null : (
-            <>
-              {projectMark}
-              {item.projectName} ·{" "}
-            </>
-          )}
-          <Link to={cardPath} state={fromHere} className={styles.titleLink} title={item.card.title}>
-            {item.card.title}
-          </Link>
-        </span>
-        <span className={styles.ago}>{ago(item.since, nowMs)}</span>
-        {/* Where the card is, what it wants there, and one line of it: the coupon track, its own stub lit, then the lane
-            and the kind, then the line, cut: the open entry's body says it in full. An idea that's ready has no track:
-            it hasn't started, and the tag says "Ideas · ready". With Pill ticked in Card state, the tag is drawn as the
-            entry's pill. */}
-        <div className={styles.where}>
-          {item.card.lane !== "ideas" ? (
-            <LaneSteps current={item.card.lane} compact slim={phone} state={state} skipped={item.card.skipped ?? []} />
-          ) : null}
-          <Badge tone={state} className={styles.tag} data-card-mark="tag">
-            {tagText(item)}
-          </Badge>
-          {phone ? null : line}
-        </div>
-        {/* The desktop's last column: the main action, and its notes under it. On a phone, the foot: what the entry says
-            and the notes, then the button at the right end, in the same place on every entry. */}
-        {phone ? (
-          line || main?.note || leavesOut || pauses || rowButton ? (
-            <div className={styles.foot}>
-              <div className={styles.says}>
-                {line}
-                {notes}
-              </div>
-              {rowButton ? <div className={styles.main}>{rowButton}</div> : null}
-            </div>
-          ) : null
-        ) : rowButton || leavesOut || pauses ? (
-          <div className={styles.main}>
-            {rowButton}
-            {notes}
-          </div>
-        ) : null}
-      </div>
-      <div id={bodyId} className={styles.body} hidden={!open}>
-        {/* The form asks the question itself, so the line would only repeat it. */}
-        {answered && item.pending ? (
+    ) : null;
+  // A point that isn't settled, or a list that doesn't read, is what you decide; settled ones only help.
+  const decideDifferences = !answered && says !== null && says !== undefined && (typeof unsettled !== "number" || unsettled > 0);
+  // Spec's What you get helps you settle a difference; without one, reading it is the decision.
+  const beside = decideDifferences && get !== null;
+  const reason = greyedReason(actions);
+  // In Try it you test first: a result with nothing to press or look at waits in a fold under the guide.
+  const resultLater = item.kind === "try-it" && !!item.result && !item.result.owed && item.result.prepared === null;
+
+  return (
+    <EntryShell
+      kind={item.kind}
+      state={state}
+      project={{ name: item.projectName, color: item.projectColor, icon: item.projectIcon }}
+      showProject={showProject}
+      tag={tagText(item)}
+      title={item.card.title}
+      to={cardPath}
+      linkState={fromHere}
+      since={item.since}
+      nowMs={nowMs}
+      // Open, the form asks the question itself.
+      line={answered && shown ? null : item.text}
+      notes={notes}
+      track={item.card.lane === "ideas" ? null : { lane: item.card.lane, skipped: item.card.skipped ?? [] }}
+      open={open}
+      onOpenChange={onOpenChange}
+      toggleName={`Details for “${item.card.title}”`}
+      action={action}
+      asking={confirm}
+      pane={pane}
+    >
+      <div ref={decide} className={styles.decide}>
+        {answered ? (
           <PendingCard
-            item={item.pending}
+            item={pending}
             onError={setError}
             placement="entry"
             files={{ cardId: item.card.id }}
             commands={{
-              hive: hiveCommandsOf(actions, (action) => void press(action, false, true), busy),
+              hive: hiveCommandsOf(actions, (pressed) => void press(pressed), busy),
               // Only a question you talk over has a box here, and its turn takes no command of Claude Code's.
               claude: null,
               cards: { cardId: item.card.id },
             }}
+            held={{ input, setInput, onBusy: setUploading, into: sendAtFoot ? sendPlace : undefined }}
             // Chat about this closes the question, and the card page opens on the box you write in.
             answer={async (id, body) => {
               await api.answer(id, body);
               if ("talk" in body) void navigate(cardPath, { state: { ...fromHere, talk: true } });
+              else onDone?.(carriesOn(item.card.lane));
             }}
           />
-        ) : (
-          lineInHead && open ? null : <p className={styles.text}>{item.text}</p>
-        )}
+        ) : null}
         <AppLine app={item.app} />
         {item.once ? (
           <p className={styles.appLine} data-tone={item.once.alert ? "alert" : undefined}>
@@ -496,52 +409,67 @@ export function ForYouEntry({
           </p>
         ) : null}
         {/* Decided on the lane, so a Mockup card with no stored mockup still says there's none yet. */}
-        {item.card.lane === "mockup" ? <MockupLine cardId={item.card.id} mockup={item.mockup} pending={item.pending !== null} /> : null}
-        {item.says ? (
-          <SpecSays
-            retelling={item.says.retelling}
-            differences={item.says.differences}
-            place="home"
-            partClassName={styles.whatYouGet}
-            headClassName={styles.whatYouGetLabel}
-          />
-        ) : null}
-        <WhatYouGet value={item.whatYouGet} />
-        <TheResult cardId={item.card.id} result={item.result} />
+        {item.card.lane === "mockup" ? <MockupLine cardId={item.card.id} mockup={item.mockup} pending={pending !== null} /> : null}
+        {decideDifferences ? saysPart("differences") : null}
+        {!answered && !beside ? <WhatYouGet value={whatYouGet} /> : null}
+        {resultLater ? null : <TheResult cardId={item.card.id} result={item.result} />}
         <TheIdea text={item.idea ?? null} />
-        {error ? (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        ) : null}
-        {confirming ? (
-          <LandConfirm
-            card={item.card}
-            mode={confirming}
-            takeFocus={fromRow}
-            onClose={() => setConfirming(null)}
-            onLanded={() => {
-              setConfirming(null);
-              reload();
-            }}
-          />
-        ) : (
-          <>
-            {actionsRow}
-            {asked ? (
-              <ConfirmRow
-                action={asked}
-                busy={busy}
-                takeFocus={fromRow}
-                onConfirm={() => void press(asked, true)}
-                onCancel={() => setAsking(null)}
-              />
-            ) : null}
-            {/* One reason, the main action's, as the card page shows it */}
-            {reason ? <p className={styles.reason}>{reason}</p> : null}
-          </>
-        )}
       </div>
-    </article>
+      {beside ? (
+        <div className={styles.know}>
+          <WhatYouGet value={whatYouGet} />
+        </div>
+      ) : null}
+      {item.kind === "try-it" ? (
+        <HomeTryGuide cardId={item.card.id} open={shown} visit={item.since} cardPath={cardPath} linkState={fromHere} />
+      ) : null}
+      {resultLater && item.result ? (
+        <EntryFold title="The result" summary={item.result.what}>
+          <ResultWhat what={item.result.what} goesTo={item.result.goesTo} />
+        </EntryFold>
+      ) : null}
+      {answered ? (get ? getFold : <WhatYouGet value={whatYouGet} />) : null}
+      {says ? (
+        <>
+          <EntryFold title="The reviewer's retelling" summary="From the spec alone">
+            {saysPart("retelling")}
+          </EntryFold>
+          {decideDifferences ? null : (
+            <EntryFold title="Differences from the brief" summary={countWords(says.differences)}>
+              {saysPart("differences")}
+            </EntryFold>
+          )}
+        </>
+      ) : null}
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className={styles.quiet}>
+        {/* While the main action asks its question, that is the one thing to press */}
+        {(confirm ? [] : others).map((other) => (
+          <Button
+            key={other.id}
+            compact
+            variant="ghost"
+            disabled={busy || !other.enabled}
+            title={other.reason ?? undefined}
+            onClick={() => void press(other)}
+          >
+            {other.label}
+          </Button>
+        ))}
+        <Link to={cardPath} state={fromHere} className={styles.openCard}>
+          Open the card
+        </Link>
+        {/* Spec's Pause before the planner, wherever Sign off is offered (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md). */}
+        {hasSignoff ? (
+          <PauseSwitch compact cardId={item.card.id} on={item.card.pauseBeforePlanner === true} developer={developer} className={styles.pause} />
+        ) : null}
+      </div>
+      {/* One reason, the main action's, as the card page shows it */}
+      {reason ? <p className={styles.reason}>{reason}</p> : null}
+    </EntryShell>
   );
 }

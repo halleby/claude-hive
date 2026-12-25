@@ -141,8 +141,8 @@ describe("LandConfirm in a For you entry", () => {
     const row = await open();
     await ready(row);
     const before = forYou.mock.calls.length;
-    // The entry's own button waits while its question is open.
-    expect(screen.getAllByRole("button", { name: "Land on main" })[0]).toBeDisabled();
+    // The question stands in the entry's own button's place.
+    expect(screen.getAllByRole("button", { name: "Land on main" })).toEqual([within(row).getByRole("button", { name: "Land on main" })]);
     fireEvent.click(within(row).getByRole("button", { name: "Land on main" }));
     await waitFor(() => expect(land).toHaveBeenCalledWith("c1"));
     await waitFor(() => expect(forYou.mock.calls.length).toBe(before + 1));

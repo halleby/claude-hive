@@ -9,7 +9,7 @@
   margin-bottom: 0;
 }
 
-/* Skin | Theme over Density | Card state: two equal columns, so the left edges line up row to row, and one column
+/* Skin across both, then Theme | Density over Home | Card state: two equal columns, so the left edges line up row to row, and one column
    once two don't fit */
 .lookRow {
   display: grid;
@@ -23,6 +23,11 @@
   gap: var(--space-2);
 }
 
+/* Six skins read as one row */
+.wide {
+  grid-column: 1 / -1;
+}
+
 .lookLabel {
   color: var(--color-text-secondary);
   font-family: var(--font-label);
@@ -30,7 +35,7 @@
   font-weight: var(--weight-label);
 }
 
-/* The four skins, and Light, Dark and Match system: Segmented controls, which draw their own box and selected item */
+/* The six skins, and Light, Dark and Match system: Segmented controls, which draw their own box and selected item */
 .themeChoice {
   align-self: flex-start;
 }
@@ -70,7 +75,7 @@
   cursor: default;
 }
 
-/* A phone: each Look field takes the width, and a choice of four (Skin) is a list down the screen, one option a row,
+/* A phone: each Look field takes the width, and a choice of six (Skin) is a list down the screen, one option a row,
    rather than a box that wraps unevenly. Card state's rows are thumb-high */
 @media (max-width: 40rem) {
   .lookField {

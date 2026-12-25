@@ -1,6 +1,6 @@
 /**
  * How the page looks, all kept in this browser. The skin (docs/changelog/2026-12-03-skins-and-the-coupon-track-on-the-card-page.md)
- * is Andon, the default, Fluent calm, Swiss precision or Hyperlegible; `<html data-skin>` always carries one of them.
+ * is Andon, the default, Fluent calm, Swiss precision, Hyperlegible, Hi-fi or Munich '72; `<html data-skin>` always carries one of them.
  * The theme (docs/specs/2026-11-29-dark-theme-chosen-in-settings.md) is Light, Dark or Match system, and `<html
  * data-theme>` always carries the resolved "light" or "dark": Match system never reaches CSS. tokens.css keys on both.
  * The card state (docs/changelog/2026-12-05-card-state-marks-you-mix.md) is `<html data-card-marks>`, the ticked
@@ -30,7 +30,7 @@ export const LEGACY_COMPACT_KEY = "hive.boardCompact";
 export type ThemeChoice = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
-export type Skin = "andon" | "fluent" | "swiss" | "legible";
+export type Skin = "andon" | "fluent" | "swiss" | "legible" | "hifi" | "munich";
 
 /** The skins in Settings' order, with the names it shows. Andon is the default. */
 export const SKINS: readonly { skin: Skin; label: string }[] = [
@@ -38,6 +38,8 @@ export const SKINS: readonly { skin: Skin; label: string }[] = [
   { skin: "fluent", label: "Fluent calm" },
   { skin: "swiss", label: "Swiss precision" },
   { skin: "legible", label: "Hyperlegible" },
+  { skin: "hifi", label: "Hi-fi" },
+  { skin: "munich", label: "Munich '72" },
 ];
 
 export const DEFAULT_SKIN: Skin = "andon";
@@ -173,7 +175,7 @@ function applyCardPill(pill: PillStyle) {
 }
 
 /**
- * Comfortable, or Compact: Home's entries become rows, the Board fits the window and lists tighten, while what you
+ * Comfortable, or Compact: Home's entries become rows and lists tighten, while what you
  * read keeps its size (CONCEPT.md, Settings).
  */
 export type Density = "comfortable" | "compact";

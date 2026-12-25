@@ -8,7 +8,7 @@ import { HIVE_CELLS, HIVE_VIEWBOX, HiveMark } from "./HiveMark";
 
 const LIGHT = ":root";
 const DARK = ':root[data-theme="dark"]';
-const SHELL = ':root:is(:not([data-skin]), [data-skin="andon"]):not([data-theme="dark"]) [data-shell]';
+const SHELL = ':root:is(:not([data-skin]), [data-skin="andon"], [data-skin="hifi"]):not([data-theme="dark"]) [data-shell]';
 const raw = (files: Record<string, string>) => Object.values(files)[0]!;
 const tokens = raw(import.meta.glob<string>("../styles/tokens.css", { query: "?raw", import: "default", eager: true }));
 const css = raw(import.meta.glob<string>("./HiveMark.module.css", { query: "?raw", import: "default", eager: true }));
@@ -133,7 +133,7 @@ describe("HiveMark", () => {
     expect(css).not.toMatch(/style=|#[0-9a-f]{3,8}\b/i);
   });
 
-  it("takes its colour from --color-logo: the skin's accent, and the shell's ink in Andon light's header", () => {
+  it("takes its colour from --color-logo: the skin's accent, and the shell's ink in Andon light's and Hi-fi light's header", () => {
     expect(tokenValues(tokens, LIGHT, "--color-logo")).toEqual(["var(--accent)"]);
     expect(tokenValues(tokens, SHELL, "--color-logo")).toEqual(["var(--on-shell)"]);
     expect(tokenValues(tokens, LIGHT, "--logo-size")).toEqual(["20px"]);

@@ -1,0 +1,183 @@
+/* One project on the Board (docs/changelog/2026-12-25-board-as-an-overview.md): a panel with a line per card. Every line
+   has the Board's three columns (--board-columns), so the journeys stand under the lane names. */
+.project {
+  padding: 0 var(--space-6);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-6);
+  min-height: var(--board-head-height);
+}
+
+.name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-6);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.count:hover {
+  color: var(--color-link-hover);
+  text-decoration-line: underline;
+}
+
+.chevron {
+  transform: rotate(-90deg);
+  transition: transform var(--duration-fast);
+}
+
+[aria-expanded="true"] > .chevron {
+  transform: none;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* The whole line is the link, from edge to edge of the panel */
+.row {
+  display: grid;
+  grid-template-columns: var(--board-columns);
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--board-row-height);
+  margin-inline: calc(-1 * var(--space-6));
+  padding: var(--space-2) var(--space-6);
+  color: var(--color-text);
+}
+
+.row:hover {
+  background: var(--color-surface-muted);
+  text-decoration-line: none;
+}
+
+.project > .rows:last-of-type:not([hidden]) > li:last-child > .row {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.title {
+  overflow: hidden;
+  font-family: var(--font-label);
+  font-size: var(--text-control);
+  font-weight: var(--weight-label);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.track {
+  display: flex;
+  min-width: 0;
+}
+
+.state {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.row[data-state="needs-you"] > .state,
+.row[data-state="stopped"] > .state {
+  color: var(--state-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.row[data-state="paused"] > .title,
+.row[data-landed] > .title {
+  color: var(--color-text-secondary);
+}
+
+.row[data-landed] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* A small desktop window: the title and the state give way, so the lane names keep their room */
+@media (max-width: 72rem) {
+  .row {
+    grid-template-columns: var(--board-columns-narrow);
+  }
+}
+
+/* Too narrow for ten lane names (Board.module.css hides them there): the title and the state, and the track under them */
+@media (max-width: 60rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2) var(--space-4);
+    padding-block: var(--space-4);
+  }
+
+  .state {
+    grid-area: 1 / 2;
+  }
+
+  .track {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 40rem) {
+  .project {
+    padding: 0 var(--space-5);
+  }
+
+  .head {
+    padding-block: var(--space-3);
+  }
+
+  .count {
+    min-height: var(--target-touch);
+  }
+
+  .row {
+    margin-inline: calc(-1 * var(--space-5));
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .title {
+    font-size: var(--text-base);
+  }
+}

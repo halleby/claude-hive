@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { FolderNote } from "../components/FolderNote";
 import { Header } from "../components/Header";
-import { HomeEntry } from "../components/HomeEntry";
+import { HomeGroups } from "../components/HomeGroups";
+import { useHomeLayout } from "../components/homeLayout";
+import { useReceipts } from "../components/homeReceipt";
 import { InProgressColumn } from "../components/InProgressColumn";
 import { useCardsInProgress } from "../components/cardsInProgress";
 import { entryKey, entryProject, useForYou } from "../components/forYou";
 import { useHomeFolder } from "../components/homeFolder";
 import { RestartLine } from "../components/RestartLine";
+import { OneAtATime } from "../components/OneAtATime";
 import { PhoneHome } from "../components/PhoneHome";
 import { usePhoneWidth } from "../components/phone";
 import { useOpenEntries } from "../components/openEntries";
@@ -16,7 +19,8 @@ import type { NextIdea } from "@hive/shared";
 import styles from "./ForYou.module.css";
 
 export function ForYou() {
-  const { entries, error } = useForYou();
+  const { entries, error, loaded } = useForYou();
+  const { layout } = useHomeLayout();
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -56,6 +60,9 @@ export function ForYou() {
     [entries, shownIds],
   );
 
+  // The last press's receipt, held here for the list and the one card alike.
+  const receipts = useReceipts(listed);
+
   // Each project's first idea in Next, for its heading (docs/changelog/2026-12-12-up-next.md). Next itself has its own
   // page (docs/specs/2026-12-12-next-on-its-own-page.md).
   const next = useNext();
@@ -75,7 +82,54 @@ export function ForYou() {
           openEntries={openEntries}
           board={board}
           next={nextByProject}
+          receipts={receipts}
         />
+      </>
+    );
+  }
+  const errorLine = error ? (
+    <p className={styles.error} role="alert">
+      {error}
+    </p>
+  ) : null;
+  const folderNote = home.folder ? (
+    <FolderNote
+      className={styles.folderNote}
+      name={home.folder.folder.name}
+      outsideEntries={home.outsideEntries}
+      empty={listed.length === 0}
+    />
+  ) : null;
+  const waiting = new Set(listed.map(entryKey));
+  const column = <InProgressColumn board={board} next={nextByProject} waiting={waiting} inside={layout === "one"} />;
+  if (layout === "one") {
+    // Inside a folder only its own cards count: another project's waiting card isn't in `waiting`, and isn't working.
+    const working = board.groups
+      .filter((group) => !shownIds || shownIds.has(group.project.id))
+      .flatMap((group) => group.cards)
+      .filter((card) => !waiting.has(card.id) && !card.paused).length;
+    return (
+      <>
+        <Header />
+        <RestartLine />
+        <main>
+          <h1 className={styles.hidden}>Home</h1>
+          {errorLine || folderNote ? (
+            <div className={styles.over}>
+              {errorLine}
+              {folderNote}
+            </div>
+          ) : null}
+          <OneAtATime
+            entries={listed}
+            nowMs={nowMs}
+            openEntries={openEntries}
+            receipts={receipts}
+            working={working}
+            loaded={loaded}
+            aside={column}
+          />
+        </main>
       </>
     );
   }
@@ -85,25 +139,12 @@ export function ForYou() {
       <RestartLine />
       <main className={styles.main}>
         <h1 className={styles.hidden}>Home</h1>
-        <InProgressColumn board={board} next={nextByProject} />
         <div className={styles.list}>
-          {error ? (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
-          ) : null}
-          {home.folder ? (
-            <FolderNote
-              className={styles.folderNote}
-              name={home.folder.folder.name}
-              outsideEntries={home.outsideEntries}
-              empty={listed.length === 0}
-            />
-          ) : null}
-          {listed.map((entry) => (
-            <HomeEntry key={entryKey(entry)} entry={entry} nowMs={nowMs} openEntries={openEntries} />
-          ))}
+          {errorLine}
+          {folderNote}
+          <HomeGroups entries={listed} nowMs={nowMs} openEntries={openEntries} receipts={receipts} />
         </div>
+        {column}
       </main>
     </>
   );

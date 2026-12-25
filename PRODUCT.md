@@ -51,8 +51,8 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 
 ## Capabilities and Constraints
 
-- Views: Home (everything waiting for you, each entry one row until a click opens it; a folder of projects is one row
-  that opens Home for that folder alone, and the folder rows come first, then a hairline, then the loose projects), Board (by lane or by project), Next (the ideas to start next, in an order
+- Views: Home (everything waiting for you, as a list in three groups or one card at a time, each entry with its one main button and closed until a click opens it; a folder of projects is one row
+  that opens Home for that folder alone, and the folder rows come first, then a hairline, then the loose projects), Board (an overview: one line per card, grouped by project), Next (the ideas to start next, in an order
   Claude ranks, which Auto mode can start by itself, and work the repos list that no idea covers yet, which becomes an
   idea only when the owner adds it), the card page (the chat beside what the lane produces), Ideas, project chats, History, Sessions, Tokens, Usage (the plan's
   windows and their pace, the last known usage of every subscription, and a history of every Claude Code session on
@@ -66,8 +66,8 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 - The repo is public: anything bundled, such as a font, an icon or an image, must be licensed for redistribution.
 - The look changes through tokens, never component by component: raw values live only in
   `packages/frontend/src/styles/tokens.css`, and `styles/rules.test.ts` enforces DESIGN-PRINCIPLES.md's styling rules.
-- The page is skinnable: Settings picks one of four skins (one is the default), Light or Dark, Comfortable or Compact
-  (Compact tightens lists and the Board; what the owner reads keeps its size), and which marks show a card's state. Every
+- The page is skinnable: Settings picks one of six skins (one is the default), Light or Dark, Comfortable or Compact
+  (Compact tightens lists; what the owner reads keeps its size), and which marks show a card's state. Every
   skin shares one structure and differs only in token values. CONCEPT.md's Settings names them, and DESIGN.md records
   them.
 - Before the owner signs off a spec, two short reads sit above it: the blind reviewer's retelling of the spec, written from the spec alone, and the spec's list of points where it decides differently from the brief, each settled or not. A difference the owner hasn't settled stops Review & sign off and Send & sign off from signing off by themselves. Sign off stays the owner's.

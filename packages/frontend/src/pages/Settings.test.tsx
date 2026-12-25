@@ -237,9 +237,9 @@ describe("Theme panel", () => {
   it("notes that Light and Dark are kept in this browser", async () => {
     await show();
     await userEvent.click(screen.getByRole("button", { name: "Light" }));
-    expect(screen.getByText("Kept in this browser, like the board's layout.")).toBeInTheDocument();
+    expect(screen.getByText("Kept in this browser.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Dark" }));
-    expect(screen.getByText("Kept in this browser, like the board's layout.")).toBeInTheDocument();
+    expect(screen.getByText("Kept in this browser.")).toBeInTheDocument();
   });
 
   it("says what macOS is now under Match system, live", async () => {

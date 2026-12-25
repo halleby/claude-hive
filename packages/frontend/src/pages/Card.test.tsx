@@ -804,7 +804,7 @@ describe("back to For you after a lane action", () => {
     expect(screen.getByRole("heading", { name: "Product owner" })).toBeInTheDocument();
     await act(async () => reloaded.resolve({ items: [] }));
     expect(where()).toBe("/");
-    const list = document.querySelector("main > div:last-child")!;
+    const list = document.querySelector("main > div")!;
     expect(list.children).toHaveLength(0);
     expect(screen.queryByText(/Nothing is waiting/)).toBeNull();
     expect(screen.queryByText("m · T")).toBeNull();
@@ -828,7 +828,7 @@ describe("back to For you after a lane action", () => {
       await act(async () => fireEvent.click(laneBar().getByRole("button", { name: "Review" })));
       await waitFor(() => expect(where()).toBe("/"));
       expect(forYou).toHaveBeenCalledTimes(2);
-      const list = document.querySelector("main > div:last-child")!;
+      const list = document.querySelector("main > div")!;
       expect(list.children).toHaveLength(0);
       expect(screen.queryByText(/Nothing is waiting/)).toBeNull();
       cleanup();

@@ -1,6 +1,7 @@
 /*
- * The hive's look is four skins (docs/changelog/2026-12-03-skins-and-the-coupon-track-on-the-card-page.md): Andon, the
- * default, Fluent calm, Swiss precision and Hyperlegible, each with a light and a dark version. A skin changes token
+ * The hive's look is six skins (docs/changelog/2026-12-03-skins-and-the-coupon-track-on-the-card-page.md,
+ * docs/changelog/2026-12-25-hi-fi-and-munich-72.md): Andon, the default, Fluent calm, Swiss precision, Hyperlegible, Hi-fi
+ * and Munich '72, each with a light and a dark version. A skin changes token
  * values only, never a component's CSS. This file has three layers:
  *
  * 1. The primitives, under the names the cockpit's Instrument look gave them (and a few the skins added: the shell, the
@@ -234,6 +235,150 @@
   font-display: swap;
   src: url("/fonts/atkinson-hyperlegible-mono/atkinson-hyperlegible-mono-latin-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Caprasimo";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/caprasimo/caprasimo-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Caprasimo";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/caprasimo/caprasimo-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Jost";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/jost/jost-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Jost";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/jost/jost-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Work Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/work-sans/work-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Work Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/work-sans/work-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Work Sans";
+  font-style: italic;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/work-sans/work-sans-italic-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Work Sans";
+  font-style: italic;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/work-sans/work-sans-italic-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/dm-mono/dm-mono-400-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/dm-mono/dm-mono-400-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/dm-mono/dm-mono-500-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/dm-mono/dm-mono-500-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/archivo/archivo-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/archivo/archivo-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Archivo";
+  font-style: italic;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/archivo/archivo-italic-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Archivo";
+  font-style: italic;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/archivo/archivo-italic-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 /* Layer 1, Andon's light version. The marker comment under this one keeps the Instrument's words because
@@ -551,6 +696,8 @@
   --waits-title-min: 96px;
   /* The focus ring stands this far off what it rings, so it never reads as a border (or as picked) */
   --focus-offset: 2px;
+  /* What you press, until you let go (global.css) */
+  --press-opacity: 0.6;
   /* A line icon (ui/Icon, the only reader): 16px beside 13px words, 14px beside 11px words, in a small button, a
      pill and the lane steps, and 12px in a small pill */
   --icon-size: 16px;
@@ -594,6 +741,13 @@
   /* Layout */
   --project-col-width: 220px;
   /* By lane's project column, at the board's left edge, and in Compact */
+  /* The Board's lines (docs/changelog/2026-12-25-board-as-an-overview.md): the title, the journey, the state in words */
+  --board-columns: minmax(0, 20rem) minmax(0, 1fr) 9rem;
+  --board-columns-narrow: minmax(0, 13rem) minmax(0, 1fr) 8.5rem;
+  --board-head-height: 46px;
+  --board-row-height: 40px;
+  --board-stub-height: 22px;
+  --board-bar-height: 6px;
   --board-project-col-width: 168px;
   --lane-width: 210px;
   --project-col-width-compact: 150px;
@@ -663,11 +817,17 @@
   --chat-draft-field-min-height: 80px;
   /* How tall a chat's reply field grows with what you write before it scrolls */
   --chat-reply-max-height: 40vh;
-  /* Home's In progress column, left of the list (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md): enough for
+  /* Home's In progress column, beside the list (docs/specs/2026-11-29-cards-in-progress-beside-for-you.md): enough for
      a heading as long as "remarkable-sketcher" with Chat, Ideas with a count and the fold chevron on one line in every
      skin, while the column scrolls (docs/changelog/2026-12-06-wider-in-progress-column.md), and no more */
   --progress-col-width: 26rem;
   --progress-col-width-narrow: 20rem;
+  /* Home's list, or a card read alone, with its column (docs/changelog/2026-12-25-home-that-leads.md) */
+  --home-max-width: 84rem;
+  /* What stands over a card read alone on the desktop: the header's one row */
+  --home-desk-header: calc(var(--control-height) + var(--space-2) + var(--border-width));
+  /* "10 of 12" on one line, so the pager's arrows keep their places */
+  --home-pager-width: 5rem;
   /* The most lines a mini tile's title takes in For you's In progress column */
   --mini-tile-title-lines: 2;
 
@@ -1125,9 +1285,9 @@
  * its green and half the secondary ink, never as loud as a state that wants you.
  */
 
-/* Andon's light version keeps a graphite shell over a light page: the header (it carries data-shell) is an island in
-   Andon's dark values, its menus and its New idea form included. */
-:root:is(:not([data-skin]), [data-skin="andon"]):not([data-theme="dark"]) [data-shell] {
+/* Andon's light version keeps a graphite shell over a light page, and Hi-fi's a walnut one: the header (it carries
+   data-shell) is an island in dark values, its menus and its New idea form included. */
+:root:is(:not([data-skin]), [data-skin="andon"], [data-skin="hifi"]):not([data-theme="dark"]) [data-shell] {
   --color-scheme: dark;
   --color-page: var(--shell-field);
   --color-surface: var(--shell-2);
@@ -1181,9 +1341,46 @@
   --shadow-popover: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 30px -12px rgba(0, 0, 0, 0.6);
 }
 
+/* Munich '72's light version has a sky-blue header with navy words. What opens from it is a paler blue, so the island
+   stays a light one. */
+:root[data-skin="munich"]:not([data-theme="dark"]) [data-shell] {
+  --color-page: var(--shell-field);
+  --color-surface: var(--shell-2);
+  --color-surface-muted: var(--shell-2);
+  --color-popover-bg: var(--shell-2);
+  --color-popover-hover: var(--shell-3);
+  --color-row-hover: var(--shell-3);
+  --color-selected-bg: var(--shell-3);
+  --color-selected-text: var(--on-shell);
+  --color-picked-bg: var(--shell-3);
+  --color-picked-border: var(--on-shell);
+  --project-mark-shape-lightness: 0.42;
+  --project-mark-tint-offset: 0.27;
+  --color-border: var(--shell-line);
+  --color-border-strong: var(--shell-line-strong);
+  --color-text: var(--on-shell);
+  --color-text-secondary: var(--on-shell-2);
+  --color-text-muted: var(--on-shell-2);
+  --color-text-subtle: var(--on-shell-2);
+  --color-faint: var(--shell-line-strong);
+  --color-accent-text: var(--on-shell);
+  --color-link: var(--shell-link);
+  --color-link-hover: var(--shell-link);
+  --color-focus: var(--on-shell);
+  --color-needs-you-text: color-mix(in srgb, var(--color-needs-you) 30%, var(--on-shell));
+  --color-stopped-text: color-mix(in srgb, var(--color-stopped) 45%, var(--on-shell));
+  --color-working-text: var(--on-shell);
+  --color-done-text: var(--on-shell-2);
+  --color-usage-track: var(--shell-3);
+  --color-usage-normal: var(--on-shell);
+  --color-usage-normal-text: var(--on-shell);
+  --color-usage-critical-text: color-mix(in srgb, var(--color-stopped) 45%, var(--on-shell));
+  --color-logo: var(--on-shell);
+}
+
 /* …and off the island again: New idea's sheet on a phone covers most of the page, so it takes the page's own colours
    back, as layer 2 gives them. */
-:root:is(:not([data-skin]), [data-skin="andon"]):not([data-theme="dark"]) [data-shell] [data-page-colors] {
+:root:is(:not([data-skin]), [data-skin="andon"], [data-skin="hifi"], [data-skin="munich"]):not([data-theme="dark"]) [data-shell] [data-page-colors] {
   --color-scheme: light;
   --color-page: var(--plane);
   --color-surface: var(--surface-1);
@@ -1531,4 +1728,218 @@
   --knob: #9aa1ab;
   --knob-on: #0b1020;
   --group-bg: rgba(255, 255, 255, 0.022);
+}
+
+/* Hi-fi: a walnut amplifier of the 1970s. A walnut shell over paper cream, amber dial lamps, headings in Caprasimo's
+   soft slab, labels in Jost, Work Sans to read in, DM Mono for figures; links and focus in dial teal */
+:root[data-skin="hifi"] {
+  --face-ui: "Work Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --face-label: "Jost", "Work Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --face-head: "Caprasimo", "Cooper Black", Georgia, serif;
+  --face-mono: "DM Mono", "Cascadia Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --fw-label: 600;
+  --fw-head: 400;
+  --fs-1: 12.5px;
+  --fs-2: 14px;
+  --fs-3: 18px;
+  --fs-4: 22px;
+  --fs-5: 27px;
+  --fs-6: 34px;
+  --fs-read: 15px;
+  --lh-read: 1.55;
+  --fs-control: 15px;
+  --r-1: 3px;
+  --r-2: 8px;
+  --r-3: 12px;
+
+  --plane: #ece6d8;
+  --surface-1: #fbf6ea;
+  --surface-2: #f2ebdb;
+  --surface-3: #ddd2ba;
+  --border: #c5b799;
+  --border-strong: #7c6a50;
+  --ink: #2b1c12;
+  --ink-2: #4a3626;
+  --ink-muted: #5d4936;
+  --ink-faint: #a8977c;
+  --accent: #5b321d;
+  --accent-soft: rgba(91, 50, 29, 0.1);
+  --on-accent: #fdf3dd;
+  /* Working: halfway between the skin's green (#3f7a3a) and its secondary ink (#4a3626), as the browser mixes them */
+  --st-running: #455830;
+  --st-waiting: #855000;
+  --st-idle: #6f6252;
+  --st-error: #b32a17;
+  --st-ended: #6f6252;
+  --st-paused: #6a3a63;
+  --lamp-waiting: #f5a80c;
+  --on-lamp-waiting: #2b1c12;
+  --lamp-error: #c5321c;
+  --on-lamp-error: #ffffff;
+  --shell: #3f2415;
+  --shell-2: #52311f;
+  --shell-3: #69432d;
+  --shell-field: #2c190f;
+  --on-shell: #f8ead0;
+  --on-shell-2: #d9c09c;
+  --shell-line: #69432d;
+  --shell-line-strong: #a88460;
+  --shell-link: #ffd58a;
+  --link: #0d5a63;
+  --focus: #0d5a63;
+  --shadow: 0 1px 2px rgba(43, 28, 18, 0.12), 0 10px 28px -12px rgba(43, 28, 18, 0.4);
+  --row-hover: rgba(43, 28, 18, 0.045);
+  --knob: #fdf3dd;
+  --knob-on: #fdf3dd;
+  --group-bg: rgba(43, 28, 18, 0.045);
+}
+
+:root[data-skin="hifi"][data-theme="dark"] {
+  --plane: #150e0a;
+  --surface-1: #231810;
+  --surface-2: #2c2017;
+  --surface-3: #3b2b1f;
+  --border: #453324;
+  --border-strong: #8b7054;
+  --ink: #fbeccf;
+  --ink-2: #dcc7a4;
+  --ink-muted: #bfa784;
+  --ink-faint: #6c5641;
+  --accent: #ecd2a0;
+  --accent-soft: rgba(236, 210, 160, 0.1);
+  --on-accent: #2b1c12;
+  /* Working: halfway between the skin's green (#8fc07a) and its secondary ink (#dcc7a4), as the browser mixes them */
+  --st-running: #b6c48f;
+  --st-waiting: #f5a80c;
+  --st-idle: #a08b70;
+  --st-error: #ef6a50;
+  --st-ended: #a08b70;
+  --st-paused: #d3a3cb;
+  --lamp-waiting: #f5a80c;
+  --on-lamp-waiting: #2b1c12;
+  --lamp-error: #ef6a50;
+  --on-lamp-error: #2b1c12;
+  --shell: #2c190f;
+  --shell-2: #3f2415;
+  --shell-3: #52311f;
+  --shell-field: #150e0a;
+  --on-shell: #f8ead0;
+  --on-shell-2: #d9c09c;
+  --shell-line: #52311f;
+  --shell-line-strong: #a88460;
+  --shell-link: #7fd0cb;
+  --link: #7fd0cb;
+  --focus: #7fd0cb;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 30px -12px rgba(0, 0, 0, 0.7);
+  --row-hover: rgba(251, 236, 207, 0.035);
+  --knob: #dcc7a4;
+  --knob-on: #2b1c12;
+  --group-bg: rgba(251, 236, 207, 0.025);
+}
+
+/* Munich '72: the sky blue and white of the 1972 Games' signs. Square corners, one face, Archivo, for everything but
+   figures, navy ink and a sun-yellow lamp */
+:root[data-skin="munich"] {
+  --face-ui: "Archivo", "Helvetica Neue", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --face-label: "Archivo", "Helvetica Neue", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --face-head: "Archivo", "Helvetica Neue", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --face-mono: "IBM Plex Mono", "Cascadia Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --fw-label: 600;
+  --fw-head: 700;
+  --fs-1: 12.5px;
+  --fs-2: 14px;
+  --fs-3: 17px;
+  --fs-4: 22px;
+  --fs-5: 28px;
+  --fs-6: 36px;
+  --fs-read: 15px;
+  --lh-read: 1.5;
+  --fs-control: 14.5px;
+  --r-1: 0px;
+  --r-2: 0px;
+  --r-3: 0px;
+
+  --plane: #e6f0f7;
+  --surface-1: #ffffff;
+  --surface-2: #eef5fa;
+  --surface-3: #d3e5f1;
+  --border: #bcd4e4;
+  --border-strong: #5d7f98;
+  --ink: #14294a;
+  --ink-2: #33496a;
+  --ink-muted: #48607f;
+  --ink-faint: #93abc1;
+  --accent: #14294a;
+  --accent-soft: rgba(98, 168, 218, 0.2);
+  --on-accent: #ffffff;
+  /* Working: halfway between the skin's green (#1f8a4c) and its secondary ink (#33496a), as the browser mixes them */
+  --st-running: #296a5b;
+  --st-waiting: #845600;
+  --st-idle: #5d7288;
+  --st-error: #bd3312;
+  --st-ended: #5d7288;
+  --st-paused: #5b4a9c;
+  --lamp-waiting: #f7a600;
+  --on-lamp-waiting: #14294a;
+  --lamp-error: #d23d18;
+  --on-lamp-error: #ffffff;
+  --shell: #6fb4e0;
+  --shell-2: #e4f2fb;
+  --shell-3: #c3e0f3;
+  --shell-field: #ffffff;
+  --on-shell: #10233f;
+  --on-shell-2: #1d3a5e;
+  --shell-line: #4d94c6;
+  --shell-line-strong: #2a5a82;
+  --shell-link: #10233f;
+  --link: #14609c;
+  --focus: #14609c;
+  --shadow: 0 1px 2px rgba(20, 41, 74, 0.1), 0 10px 28px -12px rgba(20, 41, 74, 0.35);
+  --row-hover: rgba(20, 41, 74, 0.04);
+  --knob: #ffffff;
+  --knob-on: #ffffff;
+  --group-bg: rgba(98, 168, 218, 0.1);
+}
+
+:root[data-skin="munich"][data-theme="dark"] {
+  --plane: #0c1a30;
+  --surface-1: #142543;
+  --surface-2: #1a2e51;
+  --surface-3: #243c66;
+  --border: #2a4470;
+  --border-strong: #6d8bb3;
+  --ink: #f2f8fd;
+  --ink-2: #c5d8ea;
+  --ink-muted: #9db7d0;
+  --ink-faint: #4f6a90;
+  --accent: #8ccaf0;
+  --accent-soft: rgba(140, 202, 240, 0.14);
+  --on-accent: #0c1a30;
+  /* Working: halfway between the skin's green (#4fd08a) and its secondary ink (#c5d8ea), as the browser mixes them */
+  --st-running: #8ad4ba;
+  --st-waiting: #f7a600;
+  --st-idle: #8aa2bd;
+  --st-error: #ff7f5c;
+  --st-ended: #8aa2bd;
+  --st-paused: #b9a8f0;
+  --lamp-waiting: #f7a600;
+  --on-lamp-waiting: #14294a;
+  --lamp-error: #ff7f5c;
+  --on-lamp-error: #0c1a30;
+  --shell: #173f69;
+  --shell-2: #1d4c7c;
+  --shell-3: #266199;
+  --shell-field: #0c1a30;
+  --on-shell: #ffffff;
+  --on-shell-2: #d3e8f7;
+  --shell-line: #2c6194;
+  --shell-line-strong: #7fb0d8;
+  --shell-link: #a9d8f7;
+  --link: #8ccaf0;
+  --focus: #8ccaf0;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px -14px rgba(0, 0, 0, 0.7);
+  --row-hover: rgba(255, 255, 255, 0.03);
+  --knob: #9db7d0;
+  --knob-on: #0c1a30;
+  --group-bg: rgba(140, 202, 240, 0.045);
 }

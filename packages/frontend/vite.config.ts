@@ -1,8 +1,10 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import { hoverOnlyWithMouse } from "./hoverOnlyWithMouse.ts";
 
 export default defineConfig({
   plugins: [react()],
+  css: { postcss: { plugins: hoverOnlyWithMouse } },
   server: {
     port: 5173,
     proxy: {

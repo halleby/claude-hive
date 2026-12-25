@@ -31,7 +31,7 @@
           (choice !== "light" && !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches));
         var root = document.documentElement;
         root.dataset.theme = dark ? "dark" : "light";
-        root.dataset.skin = skin === "fluent" || skin === "swiss" || skin === "legible" ? skin : "andon";
+        root.dataset.skin = ["fluent", "swiss", "legible", "hifi", "munich"].includes(skin) ? skin : "andon";
         // The ticked marks in Settings' order, built only from known tokens. While none are stored, the old Card state
         // pick decides. A mix with no state mark (Project mark alone) gets Lit track.
         var order = ["track", "icon", "rail", "pill", "project"];

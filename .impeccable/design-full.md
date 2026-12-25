@@ -223,6 +223,98 @@ colors:
   project-sage: "#7e9c83"
   project-slate: "#8796ab"
   project-stone: "#9a948d"
+  hifi-light-plane: "#ece6d8"
+  hifi-light-surface-1: "#fbf6ea"
+  hifi-light-surface-2: "#f2ebdb"
+  hifi-light-surface-3: "#ddd2ba"
+  hifi-light-border: "#c5b799"
+  hifi-light-border-strong: "#7c6a50"
+  hifi-light-ink: "#2b1c12"
+  hifi-light-ink-2: "#4a3626"
+  hifi-light-ink-muted: "#5d4936"
+  hifi-light-ink-faint: "#a8977c"
+  hifi-light-accent: "#5b321d"
+  hifi-light-on-accent: "#fdf3dd"
+  hifi-light-running: "#455830"
+  hifi-light-waiting: "#855000"
+  hifi-light-error: "#b32a17"
+  hifi-light-paused: "#6a3a63"
+  hifi-light-lamp-waiting: "#f5a80c"
+  hifi-light-on-lamp-waiting: "#2b1c12"
+  hifi-light-lamp-error: "#c5321c"
+  hifi-light-on-lamp-error: "#ffffff"
+  hifi-light-link: "#0d5a63"
+  hifi-light-shell: "#3f2415"
+  hifi-light-on-shell: "#f8ead0"
+  hifi-dark-plane: "#150e0a"
+  hifi-dark-surface-1: "#231810"
+  hifi-dark-surface-2: "#2c2017"
+  hifi-dark-surface-3: "#3b2b1f"
+  hifi-dark-border: "#453324"
+  hifi-dark-border-strong: "#8b7054"
+  hifi-dark-ink: "#fbeccf"
+  hifi-dark-ink-2: "#dcc7a4"
+  hifi-dark-ink-muted: "#bfa784"
+  hifi-dark-ink-faint: "#6c5641"
+  hifi-dark-accent: "#ecd2a0"
+  hifi-dark-on-accent: "#2b1c12"
+  hifi-dark-running: "#b6c48f"
+  hifi-dark-waiting: "#f5a80c"
+  hifi-dark-error: "#ef6a50"
+  hifi-dark-paused: "#d3a3cb"
+  hifi-dark-lamp-waiting: "#f5a80c"
+  hifi-dark-on-lamp-waiting: "#2b1c12"
+  hifi-dark-lamp-error: "#ef6a50"
+  hifi-dark-on-lamp-error: "#2b1c12"
+  hifi-dark-link: "#7fd0cb"
+  hifi-dark-shell: "#2c190f"
+  hifi-dark-on-shell: "#f8ead0"
+  munich-light-plane: "#e6f0f7"
+  munich-light-surface-1: "#ffffff"
+  munich-light-surface-2: "#eef5fa"
+  munich-light-surface-3: "#d3e5f1"
+  munich-light-border: "#bcd4e4"
+  munich-light-border-strong: "#5d7f98"
+  munich-light-ink: "#14294a"
+  munich-light-ink-2: "#33496a"
+  munich-light-ink-muted: "#48607f"
+  munich-light-ink-faint: "#93abc1"
+  munich-light-accent: "#14294a"
+  munich-light-on-accent: "#ffffff"
+  munich-light-running: "#296a5b"
+  munich-light-waiting: "#845600"
+  munich-light-error: "#bd3312"
+  munich-light-paused: "#5b4a9c"
+  munich-light-lamp-waiting: "#f7a600"
+  munich-light-on-lamp-waiting: "#14294a"
+  munich-light-lamp-error: "#d23d18"
+  munich-light-on-lamp-error: "#ffffff"
+  munich-light-link: "#14609c"
+  munich-light-shell: "#6fb4e0"
+  munich-light-on-shell: "#10233f"
+  munich-dark-plane: "#0c1a30"
+  munich-dark-surface-1: "#142543"
+  munich-dark-surface-2: "#1a2e51"
+  munich-dark-surface-3: "#243c66"
+  munich-dark-border: "#2a4470"
+  munich-dark-border-strong: "#6d8bb3"
+  munich-dark-ink: "#f2f8fd"
+  munich-dark-ink-2: "#c5d8ea"
+  munich-dark-ink-muted: "#9db7d0"
+  munich-dark-ink-faint: "#4f6a90"
+  munich-dark-accent: "#8ccaf0"
+  munich-dark-on-accent: "#0c1a30"
+  munich-dark-running: "#8ad4ba"
+  munich-dark-waiting: "#f7a600"
+  munich-dark-error: "#ff7f5c"
+  munich-dark-paused: "#b9a8f0"
+  munich-dark-lamp-waiting: "#f7a600"
+  munich-dark-on-lamp-waiting: "#14294a"
+  munich-dark-lamp-error: "#ff7f5c"
+  munich-dark-on-lamp-error: "#0c1a30"
+  munich-dark-link: "#8ccaf0"
+  munich-dark-shell: "#173f69"
+  munich-dark-on-shell: "#ffffff"
 typography:
   andon-head:
     fontFamily: '"Barlow Semi Condensed", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'
@@ -320,6 +412,54 @@ typography:
     fontWeight: 400
     lineHeight: 1.45
     letterSpacing: "0"
+  hifi-head:
+    fontFamily: '"Caprasimo", "Cooper Black", Georgia, serif'
+    fontSize: "22px"
+    fontWeight: 400
+    lineHeight: 1.25
+    letterSpacing: "0"
+  hifi-label:
+    fontFamily: '"Jost", "Work Sans", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "15px"
+    fontWeight: 600
+    lineHeight: 1.45
+    letterSpacing: "0"
+  hifi-body:
+    fontFamily: '"Work Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.55
+    letterSpacing: "0"
+  hifi-mono:
+    fontFamily: '"DM Mono", "Cascadia Mono", ui-monospace, "SF Mono", Menlo, monospace'
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.45
+    letterSpacing: "0"
+  munich-head:
+    fontFamily: '"Archivo", "Helvetica Neue", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "22px"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "0"
+  munich-label:
+    fontFamily: '"Archivo", "Helvetica Neue", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "14.5px"
+    fontWeight: 600
+    lineHeight: 1.45
+    letterSpacing: "0"
+  munich-body:
+    fontFamily: '"Archivo", "Helvetica Neue", "Segoe UI", system-ui, -apple-system, sans-serif'
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "0"
+  munich-mono:
+    fontFamily: '"IBM Plex Mono", "Cascadia Mono", ui-monospace, "SF Mono", Menlo, monospace'
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.45
+    letterSpacing: "0"
 rounded:
   andon-sm: "2px"
   andon-md: "3px"
@@ -333,6 +473,12 @@ rounded:
   legible-sm: "3px"
   legible-md: "6px"
   legible-lg: "8px"
+  hifi-sm: "3px"
+  hifi-md: "8px"
+  hifi-lg: "12px"
+  munich-sm: "0px"
+  munich-md: "0px"
+  munich-lg: "0px"
   pill: "999px"
 spacing:
   xs: "4px"
@@ -415,12 +561,12 @@ Values live in the frontmatter, copied from `packages/frontend/src/styles/tokens
 
 A factory line runs quiet. Nothing on it is bright until a station needs a person, and then one lamp lights. The hive is that line: Claude's sessions work in the background in dim, even tones, and amber or red appears only on the thing waiting for you. The owner reads all day, so the surface is a calm floor-grey ground with light work panes, hairlines for structure, and text set at reading size in a column that never runs wide.
 
-Four skins share one structure and differ only in token values: **Andon** (the default: graphite shell, floor-grey ground, Barlow Semi Condensed labels, IBM Plex Sans to read in), **Fluent calm** (neutral greys and one brand blue in the system's Segoe UI Variable), **Swiss precision** (slate on white, square corners, Geist Mono headings and figures) and **Hyperlegible** (Atkinson Hyperlegible, larger reading size, an ink focus ring). Each has a light and a dark theme.
+Six skins share one structure and differ only in token values: **Andon** (the default: graphite shell, floor-grey ground, Barlow Semi Condensed labels, IBM Plex Sans to read in), **Fluent calm** (neutral greys and one brand blue in the system's Segoe UI Variable), **Swiss precision** (slate on white, square corners, Geist Mono headings and figures), **Hyperlegible** (Atkinson Hyperlegible, larger reading size, an ink focus ring), **Hi-fi** (a walnut shell over paper cream, Caprasimo headings, Jost labels, Work Sans to read in, dial-teal links) and **Munich '72** (sky blue and white, navy ink, square corners, Archivo). Each has a light and a dark theme.
 
 **Key Characteristics:**
 - Quiet by default; lit only for needs-you and stopped.
 - Hairlines and surface steps carry structure; panels carry no shadow.
-- One signature move, the coupon track, in every skin: full size on the card page, in miniature on Board tiles and Home's mini tiles and entries, and as a slim bar without icons on a phone's Home.
+- One signature move, the coupon track, in every skin: full size on the card page, as a slim bar on Home's entries and mini tiles, and as thin bars with one standing stub on the Board's lines.
 - A card's state shows in every mark Settings' Card state ticks, in any mix; the default is the coupon track's lit stub alone.
 - A skin is a set of token values; components never know which skin is on.
 
@@ -452,13 +598,29 @@ The palette is graphite and floor-grey with two lamp colours held in reserve. Ea
 
 **The Project Mark Rule.** A project is marked by its project mark: the project's icon in two tones of its colour, with no block behind it, its shape held to 3:1 on every ground, in three sizes, `lg` 24px (headings on Home and the Board), `md` 20px (the card page's band and its Ideas, History, Sessions and Tokens bands) and `sm` 16px (the Projects filter, quiet rows, a card). It sits always by the project's name, never as a stripe, a rail, a tile border or on a coupon stub. A card carries the `sm` mark only when Settings' Card state ticks Project mark; headings always carry the `lg` or `md` mark. It is told apart from the amber lamp by having no fill behind it, its fixed small size and its place.
 
-**The Quiet Board Rule.** Amber is the lamp and nothing else: no amber phase bands ("you" and "with you" are ruled in ink, "hands off" in a hairline), no needs-you tint or border on a tile, and no side rail on an error line (a hairline in the stopped colour).
+**The Quiet Board Rule.** Amber is the lamp and nothing else: no needs-you tint or border on a tile or a Board line, and no side rail on an error line (a hairline in the stopped colour). The Board is an overview: one line per card, each one link, with no buttons.
+
+**The Paused Is Grey Rule.** Paused is a quiet grey from the neutral tokens (`--color-paused*`): Andon's is `#6e7378` in light and `#8a8f94` in dark, the skin's own neutral in the other skins. It never takes a lamp. Tiles mark it with the pause icon and the word "Paused"; its coupon stub is the plain current outline.
+
+**The Hive Icon Rule.** The hive's icon is the comb on a Honey tile (`#a16207`), in the Clau kit's grammar: Borealis' 192 grid, a superellipse corner over 29% of each edge with exponent 2.9, lighter at the top-left (+0.045 lightness, +0.05 saturation), and the comb in white, its top cell frosted from 50% to 88%. `scripts/hive-icons.py` writes every icon file from `scripts/hive-icons/symbol.svg`, in fixed colours. In the page `HiveMark` draws the same comb in one token, `--color-logo` (the skin's accent; the shell's ink in Andon light's header), its frost from `--logo-frost-top` and `--logo-frost-bottom`.
+
+**The Signature Track Rule.** The coupon track is full size on the card page. A Home entry and a mini tile draw it as a slim bar without icons at every width, and a Board line as thin bars with the card's own stub standing up from them, its icon in it (a slim bar on a phone); on the desktop a mini tile's lane line says the state in words ("Build · Working"); only cards in progress carry one, and without Lit track ticked in Card state it only marks the lane.
+
+**The Next Step Rule.** A closed Home entry has one button, the one that fits it, never filled. Open, it reads from the decision down: what you decide, what helps you decide, one-line folds, then the quiet row of other actions. Its main button is the only filled one, and on a phone it stays at the window's foot. No box stands inside an entry but what you press or tick.
+
+**The Two Homes Rule.** Settings' Home shows the same entries as a list in three groups (Quick answers, Read and decide, Try and land) or one at a time. A swipe moves between cards and never answers one, and buttons do all a swipe does.
+
+**The Earlier Work Folds Rule.** Earlier work folds to one row with a summary: a `FoldPanel` is Panel's frame with a head that is one button (chevron, title, a one-line summary cut with an ellipsis, two lines below 40rem), its counts in mono with tabular numerals; open, the body shows under it, and which folds are open is kept in this browser (`hive.openFolds`). Fold rows sit in `.folds`, closer together than panels.
+
+**The New Reply Dot Rule.** A project chat's reply you haven't seen is a round dot in the skin's accent (`--color-unread`, `--unread-dot-size`), after Chat's word, in a folder row's lamp place while the lamp is dark, and after the chat's name in the list, which turns semibold; never amber, never a lamp, and a chat that asks shows the hand instead.
+
+**The Chat Closes To A Row Rule.** On the stacked card page (below 60rem) the chat closes to one row, a `ChatRow`: chevron, the chat's title, then "12 messages ·" and up to two lines (one on a phone) of what the session does or said last. In the side layout, and in every chat on a phone, a session's message has no box, set through `--bubble-session-*` on the chat panel.
 
 ## Typography
 
-**Label and Head Font:** Barlow Semi Condensed (Andon), Segoe UI Variable (Fluent), IBM Plex Sans labels with Geist Mono headings (Swiss), Atkinson Hyperlegible Next (Hyperlegible).
-**Body Font:** IBM Plex Sans (Andon, Swiss), Segoe UI Variable Text (Fluent), Atkinson Hyperlegible Next (Hyperlegible).
-**Mono Font:** IBM Plex Mono, Cascadia Mono, Geist Mono, Atkinson Hyperlegible Mono respectively.
+**Label and Head Font:** Barlow Semi Condensed (Andon), Segoe UI Variable (Fluent), IBM Plex Sans labels with Geist Mono headings (Swiss), Atkinson Hyperlegible Next (Hyperlegible), Jost labels with Caprasimo headings (Hi-fi, headings at 400, the face's only weight), Archivo (Munich '72).
+**Body Font:** IBM Plex Sans (Andon, Swiss), Segoe UI Variable Text (Fluent), Atkinson Hyperlegible Next (Hyperlegible), Work Sans (Hi-fi), Archivo (Munich '72).
+**Mono Font:** IBM Plex Mono, Cascadia Mono, Geist Mono, Atkinson Hyperlegible Mono respectively; DM Mono in Hi-fi and IBM Plex Mono in Munich '72.
 
 **Character:** Condensed labels over a humanist reading face gives Andon its instrument-panel voice; each other skin swaps the pair, not the roles.
 
@@ -479,9 +641,11 @@ The scale is four steps (12/14/17/22px in Andon, 13/15/18/23px in Hyperlegible) 
 
 A 4px grid (4, 8, 12, 16, 24, 32) shared by every skin. The card page splits in half: the chat on the left, what the lane produces on the right under its lane bar, stacking below 60rem and taking a phone layout below 40rem. Controls are 32, 28 and 24px tall (44px on a phone); the reply field and Send share one 40px height. A reading column is capped at 72ch; the page at 1920px. The coupon track sits across the top of the card page.
 
-Home and the Board read the same grid. Home is a list of entries (24px padding, 16px gap in Comfortable) with the in-progress column on the left, hidden on a narrow window; on a phone (below 40rem) it is one list sorted By status or By project. The Board comes By lane (lanes by projects) or By project (panels in columns, each card showing its lane). A tile is 12px by 16px padding with an 8px gap. Titles clamp at two lines (`--tile-title-lines`) with the whole title as a tooltip. A card's track starts at the tile's edge and its lane name sits above it, so tracks line up down a panel or the column; a Home entry's track stops at 320px so it reads as a ruler, not a progress bar.
+Home is a frame of at most 84rem. As a list, its entries stand in three groups with the in-progress column on their right, hidden on a narrow window; the words, Details and the action are three columns every entry shares. One at a time, the queue stands on the left in the same column width and the card fills the rest, its foot at the window's bottom. On a phone the list is one column, and One at a time is the card under a pager, with the cards that follow under it. Titles clamp at two lines while an entry is closed. A Home entry's track is as wide on every entry, so tracks line up.
 
-**Density** (Settings, `<html data-density>`, kept in `hive.density`): Compact turns down padding and gap tokens only (`--entry-*`, `--tile-*`, `--board-*`) and never a reading size. Home's entries become one grid row with the actions on the right (a card again at phone width), and the Board fits the window: lanes share the width, pills show their icon alone, Done is a count. Comfortable is the default.
+The Board is the same 84rem: a panel for each project and one line for each card, its title (up to 20rem), its track under the lanes' names, and its state in words (9rem). Under 72rem the title column narrows; under 60rem, and on a phone, the lane is said in words and the track goes under the title.
+
+**Density** (Settings, `<html data-density>`, kept in `hive.density`): Compact turns down padding and gap tokens only (`--entry-*`, `--tile-*`) and never a reading size. Home's entries join into rows (cards again at phone width). Comfortable is the default.
 
 ## Elevation & Depth
 
@@ -492,7 +656,7 @@ Flat. Depth is hairlines and surface steps (plane, surface-1, 2, 3). Panels and 
 
 ## Shapes
 
-Corners are small and per skin: Andon 2/3/4px, Fluent calm 2/4/8px, Swiss precision 2px everywhere, Hyperlegible 3/6/8px (meters and chips, controls and pills, cards and panels). Circles only for the 999px pill token. A hairline (1px) borders every surface; a question card takes a 2px lamp border all the way round.
+Corners are small and per skin: Andon 2/3/4px, Fluent calm 2/4/8px, Swiss precision 2px everywhere, Hyperlegible 3/6/8px, Hi-fi 3/8/12px, Munich '72 square (meters and chips, controls and pills, cards and panels). Circles only for the 999px pill token. A hairline (1px) borders every surface; a question card takes a 2px lamp border all the way round.
 
 ## Components
 
@@ -506,7 +670,7 @@ Corners are small and per skin: Andon 2/3/4px, Fluent calm 2/4/8px, Swiss precis
 ### Status pill and card state
 Icon plus a sentence-case word in a 14% state tint with 70%-ink text. Needs-you and stopped are lit as lamps on the stub and the question card.
 
-On a Board tile, a Home mini tile and a Home entry, a card's state shows in every mark Settings' **Card state** ticks, in any mix (`<html data-card-marks>`, a token list in Settings' order such as `track rail`, and `<html data-card-pill>`, kept in `hive.cardMarks` and `hive.cardPill`, with the old `hive.cardState` read while they're missing (its `pill`, Pill, rail and icon, as Rail, Filled Pill and Project mark), set before first paint by the script in `index.html` and by `components/theme.tsx`): **Lit track** (the default and the only mark at first: the current stub carries the state), **Icon by title**, **Rail** (a 3px rail, 4px on an entry), **Pill**, Outlined (icon and word in a thin outline of the state colour) or Filled, and **Project mark** (the project's `sm` mark by its name; it says the project, so it never counts as the one state mark that stays ticked). Every tile draws every mark, tagged `data-card-mark` (`pill`, `icon`, `project`, `tag`), and each rule asks for its own mark with `[data-card-marks~="…"]`; a missing attribute reads as Lit track. The pill stays for screen readers under every mix, visually hidden unless Pill is ticked, so the state is spoken once; without Pill an entry's tag is plain words. Compact shows a pill's icon alone. Without Lit track the track only marks the lane.
+On a Home mini tile and a Home entry, a card's state shows in every mark Settings' **Card state** ticks, in any mix (`<html data-card-marks>`, a token list in Settings' order such as `track rail`, and `<html data-card-pill>`, kept in `hive.cardMarks` and `hive.cardPill`, with the old `hive.cardState` read while they're missing (its `pill`, Pill, rail and icon, as Rail, Filled Pill and Project mark), set before first paint by the script in `index.html` and by `components/theme.tsx`): **Lit track** (the default and the only mark at first: the current stub carries the state), **Icon by title**, **Rail** (a 3px rail, 4px on an entry), **Pill**, Outlined (icon and word in a thin outline of the state colour) or Filled, and **Project mark** (the project's `sm` mark by its name; it says the project, so it never counts as the one state mark that stays ticked). Every tile draws every mark, tagged `data-card-mark` (`pill`, `icon`, `project`, `tag`), and each rule asks for its own mark with `[data-card-marks~="…"]`; a missing attribute reads as Lit track. The pill stays for screen readers under every mix, visually hidden unless Pill is ticked, so the state is spoken once; without Pill an entry's tag is plain words. Without Lit track the track only marks the lane.
 
 ### Panels
 Surface-1, a 1px hairline, the large radius, 24px padding, no shadow; the title sits in a 44px head ruled off by a hairline.
@@ -515,7 +679,10 @@ Surface-1, a 1px hairline, the large radius, 24px padding, no shadow; the title 
 The one lit thing: a 2px needs-you lamp border all round, a 24px square lamp with the hand icon in its own ink, the question at reading size.
 
 ### The coupon track in miniature
-The same ten stubs on Board tiles, Home's mini tiles and entries, and the phone's Home (`LaneSteps` in its `compact` form): 16px tall (20px on a wide entry), 2px gap, ten stubs of one width so tracks line up, no names inside the stubs; the lane's name sits above the track. Lanes behind the card are filled quietly, lanes to come are a hairline outline, the current stub is outlined in ink and carries the state: lit as a lamp (with its own ink) for needs you and stopped, the loader in secondary ink while working, plain when done. A skipped lane (shared `skippedLanes`, `CardSummary.skipped`) is dashed with a hairline struck through it. A track under 10rem (Compact's lanes) drops the state's icon and keeps the lamp or outline. Only a card in progress carries a track: Ideas tiles, Done tiles and Home's "Ideas · ready" entry have none. An idea that needs you shows the lit hand before its title instead, under Lit track too (`data-untracked` on its icon mark). The track is aria-hidden; the pill, the mini tile's link name and the entry's tag speak the state and lane once. Delete shows over the end of the track row on hover and focus, taking no room.
+On Home's entries and mini tiles it is a slim bar at every width (`LaneSteps`' `slim`): lanes behind in muted ink, the card's own in its lamp, or plain ink while it works, lanes to come faint, a skipped lane a gap. On a line of the Board (`line`) the lanes are 6px bars, a skipped lane a hairline, and the card's own stub stands 22px tall with its state's icon, lit for needs you and stopped. Only a card in progress carries a track, and on the Board an idea that needs you. An idea on Home shows the lit hand before its title instead. The track is aria-hidden: the entry's tag, the mini tile's name and the Board line's name say the lane and the state once.
+
+### Home entry
+Surface-1, a hairline, the large radius. Closed: where it is and its age in small quiet ink, the title, what it wants in at most two lines, the track, Details, one button. Open: the main button filled, the body under a hairline from the decision down, folds of one line, the quiet row. A press that sends the card on leaves a dashed line in its place that says what happened.
 
 ### Lists at a text box
 A list that opens under or over a text box (`@` files, `/` commands, the cards after `/hive:read`) is as wide as its box, on the popover ground with the one shadow. The highlighted row takes the popover hover ground and the full text colour, since muted words on it fall under 4.5:1 in Andon's shell. A key line stands at its foot on the desktop. Card rows are two lines at every width: the title, then the lane in a hairline chip and the time in mono.
@@ -527,7 +694,7 @@ Images you're about to send stand above the box as 64px squares with a hairline,
 After Delete, one quiet line on the Board and Ideas says where the card is, with the time in mono and Undo; no lamp, no toast, and it stays until you close it or the hour is over.
 
 ### Settings' Look panel
-Skin, Theme, Density and Card state are choices kept in this browser. Card state is five native checkboxes in rows, Lit track, Icon by title, Rail, Pill and Project mark, with a compact Outlined / Filled segmented control beside Pill; the last ticked state mark's tick is greyed and takes the hint as its description. At phone width Skin lists down the screen, one option a row, and Card state's rows are 44px tall. A switch's knob in every dark skin is that skin's `--on-accent` (`--knob-on`), so an on switch shows on a light accent; the light skins keep a white knob on a dark accent.
+Skin, Theme, Density, Home (List or One at a time) and Card state are choices kept in this browser. Card state is five native checkboxes in rows, Lit track, Icon by title, Rail, Pill and Project mark, with a compact Outlined / Filled segmented control beside Pill; the last ticked state mark's tick is greyed and takes the hint as its description. At phone width Skin lists down the screen, one option a row, and Card state's rows are 44px tall. A switch's knob in every dark skin is that skin's `--on-accent` (`--knob-on`), so an on switch shows on a light accent; the light skins keep a white knob on a dark accent.
 
 ### The coupon track (signature, every skin)
 The card's journey as ten equal stubs in one row, 36px tall with a 3px gap, so the journey reads as a ruler. Lanes behind the card are filled quietly (surface-3, secondary ink) and are links; the current stub sits on the pane with a strong outline and carries its state (lit as a lamp for needs you and stopped; quiet for working and done); lanes to come are a hairline outline with a faint icon; a skipped lane is dashed with its name struck through. A lane being looked back at takes a double ink edge.
@@ -544,7 +711,7 @@ The comb's three cells on a Honey tile (`#a16207`), in the Clau kit's grammar (`
 - **Do** draw icons from the one line set, in front of words, in `currentColor`.
 - **Do** keep figures in mono with tabular numerals.
 - **Do** show every card state mark Settings' Card state ticks, in any mix, and keep one of Lit track, Icon by title, Rail and Pill ticked; the default is Lit track alone.
-- **Do** put a lane's name above a miniature track and keep its ten stubs one width.
+- **Do** keep a miniature track's ten stubs one width, so tracks line up.
 - **Do** hold text to 4.5:1 and focus rings and field edges to 3:1 in every skin and theme.
 
 ### Don't:
@@ -554,6 +721,6 @@ The comb's three cells on a Honey tile (`#a16207`), in the Clau kit's grammar (`
 - **Don't** add a shadow outside popovers, or load a font from the network.
 - **Don't** mark a state with a glyph in text.
 - **Don't** give an Ideas or Done card a track, or show a card state mark Settings' Card state doesn't tick.
-- **Don't** light amber on a phase band, a tile or an error line; amber is the lamp.
+- **Don't** light amber on a tile or an error line; amber is the lamp.
 - **Don't** let Density change a reading size.
 - **Don't** write dark or skin styles in a component; only `tokens.css` mentions `data-theme` and `data-skin`; each card state rule asks for its own mark in `data-card-marks` with `~=`, and `data-density` only turns down tokens.

@@ -15,6 +15,13 @@
   padding-left: calc(var(--space-1) + var(--reorder-grip-width));
 }
 
+/* Beside one card at a time: the column around it sticks and scrolls */
+.column[data-inside] {
+  position: static;
+  max-height: none;
+  overflow-y: visible;
+}
+
 .heading {
   display: flex;
   align-items: baseline;

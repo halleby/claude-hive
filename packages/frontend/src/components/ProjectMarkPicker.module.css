@@ -247,7 +247,7 @@
     bottom: var(--space-3);
     left: var(--space-3);
     width: auto;
-    max-height: calc(100vh - 2 * var(--target-touch));
+    max-height: calc(100dvh - 2 * var(--target-touch));
     margin: 0;
     overflow-y: auto;
     position-try-fallbacks: none;

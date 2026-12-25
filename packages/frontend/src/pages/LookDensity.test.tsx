@@ -1,11 +1,10 @@
-// Settings' Density and Card state, beside the Skin and the Theme in the Look panel, and the Board's Compact switch as a
-// second control for the Density (docs/changelog/2026-12-03-coupon-track-on-tiles-and-home.md). Card state is a tick
+// Settings' Density and Card state, beside the Skin and the Theme in the Look panel
+// (docs/changelog/2026-12-03-coupon-track-on-tiles-and-home.md). Card state is a tick
 // for each mark, in any mix, with the pill's style beside Pill (docs/changelog/2026-12-05-card-state-marks-you-mix.md).
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BoardResponse } from "@hive/shared";
 
 vi.mock("../components/Header", () => ({ Header: () => null }));
 vi.mock("../api/events", () => ({
@@ -25,19 +24,7 @@ import {
   LEGACY_COMPACT_KEY,
   ThemeProvider,
 } from "../components/theme";
-import { Board } from "./Board";
 import { Settings } from "./Settings";
-
-const board: BoardResponse = {
-  projects: [{ id: "p1", name: "flux", path: "~/work/flux", trustWarning: false, notify: true, color: "blue", icon: "anchor" }],
-  cards: [
-    {
-      id: "r1", projectId: "p1", title: "Card r1", lane: "refine", state: "needs-you",
-      moveError: null, queuePlace: null, waiting: null, turnStatus: null, waitsFor: [],
-    },
-  ],
-  chats: [],
-};
 
 function renderSettings() {
   vi.spyOn(api, "settings").mockReturnValue(new Promise(() => {}));
@@ -176,41 +163,5 @@ describe("the Look panel's Density and Card state", () => {
     localStorage.setItem(LEGACY_COMPACT_KEY, "on");
     renderSettings();
     expect(pressed(screen.getByRole("group", { name: "Density" }))).toEqual(["Compact"]);
-  });
-});
-
-describe("the Board's Compact switch", () => {
-  beforeEach(() => {
-    vi.spyOn(api, "board").mockResolvedValue(board);
-    vi.spyOn(api, "folders").mockResolvedValue({ folders: [], more: 0 });
-  });
-
-  it("is the app-wide Density: it sets <html data-density> and the stored density", async () => {
-    render(
-      <ThemeProvider>
-        <MemoryRouter>
-          <Board />
-        </MemoryRouter>
-      </ThemeProvider>,
-    );
-    await screen.findByText(/1 project/);
-    const toggle = screen.getByRole("switch", { name: "Compact" });
-    expect(toggle).not.toBeChecked();
-    await userEvent.click(toggle);
-    expect(toggle).toBeChecked();
-    expect(document.documentElement.dataset.density).toBe("compact");
-    expect(localStorage.getItem(DENSITY_KEY)).toBe("compact");
-    expect(document.querySelector("[data-compact]")).not.toBeNull();
-  });
-
-  it("opens checked on a density Settings stored", async () => {
-    localStorage.setItem(DENSITY_KEY, "compact");
-    render(
-      <MemoryRouter>
-        <Board />
-      </MemoryRouter>,
-    );
-    await screen.findByText(/1 project/);
-    expect(screen.getByRole("switch", { name: "Compact" })).toBeChecked();
   });
 });

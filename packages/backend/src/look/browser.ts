@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { launchBrowser, type Browser, type Page } from "../preview/mockupShot";
 import type { Look } from "./seed";
 
-export const SKINS = ["andon", "fluent", "swiss", "legible"] as const;
+export const SKINS = ["andon", "fluent", "swiss", "legible", "hifi", "munich"] as const;
 export const THEMES = ["light", "dark"] as const;
 /** Below this the page takes its phone layout. */
 const PHONE_WIDTH = 640;

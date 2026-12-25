@@ -14,7 +14,9 @@ const frame = stylesheets["../components/PageFrame.module.css"]!;
 const code = import.meta.glob<string>("../pages/*.tsx", { query: "?raw", import: "default", eager: true });
 
 /** What's capped at `--page-max-width`. */
-const CAPPED = ["components/PageFrame", "pages/Card", "pages/ForYou"];
+const CAPPED = ["components/PageFrame", "pages/Card"];
+/** Home and the Board, in a frame no wider than reads well (docs/changelog/2026-12-25-home-that-leads.md). */
+const HOME_FRAME = ["ForYou", "Board"];
 /** The pages in the shared frame, from gutter to gutter, and those in its reading column. */
 const FULL = ["History", "ProjectChat", "RolePrompts", "Sessions", "Stats", "Tokens"];
 const READING = ["Ideas", "Projects", "Settings", "Usage"];
@@ -42,12 +44,10 @@ describe("page widths", () => {
     expect(tokens).toMatch(/--page-max-width:\s*1920px;/);
   });
 
-  it("caps the card page, Home and the frame with the token, centred", () => {
-    for (const name of ["Card", "ForYou"]) {
-      const main = rule(page(name), ".main");
-      expect(main, name).toContain("max-width: var(--page-max-width)");
-      expect(main, name).toContain("margin: 0 auto");
-    }
+  it("caps the card page and the frame with the token, centred", () => {
+    const main = rule(page("Card"), ".main");
+    expect(main).toContain("max-width: var(--page-max-width)");
+    expect(main).toContain("margin: 0 auto");
     expect(rule(frame, '.main[data-width="full"]')).toContain("max-width: var(--page-max-width)");
     expect(rule(frame, ".main")).toContain("margin: 0 auto");
   });
@@ -83,15 +83,18 @@ describe("page widths", () => {
     expect(setters).toEqual(["./tokens.css"]);
   });
 
-  it("runs Home from gutter to gutter: the column, then the list in the rest", () => {
-    const home = rule(page("ForYou"), ".main");
-    expect(home).toContain("grid-template-columns: var(--progress-col-width) minmax(0, 1fr)");
-    expect(home).toContain("max-width: var(--page-max-width)");
-    expect(home).toContain("padding: var(--page-gutter)");
+  it("gives Home the list, then the column beside it", () => {
+    expect(rule(page("ForYou"), ".main")).toContain("grid-template-columns: minmax(0, 1fr) var(--progress-col-width)");
   });
 
-  it("leaves the board at the full width", () => {
-    expect(rule(page("Board"), ".main")).not.toContain("max-width");
+  it("caps Home and the board at one narrower width of their own, centred, with the page's gutters", () => {
+    expect(tokens).toMatch(/--home-max-width:\s*84rem;/);
+    for (const name of HOME_FRAME) {
+      const main = rule(page(name), ".main");
+      expect(main, name).toContain("max-width: var(--home-max-width)");
+      expect(main, name).toContain("margin: 0 auto");
+      expect(main, name).toContain("padding: var(--page-gutter)");
+    }
   });
 
   // docs/specs/2026-12-07-calmer-card-page-one-focus-per-lane.md: an even split by default, and one column below 60rem,

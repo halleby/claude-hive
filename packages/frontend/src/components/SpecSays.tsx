@@ -16,10 +16,12 @@ interface Props {
   /** Home's grey section and its label, which the entry owns. */
   partClassName?: string;
   headClassName?: string;
+  /** One of the two alone, for a Home entry, which folds each away by itself. Left out, both. */
+  only?: "retelling" | "differences";
 }
 
 /** The count by the differences' heading: `None`, `2 · all settled`, `2 · 1 not settled`, or `Not listed`. */
-function countWords(differences: BriefDifferences): string {
+export function countWords(differences: BriefDifferences): string {
   const open = notSettled(differences);
   if (typeof open !== "number") return "Not listed";
   const total = "items" in differences ? differences.items.length : 0;
@@ -31,7 +33,7 @@ function countWords(differences: BriefDifferences): string {
 const missingSection = (differences: BriefDifferences): boolean =>
   "error" in differences && differences.error === NO_DIFFERENCES;
 
-function Item({ item, place }: { item: BriefDifference; place: Props["place"] }) {
+export function DifferenceItem({ item, place }: { item: BriefDifference; place: Props["place"] }) {
   const open = item.settled === null;
   // Looked back at, nothing waits for you: an open difference is quiet.
   const waits = open && place !== "back";
@@ -62,9 +64,9 @@ function Item({ item, place }: { item: BriefDifference; place: Props["place"] })
  * What the spec really says: the blind reviewer's retelling, then the spec's differences from the brief
  * (docs/specs/2026-12-24-what-the-spec-really-says-before-sign-of.md). It draws nothing where `back` has neither.
  */
-export function SpecSays({ retelling, differences, place, partClassName, headClassName }: Props) {
-  const showRetelling = place !== "back" || retelling !== null;
-  const showDifferences = place !== "back" || !missingSection(differences);
+export function SpecSays({ retelling, differences, place, partClassName, headClassName, only }: Props) {
+  const showRetelling = only !== "differences" && (place !== "back" || retelling !== null);
+  const showDifferences = only !== "retelling" && (place !== "back" || !missingSection(differences));
   if (!showRetelling && !showDifferences) return null;
   const part = [styles.part, partClassName].filter(Boolean).join(" ");
   const head = [styles.head, headClassName].filter(Boolean).join(" ");
@@ -105,7 +107,7 @@ export function SpecSays({ retelling, differences, place, partClassName, headCla
               ) : (
                 <ul className={styles.list} data-place={place}>
                   {differences.items.map((item, i) => (
-                    <Item key={i} item={item} place={place} />
+                    <DifferenceItem key={i} item={item} place={place} />
                   ))}
                 </ul>
               )}

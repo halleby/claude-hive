@@ -13,11 +13,12 @@
   font-family: var(--font-ui);
 }
 
-/* Inside a Home entry, which already says it waits for you: surface-2 and a hairline, no lamp of its own */
+/* Inside a Home entry, which already says it waits for you: no lamp and no box of its own, since the entry is the box */
 .card[data-placement="entry"] {
-  border-width: var(--border-width);
-  border-color: var(--color-border);
-  background: var(--color-surface-muted);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
 
 /* A paused card's question stays, quiet: no lamp round it, only the hairline */
@@ -195,14 +196,6 @@
 /* A phone: each option a full-width row with its description in it (rendered only at phone width), and Send, Send &
    sign off and Chat about this wrapping in one row. The recommended option says so in its own words. */
 @media (max-width: 40rem) {
-  /* Inside a Home entry the entry is the question's frame: no box and no ground of its own. */
-  .card[data-placement="entry"] {
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: none;
-  }
-
   .free,
   .message {
     font-size: var(--text-input-touch);

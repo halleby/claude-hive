@@ -1,0 +1,44 @@
+/* One group of Home's list (docs/changelog/2026-12-25-home-that-leads.md). On the desktop it passes the list's columns on
+   (ForYou.module.css), so the buttons line up from group to group. */
+.group {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: var(--home-list-gap);
+  min-width: 0;
+}
+
+.title {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+.count {
+  margin-left: var(--space-2);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Compact joins the entries into one list: the title keeps its room above them */
+:global(:root[data-density="compact"]) .title {
+  margin-bottom: var(--space-2);
+}
+
+@media (max-width: 40rem) {
+  .group,
+  :global(:root[data-density="compact"]) .group {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-4);
+  }
+
+  :global(:root[data-density="compact"]) .title {
+    margin-bottom: 0;
+  }
+}

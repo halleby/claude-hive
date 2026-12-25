@@ -47,7 +47,9 @@ describe("ForYouEntry", () => {
     expect(marks[0]!.closest('[data-card-mark="project"]')).not.toBeNull();
     expect(marks[0]!.querySelector(`svg[data-icon="projects.${item.projectIcon}"]`)).not.toBeNull();
     expect(screen.getByText("Try it", { selector: "span[data-tone]" })).toHaveAttribute("data-tone", "needs-you");
-    expect(screen.getByRole("link", { name: "Seed it" }).parentElement).toHaveTextContent("flux · Seed it");
+    // The project stands on the line over the title, by its mark, and the title is the card's alone.
+    expect(marks[0]!.closest('[data-card-mark="project"]')!.parentElement).toHaveTextContent(/^flux$/);
+    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent(/^Seed it$/);
   });
 
   it("keeps a stuck card in the needs-you rail and pill, as its tile shows it, while Stopped doesn't exist", () => {
@@ -116,7 +118,8 @@ describe("ForYouEntry", () => {
 
     show({ ...item, app: null });
     expect(screen.queryByText(/^App /)).toBeNull();
-    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/cards/c1"]);
+    // The title, and Open the card at the entry's end.
+    expect(screen.getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([["Seed it", "/cards/c1"], ["Open the card", "/cards/c1"]]);
   });
 
   it("presses Accept through api.accept with no confirm step", async () => {
@@ -149,10 +152,10 @@ describe("ForYouEntry", () => {
     vi.restoreAllMocks();
   });
 
-  it("links a Try it entry's title to the card, and nothing else does", () => {
+  it("links a Try it entry's title and Open the card to the card, and nothing else does", () => {
     show({ ...item, actions: [accept], app: { url: "http://localhost:5231/" } });
     expect(screen.getByRole("link", { name: "Seed it" })).toHaveAttribute("href", "/cards/c1");
-    expect(screen.queryByRole("link", { name: "Open the card" })).toBeNull();
+    expect(screen.getAllByRole("link").filter((l) => l.getAttribute("href") === "/cards/c1").map((l) => l.textContent)).toEqual(["Seed it", "Open the card"]);
     expect(screen.queryByRole("link", { name: "Try it" })).toBeNull();
   });
 
@@ -172,7 +175,8 @@ describe("ForYouEntry", () => {
     });
     const entry = within(screen.getByRole("article"));
     // The entry's toggle opens and closes it: the list is the entry's own buttons (approved with the collapsed entries).
-    expect(entry.getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded")).map((b) => b.textContent)).toEqual(["Accept", "Retry", "Back to Build", "Back to Spec"]);
+    // A stopped card leads with Retry (docs/changelog/2026-12-25-home-that-leads.md); the quiet row has the others.
+    expect(entry.getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded")).map((b) => b.textContent)).toEqual(["Retry", "Accept", "Back to Build", "Back to Spec"]);
     expect(entry.getByRole("button", { name: "Accept" })).toBeDisabled();
     expect(entry.getByText("Send your feedback, or edit it away first.")).toBeInTheDocument();
     await userEvent.click(entry.getByRole("button", { name: "Back to Build" }));
@@ -415,7 +419,7 @@ describe("ForYouEntry", () => {
       expect(screen.queryByRole("link", { name: "Open the mockup ↗" })).toBeNull();
     });
 
-    it("still links the mockup on a stuck entry, above its buttons", () => {
+    it("still links the mockup on a stuck entry, under Retry and above its other buttons", () => {
       show({
         ...mockupItem,
         kind: "stuck",
@@ -424,7 +428,11 @@ describe("ForYouEntry", () => {
       });
       const entry = within(screen.getByRole("article"));
       const link = entry.getByRole("link", { name: "Open the mockup ↗" });
-      expect(follows(link, entry.getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded"))[0]!)).toBe(true);
+      const [first, ...others] = entry.getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded"));
+      expect(first).toHaveTextContent(/^Retry$/);
+      expect(others).toHaveLength(2);
+      expect(follows(first!, link)).toBe(true);
+      for (const other of others) expect(follows(link, other)).toBe(true);
     });
 
     it("shows neither the link nor the line outside Mockup", () => {
@@ -484,7 +492,7 @@ describe("ForYouEntry", () => {
       const entry = within(screen.getByRole("article"));
       const panel = entry.getByRole("region", { name: "What you get" });
       expect(panel).toHaveClass(styles.whatYouGet!);
-      expect(within(panel).getByRole("heading", { level: 3, name: "What you get" })).toBeInTheDocument();
+      expect(within(panel).getByRole("heading", { level: 4, name: "What you get" })).toBeInTheDocument();
       expect(follows(entry.getByText("Reviewed. Sign off, or reply to the spec writer."), panel)).toBe(true);
       // Sign off stays at the row's end; the body's own buttons come after the panel.
       expect(follows(entry.getByRole("button", { name: "Sign off" }), panel)).toBe(true);
@@ -499,13 +507,13 @@ describe("ForYouEntry", () => {
       expect(panel).not.toHaveTextContent("Per printer");
     });
 
-    it("draws the panel as an inset section: surface-muted, a hairline, the medium radius, a small secondary label", () => {
+    it("draws it with no box of its own, since the entry is the box, under a secondary label in the label face", () => {
       const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`)).split("}")[0] ?? "";
-      expect(rule(".whatYouGet")).toMatch(/background:\s*var\(--color-surface-muted\)/);
-      expect(rule(".whatYouGet")).toMatch(/border:\s*var\(--border-width\) solid var\(--color-border\)/);
-      expect(rule(".whatYouGet")).toMatch(/border-radius:\s*var\(--radius-md\)/);
+      expect(rule(".whatYouGet")).toMatch(/max-width:\s*var\(--measure\)/);
+      expect(rule(".whatYouGet")).not.toMatch(/background|border|padding/);
       expect(rule(".whatYouGetLabel")).toMatch(/color:\s*var\(--color-text-secondary\)/);
-      expect(rule(".whatYouGetLabel")).toMatch(/font-size:\s*var\(--text-sm\)/);
+      expect(rule(".whatYouGetLabel")).toMatch(/font-family:\s*var\(--font-label\)/);
+      expect(rule(".whatYouGetLabel")).toMatch(/font-size:\s*var\(--text-md\)/);
     });
 
     it("lists the same bullets, in the same words and markup, as the card page's Spec view shows under What you get", () => {
@@ -522,7 +530,7 @@ describe("ForYouEntry", () => {
     it("shows a Refine entry's What done looks like as plain bullets, one item each", () => {
       show(briefItem);
       const panel = screen.getByRole("region", { name: "What done looks like" });
-      expect(within(panel).getByRole("heading", { level: 3, name: "What done looks like" })).toBeInTheDocument();
+      expect(within(panel).getByRole("heading", { level: 4, name: "What done looks like" })).toBeInTheDocument();
       const items = within(panel).getAllByRole("listitem");
       expect(items.map((li) => li.textContent)).toEqual(["Each printer has its own size", "Sizes like **24** stay as typed"]);
       expect(panel.querySelector("strong")).toBeNull();
@@ -540,7 +548,7 @@ describe("ForYouEntry", () => {
       expect(screen.queryByRole("region")).toBeNull();
     });
 
-    it("sits under a question's card, and above a stuck entry's error line and buttons", async () => {
+    it("folds to one line under a question's card, and sits above a stuck entry's error line, with Retry over it", async () => {
       const { unmount } = show({
         ...specItem,
         kind: "question",
@@ -552,8 +560,12 @@ describe("ForYouEntry", () => {
         actions: [],
       });
       let entry = within(screen.getByRole("article"));
-      expect(follows(entry.getByText("What should existing printers get?"), entry.getByRole("region", { name: "What you get" })))
-        .toBe(true);
+      const fold = entry.getByRole("button", { name: "What you get" });
+      expect(fold).toHaveAttribute("aria-expanded", "false");
+      expect(entry.queryByRole("region", { name: "What you get" })).toBeNull();
+      expect(follows(entry.getByText("What should existing printers get?"), fold)).toBe(true);
+      await userEvent.click(fold);
+      expect(within(entry.getByRole("region", { name: "What you get" })).getAllByRole("listitem")).toHaveLength(2);
       unmount();
 
       vi.spyOn(api, "retry").mockRejectedValue(new Error("The retry failed."));
@@ -564,7 +576,7 @@ describe("ForYouEntry", () => {
       const panel = entry.getByRole("region", { name: "What you get" });
       expect(follows(entry.getByText("The spec writer's turn failed."), panel)).toBe(true);
       expect(follows(panel, await entry.findByRole("alert"))).toBe(true);
-      expect(follows(panel, entry.getByRole("button", { name: "Retry" }))).toBe(true);
+      expect(follows(entry.getByRole("button", { name: "Retry" }), panel)).toBe(true);
     });
 
     it("shows no panel and no line on a Try it, Mockup or Ship entry", () => {
@@ -650,7 +662,7 @@ describe("ForYouEntry", () => {
       expect(within(panel).getByRole("heading", { name: "The idea" })).toBeInTheDocument();
       expect(panel.textContent).toContain("Add the second screen.\nKeep it small.");
       expect(screen.getByRole("link", { name: "Phase 2" })).toHaveAttribute("href", "/cards/c1");
-      expect(screen.queryByRole("link", { name: /^Open the/ })).toBeNull();
+      expect(screen.getAllByRole("link", { name: /^Open the/ }).map((l) => l.textContent)).toEqual(["Open the card"]);
     });
 
     it("shows a pasted image as a thumbnail, not as marker text", () => {
@@ -726,34 +738,45 @@ describe("ForYouEntry over Meshnet and on a phone", () => {
     expect(accepted).toHaveBeenCalledWith("c1");
   });
 
-  it("on a phone gives the title its own line without the project prefix, and shows the project mark", () => {
+  it("on a phone the title is plain words, so a tap on it opens the entry, and the project stands over it", () => {
     phone(true);
     render(
       <MemoryRouter>
         <ForYouEntry open onOpenChange={() => {}} item={item} nowMs={nowMs} />
       </MemoryRouter>,
     );
-    const link = screen.getByRole("link", { name: "Seed it" });
-    expect(link.parentElement).toHaveTextContent(/^Seed it$/);
+    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent(/^Seed it$/);
+    expect(screen.queryByRole("link", { name: "Seed it" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open the card" })).toHaveAttribute("href", "/cards/c1");
     expect(screen.getByText("flux")).toBeInTheDocument();
   });
 
   // docs/changelog/2026-12-11-slim-bar-on-the-phones-home.md: the button stands beside the entry's words, over the track.
-  it("on a phone draws the row's button without its icon, beside the line, over a slim track across the entry", () => {
+  it("on a phone draws the button without its icon, at the foot under the line and a slim track across the entry", () => {
     phone(true);
     render(
       <MemoryRouter>
-        <ForYouEntry open={false} onOpenChange={() => {}} item={{ ...item, actions: [{ ...accept, primary: true }] }} nowMs={nowMs} />
+        <ForYouEntry
+          open={false}
+          onOpenChange={() => {}}
+          item={{ ...item, card: { ...item.card, lane: "ship" }, kind: "land", actions: [{ id: "land", label: "Land on main", primary: true, enabled: true, reason: null }] }}
+          nowMs={nowMs}
+        />
       </MemoryRouter>,
     );
-    expect(screen.getByRole("button", { name: "Accept" }).querySelector("svg")).toBeNull();
-    const foot = screen.getByRole("button", { name: "Accept" }).closest(`.${styles.foot}`)!;
-    expect(foot.querySelector(`.${styles.line}`)).toHaveTextContent(item.text);
+    const button = screen.getByRole("button", { name: "Land on main" });
+    expect(button.querySelector("svg")).toBeNull();
+    const foot = button.closest(`.${styles.foot}`)!;
+    expect(foot).toContainElement(screen.getByRole("button", { name: "Details for “Seed it”" }));
+    const line = document.querySelector(`.${styles.line}`)!;
+    expect(line).toHaveTextContent(item.text);
     const track = document.querySelector("ol")!;
+    expect(line.compareDocumentPosition(track) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(track.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(track).toHaveAttribute("data-slim", "true");
     expect(track.querySelector("svg")).toBeNull();
     const query = css.slice(css.indexOf("@media (max-width: 40rem)"));
-    expect(query).toMatch(/\.where > ol\s*\{\s*grid-area: track;\s*width: 100%;/);
+    expect(query).toMatch(/\.track\s*\{\s*max-width: none;/);
   });
 
   it("on a phone hides the project mark when asked, as By project does", () => {
@@ -768,7 +791,7 @@ describe("ForYouEntry over Meshnet and on a phone", () => {
 });
 
 describe("ForYouEntry's lane-action icons", () => {
-  it("draws each action's icon before its label, adding no text to the button", () => {
+  it("draws the main action's icon before its label, and the quiet row's others as words, adding no text to a button", () => {
     const actions = [
       { id: "accept", label: "Accept", primary: true, enabled: true, reason: null },
       { id: "retry", label: "Retry", primary: false, enabled: true, reason: null },
@@ -781,7 +804,8 @@ describe("ForYouEntry's lane-action icons", () => {
     for (const action of actions) {
       const button = screen.getByRole("button", { name: action.label });
       expect(button).toHaveTextContent(new RegExp(`^${action.label}$`));
-      expect(button.querySelector(`svg[data-icon="laneActions.${action.id}"]`)).not.toBeNull();
+      expect(button.querySelector(`svg[data-icon="laneActions.${action.id}"]`) !== null).toBe(action.id === "accept");
+      expect(button).toHaveAttribute("data-variant", action.id === "accept" ? "primary" : "ghost");
     }
   });
 });
@@ -906,7 +930,7 @@ describe("ForYouEntry's pause switch", () => {
 
   // A collapsed Spec row's main action is Sign off, which reads the switch: the row says in words that it's on, and the
   // opened entry holds the switch, where a click on it doesn't close the entry.
-  it("is words after Sign off on a collapsed row, and the switch once the entry opens, with the card's value", async () => {
+  it("is words on a collapsed row whose button is Sign off, and the switch once the entry opens, with the card's value", async () => {
     const onOpenChange = vi.fn();
     vi.spyOn(api, "setPauseBeforePlanner").mockResolvedValue({} as never);
     const entryAt = (open: boolean, entry = specItem) => (
@@ -916,8 +940,8 @@ describe("ForYouEntry's pause switch", () => {
     );
     const view = render(entryAt(false));
     expect(screen.queryByRole("switch")).toBeNull();
-    const signOffButton = () => screen.getByRole("button", { name: "Sign off" });
-    expect(signOffButton().nextElementSibling).toHaveTextContent("Pauses before the planner.");
+    expect(screen.getByRole("button", { name: "Sign off" })).toBeInTheDocument();
+    expect(screen.getByText("Pauses before the planner.").parentElement).toHaveClass(styles.notes!);
     view.rerender(entryAt(false, { ...specItem, card: { ...specItem.card, pauseBeforePlanner: false } }));
     expect(screen.queryByText(/Pauses before/)).toBeNull();
 
@@ -925,32 +949,37 @@ describe("ForYouEntry's pause switch", () => {
     const sw = screen.getByRole("switch", { name: "Pause before the planner" });
     expect(sw).toBeChecked();
     expect(screen.queryByText(/Pauses before/)).toBeNull();
-    expect(signOffButton().nextElementSibling).toBe(sw.closest("label")!.parentElement);
+    expect(sw.closest(`.${styles.quiet}`)).not.toBeNull();
     await userEvent.click(sw);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("is absent from a collapsed row whose main action isn't Sign off", () => {
-    const tryIt = { ...item, actions: [{ ...accept, primary: true }] };
+    const landing: ForYouItem = {
+      ...item, card: { ...item.card, lane: "ship", pauseBeforePlanner: true }, kind: "land",
+      actions: [{ id: "land", label: "Land on main", primary: true, enabled: true, reason: null }],
+    };
     render(
       <MemoryRouter>
-        <ForYouEntry open={false} onOpenChange={() => {}} item={tryIt} nowMs={nowMs} />
+        <ForYouEntry open={false} onOpenChange={() => {}} item={landing} nowMs={nowMs} />
       </MemoryRouter>,
     );
-    expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Land on main" })).toBeTruthy();
+    expect(screen.queryByText(/Pauses before/)).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
-  it("sits right after Sign off in the actions row, compact, on the buttons' middle, showing the card's value", () => {
+  it("ends the open entry's quiet row, compact, showing the card's value", () => {
     show(specItem);
     const sw = screen.getByRole("switch", { name: "Pause before the planner" });
     expect(sw).toBeChecked();
     const label = sw.closest("label")!;
     expect(label).toHaveAttribute("data-compact");
     const wrap = label.parentElement!;
-    expect(screen.getByRole("button", { name: "Sign off" }).nextElementSibling).toBe(wrap);
-    expect(wrap).toHaveClass(styles.pauseInline!);
-    expect(css).toMatch(/\.pauseInline\s*\{\s*align-self:\s*center;/);
+    expect(wrap.parentElement).toHaveClass(styles.quiet!);
+    expect(wrap.parentElement!.lastElementChild).toBe(wrap);
+    expect(wrap).toHaveClass(styles.pause!);
+    expect(css).toMatch(/\.pause\s*\{\s*margin-left:\s*auto;/);
   });
 
   it("names the developer on a route that leaves out Plan", () => {
@@ -958,13 +987,12 @@ describe("ForYouEntry's pause switch", () => {
     expect(screen.getByRole("switch", { name: "Pause before the developer" })).toBeInTheDocument();
   });
 
-  it("is a row of its own under Sign off on a phone", () => {
+  it("is a row of its own on a phone", () => {
     phone(true);
     show(specItem);
     const wrap = screen.getByRole("switch", { name: "Pause before the planner" }).closest("label")!.parentElement!;
-    expect(screen.getByRole("button", { name: "Sign off" }).nextElementSibling).toBe(wrap);
-    expect(wrap).toHaveClass(styles.pauseRow!);
-    expect(css).toMatch(/\.pauseRow\s*\{\s*flex-basis:\s*100%;/);
+    expect(wrap).toHaveClass(styles.pause!);
+    expect(css.slice(css.indexOf("@media (max-width: 40rem)"))).toMatch(/\.pause\s*\{\s*flex-basis:\s*100%;/);
   });
 
   it("is absent from other entries, from a Spec entry without Sign off, and its greyed reasons name no Sign off & pause", () => {
@@ -1006,6 +1034,28 @@ describe("ForYouEntry, a step still owed", () => {
     const row = screen.getByText(/Run “Publish the draft”\? It goes to/).closest("[data-takes-escape], div")!.parentElement ?? document.body;
     await userEvent.click(within(row as HTMLElement).getAllByRole("button", { name: "Run the step" }).at(-1)!);
     expect(runStep).toHaveBeenCalledWith("c1");
+  });
+});
+
+describe("ForYouEntry, Try it's result", () => {
+  const show = (result: ForYouItem["result"]) =>
+    render(
+      <MemoryRouter>
+        <ForYouEntry open onOpenChange={() => {}} item={{ ...item, result }} nowMs={Date.parse("2026-11-27T11:00:00Z")} />
+      </MemoryRouter>,
+    );
+
+  it("waits in a fold under the guide when nothing in it needs you", async () => {
+    show({ what: "The label page", goesTo: "The app", prepared: null, owed: null });
+    expect(screen.queryByText("Goes to")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /The result/ }));
+    expect(screen.getByText("Goes to")).toBeInTheDocument();
+  });
+
+  it("stands open over the guide when there is a draft to look at", () => {
+    show({ what: "The page", goesTo: "Artifact", prepared: "drafts/p.html", owed: null });
+    expect(screen.getByRole("region", { name: "The result" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open the draft/ })).toBeInTheDocument();
   });
 });
 
@@ -1075,9 +1125,12 @@ describe("ForYouEntry, what the spec really says", () => {
       </MemoryRouter>,
     );
 
-  it("draws the retelling and the differences in grey sections above What you get, without the Why", () => {
+  it("leads with the unsettled differences, What you get beside them, and folds the retelling, without the Why", async () => {
     show(specItem);
     const entry = within(screen.getByRole("article"));
+    const fold = entry.getByRole("button", { name: /^The reviewer's retelling/ });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(fold);
     const retelling = entry.getByRole("region", { name: "The reviewer's retelling" });
     const diffs = entry.getByRole("region", { name: "Differences from the brief" });
     const get = entry.getByRole("region", { name: "What you get" });
@@ -1087,8 +1140,8 @@ describe("ForYouEntry, what the spec really says", () => {
     expect(within(diffs).getByText("Not settled")).toBeInTheDocument();
     expect(within(diffs).queryByText("Because.")).toBeNull();
     const follows = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    expect(follows(retelling, diffs)).toBe(true);
     expect(follows(diffs, get)).toBe(true);
+    expect(follows(get, retelling)).toBe(true);
   });
 
   it("draws neither section without says", () => {

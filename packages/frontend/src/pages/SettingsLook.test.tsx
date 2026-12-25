@@ -37,7 +37,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("the Look panel", () => {
-  it("offers the four skins beside the Theme, in one panel, Andon pressed by default", () => {
+  it("offers the six skins beside the Theme, in one panel, Andon pressed by default", () => {
     renderPage();
     const skins = screen.getByRole("group", { name: "Skin" });
     const theme = screen.getByRole("group", { name: "Theme" });
@@ -46,6 +46,8 @@ describe("the Look panel", () => {
       "Fluent calm",
       "Swiss precision",
       "Hyperlegible",
+      "Hi-fi",
+      "Munich '72",
     ]);
     expect(within(skins).getByRole("button", { name: "Andon" })).toHaveAttribute("aria-pressed", "true");
     expect(skins.closest("section")).toBe(theme.closest("section"));

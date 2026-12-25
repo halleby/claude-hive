@@ -2,7 +2,7 @@
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React, TypeScript, Vite, CSS Modules on design tokens (CSS custom properties), in four skins (Andon, the default, Fluent calm, Swiss precision, Hyperlegible) that change token values only; `react-markdown`, `remark-gfm` and `remark-breaks` render specs, chat messages, the Sessions feed and questions; the skins' OFL fonts bundled in `public/fonts/`, Fluent calm's the system's |
+| Frontend | React, TypeScript, Vite, CSS Modules on design tokens (CSS custom properties), in six skins (Andon, the default, Fluent calm, Swiss precision, Hi-fi, Munich '72, Hyperlegible) that change token values only; `react-markdown`, `remark-gfm` and `remark-breaks` render specs, chat messages, the Sessions feed and questions; the skins' OFL fonts bundled in `public/fonts/`, Fluent calm's the system's |
 | Backend | Node.js, Express, TypeScript |
 | Claude | `@anthropic-ai/claude-agent-sdk` (tested with 0.3.332), on your Claude subscription login |
 | Live updates | Server-Sent Events |

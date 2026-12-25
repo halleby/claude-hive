@@ -124,7 +124,7 @@
     left: 0;
     right: 0;
     min-width: 0;
-    max-height: calc(100vh - 4 * var(--target-touch));
+    max-height: calc(100dvh - 4 * var(--target-touch));
     overflow-y: auto;
     margin-top: var(--space-1);
   }

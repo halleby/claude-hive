@@ -169,12 +169,15 @@ export function useProjectReorder<T extends ReorderItem>(
     };
 
     const copyTop = (p: Press) => (p.anchor ?? p.top) + (p.lastY - p.startY);
+    // Where it's drawn: never outside the window, since the folded column can stand far from the pointer. What it aims
+    // for stays copyTop, so a drag past the edge still reaches the first and the last place.
+    const shownTop = (p: Press) => Math.max(0, Math.min(copyTop(p), window.innerHeight - p.height));
 
     const placeCopy = () => {
       const p = press.current;
       const element = copyEl.current;
       if (!p || !element) return;
-      element.style.setProperty("--lifted-top", `${copyTop(p)}px`);
+      element.style.setProperty("--lifted-top", `${shownTop(p)}px`);
       element.style.setProperty("--lifted-left", `${p.left}px`);
       element.style.setProperty("--lifted-width", `${p.width}px`);
     };
@@ -222,7 +225,9 @@ export function useProjectReorder<T extends ReorderItem>(
       const element = column.current;
       if (!m || m.mode !== "pointer" || m.settling || !p || !element) return;
       if (p.anchor !== null) {
-        const box = element.getBoundingClientRect();
+        // Beside one card at a time the column doesn't scroll itself: what holds it does (OneAtATime.tsx).
+        const scroller = element.closest<HTMLElement>("[data-scrolls-column]") ?? element;
+        const box = scroller.getBoundingClientRect();
         const top = copyTop(p);
         const bottom = top + p.height;
         let step = 0;
@@ -231,9 +236,9 @@ export function useProjectReorder<T extends ReorderItem>(
           step = SCROLL_STEP * Math.min(1, (bottom - box.bottom + SCROLL_EDGE) / SCROLL_EDGE);
         }
         if (step !== 0) {
-          const was = element.scrollTop;
-          element.scrollTop = was + Math.round(step);
-          if (element.scrollTop !== was) retarget();
+          const was = scroller.scrollTop;
+          scroller.scrollTop = was + Math.round(step);
+          if (scroller.scrollTop !== was) retarget();
         }
       }
       frame.current = requestAnimationFrame(tick);
@@ -417,6 +422,7 @@ export function useProjectReorder<T extends ReorderItem>(
       snapshot,
       clearSlide,
       slideMs,
+      shownTop,
       placeCopy,
       glideCopy,
       headingOf,
@@ -455,7 +461,7 @@ export function useProjectReorder<T extends ReorderItem>(
     if (lift && p) {
       p.anchor = c.headingOf(p.id)?.getBoundingClientRect().top ?? p.top;
       // From where the heading was pressed to its place in the folded column, by as much as the pointer has moved.
-      if (ms > 0) c.glideCopy(p.anchor + (p.lastY - p.startY), ms);
+      if (ms > 0) c.glideCopy(c.shownTop(p), ms);
       else c.placeCopy();
     }
     if (!tops || ms <= 0) return;

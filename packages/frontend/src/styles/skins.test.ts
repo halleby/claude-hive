@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The skins (docs/changelog/2026-12-03-skins-and-the-coupon-track-on-the-card-page.md): four skins, each with a light
+// The skins (docs/changelog/2026-12-03-skins-and-the-coupon-track-on-the-card-page.md): six skins, each with a light
 // and a dark version, that change token values only. This pins their shape in tokens.css (every skin sets the same
 // primitives, a dark block only what its light block sets, nothing outside tokens.css knows a skin), their bundled fonts
 // (served from public/fonts with each family's licence, nothing from the network), and the contrast every skin and theme
@@ -17,7 +17,7 @@ const indexHtml = import.meta.glob<string>("../../index.html", { query: "?raw", 
 const fontFiles = Object.keys(import.meta.glob("../../public/fonts/**/*.woff2"));
 const licences = import.meta.glob<string>("../../public/fonts/**/OFL.txt", { query: "?raw", import: "default", eager: true });
 
-const SKINS = ["andon", "fluent", "swiss", "legible"] as const;
+const SKINS = ["andon", "fluent", "swiss", "legible", "hifi", "munich"] as const;
 type Skin = (typeof SKINS)[number];
 const MARKER = "/* Layer 1: Instrument primitives (cockpit v0.60.0 web/styles.css) */";
 /** The names that are the same in a skin's light and dark versions: its faces, weights, sizes and corners. */
@@ -42,7 +42,7 @@ const block = (selector: string) => {
 const markerBlock = () => blocks(tokens.slice(tokens.indexOf(MARKER) + MARKER.length))[0]!.decls;
 /** Andon's dark primitives: the first :root[data-theme="dark"] block. */
 const darkPrimitives = () => all.find((b) => b.selector === ':root[data-theme="dark"]')!.decls;
-const OTHERS = ["fluent", "swiss", "legible"] as const;
+const OTHERS = ["fluent", "swiss", "legible", "hifi", "munich"] as const;
 /** A skin's light values: Andon's are layer 1 itself; the others' are their own blocks. */
 const light = (skin: Skin) => (skin === "andon" ? markerBlock() : block(`:root[data-skin="${skin}"]`));
 /** A skin's dark values: Andon's are layer 1's dark block, less the shared session colours; the others' their own. */
@@ -202,7 +202,7 @@ function resolved(skin: Skin, theme: "light" | "dark"): Map<string, string> {
 const CASES = SKINS.flatMap((skin) => (["light", "dark"] as const).map((theme) => [skin, theme] as const));
 
 describe("the skins in tokens.css", () => {
-  it("has a light and a dark block for each of the four skins", () => {
+  it("has a light and a dark block for each of the six skins", () => {
     for (const skin of SKINS) {
       expect(light(skin).size, skin).toBeGreaterThan(40);
       expect(dark(skin).size, skin).toBeGreaterThan(30);
@@ -260,6 +260,8 @@ describe("the skins in tokens.css", () => {
       fluent: { light: "#0e700e", dark: "#54b054" },
       swiss: { light: "#15803d", dark: "#22c55e" },
       legible: { light: "#11713a", dark: "#5dd58b" },
+      hifi: { light: "#3f7a3a", dark: "#8fc07a" },
+      munich: { light: "#1f8a4c", dark: "#4fd08a" },
     };
     for (const skin of SKINS) {
       for (const [theme, values] of [["light", light(skin)], ["dark", dark(skin)]] as const) {
@@ -291,12 +293,17 @@ describe("the skins' fonts", () => {
   it("each come with their family's SIL Open Font License", () => {
     const folders = new Set(sources.map((src) => src.split("/")[2]));
     expect([...folders].sort()).toEqual([
+      "archivo",
       "atkinson-hyperlegible-mono",
       "atkinson-hyperlegible-next",
       "barlow-semi-condensed",
+      "caprasimo",
+      "dm-mono",
       "geist-mono",
       "ibm-plex-mono",
       "ibm-plex-sans",
+      "jost",
+      "work-sans",
     ]);
     for (const folder of folders) {
       const licence = licences[`../../public/fonts/${folder}/OFL.txt`];
@@ -458,7 +465,7 @@ describe("the 28 project colours", () => {
 
 describe("Andon's graphite island, in its light version", () => {
   const values = resolved("andon", "light");
-  const island = block(':root:is(:not([data-skin]), [data-skin="andon"]):not([data-theme="dark"]) [data-shell]');
+  const island = block(':root:is(:not([data-skin]), [data-skin="andon"], [data-skin="hifi"]):not([data-theme="dark"]) [data-shell]');
   const c = (value: string) => colorOf(values, value);
 
   it("turns the role colours inside the header to the shell's", () => {

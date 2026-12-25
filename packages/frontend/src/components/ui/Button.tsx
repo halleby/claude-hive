@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { Link, type LinkProps } from "react-router";
 import type { IconName } from "../../icons/icons";
 import { Icon } from "./Icon";
@@ -38,7 +38,9 @@ function withIcon({ icon, asking, size }: Look, children: ReactNode) {
   );
 }
 
-interface Props extends Look, ButtonHTMLAttributes<HTMLButtonElement> {}
+interface Props extends Look, ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: Ref<HTMLButtonElement>;
+}
 
 /**
  * A button. Pressed (`aria-pressed`) and alone, it's picked: the accent tint and border. Pressed inside a
@@ -62,5 +64,17 @@ export function ButtonLink({ variant, compact, size, asking, icon, className, ch
     <Link {...rest} className={classes} {...lookAttributes({ variant, compact, size, asking })}>
       {withIcon({ icon, asking, size }, children)}
     </Link>
+  );
+}
+
+interface AnchorButtonProps extends Look, AnchorHTMLAttributes<HTMLAnchorElement> {}
+
+/** A plain anchor drawn as a Button, for an address outside the page's own router: a card's running app. */
+export function ButtonAnchor({ variant, compact, size, asking, icon, className, children, ...rest }: AnchorButtonProps) {
+  const classes = [styles.button, className].filter(Boolean).join(" ");
+  return (
+    <a {...rest} className={classes} {...lookAttributes({ variant, compact, size, asking })}>
+      {withIcon({ icon, asking, size }, children)}
+    </a>
   );
 }

@@ -13,7 +13,6 @@ vi.mock("../api/events", async () => {
 });
 
 import { api } from "../api/client";
-import { CardTile } from "./CardTile";
 import { ChatLog } from "./ChatLog";
 import { MiniTile } from "./MiniTile";
 import { NewIdea } from "./NewIdea";
@@ -204,12 +203,6 @@ describe("waits for the restart", () => {
     turnStatus: null,
     waitsFor: [],
   };
-
-  it("shows on a card tile with the hourglass", () => {
-    const { container } = render(<CardTile card={card} />);
-    expect(screen.getByText("Waits for the restart")).toBeTruthy();
-    expect(container.querySelector("[data-icon='badges.restart-wait']")).not.toBeNull();
-  });
 
   it("shows on a mini tile with the hourglass, and in its name", () => {
     const { container } = render(

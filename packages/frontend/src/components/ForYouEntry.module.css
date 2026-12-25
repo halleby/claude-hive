@@ -1,30 +1,26 @@
-/* A Home entry: a card's tile at its wide size, collapsed until you open it
-   (docs/specs/2026-12-04-collapsed-entries-on-home.md). The toggle, then the head: the project and title over the
-   coupon track, the tag and one line of what the entry wants, with the age and its main action at the right. Open, the
-   head stays as it is and the body follows it: what the session said, then the other actions. Under the Card state
-   setting's default the lit stub is its one state mark; other ticked marks join it. */
+/* A Home entry (docs/changelog/2026-12-25-home-that-leads.md). Closed: where it is, its title, what it wants, its
+   journey, then Details and one button. Open: what you decide, what helps you decide, folds, and the quiet row. The frame
+   is EntryShell.tsx; a card and a project chat share it. Under the Card state setting's default the lit stub is its one
+   state mark; other ticked marks join it. */
 .entry {
   position: relative;
   grid-column: 1 / -1;
   display: grid;
-  /* The list's columns (ForYou.module.css), so every row's age and main action line up */
+  /* The list's columns (ForYou.module.css): the words, Details, and the action, so the buttons line up */
   grid-template-columns: subgrid;
-  align-items: start;
-  row-gap: var(--entry-gap);
+  align-items: center;
   padding: var(--entry-padding-block) var(--entry-padding-inline) var(--entry-padding-block)
     calc(var(--entry-padding-inline) + var(--card-rail-width-wide));
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
-  overflow: hidden;
+  /* The rail's corners. Never hidden: that would keep the phone's buttons from sticking to the window's foot. */
+  overflow: clip;
+  scroll-margin-top: var(--space-4);
   transition: border-color var(--duration-fast);
-  /* The track a step taller than a tile's */
-  --mini-track-height: var(--mini-track-height-wide);
-  /* The head's first line, which the toggle centres on: the title's */
-  --entry-first-line: calc(var(--text-lg) * var(--leading-tight));
 }
 
-/* Under the pointer a closed entry's edge strengthens, as a mini tile's does: the whole row opens it */
+/* Under the pointer a closed entry's edge strengthens, as a mini tile's does: the whole head opens it */
 .entry[data-open="false"]:hover {
   border-color: var(--color-border-strong);
 }
@@ -38,78 +34,70 @@
   background: var(--state-color);
 }
 
-/* The toggle: the card page's fold chevron in a 24px button, centred on the head's first line */
-.toggle {
+.head {
   grid-column: 1;
-  grid-row: 1;
+  display: grid;
+  gap: var(--entry-head-gap);
+  min-width: 0;
+  cursor: pointer;
+}
+
+/* Where it is, small and quiet: the project, the lane and what it wants there, and how long it has waited */
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+
+.project {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.projectMark {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: var(--control-height-sm);
-  height: var(--control-height-sm);
-  margin-top: calc((var(--entry-first-line) - var(--control-height-sm)) / 2);
+  margin-right: var(--space-2);
+  vertical-align: middle;
+}
+
+/* The tag ("Try it · your turn"): the entry's pill when Card state ticks Pill, outlined or filled as it says */
+.tag {
+  flex: none;
+}
+
+/* Without Pill it's plain words: the track's lit stub, the icon or the rail says the state */
+:global(:root:not([data-card-marks~="pill"])) .tag {
+  height: auto;
   padding: 0;
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-md);
   background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
+  color: inherit;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
 }
 
-/* Right while closed, down while open; it turns without a transition, as the folds' chevrons do */
-.toggle::before {
-  content: "";
-  width: var(--fold-chevron-size);
-  height: var(--fold-chevron-size);
-  border: solid currentColor;
-  border-width: 0 var(--tick-line) var(--tick-line) 0;
-  transform: rotate(-45deg);
-}
-
-.entry[data-open="true"] > .toggle::before {
-  transform: rotate(45deg);
-}
-
-/* The toggle's hover look while the pointer is anywhere on the head, which opens and closes the entry too */
-.toggle:hover,
-.entry:has(> .head:hover) > .toggle {
-  border-color: var(--color-border);
-  background: var(--color-surface-muted);
-}
-
-/* The head: the title over the track, the tag and the one line; then the age and the main action in columns of their
-   own, centred on the row */
-.head {
-  grid-column: 2 / -1;
-  grid-row: 1;
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-template-areas:
-    "title age main"
-    "where age main";
-  align-items: center;
-  row-gap: var(--entry-head-gap);
-  min-width: 0;
-  cursor: pointer;
-}
-
-/* The body: everything the open entry shows under its head. Kept mounted while closed, so a picked answer or words
-   typed into a question survive a close */
-.body {
-  grid-column: 2 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--entry-gap);
-  min-width: 0;
-}
-
-.body[hidden] {
+:global(:root:not([data-card-marks~="pill"])) .tag > svg {
   display: none;
 }
 
-/* The project and the title: two lines at most, never clipped mid-glyph */
+.ago {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The title: two lines at most while closed, never clipped mid-glyph */
 .title {
-  grid-area: title;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--tile-title-lines);
@@ -117,10 +105,28 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   min-width: 0;
+  margin: 0;
   font-family: var(--font-label);
   font-size: var(--text-lg);
   font-weight: var(--weight-label);
   line-height: var(--leading-tight);
+  text-wrap: pretty;
+}
+
+.entry[data-open="true"] .title {
+  display: block;
+  overflow: visible;
+}
+
+/* The way to the card's page. It reads as a title, not as a link, until you point at it. */
+.titleLink {
+  color: inherit;
+  text-decoration-line: none;
+}
+
+.titleLink:hover {
+  color: var(--color-link);
+  text-decoration-line: underline;
 }
 
 /* Icon by title: the hand before the title, in the state's ink */
@@ -131,104 +137,145 @@
   color: var(--state-ink);
 }
 
-.projectMark {
-  display: inline-flex;
-  align-items: center;
-  margin-right: var(--space-2);
-  vertical-align: middle;
-}
-
-/* The track, the lane and what the card wants there, and the one line in the rest of the row: as tall with the line as
-   without it, so opening an entry moves nothing in its head */
-.where {
-  grid-area: where;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  min-width: 0;
-  min-height: var(--pill-height);
-}
-
-/* One width on every entry, whatever its tag, so the tracks line up down the list */
-.where > ol {
-  flex: none;
-  width: var(--entry-track-width);
-}
-
-/* The tag ("Try it · your turn"): the entry's pill when Card state ticks Pill, outlined or filled as it says */
-.tag {
-  flex: none;
-}
-
-/* Without Pill it's plain words in secondary ink: the track's lit stub, the icon or the rail says the state */
-:global(:root:not([data-card-marks~="pill"])) .tag {
-  height: auto;
-  padding: 0;
-  background: none;
+/* What the entry wants: two lines while closed, all of it once open */
+.line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--tile-title-lines);
+  line-clamp: var(--tile-title-lines);
+  overflow: hidden;
+  max-width: var(--measure);
+  margin: 0;
   color: var(--color-text-secondary);
   font-size: var(--text-md);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
 }
 
-:global(:root:not([data-card-marks~="pill"])) .tag > svg {
+.entry[data-open="true"] .line {
+  display: block;
+  overflow: visible;
+  color: var(--color-text);
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
+}
+
+.entry[data-state="stopped"] .line {
+  color: var(--color-stopped-text);
+}
+
+/* What the button goes ahead with: "Leaves out Plan and Try it." */
+.notes {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.notes > p {
+  margin: 0;
+}
+
+/* One width on every entry, so the journeys line up down the list */
+.track {
+  max-width: var(--entry-track-width);
+  margin-top: var(--space-2);
+}
+
+.foot {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-width: 0;
+}
+
+.entry[data-open="true"]:not([data-pane]) > .foot,
+.entry[data-open="true"]:not([data-pane]) > .asking {
+  align-self: start;
+}
+
+/* The chevron: right while closed, down while open */
+.chevron {
+  transform: rotate(-90deg);
+  transition: transform var(--duration-fast);
+}
+
+[aria-expanded="true"] > .chevron {
+  transform: none;
+}
+
+.toggle {
+  color: var(--color-text-secondary);
+}
+
+.toggle:hover:not(:disabled) {
+  color: var(--color-text);
+}
+
+/* The one button, as wide as the widest in the list */
+.do {
+  grid-column: 2;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.recommended {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  text-align: center;
+}
+
+.sendPlace {
+  display: contents;
+}
+
+/* What the main action asks first, in the buttons' place */
+.asking {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: var(--entry-gap);
+}
+
+/* The body: everything the open entry holds under its head */
+.body {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--entry-gap) var(--space-8);
+  min-width: 0;
+  margin-top: var(--entry-gap);
+  padding-top: var(--entry-gap);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.body[hidden] {
   display: none;
 }
 
-/* "Leaves out Plan and Try it.": a Refine card's route, under the Good it qualifies */
-.leavesOut {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
+/* Something to weigh beside the decision: two columns, the decision's the wider */
+.body:has(> .know) {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
-.titleLink {
-  color: var(--color-link);
-  text-decoration-line: var(--decoration-link);
+.body:has(> .know) > :not(.decide, .know) {
+  grid-column: 1 / -1;
 }
 
-.titleLink:hover {
-  color: var(--color-link-hover);
-  text-decoration-line: underline;
-}
-
-/* On the title's first line, not centred on a two-line title: its line is the title's, so the figures sit in it */
-.ago {
-  grid-area: age;
-  align-self: start;
-  justify-self: end;
-  line-height: var(--entry-first-line);
-  padding-left: var(--space-3);
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* What the entry wants, cut to one line: its tooltip holds the whole of it */
-.line {
-  flex: 1 1 0;
+.decide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--entry-gap);
   min-width: 0;
-  overflow: hidden;
+}
+
+.decide:empty {
+  display: none;
+}
+
+.know {
+  min-width: 0;
   color: var(--color-text-secondary);
-  font-size: var(--text-md);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* The entry's main action, at the row's right end open or closed, and under it what it goes ahead with */
-.main {
-  grid-area: main;
-  display: grid;
-  justify-items: end;
-  gap: var(--space-1);
-  padding-left: var(--space-3);
-  min-width: 0;
-}
-
-/* What the session said: read, so it keeps its reading size in Compact too */
-.text {
-  max-width: var(--measure);
-  font-size: var(--text-read);
-  line-height: var(--leading-read);
 }
 
 .app {
@@ -255,31 +302,38 @@
   color: var(--color-stopped-text);
 }
 
-/* What a Refine or Spec card will deliver, open under the line and above the buttons. */
+.link {
+  color: var(--color-link);
+}
+
+.link:hover {
+  color: var(--color-link-hover);
+  text-decoration-line: underline;
+}
+
+/* What a card will deliver, or an idea's words: read, with no box of its own, since the entry is the box */
 .whatYouGet {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-muted);
-  /* Inline code stands out from the grey. */
-  --md-fill: var(--color-surface);
+  max-width: var(--measure);
+  min-width: 0;
 }
 
 .whatYouGetLabel {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
 }
 
-/* The brief's bullets, with Markdown's disc, indent and gap, so both panels read alike. */
+/* The brief's bullets, with Markdown's disc, indent and gap, so both read alike. */
 .whatYouGetList {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  margin: 0;
   padding-left: var(--space-8);
   list-style: disc;
   line-height: var(--leading-body);
@@ -302,13 +356,121 @@
 }
 
 .askedOptions {
+  margin: 0;
   color: var(--color-text-secondary);
   font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 
+/* What helps now and then: one line each, joined by hairlines */
+.fold {
+  min-width: 0;
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.fold + .fold {
+  margin-top: calc(-1 * var(--entry-gap));
+}
+
+.foldHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-height-reply);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.foldTitle {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-weight: var(--weight-label);
+}
+
+.foldHead:hover > .foldTitle {
+  color: var(--color-text);
+}
+
+.foldSummary {
+  overflow: hidden;
+  min-width: 0;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.foldBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--measure);
+  padding-bottom: var(--entry-gap);
+  line-height: var(--leading-body);
+}
+
+.foldBody[hidden] {
+  display: none;
+}
+
+.foldBody > p {
+  margin: 0;
+}
+
+/* The quiet row: everything else you can do here, as words */
+.quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-6);
+  padding-top: var(--space-2);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* Under a fold, whose own foot already leaves the gap; and first in an entry that has nothing to read */
+.fold + .quiet {
+  margin-top: calc(-1 * var(--entry-gap));
+}
+
+.decide:empty + .quiet {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.entry .quiet > button {
+  padding-inline: 0;
+  color: var(--color-text-secondary);
+}
+
+.openCard {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height-compact);
+  color: var(--color-link);
+  font-family: var(--font-label);
+  font-size: var(--text-control);
+  font-weight: var(--weight-label);
+}
+
+.openCard:hover {
+  color: var(--color-link-hover);
+  text-decoration-line: underline;
+}
+
+.pause {
+  margin-left: auto;
+}
+
 .error {
   max-width: var(--measure);
+  margin: 0;
   padding: var(--space-2) var(--space-4);
   border: var(--border-width) solid var(--color-stopped-border);
   border-radius: var(--radius-md);
@@ -316,15 +478,10 @@
   color: var(--color-stopped-text);
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .reason {
+  margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
 }
 
 /* The idea's own words, line breaks kept. */
@@ -335,195 +492,255 @@
   overflow-wrap: anywhere;
 }
 
-/* The project mark: rendered only at phone width, small. */
-.project {
-  grid-area: project;
-  display: inline-flex;
+/* What a press did, in the place of the card that's gone */
+.receipt {
+  grid-column: 1 / -1;
+  display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
+  padding: var(--entry-padding-block) var(--entry-padding-inline);
+  border: var(--border-width) dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
   color: var(--color-text-secondary);
-  font-size: var(--text-sm);
+}
+
+.receiptWords {
+  min-width: 0;
+}
+
+.receiptTitle {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text);
   font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-/* Compact (Settings' Density): the same two lines and columns, tighter (tokens.css), with a smaller title. Entries join
-   into one list, a hairline between them. */
-:global(:root[data-density="compact"]) .entry {
+/* Compact (Settings' Density): rows joined into one list, a hairline between them, each on two lines: the title, then
+   the journey, where it is and one line of what it wants. */
+:global(:root[data-density="compact"]) .entry:not([data-pane]) {
   border-radius: 0;
-  --entry-first-line: calc(var(--text-md) * var(--leading-tight));
 }
 
-:global(:root[data-density="compact"]) .entry + .entry {
+:global(:root[data-density="compact"]) .entry:not([data-pane]) + .entry {
   margin-top: calc(-1 * var(--border-width));
 }
 
-:global(:root[data-density="compact"]) .entry:first-of-type {
-  border-top-left-radius: var(--radius-lg);
-  border-top-right-radius: var(--radius-lg);
-}
-
-:global(:root[data-density="compact"]) .entry:last-of-type {
-  border-bottom-left-radius: var(--radius-lg);
-  border-bottom-right-radius: var(--radius-lg);
-}
-
-:global(:root[data-density="compact"]) .title {
+:global(:root[data-density="compact"]) .entry:not([data-pane]) .title {
   font-size: var(--text-md);
 }
 
-/* A phone, in both densities: one column, every line at one left edge. The project, the lane and what the card wants
-   there, the age and the toggle; the title; what the entry says, on two lines at most, with the main action at the right
-   end; then the track as a slim bar across the foot. In By project the heading says the project, so the lane starts the
-   first line. */
-@media (max-width: 40rem) {
-  .entry,
-  :global(:root[data-density="compact"]) .entry {
-    grid-template-columns: minmax(0, 1fr);
-    padding: var(--space-3) var(--space-5) var(--space-3) calc(var(--space-5) + var(--card-rail-width-wide));
-    border-radius: var(--radius-lg);
-    --entry-first-line: var(--control-height-sm);
+@media (min-width: 40.01rem) {
+  :global(:root[data-density="compact"]) .entry[data-open="false"] .head {
+    grid-template-columns: var(--entry-track-width) auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-4);
   }
 
-  :global(:root[data-density="compact"]) .entry + .entry {
+  :global(:root[data-density="compact"]) .entry[data-open="false"] .title {
+    grid-area: 1 / 1 / auto / -1;
+  }
+
+  :global(:root[data-density="compact"]) .entry[data-open="false"] .track {
+    grid-area: 2 / 1;
     margin-top: 0;
   }
 
-  /* At the head's right end, over the column the head leaves for it, so it takes nothing from the lines' left edge */
-  .toggle {
-    z-index: 1;
-    justify-self: end;
+  :global(:root[data-density="compact"]) .entry[data-open="false"] .meta {
+    grid-area: 2 / 2;
   }
 
-  .head {
-    grid-column: 1;
-    grid-template-columns: auto minmax(0, 1fr) auto var(--control-height-sm);
-    grid-template-areas:
-      "project tag age ."
-      "title title title title"
-      "foot foot foot foot"
-      "track track track track";
-    gap: var(--space-1);
-  }
-
-  .head:not(:has(> .project)) .tag {
-    grid-column: 1 / 3;
-  }
-
-  .project {
+  :global(:root[data-density="compact"]) .entry[data-open="false"] .line {
+    grid-area: 2 / 3;
     display: block;
-    overflow: hidden;
-    line-height: var(--entry-first-line);
+    max-width: none;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 
-  /* A pill is never cut: the project's name gives way to it */
-  :global(:root[data-card-marks~="pill"]) .head {
-    grid-template-columns: minmax(0, 1fr) auto auto var(--control-height-sm);
+  :global(:root[data-density="compact"]) .entry[data-open="false"] .notes {
+    grid-area: 3 / 2 / auto / -1;
+  }
+}
+
+/* One card at a time (Settings' Home): the card is the page. Its buttons stay at the window's foot. */
+.entry[data-pane] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+
+.entry[data-pane]::before {
+  display: none;
+}
+
+.entry[data-pane] > .head {
+  cursor: auto;
+}
+
+.entry[data-pane] .title {
+  font-family: var(--font-head);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-head);
+}
+
+/* It takes the focus as the next card comes, so a screen reader reads it. It isn't a control, so it shows no ring. */
+.entry[data-pane] .title:focus {
+  outline: none;
+}
+
+.entry[data-pane] > .body {
+  align-content: start;
+  flex: 1;
+}
+
+.entry[data-pane] > .foot,
+.entry[data-pane] > .asking {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: var(--space-6);
+  padding: var(--space-4) 0;
+  border-top: var(--border-width) solid var(--color-border);
+  background: var(--color-page);
+}
+
+.entry[data-pane] > .foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.entry[data-pane] .do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.keys {
+  margin: 0 auto 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* A narrow window has no room for two columns to read */
+@media (max-width: 60rem) {
+  .body:has(> .know) {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .ago {
-    padding-inline: var(--space-2) var(--space-1);
+  .know {
+    padding-top: var(--entry-gap);
+    border-top: var(--border-width) solid var(--color-border);
+  }
+}
+
+/* A phone, in both densities: one column, with the buttons under the words, a thumb high. Open, they stay at the window's
+   foot until the entry's own end. */
+@media (max-width: 40rem) {
+  .entry:not([data-pane]),
+  :global(:root[data-density="compact"]) .entry:not([data-pane]) {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-4) var(--space-5) var(--space-2) calc(var(--space-5) + var(--card-rail-width-wide));
+    border-radius: var(--radius-lg);
   }
 
-  .body {
-    grid-column: 1;
+  :global(:root[data-density="compact"]) .entry:not([data-pane]) + .entry {
+    margin-top: 0;
   }
 
-  .title,
-  :global(:root[data-density="compact"]) .title {
+  .entry .title,
+  :global(:root[data-density="compact"]) .entry:not([data-pane]) .title {
     font-size: var(--text-lg);
   }
 
-  /* Its parts take places of their own in the head's grid */
-  .where {
-    display: contents;
+  .line {
+    font-size: var(--text-base);
   }
 
-  .tag {
-    grid-area: tag;
-    justify-self: start;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .ago {
+    margin-left: auto;
   }
 
-  :global(:root:not([data-card-marks~="pill"])) .tag {
-    display: block;
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-regular);
-    line-height: var(--entry-first-line);
+  .track {
+    max-width: none;
   }
 
-  :global(:root:not([data-card-marks~="pill"])) .project ~ .where > .tag::before {
-    content: "· ";
-  }
-
-  /* What the entry says, then its button at the right end, in the same place on every entry. A button too long to share
-     the row takes one of its own. */
   .foot {
-    grid-area: foot;
+    grid-column: 1;
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .toggle {
+    flex: none;
+    margin-left: calc(-1 * var(--space-3));
+  }
+
+  .entry .toggle {
+    padding-inline: var(--space-3);
+  }
+
+  .do {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
-    gap: var(--space-2) var(--space-4);
-    min-width: 0;
+    gap: var(--space-2);
   }
 
-  .says {
-    flex: 1 1 var(--entry-says-min-width);
-    display: grid;
-    gap: var(--space-1);
-    min-width: 0;
+  .do button,
+  .do a {
+    padding-inline: var(--space-5);
   }
 
-  /* Two lines of what the entry wants; open, all of it */
-  .line {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: var(--tile-title-lines);
-    line-clamp: var(--tile-title-lines);
-    line-height: var(--leading-tight);
-    white-space: normal;
-    overflow-wrap: anywhere;
+  .entry[data-open="true"]:not([data-pane]) > .foot,
+  .entry[data-open="true"]:not([data-pane]) > .asking {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: var(--space-4) calc(-1 * var(--space-5)) calc(-1 * var(--space-2));
+    padding: var(--space-3) var(--space-5);
+    border-top: var(--border-width) solid var(--color-border);
+    background: var(--color-surface);
   }
 
-  .entry[data-open="true"] .line {
-    display: block;
-    overflow: visible;
+  .entry[data-pane] > .foot,
+  .entry[data-pane] > .asking {
+    padding-block: var(--space-3);
   }
 
-  .main {
-    max-width: 100%;
-    padding-left: 0;
+  .entry[data-pane] .do {
+    flex: 1;
   }
 
-  .main > button {
-    padding-inline: var(--space-4);
+  .entry[data-pane] .do > button,
+  .entry[data-pane] .do > a {
+    flex: 1;
   }
 
-  /* The track, a slim bar across the entry's foot */
-  .where > ol {
-    grid-area: track;
-    width: 100%;
-    margin-top: var(--space-2);
+  .foldHead {
+    min-height: var(--target-touch);
   }
 
-  .actions > * {
-    flex: 1 1 auto;
+  .openCard {
+    min-height: var(--target-touch);
+    font-size: var(--text-base);
   }
-}
 
-/* Spec's pause switch right after Sign off, on the buttons' vertical middle. */
-.pauseInline {
-  align-self: center;
-}
-
-/* On the phone the pause switch is a row of its own under Sign off. */
-.pauseRow {
-  flex-basis: 100%;
+  .pause {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
 }

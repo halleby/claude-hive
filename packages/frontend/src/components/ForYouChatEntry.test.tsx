@@ -42,7 +42,8 @@ describe("ForYouChatEntry", () => {
     expect(screen.getByText("2 h ago")).toBeInTheDocument();
     expect(screen.getByText(chat.text)).toBeInTheDocument();
     const title = screen.getByRole("link", { name: "How do we store sizes?" });
-    expect(title.parentElement).toHaveTextContent("flux · How do we store sizes?");
+    expect(title.closest("h3")).toHaveTextContent(/^How do we store sizes\?$/);
+    expect(screen.getByText("flux")).toBeInTheDocument();
     for (const link of [title, screen.getByRole("link", { name: "Open the chat “How do we store sizes?”" })]) {
       expect(link).toHaveAttribute("href", "/projects/p1/chat/c1");
     }
