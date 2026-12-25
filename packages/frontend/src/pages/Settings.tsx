@@ -10,6 +10,7 @@ import { AutoModeSwitch } from "../components/AutoModeSwitch";
 import { useNext } from "../components/next";
 import { PhoneAppPanel } from "../components/settings/PhoneAppPanel";
 import { PhoneNotifications } from "../components/settings/PhoneNotifications";
+import { MorePages } from "../components/settings/MorePages";
 import { NotifyFold } from "../components/settings/NotifyFold";
 import { RemoteAccessPanel } from "../components/settings/RemoteAccessPanel";
 import { SoundPicker } from "../components/settings/SoundPicker";
@@ -326,6 +327,7 @@ export function Settings() {
           {remote ? "How the hive looks, and this phone's notifications." : "How the hive looks, and notifications when a card needs you."}
         </PageNote>
       </PageHead>
+      <MorePages />
       {/* Needs nothing from the server, so it shows while the notification settings load or fail. The skins in a row
           of their own, over the theme, which picks the skin's light or dark version. Then the density and how a card shows
           its state, which Home follows. */}

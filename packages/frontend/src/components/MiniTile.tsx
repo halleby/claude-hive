@@ -9,6 +9,7 @@ import { Icon } from "./ui/Icon";
 import { usePhoneWidth } from "./phone";
 import { LaneSteps } from "./LaneSteps";
 import { Badge } from "./ui/Badge";
+import { PhoneHeld } from "./PhoneHeld";
 import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./MiniTile.module.css";
 
@@ -50,7 +51,7 @@ export function MiniTile({ card, mark, projectName, showProject = true, row = fa
   const waitLine = limitWaitLine(card.waiting) ?? restartWaitLine(card.waiting);
   const waitIcon = card.waiting?.kind === "restart" ? "badges.restart-wait" : "badges.limit-wait";
   // Read as one sentence: "Title, Ship, working, queued 2nd". The strip is aria-hidden.
-  const label = [card.title, laneName, badge?.label.toLowerCase(), card.paused ? `since ${pausedTime(card.paused.since)}` : null, card.queuePlace == null ? null : `queued ${ordinal(card.queuePlace)}`, waitLine]
+  const label = [card.title, laneName, badge?.label.toLowerCase(), card.paused ? `since ${pausedTime(card.paused.since)}` : null, card.queuePlace == null ? null : `queued ${ordinal(card.queuePlace)}`, waitLine, card.holdsPhone ? "holds the phone" : null]
     .filter(Boolean)
     .join(", ");
 
@@ -83,6 +84,7 @@ export function MiniTile({ card, mark, projectName, showProject = true, row = fa
         <span className={styles.title} title={card.title}>
           {card.title}
         </span>
+        {card.holdsPhone ? <PhoneHeld className={styles.phoneHeld} /> : null}
       </span>
       <span className={styles.meta}>
         <span className={styles.lane}>

@@ -10,6 +10,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP_VERSION, type CardSummary } from "@hive/shared";
 import { AdbWatcher } from "./adb/watcher";
+import { PhoneLockWatcher } from "./phoneLock";
+import { MachineLog } from "./machine";
 import { createApp } from "./app";
 import { ProjectChats } from "./chats";
 import { HiveDb } from "./db";
@@ -164,6 +166,8 @@ const chats = new ProjectChats({
   tools: (chatId) => hive.chatTools(chatId),
   filesDir: join(dirname(resolve(dbPath)), "chats"),
 });
+// Who holds the phone, from the Clau kit's lock file, for the card's phone icon on Home.
+const phoneLock = new PhoneLockWatcher();
 const hive = new Hive({
   db, hub, git, mainWrites, runner, probe: new SdkTrustProbe(), role,
   listRoles: () => listRoles(), listShared: () => listShared(), specFormatDir,
@@ -174,6 +178,7 @@ const hive = new Hive({
   limit,
   rulebooks,
   gate,
+  phoneLock,
   // The tester's set-aside copies live beside the database, in set-aside/<card>/
   // (docs/specs/2026-12-02-tester-in-check-for-web-apps.md); its mockup links name the hive's own address.
   dataDir: dirname(resolve(dbPath)),
@@ -243,6 +248,10 @@ const adb = new AdbWatcher({
 });
 adb.start();
 adbRef = adb;
+phoneLock.start();
+// The computer's CPU and memory, logged from here on, for ☰ and the Computer page.
+const machine = new MachineLog();
+machine.start();
 history.start();
 rulebooks.start();
 const restart = new RestartController({
@@ -255,7 +264,7 @@ next.start();
 nextRef = next;
 
 const app = createApp(hive, hub, {
-  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart, history, next, adb, images,
+  ports: [port, devPagePort], pageDir, chats, usage, notifier, presence, rulebooks, remote, phones, restart, history, next, adb, machine, images,
 });
 remote.attach(app);
 // Express 5 hands a listen error to this callback instead of throwing it, so a port taken since the probe above has to

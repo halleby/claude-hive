@@ -109,6 +109,7 @@ import { LimitHold, realSchedule, type Hold, type LiftReason, type Schedule } fr
 import { normalizeRule, riderRules, rulesBlock } from "./rulebook/format";
 import type { Rulebooks } from "./rulebook";
 import type { RestartGate } from "./restart/gate";
+import { isWithin, type PhoneLock } from "./phoneLock";
 import { LANDED_COUNT, type NextBoard } from "./next/rank";
 
 /** The git service's API (packages/backend/src/git). */
@@ -335,6 +336,11 @@ export interface HiveDeps {
    * that would start is held, and the work in flight is counted. Without it, nothing is ever held.
    */
   gate?: RestartGate;
+  /**
+   * Who holds the phone (docs/changelog/2026-12-25-the-card-that-holds-the-phone.md): server.ts passes the real one;
+   * without it, no card ever does.
+   */
+  phoneLock?: PhoneLock;
   /**
    * The hive's data folder, beside hive.db: the tester's set-aside copies of a card's local data live in its
    * `set-aside/<card>/` (docs/specs/2026-12-02-tester-in-check-for-web-apps.md). server.ts passes it; without it, a
@@ -1559,6 +1565,16 @@ export class Hive {
         if (card.waiting?.kind === "limit" && !this.deleting.has(card.id)) this.emitCard(card.id);
       }
     });
+    // The card that had the phone, and the one that has it now, follow at once.
+    let phoneWith: string[] = [];
+    deps.phoneLock?.onChange(() => {
+      const now = this.db.listCards().filter((card) => this.holdsPhone(card)).map((card) => card.id);
+      for (const id of new Set([...phoneWith, ...now])) {
+        const card = this.db.getCard(id);
+        if (card && !this.deleting.has(id)) this.deps.hub.emit({ type: "card.updated", card: this.summaryOf(card) });
+      }
+      phoneWith = now;
+    });
     deps.db.onQuestionsClosed = this.questionsClosed;
     deps.db.onLaneChanged = this.laneChanged;
   }
@@ -1642,12 +1658,12 @@ export class Hive {
         const done = this.db.doneTimes();
         // Every stopped card in one query, never a chat read per card (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
         const stopped = this.db.stoppedCards();
-        return cards.map((card) => withHeld(
+        return cards.map((card) => ({ ...withHeld(
           cardSummary(
             card, places.get(card.id) ?? null, this.hold.standing(), waitLinks(card, (id) => byId.get(id), () => projects),
             this.visitedForSkip(card), parks.get(card.id) ?? 0, done.get(card.id) ?? null, stopped.has(card.id),
           ),
-          held.has(card.id)));
+          held.has(card.id)), holdsPhone: this.holdsPhone(card) }));
       })(),
       chats: this.db.listChats().map(chatSummary),
     };
@@ -14130,7 +14146,14 @@ export class Hive {
       // to normal when the landing ends (docs/specs/2026-12-21-stop-for-a-landing-s-test-run.md).
       landing: this.landingProjects.get(card.projectId) === card.id,
       pushing: this.landingPushes.has(card.id),
+      holdsPhone: this.holdsPhone(card),
     };
+  }
+
+  /** The phone's lock was taken from the card's worktree. */
+  private holdsPhone(card: CardRow): boolean {
+    const folder = this.deps.phoneLock?.holder() ?? null;
+    return folder !== null && card.worktreePath !== null && isWithin(folder, card.worktreePath);
   }
 
   /**

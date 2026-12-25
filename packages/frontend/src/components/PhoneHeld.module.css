@@ -1,0 +1,6 @@
+/* Ink, not a state's colour: holding the phone is no state. */
+.held {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-text);
+}

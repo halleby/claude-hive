@@ -25,6 +25,7 @@ export * from "./projectOrder";
 export * from "./result";
 export * from "./differences";
 export * from "./adb";
+export * from "./machine";
 export * from "./stats";
 export * from "./scratch";
 import type { ErrorAction, LaneActionState } from "./laneActions";
@@ -1023,6 +1024,12 @@ export interface CardSummary {
    * or else to the landing's end. In memory only, as `landing` is. The server always sets it; missing reads as false.
    */
   pushing?: boolean;
+  /**
+   * A session of the card holds the phone: the kit's phone lock was taken from the card's worktree
+   * (docs/changelog/2026-12-25-the-card-that-holds-the-phone.md). Read from memory each time a summary is built, never
+   * stored. The server always sets it; missing reads as false.
+   */
+  holdsPhone?: boolean;
   /**
    * The card waits for Claude's API (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md): `limit` while it
    * waits for the plan's usage limit to lift, named by `limitWords` and reset at `resetsAt` (null when unknown); `api`

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { APP_VERSION, type UsageWindow } from "@hive/shared";
 import { useBinCount } from "./binCount";
+import { MachineItem } from "./MachineItem";
 import { cantReach } from "./notifyProblems";
 import { usePhoneWidth, useStandalone } from "./phone";
 import { useInstallOffer } from "./phoneApp";
@@ -11,6 +12,7 @@ import { menuNote } from "./restartWords";
 import { useUsage } from "./usage";
 import { UsageMeter } from "./UsageMeter";
 import { useNotifySettings } from "./notifySettings";
+import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { IconButton } from "./ui/IconButton";
 import styles from "./HeaderMenu.module.css";
@@ -22,10 +24,13 @@ function windowName(w: UsageWindow): string {
   return w.model ?? w.label;
 }
 
-/** The phone-only section of ☰: the link to Usage with each window's figure on one line, as the header's meter is cut short. */
+/** The phone-only section of ☰: the link to Usage with each window's figure at the row's end, as the header's meter is cut short. */
 function PhoneUsage({ onChoose }: { onChoose: () => void }) {
   const usage = useUsage();
-  const account = usage.account;
+  const words: Partial<Record<typeof usage.status, string>> = {
+    reading: "Reading usage…", "no-limits": "No plan limits", failed: "Usage unavailable",
+  };
+  const windows = usage.status === "reading" || usage.status === "no-limits" ? [] : usage.windows;
   return (
     <>
       {/* While the limit holds: the full line and Retry all come first. They sit outside the link below, since a
@@ -38,26 +43,19 @@ function PhoneUsage({ onChoose }: { onChoose: () => void }) {
       <Link to="/usage" className={styles.item} onClick={onChoose}>
         <Icon name="navigation.usage" className={styles.itemIcon} />
         <span className={styles.itemName}>Usage</span>
-        {usage.status === "reading" ? <span className={styles.itemNote}>Reading usage…</span> : null}
-        {usage.status === "no-limits" ? <span className={styles.itemNote}>No plan limits</span> : null}
-        {usage.status === "failed" ? <span className={styles.itemNote}>Usage unavailable</span> : null}
-        {usage.windows.length > 0 && usage.status !== "reading" && usage.status !== "no-limits" ? (
-          <span className={styles.itemNote}>
-            {usage.windows.map((w, i) => (
-              <span key={`${w.kind}-${w.label}`} className={styles.window} data-severity={w.severity}>
-                {i > 0 ? " · " : ""}
-                {windowName(w)} <span className={styles.figure}>{w.percent}%</span>
-              </span>
-            ))}
-          </span>
-        ) : null}
+        <span className={styles.itemEnd}>
+          {windows.length > 0
+            ? windows.map((w, i) => (
+                <span key={`${w.kind}-${w.label}`} className={styles.window} data-severity={w.severity}>
+                  {i > 0 ? " · " : ""}
+                  {windowName(w)} <span className={styles.figure}>{w.percent}%</span>
+                </span>
+              ))
+            : words[usage.status]}
+        </span>
+        {/* The figures are then an earlier read's, so they never stand there as if they were fresh. */}
+        {usage.status === "failed" && windows.length > 0 ? <span className={styles.itemNote}>The last read failed.</span> : null}
       </Link>
-      {account ? (
-        <p className={styles.account}>
-          Signed in to <b className={styles.accountName}>{account.name}</b>
-          {account.plan ? ` · ${account.plan}` : ""}
-        </p>
-      ) : null}
     </>
   );
 }
@@ -68,11 +66,21 @@ interface MenuState {
   onOpenChange?: (open: boolean) => void;
 }
 
+const TILES = [
+  { to: "/board", icon: "navigation.board", name: "Board" },
+  { to: "/next", icon: "navigation.next", name: "Next" },
+  { to: "/projects", icon: "navigation.projects", name: "Projects" },
+] as const;
+
+/** The pages Settings links to (components/settings/MorePages.tsx): on one of them, Settings is the current item. */
+const inSettings = (path: string) => /^\/(settings|roles|stats|bin)(\/|$)/.test(path);
+
 /**
- * The ☰ disclosure at the end of the header (docs/specs/2026-11-27-role-prompts-page.md): links to Projects, Role
- * prompts, Stats, Bin and Settings, each with its icon, and the version at its foot. On a phone it opens with Board, Next
- * (docs/specs/2026-12-12-next-on-its-own-page.md) and Usage.
- * It's a disclosure with a link in it, not an ARIA menu. The button looks current while a page behind it is open.
+ * The ☰ disclosure at the end of the header (docs/changelog/2026-12-25-phone-menu-tiles-and-the-computers-load.md): the
+ * version with Restart and update, the pages, Settings, and the computer's CPU and memory at its foot. Role prompts,
+ * Stats and Bin are behind Settings; the bin has an item here only while it holds a card. On a phone Board, Next and
+ * Projects are tiles, since the header has no tabs there, and Usage has its figures.
+ * It's a disclosure with links in it, not an ARIA menu. The button looks current while a page behind it is open.
  */
 export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {}) {
   const phone = usePhoneWidth();
@@ -85,14 +93,9 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
     onOpenChange?.(next);
   };
   const { pathname } = useLocation();
-  const onRoles = pathname === "/roles" || pathname.startsWith("/roles/");
-  const onProjects = pathname === "/projects";
-  const onSettings = pathname === "/settings";
-  const onStats = pathname === "/stats";
-  const onBin = pathname === "/bin";
+  const onSettings = inSettings(pathname);
   const inBin = useBinCount(open);
-  const onNext = pathname === "/next";
-  const current = onRoles || onProjects || onStats || onBin || onSettings;
+  const current = onSettings || pathname === "/projects" || pathname === "/computer";
   const { settings } = useNotifySettings();
   const { remote } = useRemote();
   // The mark is about the desktop's own notifications (terminal-notifier, Windows toasts). A paired phone's Settings
@@ -103,14 +106,17 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
   const standalone = useStandalone();
   const { canInstall, install } = useInstallOffer();
   const { info: restart, openPanel } = useRestart();
+  const newCommits = restart !== null && restart.on && restart.origin.count > 0;
+  // While it checks or waits, the button only opens the panel, where Restart now and Cancel are.
+  const underWay = restart !== null && restart.on && restart.phase !== "idle";
 
   // Opened from outside the wrap (the phone's red limit note), focus moves to the first item, so Escape, which the wrap
-  // handles, closes it and a keyboard user lands in it.
+  // handles, closes it and a keyboard user lands in it: on a page, not on Restart.
   useEffect(() => {
     if (!open) return;
     const wrap = wrapRef.current;
     if (!wrap || wrap.contains(document.activeElement)) return;
-    wrap.querySelector<HTMLElement>("ul a, ul button")?.focus();
+    wrap.querySelector<HTMLElement>("ul a")?.focus();
   }, [open]);
 
   // A click anywhere outside closes it. On a phone the scrim, inside the wrap, closes it by its own click.
@@ -153,78 +159,49 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
       {open && phone ? <div className={styles.scrim} data-testid="menu-scrim" onClick={() => setOpen(false)} /> : null}
       {open && (
         <ul id={listId} className={styles.list}>
+          <li className={styles.top}>
+            <span className={styles.state}>
+              {restart ? <span>{menuNote(restart)}</span> : null}
+              <span className={styles.versionText}>{APP_VERSION}</span>
+            </span>
+            {restart ? (
+              <Button
+                compact
+                icon={underWay ? undefined : newCommits ? "navigation.update" : "navigation.restart"}
+                aria-label="Restart and update"
+                data-restart-opener
+                disabled={!restart.on}
+                onClick={() => {
+                  setOpen(false);
+                  openPanel();
+                }}
+              >
+                {underWay ? "Show" : newCommits ? "Update" : "Restart"}
+              </Button>
+            ) : null}
+          </li>
           {phone ? (
-            <>
-              <li>
-                <Link to="/board" className={styles.item} onClick={() => setOpen(false)}>
-                  <Icon name="navigation.board" className={styles.itemIcon} />
-                  <span className={styles.itemName}>Board</span>
+            <li className={styles.tiles}>
+              {TILES.map(({ to, icon, name }) => (
+                <Link key={to} to={to} className={styles.tile} data-current={pathname === to || undefined} onClick={() => setOpen(false)}>
+                  <Icon name={icon} size="xl" className={styles.itemIcon} />
+                  <span>{name}</span>
                 </Link>
-              </li>
-              <li>
-                <Link to="/next" className={styles.item} data-current={onNext || undefined} onClick={() => setOpen(false)}>
-                  <Icon name="navigation.next" className={styles.itemIcon} />
-                  <span className={styles.itemName}>Next</span>
-                  <span className={styles.itemNote}>The ideas to start next, and work your repos list</span>
-                </Link>
-              </li>
-              <li>
-                <PhoneUsage onChoose={() => setOpen(false)} />
-              </li>
-              {canInstall && !standalone ? (
-                <li>
-                  <button
-                    type="button"
-                    className={`${styles.item} ${styles.itemButton}`}
-                    onClick={() => {
-                      setOpen(false);
-                      void install();
-                    }}
-                  >
-                    <Icon name="navigation.update" className={styles.itemIcon} />
-                    <span className={styles.itemName}>Install as an app</span>
-                    <span className={styles.itemNote}>Its own icon, full screen, and notifications</span>
-                  </button>
-                </li>
-              ) : null}
-            </>
+              ))}
+            </li>
+          ) : (
+            <li>
+              <Link to="/projects" className={styles.item} data-current={pathname === "/projects" || undefined} onClick={() => setOpen(false)}>
+                <Icon name="navigation.projects" className={styles.itemIcon} />
+                <span className={styles.itemName}>Projects</span>
+              </Link>
+            </li>
+          )}
+          {phone ? (
+            <li>
+              <PhoneUsage onChoose={() => setOpen(false)} />
+            </li>
           ) : null}
-          <li>
-            <Link to="/projects" className={styles.item} data-current={onProjects || undefined} onClick={() => setOpen(false)}>
-              <Icon name="navigation.projects" className={styles.itemIcon} />
-              <span className={styles.itemName}>Projects</span>
-              <span className={styles.itemNote}>Colors, rulebooks, trust and removing a project</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/roles" className={styles.item} data-current={onRoles || undefined} onClick={() => setOpen(false)}>
-              <Icon name="navigation.role-prompts" className={styles.itemIcon} />
-              <span className={styles.itemName}>Role prompts</span>
-              <span className={styles.itemNote}>What each lane's sessions are told</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/stats" className={styles.item} data-current={onStats || undefined} onClick={() => setOpen(false)}>
-              <Icon name="navigation.stats" className={styles.itemIcon} />
-              <span className={styles.itemName}>Stats</span>
-              <span className={styles.itemNote}>What every role costs, and what the check roles catch</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/bin" className={styles.item} data-current={onBin || undefined} onClick={() => setOpen(false)}>
-              <Icon name="navigation.bin" className={styles.itemIcon} />
-              <span className={styles.itemName}>Bin</span>
-              <span className={styles.itemNote}>
-                {inBin ? (
-                  <>
-                    <span className={styles.figure}>{inBin}</span> deleted {inBin === 1 ? "card" : "cards"} you can restore
-                  </>
-                ) : (
-                  "Deleted cards, kept for an hour"
-                )}
-              </span>
-            </Link>
-          </li>
           <li>
             <Link to="/settings" className={styles.item} data-current={onSettings || undefined} data-warning={warning || undefined} onClick={() => setOpen(false)}>
               <Icon name="navigation.settings" className={styles.itemIcon} />
@@ -232,34 +209,37 @@ export function HeaderMenu({ open: controlledOpen, onOpenChange }: MenuState = {
                 Settings
                 {warning ? <span className={styles.hidden}> (notifications can't reach you)</span> : null}
               </span>
-              <span className={styles.itemNote}>
-                {remote ? "Look and this phone's notifications" : "Look, notifications and remote access"}
-              </span>
             </Link>
           </li>
-          {restart ? (
-            <>
-              <li className={styles.separator} role="separator" />
-              <li>
-                <button
-                  type="button"
-                  className={`${styles.item} ${styles.itemButton}`}
-                  data-restart-opener
-                  disabled={!restart.on}
-                  onClick={() => {
-                    setOpen(false);
-                    openPanel();
-                  }}
-                >
-                  <Icon name="navigation.restart" className={styles.itemIcon} />
-                  <span className={styles.itemName}>Restart and update</span>
-                  <span className={styles.itemNote}>{menuNote(restart)}</span>
-                </button>
-              </li>
-            </>
+          {inBin ? (
+            <li>
+              <Link to="/bin" className={styles.item} onClick={() => setOpen(false)}>
+                <Icon name="navigation.bin" className={styles.itemIcon} />
+                <span className={styles.itemName}>Bin</span>
+                <span className={styles.itemEnd}>
+                  <span className={styles.figure}>{inBin}</span> {inBin === 1 ? "card" : "cards"} to restore
+                </span>
+              </Link>
+            </li>
           ) : null}
-          <li className={styles.version}>
-            <span className={styles.versionText}>{APP_VERSION}</span>
+          {phone && canInstall && !standalone ? (
+            <li>
+              <button
+                type="button"
+                className={`${styles.item} ${styles.itemButton}`}
+                onClick={() => {
+                  setOpen(false);
+                  void install();
+                }}
+              >
+                <Icon name="navigation.update" className={styles.itemIcon} />
+                <span className={styles.itemName}>Install as an app</span>
+                <span className={styles.itemNote}>Its own icon, full screen, and notifications</span>
+              </button>
+            </li>
+          ) : null}
+          <li className={styles.foot}>
+            <MachineItem onChoose={() => setOpen(false)} />
           </li>
         </ul>
       )}

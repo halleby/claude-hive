@@ -21,13 +21,13 @@ export function controlLine(info: RestartInfo): string | null {
   return null;
 }
 
-/** The note under Restart and update in ☰. */
+/** The line beside Restart and update in ☰. */
 export function menuNote(info: RestartInfo): string {
   if (!info.on) return info.offReason ?? "Not offered here";
   if (info.phase === "checking") return "Checking the update…";
   if (info.phase === "waiting" || info.phase === "restarting") return waitingLine(info);
   if (info.origin.count > 0) return `${info.origin.count} new ${info.origin.count === 1 ? "commit" : "commits"} on main`;
-  return "On the latest main: restarts the hive";
+  return "On the latest main";
 }
 
 export const STEP_LABEL: Record<RestartStepId, string> = {

@@ -1,5 +1,7 @@
 import type {
   AdbStatus,
+  MachineHistory,
+  MachineStatus,
   NextView,
   AddProjectBody,
   AddProjectResponse,
@@ -232,6 +234,9 @@ export const api = {
   stats: () => request<StatsView>("GET", "/stats"),
   // The phone on adb, in the desktop header (docs/specs/2026-12-14-phone-connection-status-in-the-header.md).
   adb: () => request<AdbStatus>("GET", "/adb"),
+  // The computer's CPU, memory and phone on adb (docs/changelog/2026-12-25-phone-menu-tiles-and-the-computers-load.md).
+  machine: () => request<MachineStatus>("GET", "/machine"),
+  machineHistory: () => request<MachineHistory>("GET", "/machine/history"),
   // Next (docs/changelog/2026-12-12-next-suggests-missing-work.md): the ideas to start next and the work it suggests,
   // Rank again, Add and Decline, and Settings' Auto mode.
   next: () => request<NextView>("GET", "/next"),

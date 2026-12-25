@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HiveEvent } from "@hive/shared";
 import type { AdbWatcher } from "../adb/watcher";
+import type { MachineLog } from "../machine";
 import { createApp } from "../app";
 import { ProjectChats } from "../chats";
 import { HiveDb } from "../db";
@@ -156,7 +157,7 @@ export function openPhoneStream(h: Harness, cookie: string): Promise<{ ended: Pr
 }
 
 export async function startHarness(
-  options: { remoteOn?: boolean; intervalMs?: number; pushKeys?: PushKeyState; settleMs?: number; adb?: Pick<AdbWatcher, "status">;
+  options: { remoteOn?: boolean; intervalMs?: number; pushKeys?: PushKeyState; settleMs?: number; adb?: Pick<AdbWatcher, "status">; machine?: MachineLog;
     /** Restart and update, made from the harness's own hive. Left out, the hive has none. */
     restart?: (parts: { hive: Hive; chats: ProjectChats; hub: EventHub; db: HiveDb; dir: string }) => RestartController;
   } = {},
@@ -222,7 +223,7 @@ export async function startHarness(
     expired: (rows) => phones.expired(rows),
     log: (line) => logs.push(line),
   });
-  const app = createApp(hive, hub, { ports: [localPort], pageDir, chats, usage, notifier, presence, remote, phones, adb: options.adb,
+  const app = createApp(hive, hub, { ports: [localPort], pageDir, chats, usage, notifier, presence, remote, phones, adb: options.adb, machine: options.machine,
     restart: options.restart?.({ hive, chats, hub, db, dir: base }) });
   remote.attach(app);
   const server: Server = await new Promise((resolve) => {

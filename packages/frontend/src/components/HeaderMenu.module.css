@@ -12,7 +12,7 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  min-width: var(--menu-min-width);
+  min-width: var(--header-menu-width);
   margin: 0;
   padding: var(--space-1);
   list-style: none;
@@ -22,12 +22,31 @@
   box-shadow: var(--shadow-popover);
 }
 
-/* An icon column, then the name with its notes under it, on the same two edges in every item. The icon is centred on
-   the name's row. */
-.item,
-.version {
+/* The version with Restart and update at the end of its row */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2);
+}
+
+.top > button {
+  flex: none;
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+/* An icon column, the name, then what stands at the row's end. The icon is centred on the name's row. */
+.item {
   display: grid;
-  grid-template-columns: var(--space-6) minmax(0, 1fr);
+  grid-template-columns: var(--space-6) auto minmax(0, 1fr);
   align-items: center;
   align-content: center;
   gap: calc(var(--space-1) / 2) var(--space-2);
@@ -64,8 +83,17 @@
   font-weight: var(--weight-medium);
 }
 
+/* A figure at the end of the row, such as Usage's windows */
+.itemEnd {
+  grid-column: 3;
+  grid-row: 1;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  text-align: right;
+}
+
 .itemNote {
-  grid-column: 2;
+  grid-column: 2 / -1;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
@@ -94,7 +122,7 @@
   background: var(--color-notify-warning);
 }
 
-/* Restart and update, and Install as an app, are buttons, not links: the item's look on a reset button */
+/* Install as an app is a button, not a link: the item's look on a reset button */
 .itemButton {
   width: 100%;
   border: 0;
@@ -102,21 +130,6 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.itemButton:disabled {
-  cursor: default;
-  color: var(--color-text-muted);
-}
-
-.itemButton:disabled:hover {
-  background: transparent;
-}
-
-.separator {
-  height: var(--border-width);
-  margin: var(--space-1) 0;
-  background: var(--color-border);
 }
 
 .hidden {
@@ -128,22 +141,53 @@
   white-space: nowrap;
 }
 
-/* The version: a muted line at the foot of the list, in the names' column */
-.version {
-  margin-top: var(--space-1);
-  border-top: var(--border-width) solid var(--color-border);
-  border-radius: 0;
-}
-
 .versionText {
-  grid-column: 2;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 
-/* A phone: ☰ opens a sheet across the phone's width, under the header, over a scrim. The phone-only section and the
+/* The computer, set apart from the pages above it */
+.foot {
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* Board, Next and Projects on a phone, where the header has no tabs */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: calc(2 * var(--target-touch));
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-popover-hover);
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.tile:hover {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.tile[data-current] {
+  border-color: var(--color-border-strong);
+}
+
+/* A phone: ☰ opens a sheet across the phone's width, under the header, over a scrim. The tiles, Usage and the
    scrim are only rendered at phone width. */
 @media (max-width: 40rem) {
   .wrap {
@@ -177,37 +221,12 @@
     padding: var(--space-3) var(--space-4);
   }
 
-  .version {
-    margin-top: 0;
-    padding: var(--space-3) var(--space-4);
+  .top {
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   }
 
   /* The limit's line and Retry all, above Usage */
   .usageLimit {
     padding: var(--space-3) 0 0;
-  }
-
-  /* Under Usage's figures, in the names' column: the subscription Claude Code is signed in to, said in words since a
-     phone shows no tooltip */
-  .account {
-    margin: 0;
-    padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + var(--space-6) + var(--space-2));
-    color: var(--color-text-muted);
-    font-size: var(--text-xs);
-  }
-
-  /* The subscription's name stands out from the words around it, as in the mockup (phone-menu.html) */
-  .accountName {
-    color: var(--color-text-secondary);
-    font-weight: var(--weight-medium);
-  }
-
-  .list > li + li {
-    border-top: var(--border-width) solid var(--color-border);
-  }
-
-  /* Every item has its hairline here, so the desktop's separator would only double one */
-  .separator {
-    display: none;
   }
 }

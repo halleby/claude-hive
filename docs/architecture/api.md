@@ -129,6 +129,8 @@ POST   /api/restart                       Start Restart and update, or answer 40
 POST   /api/restart/now                   Restart now, without waiting for the running turns
 DELETE /api/restart                       Cancel the restart; while idle, closes a failed check's panel
 DELETE /api/restart/last                  Close Home's restart line
+GET    /api/machine                       The computer's newest CPU and memory sample, its memory's size, the phone on adb in words, and how it's connected (`phoneLinks`): `MachineStatus`, on a paired phone too, with no serial or model
+GET    /api/machine/history               The last hour of samples, one every 5 s, and when the log began: `MachineHistory`
 GET    /api/adb                           The phone on adb, for the header's adb item: the watcher's held `AdbStatus`; starts nothing; without a watcher `{ found: false, settled: true, devices: [], error: null }`
 ```
 
@@ -140,6 +142,6 @@ The mockup route and the result route are the first exceptions to the local-only
 
 A paired phone whose last use was 90 days ago or more has expired: its cookie gets 401 `{ paired: false, expired: true }`, `GET /api/pair` says the same, and its mockup key opens nothing (`docs/changelog/2026-12-23-unused-phones-expire.md`). Only the cookie's right secret learns that.
 
-`/api/remote*` and `/api/adb*` are the desktop's alone: the guard answers 403 to every request from the Meshnet listener, paired or not, before any cookie is read, and the routes refuse a remote request too. For `/api/adb*` the words are "The phone's adb status is on your desktop.", so no serial or model reaches a phone.
+`/api/remote*` and `/api/adb*` are the desktop's alone: the guard answers 403 to every request from the Meshnet listener, paired or not, before any cookie is read, and the routes refuse a remote request too. For `/api/adb*` the words are "The phone's adb status is on your desktop.", so no serial or model reaches a phone; `/api/machine` gives a phone `adbLabel`'s words and `phoneLinks` only.
 
 `/api/restart*` answers a paired phone too, over https with its cookie, like every other route; an unpaired one gets 401. Its answers, its refusals and its event stream go through `restart/phoneView.ts`, which leaves the computer's paths out: a failed check's output, git's own words, a rollback's output, the helper's log and the commands that start the hive by hand. A phone's `DELETE /api/restart` cancels a restart under way, and leaves a failed check for the computer to close (`docs/changelog/2026-12-24-restart-and-update-from-a-paired-phone.md`).

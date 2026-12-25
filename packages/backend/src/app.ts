@@ -3,6 +3,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { AdbWatcher } from "./adb/watcher";
+import type { MachineLog } from "./machine";
 import type { ProjectChats } from "./chats";
 import type { EventHub } from "./events";
 import type { Hive } from "./hive";
@@ -53,6 +54,8 @@ export interface AppOptions {
   next?: Next;
   /** The phone on adb (docs/specs/2026-12-14-phone-connection-status-in-the-header.md); without it, GET /api/adb answers no item. */
   adb?: Pick<AdbWatcher, "status">;
+  /** The computer's CPU and memory (docs/changelog/2026-12-25-phone-menu-tiles-and-the-computers-load.md); without it, no /api/machine routes. */
+  machine?: MachineLog;
 }
 
 export function createApp(hive: Hive, hub: EventHub, options: AppOptions) {

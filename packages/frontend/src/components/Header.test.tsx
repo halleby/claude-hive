@@ -160,7 +160,7 @@ describe("the header's usage meter and the plan's limit", () => {
 });
 
 describe("the version", () => {
-  it("is at the foot of ☰, on the desktop too, and nowhere else in the header", async () => {
+  it("is at the top of ☰, on the desktop too, and nowhere else in the header", async () => {
     vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
     render(
       <MemoryRouter>
@@ -172,7 +172,7 @@ describe("the version", () => {
     expect(screen.queryByText(APP_VERSION)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     const menu = screen.getByText(APP_VERSION).closest("ul")!;
-    expect(menu.lastElementChild).toHaveTextContent(APP_VERSION);
+    expect(menu.firstElementChild).toHaveTextContent(APP_VERSION);
   });
 });
 
@@ -270,7 +270,7 @@ describe("the header on a phone with usage", () => {
     }
   });
 
-  it("while the limit holds a red note takes the meter's place, and a tap on it opens ☰ with the limit line, Retry all and the account", async () => {
+  it("while the limit holds a red note takes the meter's place, and a tap on it opens ☰ with the limit line and Retry all", async () => {
     await renderPhone(
       info({ limit: { name: "5-hour limit", resetsAt: "2099-12-06T14:50:00Z", waiting: 2 } }),
     );
@@ -282,7 +282,8 @@ describe("the header on a phone with usage", () => {
     expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByRole("button", { name: "Retry all" })).toBeTruthy();
     expect(screen.getAllByRole("link", { name: /5-hour limit hit · 2 cards wait/ }).length).toBeGreaterThan(0);
-    expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Signed in to Ana · Max")).toBeTruthy();
+    // The account is the Usage page's to say.
+    expect(screen.queryByText(/Signed in to/)).toBeNull();
   });
 
   // Check round 1: a "Catching up…" line under the header must never wrap the row, so the row is a box of its own.

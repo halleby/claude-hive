@@ -30,6 +30,13 @@
   text-decoration: none;
 }
 
+/* Its margins take back the box's empty edge, so the comb starts at the header's gutter and adds no height. */
+.name > svg {
+  width: var(--logo-size-header);
+  height: var(--logo-size-header);
+  margin: calc(-1 * var(--logo-edge) * var(--logo-size-header));
+}
+
 .name:hover {
   color: var(--color-text);
   text-decoration: none;
@@ -158,6 +165,12 @@
 
   .name {
     min-height: var(--target-touch);
+  }
+
+  .name > svg {
+    width: var(--logo-size-header-phone);
+    height: var(--logo-size-header-phone);
+    margin: calc(-1 * var(--logo-edge) * var(--logo-size-header-phone));
   }
 
   .nav {

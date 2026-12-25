@@ -44,6 +44,8 @@ claude-hive/
 │   │       ├── rulebook/      # Project rulebooks: the file's format, the rules block and riders, the cache and Save
 │   │       ├── restart/       # Restart and update: the gate that holds turns, the controller, its git checks, the startup record
 │   │       ├── adb/           # The phone on adb: the watcher on adb's server socket, the line parser, where adb is, adb start-server, fixed-adb.json
+│   │       ├── machine/       # The computer's CPU and memory: a sample every 5 s, the last hour in memory
+│   │       ├── phoneLock/     # Which folder holds the phone, read from the Clau kit's lock
 │   │       └── db/            # SQLite schema and queries
 │   └── frontend/
 │       ├── public/            # Served at the page's root: favicon.svg, the hive's icon on its tile; fonts/: the skins' woff2 files, a folder per family with its OFL.txt; manifest.webmanifest, sw.js, the hive-icon PNGs, hive-badge-96.png and hive-splash-1024.png for the phone app (loaded only on Meshnet); scripts/hive-icons.py writes the icons and sw.js's two inline images

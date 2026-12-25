@@ -54,13 +54,9 @@ describe("HeaderMenu", () => {
     await userEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     const links = screen.getAllByRole("link");
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/projects", "/roles", "/stats", "/bin", "/settings"]);
-    expect(links[0]!.textContent).toContain("Projects");
-    expect(links[0]!.textContent).toContain("Colors, rulebooks, trust and removing a project");
-    const link = screen.getByRole("link", { name: /Role prompts/ });
-    expect(link).toHaveAttribute("href", "/roles");
-    expect(link.textContent).toContain("What each lane's sessions are told");
-    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Look, notifications and remote access");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/projects", "/settings"]);
+    // Role prompts, Stats and Bin are Settings' first panel (settings/MorePages.tsx).
+    expect(links.map((l) => l.textContent)).toEqual(["Projects", "Settings"]);
   });
 
   it("draws ☰ as the menu icon, and each item's icon before its name, which stays the item's words", async () => {
@@ -72,9 +68,6 @@ describe("HeaderMenu", () => {
     const links = screen.getAllByRole("link");
     expect(links.map((l) => [...l.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon")))).toEqual([
       ["navigation.projects"],
-      ["navigation.role-prompts"],
-      ["navigation.stats"],
-      ["navigation.bin"],
       ["navigation.settings"],
     ]);
     for (const link of links) {
@@ -82,13 +75,7 @@ describe("HeaderMenu", () => {
       expect(link.firstElementChild).toHaveAttribute("aria-hidden", "true");
       expect(link.firstElementChild).toHaveAttribute("data-size", "lg");
     }
-    expect(links.map((l) => l.textContent)).toEqual([
-      "ProjectsColors, rulebooks, trust and removing a project",
-      "Role promptsWhat each lane's sessions are told",
-      "StatsWhat every role costs, and what the check roles catch",
-      "BinDeleted cards, kept for an hour",
-      "SettingsLook, notifications and remote access",
-    ]);
+    expect(links.map((l) => l.textContent)).toEqual(["Projects", "Settings"]);
   });
 
   it("closes on Escape, with focus back on the button", async () => {
@@ -116,22 +103,31 @@ describe("HeaderMenu", () => {
     expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("data-current", "true");
   });
 
-  it("counts what the bin holds in its note", async () => {
+  it("has a Bin item only while the bin holds a card, and counts what it holds", async () => {
     vi.spyOn(api, "bin").mockResolvedValue([binEntry(), binEntry({ card: { id: "c2" } })]);
     show();
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(await screen.findByText(/deleted cards you can restore/)).toHaveTextContent("2 deleted cards you can restore");
-    expect(screen.getByRole("link", { name: /Bin/ })).toHaveAttribute("href", "/bin");
+    const bin = await screen.findByRole("link", { name: /Bin/ });
+    expect(bin).toHaveTextContent("Bin2 cards to restore");
+    expect(bin).toHaveAttribute("href", "/bin");
+    cleanup();
+    const empty = vi.spyOn(api, "bin").mockResolvedValue([]);
+    empty.mockClear();
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    await waitFor(() => expect(empty).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole("link", { name: /Bin/ })).toBeNull();
   });
 
-  it("lists Stats with its note, and looks current on /stats", async () => {
+  it("looks current on /stats, with Settings as the current item, since Stats is behind it", async () => {
     show("/stats");
     expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("data-current", "true");
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    const link = screen.getByRole("link", { name: /Stats/ });
-    expect(link).toHaveAttribute("href", "/stats");
+    const link = screen.getByRole("link", { name: /Settings/ });
+    expect(link).toHaveAttribute("href", "/settings");
     expect(link).toHaveAttribute("data-current", "true");
-    expect(link.textContent).toContain("What every role costs, and what the check roles catch");
+    expect(screen.queryByRole("link", { name: /Stats/ })).toBeNull();
   });
 
   it("looks current on /roles and /roles/*, and not elsewhere", () => {
@@ -260,18 +256,16 @@ describe("HeaderMenu on a phone", () => {
     localStorage.clear();
   });
 
-  it("opens with Board, Usage and the version, then today's links", async () => {
+  it("opens with the version, then Board, Next and Projects, Usage and Settings", async () => {
     showPhone();
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     const hrefs = screen.getAllByRole("link").map((l) => l.getAttribute("href"));
-    expect(hrefs).toEqual(["/board", "/next", "/usage", "/projects", "/roles", "/stats", "/bin", "/settings"]);
+    expect(hrefs).toEqual(["/board", "/next", "/projects", "/usage", "/settings"]);
     // The windows are the Usage item's one line, each its name and figure.
     await waitFor(() => expect(screen.getByRole("link", { name: /Usage/ })).toHaveTextContent("Session 42% · Week 17%"));
     expect(screen.getByRole("link", { name: /Usage/ })).toHaveAttribute("href", "/usage");
-    expect(screen.getByText(APP_VERSION)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain(
-      "Look, notifications and remote access",
-    );
+    expect(screen.getByText(APP_VERSION).closest("li")).toBe(screen.getByRole("list").firstElementChild);
+    expect(screen.getByRole("link", { name: /Settings/ })).toHaveTextContent("Settings");
   });
 
   it("Next's item looks current on /next", async () => {
@@ -289,7 +283,7 @@ describe("HeaderMenu on a phone", () => {
       await userEvent.click(screen.getByRole("button", { name: "More" }));
       const next = screen.getByRole("link", { name: /^Next/ });
       expect(next).toHaveAttribute("href", "/next");
-      expect(next.textContent).toContain("The ideas to start next, and work your repos list");
+      expect(next.textContent).toBe("Next");
       expect([...next.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon"))).toEqual(["navigation.next"]);
       if (current) expect(next).toHaveAttribute("data-current", "true");
       else expect(next).not.toHaveAttribute("data-current");
@@ -408,15 +402,15 @@ describe("HeaderMenu: Install as an app and a remote page", () => {
     expect(screen.queryByRole("button", { name: /Install as an app/ })).toBeNull();
   });
 
-  it("on a remote page Settings' note reads Look and this phone's notifications; on the desktop it keeps its own", async () => {
+  it("Settings has its name alone, on a remote page and on the desktop", async () => {
     stubMedia(false, false);
     showMenu(true);
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Look and this phone's notifications");
+    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toBe("Settings");
     cleanup();
     showMenu(false);
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toContain("Look, notifications and remote access");
+    expect(screen.getByRole("link", { name: /Settings/ }).textContent).toBe("Settings");
   });
 });
 
@@ -454,7 +448,7 @@ describe("HeaderMenu on a phone: the limit and the account", () => {
     localStorage.clear();
   });
 
-  it("puts the limit line and Retry all above the windows, and 'Signed in to <name> · <plan>' under them", async () => {
+  it("puts the limit line and Retry all above the windows, and leaves the account to the Usage page", async () => {
     showWith(
       usage({
         limit: { name: "5-hour limit", resetsAt: "2026-11-29T14:50:00Z", waiting: 2 },
@@ -465,19 +459,17 @@ describe("HeaderMenu on a phone: the limit and the account", () => {
     const retry = await screen.findByRole("button", { name: "Retry all" });
     const line = screen.getByRole("link", { name: /5-hour limit hit · 2 cards wait/ });
     const windows = (await screen.findAllByText("42%")).at(-1)!;
-    const account = screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Signed in to Ana · Max");
-    // The name in bold, as the mockup's <b> (phone-menu.html).
-    expect(account.querySelector("b")).toHaveTextContent(/^Ana$/);
-    // Document order: the limit line, Retry all, the windows, the account.
+    // Document order: the limit line, Retry all, the windows.
     const before = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(before(line, retry)).toBe(true);
     expect(before(retry, windows)).toBe(true);
-    expect(before(windows, account)).toBe(true);
+    expect(screen.queryByText(/Signed in to/)).toBeNull();
   });
 
-  it("leaves the plan out when the account has none, and shows no account line without one", async () => {
+  it("has no limit line and no account line without a limit, with an account or without one", async () => {
     const { unmount } = showWith(usage({ account: { id: "a1", name: "Ana", plan: null } }), { open: true });
-    expect(await screen.findByText((_, el) => el?.tagName === "P" && el.textContent === "Signed in to Ana")).toBeInTheDocument();
+    await screen.findByText("42%");
+    expect(screen.queryByText(/Signed in to/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Retry all" })).toBeNull();
     unmount();
     showWith(usage({}), { open: true });

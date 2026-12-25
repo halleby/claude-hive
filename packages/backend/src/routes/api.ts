@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { Router, type Request, type Response } from "express";
 import { APP_VERSION, type HealthResponse, type UpdateIdeaBody, type UpdateProjectBody } from "@hive/shared";
 import type { AdbWatcher } from "../adb/watcher";
+import type { MachineLog } from "../machine";
 import type { ProjectChats } from "../chats";
 import type { EventHub } from "../events";
 import { HttpError, waitIds, type Hive } from "../hive";
@@ -15,6 +16,7 @@ import { eventForPhone } from "../restart/phoneView";
 import type { UsageService } from "../usage";
 import type { UsageHistory } from "../usage/history";
 import { adbRoutes } from "./adb";
+import { machineRoutes } from "./machine";
 import { chatRoutes } from "./chats";
 import { imageRoutes } from "./images";
 import { phoneRoutes } from "./phone";
@@ -52,6 +54,8 @@ export interface ApiParts {
   next?: Next;
   /** The phone on adb; without it, GET /api/adb answers no item (docs/specs/2026-12-14-phone-connection-status-in-the-header.md). */
   adb?: Pick<AdbWatcher, "status">;
+  /** The computer's CPU and memory; without it, no /api/machine routes (docs/changelog/2026-12-25-phone-menu-tiles-and-the-computers-load.md). */
+  machine?: MachineLog;
 }
 
 /**
@@ -359,6 +363,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   restartRoutes(r, parts.restart);
   nextRoutes(r, parts.next);
   adbRoutes(r, parts.adb);
+  machineRoutes(r, parts.machine, parts.adb);
 
   r.use((_req, res) => res.status(404).json({ error: "No such endpoint." }));
   return r;

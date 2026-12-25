@@ -32,6 +32,19 @@ const SEP = " · ";
 
 const TRANSPORT_WORDS: Record<AdbTransport, string> = { usb: "USB", wireless: "Wireless", emulator: "Emulator" };
 
+/** How a phone is connected: an emulator is no phone. */
+export type PhoneLink = Exclude<AdbTransport, "emulator">;
+
+/**
+ * The connections phones are ready on, each once, Wi-Fi first: what ☰ shows the phone for
+ * (docs/changelog/2026-12-25-phone-menu-tiles-and-the-computers-load.md). Empty with no phone, one that adb can't use
+ * (`unauthorized`, `offline`), an emulator alone, or no answer from adb: then nothing is drawn.
+ */
+export function phoneLinks(status: AdbStatus): PhoneLink[] {
+  if (!status.found || !status.settled || status.error !== null) return [];
+  return (["wireless", "usb"] as const).filter((link) => status.devices.some((d) => d.state === "device" && d.transport === link));
+}
+
 /** The item's words: "No phone", "Phone · USB", "Emulator", "2 phones", "adb not answering". */
 export function adbLabel(status: AdbStatus): string {
   if (status.error !== null) return "adb not answering";

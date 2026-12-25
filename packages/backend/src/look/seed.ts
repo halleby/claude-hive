@@ -11,6 +11,7 @@ import { PRICES, type ProjectColor, type ProjectIcon, type RemoteInfo } from "@h
 import { createApp } from "../app";
 import { ProjectChats } from "../chats";
 import { HiveDb } from "../db";
+import { MachineLog } from "../machine";
 import { EventHub } from "../events";
 import * as git from "../git";
 import { Hive } from "../hive";
@@ -165,7 +166,10 @@ export async function startLook({ port, pageDir, log = () => {} }: {
     db, hub, runner, role, gate, limit, addIdea: (chatId, title, text) => hive.addIdeaFromChat(chatId, title, text),
     filesDir: join(dataDir, "chats"),
   });
+  // The card in Check holds the phone, for its icon on Home.
+  let phoneFolder: string | null = null;
   const hive: Hive = new Hive({
+    phoneLock: { holder: () => phoneFolder, onChange: () => {} },
     db, hub, git, runner, probe: new FakeProbe(), role, listRoles: () => listRoles(), listShared: () => listShared(), log: quiet,
     specFormatDir: format.dir, ports: fakePorts(), apps: fakeApps(), chats, limit, gate, dataDir, camera: new ChromeCamera(),
   });
@@ -321,7 +325,7 @@ export async function startLook({ port, pageDir, log = () => {} }: {
   // ---------- the board ----------
 
   const pages: Record<string, string> = {
-    home: "/", board: "/board", next: "/next", projects: "/projects", settings: "/settings", usage: "/usage", stats: "/stats",
+    home: "/", board: "/board", next: "/next", projects: "/projects", settings: "/settings", usage: "/usage", stats: "/stats", computer: "/computer",
     bin: "/bin", roles: "/roles/developer",
   };
   const cards: Record<string, string> = {};
@@ -395,6 +399,7 @@ export async function startLook({ port, pageDir, log = () => {} }: {
     return id;
   });
   await card("check", () => checking(notes, "Tags in the side bar"));
+  phoneFolder = hive.card(cards.check!).worktreePath;
   await card("tryit", () => checked(flux, "Zebra printers print sideways"));
   await card("ship", async () => {
     const id = await checked(notes, "Undo for deleted notes");
@@ -482,7 +487,27 @@ export async function startLook({ port, pageDir, log = () => {} }: {
     ],
   };
   const phones = { info: () => remote, current: () => null } as unknown as RemoteAccess;
-  server.on("request", createApp(hive, hub, { remote: phones, ports: [at], pageDir, chats, usage, notifier, presence, rulebooks, next }));
+  // An hour of a made-up computer's load, with a phone on adb.
+  const load = { at: Date.now() - 3_600_000, busy: 0, idle: 0, memory: 0 };
+  const machine = new MachineLog({
+    cpus: () => [{ times: { user: load.busy, nice: 0, sys: 0, irq: 0, idle: load.idle } }],
+    totalmem: () => 32 * 2 ** 30, freemem: () => (1 - load.memory) * 32 * 2 ** 30, platform: "linux", now: () => load.at,
+  });
+  for (let i = 0; i < 720; i++) {
+    const cpu = 22 + 14 * Math.sin(i / 40) + (i > 300 && i < 380 ? 50 : 0) + 6 * Math.sin(i / 3);
+    load.at += 5000;
+    load.busy += cpu;
+    load.idle += 100 - cpu;
+    load.memory = 0.68 + 0.08 * Math.sin(i / 110) + (i > 320 ? 0.06 : 0);
+    machine.sample();
+  }
+  const adb = {
+    status: () => ({
+      found: true, settled: true, error: null,
+      devices: [{ serial: "LOOK", state: "device", transport: "wireless" as const, model: null }],
+    }),
+  };
+  server.on("request", createApp(hive, hub, { machine, adb, remote: phones, ports: [at], pageDir, chats, usage, notifier, presence, rulebooks, next }));
 
   return {
     url: `http://127.0.0.1:${at}`,

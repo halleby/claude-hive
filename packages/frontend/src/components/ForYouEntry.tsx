@@ -373,6 +373,7 @@ export function ForYouEntry({
       line={answered && shown ? null : item.text}
       notes={notes}
       track={item.card.lane === "ideas" ? null : { lane: item.card.lane, skipped: item.card.skipped ?? [] }}
+      holdsPhone={item.card.holdsPhone}
       open={open}
       onOpenChange={onOpenChange}
       toggleName={`Details for “${item.card.title}”`}

@@ -50,6 +50,14 @@
   line-height: var(--leading-tight);
 }
 
+/* At the end of the title's row, on its first line */
+.phoneHeld {
+  margin-top: var(--icon-first-line-md);
+  margin-left: auto;
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+}
+
 .tile[data-state="paused"] .title {
   color: var(--color-text-secondary);
 }

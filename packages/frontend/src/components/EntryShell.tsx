@@ -8,6 +8,7 @@ import { usePhoneWidth } from "./phone";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
+import { PhoneHeld } from "./PhoneHeld";
 import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./ForYouEntry.module.css";
 
@@ -51,6 +52,8 @@ interface Props {
   notes?: string[];
   /** The card's journey; null for a chat and an idea, which have none. */
   track: { lane: Lane; skipped: Lane[] } | null;
+  /** A session of the card holds the phone. */
+  holdsPhone?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The toggle's name: "Details for “Printer font size”". */
@@ -69,7 +72,7 @@ interface Props {
  * on a phone the buttons stay under your thumb at the entry's foot. In the pane it is always open.
  */
 export function EntryShell({
-  kind, state, project, showProject = true, tag, title, to, linkState, since, nowMs, line, notes = [], track, open,
+  kind, state, project, showProject = true, tag, title, to, linkState, since, nowMs, line, notes = [], track, holdsPhone = false, open,
   onOpenChange, toggleName, action, asking, pane, children,
 }: Props) {
   const phone = usePhoneWidth();
@@ -132,6 +135,7 @@ export function EntryShell({
           <Badge tone={state} className={styles.tag} data-card-mark="tag">
             {tag}
           </Badge>
+          {holdsPhone ? <PhoneHeld /> : null}
           <span className={styles.ago}>{ago(since, nowMs)}</span>
         </div>
         <h3 className={styles.title} tabIndex={pane ? -1 : undefined} data-entry-title={pane ? "" : undefined}>

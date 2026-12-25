@@ -710,6 +710,8 @@
   --unread-dot-size: 7px;
   --menu-row-height: 28px;
   --menu-min-width: 260px;
+  /* ☰: the version on one line beside Restart */
+  --header-menu-width: 304px;
   --panel-head-min-height: 44px;
   --chip-height: 20px;
   /* A segmented control: its inset, and its items' height inside a 32px control */
@@ -964,6 +966,8 @@
   /* The key's mark sits on the first line of its words */
   --pace-key-offset: calc((1lh - var(--usage-bar-height) - 2 * var(--pace-mark-overhang)) / 2);
   --chart-height: 220px;
+  /* One of two charts on a page, as the Computer page has */
+  --chart-height-sm: 140px;
   --rank-col: 20px;
   --cost-col: 96px;
   --tokens-col: 72px;
@@ -1062,6 +1066,11 @@
   --logo-frost-top: 0.5;
   --logo-frost-bottom: 0.88;
   --logo-size: 20px;
+  /* The header's, larger. The comb fills the middle 58% of its box, as in the app icon, so the header takes the empty
+     edge back (--logo-edge of the size) and the comb itself stands 23px wide, 28px on a phone. */
+  --logo-size-header: 40px;
+  --logo-size-header-phone: 48px;
+  --logo-edge: 0.2;
 }
 
 /* The activity line's motion (docs/specs/2026-12-01-a-thinking-line-that-moves.md): the header's mark with its cells

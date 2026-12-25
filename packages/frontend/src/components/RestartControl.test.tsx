@@ -125,19 +125,20 @@ describe("the ☰ item", () => {
     await user.click(await screen.findByRole("button", { name: "More" }));
   }
 
-  it("has a note with the new commits and opens the panel", async () => {
+  it("says Update beside the new commits, and opens the panel", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "restart").mockResolvedValue(restartInfo());
     mount();
     await screen.findByRole("button", { name: "Update available · 3 commits" });
     await openMenu(user);
     const item = screen.getByRole("button", { name: /Restart and update/ });
-    expect(item.textContent).toContain("3 new commits on main");
+    expect(item.textContent).toBe("Update");
+    expect(item.closest("li")!.textContent).toContain("3 new commits on main");
     await user.click(item);
     expect(await screen.findByRole("dialog", { name: "Restart and update" })).toBeTruthy();
   });
 
-  it("says it restarts the hive on the latest main, and that it checks", async () => {
+  it("says Restart beside On the latest main, and that it checks", async () => {
     const user = userEvent.setup();
     const info = restartInfo();
     info.origin.count = 0;
@@ -145,10 +146,12 @@ describe("the ☰ item", () => {
     mount();
     await waitFor(() => expect(spy).toHaveBeenCalled());
     await openMenu(user);
-    expect((await screen.findByRole("button", { name: /Restart and update/ })).textContent).toContain("On the latest main: restarts the hive");
+    const item = await screen.findByRole("button", { name: /Restart and update/ });
+    expect(item.textContent).toBe("Restart");
+    expect(item.closest("li")!.textContent).toContain("On the latest main");
   });
 
-  it("is greyed under dev with its reason", async () => {
+  it("is greyed under dev, with its reason beside it", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "restart").mockResolvedValue(
       restartInfo({ on: false, offReason: "The hive runs under npm run dev, which reloads by itself." }),
@@ -158,7 +161,7 @@ describe("the ☰ item", () => {
     await openMenu(user);
     const item = await screen.findByRole("button", { name: /Restart and update/ });
     expect((item as HTMLButtonElement).disabled).toBe(true);
-    expect(item.textContent).toContain("The hive runs under npm run dev, which reloads by itself.");
+    expect(item.closest("li")!.textContent).toContain("The hive runs under npm run dev, which reloads by itself.");
   });
 
   it("is not there after a 403", async () => {
