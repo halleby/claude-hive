@@ -14,6 +14,7 @@ import { api } from "../api/client";
 import { folderCounts } from "./FolderRow";
 import { FOLDED_PROJECTS_KEY, resetFoldedProjects } from "./foldedProjects";
 import { ForYouProvider } from "./forYou";
+import type { Receipts } from "./homeReceipt";
 import { HOME_BY_KEY, PhoneHome } from "./PhoneHome";
 import { ProjectFilterProvider } from "./projectFilterContext";
 import { pausedDay } from "./waitWords";
@@ -39,8 +40,8 @@ const entry = (id: string, projectId: string, lane: CardSummary["lane"] = "tryit
 const chat = (id: string, projectId: string, rest: Partial<ProjectChatSummary>) =>
   ({ id, projectId, title: "Sizes", state: "idle", updatedAt: "2026-11-27T10:00:00Z", ...rest }) as ProjectChatSummary;
 
-function show(url: string, { items = [], cards = [], chats = [], next }: {
-  items?: ForYouItem[]; cards?: CardSummary[]; chats?: ProjectChatSummary[]; next?: NextIdea[];
+function show(url: string, { items = [], cards = [], chats = [], next, receipts }: {
+  items?: ForYouItem[]; cards?: CardSummary[]; chats?: ProjectChatSummary[]; next?: NextIdea[]; receipts?: Receipts;
 } = {}) {
   vi.spyOn(api, "forYou").mockResolvedValue({ items });
   vi.spyOn(api, "board").mockResolvedValue({ projects, cards, chats } as unknown as BoardResponse);
@@ -52,6 +53,7 @@ function show(url: string, { items = [], cards = [], chats = [], next }: {
             openEntries={{ isOpen: () => false, setOpen: () => {} }}
             nowMs={Date.parse("2026-11-27T11:00:00Z")}
             next={next && new Map(next.map((idea) => [idea.projectId, idea]))}
+            receipts={receipts}
           />
         </ForYouProvider>
       </ProjectFilterProvider>
@@ -101,6 +103,12 @@ describe("the phone's By project", () => {
     expect(link.querySelector("[data-lamp]")!.textContent).toBe("2");
   });
 
+  it("lights the tag with no number while a chat asks and Home's entries don't have it yet", async () => {
+    show("/", { chats: [chat("c", "p2", { state: "asking" })] });
+    const link = await screen.findByRole("link", { name: "Open clau-apps: 2 projects, needs you" });
+    expect(link.querySelector("[data-lamp]")!.textContent).toBe("");
+  });
+
   it("puts a folder's new reply where the tag stands", async () => {
     show("/", { chats: [chat("c", "p2", { unread: true })] });
     const link = await screen.findByRole("link", { name: "Open clau-apps: 2 projects, a chat replied" });
@@ -141,6 +149,14 @@ describe("the phone's By project", () => {
     expect(text.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(row).queryByText("Text e")).toBeNull();
     expect(within(row).getByRole("link", { name: /^Card t/ })).toBeTruthy();
+  });
+
+  it("keeps the last press's line in a folder with nothing left to wait, with no 0 and no hand", async () => {
+    const receipt = { key: "e", title: "Card e", text: "Signed off.", group: "quick", projectId: "p2", after: [] } as Receipts["receipt"];
+    show("/?folder=clau-apps", { receipts: { receipt, note: () => {} } });
+    expect(await screen.findByText("Signed off.")).toBeTruthy();
+    const title = screen.getByRole("heading", { level: 2, name: "Needs you" });
+    expect(title.querySelector("svg")).toBeNull();
   });
 
   it("keeps a loose project's own entries in its row", async () => {

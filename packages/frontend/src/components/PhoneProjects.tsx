@@ -44,7 +44,10 @@ interface FolderProps {
   /** What `?folder=` holds for it. */
   address: string;
   groups: ProgressGroup[];
-  /** What needs you in it, which lights the tag, and how many entries that is; null for nothing. */
+  /**
+   * What needs you in it, which lights the tag, and how many entries that is; null for nothing. An asking chat lights
+   * it from the board before Home's entries load again, so `waiting` can still be 0: the tag then has no number.
+   */
   needsYou: NeedsYou | null;
   waiting: number;
   /** Its projects whose chat has a reply you haven't seen: the dot stands in the tag's place while nothing lights it. */
@@ -55,7 +58,8 @@ interface FolderProps {
 export function PhoneFolder({ name, address, groups, needsYou, waiting, replied }: FolderProps) {
   const counts = folderCounts(groups.length, countsOf(groups), "");
   const newReply = !needsYou && replied.length > 0 ? repliedTitle(replied) : null;
-  const says = needsYou ? `, ${waiting} ${waiting === 1 ? "needs" : "need"} you` : newReply ? ", a chat replied" : "";
+  const needs = waiting === 0 ? "needs you" : `${waiting} ${waiting === 1 ? "needs" : "need"} you`;
+  const says = needsYou ? `, ${needs}` : newReply ? ", a chat replied" : "";
   return (
     <section aria-label={name}>
       <Link to={folderHref(address)} className={styles.folder} aria-label={`Open ${name}: ${counts}${says}`}>
@@ -67,7 +71,7 @@ export function PhoneFolder({ name, address, groups, needsYou, waiting, replied 
         {needsYou ? (
           <span className={styles.lamp} title={needsYouTitle(needsYou)} data-lamp="">
             <Icon name="badges.needs-you" size="xl" />
-            {waiting}
+            {waiting > 0 ? waiting : null}
           </span>
         ) : newReply ? (
           <span className={styles.replied} title={newReply}>

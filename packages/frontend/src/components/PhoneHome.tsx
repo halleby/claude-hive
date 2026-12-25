@@ -255,7 +255,8 @@ function Phone({
         outside={home.outside}
       />
       {insideFolder ? (
-        <PhoneGroup title="Needs you" count={waiting.length} needsYou>
+        // With only the last press's receipt left, nothing waits: no number and no hand.
+        <PhoneGroup title="Needs you" count={waiting.length || undefined} needsYou={waiting.length > 0}>
           {insideFolder}
         </PhoneGroup>
       ) : null}
