@@ -62,7 +62,9 @@ describe("☰", () => {
     await open();
     const link = await screen.findByRole("link", { name: /Computer/ });
     expect(link).toHaveAttribute("href", "/computer");
-    expect(link).toHaveTextContent("ComputerPhone · USBCPU23%RAM78%");
+    expect(link).toHaveTextContent("ComputerCPU23%RAM78%");
+    const phone = screen.getByRole("img", { name: "Phone · USB" });
+    expect([...phone.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon"))).toEqual(["navigation.adb", "navigation.adb-usb"]);
     expect(screen.getAllByRole("link").at(-1)).toBe(link);
     await userEvent.click(link);
     expect(screen.queryByRole("link")).toBeNull();

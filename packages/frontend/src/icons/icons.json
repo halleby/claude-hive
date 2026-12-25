@@ -1,5 +1,5 @@
 {
-  "about": "58 line icons for Claude Hive, in seven groups (lanes, laneActions, cardControls, navigation, badges, usage, controls). Each key is hive's own id (Lane, LaneActionId and the card's badges, from packages/shared/src); each value is a file in svg/. Kubai line style, outline variant, stroke 2, drawn in currentColor.",
+  "about": "60 line icons for Claude Hive, in seven groups (lanes, laneActions, cardControls, navigation, badges, usage, controls). Each key is hive's own id (Lane, LaneActionId and the card's badges, from packages/shared/src); each value is a file in svg/. Kubai line style, outline variant, stroke 2, drawn in currentColor.",
   "lanes": {
     "ideas": "lightbulb",
     "refine": "message-square-text",
@@ -59,6 +59,8 @@
     "settings": "settings",
     "projects": "folder-git",
     "adb": "smartphone",
+    "adb-wireless": "wifi",
+    "adb-usb": "usb",
     "role-prompts": "bot",
     "stats": "chart-bar",
     "bin": "trash",

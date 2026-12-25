@@ -413,6 +413,7 @@
   --st-error: #c2312a;
   --st-ended: #6e7378;
   --st-paused: #6a4fc0;
+  --connected-lightness: 0.5;
 
   /* Session colours: no role reads them since the project palette took herdr's. Kept defined for upstream CSS */
   --sc-red: #cf3b34;
@@ -574,6 +575,8 @@
   --color-done-bg: color-mix(in srgb, var(--color-done) 14%, transparent);
   --color-done-text: color-mix(in srgb, var(--color-done) 70%, var(--ink));
   /* The pulse's glow at its start, round the spark */
+  /* The Wi-Fi or USB icon of a connected phone: the skin's green at a clear chroma, the one green that isn't a state */
+  --color-connected: oklch(from var(--st-running) var(--connected-lightness) 0.13 h);
   --color-working-glow: color-mix(in srgb, var(--color-working) 50%, transparent);
   /* A pill with no state ("Not judged", a process that stopped): the idle grey, mixed the same way */
   --color-neutral: var(--st-idle);
@@ -1242,6 +1245,7 @@
   --st-error: #f05a4f;
   --st-ended: #6e7378;
   --st-paused: #a98bff;
+  --connected-lightness: 0.78;
   --lamp-waiting: #f2b705;
   --on-lamp-waiting: #1b1e21;
   --lamp-error: #f05a4f;
@@ -1342,6 +1346,7 @@
   --color-stopped-border: color-mix(in srgb, var(--lamp-error) 60%, transparent);
   --color-danger-border: color-mix(in srgb, var(--lamp-error) 60%, transparent);
   --color-working-text: color-mix(in srgb, var(--st-running) 35%, var(--on-shell));
+  --color-connected: oklch(from var(--st-running) 0.78 0.13 h);
   --color-done-text: var(--on-shell-2);
   --color-usage-track: var(--shell-3);
   --color-usage-normal: var(--on-shell);
@@ -1386,6 +1391,7 @@
   --color-needs-you-text: color-mix(in srgb, var(--color-needs-you) 30%, var(--on-shell));
   --color-stopped-text: color-mix(in srgb, var(--color-stopped) 45%, var(--on-shell));
   --color-working-text: var(--on-shell);
+  --color-connected: oklch(from var(--st-running) 0.42 0.13 h);
   --color-done-text: var(--on-shell-2);
   --color-usage-track: var(--shell-3);
   --color-usage-normal: var(--on-shell);
@@ -1420,6 +1426,7 @@
   --color-focus: var(--focus);
   --color-control-accent: var(--accent);
   --color-done-text: color-mix(in srgb, var(--color-done) 70%, var(--ink));
+  --color-connected: oklch(from var(--st-running) 0.5 0.13 h);
   --color-stopped-text: color-mix(in srgb, var(--color-stopped) 70%, var(--ink));
   --shadow-popover: var(--shadow);
 }

@@ -1,13 +1,9 @@
-/* The header's adb item: secondary ink, the usage meter's text size, no tint and no lamp. */
+/* The header's phone on adb: icons only, its words for a screen reader. */
 .item {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
   color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  line-height: var(--leading-tight);
-  white-space: nowrap;
 }
 
 .visuallyHidden {
@@ -22,16 +18,4 @@
 /* One tooltip line each, so a screen reader reads them apart. */
 .line {
   display: block;
-}
-
-/* Between a phone and a wide window the item is its icon alone; the label stays its name. */
-@media (min-width: 40.01rem) and (max-width: 94rem) {
-  .label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }

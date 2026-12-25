@@ -3,6 +3,7 @@ import { MACHINE_KEPT_MS, type MachineHistory } from "@hive/shared";
 import { hourPoints, memoryWords, useMachine, useMachineHistory } from "../components/machine";
 import { MachineChart } from "../components/MachineChart";
 import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
+import { PhoneLinks } from "../components/PhoneLinks";
 import { Icon } from "../components/ui/Icon";
 import { Panel } from "../components/ui/Panel";
 import { clockTime } from "../components/usageTime";
@@ -84,7 +85,7 @@ export function Computer() {
       {status?.phone ? (
         <Panel title="Phone on adb">
           <p className={styles.phone}>
-            <Icon name="navigation.adb" />
+            {status.phoneLinks.length > 0 ? <PhoneLinks links={status.phoneLinks} /> : <Icon name="navigation.adb" />}
             {status.phone}
           </p>
         </Panel>

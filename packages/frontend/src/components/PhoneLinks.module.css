@@ -1,0 +1,13 @@
+.links {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+}
+
+/* Drawn only while connected, so it is always green */
+.link {
+  display: inline-flex;
+  color: var(--color-connected);
+}

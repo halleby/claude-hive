@@ -507,3 +507,30 @@ describe("Andon's graphite island, in its light version", () => {
     expect(contrast(c(island.get("--color-primary-text")!), c(island.get("--color-primary-bg")!))).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe("the connected phone's green", () => {
+  const shells = {
+    page: "",
+    graphite: ':root:is(:not([data-skin]), [data-skin="andon"], [data-skin="hifi"]):not([data-theme="dark"]) [data-shell]',
+    sky: ':root[data-skin="munich"]:not([data-theme="dark"]) [data-shell]',
+  };
+  /** What `oklch(from var(--st-running) L C h)` gives in these values. */
+  const green = (values: Map<string, string>): RGBA => {
+    const [, L, C] = /^oklch\(from var\(--st-running\) ([\d.]+) ([\d.]+) h\)$/.exec(
+      values.get("--color-connected")!.replace("var(--connected-lightness)", values.get("--connected-lightness")!),
+    )!;
+    const base = colorOf(values, "var(--st-running)");
+    const [, a, b] = oklab(base);
+    return withLightness(base, Number(L), Number(C) / Math.hypot(a, b));
+  };
+
+  it("holds 3:1 in the header and in ☰, in every skin and theme", () => {
+    for (const [skin, theme] of CASES) {
+      const shell = theme === "dark" ? shells.page : skin === "munich" ? shells.sky : ["andon", "hifi"].includes(skin) ? shells.graphite : shells.page;
+      const values = shell ? new Map([...resolved(skin, theme), ...block(shell)]) : resolved(skin, theme);
+      for (const ground of ["var(--shell)", "var(--color-popover-bg)", "var(--color-popover-hover)", "var(--color-surface)"]) {
+        expect(contrast(green(values), colorOf(values, ground)), `${skin} ${theme} on ${ground}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+});

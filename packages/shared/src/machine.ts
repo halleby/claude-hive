@@ -18,7 +18,7 @@ export interface MachineStatus {
   memoryBytes: number;
   /** The phone on adb in words, such as "Phone · USB"; null when the computer has no adb. Never a serial or a model. */
   phone: string | null;
-  /** The connections a phone is ready on, for ☰; empty while none is. */
+  /** The connections a phone is ready on, for the icons; empty while none is. */
   phoneLinks: PhoneLink[];
 }
 

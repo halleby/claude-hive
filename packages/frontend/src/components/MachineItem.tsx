@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useMachine } from "./machine";
-import { Icon } from "./ui/Icon";
+import { PhoneLinks } from "./PhoneLinks";
 import { UsageBar } from "./UsageBar";
 import styles from "./MachineItem.module.css";
 
@@ -19,12 +19,7 @@ export function MachineItem({ onChoose }: { onChoose: () => void }) {
     <Link to="/computer" className={styles.item} data-stale={stale || undefined} onClick={onChoose}>
       <span className={styles.head}>
         <span className={styles.title}>Computer</span>
-        {value.phoneLinks.length > 0 ? (
-          <span className={styles.note}>
-            <Icon name="navigation.adb" size="md" />
-            {value.phone}
-          </span>
-        ) : null}
+        <PhoneLinks links={value.phoneLinks} name={value.phone ?? ""} />
       </span>
       <span className={styles.figures}>
         {figures.map(({ name, percent }) => (

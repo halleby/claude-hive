@@ -36,7 +36,7 @@ const TRANSPORT_WORDS: Record<AdbTransport, string> = { usb: "USB", wireless: "W
 export type PhoneLink = Exclude<AdbTransport, "emulator">;
 
 /**
- * The connections phones are ready on, each once, Wi-Fi first: what ☰ shows the phone for
+ * The connections phones are ready on, each once, Wi-Fi first: the icons beside the phone's in the header and ☰
  * (docs/changelog/2026-12-25-phone-menu-tiles-and-the-computers-load.md). Empty with no phone, one that adb can't use
  * (`unauthorized`, `offline`), an emulator alone, or no answer from adb: then nothing is drawn.
  */

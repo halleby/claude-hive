@@ -15,6 +15,7 @@ vi.mock("../api/events", () => ({
 }));
 
 import css from "./AdbItem.module.css?raw";
+import linksCss from "./PhoneLinks.module.css?raw";
 import { api } from "../api/client";
 import { AdbProvider } from "./adb";
 import { AdbItem } from "./AdbItem";
@@ -49,14 +50,16 @@ function show(status: AdbStatus, remote = false) {
   return { spy, view };
 }
 
+const iconsIn = (item: HTMLElement) => [...item.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon"));
+
 function fire(event: HiveEvent) {
   act(() => handlers.forEach((h) => h(event)));
 }
 
 describe("the adb item", () => {
-  it("says No phone in secondary ink, and is no button, link or tab stop", async () => {
-    show(base);
-    const item = (await screen.findByText("No phone")).parentElement!;
+  it("draws a phone in secondary ink and a green USB icon, and is no button, link or tab stop", async () => {
+    show({ ...base, devices: [usb()] });
+    const item = (await screen.findByText("Phone · USB")).parentElement!;
     expect(item.tagName).toBe("SPAN");
     expect(item.className).toContain("item");
     expect(item.getAttribute("role")).toBeNull();
@@ -64,11 +67,23 @@ describe("the adb item", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
     expect(css).toMatch(/\.item\s*{[^}]*color: var\(--color-text-secondary\)/);
-    expect(item.querySelector("svg")?.getAttribute("data-icon")).toBe("navigation.adb");
+    expect(iconsIn(item)).toEqual(["navigation.adb", "navigation.adb-usb"]);
+    expect(linksCss).toMatch(/\.link\s*{[^}]*color: var\(--color-connected\)/);
+  });
+
+  it("draws the Wi-Fi icon for a wireless phone, and both icons for both, Wi-Fi first", async () => {
+    const wireless = usb({ serial: "192.168.1.20:5555", transport: "wireless" });
+    const { spy } = show({ ...base, devices: [wireless] });
+    const item = (await screen.findByText("Phone · Wireless")).parentElement!;
+    expect(iconsIn(item)).toEqual(["navigation.adb", "navigation.adb-wireless"]);
+    spy.mockResolvedValueOnce({ ...base, devices: [usb(), wireless] });
+    fire({ type: "adb.updated" });
+    const both = (await screen.findByText("2 phones")).parentElement!;
+    expect(iconsIn(both)).toEqual(["navigation.adb", "navigation.adb-wireless", "navigation.adb-usb"]);
   });
 
   it("says Phone · USB with the model in its title, refetches on adb.updated and drops an older answer", async () => {
-    const { spy } = show({ ...base, devices: [usb()] });
+    const { spy, view } = show({ ...base, devices: [usb()] });
     const label = await screen.findByText("Phone · USB");
     expect(label.parentElement!.getAttribute("title")).toContain("Pixel 7");
 
@@ -78,10 +93,9 @@ describe("the adb item", () => {
     spy.mockResolvedValueOnce({ ...base, devices: [] });
     fire({ type: "adb.updated" });
     fire({ type: "adb.updated" });
-    expect(await screen.findByText("No phone")).toBeTruthy();
+    await waitFor(() => expect(view.container.childElementCount).toBe(0));
     await act(async () => slow({ ...base, devices: [usb({ transport: "wireless" })] }));
-    expect(screen.getByText("No phone")).toBeTruthy();
-    expect(screen.queryByText("Phone · Wireless")).toBeNull();
+    expect(view.container.childElementCount).toBe(0);
     expect(spy).toHaveBeenCalledTimes(3);
   });
 
@@ -96,24 +110,26 @@ describe("the adb item", () => {
     expect(hidden.textContent).toContain("emulator-5554");
   });
 
-  it("says unauthorized for a USB device that isn't", async () => {
-    show({ ...base, devices: [usb({ state: "unauthorized" })] });
-    expect(await screen.findByText("Phone · USB · unauthorized")).toBeTruthy();
+  it.each<[string, Partial<AdbStatus>]>([
+    ["no phone", {}],
+    ["an unauthorized phone", { devices: [usb({ state: "unauthorized" })] }],
+    ["an emulator alone", { devices: [usb({ serial: "emulator-5554", transport: "emulator", model: null })] }],
+    ["an adb that doesn't answer", { error: "connection refused" }],
+  ])("draws nothing for %s, and takes the icons away when it comes to that", async (_what, over) => {
+    const { spy, view } = show({ ...base, devices: [usb()] });
+    await screen.findByText("Phone · USB");
+    spy.mockResolvedValueOnce({ ...base, ...over });
+    fire({ type: "adb.updated" });
+    await waitFor(() => expect(view.container.childElementCount).toBe(0));
   });
 
-  it("says adb not answering, with the reason in its title", async () => {
-    show({ ...base, error: "connection refused" });
-    const label = await screen.findByText("adb not answering");
-    expect(label.parentElement!.getAttribute("title")).toContain("connection refused");
-  });
-
-  it("hides the label visually between a phone and a wide window, keeping the icon and the title", () => {
-    const block = css.match(/@media \(min-width: 40\.01rem\) and \(max-width: 94rem\)\s*{([\s\S]*?)\n}/);
-    expect(block).not.toBeNull();
-    expect(block![1]).toContain(".label");
-    expect(block![1]).toContain("clip-path: inset(50%)");
-    expect(block![1]).not.toMatch(/display:\s*none/);
-    expect(block![1]).not.toContain(".item");
+  it("hides the words visually at every width, keeping them for a screen reader", async () => {
+    show({ ...base, devices: [usb()] });
+    expect((await screen.findByText("Phone · USB")).className).toContain("visuallyHidden");
+    const rule = css.match(/\.visuallyHidden\s*{([^}]*)}/);
+    expect(rule![1]).toContain("clip-path: inset(50%)");
+    expect(css).not.toMatch(/display:\s*none/);
+    expect(css).not.toContain("@media");
   });
 
   it("draws nothing before the first answer, while unsettled and with no adb", async () => {
@@ -131,9 +147,9 @@ describe("the adb item", () => {
     fire({ type: "adb.updated" });
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
     expect(container.textContent).toBe("");
-    spy.mockResolvedValueOnce(base);
+    spy.mockResolvedValueOnce({ ...base, devices: [usb()] });
     fire({ type: "adb.updated" });
-    expect(await screen.findByText("No phone")).toBeTruthy();
+    expect(await screen.findByText("Phone · USB")).toBeTruthy();
   });
 
   it("draws nothing on a paired phone and never asks adb", async () => {
