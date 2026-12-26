@@ -324,7 +324,7 @@
       },
       {
         "name": "The New Reply Dot Rule",
-        "body": "A project chat's reply you haven't seen is a round dot in the skin's accent (--color-unread, --unread-dot-size), after Chat's word, on the chat icon's corner in the phone's By project, in a folder row's lamp place while the lamp is dark, and after the chat's name in the list, which turns semibold; never amber, never a lamp, and a chat that asks shows the hand instead.",
+        "body": "A project chat's reply you haven't seen is a round dot in the skin's accent (--color-unread, --unread-dot-size), after Chat's word, on the chat icon's corner in the phone's By project, in a folder row's lamp place while the lamp is dark, and after the chat's name in the list, which turns semibold; never amber, never a lamp, and a chat that asks shows the hand instead, or in the phone's By project the needs-you tint alone.",
         "section": "components"
       },
       {
@@ -365,6 +365,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "06213166c06fa715cabe263bd0dd189073f58a3908f4be6f10b0d6c233733699"
+    "digest": "fb4f7aca1cfcaf43a0b957586917b3d3f8574838011378f067e5de41b7e991ec"
   }
 }

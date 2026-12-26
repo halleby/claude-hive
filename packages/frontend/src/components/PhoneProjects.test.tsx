@@ -123,7 +123,7 @@ describe("the phone's By project", () => {
     const row = await screen.findByRole("region", { name: "claude-hive" });
     const ask = within(row).getByRole("link", { name: "Chat, a question waits" });
     expect(ask).toHaveAttribute("data-asking");
-    expect([...ask.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon"))).toEqual(["badges.needs-you", "navigation.chat"]);
+    expect([...ask.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon"))).toEqual(["navigation.chat"]);
     const ideas = within(row).getByRole("link", { name: "Ideas, 1" });
     expect(ideas.querySelector("svg")).toHaveAttribute("data-icon", "navigation.ideas");
     expect(ideas.textContent).toBe("1");

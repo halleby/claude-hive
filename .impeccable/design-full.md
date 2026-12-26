@@ -612,7 +612,7 @@ The palette is graphite and floor-grey with two lamp colours held in reserve. Ea
 
 **The Earlier Work Folds Rule.** Earlier work folds to one row with a summary: a `FoldPanel` is Panel's frame with a head that is one button (chevron, title, a one-line summary cut with an ellipsis, two lines below 40rem), its counts in mono with tabular numerals; open, the body shows under it, and which folds are open is kept in this browser (`hive.openFolds`). Fold rows sit in `.folds`, closer together than panels.
 
-**The New Reply Dot Rule.** A project chat's reply you haven't seen is a round dot in the skin's accent (`--color-unread`, `--unread-dot-size`), after Chat's word, on the chat icon's corner in the phone's By project, in a folder row's lamp place while the lamp is dark, and after the chat's name in the list, which turns semibold; never amber, never a lamp, and a chat that asks shows the hand instead.
+**The New Reply Dot Rule.** A project chat's reply you haven't seen is a round dot in the skin's accent (`--color-unread`, `--unread-dot-size`), after Chat's word, on the chat icon's corner in the phone's By project, in a folder row's lamp place while the lamp is dark, and after the chat's name in the list, which turns semibold; never amber, never a lamp, and a chat that asks shows the hand instead, or in the phone's By project the needs-you tint alone.
 
 **The Chat Closes To A Row Rule.** On the stacked card page (below 60rem) the chat closes to one row, a `ChatRow`: chevron, the chat's title, then "12 messages ·" and up to two lines (one on a phone) of what the session does or said last. In the side layout, and in every chat on a phone, a session's message has no box, set through `--bubble-session-*` on the chat panel.
 

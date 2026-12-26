@@ -27,8 +27,8 @@ function lookAttributes({ variant = "secondary", compact = false, size = "md", a
 }
 
 /** The words, with the icon in front of them: asking's hand while the Chat asks, else the caller's icon. */
-function withIcon({ icon, asking, size }: Look, children: ReactNode) {
-  const name = asking ? "badges.needs-you" : icon;
+function withIcon({ icon, asking, hand = true, size }: Look & { hand?: boolean }, children: ReactNode) {
+  const name = asking && hand ? "badges.needs-you" : icon;
   if (!name) return children;
   return (
     <>
@@ -55,14 +55,17 @@ export function Button({ variant, compact, size, asking, icon, className, type =
   );
 }
 
-interface LinkButtonProps extends Look, LinkProps {}
+interface LinkButtonProps extends Look, LinkProps {
+  /** False leaves the hand out while it asks, where the tint alone says it: the phone's By project icons. */
+  hand?: boolean;
+}
 
 /** A link drawn as a Button, for what opens a page: Cmd-click still opens a new tab. */
-export function ButtonLink({ variant, compact, size, asking, icon, className, children, ...rest }: LinkButtonProps) {
+export function ButtonLink({ variant, compact, size, asking, hand, icon, className, children, ...rest }: LinkButtonProps) {
   const classes = [styles.button, className].filter(Boolean).join(" ");
   return (
     <Link {...rest} className={classes} {...lookAttributes({ variant, compact, size, asking })}>
-      {withIcon({ icon, asking, size }, children)}
+      {withIcon({ icon, asking, hand, size }, children)}
     </Link>
   );
 }

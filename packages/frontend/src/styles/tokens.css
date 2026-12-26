@@ -711,6 +711,9 @@
   --icon-size-sm: 12px;
   /* The new-reply dot (ui/UnreadDot): a little over half a small icon, so it reads as a mark and never as an icon */
   --unread-dot-size: 7px;
+  /* The phone's By project: the Chat and Ideas boxes, and the ideas figure on its box's corner */
+  --icon-box-size: 40px;
+  --count-mark-size: 18px;
   --menu-row-height: 28px;
   --menu-min-width: 260px;
   /* ☰: the version on one line beside Restart */

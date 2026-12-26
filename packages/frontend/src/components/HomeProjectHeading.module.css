@@ -142,12 +142,13 @@
     --picker-reach: var(--page-gutter-phone);
   }
 
-  /* By project's row: one line in the panel, with the two icons at one place on every row */
+  /* By project's row: one line in the panel, with Chat and Ideas as two filled boxes at one place on every row, their
+     edge as far in as the mark's */
   .heading[data-icons] {
     flex-wrap: nowrap;
-    gap: var(--space-1);
+    gap: var(--space-3);
     min-height: calc(var(--target-touch) + var(--space-2));
-    padding: 0 var(--space-1) 0 var(--space-6);
+    padding: 0 var(--space-6);
   }
 
   .heading[data-icons] .title {
@@ -157,32 +158,33 @@
 
   .heading[data-icons] .actions {
     flex: none;
-    gap: 0;
+    gap: var(--space-2);
   }
 
-  /* Chat's 44px reach out before its icon, so the room between the two icons is the figure's. Lit, it
-     grows to its start for the hand */
   .heading[data-icons] .link {
     position: relative;
-    justify-content: flex-end;
-    padding-inline: var(--space-2);
+    width: var(--icon-box-size);
+    min-width: 0;
+    min-height: var(--icon-box-size);
+    padding: 0;
   }
 
-  /* Its lit box ends sooner, clear of a two-figure number; the margin keeps the icon's place */
-  .heading[data-icons] .link[data-asking] {
-    margin-inline-end: var(--space-1);
-    padding-inline-end: var(--space-1);
+  /* The box is drawn 40px, and answers a thumb over 44px */
+  .heading[data-icons] .link::after {
+    position: absolute;
+    inset: calc((var(--icon-box-size) - var(--target-touch)) / 2 - var(--border-width));
+    content: "";
   }
 
-  /* The bulb's drawing is 5px narrower than its box on either side, so its end holds less than the mark's: what you see
-     is --space-6 at both ends of the row */
-  .heading[data-icons] .link:last-child {
-    gap: 0;
-    padding-inline: 0 calc(var(--space-2) - 2 * var(--border-width));
-  }
-
+  /* A chat that asks keeps the needs-you colours of ui/Button: the yellow box says it, with no hand */
   .heading[data-icons] .link:not([data-asking]) {
-    color: var(--color-text-secondary);
+    border-color: transparent;
+    background: var(--color-selected-bg);
+    color: var(--color-text);
+  }
+
+  .heading[data-icons] .link:not([data-asking]):hover {
+    border-color: var(--color-border-strong);
   }
 
   /* The new-reply dot sits on the icon's corner, so the icon keeps its place */
@@ -192,15 +194,21 @@
     right: var(--space-1);
   }
 
-  /* The figure stands before the bulb, in a slot two figures wide: with or without one, both icons keep their place */
+  /* The ideas figure sits on the box's corner and grows to its start, clear of the bulb, which never
+     moves for it */
   .heading[data-icons] .count {
-    display: inline-block;
-    order: -1;
-    min-width: 2ch;
+    position: absolute;
+    top: calc(-1 * var(--count-mark-size) / 3);
+    right: calc(-1 * var(--count-mark-size) / 3);
+    min-width: var(--count-mark-size);
     margin-left: 0;
-    text-align: right;
-    color: var(--color-text);
-    font-size: var(--text-md);
+    padding-inline: var(--space-1);
+    border-radius: calc(var(--count-mark-size) / 2);
+    background: var(--color-text);
+    color: var(--color-surface);
+    font-weight: var(--weight-semibold);
+    line-height: var(--count-mark-size);
+    text-align: center;
   }
 
   /* The small mark's 44px target fits before the name */

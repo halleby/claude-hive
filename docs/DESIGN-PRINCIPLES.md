@@ -68,7 +68,7 @@ The CSS is built so that the whole app can be restyled without touching any comp
   a round dot of `--unread-dot-size` in `--color-unread`, the skin's accent, which is never a status colour and never
   a lamp. It stands after Chat's word on Home's and the Board's headings, in a folder row's lamp place while nothing
   lights the lamp, on the corner of the chat icon in the phone's By project, and after the chat's name in the chat list, where the name turns semibold. A chat that asks shows
-  the needs-you hand instead. The dot has no word: Chat's name says "Chat, a new reply", and alone it is an image
+  the needs-you hand instead, or in the phone's By project the tinted box alone. The dot has no word: Chat's name says "Chat, a new reply", and alone it is an image
   named "A new reply".
 - **Depth is hairlines and surface steps.** Panels and tiles have no shadow; menus, popovers and a project heading lifted while you move it on Home are the only depth, on `--color-popover-bg` with `--shadow-popover`.
 - **Figures are mono with tabular numerals:** counts, percentages, tokens, money, ports and the version.
@@ -175,9 +175,10 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
   muted ink behind, the lamp for now (plain ink while it works), faint to come, a gap for a left-out lane.
 - **By project is folder cards, then one panel** (`components/PhoneProjects.tsx`,
   `docs/changelog/2026-12-25-phone-projects-in-one-panel.md`). A project is a row, parted by hairlines, and what stands in
-  a row has no box of its own. Chat and Ideas are icons, each at one place on every row, and a long name wraps instead of
-  moving them. The mark and the bulb stand the same 16px from the panel's edges, as drawn, and Ideas' number stands before
-  the bulb. A row shows only what there is: no fold, and no line that says there is nothing.
+  a row has no box of its own but Chat and Ideas: their icons, each in a filled 40px box at one place on every row
+  (`docs/changelog/2026-12-26-phone-chat-and-ideas-boxes.md`), and a long name wraps instead of moving them. The mark and
+  Ideas' box stand the same 16px from the panel's edges. A chat that asks is Chat's box in the needs-you tint, with no
+  hand, and Ideas' number sits on its box's corner, in ink, never in a status colour. A row shows only what there is: no fold, and no line that says there is nothing.
 - **The mark's target ends before the name.** Its 44px reach out into the room before the mark (`--picker-reach`).
 - **A Home entry's foot** has Details at the left and the main action at the right, both 44px. Open, the foot sticks to
   the window's bottom until the entry's own end. In One at a time it has Later and the main action, and a swipe is never

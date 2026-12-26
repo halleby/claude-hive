@@ -23,8 +23,9 @@ interface Props {
    */
   size?: "heading" | "row";
   /**
-   * The phone's By project: Chat and Ideas are their icons alone, each at one place on every row
-   * (docs/changelog/2026-12-25-phone-projects-in-one-panel.md). Their words stay their names.
+   * The phone's By project: Chat and Ideas are their icons alone, each in a filled box at one place on every row
+   * (docs/changelog/2026-12-26-phone-chat-and-ideas-boxes.md). Their words stay their names, and a chat that asks is the
+   * box in the needs-you colours, with no hand.
    */
   icons?: boolean;
   /** The grip that moves the project; left out while the column shows fewer than two projects. */
@@ -102,6 +103,7 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", ic
           variant={icons ? "ghost" : undefined}
           className={styles.link}
           asking={asking}
+          hand={!icons}
           to={chatPath(project.id, chats, lastId)}
           aria-label={label ?? (icons ? "Chat" : undefined)}
           title={label ?? (icons ? "Chat" : undefined)}
@@ -118,8 +120,8 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", ic
           title={icons ? "Ideas" : undefined}
         >
           {icons ? <Icon name="navigation.ideas" size="xl" /> : "Ideas"}
-          {/* On a phone the figure has a slot of its own, so Chat doesn't move with the count */}
-          {ideas > 0 || size === "row" || icons ? <span className={styles.count}>{ideas > 0 ? ideas : null}</span> : null}
+          {/* By status's row keeps a slot for the figure, so Chat doesn't move with the count */}
+          {ideas > 0 || size === "row" ? <span className={styles.count}>{ideas > 0 ? ideas : null}</span> : null}
         </ButtonLink>
         {fold ? (
           <Button
