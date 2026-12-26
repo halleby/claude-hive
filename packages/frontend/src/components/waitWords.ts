@@ -19,7 +19,7 @@ export function pausedLine(since: string): string {
 export function pausedDay(since: string, now: Date = new Date()): string {
   const at = new Date(since);
   if (Number.isNaN(at.getTime())) return "";
-  if (at.toDateString() === now.toDateString()) return pausedTime(since);
+  if (at.toDateString() === now.toDateString()) return resetWords(since, now);
   return at.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
