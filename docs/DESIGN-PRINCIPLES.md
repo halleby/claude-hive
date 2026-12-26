@@ -176,7 +176,8 @@ layout toggle: the width decides, whether the page is opened on a phone over Mes
 - **By project is folder cards, then one panel** (`components/PhoneProjects.tsx`,
   `docs/changelog/2026-12-25-phone-projects-in-one-panel.md`). A project is a row, parted by hairlines, and what stands in
   a row has no box of its own. Chat and Ideas are icons, each at one place on every row, and a long name wraps instead of
-  moving them. A row shows only what there is: no fold, and no line that says there is nothing.
+  moving them. The mark and the bulb stand the same 16px from the panel's edges, as drawn, and Ideas' number stands before
+  the bulb. A row shows only what there is: no fold, and no line that says there is nothing.
 - **The mark's target ends before the name.** Its 44px reach out into the room before the mark (`--picker-reach`).
 - **A Home entry's foot** has Details at the left and the main action at the right, both 44px. Open, the foot sticks to
   the window's bottom until the entry's own end. In One at a time it has Later and the main action, and a swipe is never

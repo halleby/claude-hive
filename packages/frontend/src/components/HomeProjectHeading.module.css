@@ -147,7 +147,7 @@
     flex-wrap: nowrap;
     gap: var(--space-1);
     min-height: calc(var(--target-touch) + var(--space-2));
-    padding: 0 var(--space-1) 0 var(--space-5);
+    padding: 0 var(--space-1) 0 var(--space-6);
   }
 
   .heading[data-icons] .title {
@@ -160,14 +160,25 @@
     gap: 0;
   }
 
+  /* Chat's 44px reach out before its icon, so the room between the two icons is the figure's. Lit, it
+     grows to its start for the hand */
   .heading[data-icons] .link {
     position: relative;
+    justify-content: flex-end;
     padding-inline: var(--space-2);
   }
 
-  /* Lit, it grows to its start for the hand, and the chat icon keeps its place */
+  /* Its lit box ends sooner, clear of a two-figure number; the margin keeps the icon's place */
   .heading[data-icons] .link[data-asking] {
-    padding-inline-end: calc(var(--space-4) - var(--border-width));
+    margin-inline-end: var(--space-1);
+    padding-inline-end: var(--space-1);
+  }
+
+  /* The bulb's drawing is 5px narrower than its box on either side, so its end holds less than the mark's: what you see
+     is --space-6 at both ends of the row */
+  .heading[data-icons] .link:last-child {
+    gap: 0;
+    padding-inline: 0 calc(var(--space-2) - 2 * var(--border-width));
   }
 
   .heading[data-icons] .link:not([data-asking]) {
@@ -178,14 +189,16 @@
   .heading[data-icons] .link > :not(svg, .count) {
     position: absolute;
     top: var(--space-2);
-    right: var(--space-2);
+    right: var(--space-1);
   }
 
-  /* A slot two figures wide, so the icons line up whatever the count */
+  /* The figure stands before the bulb, in a slot two figures wide: with or without one, both icons keep their place */
   .heading[data-icons] .count {
     display: inline-block;
+    order: -1;
     min-width: 2ch;
     margin-left: 0;
+    text-align: right;
     color: var(--color-text);
     font-size: var(--text-md);
   }
