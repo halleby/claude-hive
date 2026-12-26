@@ -8543,15 +8543,15 @@ export class Hive {
     const { failed, restart } = await this.setUpForLanding(cardId, signal);
     // One cut off, by its time limit say, can leave a server on the card's ports, where the tests would meet it.
     await this.stopCardServers(cardId, "ship");
-    // The worktree was clean, and the tests run on exactly what lands: what the setup changed in it goes.
+    // The worktree was clean, and the tests run on exactly what lands: what the setup changed in it goes. A commit or a
+    // switch of branch goes first, so the status below reads with the .gitignore that lands.
+    if (await this.deps.git.restoreBranch(worktree, card.branch!, head)) {
+      this.addNote(cardId, "ship", "The setup moved the card's branch, so it was put back to what lands.");
+    }
     const files = await this.deps.git.worktreeStatus(worktree);
     if (files.length > 0) {
       await this.deps.git.discardChanges(worktree);
       this.addNote(cardId, "ship", `The setup changed files that aren't on the card's branch, so they were put back:\n\n${files.join("\n")}`);
-    }
-    // The same for a commit or a switch of branch: the tests must not pass on something other than the squash.
-    if (await this.deps.git.restoreBranch(worktree, card.branch!, head)) {
-      this.addNote(cardId, "ship", "The setup moved the card's branch, so it was put back to what lands.");
     }
     // Stop changes nothing: a Retry prepares the worktree again.
     if (failed === null || signal.aborted) return { kind: "ok" };

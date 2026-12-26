@@ -11,8 +11,9 @@ A failed test run also offers **Prepare again & land**, which runs the setup aga
 - `git.setupInputs()` hashes the tracked `CLAUDE.md` files and lockfiles by staged content. A symlinked `CLAUDE.md` adds
   the content it reads as, since git keeps only the target's path; one that leads out of the worktree reads as empty. A
   setup stored before this has no fingerprint and is left alone.
-- What the setup changed in the worktree goes before the tests: uncommitted files are discarded, and a commit or a switch
-  of branch is put back (`restoreBranch`). Else the tests could pass on code other than what lands.
+- What the setup changed in the worktree goes before the tests: a commit or a switch of branch is put back first
+  (`restoreBranch`), so a `.gitignore` it committed hides nothing, then uncommitted files are discarded. Else the tests
+  could pass on code other than what lands.
 - An automatic run that doesn't finish keeps the earlier setup and stores the new fingerprint, so it doesn't cost 20
   minutes at every landing. One you asked for stops the landing instead.
 - The limit: the landing waits as it does for the committer, and prepares again once the limit lifts.

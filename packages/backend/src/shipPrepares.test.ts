@@ -273,6 +273,20 @@ describe("Ship prepares the worktree again", { timeout: process.platform === "wi
     expect(sh(join(base, "origin.git"), "ls-tree", "--name-only", "main")).not.toContain("sneaked.txt");
   });
 
+  it("leaves no file behind that the setup hid with a .gitignore of its own", async () => {
+    const { id, worktree } = await inShip();
+    push("CLAUDE.md");
+    await land(id);
+    await waitFor(() => runner.setupTurns.length === 2);
+    writeFileSync(join(worktree, ".gitignore"), "hidden.txt\n");
+    writeFileSync(join(worktree, "hidden.txt"), "in\n");
+    sh(worktree, "add", "-A");
+    sh(worktree, "commit", "-q", "-m", "hides a file");
+    await setupTurn().end({ kind: "ok", report: setupReport("test ! -e hidden.txt") });
+    await waitFor(() => hive.card(id).lane === "done");
+    expect(chat(id)).toContain("The setup changed files that aren't on the card's branch, so they were put back:\n\n?? hidden.txt");
+  });
+
   it("fingerprints every CLAUDE.md and lockfile, and nothing else", async () => {
     const { worktree } = await inShip();
     const before = await git.setupInputs(worktree);
