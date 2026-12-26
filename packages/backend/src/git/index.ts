@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { promisify } from "node:util";
-import { appendFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { appendFile, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { gitEnv } from "./env";
 import { removeWorktreeFolder } from "./worktreeRemoval";
 
@@ -436,6 +437,43 @@ export async function ensureDataFolder(worktree: string): Promise<string> {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   }
   return folder;
+}
+
+/** The lockfiles a setup installs from, by name, in any folder. */
+const LOCKFILES = [
+  "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", "Cargo.lock", "go.sum",
+  "poetry.lock", "uv.lock", "Pipfile.lock", "Gemfile.lock", "composer.lock", "packages.lock.json", "gradle.lockfile",
+  "pubspec.lock",
+];
+
+/**
+ * A fingerprint of what a setup goes by: every CLAUDE.md and lockfile git tracks in the worktree, by path and staged
+ * content; null when git can't list them. Taken as a setup starts and again before a landing's tests, to tell whether
+ * the setup is out of date (docs/changelog/2026-12-25-ship-prepares-the-worktree-again.md). Git keeps only a symlink's
+ * target path, so a CLAUDE.md that links to another file, such as AGENTS.md, adds what it reads as.
+ */
+export async function setupInputs(worktree: string): Promise<string | null> {
+  // No "--": these are patterns, and gitEnv() makes every path after one a plain name.
+  const r = await git(worktree, ["ls-files", "-s", "-z", ...["CLAUDE.md", ...LOCKFILES].map((name) => `:(glob)**/${name}`)]);
+  if (!r.ok) return null;
+  const hash = createHash("sha256").update(r.stdout);
+  for (const entry of r.stdout.split("\0").filter((e) => e.startsWith("120000 "))) {
+    hash.update(await linkedFile(worktree, entry.slice(entry.indexOf("\t") + 1)));
+  }
+  return hash.digest("hex");
+}
+
+/** What a tracked symlink reads as; empty for a dead link, and for one that leads out of the worktree or to no plain file. */
+async function linkedFile(worktree: string, path: string): Promise<Buffer | string> {
+  try {
+    const target = await realpath(join(worktree, path));
+    const inside = relative(await realpath(worktree), target);
+    if (inside.startsWith("..") || isAbsolute(inside)) return "";
+    const info = await stat(target);
+    return info.isFile() && info.size <= 1_000_000 ? await readFile(target) : "";
+  } catch {
+    return "";
+  }
 }
 
 /** A folder- and branch-safe slug from the title plus the first 6 chars of the id. */

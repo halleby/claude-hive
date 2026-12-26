@@ -121,7 +121,10 @@ export function greyedReason(actions: readonly LaneActionState[]): string | null
   return actions.find((action) => action !== primary && !action.enabled && action.reason)?.reason ?? null;
 }
 
-/** Land on main, and Discard them and land when the plan lists uncommitted work, for a Ship card that isn't landing. */
+/**
+ * The ways to land a Ship card that isn't landing: Land on main, Prepare again & land when the plan says the card's last
+ * line offers it, and Discard them and land when it lists uncommitted work.
+ */
 export function landActions(plan: ShipPlan): LaneActionState[] {
   return laneActions({
     lane: "ship",
@@ -132,7 +135,7 @@ export function landActions(plan: ShipPlan): LaneActionState[] {
     landing: false,
     shipPlan: plan,
     hasFeedback: false,
-  }).filter((action) => action.id === "land" || action.id === "discard-and-land");
+  }).filter((action) => action.id === "land" || action.id === "prepare-and-land" || action.id === "discard-and-land");
 }
 
 /**
@@ -160,6 +163,7 @@ export const LANE_ACTION_CALLS: Record<LaneActionCall, (cardId: string) => Promi
   land: (id) => api.land(id),
   "run-step": (id) => api.runStep(id),
   "mark-done": (id) => api.markDone(id),
+  "prepare-and-land": (id) => api.land(id, false, false, false, true),
   "discard-and-land": (id) => api.land(id, true),
   "back-to-tryit": (id) => api.backToTryIt(id),
   "leave-queue": (id) => api.leaveQueue(id),

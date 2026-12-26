@@ -672,6 +672,16 @@ export interface SetupReport {
    * Mockup, Spec or Plan once more. Null or missing for a running setup, or one stored before the field.
    */
   endedIn?: Lane | null;
+  /**
+   * A fingerprint of the worktree's CLAUDE.md files and lockfiles as this setup started: a landing runs the setup again
+   * when it differs (docs/changelog/2026-12-25-ship-prepares-the-worktree-again.md). Null when git couldn't list them;
+   * missing for a setup from before the field, which a landing leaves alone.
+   */
+  inputs?: string | null;
+  /** You pressed Prepare again & land: the card's next landing runs the setup again before its tests. */
+  again?: boolean;
+  /** While a setup runs again: the finished one it replaces, which stays if this one doesn't finish. */
+  previous?: SetupReport;
 }
 
 /**
@@ -771,6 +781,11 @@ export interface ShipPlan {
    * reads as false.
    */
   untested?: boolean;
+  /**
+   * Ship's last line offers Prepare again & land, for Home's confirm row, which doesn't have the line. Missing reads as
+   * false.
+   */
+  prepare?: boolean;
   /** Files the card changes that later sessions obey: any CLAUDE.md, `.claude/`, `.mcp.json`, the rulebook. Missing reads as none. */
   instructions?: string[];
 }
@@ -1997,6 +2012,11 @@ export interface LandBody {
    * (docs/specs/2026-12-21-ship-runs-the-tests-when-setup-ran-out-o.md).
    */
   untested?: boolean;
+  /**
+   * Prepare again & land: the worktree's setup runs again before the tests. Only while Ship's last line offers it
+   * (docs/changelog/2026-12-25-ship-prepares-the-worktree-again.md).
+   */
+  prepare?: boolean;
 }
 
 /** Try it feedback (POST /api/cards/:id/feedback). Only `build` is accepted as the lane for now. */

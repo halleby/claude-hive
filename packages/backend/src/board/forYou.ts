@@ -168,7 +168,7 @@ const ENTRY_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>([
 ]);
 
 /**
- * A Ship entry's actions. Discard them and land comes with Land on main's confirm row, and Retry is left off: it lands
+ * A Ship entry's actions. Prepare again & land and Discard them and land come with Land on main's confirm row, and Retry is left off: it lands
  * again without asking, while Land on main in the same entry confirms first. A landed card's Retry lands nothing, and
  * it has no Land on main, so its entry offers Retry (docs/specs/2026-12-12-hive-records-each-step-s-result-in-the-r.md).
  */

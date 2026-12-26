@@ -6,8 +6,8 @@
 
 import type { ForYouKind } from "./index";
 
-/** The six switches under "What to notify about", in the Settings page's order. */
-export type NotifyKind = "questions" | "stuck" | "usage-limit" | "your-turn" | "ready" | "chat-questions";
+/** The seven switches under "What to notify about", in the Settings page's order. */
+export type NotifyKind = "questions" | "stuck" | "usage-limit" | "your-turn" | "ready" | "chat-questions" | "landed";
 
 export interface NotifyKindInfo {
   id: NotifyKind;
@@ -16,8 +16,9 @@ export interface NotifyKindInfo {
 }
 
 /**
- * The six kinds, in the order Settings lists them, with the words it shows. Usage limit is the hive's own wait, never a
- * For you entry (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md).
+ * The seven kinds, in the order Settings lists them, with the words it shows. Usage limit is the hive's own wait, never a
+ * For you entry (docs/specs/2026-11-30-turns-that-hit-the-plan-s-usage-limit.md), and so is Landed on main
+ * (docs/changelog/2026-12-25-landed-on-main-notification.md).
  */
 export const NOTIFY_KINDS: readonly NotifyKindInfo[] = [
   { id: "questions", label: "Questions", description: "A session asks you something, or asks to do something" },
@@ -43,6 +44,7 @@ export const NOTIFY_KINDS: readonly NotifyKindInfo[] = [
       "A brief, mockup or spec its session calls ready, a spec to sign off or review again, an app to try, a card to land, an idea whose card is on main",
   },
   { id: "chat-questions", label: "Project chat questions", description: "A project chat asks you something" },
+  { id: "landed", label: "Landed on main", description: "A card is on main, once each time one lands" },
 ];
 
 /** Which switch a For you entry falls under. A project chat's question is always `chat-questions`. */
@@ -157,6 +159,16 @@ export const NOTIFY_EXAMPLES: readonly { caption: string; values: NotifyValues }
       what: "5-hour limit hit · resets 15:50",
       lane: "Check",
       kind: "Usage limit",
+    },
+  },
+  {
+    caption: "A card lands on main",
+    values: {
+      project: "flux",
+      card: "Bigger labels in the print dialog",
+      what: "Landed on main as abc1234.",
+      lane: "Done",
+      kind: "Landed on main",
     },
   },
 ];

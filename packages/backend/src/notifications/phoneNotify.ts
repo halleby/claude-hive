@@ -29,7 +29,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * PATCH /api/phone's `notify` on top of the stored switches: any of `enabled`, `kinds`, `projects` and `status`, every
- * value a boolean, `kinds` only the six, `projects` only existing project ids. Anything else is a 400, as Settings'
+ * value a boolean, `kinds` only the seven, `projects` only existing project ids. Anything else is a 400, as Settings'
  * own patch refuses it.
  */
 export function applyPhoneNotifyPatch(

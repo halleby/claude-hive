@@ -221,6 +221,19 @@ export async function discardChanges(worktree: string): Promise<void> {
   }
 }
 
+/**
+ * Puts the worktree back on `branch` at `commit`, for a session that may have committed or switched there. True when it
+ * had moved. What it left uncommitted in tracked files goes too.
+ */
+export async function restoreBranch(worktree: string, branch: string, commit: string): Promise<boolean> {
+  const head = await git(worktree, ["rev-parse", "HEAD"]);
+  const on = await git(worktree, ["symbolic-ref", "--short", "-q", "HEAD"]);
+  if (head.stdout.trim() === commit && on.stdout.trim() === branch) return false;
+  const r = await git(worktree, ["checkout", "-q", "-f", "-B", branch, commit]);
+  if (!r.ok) throw new Error(reason(r.stderr));
+  return true;
+}
+
 /** Switch the worktree to a commit (detached) or back to its branch. */
 export async function switchWorktree(worktree: string, target: { commit: string } | { branch: string }): Promise<void> {
   const args = "commit" in target ? ["checkout", "-q", "--detach", target.commit] : ["checkout", "-q", target.branch];

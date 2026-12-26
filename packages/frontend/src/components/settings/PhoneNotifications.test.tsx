@@ -27,7 +27,7 @@ import { api } from "../../api/client";
 import { stopPhoneApp } from "../phoneApp";
 import { PhoneNotifications, blockedFix, blockedTitle } from "./PhoneNotifications";
 
-const KINDS = { questions: true, stuck: true, "usage-limit": true, "your-turn": true, ready: true, "chat-questions": true };
+const KINDS = { questions: true, stuck: true, "usage-limit": true, "your-turn": true, ready: true, "chat-questions": true, landed: true };
 const phone = (over: Partial<PhoneSettings> = {}, notify: Partial<PhoneSettings["notify"]> = {}): PhoneSettings => ({
   publicKey: "AQID",
   subscribed: true,
@@ -132,7 +132,7 @@ describe("PhoneNotifications", () => {
     expect((questions as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByRole("switch", { name: "Keep the hive's state in the shade" }) as HTMLInputElement).disabled).toBe(true);
     const kinds = screen.getAllByRole("switch").filter((s) => (s as HTMLInputElement).disabled);
-    expect(kinds.length).toBe(7);
+    expect(kinds.length).toBe(8);
   });
 
   it("not subscribed: every group is greyed", async () => {

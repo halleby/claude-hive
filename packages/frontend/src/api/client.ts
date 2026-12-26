@@ -389,13 +389,16 @@ export const api = {
   seed: (id: string) => request<{ ok: true }>("POST", `/cards/${encodeURIComponent(id)}/seed`),
   leaveQueue: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/leave-queue`),
   shipPlan: (id: string) => request<ShipPlan>("GET", `/cards/${encodeURIComponent(id)}/ship`),
-  // `untested`: you confirmed landing with no finished setup, so no tests run.
-  land: (id: string, discard?: boolean, owed?: boolean, untested?: boolean) =>
+  // `untested`: you confirmed landing with no finished setup, so no tests run. `prepare`: the setup runs again first.
+  land: (id: string, discard?: boolean, owed?: boolean, untested?: boolean, prepare?: boolean) =>
     request<{ ok: true }>(
       "POST",
       `/cards/${encodeURIComponent(id)}/land`,
-      discard || owed || untested
-        ? { ...(discard ? { discard: true } : {}), ...(owed ? { owed: true } : {}), ...(untested ? { untested: true } : {}) }
+      discard || owed || untested || prepare
+        ? {
+            ...(discard ? { discard: true } : {}), ...(owed ? { owed: true } : {}), ...(untested ? { untested: true } : {}),
+            ...(prepare ? { prepare: true } : {}),
+          }
         : undefined,
     ),
   // A step outside the repo: Run the step resumes the developer, Mark it done skips the read-back

@@ -20,7 +20,7 @@ describe("notification settings", () => {
   it("reads every switch on when the row is missing, Stay quiet included, with macOS default and today's texts", () => {
     expect(readNotificationSettings(db)).toEqual({
       enabled: true,
-      kinds: { questions: true, stuck: true, "usage-limit": true, "your-turn": true, ready: true, "chat-questions": true },
+      kinds: { questions: true, stuck: true, "usage-limit": true, "your-turn": true, ready: true, "chat-questions": true, landed: true },
       sound: "default",
       quietInFront: true,
       texts: { title: "{project}", subtitle: "{card}", message: "{what}" },

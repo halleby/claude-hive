@@ -214,6 +214,7 @@ const notifier = new Notifier({
   hive, chats, db, hub, presence, sender, sounds, phones,
   ports: [port, devPagePort], hivePort: port,
   limit: { notice: () => hive.limitNotice() },
+  landed: { notices: () => hive.landedNotices() },
 });
 // Read before any work resumes, so a turn the restart cut off starts with its project's rules.
 await rulebooks.refreshAll();

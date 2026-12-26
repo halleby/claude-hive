@@ -1080,7 +1080,7 @@ function ShipView({ live, onMoved }: ViewProps) {
         reason: action.reason === QUEUED_TO_LAND ? null : action.reason,
       };
     }
-    return question !== null && (action.id === "land" || action.id === "discard-and-land")
+    return question !== null && (action.id === "land" || action.id === "prepare-and-land" || action.id === "discard-and-land")
       ? { ...action, confirm: question }
       : action;
   });
@@ -1088,6 +1088,7 @@ function ShipView({ live, onMoved }: ViewProps) {
     question !== null
       ? {
           land: () => (untested ? api.land(detail.id, false, owedName !== null, true) : api.land(detail.id, false, true)),
+          "prepare-and-land": () => api.land(detail.id, false, owedName !== null, untested, true),
           "discard-and-land": () =>
             untested ? api.land(detail.id, true, owedName !== null, true) : api.land(detail.id, true, true),
         }

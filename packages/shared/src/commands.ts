@@ -190,6 +190,7 @@ export const HIVE_COMMAND_NAME: Record<
   "accept-land": "hive:accept-and-land",
   accept: "hive:accept",
   land: "hive:land",
+  "prepare-and-land": "hive:prepare-and-land",
   "discard-and-land": "hive:discard-and-land",
   "leave-queue": "hive:leave-queue",
   "back-to-tryit": "hive:back-to-try-it",

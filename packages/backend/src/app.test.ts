@@ -304,7 +304,7 @@ describe("the API's local-only guard", () => {
       expect(r.body).toEqual({
         notifications: {
           enabled: true,
-          kinds: { questions: true, stuck: true, "usage-limit": true, "your-turn": true, ready: true, "chat-questions": true },
+          kinds: { questions: true, stuck: true, "usage-limit": true, "your-turn": true, ready: true, "chat-questions": true, landed: true },
           sound: "default",
           quietInFront: true,
           texts: { title: "{project}", subtitle: "{card}", message: "{what}" },

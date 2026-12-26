@@ -9,7 +9,7 @@ import { startWaitReason, stillWaits, waitsLeft, type DeletedWith, type WaitLink
 
 export type LaneActionId =
   | "start" | "good" | "skip-mockup" | "keep" | "dont-keep" | "review" | "review-signoff" | "signoff" | "retry" | "back-to-spec" | "back-to-build" | "move-on"
-  | "send-back" | "accept-land" | "accept" | "land" | "discard-and-land" | "leave-queue" | "back-to-tryit" | "stop" | "pause" | "resume" | "park"
+  | "send-back" | "accept-land" | "accept" | "land" | "prepare-and-land" | "discard-and-land" | "leave-queue" | "back-to-tryit" | "stop" | "pause" | "resume" | "park"
   | "run-step" | "mark-done" | "back-to-refine" | "narrow" | "drop";
 
 /**
@@ -41,8 +41,10 @@ export const LANE_ACTIONS = {
   // lands it in one press (docs/changelog/2026-12-10-upstream-through-013e445.md).
   tryit: ["run-step", "mark-done", "send-back", "accept-land", "accept", "retry", "back-to-build", "back-to-spec", "stop", "pause", "resume"],
   // Leave the queue shows while the card waits its turn to land (docs/specs/2026-11-29-queue-land-on-main.md)
+  // Prepare again & land comes only with the line that carries it, a failed test run
+  // (docs/changelog/2026-12-25-ship-prepares-the-worktree-again.md)
   ship: [
-    "land", "discard-and-land", "leave-queue", "run-step", "mark-done", "back-to-tryit", "retry", "back-to-build", "stop",
+    "land", "discard-and-land", "leave-queue", "run-step", "mark-done", "back-to-tryit", "retry", "prepare-and-land", "back-to-build", "stop",
     "pause", "resume",
   ],
   done: [],
@@ -66,6 +68,7 @@ export const LANE_ACTION_LABEL: Record<LaneActionId, string> = {
   "accept-land": "Accept & land on main",
   accept: "Accept",
   land: "Land on main",
+  "prepare-and-land": "Prepare again & land",
   "discard-and-land": "Discard them and land",
   "leave-queue": "Leave the queue",
   "back-to-tryit": "Back to Try it",
@@ -230,12 +233,14 @@ function confirmLine(id: LaneActionId, input: LaneActionInput): string | null {
  * Send back whose pick failed offers Back to Build and Back to Spec, which send your stored words there. A Review & sign
  * off review the restart cut off offers Review & sign off again. A plan that has to wait offers Park first
  * (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md). A severe verdict in Build or Check offers its ways out:
- * Back to Spec, Back to Refine, Narrow the scope and Drop (docs/specs/2026-12-16-way-out-for-stopped-cards.md). Offered
+ * Back to Spec, Back to Refine, Narrow the scope and Drop (docs/specs/2026-12-16-way-out-for-stopped-cards.md). A failed
+ * test run in Ship offers Prepare again & land (docs/changelog/2026-12-25-ship-prepares-the-worktree-again.md). Offered
  * only while the line is its lane's last chat line, and only the ones its lane lists.
  */
 export type ErrorAction = Extract<
   LaneActionId,
   "retry" | "review" | "review-signoff" | "back-to-spec" | "back-to-build" | "move-on" | "park" | "back-to-refine" | "narrow" | "drop"
+  | "prepare-and-land"
 >;
 
 /**
@@ -494,6 +499,12 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
         ?? (input.hasFeedback ? "Send your feedback, or clear it first." : null));
     case "land":
       return greyed(landReason(input, true));
+    case "prepare-and-land":
+      // Home's confirm row has no line, so the plan says it there; where there is a line, the line decides.
+      return {
+        ...greyed(landReason(input, true)),
+        offered: last ? last.kind === "error" && last.actions.includes(id) : !!input.shipPlan?.prepare,
+      };
     case "discard-and-land":
       return { ...greyed(landReason(input, false)), offered: (input.shipPlan?.uncommitted.length ?? 0) > 0 };
     case "leave-queue":

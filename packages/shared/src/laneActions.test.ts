@@ -56,7 +56,7 @@ describe("LANE_ACTIONS", () => {
       build: ["retry", "back-to-spec", "back-to-refine", "narrow", "drop", "stop", "pause", "resume"],
       check: ["retry", "back-to-build", "move-on", "back-to-spec", "back-to-refine", "narrow", "drop", "stop", "pause", "resume"],
       tryit: ["run-step", "mark-done", "send-back", "accept-land", "accept", "retry", "back-to-build", "back-to-spec", "stop", "pause", "resume"],
-      ship: ["land", "discard-and-land", "leave-queue", "run-step", "mark-done", "back-to-tryit", "retry", "back-to-build", "stop", "pause", "resume"],
+      ship: ["land", "discard-and-land", "leave-queue", "run-step", "mark-done", "back-to-tryit", "retry", "prepare-and-land", "back-to-build", "stop", "pause", "resume"],
       done: [],
     });
   });

@@ -60,6 +60,7 @@ const make = (
       "your-turn": true,
       ready: true,
       "chat-questions": true,
+      landed: true,
     },
     sound: "default",
     texts: { ...DEFAULT_NOTIFY_TEXTS },
@@ -328,6 +329,7 @@ describe("Settings page", () => {
             "your-turn": true,
             ready: true,
             "chat-questions": true,
+            landed: true,
           },
         }),
       );
@@ -483,7 +485,7 @@ describe("Settings page", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("with the macOS default sound."));
   });
 
-  it("lists six kinds with Usage limit after Stuck, and a third example for it", async () => {
+  it("lists seven kinds with Usage limit after Stuck, and a third example for it", async () => {
     await show();
     const stuck = screen.getByRole("switch", { name: /^Stuck/ });
     const limit = screen.getByRole("switch", { name: /^Usage limit/ });
@@ -511,7 +513,7 @@ describe("Settings page", () => {
     expect(screen.queryByText("Chat: Printer settings cleanup")).toBeNull();
     expect(screen.queryByText("Search Done cards by commit")).toBeNull();
     await userEvent.clear(field("Title"));
-    expect(screen.getAllByText("Claude Hive")).toHaveLength(3);
+    expect(screen.getAllByText("Claude Hive")).toHaveLength(4);
   });
 
   it("inserts a placeholder at the caret of the last field, Message before any", async () => {
@@ -537,7 +539,7 @@ describe("Settings page", () => {
     expect(patch).not.toHaveBeenCalled();
     expect(field("Title")).toHaveValue("{project}");
     expect(reset).toBeDisabled();
-    expect(screen.getAllByText("flux")).toHaveLength(2); // the two banners
+    expect(screen.getAllByText("flux")).toHaveLength(3); // the three banners
     expect(screen.getAllByText("Adjustable printer font size")).toHaveLength(1);
     expect(screen.getAllByText("Round the font size up or down?")).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -656,7 +658,7 @@ describe("Settings page on Windows", () => {
   it("draws each example as a toast, and leaves an empty subtitle out", async () => {
     await show(makeWindows());
     const toasts = document.querySelectorAll("img[src='/favicon.svg']");
-    expect(toasts).toHaveLength(3);
+    expect(toasts).toHaveLength(4);
     const toast = toasts[0]!.closest("div")!.parentElement!;
     expect(toasts[0]).toHaveAttribute("alt", "");
     expect(within(toast).getByText("Claude Hive")).toBeInTheDocument();
@@ -673,7 +675,7 @@ describe("Settings page on Windows", () => {
   it("keeps the macOS banner on macOS", async () => {
     await show();
     expect(document.querySelectorAll("img[src='/favicon.svg']")).toHaveLength(0);
-    expect(screen.getAllByText("now")).toHaveLength(3);
+    expect(screen.getAllByText("now")).toHaveLength(4);
   });
 });
 
@@ -822,22 +824,22 @@ describe("Notifications panel folds", () => {
   });
 
   it("sums up each fold on its head", async () => {
-    await show(make({ kinds: { questions: true, stuck: false, "usage-limit": true, "your-turn": false, ready: true, "chat-questions": true }, sound: "none" }), false);
-    expect(head("What to notify about")).toHaveTextContent("4 of 6 on");
+    await show(make({ kinds: { questions: true, stuck: false, "usage-limit": true, "your-turn": false, ready: true, "chat-questions": true, landed: true }, sound: "none" }), false);
+    expect(head("What to notify about")).toHaveTextContent("5 of 7 on");
     expect(head("Sound and quiet")).toHaveTextContent("No sound · quiet while the hive is in front of you");
     expect(head("What a notification says")).toHaveTextContent(
       [DEFAULT_NOTIFY_TEXTS.title, DEFAULT_NOTIFY_TEXTS.subtitle, DEFAULT_NOTIFY_TEXTS.message].filter(Boolean).join(" · "),
     );
     cleanup();
-    await show(make({ kinds: { questions: false, stuck: false, "usage-limit": false, "your-turn": false, ready: false, "chat-questions": false }, quietInFront: false, sound: "default" }), false);
+    await show(make({ kinds: { questions: false, stuck: false, "usage-limit": false, "your-turn": false, ready: false, "chat-questions": false, landed: false }, quietInFront: false, sound: "default" }), false);
     expect(head("What to notify about")).toHaveTextContent("All off");
     expect(head("Sound and quiet")).toHaveTextContent("macOS default");
     expect(head("Sound and quiet")).not.toHaveTextContent("quiet while");
   });
 
-  it("says All 6 on when every kind is on", async () => {
+  it("says All 7 on when every kind is on", async () => {
     await show(make(), false);
-    expect(head("What to notify about")).toHaveTextContent("All 6 on");
+    expect(head("What to notify about")).toHaveTextContent("All 7 on");
   });
 
   it("closes and opens a fold on its head, and remembers it in this browser", async () => {

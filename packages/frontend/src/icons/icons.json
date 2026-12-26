@@ -31,6 +31,7 @@
     "accept-land": "git-merge",
     "accept": "check",
     "land": "git-merge",
+    "prepare-and-land": "git-merge",
     "discard-and-land": "git-merge",
     "leave-queue": "list-minus",
     "pause": "pause",

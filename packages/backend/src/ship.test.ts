@@ -403,7 +403,7 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 150_000 : 30_000
     const { id, worktree, branch } = await inShip({ test: "echo boom; exit 3" });
     await land(id);
     await waitFor(() => waitsOnYou(hive.card(id)) && shipChat(id).some((l) => l.startsWith("ERROR")));
-    expect(shipChat(id).at(-1)).toMatch(/^ERROR The tests failed on the squash\. It exited with 3\.\n\nboom \[retry,back-to-build\]$/);
+    expect(shipChat(id).at(-1)).toMatch(/^ERROR The tests failed on the squash\. It exited with 3\.\n\nboom \[retry,prepare-and-land,back-to-build\]$/);
     expect(sh(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(branch);
     expect(hive.card(id).lane).toBe("ship");
     expect(sh(bare, "rev-list", "--count", "main")).toBe("1");
@@ -553,7 +553,7 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 150_000 : 30_000
       expect(shipChat(id)).toContain(failedOnce);
       expect(shipChat(id).at(-1)).toBe(
         "ERROR The tests failed on the squash. It exited with 1.\n\nFailed:\nFAIL  src/always.test.ts > always breaks\n\n" +
-        "Failed in both runs: src/always.test.ts\n\n FAIL  src/always.test.ts > always breaks [retry,back-to-build]",
+        "Failed in both runs: src/always.test.ts\n\n FAIL  src/always.test.ts > always breaks [retry,prepare-and-land,back-to-build]",
       );
       expect(sh(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(branch);
       expect(sh(bare, "rev-list", "--count", "main")).toBe("1");
@@ -568,7 +568,7 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 150_000 : 30_000
       expect(shipChat(id)).toContain(failedOnce);
       expect(shipChat(id).at(-1)).toBe(
         "ERROR The tests failed on the squash. It exited with 1.\n\nFailed:\nTests  1 failed | 9 passed (10)\n\n" +
-        "Failed in the first run:\nFAIL  src/a.test.ts > breaks first\n\nTests  1 failed | 9 passed (10) [retry,back-to-build]",
+        "Failed in the first run:\nFAIL  src/a.test.ts > breaks first\n\nTests  1 failed | 9 passed (10) [retry,prepare-and-land,back-to-build]",
       );
       expect(sh(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(branch);
       expect(sh(bare, "rev-list", "--count", "main")).toBe("1");
@@ -584,7 +584,7 @@ describe("Ship lane", { timeout: process.platform === "win32" ? 150_000 : 30_000
       expect(error).toMatch(
         /^ERROR The tests failed on the squash\. It exited with 1\.\n\nFailed:\nFAIL {2}src\/early\.test\.ts > breaks early 34ms\n\nFailed in both runs: src\/early\.test\.ts\n\n FAIL {2}src\/early\.test\.ts > breaks early 34ms\nline 0\n/,
       );
-      expect(error).toMatch(/\nline 299 \[retry,back-to-build\]$/);
+      expect(error).toMatch(/\nline 299 \[retry,prepare-and-land,back-to-build\]$/);
       expect(error).not.toContain("first run");
     }, 60_000);
 

@@ -39,6 +39,7 @@ export function listQuestion(id: LaneActionId, card: Pick<CardDetail, "title" | 
   if (id === "run-step") return card.owed ? runStepQuestion(card.owed.name, card.result?.goesTo ?? "its place") : null;
   if (id === "land") return `Land “${card.title}” on main?`;
   if (id === "accept-land") return `Accept “${card.title}” and land it on main?`;
+  if (id === "prepare-and-land") return `Prepare the card's worktree again and land “${card.title}” on main?`;
   if (id === "discard-and-land") return `Discard the uncommitted work in the card's worktree and land “${card.title}” on main?`;
   return null;
 }

@@ -58,6 +58,19 @@ export interface LimitNotice {
   what: string;
 }
 
+/**
+ * A card that landed on main a short while ago, as one wait. `key` is `landed:<cardId>@<when it went to Done>`
+ * (docs/changelog/2026-12-25-landed-on-main-notification.md).
+ */
+export interface LandedNotice {
+  key: string;
+  cardId: string;
+  projectId: string;
+  project: string;
+  card: string;
+  what: string;
+}
+
 export interface NotifierDeps {
   hive: Pick<Hive, "forYou">;
   chats: Pick<ProjectChats, "isDeleting">;
@@ -73,6 +86,8 @@ export interface NotifierDeps {
   hivePort: number;
   /** The limit hold's notice, null while no hold stands. Its changes come with usage.updated. */
   limit?: { notice(): LimitNotice | null };
+  /** The cards that landed lately, none of them on Home. A landing's card.updated is what brings a check. */
+  landed?: { notices(): LandedNotice[] };
   /**
    * Paired phones (docs/specs/2026-12-02-install-the-phone-view-as-an-android-app.md, Delivering to phones): each wait
    * goes to them too, gated by their own switches and the desktop's Stay quiet only, and each check gives them the
@@ -97,7 +112,7 @@ const QUIET_EVENTS = new Set<HiveEvent["type"]>([
 
 /** One wait, with what the templates' placeholders are filled with. */
 interface Wait {
-  /** `card:<id>@<since>` or `chat:<chatId>@<pendingId>`. */
+  /** `card:<id>@<since>`, `chat:<chatId>@<pendingId>`, `chat-reply:<chatId>@<repliedAt>`, or a notice's own key. */
   key: string;
   kind: NotifyKind;
   projectId: string;
@@ -271,7 +286,10 @@ export class Notifier {
     }, Math.max(0, delay));
   }
 
-  /** Every wait now: For you's entries, each chat's open question, and each chat's reply you haven't seen. */
+  /**
+   * Every wait now: For you's entries, the limit's notice, each card that landed lately, each chat's open question, and
+   * each chat's reply you haven't seen.
+   */
   private current(forYou = this.deps.hive.forYou()): Wait[] {
     const waits: Wait[] = forYou.items.map((item) => ({
       key: `card:${item.card.id}@${item.since}`,
@@ -296,6 +314,23 @@ export class Notifier {
         values: { project: notice.project, card: notice.card, what: notice.what, lane: notice.lane, kind: kindLabel("usage-limit") },
         path: `/cards/${encodeURIComponent(notice.cardId)}`,
         group: "hive-usage-limit",
+      });
+    }
+    // The card's own group, so it replaces a "Land on main" notification that still shows.
+    for (const landed of this.deps.landed?.notices() ?? []) {
+      waits.push({
+        key: landed.key,
+        kind: "landed",
+        projectId: landed.projectId,
+        values: {
+          project: landed.project,
+          card: landed.card,
+          what: landed.what,
+          lane: LANES.find((l) => l.id === "done")?.name ?? "",
+          kind: kindLabel("landed"),
+        },
+        path: `/cards/${encodeURIComponent(landed.cardId)}`,
+        group: `hive-${landed.cardId}`,
       });
     }
     const projects = new Map(this.deps.db.listProjects().map((p) => [p.id, p.name]));
@@ -349,7 +384,8 @@ export class Notifier {
       const keys = new Set(waits.map((w) => w.key));
       // A wait that ended is forgotten, so a later one with a new key is new.
       for (const key of [...this.firstSeen.keys()]) if (!keys.has(key)) this.firstSeen.delete(key);
-      for (const key of [...this.seen]) if (!keys.has(key)) this.seen.delete(key);
+      // A landing's key stays: a landed card that comes back from the bin has the same one, and landed only once.
+      for (const key of [...this.seen]) if (!keys.has(key) && !key.startsWith("landed:")) this.seen.delete(key);
       // Its notification is withdrawn, asked before this check's sends, so the sender's queue runs it first.
       this.withdrawEnded(keys);
       const ready: Wait[] = [];

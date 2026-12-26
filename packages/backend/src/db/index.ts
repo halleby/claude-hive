@@ -2061,6 +2061,25 @@ export class HiveDb {
 
   // ---------- events ----------
 
+  /**
+   * The cards that went to Done as they landed, at or after `cutoffIso`, oldest first: the notifier's "landed" waits
+   * (docs/changelog/2026-12-25-landed-on-main-notification.md). A card that landed with a step still owed has its
+   * `landed` event before its Done visit, so it isn't one: Home told you of it as "still owed". Neither is a Dropped
+   * card, or one in the bin.
+   */
+  landedSince(cutoffIso: string): { cardId: string; projectId: string; title: string; at: string; commit: string }[] {
+    return (this.db.prepare(
+      `SELECT c.id, c.project_id, c.title, c.landed, v.entered_at AS at
+         FROM cards c JOIN lane_visits v ON v.card_id = c.id AND v.lane = 'done' AND v.left_at IS NULL
+        WHERE c.lane = 'done' AND c.landed IS NOT NULL AND c.dropped IS NULL AND c.binned IS NULL AND v.entered_at >= ?
+          AND EXISTS (SELECT 1 FROM events e WHERE e.card_id = c.id AND e.type = 'landed' AND e.at >= v.entered_at)
+        ORDER BY v.entered_at, c.rowid`,
+    ).all(cutoffIso) as { id: string; project_id: string; title: string; landed: string; at: string }[]).map((r) => ({
+      cardId: r.id, projectId: r.project_id, title: r.title, at: r.at,
+      commit: parseJson<{ commit?: string }>(r.landed)?.commit ?? "",
+    }));
+  }
+
   addEvent(cardId: string, type: string, data: unknown, id: string, at: string = now()): void {
     this.db
       .prepare("INSERT INTO events (id, card_id, at, type, data) VALUES (?, ?, ?, ?, ?)")
