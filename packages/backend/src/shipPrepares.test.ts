@@ -35,6 +35,8 @@ describe("Ship prepares the worktree again", { timeout: process.platform === "wi
   let format: ReturnType<typeof makeSpecFormat>;
   let base: string;
   let gate: RestartGate;
+  /** Runs as the landing reads the worktree's commit, just before it starts the setup. */
+  let beforeSetup: () => void;
 
   beforeEach(async () => {
     db = new HiveDb(":memory:");
@@ -44,6 +46,7 @@ describe("Ship prepares the worktree again", { timeout: process.platform === "wi
     base = mkdtempSync(join(tmpdir(), "hive-origin-"));
     addOrigin(repo.root, join(base, "origin.git"));
     gate = new RestartGate();
+    beforeSetup = () => {};
     hive = newHive();
     await hive.addProject(repo.root);
   });
@@ -51,7 +54,8 @@ describe("Ship prepares the worktree again", { timeout: process.platform === "wi
     const role = (name: string): Role =>
       ({ name, model: "opus", kind: name === "committer" ? "one-off" : "work", instructions: `Be the ${name}.` });
     return new Hive({
-      db, hub: new EventHub(), git, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir,
+      db, hub: new EventHub(), runner,
+      git: { ...git, headCommit: (worktree) => (beforeSetup(), git.headCommit(worktree)) }, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir,
       today: () => "2026-12-25", ports: fakePorts(), apps: fakeApps(), gate,
     });
   }
@@ -257,6 +261,48 @@ describe("Ship prepares the worktree again", { timeout: process.platform === "wi
     await setupTurn().end({ kind: "ok", report: setupReport("echo ok") });
     await waitFor(() => hive.card(id).lane === "done");
     expect(runner.setupTurns).toHaveLength(3);
+  });
+
+  it("hears a Stop pressed just before the setup starts", async () => {
+    const { id } = await inShip();
+    push("CLAUDE.md");
+    let stop: Promise<void> | undefined;
+    beforeSetup = () => (stop ??= hive.stop(id));
+    await land(id);
+    await stopped(id);
+    await stop;
+    expect(chat(id).at(-1)).toBe("ERROR Landing was stopped. Nothing reached main. [retry,back-to-build]");
+    expect(runner.setupTurns).toHaveLength(1);
+    expect(hive.card(id).setup).toMatchObject({ status: "done", test: "echo tests ok" });
+  });
+
+  it("queues the landing when the restart begins just before the setup starts", async () => {
+    const { id } = await inShip();
+    push("CLAUDE.md");
+    beforeSetup = () => gate.raise();
+    await land(id);
+    await waitFor(() => db.getCard(id)!.queueTicket !== null && !hive.card(id).landing);
+    expect(hive.landingNow()).toBeNull();
+    expect(runner.setupTurns).toHaveLength(1);
+    expect(hive.card(id).setup).toMatchObject({ status: "done", test: "echo tests ok" });
+  });
+
+  it("gives up the project's landing when the limit comes while its setup waits in the queue", async () => {
+    const { id } = await inShip();
+    const other = hive.createCard(hive.board().projects[0]!.id, "Labels", "Bigger labels.");
+    await hive.moveCard(other.id, "refine");
+    await waitFor(() => runner.setupTurns.length === 2);
+    push("CLAUDE.md");
+    await land(id);
+    await waitFor(() => db.getCard(id)!.setupTicket !== null);
+    await setupTurn().end({
+      kind: "error", message: "limit",
+      apiError: { kind: "limit", error: "rate_limit", text: "limit", limit: { type: "five_hour", resetsAt: null } },
+    } as never);
+    await waitFor(() => !!db.getCard(id)!.waiting && !hive.card(id).landing);
+    expect(hive.landingNow()).toBeNull();
+    expect(hive.card(id)).toMatchObject({ lane: "ship", state: "working", setup: { status: "done", test: "echo tests ok" } });
+    expect(db.getCard(id)!.setupTicket).toBeNull();
   });
 
   it("puts the branch back when the setup commits, so the tests run on what lands", async () => {

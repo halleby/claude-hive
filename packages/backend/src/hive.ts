@@ -8571,7 +8571,8 @@ export class Hive {
   /**
    * Runs the card's setup inside its landing, and waits for its end: null, or why it didn't finish. The landing's Stop
    * ends it. A restart's gate that goes up before the setup's turn has started ends it too, as `restart`: no turn starts
-   * while the gate is up, and the restart waits for the landing.
+   * while the gate is up, and the restart waits for the landing. So does the plan's limit while the setup waits in the
+   * queue, which starts nothing then: the landing waits for the lift without holding its project's lock.
    */
   private async setUpForLanding(cardId: string, signal: AbortSignal): Promise<{ failed: string | null; restart: boolean }> {
     let restart = false;
@@ -8587,20 +8588,31 @@ export class Hive {
       this.stopping.add(running.id);
       void running.turn.interrupt();
     };
-    const onGate = () => {
-      if (!this.deps.gate?.up || turnOf() || !this.landingSetups.has(cardId)) return;
-      restart = true;
-      this.endSetup(cardId, { reason: "The hive is about to restart." });
+    // Nothing starts while the gate is up or, for a setup still in the queue, while the plan's limit holds.
+    const onHeld = () => {
+      if (turnOf() || !this.landingSetups.has(cardId)) return;
+      const hold = this.hold.standing();
+      if (this.deps.gate?.up) {
+        restart = true;
+        this.endSetup(cardId, { reason: "The hive is about to restart." });
+      } else if (hold && this.requireCard(cardId).setupTicket !== null) {
+        this.endSetup(cardId, { reason: `The ${limitWords(hold.type)} holds.` });
+      }
     };
     const ended = new Promise<string | null>((resolve) => this.landingSetups.set(cardId, resolve));
     signal.addEventListener("abort", onStop, { once: true });
-    const offGate = this.deps.gate?.onChange(onGate);
+    const offGate = this.deps.gate?.onChange(onHeld);
+    const offHold = this.hold.onChange(onHeld);
     try {
       await this.startSetup(cardId);
+      // A Stop, a gate or a limit that came just before the listeners did is read here: none of them says so twice.
+      if (signal.aborted) onStop();
+      else onHeld();
       return { failed: await ended, restart };
     } finally {
       signal.removeEventListener("abort", onStop);
       offGate?.();
+      offHold();
       this.landingSetups.delete(cardId);
     }
   }

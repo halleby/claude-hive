@@ -112,9 +112,15 @@ export class LimitHold {
     this.lifted.push(listener);
   }
 
-  /** Called whenever the hold changes, or `changed()` says the waiting count did: usage.updated goes out. */
-  onChange(listener: () => void): void {
+  /**
+   * Called whenever the hold changes, or `changed()` says the waiting count did: usage.updated goes out. Returns its
+   * removal.
+   */
+  onChange(listener: () => void): () => void {
     this.changed.push(listener);
+    return () => {
+      this.changed = this.changed.filter((l) => l !== listener);
+    };
   }
 
   /** The hive's waiting count changed: tell the listeners, so the header's count follows. */

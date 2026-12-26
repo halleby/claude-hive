@@ -574,9 +574,9 @@
   --color-danger-border: color-mix(in srgb, var(--color-stopped) 50%, transparent);
   --color-done-bg: color-mix(in srgb, var(--color-done) 14%, transparent);
   --color-done-text: color-mix(in srgb, var(--color-done) 70%, var(--ink));
-  /* The pulse's glow at its start, round the spark */
   /* The Wi-Fi or USB icon of a connected phone: the skin's green at a clear chroma, the one green that isn't a state */
   --color-connected: oklch(from var(--st-running) var(--connected-lightness) 0.13 h);
+  /* The pulse's glow at its start, round the spark */
   --color-working-glow: color-mix(in srgb, var(--color-working) 50%, transparent);
   /* A pill with no state ("Not judged", a process that stopped): the idle grey, mixed the same way */
   --color-neutral: var(--st-idle);
