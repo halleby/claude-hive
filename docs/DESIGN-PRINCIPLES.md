@@ -116,6 +116,9 @@ How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
   widest. The main action stays in its place when the entry opens; the quiet row at the entry's end holds the others.
 - **An open entry reads from the decision down:** what you decide, what helps you decide, one-line folds, the quiet row.
   It has no box inside it but what you press or tick, since the entry is the box.
+- **A quiet Home is its projects** (`components/ProjectLedger.tsx`, `docs/changelog/2026-12-26-quiet-home-shows-the-projects.md`):
+  with nothing waiting they run from gutter to gutter, one row each between hairlines, the name at `--text-2xl`, and what
+  a project has in columns beside it. A column with nothing in any row isn't drawn, and no line says there is nothing.
 - **The Board is one line per card** (`components/BoardProject.tsx`): title, track, state in words, in
   `--board-columns`, under lane names that stay in view. A line is one link and has no buttons. Its track is thin bars
   with the card's own stub standing up from them (`LaneSteps`' `line`). Below 60rem the lane is said in words and the track goes under the title.

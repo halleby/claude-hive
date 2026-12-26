@@ -101,7 +101,17 @@ export function ForYou() {
     />
   ) : null;
   const waiting = new Set(listed.map(entryKey));
-  const column = <InProgressColumn board={board} next={nextByProject} waiting={waiting} inside={layout === "one"} />;
+  // Nothing waits for you, so the projects are the page (docs/changelog/2026-12-26-quiet-home-shows-the-projects.md).
+  const quiet = layout === "list" && listed.length === 0;
+  const column = (
+    <InProgressColumn
+      board={board}
+      next={nextByProject}
+      waiting={waiting}
+      inside={layout === "one"}
+      leads={quiet ? { nowMs } : undefined}
+    />
+  );
   if (layout === "one") {
     // Inside a folder only its own cards count: another project's waiting card isn't in `waiting`, and isn't working.
     const working = board.groups
@@ -137,14 +147,15 @@ export function ForYou() {
     <>
       <Header />
       <RestartLine />
-      <main className={styles.main}>
+      <main className={styles.main} data-quiet={quiet || undefined}>
         <h1 className={styles.hidden}>Home</h1>
         <div className={styles.list}>
           {errorLine}
           {folderNote}
           <HomeGroups entries={listed} nowMs={nowMs} openEntries={openEntries} receipts={receipts} />
         </div>
-        {column}
+        {/* Not before the list has loaded: until then nobody knows which place the projects take. */}
+        {loaded ? column : null}
       </main>
     </>
   );

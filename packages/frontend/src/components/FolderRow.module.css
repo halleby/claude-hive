@@ -1,5 +1,7 @@
 /* A folder's row in Home's In progress column: the grip in the gutter, then one link that is the whole row. */
 .row {
+  --name-size: var(--text-lg);
+
   position: relative;
   display: flex;
 }
@@ -32,8 +34,13 @@
 .mark {
   grid-area: mark;
   font-family: var(--font-head);
-  font-size: var(--text-lg);
+  font-size: var(--name-size);
   font-weight: var(--weight-head);
+}
+
+/* The name leading a quiet Home, as a project's does there; the mark, the lamp, the dot and the chevron follow it */
+.row[data-lead] {
+  --name-size: var(--text-2xl);
 }
 
 /* The wrapper adds no box: its name and counts are placed on the link's grid. */
@@ -47,7 +54,7 @@
   align-self: baseline;
   min-width: 0;
   font-family: var(--font-head);
-  font-size: var(--text-lg);
+  font-size: var(--name-size);
   font-weight: var(--weight-head);
   line-height: var(--leading-tight);
   overflow-wrap: break-word;
@@ -70,7 +77,7 @@
   justify-content: center;
   width: var(--lamp-size);
   height: var(--lamp-size);
-  margin-block: calc((var(--leading-tight) * var(--text-lg) - var(--lamp-size)) / 2);
+  margin-block: calc((var(--leading-tight) * var(--name-size) - var(--lamp-size)) / 2);
   border-radius: var(--radius-sm);
   background: var(--color-needs-you-lamp);
   color: var(--color-on-needs-you-lamp);
@@ -85,7 +92,7 @@
   justify-content: center;
   width: var(--lamp-size);
   height: var(--lamp-size);
-  margin-block: calc((var(--leading-tight) * var(--text-lg) - var(--lamp-size)) / 2);
+  margin-block: calc((var(--leading-tight) * var(--name-size) - var(--lamp-size)) / 2);
 }
 
 /* The chevron, where a project's fold toggle sits: square, the small button's size, in secondary ink. */
@@ -97,7 +104,7 @@
   justify-content: center;
   width: var(--control-height-sm);
   height: var(--control-height-sm);
-  margin-block: calc((var(--leading-tight) * var(--text-lg) - var(--control-height-sm)) / 2);
+  margin-block: calc((var(--leading-tight) * var(--name-size) - var(--control-height-sm)) / 2);
   color: var(--color-text-secondary);
 }
 

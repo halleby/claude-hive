@@ -11,6 +11,21 @@
   padding: var(--page-gutter);
 }
 
+/* Nothing waits for you: the projects are the page, from gutter to gutter as the header is
+   (docs/changelog/2026-12-26-quiet-home-shows-the-projects.md). What the list still says, the last press's line or an
+   error, stands over them. */
+.main[data-quiet] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: none;
+}
+
+/* Inside a folder its head leads the projects here at every width, with the same way back and count, so the note that
+   says it for the list steps aside. */
+.main[data-quiet] > .list > .folderNote,
+.main[data-quiet] > .list:not(:has(> :not(.folderNote))) {
+  display: none;
+}
+
 /* The page's title, for screen readers: the header's Home says it to the eye. */
 .hidden {
   position: absolute;

@@ -19,9 +19,10 @@ interface Props {
   ideas: number;
   /**
    * `heading`, the default: the large mark and the name in the heading face, opening a project's group. `row`: the small
-   * mark and the name at the UI's size, for the phone's By status Projects list.
+   * mark and the name at the UI's size, for the phone's By status Projects list. `lead`: the name a step larger, with
+   * buttons of the usual size, for a quiet Home, where the projects are the page.
    */
-  size?: "heading" | "row";
+  size?: "heading" | "row" | "lead";
   /**
    * The phone's By project: Chat and Ideas are their icons alone, each in a filled box at one place on every row
    * (docs/changelog/2026-12-26-phone-chat-and-ideas-boxes.md). Their words stay their names, and a chat that asks is the
@@ -72,6 +73,7 @@ export interface HeadingGrip {
 export function HomeProjectHeading({ project, chats, ideas, size = "heading", icons = false, grip, fold }: Props) {
   const { asking, replied, label } = chatButtonState(chats);
   const lastId = useLastChat(project.id);
+  const buttons = size === "lead" ? "md" : "sm";
 
   return (
     <div className={styles.heading} data-size={size} data-icons={icons || undefined}>
@@ -99,7 +101,7 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", ic
       </div>
       <span className={styles.actions}>
         <ButtonLink
-          size="sm"
+          size={buttons}
           variant={icons ? "ghost" : undefined}
           className={styles.link}
           asking={asking}
@@ -112,7 +114,7 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", ic
           {replied ? <UnreadDot /> : null}
         </ButtonLink>
         <ButtonLink
-          size="sm"
+          size={buttons}
           variant={icons ? "ghost" : undefined}
           className={styles.link}
           to={`/projects/${project.id}/ideas`}

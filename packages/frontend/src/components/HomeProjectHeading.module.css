@@ -119,6 +119,15 @@
   font-weight: var(--weight-semibold);
 }
 
+/* The name leading a quiet Home, where the projects are the page: a step larger */
+.title[data-size="lead"] {
+  font-size: var(--text-2xl);
+}
+
+.heading[data-size="lead"] .link + .link {
+  min-width: var(--ledger-ideas-width);
+}
+
 /* The number in "Ideas 3": mono, muted, tabular. */
 .count {
   margin-left: var(--space-2);

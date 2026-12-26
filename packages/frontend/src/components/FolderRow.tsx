@@ -48,6 +48,8 @@ interface Props {
   replied?: string[];
   /** The grip that moves the folder with all its projects; left out on the phone, and with fewer than two units. */
   grip?: HeadingGrip;
+  /** On a quiet Home, where the projects are the page: the name a step larger, as a project's is there. */
+  lead?: boolean;
 }
 
 /**
@@ -55,11 +57,11 @@ interface Props {
  * grip in the gutter, as a project heading's, then one link that is the whole row and opens Home for the folder alone.
  * The lamp lights while something in it needs you. It has no Chat, Ideas or fold.
  */
-export function FolderRow({ name, address, folderKey, projects, inProgress, paused = 0, needsYou, replied = [], grip }: Props) {
+export function FolderRow({ name, address, folderKey, projects, inProgress, paused = 0, needsYou, replied = [], grip, lead = false }: Props) {
   const counts = folderCounts(projects, { inProgress, paused });
   const newReply = !needsYou && replied.length > 0 ? repliedTitle(replied) : null;
   return (
-    <div className={styles.row}>
+    <div className={styles.row} data-lead={lead || undefined}>
       {grip ? (
         <button
           type="button"

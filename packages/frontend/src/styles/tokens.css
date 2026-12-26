@@ -835,6 +835,17 @@
   --progress-col-width-narrow: 20rem;
   /* Home's list, or a card read alone, with its column (docs/changelog/2026-12-25-home-that-leads.md) */
   --home-max-width: 84rem;
+  /* A quiet Home, where the projects are the page (docs/changelog/2026-12-26-quiet-home-shows-the-projects.md): the
+     column with a project's name and buttons, the most a column of what it has takes, the gap between them, a row's
+     padding, the least width of a card in progress there, and Ideas' width, which holds its number, so Chat stands at
+     one place on every row */
+  --ledger-name-width: 32rem;
+  --ledger-name-width-narrow: 28rem;
+  --ledger-column-max: 40rem;
+  --ledger-ideas-width: 6.25rem;
+  --ledger-gap: var(--sp-6);
+  --ledger-row-padding: var(--space-6);
+  --ledger-tile-min-width: 16rem;
   /* What stands over a card read alone on the desktop: the header's one row */
   --home-desk-header: calc(var(--control-height) + var(--space-2) + var(--border-width));
   /* "10 of 12" on one line, so the pager's arrows keep their places */

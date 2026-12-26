@@ -188,10 +188,82 @@
   white-space: nowrap;
 }
 
+/* Nothing waits for you, so the projects are the page (docs/changelog/2026-12-26-quiet-home-shows-the-projects.md): a row
+   for each, from the page's left gutter, its name and buttons in the first column and what it has in the next ones
+   (ProjectLedger). The page scrolls it, and the grips stand in the gutter. */
+.column[data-leads] {
+  position: static;
+  gap: 0;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: visible;
+}
+
+.heads,
+.column[data-leads] > .project {
+  display: grid;
+  grid-template-columns: var(--ledger-name-width);
+  grid-auto-columns: minmax(0, var(--ledger-column-max));
+  grid-auto-flow: column;
+  align-items: start;
+  column-gap: var(--ledger-gap);
+}
+
+.heads {
+  align-items: baseline;
+  padding-bottom: var(--space-3);
+}
+
+/* Under a folder's head */
+.column[data-leads] > * + .heads {
+  margin-top: var(--space-6);
+}
+
+.column[data-leads] > .project {
+  padding-block: var(--ledger-row-padding);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* The rows' own hairlines part the folders from the projects too */
+.column[data-leads] > .divider {
+  display: none;
+}
+
+/* The grip's gutter is the page's here, so the box around a moved project ends at the window's edge, its line inside */
+.column[data-leads] > .project[data-slot] > :first-child::before,
+.column[data-leads] > .project[data-lifted] > :first-child::before {
+  left: calc(var(--focus-width) - var(--reorder-grip-width));
+}
+
+.column[data-leads] > .lifted {
+  outline-offset: calc(-1 * var(--border-width));
+}
+
+/* The name gives way first, so what a project has keeps room */
+@media (max-width: 90rem) {
+  .heads,
+  .column[data-leads] > .project {
+    grid-template-columns: var(--ledger-name-width-narrow);
+  }
+}
+
 /* A narrow window: Home is its single list, as before. Written out, since custom properties don't work in media
    queries; the same 60rem as ForYou.module.css, Card.module.css and ProjectChat.module.css. */
 @media (max-width: 60rem) {
   .column {
     display: none;
+  }
+
+  /* With nothing in that list, the projects show here too, each part under the name */
+  .column[data-leads] {
+    display: flex;
+  }
+
+  .heads,
+  .column[data-leads] > .project {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    row-gap: var(--space-4);
   }
 }

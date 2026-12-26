@@ -10,6 +10,8 @@ export interface ProgressGroup {
   project: ProjectSummary;
   /** The project's cards from Refine through Ship, in lane order; empty for a project with none in progress. */
   cards: CardSummary[];
+  /** The project's cards on main, for a quiet Home's Landed; a dropped card landed nothing. */
+  landed: CardSummary[];
   /** How many of the project's cards are in Ideas: the heading's Ideas count. */
   ideas: number;
   /** The project's chats: the heading's Chat takes its asking form while one of them asks. */
@@ -206,6 +208,7 @@ export function useCardsInProgress(): CardsInProgress {
       .map((project) => ({
         project,
         cards: byLane(cards.filter((card) => card.projectId === project.id && inProgress(card))),
+        landed: cards.filter((card) => card.projectId === project.id && card.lane === "done" && !card.dropped),
         ideas: cards.filter((card) => card.projectId === project.id && card.lane === "ideas").length,
         chats: chats.filter((chat) => chat.projectId === project.id),
       }));

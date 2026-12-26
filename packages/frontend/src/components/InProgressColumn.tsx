@@ -8,6 +8,7 @@ import { useHomeFolder, type FolderUnit } from "./homeFolder";
 import { HomeProjectHeading } from "./HomeProjectHeading";
 import { MiniTile } from "./MiniTile";
 import { NextIdeaLine } from "./NextIdeaLine";
+import { LedgerCells, LedgerHeads, ledgerColumns, type LedgerRow } from "./ProjectLedger";
 import { unitOrderToProjectIds } from "./projectFolders";
 import { useProjectReorder } from "./useProjectReorder";
 import styles from "./InProgressColumn.module.css";
@@ -37,6 +38,9 @@ type ColumnItem =
  *
  * The folder rows come first, then one hairline, then the loose projects, and the chevron folds a project's Next line
  * away with its cards (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md).
+ *
+ * While nothing waits for you it `leads`: it's the page, a row for each project with what it has in columns beside its
+ * name, and nothing folds (docs/changelog/2026-12-26-quiet-home-shows-the-projects.md).
  */
 export function InProgressColumn({ board, ...props }: ColumnProps & { board?: CardsInProgress }) {
   return board ? <Column board={board} {...props} /> : <OwnBoard {...props} />;
@@ -48,6 +52,8 @@ interface ColumnProps {
   waiting?: ReadonlySet<string>;
   /** Inside a column that sticks and scrolls by itself, as beside one card at a time. */
   inside?: boolean;
+  /** Nothing waits for you, so the projects are the page: the time now, for how long ago a card landed. */
+  leads?: { nowMs: number };
 }
 
 function OwnBoard(props: ColumnProps) {
@@ -56,7 +62,7 @@ function OwnBoard(props: ColumnProps) {
 
 const NONE: ReadonlySet<string> = new Set();
 
-function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & { board: CardsInProgress }) {
+function Column({ board, next, waiting = NONE, inside = false, leads }: ColumnProps & { board: CardsInProgress }) {
   const { groups, loaded, error, reorder, saveError } = board;
   const count = groups.reduce((sum, group) => sum + group.cards.filter((card) => !waiting.has(card.id)).length, 0);
   const home = useHomeFolder(board);
@@ -94,7 +100,7 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
     (keys: string[]) => reorder(folder ? keys : unitOrderToProjectIds(home.units, keys)),
     [reorder, folder, home.units],
   );
-  const move = useProjectReorder(items, onReorder);
+  const move = useProjectReorder(items, onReorder, leads ? "page" : "column");
 
   // Going in or out of a folder: the column scrolls to its top. Going in, the focus goes to Back to Home; coming out,
   // to the row of the folder just left, unless it's somewhere outside the column, such as the header.
@@ -125,9 +131,40 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
     }
   }, [loaded, folderKey]);
 
-  const projectSection = ({ project, cards: all, ideas, chats }: ProgressGroup) => {
+  const rowOf = (item: ColumnItem): LedgerRow =>
+    item.kind === "project"
+      ? { name: item.group.project.name, groups: [item.group] }
+      : { name: item.unit.folder.name, groups: item.groups, folder: true };
+  const columns = leads ? ledgerColumns(items.map(rowOf), next) : [];
+  const cells = (item: ColumnItem) =>
+    leads ? (
+      <div className={styles.foldable}>
+        <LedgerCells row={rowOf(item)} columns={columns} next={next} nowMs={leads.nowMs} />
+      </div>
+    ) : null;
+
+  const projectSection = (item: Extract<ColumnItem, { kind: "project" }>) => {
+    const { project, cards: all, ideas, chats } = item.group;
     const grip = move.grip(project.id);
     const cards = all.filter((card) => !waiting.has(card.id));
+    // What the chevron folds away, the Next line with the tiles or the line saying there are none, carries the id it
+    // controls.
+    const foldable = (
+      <div id={`${id}-cards-${project.id}`} className={styles.foldable} hidden={folds.isFolded(project.id)}>
+        {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
+        {all.length === 0 ? (
+          <p className={styles.none}>Nothing in progress.</p>
+        ) : cards.length === 0 ? null : (
+          <ul className={styles.tiles}>
+            {cards.map((card) => (
+              <li key={card.id}>
+                <MiniTile card={card} mark={project} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
     return (
       <section
         key={project.id}
@@ -141,29 +178,15 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
           project={project}
           chats={chats}
           ideas={ideas}
+          size={leads ? "lead" : "heading"}
           grip={grip && folder ? { ...grip, title: `Drag to change the order of projects in ${folder.folder.name}` } : grip}
-          fold={{
+          fold={leads ? undefined : {
             folded: folds.isFolded(project.id),
             onToggle: () => folds.toggle(project.id),
             controls: `${id}-cards-${project.id}`,
           }}
         />
-        {/* What the chevron folds away, the Next line with the tiles or the line saying there are none, carries the id it
-            controls. */}
-        <div id={`${id}-cards-${project.id}`} className={styles.foldable} hidden={folds.isFolded(project.id)}>
-          {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
-          {all.length === 0 ? (
-            <p className={styles.none}>Nothing in progress.</p>
-          ) : cards.length === 0 ? null : (
-            <ul className={styles.tiles}>
-              {cards.map((card) => (
-                <li key={card.id}>
-                  <MiniTile card={card} mark={project} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        {cells(item) ?? foldable}
       </section>
     );
   };
@@ -186,12 +209,14 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
         needsYou={home.needsYouIn(item.unit.shownIds)}
         replied={home.repliedIn(item.unit.shownIds)}
         grip={move.grip(item.key)}
+        lead={!!leads}
       />
+      {cells(item)}
     </section>
   );
 
   return (
-    <aside {...move.columnProps} ref={columnRef} className={styles.column} data-inside={inside || undefined} aria-labelledby={folder ? folderHeadId : id}>
+    <aside {...move.columnProps} ref={columnRef} className={styles.column} data-inside={inside || undefined} data-leads={leads ? "" : undefined} aria-labelledby={folder ? folderHeadId : id}>
       {folder ? (
         <FolderHead
           name={folder.folder.name}
@@ -200,7 +225,7 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
           {...countsOf(items.flatMap((item) => (item.kind === "project" ? [item.group] : [])))}
           outside={home.outside}
         />
-      ) : (
+      ) : leads ? null : (
         <div className={styles.heading}>
           <h2 id={id} className={styles.title}>
             In progress
@@ -208,6 +233,12 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
           {loaded && count > 0 ? <span className={styles.count}>{count}</span> : null}
         </div>
       )}
+      {leads ? (
+        <div className={styles.heads}>
+          {folder ? <span className={styles.title}>Projects</span> : <h2 id={id} className={styles.title}>Projects</h2>}
+          <LedgerHeads columns={columns} />
+        </div>
+      ) : null}
       {saveError ? (
         <p role="alert" className={styles.saveError}>
           Couldn't save the order: {saveError}. The projects are back where they were.
@@ -224,8 +255,8 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
           item.kind === "folder"
             ? [folderSection(item)]
             : move.items[index - 1]?.kind === "folder"
-              ? [<hr key="divider" className={styles.divider} />, projectSection(item.group)]
-              : [projectSection(item.group)],
+              ? [<hr key="divider" className={styles.divider} />, projectSection(item)]
+              : [projectSection(item)],
         )
       )}
       {move.copy ? (
@@ -235,8 +266,9 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
               project={move.copy.group.project}
               chats={move.copy.group.chats}
               ideas={move.copy.group.ideas}
+              size={leads ? "lead" : "heading"}
               grip={{ lifted: true }}
-              fold={{ folded: folds.isFolded(move.copy.group.project.id), onToggle: () => {} }}
+              fold={leads ? undefined : { folded: folds.isFolded(move.copy.group.project.id), onToggle: () => {} }}
             />
           ) : (
             <FolderRow
@@ -248,6 +280,7 @@ function Column({ board, next, waiting = NONE, inside = false }: ColumnProps & {
               needsYou={home.needsYouIn(move.copy.unit.shownIds)}
               replied={home.repliedIn(move.copy.unit.shownIds)}
               grip={{ lifted: true }}
+              lead={!!leads}
             />
           )}
         </div>

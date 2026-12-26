@@ -96,10 +96,14 @@ export interface ProjectReorder<T extends ReorderItem> {
  * through refs and custom properties, so only a change of order renders. The items are keyed, so the top level moves
  * loose projects and folders alike, and a folder's view moves its projects
  * (docs/specs/2026-12-06-project-folders-on-home.md, Moving).
+ *
+ * `place` names where the column stands. When it changes, a drag ends as Esc would, without a word: the lifted copy was
+ * measured against the old place. A move made with the keys goes on, since it measures nothing.
  */
 export function useProjectReorder<T extends ReorderItem>(
   items: T[],
   reorder: (visibleIds: string[]) => void,
+  place?: string,
 ): ProjectReorder<T> {
   const still = useReducedMotion();
   const helpId = useId();
@@ -226,8 +230,10 @@ export function useProjectReorder<T extends ReorderItem>(
       if (!m || m.mode !== "pointer" || m.settling || !p || !element) return;
       if (p.anchor !== null) {
         // Beside one card at a time the column doesn't scroll itself: what holds it does (OneAtATime.tsx).
-        const scroller = element.closest<HTMLElement>("[data-scrolls-column]") ?? element;
-        const box = scroller.getBoundingClientRect();
+        // On a quiet Home the page does, so its edges are the window's (InProgressColumn's `leads`).
+        const page = element.hasAttribute("data-leads") ? document.scrollingElement : null;
+        const scroller = page ?? element.closest<HTMLElement>("[data-scrolls-column]") ?? element;
+        const box = page ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
         const top = copyTop(p);
         const bottom = top + p.height;
         let step = 0;
@@ -443,6 +449,13 @@ export function useProjectReorder<T extends ReorderItem>(
     if (movedGone || bandKeys(order, m.id, bandOf).length < 2) c.end();
     else if (order !== m.preview) setMove({ ...m, preview: order });
   }, [ids, bandOf, c, setMove]);
+
+  const stoodAt = useRef(place);
+  useLayoutEffect(() => {
+    if (stoodAt.current === place) return;
+    stoodAt.current = place;
+    if (press.current) c.end();
+  }, [place, c]);
 
   // After a change of order or fold: where the lifted copy starts from, then each section's slide from where it stood
   // to where it stands now.

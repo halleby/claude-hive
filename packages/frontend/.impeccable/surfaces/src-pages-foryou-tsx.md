@@ -25,6 +25,8 @@ STORY: The owner opens the hive, sees what waits and why, acts from the entry or
 
 FIRST VIEWPORT: Graphite header with Home's count. Left, the project column: each project's heading with Chat and Ideas, its cards in progress as mini tiles with the coupon track in miniature. Right, the entries in one column at reading measure: project and lane, title, the coupon track with its current stub lit, what it wants, then its actions, the lane's forward action primary. Compact makes each entry a row.
 
+QUIET: With nothing waiting, the project column becomes the page: one hairline-parted row per project from the left gutter, larger names, and what each has (in progress and next, landed, chats) in columns beside it. Still no equal tiles. See `docs/changelog/2026-12-26-quiet-home-shows-the-projects.md`.
+
 FORM: Extends the established world in DESIGN.md (Andon board, seed:6b7dc68c79a39652); no new roll.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

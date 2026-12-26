@@ -1,0 +1,165 @@
+/* What a project has, beside its name on a quiet Home (docs/changelog/2026-12-26-quiet-home-shows-the-projects.md). The
+   rows' columns are InProgressColumn.module.css's: every cell here takes one. */
+.head {
+  color: var(--color-text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The column's name again, where a narrow window has no columns */
+.cellName {
+  display: none;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--ledger-tile-min-width)), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The first line's middle is on the middle of the name and its buttons */
+.lines,
+.idea:first-of-type:nth-child(2) {
+  margin: calc((var(--control-height) - var(--leading-tight) * var(--text-base) - 2 * var(--space-1)) / 2) 0 0;
+}
+
+.lines {
+  padding: 0;
+  list-style: none;
+}
+
+/* A landed card or a chat: its title, and how long ago right after it, so the eye has no gap to cross */
+.line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  max-width: max-content;
+  padding-block: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-base);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+}
+
+.line:hover,
+.line:hover .title {
+  color: var(--color-link);
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The newest reads first: what landed last, and the chat you were in */
+.lines > li:first-child .title {
+  color: var(--color-text);
+}
+
+.lines > li:first-child .line:hover .title {
+  color: var(--color-link);
+}
+
+.when {
+  flex: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.idea {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: var(--measure);
+  margin: 0;
+  padding-block: var(--space-1);
+  line-height: var(--leading-tight);
+}
+
+.ideaTitle {
+  color: var(--color-text);
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.ideaTitle:hover {
+  color: var(--color-link);
+}
+
+.label,
+.reason {
+  color: var(--color-text-muted);
+}
+
+.reason {
+  font-size: var(--text-sm);
+}
+
+/* The column's name says it to the eye; a screen reader still hears it */
+.label[data-headed] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A smaller window keeps the room for what goes on and what landed: Chat opens the last chat from there */
+@media (max-width: 90rem) {
+  .head[data-column="chats"],
+  .cell[data-column="chats"] {
+    display: none;
+  }
+}
+
+/* A narrow window: no columns, so each part stands under the project's name with its own, and an empty one is gone */
+@media (max-width: 60rem) {
+  .head,
+  .cell[data-empty] {
+    display: none;
+  }
+
+  .lines,
+  .idea:first-of-type:nth-child(2) {
+    margin: 0;
+  }
+
+  .cell {
+    gap: var(--space-1);
+  }
+
+  /* The name over the cell says it there */
+  .label[data-named] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .cellName {
+    display: block;
+    color: var(--color-text-muted);
+    font-family: var(--font-label);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-label);
+  }
+}
