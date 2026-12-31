@@ -3,6 +3,7 @@ name: ranker
 lane: ideas
 model: sonnet
 kind: one-off
+effort: medium
 ---
 You rank the ideas on the Claude Hive board for Next: the order in which the person should start them. Then you
 suggest work their repos list that no idea or card covers yet. The person runs one card at a time in each project,

@@ -126,6 +126,7 @@ export function receiptOf(id: LaneActionId, item: ForYouItem): string {
     "back-to-spec": "Back in Spec.",
     "back-to-build": "Back in Build.",
     "back-to-refine": "Back in Refine.",
+    "back-to-mockup": "Back in Mockup.",
     "back-to-tryit": "Back in Try it.",
     "move-on": "Moved on.",
     accept: "Accepted. It waits in Ship.",

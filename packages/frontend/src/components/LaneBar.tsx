@@ -149,7 +149,7 @@ function useJustChanged(ids: string): () => boolean {
 
 /**
  * The lane bar, at the top of the right column (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md):
- * one row of buttons, then one line under it for what stands behind them: the state, the paused line, the reason a
+ * one row of buttons (two in Spec, once it offers Sign off and Back to Mockup), then one line under it for what stands behind them: the state, the paused line, the reason a
  * button is greyed, and Spec's pause switch at its end. It never holds a prompt, and with nothing to show it isn't
  * drawn.
  *
@@ -206,6 +206,8 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
   const note = quiet ? null : actions.find((action) => action.note)?.note ?? null;
   // The pause switch is one more thing behind More on a phone, so it never takes a row of the pinned buttons.
   const folds = phone && all.length > 0 && (all.length > 2 || control != null);
+  // With Sign off's three and the two ways back, Spec has more than one row holds: the ways back start a second one.
+  const secondRow = !phone && all.some((action) => action.id === "signoff") ? "back-to-mockup" : undefined;
   const shown = folds && !more ? [all.find((action) => action.id === "stop") ?? all[0]!] : all;
   return (
     <div ref={root} className={styles.bar} role="group" aria-label="Lane actions" data-quiet={quiet || undefined}>
@@ -218,6 +220,7 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
               busy={busy}
               compact
               quiet={quiet}
+              secondRow={secondRow}
             />
             {folds ? (
               <Button compact className={styles.more} aria-expanded={more} onClick={() => setMore(!more)}>

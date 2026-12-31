@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { HIVE_TOOLS } from "./hiveTools";
 import { SdkRunner, writeOptions } from "./sdkRunner";
 import type { TurnHandlers, TurnRequest } from "./types";
 
@@ -491,6 +492,32 @@ describe("SdkRunner added MCP servers", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  // docs/changelog/2026-12-31-effort-per-role.md
+  it("passes the role's effort to query(), a turn's own over it, and none when neither sets one", async () => {
+    const role = { name: "planner", model: "opus", kind: "work", instructions: "Plan.", effort: "xhigh" as const };
+    expect((await optionsFor({ role })).effort).toBe("xhigh");
+    expect((await optionsFor({ role, effort: "medium" })).effort).toBe("medium");
+    expect(await optionsFor({})).not.toHaveProperty("effort");
+  });
+
+  // docs/changelog/2026-12-31-card-sessions-add-ideas.md
+  it("offers a card's session its own variant of add_idea and add_phases", async () => {
+    const sdk = await import("@anthropic-ai/claude-agent-sdk");
+    const offered = async (hiveTools: TurnRequest["hiveTools"]) => {
+      (sdk.tool as unknown as Mock).mockClear();
+      await optionsFor({ hiveTools });
+      return (sdk.tool as unknown as Mock).mock.calls.map(([name, description, shape]) => [name, description, Object.keys(shape)]);
+    };
+    const tools = { addIdea: async () => "ok", addPhases: async () => "ok" };
+    expect(await offered({ ...tools, ideasFor: "card" })).toEqual([
+      ["add_idea", HIVE_TOOLS.add_idea.card.description, ["title", "text", "waitsForThisCard"]],
+      ["add_phases", HIVE_TOOLS.add_phases.card.description, ["phases"]],
+    ]);
+    expect((await offered(tools)).map(([, description]) => description)).toEqual([
+      HIVE_TOOLS.add_idea.description, HIVE_TOOLS.add_phases.description,
+    ]);
   });
 
   it("runs the browser beside the hive's own server, allows all its tools, and keeps the person's servers out", async () => {

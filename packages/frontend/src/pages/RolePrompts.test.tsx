@@ -112,6 +112,19 @@ describe("RolePrompts page", () => {
     expect(screen.getByRole("link", { current: "page" }).textContent).toContain("Setup");
   });
 
+  // docs/changelog/2026-12-31-effort-per-role.md
+  it("shows a role's effort after its model, and no chip for a role without one", async () => {
+    vi.spyOn(api, "forYou").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "roles").mockResolvedValue({ roles: [role({ name: "planner", lane: "plan", effort: "xhigh" }), role({ name: "developer", lane: "build" })] });
+    const { unmount } = show("/roles/planner");
+    const chip = await screen.findByText("Xhigh effort");
+    expect(chip.previousElementSibling?.textContent).toBe("Opus");
+    unmount();
+    show("/roles/developer");
+    await screen.findByRole("heading", { name: "Developer" });
+    expect(screen.queryByText(/effort$/)).toBeNull();
+  });
+
   it("shows the extras with their full path, and leaves out empty sections", async () => {
     mockRoles();
     show("/roles/planner");

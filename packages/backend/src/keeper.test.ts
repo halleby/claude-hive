@@ -8,7 +8,7 @@ import { HiveDb } from "./db";
 import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive } from "./hive";
-import type { Role } from "./sessions/types";
+import type { Effort, Role } from "./sessions/types";
 import { KEEPER_SCHEMA } from "./spec/reports";
 import {
   FakeProbe, FakeRunner, type FakeTurn, type KeeperJudgmentInput, keeperIssueIds, keeperReport, makeRepo, makeSpecFormat,
@@ -45,10 +45,12 @@ describe("the spec keeper", { timeout: process.platform === "win32" ? 70_000 : 5
   let events: HiveEvent[];
 
   let brokenRoles: Set<string>;
+  let keeperEffort: Effort | undefined;
 
   const role = (name: string): Role => {
     if (brokenRoles.has(name)) throw new Error(`roles/${name}.md is broken`);
-    return { name, model: "opus", kind: name === "spec-reviewer" ? "one-off" : "work", instructions: `Be the ${name}.` };
+    return { name, model: "opus", kind: name === "spec-reviewer" ? "one-off" : "work", instructions: `Be the ${name}.`,
+      ...(name === "spec-keeper" && keeperEffort ? { effort: keeperEffort } : {}) };
   };
   const newHive = () =>
     new Hive({ db, hub, git, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir, today: () => "2026-11-28" });
@@ -56,6 +58,7 @@ describe("the spec keeper", { timeout: process.platform === "win32" ? 70_000 : 5
   beforeEach(() => {
     db = new HiveDb(":memory:");
     brokenRoles = new Set();
+    keeperEffort = undefined;
     runner = new FakeRunner();
     hub = new EventHub();
     events = [];
@@ -157,6 +160,16 @@ describe("the spec keeper", { timeout: process.platform === "win32" ? 70_000 : 5
       keeper.handlers.onTextBlock("Reading the storage code.");
       expect(hive.card(id).chat.at(-1)).toMatchObject({ from: "spec-keeper", text: "Reading the storage code." });
       expect(db.chatFor(id, "spec").some((c) => c.kind === "message" && c.text === "Reading the storage code.")).toBe(false);
+    });
+
+    // docs/changelog/2026-12-31-effort-per-role.md
+    it("runs at the spec keeper's own effort, not the spec writer's, and adds none when its file sets none", async () => {
+      const s = await inBuild();
+      expect(s.writer.request.effort).toBeUndefined();
+      keeperEffort = "high";
+      const keeper = await toKeeper(s.id, s.developer);
+      expect(keeper.request).toMatchObject({ effort: "high", role: { name: "spec-writer" } });
+      expect(s.developer.request).not.toHaveProperty("effort");
     });
 
     it("refuses the keeper's questions mid-turn", async () => {

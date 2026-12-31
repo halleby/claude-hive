@@ -151,7 +151,7 @@ describe("the / list on the card page", () => {
     await userEvent.type(reply(), "/hive");
     await row("hive:pause");
     // Once letters are typed, the closest name comes first.
-    expect(rowNames()).toEqual(["/hive:list", "/hive:read", "/hive:pause"]);
+    expect(rowNames()).toEqual(["/hive:list", "/hive:read", "/hive:pause", "/hive:back-to-refine"]);
   });
 
   it("leaves Claude Code's commands out while an amendment signs off by itself", async () => {

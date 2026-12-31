@@ -157,9 +157,10 @@ export function whatItWants(input: WaitInput): { kind: ForYouKind; text: string 
 const ENTRY_ACTIONS: ReadonlySet<LaneActionId> = new Set<LaneActionId>([
   "start", "good", "skip-mockup", "keep", "dont-keep", "review", "review-signoff", "signoff", "retry", "back-to-spec",
   "back-to-build", "move-on", "accept-land", "accept", "pause",
-  // Back to Refine is a way out of a severe verdict. Narrow the scope needs words and Drop's question lists the ideas
+  // Back to Refine is a way out of a severe verdict, and goes back a lane before sign-off, as Back to Mockup does
+  // (docs/changelog/2026-12-31-back-a-lane-before-sign-off.md). Narrow the scope needs words and Drop's question lists the ideas
   // that go, so both stay on the card page, as Send back does (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
-  "back-to-refine",
+  "back-to-refine", "back-to-mockup",
   // Steps outside the repo (docs/specs/2026-12-09-a-card-is-done-when-its-result-reaches-y.md, Home).
   "run-step", "mark-done",
   // Park is a lane action only on a plan's wait line, where Home offers it first

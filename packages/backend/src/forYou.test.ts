@@ -10,6 +10,7 @@ import type {
   AppProcess, Brief, CardState, ChatItem, ErrorAction, Lane, LaneActionInput, OnceProcess, PendingItem, Question,
   SetupReport, StartCommand, WaitLink,
 } from "@hive/shared";
+import { DROP_SPEC_QUESTION } from "@hive/shared";
 import {
   entryApp, entryOnce, entrySays, entryWhatYouGet, forYouActions, openStart, questionLine, waitsForYou, whatItWants,
 } from "./board/forYou";
@@ -240,14 +241,20 @@ describe("what an entry offers", () => {
     ]);
   });
 
-  it("gives other lanes only their Goods, Review, Review & sign off, Sign off and the error line's actions, never Stop", () => {
+  it("gives other lanes only their Goods, Review, Review & sign off, Sign off, Back to Refine and the error line's actions, never Stop", () => {
     expect(ids("your-turn", "refine")).toEqual(["good", "skip-mockup", "pause"]);
     expect(ids("your-turn", "refine", { turnRunning: true })).toEqual(["good", "skip-mockup", "pause"]);
-    expect(ids("your-turn", "mockup")).toEqual(["keep", "dont-keep", "pause"]);
-    expect(ids("stuck", "mockup", { lastChat: failed(["retry"]) })).toEqual(["keep", "dont-keep", "retry", "pause"]);
-    expect(ids("your-turn", "spec", { spec: { review: "none", hasText: true } })).toEqual(["review", "review-signoff", "signoff", "pause"]);
-    expect(ids("stuck", "spec", { lastChat: failed(["retry"]) })).toEqual(["review", "review-signoff", "signoff", "retry", "pause"]);
-    expect(ids("stuck", "spec", { lastChat: failed(["review-signoff"]) })).toEqual(["review", "review-signoff", "signoff", "pause"]);
+    expect(ids("your-turn", "mockup")).toEqual(["keep", "dont-keep", "back-to-refine", "pause"]);
+    expect(ids("stuck", "mockup", { lastChat: failed(["retry"]) })).toEqual(["keep", "dont-keep", "back-to-refine", "retry", "pause"]);
+    expect(ids("your-turn", "spec", { spec: { review: "none", hasText: true } })).toEqual([
+      "review", "review-signoff", "signoff", "back-to-refine", "pause",
+    ]);
+    expect(ids("stuck", "spec", { lastChat: failed(["retry"]) })).toEqual([
+      "review", "review-signoff", "signoff", "back-to-refine", "retry", "pause",
+    ]);
+    expect(ids("stuck", "spec", { lastChat: failed(["review-signoff"]) })).toEqual([
+      "review", "review-signoff", "signoff", "back-to-refine", "pause",
+    ]);
     expect(ids("stuck", "plan", { lastChat: failed(["retry", "back-to-spec"]) })).toEqual(["retry", "back-to-spec", "pause"]);
     expect(ids("stuck", "check", { lastChat: failed(["back-to-build", "move-on"]) })).toEqual(["back-to-build", "move-on", "pause"]);
     expect(ids("waiting", "check")).toEqual(["pause"]);
@@ -755,6 +762,7 @@ describe("Hive.forYou", () => {
       { id: "keep", label: "Good · keep in docs/mockups", primary: true, enabled: false,
         reason: "Keep needs a mockup: the designer hasn't named one yet." },
       { id: "dont-keep", label: "Good · don't keep", primary: false, enabled: true, reason: null },
+      { id: "back-to-refine", label: "Back to Refine", primary: false, enabled: true, reason: null },
       { id: "pause", label: "Pause", primary: false, enabled: true, reason: null },
     ]);
     const folder = hive.card(id).mockup!.folder;
@@ -786,6 +794,7 @@ describe("Hive.forYou", () => {
     expect(entry().actions).toEqual([
       { id: "keep", label: "Good · keep in docs/mockups", primary: true, enabled: false, reason: "Pick a version first." },
       { id: "dont-keep", label: "Good · don't keep", primary: false, enabled: false, reason: "Pick a version first." },
+      { id: "back-to-refine", label: "Back to Refine", primary: false, enabled: true, reason: null },
       { id: "pause", label: "Pause", primary: false, enabled: true, reason: null },
     ]);
     await hive.pickVersion(id, "b-field");
@@ -820,6 +829,7 @@ describe("Hive.forYou", () => {
       { id: "review", label: "Review", primary: false, enabled: true, reason: null },
       { id: "review-signoff", label: "Review & sign off", primary: false, enabled: true, reason: null },
       { id: "signoff", label: "Sign off", primary: true, enabled: false, reason: "Run the review first" },
+      { id: "back-to-refine", label: "Back to Refine", primary: false, enabled: true, reason: null, confirm: DROP_SPEC_QUESTION },
       { id: "pause", label: "Pause", primary: false, enabled: true, reason: null },
     ]);
     hive.review(id);
@@ -834,6 +844,7 @@ describe("Hive.forYou", () => {
       { id: "review", label: "Review", primary: false, enabled: false, reason: "Already reviewed" },
       { id: "review-signoff", label: "Review & sign off", primary: false, enabled: false, reason: "Already reviewed" },
       { id: "signoff", label: "Sign off", primary: true, enabled: true, reason: null },
+      { id: "back-to-refine", label: "Back to Refine", primary: false, enabled: true, reason: null, confirm: DROP_SPEC_QUESTION },
       { id: "pause", label: "Pause", primary: false, enabled: true, reason: null },
     ]);
   });

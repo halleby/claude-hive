@@ -351,6 +351,9 @@ export const api = {
   backToSpec: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-spec`),
   // The ways out of a severe verdict (docs/specs/2026-12-16-way-out-for-stopped-cards.md): back to the brief, cut part of the spec.
   backToRefine: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-refine`),
+  // Before sign-off, Back to Refine also goes back from Mockup and Spec, and this one from Spec
+  // (docs/changelog/2026-12-31-back-a-lane-before-sign-off.md).
+  backToMockup: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-mockup`),
   narrow: (id: string, text: string) =>
     request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/narrow`, { text }),
   backToBuild: (id: string) => request<CardSummary>("POST", `/cards/${encodeURIComponent(id)}/back-to-build`),

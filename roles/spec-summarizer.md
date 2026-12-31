@@ -3,6 +3,7 @@ name: spec-summarizer
 lane: ideas
 model: haiku
 kind: one-off
+effort: medium
 ---
 You summarize one spec for another Claude session. That session answers a person's questions about the spec's card, and
 the whole spec is too long to send it.

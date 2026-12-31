@@ -1389,6 +1389,8 @@ export interface RoleInfo {
   lane: Lane | null;
   /** "opus" */
   model: string | null;
+  /** "xhigh": the front matter's `effort:`; missing for a role without one, which runs at your settings' effort. */
+  effort?: string;
   /** "conversation", "work" or "one-off" */
   kind: string | null;
   /**
@@ -1460,8 +1462,9 @@ export type ChatItem =
   | {
       kind: "message"; id: string; at: string; from: ChatAuthor; text: string;
       /**
-       * Set only on a project chat's "Made an idea" note, and only while that card still exists: the page shows such a
-       * note as a link to /cards/:cardId (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md, Amendments).
+       * Set only on a "Made an idea" note, in a project chat or a card's (docs/changelog/2026-12-31-card-sessions-add-ideas.md), and only
+       * while that card still exists: the page shows such a note as a link to /cards/:cardId
+       * (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md, Amendments).
        */
       cardId?: string;
       /**

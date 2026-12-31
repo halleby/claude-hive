@@ -15,11 +15,17 @@ export type ChecklistChange =
   /** `TaskUpdate`. */
   | { kind: "update"; id: string; text?: string; status?: ChecklistStatus | "deleted" };
 
+/** How hard a session thinks, in the SDK's own `EffortLevel` names (docs/changelog/2026-12-31-effort-per-role.md). */
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof EFFORTS)[number];
+
 export interface Role {
   name: string;
   /** The front matter's `lane:`, which only the Role prompts page reads. */
   lane?: string;
   model: string;
+  /** The front matter's `effort:`, passed as the SDK's `effort` option; without it, your settings' effort applies. */
+  effort?: Effort;
   kind: string;
   /** The whole text sessions get: the file's own text, then each shared file it gets, in file-name order. */
   instructions: string;
@@ -84,7 +90,7 @@ export interface HiveTools {
    * Add one idea to the chat's project, when the person asks for it in words
    * (docs/specs/2026-12-08-project-chat-adds-ideas-when-you-ask.md). Returns the text handed back.
    */
-  addIdea?(input: { title: string; text: string; waitsFor?: string[]; images?: string[] }): Promise<string>;
+  addIdea?(input: { title: string; text: string; waitsFor?: string[]; images?: string[]; waitsForThisCard?: boolean }): Promise<string>;
   /**
    * A project chat's other tools (docs/changelog/2026-12-23-project-chat-starts-and-edits-ideas.md): list the project's
    * cards, and add phases, start an idea or change one when the person asks for it in words. Each returns the text
@@ -96,6 +102,18 @@ export interface HiveTools {
   addPhases?(input: AddPhasesInput): Promise<string>;
   startIdea?(input: { card: string }): Promise<string>;
   editIdea?(input: EditIdeaInput): Promise<string>;
+  /**
+   * "card": addIdea and addPhases are a card session's, offered with the card's description and inputs
+   * (docs/changelog/2026-12-31-card-sessions-add-ideas.md). Left out, they're a project chat's.
+   */
+  ideasFor?: "card";
+}
+
+/** A card session's `add_idea`: no pictures, and it can wait for this card only. */
+export interface CardIdeaInput {
+  title: string;
+  text: string;
+  waitsForThisCard?: boolean;
 }
 
 /** What `add_phases` takes: the phases in order, each with pictures of the chat's scratch folder, and the cards the first one waits for. */
@@ -147,6 +165,11 @@ export interface TurnRequest {
    * write as auto mode lets them. A command the session runs isn't held by it.
    */
   writesOnlyIn?: string | null;
+  /**
+   * Overrides `role.effort`, for a turn that rides in another role's session: the spec keeper, feedback reader and
+   * spec amender in the spec writer's, the step runner in the developer's, a draft in a project chat's.
+   */
+  effort?: Effort;
 }
 
 /** A stdio MCP server the hive asks Claude Code to run for a session. */

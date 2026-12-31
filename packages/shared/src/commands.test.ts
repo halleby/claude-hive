@@ -116,9 +116,9 @@ describe("hidden commands", () => {
 });
 
 describe("HIVE_COMMAND_NAME", () => {
-  it("names 21 actions", () => {
+  it("names 23 actions", () => {
     expect(Object.values(HIVE_COMMAND_NAME).sort()).toEqual([
-      "hive:accept", "hive:accept-and-land", "hive:back-to-build", "hive:back-to-spec", "hive:back-to-try-it",
+      "hive:accept", "hive:accept-and-land", "hive:back-to-build", "hive:back-to-mockup", "hive:back-to-refine", "hive:back-to-spec", "hive:back-to-try-it",
       "hive:discard-and-land", "hive:dont-keep", "hive:good", "hive:keep", "hive:land", "hive:leave-queue",
       "hive:mark-done", "hive:move-on", "hive:pause", "hive:prepare-and-land", "hive:retry", "hive:review", "hive:review-sign-off", "hive:run-step",
       "hive:sign-off", "hive:skip-mockup",

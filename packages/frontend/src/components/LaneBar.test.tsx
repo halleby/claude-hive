@@ -129,10 +129,10 @@ describe("LaneBar, Spec's review state", () => {
     expect(await bar().findByRole("alert")).toHaveTextContent("The spec changed since the review");
   });
 
-  it.each(cases)("%s: Sign off leads, then Review and Review & sign off, which follows Review, with Pause last", (state) => {
+  it.each(cases)("%s: Sign off leads, then Review and Review & sign off, which follows Review, then Back to Refine, with Pause last", (state) => {
     render(<SpecBar d={detail(state)} />);
     const buttons = bar().getAllByRole("button") as HTMLButtonElement[];
-    expect(buttons.map((b) => b.textContent)).toEqual(["Sign off", "Review", "Review & sign off", "Pause"]);
+    expect(buttons.map((b) => b.textContent)).toEqual(["Sign off", "Review", "Review & sign off", "Back to Refine", "Pause"]);
     expect(buttons[2]!).toHaveProperty("disabled", buttons[1]!.disabled);
     expect(buttons[2]!.getAttribute("title")).toBe(buttons[1]!.getAttribute("title"));
   });
@@ -565,7 +565,7 @@ describe("LaneBar on a phone", () => {
     render(<SpecBar d={detail("fresh")} />);
     expect(names()).toEqual(["Sign off", "More"]);
     await userEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(names()).toEqual(["Sign off", "Review", "Review & sign off", "Less"]);
+    expect(names()).toEqual(["Sign off", "Review", "Review & sign off", "Back to Refine", "Less"]);
     expect(screen.getByRole("button", { name: "Less" })).toHaveAttribute("aria-expanded", "true");
   });
 

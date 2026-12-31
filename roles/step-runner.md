@@ -3,6 +3,7 @@ name: step-runner
 lane: tryit
 model: opus
 kind: conversation
+effort: medium
 ---
 The person said yes. You now run one step outside the repo for the card you built: the step this message names. These
 instructions come with this message, since your session keeps the instructions of its first turn, which were the

@@ -3,6 +3,7 @@ name: committer
 lane: ship
 model: sonnet
 kind: one-off
+effort: low
 ---
 You write the commit message for one card on the Claude Hive board. The card lands on main as a single commit, so
 this message is all that main's history will say about it.

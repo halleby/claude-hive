@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LANE_ACTIONS, LANE_ACTION_LABEL, LAND_UNTESTED_QUESTION, NO_BRIEF, PICK_FIRST, landOwedQuestion, landQuestion, laneActions,
+  DROP_SPEC_QUESTION, LANE_ACTIONS, LANE_ACTION_LABEL, LAND_UNTESTED_QUESTION, NO_BRIEF, PICK_FIRST, landOwedQuestion, landQuestion, laneActions,
   markDoneQuestion, pickVersionReason, runsAfterLandingReason, setupUnfinished, stoppedBy, turnStatusLine, versionCount, wayOnLine,
   type ChatItem, type ErrorAction, type LaneActionId, type LaneActionInput, type LaneActionState, type MockupInfo,
   type ReviewState, type ShipPlan, type WaitLink,
@@ -50,8 +50,8 @@ describe("LANE_ACTIONS", () => {
     expect(LANE_ACTIONS).toEqual({
       ideas: ["start"],
       refine: ["good", "skip-mockup", "retry", "stop", "pause", "resume"],
-      mockup: ["keep", "dont-keep", "retry", "stop", "pause", "resume"],
-      spec: ["review", "review-signoff", "signoff", "retry", "stop", "pause", "resume"],
+      mockup: ["keep", "dont-keep", "back-to-refine", "retry", "stop", "pause", "resume"],
+      spec: ["review", "review-signoff", "signoff", "back-to-mockup", "back-to-refine", "retry", "stop", "pause", "resume"],
       plan: ["park", "retry", "back-to-spec", "stop", "pause", "resume"],
       build: ["retry", "back-to-spec", "back-to-refine", "narrow", "drop", "stop", "pause", "resume"],
       check: ["retry", "back-to-build", "move-on", "back-to-spec", "back-to-refine", "narrow", "drop", "stop", "pause", "resume"],
@@ -97,7 +97,7 @@ describe("laneActions", () => {
     ]);
     expect(actions({ lane: "refine" }).map((a) => a.label)).toEqual(["Good · on to Mockup", "Good · skip to Spec", "Pause"]);
     expect(actions({ lane: "mockup", mockup: named }).map((a) => a.label)).toEqual([
-      "Good · keep in docs/mockups", "Good · don't keep", "Pause",
+      "Good · keep in docs/mockups", "Good · don't keep", "Back to Refine", "Pause",
     ]);
     expect(actions({ lane: "done" })).toEqual([]);
   });
@@ -249,13 +249,13 @@ describe("laneActions", () => {
     const spec = { review: "none" as const, hasText: true };
     expect(one("review", { lane: "spec", spec })).toBeDefined();
     expect(actions({ lane: "spec", spec, lastChat: error(["review"]) }).map((a) => a.id)).toEqual([
-      "review", "review-signoff", "signoff", "pause",
+      "review", "review-signoff", "signoff", "back-to-refine", "pause",
     ]);
     expect(actions({ lane: "spec", spec, lastChat: error(["review-signoff"]) }).map((a) => a.id)).toEqual([
-      "review", "review-signoff", "signoff", "pause",
+      "review", "review-signoff", "signoff", "back-to-refine", "pause",
     ]);
     expect(actions({ lane: "spec", spec, lastChat: error(["retry"]) }).map((a) => a.id)).toEqual([
-      "review", "review-signoff", "signoff", "retry", "pause",
+      "review", "review-signoff", "signoff", "back-to-refine", "retry", "pause",
     ]);
   });
 
@@ -507,12 +507,13 @@ describe("a talk lane's ready or waiting", () => {
     expect(confirms({ lane: "mockup", turnStatus: waiting, mockup: named })).toEqual([
       ["keep", "The designer is waiting for your reply: where the guidance lives"],
       ["dont-keep", "The designer is waiting for your reply: where the guidance lives"],
+      ["back-to-refine", null],
       ["pause", null],
     ]);
     const spec = { review: "fresh" as ReviewState, hasText: true };
     const writer = "The spec writer is waiting for your reply: where the guidance lives";
     expect(confirms({ lane: "spec", spec, turnStatus: waiting })).toEqual([
-      ["review", writer], ["review-signoff", writer], ["signoff", writer], ["pause", null],
+      ["review", writer], ["review-signoff", writer], ["signoff", writer], ["back-to-refine", DROP_SPEC_QUESTION], ["pause", null],
     ]);
   });
 
@@ -606,7 +607,7 @@ describe("Refine's Good with a recommended route", () => {
 
   it("reads the route only in Refine", () => {
     expect(actions({ lane: "mockup", mockup: named, route: "spec" }).map((a) => a.label)).toEqual([
-      "Good · keep in docs/mockups", "Good · don't keep", "Pause",
+      "Good · keep in docs/mockups", "Good · don't keep", "Back to Refine", "Pause",
     ]);
   });
 
@@ -779,7 +780,7 @@ describe("Pause before the planner, and a card a sign-off paused", () => {
     expect(Object.keys(LANE_ACTION_LABEL)).not.toContain("signoff-pause");
     const list = actions({ lane: "spec", spec: { review: "fresh", hasText: true } });
     expect(list.map((a) => [a.id, a.primary])).toEqual([
-      ["review", false], ["review-signoff", false], ["signoff", true], ["pause", false],
+      ["review", false], ["review-signoff", false], ["signoff", true], ["back-to-refine", false], ["pause", false],
     ]);
   });
 

@@ -10,6 +10,22 @@
   margin-left: auto;
 }
 
+/* Two rows, each filled edge to edge by buttons of one width and, where a long name wraps, one height */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.buttons[data-even] {
+  align-items: stretch;
+}
+
+.buttons[data-even] > * {
+  flex: 1 1 0;
+  margin-left: 0;
+}
+
 /* A phone's pinned row: each button grows, so the main one spans what the others leave */
 @media (max-width: 40rem) {
   .buttons > * {

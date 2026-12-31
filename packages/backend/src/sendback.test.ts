@@ -11,7 +11,7 @@ import * as git from "./git";
 import { FAIL_LINE, Hive } from "./hive";
 import { fakePorts } from "./preview/ports";
 import { ROLES_DIR } from "./sessions/roles";
-import type { Role } from "./sessions/types";
+import type { Effort, Role } from "./sessions/types";
 import { AMENDMENT_SCHEMA, DIFFERENCES_LINE, REVIEW_SCHEMA, SEND_BACK_SCHEMA } from "./spec/reports";
 import {
   FakeProbe, FakeRunner, type FakeTurn, holdOnce, makeRepo, makeSpecFormat, TINY_PNG, waitedForYou, waitFor, type TempRepo, withResult, waitsOnYou } from "./testing";
@@ -58,8 +58,11 @@ describe("Send back and amendments", { timeout: process.platform === "win32" ? 7
   let commitHold: ReturnType<typeof holdOnce<[string, string, string]>>;
   let diffHold: ReturnType<typeof holdOnce<[string, string, string]>>;
 
+  /** Role name → the effort its file sets, for the tests that give one. */
+  let efforts: Record<string, Effort> = {};
   const role = (name: string): Role =>
-    ({ name, model: "opus", kind: name === "spec-reviewer" ? "one-off" : "work", instructions: `Be the ${name}.` });
+    ({ name, model: "opus", kind: name === "spec-reviewer" ? "one-off" : "work", instructions: `Be the ${name}.`,
+      ...(efforts[name] ? { effort: efforts[name] } : {}) });
   const newHive = () =>
     new Hive({
       db, hub, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir,
@@ -96,6 +99,7 @@ describe("Send back and amendments", { timeout: process.platform === "win32" ? 7
     ports = fakePorts();
     failAmendmentCommit = false;
     changedGate = null;
+    efforts = {};
     hive = newHive();
   });
   afterEach(() => {
@@ -188,6 +192,18 @@ describe("Send back and amendments", { timeout: process.platform === "win32" ? 7
       expect(notes(id)).toContain("The spec keeper is reading your feedback.");
       const decision = await reader.handlers.canUseTool("AskUserQuestion", { questions: [] }, new AbortController().signal);
       expect(decision).toMatchObject({ behavior: "deny" });
+    });
+
+    // docs/changelog/2026-12-31-effort-per-role.md
+    it("runs the pick and the amendment at the riding role's own effort, in the spec writer's session", async () => {
+      efforts = { "spec-writer": "xhigh", "feedback-reader": "medium", "spec-amender": "high" };
+      const { id } = await inTryIt();
+      await hive.feedback(id, { text: "The limit should be 32, not 24." });
+      const reader = lastOf("spec-writer");
+      expect(reader.request).toMatchObject({ effort: "medium", role: { name: "spec-writer", effort: "xhigh" } });
+      await reader.end({ kind: "ok", report: reading([limit]) });
+      await waitFor(() => lastOf("spec-writer") !== reader);
+      expect(lastOf("spec-writer").request).toMatchObject({ effort: "high", outputFormat: AMENDMENT_SCHEMA });
     });
 
     it("sends a bug to Build at once, with the keeper's reading in Build's chat", async () => {

@@ -63,6 +63,7 @@ function RolePanel({ role, shared }: { role: RoleInfo; shared: SharedRuleInfo[] 
     <PanelHead title={title} className={styles.head}>
       {role.lane && <Chip>{laneName(role.lane)} lane</Chip>}
       {written && role.model && <Chip>{capitalise(role.model)}</Chip>}
+      {written && role.effort && <Chip>{capitalise(role.effort)} effort</Chip>}
       {written && role.kind && <Chip>{capitalise(role.kind)} session</Chip>}
       {written && <span className={styles.path}>roles/{role.name}.md</span>}
     </PanelHead>

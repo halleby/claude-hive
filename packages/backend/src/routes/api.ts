@@ -281,6 +281,7 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.post("/cards/:id/back-to-spec", route((req) => hive.backToSpec(param(req, "id"))));
   // The ways out of a severe verdict (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
   r.post("/cards/:id/back-to-refine", route((req) => hive.backToRefine(param(req, "id"))));
+  r.post("/cards/:id/back-to-mockup", route((req) => hive.goBack(param(req, "id"), "mockup")));
   r.post("/cards/:id/narrow", route((req) => hive.narrow(param(req, "id"), req.body)));
   // Drop: to Done as Dropped. `also` works as on DELETE: the ideas that go with it, as the question named them.
   r.post("/cards/:id/drop", route((req) => {

@@ -13,7 +13,7 @@ import { EventHub } from "./events";
 import * as git from "./git";
 import { answerAsMessage, chatAsMessage, chatResult, Hive, resetWhen, talkResult } from "./hive";
 import { HIVE_TOOLS } from "./sessions/hiveTools";
-import type { TurnOutcome } from "./sessions/types";
+import type { Effort, TurnOutcome } from "./sessions/types";
 import { LimitHold, type Schedule } from "./usage/limitHold";
 import { IDEA_DRAFT_SCHEMA } from "./spec/reports";
 import { FakeProbe, FakeRunner, makeRepo, settle, waitFor, type FakeTurn, type TempRepo } from "./testing";
@@ -23,7 +23,11 @@ const INSTRUCTIONS: Record<string, string> = {
   "idea-draft": "Draft one idea from this chat.",
   "product-owner": "Be a product owner.",
 };
-const role = (name: string) => ({ name, model: "opus", kind: "conversation", instructions: INSTRUCTIONS[name] ?? "" });
+/** Role name → the effort its file sets, for the tests that give one. */
+const efforts: Record<string, Effort> = {};
+const role = (name: string) => ({
+  name, model: "opus", kind: "conversation", instructions: INSTRUCTIONS[name] ?? "", ...(efforts[name] ? { effort: efforts[name] } : {}),
+});
 
 const question = {
   questions: [{
@@ -82,6 +86,38 @@ describe("project chats", () => {
 
   const draftOf = (chatId: string) => chats.detail(chatId).draft;
   const stateOf = (chatId: string) => chats.detail(chatId).state;
+
+  // docs/changelog/2026-12-31-effort-per-role.md
+  it("runs a draft turn at the draft role's own effort, and a reply at the chat's", async () => {
+    Object.assign(efforts, { "project-chat": "xhigh", "idea-draft": "medium", "phases-draft": "low" });
+    try {
+      const { chatId, turn } = await chatWithReply();
+      expect(turn.request).not.toHaveProperty("effort"); // the role's own applies
+      expect(turn.request.role.effort).toBe("xhigh");
+      expect((await drafted(chatId)).request).toMatchObject({ effort: "medium", role: { name: "project-chat" } });
+      const other = await chatWithReply();
+      chats.draft(other.chatId, "phases");
+      expect(runner.last.request.effort).toBe("low");
+    } finally {
+      for (const name of Object.keys(efforts)) delete efforts[name];
+    }
+  });
+
+  // docs/changelog/2026-12-31-back-a-lane-before-sign-off.md
+  it("closes a waiting question on Stop, whose abort comes before the turn's end", async () => {
+    const { id } = chats.create(projectId, "Ask me.");
+    const turn = runner.last;
+    const abort = new AbortController();
+    void turn.handlers.canUseTool("AskUserQuestion", question, abort.signal);
+    await settle();
+    expect(chats.detail(id).pending).not.toBeNull();
+    abort.abort();
+    await settle();
+    await chats.stop(id);
+    await turn.end();
+    expect(chats.detail(id).pending).toBeNull();
+    expect(events).toContainEqual({ type: "projectChat.pending", chatId: id, pending: null });
+  });
 
   // docs/changelog/2026-12-23-command-list-with-slash.md
   describe("commands", () => {

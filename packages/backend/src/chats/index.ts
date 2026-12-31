@@ -140,6 +140,8 @@ export class ProjectChats {
   // Everything below is keyed by chat id: a chat has one session, so one turn at a time.
   private turns = new Map<string, ChatTurn>();
   private waiters = new Map<string, Waiter>();
+  /** Chat id → the question whose canUseTool call was aborted, until its turn ends. */
+  private aborted = new Map<string, string>();
   private stopping = new Set<string>(); // chats whose turn you stopped, or Cancel stopped while drafting
   private followUps = new Map<string, string[]>(); // messages that missed a turn already ending
   private deleting = new Set<string>(); // chats being deleted: late callbacks for them stand down
@@ -756,6 +758,8 @@ export class ProjectChats {
     }
     // Resolved before the turn is marked running, so a broken role file leaves no running turn behind.
     const role = this.deps.role(CHAT_ROLE);
+    // A draft turn rides with its own role file's effort (docs/changelog/2026-12-31-effort-per-role.md).
+    const effort = draft ? this.deps.role(draft === "phases" ? PHASES_ROLE : DRAFT_ROLE).effort : undefined;
     const rules = rulesBlock(this.deps.rulebook?.(row.projectId) ?? null, CHAT_ROLE);
     const hiveTools = this.chatTools(chatId, draft);
     // A draft turn answers with a report, and makes no files.
@@ -780,6 +784,7 @@ export class ProjectChats {
           ...(draft ? { outputFormat: ROLE_TURNS[draft === "phases" ? PHASES_ROLE : DRAFT_ROLE]!.report! } : {}),
           ...(extra ? { extraInstructions: extra } : {}),
           writesOnlyIn: scratch?.dir ?? null,
+          ...(effort ? { effort } : {}),
           ...(hiveTools ? { hiveTools } : {}),
         },
         {
@@ -929,9 +934,11 @@ export class ProjectChats {
     }
     // A question still waiting on this turn goes with it (it failed, or was stopped before it could ask).
     const waiter = this.waiters.get(chatId);
-    if (waiter) {
+    const aborted = this.aborted.get(chatId);
+    this.aborted.delete(chatId);
+    if (waiter || (aborted !== undefined && this.db.getChat(chatId)?.pending?.id === aborted)) {
       this.waiters.delete(chatId);
-      waiter.cancel();
+      waiter?.cancel();
       this.db.updateChat(chatId, { pending: null });
       this.deps.hub.emit({ type: "projectChat.pending", chatId, pending: null });
     }
@@ -1039,6 +1046,8 @@ export class ProjectChats {
       });
     } catch {
       if (this.waiters.get(chatId)?.itemId === item.id) this.waiters.delete(chatId);
+      // Stop aborts the call before the turn ends, and the turn's end closes the question.
+      this.aborted.set(chatId, item.id);
       return { behavior: "deny", message: "The question was withdrawn.", interrupt: true };
     }
     // Chat about this, pressed or in words: no interrupt, so the turn says it's listening, or replies to your words.

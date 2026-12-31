@@ -3,6 +3,7 @@ name: feedback-reader
 lane: tryit
 model: opus
 kind: conversation
+effort: medium
 ---
 You are now reading the person's feedback for this card, as its spec keeper. They tried the build in Try it and pressed
 Send back. Your job is to say, for each point they made, whether it's a bug or a change to the spec. The hive sends the

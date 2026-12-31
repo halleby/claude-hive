@@ -148,7 +148,7 @@ function hiveToolList(tools: HiveTools) {
   }
   if (tools.addIdea) {
     const addIdea = tools.addIdea;
-    const { description, shape } = HIVE_TOOLS.add_idea;
+    const { description, shape } = tools.ideasFor === "card" ? HIVE_TOOLS.add_idea.card : HIVE_TOOLS.add_idea;
     list.push(tool(
       "add_idea",
       description,
@@ -178,7 +178,7 @@ function hiveToolList(tools: HiveTools) {
   }
   if (tools.addPhases) {
     const addPhases = tools.addPhases;
-    const { description, shape } = HIVE_TOOLS.add_phases;
+    const { description, shape } = tools.ideasFor === "card" ? HIVE_TOOLS.add_phases.card : HIVE_TOOLS.add_phases;
     list.push(tool(
       "add_phases",
       description,
@@ -481,12 +481,15 @@ export class SdkRunner implements SessionRunner {
       const append = request.extraInstructions
         ? `${request.role.instructions}\n\n${request.extraInstructions}`
         : request.role.instructions;
+      // A riding turn's own role's effort wins over the session's role (docs/changelog/2026-12-31-effort-per-role.md).
+      const effort = request.effort ?? request.role.effort;
       const q = query({
         prompt: input,
         options: {
           abortController: abort,
           cwd: request.cwd,
           model: request.role.model,
+          ...(effort ? { effort } : {}),
           systemPrompt: { type: "preset", preset: "claude_code", append },
           permissionMode: "auto",
           settingSources: [...SETTING_SOURCES],

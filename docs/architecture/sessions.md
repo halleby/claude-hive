@@ -11,6 +11,7 @@ query({
     resume,                          // every later turn
     systemPrompt: { type: "preset", preset: "claude_code", append: role.instructions },
     model: role.model,
+    effort,                          // the turn's own (a riding role's), else role.effort; left out when neither sets one
     permissionMode: "auto",          // every session: full access; the role's instructions set its limits
     settingSources: ["user", "project", "local"],
     outputFormat: role.report,       // hands-off roles: a fixed-format report the board engine routes on

@@ -1173,7 +1173,7 @@ describe("the lane bar, once (docs/specs/2026-12-07-calmer-card-page-one-focus-p
       for (const early of [{ ...spec, text: null }, null]) {
         show({ ...specCard, spec: early });
         // Pause ends the bar in every lane from Refine to Ship (docs/specs/2026-12-04-pause-a-card.md).
-        expect(laneBar().getAllByRole("button").map((b) => b.textContent)).toEqual(["Pause"]);
+        expect(laneBar().getAllByRole("button").map((b) => b.textContent)).toEqual(["Back to Refine", "Pause"]);
         expect(screen.queryByRole("status")).toBeNull();
         for (const name of ["Review", "Review & sign off", "Sign off"]) {
           expect(screen.queryByRole("button", { name })).toBeNull();

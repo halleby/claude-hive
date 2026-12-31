@@ -14,27 +14,33 @@ interface Props {
    * press, and an action that asks first still asks.
    */
   quiet?: boolean;
+  /** The action that starts a second row, each row's buttons then as wide as each other. Left out, or first, they are one row. */
+  secondRow?: LaneActionState["id"];
 }
 
 /** A place's lane-action buttons, in the list's order, Pause at the row's end: greyed with their reason as a tooltip, the primary one styled so. */
-export function LaneActionButtons({ actions, press, busy, compact, quiet = false }: Props) {
+export function LaneActionButtons({ actions, press, busy, compact, quiet = false, secondRow }: Props) {
   if (actions.length === 0) return null;
+  const button = (action: LaneActionState) => (
+    <Button
+      key={action.id}
+      compact={compact}
+      className={action.id === "pause" ? styles.last : undefined}
+      icon={`laneActions.${action.id}`}
+      variant={action.primary && !quiet ? "primary" : undefined}
+      disabled={busy || !action.enabled}
+      title={action.reason ?? undefined}
+      onClick={() => void press(action)}
+    >
+      {action.label}
+    </Button>
+  );
+  const at = secondRow ? actions.findIndex((action) => action.id === secondRow) : -1;
+  if (at < 1) return <div className={styles.buttons}>{actions.map(button)}</div>;
   return (
-    <div className={styles.buttons}>
-      {actions.map((action) => (
-        <Button
-          key={action.id}
-          compact={compact}
-          className={action.id === "pause" ? styles.last : undefined}
-          icon={`laneActions.${action.id}`}
-          variant={action.primary && !quiet ? "primary" : undefined}
-          disabled={busy || !action.enabled}
-          title={action.reason ?? undefined}
-          onClick={() => void press(action)}
-        >
-          {action.label}
-        </Button>
-      ))}
+    <div className={styles.rows}>
+      <div className={styles.buttons} data-even>{actions.slice(0, at).map(button)}</div>
+      <div className={styles.buttons} data-even>{actions.slice(at).map(button)}</div>
     </div>
   );
 }

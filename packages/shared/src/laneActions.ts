@@ -10,7 +10,7 @@ import { startWaitReason, stillWaits, waitsLeft, type DeletedWith, type WaitLink
 export type LaneActionId =
   | "start" | "good" | "skip-mockup" | "keep" | "dont-keep" | "review" | "review-signoff" | "signoff" | "retry" | "back-to-spec" | "back-to-build" | "move-on"
   | "send-back" | "accept-land" | "accept" | "land" | "prepare-and-land" | "discard-and-land" | "leave-queue" | "back-to-tryit" | "stop" | "pause" | "resume" | "park"
-  | "run-step" | "mark-done" | "back-to-refine" | "narrow" | "drop";
+  | "run-step" | "mark-done" | "back-to-refine" | "back-to-mockup" | "narrow" | "drop";
 
 /**
  * Each lane's actions, in display order. Every action an error line can carry is in its lane's list: an action left
@@ -21,11 +21,13 @@ export const LANE_ACTIONS = {
   ideas: ["start"],
   refine: ["good", "skip-mockup", "retry", "stop", "pause", "resume"],
   // Mockup's Good is two buttons: keep the mockup in docs/mockups, or don't (docs/specs/2026-11-28-mockup-lane-and-designer-role.md)
-  mockup: ["keep", "dont-keep", "retry", "stop", "pause", "resume"],
+  // Back to Refine and Back to Mockup take a card that hasn't been signed off back a lane, with its brief, chats and
+  // mockup kept (docs/changelog/2026-12-31-back-a-lane-before-sign-off.md)
+  mockup: ["keep", "dont-keep", "back-to-refine", "retry", "stop", "pause", "resume"],
   // Review & sign off starts the same review, then signs off by itself if it asks you nothing
   // (docs/specs/2026-11-29-review-sign-off.md). Whether a sign-off pauses is the card's Pause before the planner switch,
   // not an action (docs/specs/2026-12-07-take-in-martin-s-11-newest-commits.md).
-  spec: ["review", "review-signoff", "signoff", "retry", "stop", "pause", "resume"],
+  spec: ["review", "review-signoff", "signoff", "back-to-mockup", "back-to-refine", "retry", "stop", "pause", "resume"],
   // Park is a card control in the card's ☰ (docs/specs/2026-12-03-park-moves-into-the-card-s-menu.md), and a lane action
   // only on the line that carries it: a plan that has to wait, where it's the main button
   // (docs/specs/2026-12-03-planner-says-when-a-card-has-to-wait.md, The actions).
@@ -79,6 +81,7 @@ export const LANE_ACTION_LABEL: Record<LaneActionId, string> = {
   "run-step": "Run the step",
   "mark-done": "Mark it done",
   "back-to-refine": "Back to Refine",
+  "back-to-mockup": "Back to Mockup",
   narrow: "Narrow the scope",
   drop: "Drop",
 };
@@ -206,6 +209,7 @@ export function markDoneQuestion(name: string): string {
  * plan's wait that names a card, its question says what the idea will wait for.
  */
 function confirmLine(id: LaneActionId, input: LaneActionInput): string | null {
+  if (input.lane === "spec" && (id === "back-to-refine" || id === "back-to-mockup")) return DROP_SPEC_QUESTION;
   if (id === "park") return parkQuestion(input.branch ?? null, parkWaitCard(input));
   if (id === "drop") {
     const chain = input.deletedWith ?? null;
@@ -264,6 +268,10 @@ export function wayOnLine(chat: readonly ChatItem[]): ChatItem | null {
 
 /** The error actions a lane lists: what an error line written to lane `L` may carry. */
 export type LaneErrorAction<L extends Lane> = Extract<(typeof LANE_ACTIONS)[L][number], ErrorAction>;
+
+/** Back a lane from Spec drops the draft spec, so it asks first; back from Mockup loses nothing and goes at once. */
+export const DROP_SPEC_QUESTION =
+  "This drops the draft spec. The next time the card enters Spec, a new spec writer writes it again.";
 
 /** Why Good is greyed in Refine until the product owner has written a brief. */
 export const NO_BRIEF = "Good needs a brief: the product owner hasn't written one yet.";
@@ -355,6 +363,11 @@ export interface LaneActionInput {
    * as false.
    */
   untested?: boolean;
+  /**
+   * The card was signed off in its current start (`CardDetail.signedOffBefore`): Mockup and Spec offer no Back to Refine
+   * and no Back to Mockup (docs/changelog/2026-12-31-back-a-lane-before-sign-off.md). Missing reads as not signed off.
+   */
+  signedOff?: boolean;
 }
 
 /** A step or its read-back runs now. */
@@ -415,6 +428,20 @@ function reviewReason(input: LaneActionInput): string | null {
   if (review === "unfinished") return "Finish the review first";
   if (review === "fresh") return "Already reviewed";
   return null;
+}
+
+/**
+ * Why Back to Refine or Back to Mockup is greyed before sign-off, first match winning: the review, whose own turn and
+ * whose applying count as running turns too, or one that stopped half applied, which the server refuses as well; then the
+ * lane's busy session.
+ */
+function goBackReason(input: LaneActionInput): string | null {
+  const review = input.spec?.review;
+  const spec = input.lane === "spec";
+  // A question the spec writer asks while it applies the review still waits for you first.
+  if (spec && !input.pending && (review === "running" || review === "applying")) return "Wait for the review";
+  if (spec && !input.pending && !input.turnRunning && review === "unfinished") return "Finish the review first";
+  return busyReason(input, spec ? "spec writer" : "designer");
 }
 
 /** Land on main's reasons, first match winning; `uncommitted` false leaves out the last, for Discard them and land. */
@@ -478,12 +505,20 @@ function rule(id: LaneActionId, input: LaneActionInput): Rule {
     case "back-to-build":
     case "move-on":
     case "park":
-    case "back-to-refine":
     case "narrow":
     case "drop": {
       const listed = last?.kind === "error" && last.actions.includes(id);
       return { ...greyed(input.turnRunning ? "Wait for the running turn to finish" : null), offered: listed };
     }
+    case "back-to-refine":
+      // Before sign-off it takes the card back from Mockup or Spec; in Build and Check it's a severe verdict's way out.
+      if (input.lane === "mockup" || input.lane === "spec") return { ...greyed(goBackReason(input)), offered: !input.signedOff };
+      return {
+        ...greyed(input.turnRunning ? "Wait for the running turn to finish" : null),
+        offered: last?.kind === "error" && last.actions.includes(id),
+      };
+    case "back-to-mockup":
+      return { ...greyed(goBackReason(input)), offered: !input.signedOff && !!input.mockup };
     case "send-back": {
       const reason = tryItReason(input);
       if (reason) return greyed(reason);

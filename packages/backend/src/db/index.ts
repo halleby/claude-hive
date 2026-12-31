@@ -341,6 +341,9 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
   { table: "sessions", column: "after_retry", type: "TEXT" },
   { table: "chats", column: "after_retry", type: "TEXT" },
   { table: "sessions", column: "last_origin", type: "TEXT" },
+  // What the session reads at the top of its next turn, once the card came back a lane to it before sign-off
+  // (docs/changelog/2026-12-31-back-a-lane-before-sign-off.md).
+  { table: "sessions", column: "back_note", type: "TEXT" },
   { table: "chats", column: "retry_on_lift", type: "TEXT" },
   // When the chat's last reply ended, and when you last had the chat in view: a reply after the read is unread
   // (docs/changelog/2026-12-12-project-chat-unread-replies.md).
@@ -783,6 +786,11 @@ export interface SessionRow {
    * (docs/specs/2026-12-07-ideas-started-at-the-limit-wait-for-it.md).
    */
   lastOrigin: TurnOrigin | null;
+  /**
+   * One paragraph on how the card came back a lane to this session, which its next turn's message starts with; null once
+   * told, and when the card changes lane again (docs/changelog/2026-12-31-back-a-lane-before-sign-off.md).
+   */
+  backNote?: string | null;
 }
 
 /** Who started a turn: your message or answer, or the hive (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md). */
@@ -1603,6 +1611,8 @@ export class HiveDb {
            WHERE card_id = ? AND retry_on_lift IS NOT NULL AND NOT (role = ? AND ?)`,
         )
         .run(id, SETUP_ROLE, setupKeeps ? 1 : 0);
+      // How the card came back is told by the session it came back to, or not at all.
+      this.db.prepare("UPDATE sessions SET back_note = NULL WHERE card_id = ? AND back_note IS NOT NULL").run(id);
       const after = this.db.prepare("SELECT amendment FROM cards WHERE id = ?").get(id) as { amendment: string | null };
       this.openVisit(id, patch.lane!, after.amendment, at);
       // On the new visit, so a lane's wait counts in that lane.
@@ -1801,7 +1811,7 @@ export class HiveDb {
     id: string,
     patch: {
       turnRunning?: boolean; existsYet?: boolean; lastMessage?: string | null; retryOnLift?: string | null;
-      afterRetry?: string[]; lastOrigin?: TurnOrigin | null;
+      afterRetry?: string[]; lastOrigin?: TurnOrigin | null; backNote?: string | null;
     },
   ): void {
     if (patch.turnRunning !== undefined)
@@ -1817,6 +1827,8 @@ export class HiveDb {
         .run(patch.afterRetry.length > 0 ? JSON.stringify(patch.afterRetry) : null, id);
     if (patch.lastOrigin !== undefined)
       this.db.prepare("UPDATE sessions SET last_origin = ? WHERE id = ?").run(patch.lastOrigin, id);
+    if (patch.backNote !== undefined)
+      this.db.prepare("UPDATE sessions SET back_note = ? WHERE id = ?").run(patch.backNote, id);
   }
 
   // ---------- turns (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md) ----------
@@ -2038,6 +2050,22 @@ export class HiveDb {
     return closed;
   }
 
+  /**
+   * The answers you gave to questions asked in `lane` in the current start, oldest first, each question's words with your
+   * answer. A question closed or talked over has none.
+   */
+  answersIn(cardId: string, lane: Lane): Record<string, string>[] {
+    return (this.db
+      .prepare(
+        `SELECT answer FROM pending_items WHERE card_id = ? AND lane = ? AND kind = 'question' AND answer IS NOT NULL
+           AND created_at > ${CUT} ORDER BY created_at, rowid`,
+      )
+      .all(cardId, lane, cardId) as { answer: string }[]).flatMap((r) => {
+        const answer = JSON.parse(r.answer) as { answers?: Record<string, string> } | null;
+        return answer?.answers ? [answer.answers] : [];
+      });
+  }
+
   /** Chat about this on a question whose turn waits for your words: the row stays open, and its item says `talking`. */
   setPendingTalking(id: string): void {
     this.db.prepare("UPDATE pending_items SET payload = json_set(payload, '$.talking', json('true')) WHERE id = ?").run(id);
@@ -2117,7 +2145,11 @@ export class HiveDb {
       if (!wanted.has(lane)) continue;
       const item: ChatItem =
         r.type === "chat"
-          ? { kind: "message", id: r.id, at: r.at, from: d.from, text: d.text, ...(d.aside === true ? { aside: true } : {}) }
+          ? {
+            kind: "message", id: r.id, at: r.at, from: d.from, text: d.text, ...(d.aside === true ? { aside: true } : {}),
+            // A card session's "Made an idea" note links to its card (docs/changelog/2026-12-31-card-sessions-add-ideas.md).
+            ...(typeof d.cardId === "string" ? { cardId: d.cardId } : {}),
+          }
           : {
             kind: "error", id: r.id, at: r.at, message: d.message, actions: errorActions(d), ...storedWait(d),
             ...storedRecommended(d),
@@ -2272,6 +2304,11 @@ export class HiveDb {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(randomUUID(), cardId, decision.lane, decision.what, decision.alternative, sessionId, decision.source, now());
+  }
+
+  /** Takes back the decisions made without you in one session, whose work was dropped. */
+  dropDecisions(sessionId: string): void {
+    this.db.prepare("DELETE FROM decisions WHERE session_id = ?").run(sessionId);
   }
 
   /** The decisions made without you in the current start, oldest first. */
@@ -2732,6 +2769,7 @@ function toSession(r: any): SessionRow {
     cwd: r.cwd ?? null, label: r.label ?? null, retryOnLift: r.retry_on_lift ?? null,
     afterRetry: r.after_retry ? JSON.parse(r.after_retry) : [],
     lastOrigin: r.last_origin === "you" || r.last_origin === "hive" ? r.last_origin : null,
+    backNote: r.back_note ?? null,
   };
 }
 

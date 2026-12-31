@@ -246,10 +246,11 @@ describe("Park's move", () => {
 
 // The ways out of a severe verdict (docs/specs/2026-12-16-way-out-for-stopped-cards.md).
 describe("the ways out's moves", () => {
-  it("sends Back to Refine to Refine, and Narrow the scope to Spec, from Build and Check only", () => {
+  it("sends Back to Refine to Refine from Mockup, Spec, Build and Check, and Narrow the scope to Spec from Build and Check only", () => {
     for (const lane of LANES.map((l) => l.id)) {
       const severe = lane === "build" || lane === "check";
-      expect(laneAfter(lane, "back-to-refine"), lane).toBe(severe ? "refine" : null);
+      const unsigned = lane === "mockup" || lane === "spec";
+      expect(laneAfter(lane, "back-to-refine"), lane).toBe(severe || unsigned ? "refine" : null);
       expect(laneAfter(lane, "narrow"), lane).toBe(severe ? "spec" : null);
     }
   });

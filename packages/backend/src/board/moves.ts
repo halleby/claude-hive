@@ -14,7 +14,7 @@ export function canMove(from: Lane, to: Lane): boolean {
 /** What you did on the card page that moves a card. */
 export type CardAction =
   | "good" | "skip-mockup" | "signoff" | "back-to-spec" | "back-to-build" | "move-on" | "feedback" | "accept" | "back-to-tryit"
-  | "park" | "back-to-refine" | "narrow" | "drop";
+  | "park" | "back-to-refine" | "back-to-mockup" | "narrow" | "drop";
 
 /**
  * The lane a card goes to when you act on it, or null when that action doesn't move a card from this lane. `skip` is
@@ -58,8 +58,12 @@ export function laneAfter(from: Lane, action: CardAction, skip: readonly SkipLan
       // (docs/specs/2026-12-03-park-send-a-card-back-to-ideas.md). Shared's canPark reads the same list.
       return PARK_LANES.includes(from) ? "ideas" : null;
     case "back-to-refine":
-      // A way out of a severe verdict: the brief is wrong (docs/specs/2026-12-16-way-out-for-stopped-cards.md)
-      return from === "build" || from === "check" ? "refine" : null;
+      // A way out of a severe verdict: the brief is wrong (docs/specs/2026-12-16-way-out-for-stopped-cards.md). From
+      // Mockup and Spec, a card that hasn't been signed off (docs/changelog/2026-12-31-back-a-lane-before-sign-off.md).
+      return from === "build" || from === "check" || from === "mockup" || from === "spec" ? "refine" : null;
+    case "back-to-mockup":
+      // A card that hasn't been signed off goes back to its mockup, which it has
+      return from === "spec" ? "mockup" : null;
     case "narrow":
       // A way out of a severe verdict: cut what you name, then revise the spec
       return from === "build" || from === "check" ? "spec" : null;

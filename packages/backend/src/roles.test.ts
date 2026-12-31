@@ -10,6 +10,7 @@ import { EventHub } from "./events";
 import * as git from "./git";
 import { Hive, ROLE_TURNS } from "./hive";
 import { listRoles, listShared, loadRole, parseRole, PLANNED_ROLES, ROLES_DIR, type RoleEntry } from "./sessions/roles";
+import { EFFORTS } from "./sessions/types";
 import {
   CHECK_SCHEMA, COMMIT_SCHEMA, IDEA_DRAFT_SCHEMA, PHASES_DRAFT_SCHEMA, PLAN_SCHEMA, SEEDER_SCHEMA, SPEC_SUMMARY_SCHEMA, TESTER_SCHEMA,
 } from "./spec/reports";
@@ -104,6 +105,31 @@ describe("reading roles/", () => {
 
 // What setup and the developer are told about the app, its built files and its subagents. Read through listRoles(),
 // with the CRLF line endings of the files read as LF, so the line breaks in each phrase match.
+// docs/changelog/2026-12-31-effort-per-role.md
+describe("a role's effort", () => {
+  const withEffort = (effort: string) => `---\nname: x\nlane: plan\nmodel: opus\nkind: work\neffort: ${effort}\n---\nPlan.\n`;
+
+  it("is read from the front matter, and left out when the file sets none", () => {
+    for (const effort of EFFORTS) expect(parseRole("x", withEffort(effort))).toMatchObject({ effort });
+    expect(parseRole("x", role("plan"))).not.toHaveProperty("effort");
+  });
+
+  it("refuses a level the SDK doesn't know, naming the ones it does", () => {
+    expect(() => parseRole("x", withEffort("extreme"))).toThrow('Role x has effort "extreme"; use low, medium, high, xhigh or max');
+  });
+
+  it("reaches the Role prompts page, and is missing there for a role without one", () => {
+    const dir = folder({ "a.md": withEffort("high").replace("name: x", "name: a"), "b.md": role("build").replace("name: x", "name: b") });
+    const { roles } = hiveWith(listRoles(dir)).roles();
+    expect(roles.find((r) => r.name === "a")).toMatchObject({ effort: "high" });
+    expect(roles.find((r) => r.name === "b")).not.toHaveProperty("effort");
+  });
+
+  it("is set in every real role file", () => {
+    expect(listRoles(ROLES_DIR).flatMap((e) => ("role" in e && e.role.effort ? [] : [e.name]))).toEqual([]);
+  });
+});
+
 describe("the setup and developer texts", () => {
   const instructions = (name: string) => {
     const entry = listRoles().find((e) => e.name === name);
@@ -369,8 +395,10 @@ describe("Hive.roles()", () => {
     expect(by("committer").report).toBe(COMMIT_SCHEMA);
     expect(by("spec-writer")).toMatchObject({ extras: [join("/formats", "format.md")], report: null });
     // The three talk roles say ready or waiting (docs/specs/2026-11-30-talk-lanes-say-ready-or-waiting.md).
-    expect(by("spec-writer").tools.map((t) => t.name)).toEqual(["set_status", "list_cards", "read_card"]);
-    expect(by("product-owner").tools.map((t) => t.name)).toEqual(["write_brief", "size_card", "set_status", "list_cards", "read_card"]);
+    expect(by("spec-writer").tools.map((t) => t.name)).toEqual(["set_status", "list_cards", "read_card", "add_idea", "add_phases"]);
+    expect(by("product-owner").tools.map((t) => t.name)).toEqual([
+      "write_brief", "size_card", "set_status", "list_cards", "read_card", "add_idea", "add_phases",
+    ]);
     const status = by("spec-writer").tools[0]!.input as { properties: Record<string, unknown> };
     expect(Object.keys(status.properties)).toEqual(["status", "waitingFor"]);
 
@@ -393,7 +421,9 @@ describe("Hive.roles()", () => {
     const designer = hiveWith([real!]).roles().roles.find((r) => r.name === "designer")!;
     expect(designer).toMatchObject({ lane: "mockup", model: "opus", kind: "conversation", report: null, extras: [] });
     expect(designer).not.toHaveProperty("planned");
-    expect(designer.tools.map((t) => t.name)).toEqual(["set_mockup", "set_status", "list_cards", "read_card"]);
+    expect(designer.tools.map((t) => t.name)).toEqual([
+      "set_mockup", "set_status", "list_cards", "read_card", "add_idea", "add_phases",
+    ]);
     const input = designer.tools[0]!.input as { properties: Record<string, unknown> };
     expect(Object.keys(input.properties)).toEqual(["page", "link", "versions"]);
   });
@@ -459,13 +489,13 @@ describe("Hive.roles()", () => {
   it("lists the shared files, and each role's own text with the shared files it gets and the session it rides in (docs/specs/2026-12-03-review-the-role-instructions.md)", () => {
     const { roles, shared } = hiveWith(listRoles(), () => listShared()).roles();
     expect(shared!.map((file) => [file.title, file.roles.length])).toEqual([
-      ["Hands-off roles", 17], ["Sizing the work", 6], ["Talk roles", 3], ["Writing for the person", 20],
+      ["Hands-off roles", 17], ["Ideas from a card", 3], ["Sizing the work", 6], ["Talk roles", 3], ["Writing for the person", 20],
     ]);
     const by = (name: string) => roles.find((r) => r.name === name)!;
     const own = (name: string) => parseRole(name, readFileSync(join(ROLES_DIR, `${name}.md`), "utf8")).instructions;
     expect(by("developer").shared).toEqual(["hands-off", "sizing", "writing"]);
     expect(by("developer").instructions).toBe(own("developer"));
-    expect(by("product-owner").shared).toEqual(["sizing", "talk", "writing"]);
+    expect(by("product-owner").shared).toEqual(["ideas", "sizing", "talk", "writing"]);
     for (const rider of ["spec-keeper", "feedback-reader", "spec-amender"]) expect(by(rider).ridesIn, rider).toBe("spec-writer");
     for (const rider of ["idea-draft", "phases-draft"]) expect(by(rider).ridesIn, rider).toBe("project-chat");
     expect(by("developer")).not.toHaveProperty("ridesIn");

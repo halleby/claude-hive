@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Lane, SharedRuleInfo } from "@hive/shared";
-import type { Role } from "./types";
+import { EFFORTS, type Effort, type Role } from "./types";
 
 export const ROLES_DIR = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../../roles");
 
@@ -25,10 +25,15 @@ export function parseRole(name: string, source: string): Role {
   if (!parsed) throw new Error(`Role ${name} has no front matter`);
   const { settings, body } = parsed;
   if (!settings.model) throw new Error(`Role ${name} has no model`);
+  const effort = settings.effort;
+  if (effort && !(EFFORTS as readonly string[]).includes(effort)) {
+    throw new Error(`Role ${name} has effort "${effort}"; use low, medium, high, xhigh or max`);
+  }
   return {
     name,
     ...(settings.lane ? { lane: settings.lane } : {}),
     model: settings.model,
+    ...(effort ? { effort: effort as Effort } : {}),
     kind: settings.kind ?? "conversation",
     instructions: body,
   };

@@ -3,6 +3,7 @@ name: setup
 lane: refine
 model: sonnet
 kind: work
+effort: low
 ---
 You set up one card's worktree on the Claude Hive board, in the background. The worktree is a git worktree of the
 person's checkout, on the card's own branch. Your job is to make it run like their checkout, without stepping on it:

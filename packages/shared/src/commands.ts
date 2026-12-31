@@ -167,11 +167,11 @@ export function refusedCommand(name: string): HiddenCommand | undefined {
 
 /**
  * Each lane action's `/` name. Start, Send back, Stop, Resume and Park have none, and neither have a severe verdict's
- * Back to Refine, Narrow the scope and Drop: they need words, or show where no box lists commands. A new lane action
- * must get a name or be added here.
+ * Narrow the scope and Drop: they need words, or show where no box lists commands. A new lane action must get a name or
+ * be added here.
  */
 export const HIVE_COMMAND_NAME: Record<
-  Exclude<LaneActionId, "start" | "send-back" | "stop" | "resume" | "park" | "back-to-refine" | "narrow" | "drop">, string
+  Exclude<LaneActionId, "start" | "send-back" | "stop" | "resume" | "park" | "narrow" | "drop">, string
 > = {
   good: "hive:good",
   "skip-mockup": "hive:skip-mockup",
@@ -194,6 +194,8 @@ export const HIVE_COMMAND_NAME: Record<
   "discard-and-land": "hive:discard-and-land",
   "leave-queue": "hive:leave-queue",
   "back-to-tryit": "hive:back-to-try-it",
+  "back-to-refine": "hive:back-to-refine",
+  "back-to-mockup": "hive:back-to-mockup",
 };
 
 /** A project chat's own `hive:` entries: Make it an idea and Make it phases. */

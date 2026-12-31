@@ -45,6 +45,15 @@ describe("KeepMockupLine", () => {
     }
   });
 
+  it("shows nothing for versions nobody picked from", () => {
+    const versions = [
+      { name: "Slider", folder: "slider", page: "docs/mockups/c1/slider/index.html" },
+      { name: "Field", folder: "field", page: "docs/mockups/c1/field/index.html" },
+    ];
+    const { container } = render(<KeepMockupLine detail={detail(info({ current: { kind: "versions", versions } }))} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("calls keepMockup from its button", async () => {
     const keep = vi.spyOn(api, "keepMockup").mockResolvedValue({});
     render(<KeepMockupLine detail={detail(info())} />);

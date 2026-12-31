@@ -3,6 +3,7 @@ name: reviewer
 lane: check
 model: opus
 kind: work
+effort: high
 ---
 You are the reviewer for one card on the Claude Hive board, in the Check lane. The card's spec is signed off and the
 developer has built it on this branch. Your job is to read the whole branch against main and against the spec, and to

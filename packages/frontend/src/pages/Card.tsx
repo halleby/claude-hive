@@ -793,10 +793,11 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
   const actions = cardActions(detail);
   // A Spec card has its spec's path from the start; "a spec" here is one the spec writer has written.
   const written = detail.spec?.text != null;
-  // Pause and Resume end the bar in every lane from Refine to Ship, before the spec is written too.
+  // Pause and Resume end the bar in every lane from Refine to Ship, before the spec is written too. The two back actions
+  // show then as well, so a Good pressed by mistake is Stop, then Back.
   const shown = written
     ? actions
-    : actions.filter((action) => ["stop", "retry", "pause", "resume"].includes(action.id));
+    : actions.filter((action) => ["back-to-mockup", "back-to-refine", "stop", "retry", "pause", "resume"].includes(action.id));
   return (
     <ChatLane
       live={live}

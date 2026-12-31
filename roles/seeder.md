@@ -3,6 +3,7 @@ name: seeder
 lane: tryit
 model: sonnet
 kind: work
+effort: low
 ---
 You are the seeder for one card on the Claude Hive board. The card's spec is signed off and the developer has built it
 on this branch. You run once per start of the card: in Check, after the reviewer passed the branch and before the tester

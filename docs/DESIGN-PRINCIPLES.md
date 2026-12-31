@@ -286,10 +286,12 @@ A look-back at a finished lane keeps the even split and has no folds, with no la
 **Where lane actions show: once, in the lane bar, at every width.**
 
 - **The lane bar** (`components/LaneBar.tsx`) sits above the lane's work and shows every action on offer, Stop
-  included. Its buttons are one row, at the panel's text edge: the main one first, Pause last, at the row's end. One
+  included. Its buttons are one row, at the panel's text edge: the main one first, Pause last, at the row's end. In
+  Spec, beside Sign off, Back to Mockup starts a second row with Back to Refine and Pause, and each row's buttons share
+  its width evenly. One
   line under them holds the state, the paused line and the reason, so a line that comes and goes never moves a button.
-  It isn't drawn when it has nothing to show. In Spec it shows only Stop, Retry, Pause and Resume until the spec is
-  written. Wherever Sign off is offered, the Pause before the planner switch (`components/PauseSwitch.tsx`) ends that
+  It isn't drawn when it has nothing to show. In Spec it shows only Back to Mockup, Back to Refine, Stop, Retry, Pause and
+  Resume until the spec is written. Wherever Sign off is offered, the Pause before the planner switch (`components/PauseSwitch.tsx`) ends that
   line. On Home it comes after Sign off in an opened entry, and a closed one says in words that it's on.
 - **The reply row holds the box and Send only.** No lane action and no Stop sits beside Send or beside the activity
   line. Each lane view calls `laneActionsFor` once and gives that list to the bar.

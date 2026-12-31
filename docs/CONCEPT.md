@@ -38,6 +38,10 @@ A card goes through the lanes in order, and each project has its own cards. The 
 
 **Refine and Mockup** are back-and-forth chats that go on until you say Good. The agent may say it thinks the card is ready, but only you move it on.
 
+**Until the first sign-off you can go back a lane.** **Back to Refine** shows in Mockup and Spec, and **Back to Mockup** in Spec, on a card that has a mockup. The card keeps its brief, chats, mockup and worktree, and no turn starts: write to the session you came back to, or say Good again. Leaving Spec asks first, since it drops the draft spec, and a mockup you kept is no longer committed. A new spec writer then writes the spec again, and gets what you told the one before it. After a sign-off, the ways back are the ones a stopped card offers.
+
+**A Refine, Mockup or Spec session can add ideas** to the card's project, for work that is out of scope, a follow-up, or a card that is too big. It does so only when you ask in words, or pick yes to "Make this an idea?". A split keeps this card as phase 1, and each later phase waits for the one before it. Each new idea leaves a "Made an idea" line in the chat, with a link, and its text ends by naming the card it came from.
+
 **Every Refine, Mockup and Spec turn ends saying where the card stands:** the brief, mockup or spec is **ready**, or the session is **waiting for your reply** and on what ("Waiting for your reply: per printer or all printers"). Home and the card's lane bar show it, so you can tell "done for now" from "wants an answer" without reading the chat. While a session says it's waiting, Good, Keep, Don't keep, Review, Review & sign off and Sign off ask before they go ahead, naming what it waits for; on a ready card they go ahead at once. In Spec, a writer that ends its turn waiting also stops the card signing off by itself, after Review & sign off or for an amendment: the card stays in Spec and Sign off is yours. A ready or waiting never moves a card. A turn that says neither shows Home's usual line.
 
 **Size and route:** before the brief is first ready, the product owner sizes the card (minor, small, medium, large or complex) and recommends a route, Mockup or skip to Spec. A brief that says it's ready always has both. Good then lists the recommended route first, as the main button, with "Recommended: on to Mockup." or "Recommended: skip to Spec." in the line under it, on the card page and on Home, and the brief shows the reason in one line. A minor or small card with nothing new to see normally skips Mockup. You still pick, and the hive never chooses the route for you.
@@ -93,8 +97,8 @@ A **lane action** is something you can do to a card in a lane: a button that mov
 | --- | --- |
 | **Ideas** | Start |
 | **Refine** | Good, Retry, Stop, Pause, Resume |
-| **Mockup** | Good, Retry, Stop, Pause, Resume |
-| **Spec** | Review, Review & sign off, Sign off, Retry, Stop, Pause, Resume |
+| **Mockup** | Good, Back to Refine, Retry, Stop, Pause, Resume |
+| **Spec** | Review, Review & sign off, Sign off, Back to Mockup, Back to Refine, Retry, Stop, Pause, Resume |
 | **Plan** | Park (on the plan's wait line only), Retry, Back to Spec, Stop, Pause, Resume |
 | **Build** | Retry, Back to Spec, Back to Refine, Narrow the scope, Drop, Stop, Pause, Resume |
 | **Check** | Retry, Back to Build, Move on, Back to Spec, Back to Refine, Narrow the scope, Drop, Stop, Pause, Resume |
@@ -102,7 +106,7 @@ A **lane action** is something you can do to a card in a lane: a button that mov
 | **Ship** | Land on main, Discard them and land, Leave the queue, Run the step, Mark it done, Back to Try it, Retry, Prepare again & land, Back to Build, Stop, Pause, Resume |
 | **Done** | none |
 
-- **Retry, Back to Spec, Back to Refine, Narrow the scope, Drop, Back to Build and Move on** come with an error line, when a turn failed or a card stopped, and only on the lane's newest line. A note the hive writes on its own clock, such as setup's "The worktree is set up.", is an aside and doesn't count as that line. The card then reads ■ stopped. A severe verdict names the way out it recommends, and that action comes first, marked "(Recommended)". Back to Refine reopens the brief. Narrow the scope asks what to cut and goes to Spec. Drop ends the card. Home offers Back to Spec, Back to Refine and Move on, and leaves out Narrow the scope and Drop. **Stop** shows while a turn runs. In Ship it also shows while the card lands, until the push starts: it ends the landing, and nothing reaches main. In Try it it shows only while the seeder prepares the test data, and Send back and both Accepts wait until the seeder is done or stopped. Discard them and land shows when the card's worktree has uncommitted work.
+- **Retry, Back to Spec, Back to Refine, Narrow the scope, Drop, Back to Build and Move on** come with an error line, when a turn failed or a card stopped, and only on the lane's newest line. Back to Refine in Mockup and Spec, and Back to Mockup, need no error line: they show until the first sign-off (see Where You Come In). A note the hive writes on its own clock, such as setup's "The worktree is set up.", is an aside and doesn't count as that line. The card then reads ■ stopped. A severe verdict names the way out it recommends, and that action comes first, marked "(Recommended)". Back to Refine reopens the brief. Narrow the scope asks what to cut and goes to Spec. Drop ends the card. Home offers Back to Spec, Back to Refine and Move on, and leaves out Narrow the scope and Drop. **Stop** shows while a turn runs. In Ship it also shows while the card lands, until the push starts: it ends the landing, and nothing reaches main. In Try it it shows only while the seeder prepares the test data, and Send back and both Accepts wait until the seeder is done or stopped. Discard them and land shows when the card's worktree has uncommitted work.
 - **Prepare again & land** shows on the line of a failed test run in Ship, beside Retry and Back to Build (see Ship). On Home it stands in the question Land on main asks.
 - **Leave the queue** shows while the card waits its turn to land.
 - **Accept & land on main is greyed while the feedback box has words,** with "Send your feedback, or clear it first."
@@ -201,7 +205,7 @@ One feature, from idea to Done. It carries everything:
 
 ### Role
 
-Each lane's instructions and model. Every session has the same full access, in Claude Code's auto mode. The instructions tell each session its role and whether it may change code, and for now nothing else enforces that, a project chat's file tools aside:
+Each lane's instructions, model and effort (how much Claude thinks and does before it answers). Every session has the same full access, in Claude Code's auto mode. The instructions tell each session its role and whether it may change code, and for now nothing else enforces that, a project chat's file tools aside:
 
 - **A project chat** changes nothing in the repo. It writes files only in its scratch folder, and the hive holds its file tools to that.
 - **Reviewer and tester** don't change the repo. The tester uses the app as a person would, and what it saves in the app is put back when its turn ends.

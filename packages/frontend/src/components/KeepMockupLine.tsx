@@ -6,10 +6,11 @@ import styles from "./KeepMockupLine.module.css";
 
 /**
  * What the line says about a mockup you didn't keep, or null when Keep it after all would be refused: it refuses what
- * Keep refuses, so a mockup must be named, and pages must still be in the folder. A link needs no files.
+ * Keep refuses, so a mockup must be named, one of its versions picked, and pages must still be in the folder. A link
+ * needs no files.
  */
 export function notKeptLine(mockup: MockupInfo | null): string | null {
-  if (!mockup || mockup.kept !== false || !mockup.current) return null;
+  if (!mockup || mockup.kept !== false || !mockup.current || mockup.current.kind === "versions") return null;
   if (mockup.current.kind === "pages") {
     return mockup.files.length > 0
       ? "The mockup isn't kept: its pages stay in the worktree until the card lands, and never reach main."

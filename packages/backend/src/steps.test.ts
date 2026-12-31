@@ -13,7 +13,7 @@ import { Hive } from "./hive";
 import { forYouActions } from "./board/forYou";
 import { fakeApps } from "./preview/apps";
 import { fakePorts } from "./preview/ports";
-import type { Role } from "./sessions/types";
+import type { Effort, Role } from "./sessions/types";
 import { STEP_SCHEMA, VERIFY_SCHEMA } from "./spec/reports";
 import {
   addOrigin, FakeProbe, FakeRunner, FakeTranscripts, keeperReport, makeRepo, makeSpecFormat, RESULT_NONE, waitFor,
@@ -59,14 +59,16 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
   let repo: TempRepo;
   let format: ReturnType<typeof makeSpecFormat>;
   let bare: string;
+  let stepEffort: Effort | undefined;
   const role = (name: string): Role =>
-    ({ name, model: "opus", kind: ["spec-reviewer", "committer", "verifier"].includes(name) ? "one-off" : "work", instructions: `Be the ${name}.` });
+    ({ ...(name === "step-runner" && stepEffort ? { effort: stepEffort } : {}), name, model: "opus", kind: ["spec-reviewer", "committer", "verifier"].includes(name) ? "one-off" : "work", instructions: `Be the ${name}.` });
   const newHive = () => new Hive({
     db, hub: new EventHub(), git, runner, probe: new FakeProbe(), role, log: () => {}, specFormatDir: format.dir,
     today: () => "2026-12-09", ports: fakePorts(), apps: fakeApps(), transcripts: new FakeTranscripts(),
   });
 
   beforeEach(() => {
+    stepEffort = undefined;
     db = new HiveDb(":memory:");
     runner = new FakeRunner();
     format = makeSpecFormat();
@@ -175,6 +177,15 @@ describe("steps outside the repo", { timeout: process.platform === "win32" ? 120
     expect(hive.card(id).result?.outputs.map((o) => o.path)).toEqual(["drafts/page.html"]);
     expect(stepTurns()).toHaveLength(0);
     expect(turnsOf("verifier")).toHaveLength(0);
+  });
+
+  // docs/changelog/2026-12-31-effort-per-role.md
+  it("runs the step at the step runner's own effort", async () => {
+    const { id } = await inTryIt();
+    stepEffort = "medium";
+    await runStep(id);
+    expect(stepTurns()[0]!.request).toMatchObject({ effort: "medium", role: { name: "developer" } });
+    expect(buildTurns()[0]!.request).not.toHaveProperty("effort");
   });
 
   it("runs the step in the developer's session with the step-runner rider, reads it back, and lands to Done with the link", async () => {
