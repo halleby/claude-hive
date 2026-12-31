@@ -141,7 +141,10 @@ export const WORDS_LEAD =
 
 export const HIVE_TOOLS = {
   write_brief: {
-    description: "Replace the card's brief with this one. Send every section each time; lists may be empty.",
+    description:
+      "Replace the card's brief with this one. Send every section each time; lists may be empty. It answers that the " +
+      "brief is saved and shown next to the chat, or that it is not saved: because the title or the problem is empty, " +
+      "or because the card was parked.",
     shape: briefShape,
   },
   size_card: {

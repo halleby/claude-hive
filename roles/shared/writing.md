@@ -17,5 +17,7 @@ Write all of it in ASD-STE100's pragmatic form:
 - **The form stays as your instructions give it.** These rules set how a sentence reads. Your instructions still set
   the sections, headings, lists and report fields. A list item, a heading or an option label may be a fragment.
 
-Code and code comments follow the repo's own style. These rules are all you need. Don't load a skill for them.
+Code, code comments, docs, changelog entries and product text that land in the repo follow the repo's own style and
+are written for their own readers. A spec is the one exception: the person reads it, so these rules hold for it.
+These rules are all you need. Don't load a skill for them.
 Don't call a tool to check your text.
