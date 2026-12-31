@@ -167,7 +167,8 @@ export const HIVE_TOOLS = {
       "page is a .html file relative to your working folder, inside the card's mockup folder; a link is an https URL; " +
       "versions are two or more, each with a name and a first page in its own subfolder of the card's mockup folder " +
       "(lowercase letters, digits and hyphens). Each call replaces the current mockup. Call it again whenever the page " +
-      "to open changes.",
+      "to open changes. It answers with what the Mockup panel now opens or lists, or with \"Not saved:\" and the " +
+      "reason, such as a page that doesn't exist yet or a card no longer in Mockup.",
     shape: mockupShape,
   },
   set_status: {
