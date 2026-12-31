@@ -341,6 +341,11 @@
         "name": "The Two Homes Rule",
         "body": "Settings' Home shows the same entries as a list in three groups (Quick answers, Read and decide, Try and land) or one at a time. A swipe moves between cards and never answers one, and buttons do all a swipe does.",
         "section": "layout"
+      },
+      {
+        "name": "The Quiet Home Rule",
+        "body": "With nothing waiting, the desktop's List is its projects, from gutter to gutter: one row each between hairlines, the name at --text-2xl in --ledger-name-width, and beside it In progress and next, Landed and Chats, each column drawn only while a row has something in it. An empty place stays empty; no line says there is nothing.",
+        "section": "layout"
       }
     ],
     "dos": [
@@ -365,6 +370,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "fb4f7aca1cfcaf43a0b957586917b3d3f8574838011378f067e5de41b7e991ec"
+    "digest": "2003931874a92b813c0f0ab95e700b5d224f29119e5b655b60287b9e3ded63f2"
   }
 }

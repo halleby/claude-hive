@@ -610,6 +610,8 @@ The palette is graphite and floor-grey with two lamp colours held in reserve. Ea
 
 **The Two Homes Rule.** Settings' Home shows the same entries as a list in three groups (Quick answers, Read and decide, Try and land) or one at a time. A swipe moves between cards and never answers one, and buttons do all a swipe does.
 
+**The Quiet Home Rule.** With nothing waiting, the desktop's List is its projects, from gutter to gutter: one row each between hairlines, the name at `--text-2xl` in `--ledger-name-width`, and beside it In progress and next, Landed and Chats, each column drawn only while a row has something in it. An empty place stays empty; no line says there is nothing.
+
 **The Earlier Work Folds Rule.** Earlier work folds to one row with a summary: a `FoldPanel` is Panel's frame with a head that is one button (chevron, title, a one-line summary cut with an ellipsis, two lines below 40rem), its counts in mono with tabular numerals; open, the body shows under it, and which folds are open is kept in this browser (`hive.openFolds`). Fold rows sit in `.folds`, closer together than panels.
 
 **The New Reply Dot Rule.** A project chat's reply you haven't seen is a round dot in the skin's accent (`--color-unread`, `--unread-dot-size`), after Chat's word, on the chat icon's corner in the phone's By project, in a folder row's lamp place while the lamp is dark, and after the chat's name in the list, which turns semibold; never amber, never a lamp, and a chat that asks shows the hand instead, or in the phone's By project the needs-you tint alone.
