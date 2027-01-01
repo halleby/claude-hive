@@ -94,3 +94,44 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Wider than a phone, the list is one sheet (docs/changelog/2027-01-01-three-desktop-layouts.md): the entries are rows
+   in it, parted by hairlines, under each group's small label. The sheet is the one box; an entry has none. */
+@media (min-width: 40.0625rem) {
+  .list:has(> section) {
+    gap: 0 var(--space-3);
+    padding-block: var(--space-2);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    --entry-box-border-width: 0;
+    --entry-box-radius: 0;
+  }
+
+  .list:has(> section) > .error,
+  .list:has(> section) > .folderNote {
+    margin: var(--space-3) var(--entry-padding-inline);
+  }
+}
+
+/* In the rail's layouts the projects stand in the rail, so the list is the page: one sheet at a steady width, so a row's
+   button stays near its words */
+@media (min-width: 77.0625rem) {
+  .main[data-rail]:not([data-quiet]) {
+    grid-template-columns: minmax(0, var(--home-list-width));
+  }
+}
+
+/* Workbench: the page is as tall as the window, and the desk takes what the lines over it leave */
+.bench {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.bench > main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}

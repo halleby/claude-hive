@@ -316,13 +316,13 @@ typography:
   andon-head:
     fontFamily: '"Barlow Semi Condensed", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'
     fontSize: "22px"
-    fontWeight: 700
+    fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "0"
   andon-label:
-    fontFamily: '"Barlow Semi Condensed", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
-    fontSize: "15px"
-    fontWeight: 600
+    fontFamily: '"IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'
+    fontSize: "14px"
+    fontWeight: 500
     lineHeight: 1.45
     letterSpacing: "0"
   andon-body:
@@ -493,7 +493,7 @@ components:
     height: "32px"
     padding: "2px 32px"
   button-secondary:
-    backgroundColor: "{colors.andon-light-surface-1}"
+    backgroundColor: "{colors.andon-light-surface-3}"
     textColor: "{colors.andon-light-ink}"
     typography: "{typography.andon-label}"
     rounded: "{rounded.andon-md}"
@@ -574,7 +574,7 @@ components:
 <!-- impeccable:design-map -->
 Name: Claude Hive
 Colors: primary: andon-light-accent #2b2f33; secondary: andon-light-lamp-waiting #f2b705; tertiary: andon-light-running #3b7550; neutral: andon-light-plane #e9eae6 (+1 more in the sidecar)
-Fonts: Barlow Semi Condensed (andon-head, andon-label); IBM Plex Sans (andon-body, swiss-label, swiss-body); IBM Plex Mono (andon-mono); Segoe UI Variable Display (fluent-head); Segoe UI Variable Text (fluent-label, fluent-body); Cascadia Mono (fluent-mono); Geist Mono (swiss-...; Caprasimo (hifi-head); Jost (hifi-label); Work Sans (hifi-body); DM Mono (hifi-mono); Archivo (munich-head, munich-label, munich-body); IBM Plex Mono (munich-mono)
+Fonts: Barlow Semi Condensed (andon-head); IBM Plex Sans (andon-label, andon-body, swiss-label, swiss-body); IBM Plex Mono (andon-mono); Segoe UI Variable Display (fluent-head); Segoe UI Variable Text (fluent-label, fluent-body); Cascadia Mono (fluent-mono); Geist Mono (swiss-...; Caprasimo (hifi-head); Jost (hifi-label); Work Sans (hifi-body); DM Mono (hifi-mono); Archivo (munich-head, munich-label, munich-body); IBM Plex Mono (munich-mono)
 Spacing: xs 4px, sm 8px, md 12px, lg 16px, xl 24px, xxl 32px
 Radius: andon-sm 2px, andon-md 3px, andon-lg 4px, fluent-sm 2px, fluent-md 4px, fluent-lg 8px, swiss-sm 2px, swiss-md 2px, swiss-lg 2px, legible-sm 3px, legible-md 6px, legible-lg 8px, hifi-sm 3px, hifi-md 8px, hifi-lg 12px, munich-sm 0px, munich-md 0px, munich-lg 0px, pill 999px
 North Star: "The Andon Line"

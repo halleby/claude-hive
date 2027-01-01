@@ -187,3 +187,71 @@
     padding: 0 var(--space-2);
   }
 }
+
+/* The rail (docs/changelog/2027-01-01-three-desktop-layouts.md): Rail's and Workbench's shell, fixed on the left of every
+   page in a window wider than 60rem. global.css moves the page aside by its width. From the top: the name and ☰, New
+   idea, Home, Board and Next, then the projects, which scroll on their own, and usage at its foot. */
+.rail {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: var(--desk-rail-width);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  background: var(--color-header-bg);
+  border-right: var(--border-width) solid var(--color-header-border);
+  color-scheme: var(--color-scheme);
+  color: var(--color-text);
+}
+
+.railTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding-left: var(--space-2);
+}
+
+.railNav {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  margin-top: var(--space-2);
+}
+
+.railNav > .link {
+  justify-content: flex-start;
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+}
+
+.railNav .count {
+  margin-left: auto;
+}
+
+/* The projects scroll under the tabs, from the rail's one edge to the other, so a tile's focus ring has room */
+.railProjects {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: var(--space-2) calc(-1 * var(--space-4)) 0;
+  /* On the left, room for a heading's grip at its full width: the projects then start where a tab's word does */
+  padding: var(--space-4) var(--space-4) var(--space-4) calc(var(--reorder-grip-width) + var(--space-1));
+  border-top: var(--border-width) solid var(--color-header-border);
+}
+
+.railFoot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-4) 0;
+  border-top: var(--border-width) solid var(--color-header-border);
+}
+
+.railFoot:empty {
+  display: none;
+}

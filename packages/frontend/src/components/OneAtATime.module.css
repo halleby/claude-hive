@@ -287,3 +287,77 @@
     font-size: var(--text-base);
   }
 }
+
+/*
+ * Workbench (docs/changelog/2027-01-01-three-desktop-layouts.md): the queue is a list pane on the page's ground, as tall
+ * as the window, and the picked card stands beside it as the page's one sheet, which scrolls on its own. In the list
+ * only a stopped card is lit: every card there waits for you, so a lamp on each would say nothing.
+ */
+@media (min-width: 77.0625rem) {
+  .desk[data-bench] {
+    grid-template-columns: var(--bench-list-width) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0;
+    flex: 1;
+    max-width: none;
+    /* As tall as the window, less what ForYou draws over it (its .bench frame) */
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  .desk[data-bench] > .side {
+    position: static;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: var(--page-gutter) var(--space-4) var(--page-gutter) var(--page-gutter);
+  }
+
+  .desk[data-bench] .sideTitle {
+    padding-left: var(--space-3);
+    font-size: var(--text-3xl);
+  }
+
+  .desk[data-bench] .queue > li + li {
+    border-top: 0;
+  }
+
+  .desk[data-bench] .queued {
+    padding: var(--space-3);
+    border: var(--border-width) solid transparent;
+  }
+
+  .desk[data-bench] .queued[aria-current="true"] {
+    border-color: var(--color-border);
+    background: var(--color-surface);
+  }
+
+  .desk[data-bench] .queued[data-state="needs-you"] > .lamp {
+    display: none;
+  }
+
+  .desk[data-bench] .queued[data-state="needs-you"] > * {
+    grid-column: 1 / -1;
+  }
+
+  .desk[data-bench] .queuedTitle {
+    font-weight: var(--weight-semibold);
+  }
+
+  .desk[data-bench] > .pane {
+    min-height: 0;
+    margin: var(--space-4) var(--space-4) var(--space-4) 0;
+    padding: var(--space-7) var(--space-8) 0;
+    overflow-y: auto;
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    --entry-pane-bg: var(--color-surface);
+  }
+
+  .desk[data-bench] .card {
+    width: 100%;
+    max-width: var(--bench-card-width);
+  }
+}

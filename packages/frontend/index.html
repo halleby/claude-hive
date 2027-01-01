@@ -2,10 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- The skin, the theme, the card state's marks and pill style, and the density, set before the stylesheet loads so
+    <!-- The skin, the theme, the card state's marks and pill style, the density and the desktop's layout, set before the stylesheet loads so
          the built page's first paint is already in them. Its twin is src/components/theme.tsx (readSkin, readTheme,
-         resolveTheme, readCardMarks, readCardPill, readDensity): a change to how a choice is read or resolved goes in
-         both. -->
+         resolveTheme, readCardMarks, readCardPill, readDensity) and src/components/deskLayout.ts (readDeskLayout): a change
+         to how a choice is read or resolved goes in both. -->
     <script>
       (function () {
         var choice = null;
@@ -15,6 +15,7 @@
         var oldCardState = null;
         var density = null;
         var oldCompact = null;
+        var layout = null;
         try {
           choice = localStorage.getItem("hive.theme");
           skin = localStorage.getItem("hive.skin");
@@ -23,6 +24,7 @@
           oldCardState = localStorage.getItem("hive.cardState");
           density = localStorage.getItem("hive.density");
           oldCompact = localStorage.getItem("hive.boardCompact");
+          layout = localStorage.getItem("hive.layout");
         } catch (e) {
           // Unreadable storage: match the system, in the default skin, card state and density.
         }
@@ -63,6 +65,8 @@
             : oldCompact === "on"
               ? "compact"
               : "comfortable";
+        // data-desk, not data-layout: the card page's columns carry a data-layout of their own.
+        root.dataset.desk = layout === "rail" || layout === "workbench" ? layout : "tightened";
       })();
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />

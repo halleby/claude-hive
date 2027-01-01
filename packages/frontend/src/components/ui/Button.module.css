@@ -1,5 +1,6 @@
-/* A button: 32px, 28px compact, 24px small, its words in the skin's label face. Secondary is transparent with a strong
-   hairline. */
+/* A button: 32px, 28px compact, 24px small, its words in the skin's label face. Three tiers
+   (docs/changelog/2027-01-01-three-desktop-layouts.md): primary is filled with the accent, secondary with a wash of the
+   ink and no edge, and ghost has no fill until you point at it. */
 .button {
   display: inline-flex;
   align-items: center;
@@ -7,9 +8,9 @@
   gap: var(--space-2);
   min-height: var(--control-height);
   padding: calc(var(--space-1) / 2) var(--space-6);
-  border: var(--border-width) solid var(--color-border-strong);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-md);
-  background: transparent;
+  background: var(--color-button-bg);
   color: var(--color-text);
   /* Its own font, the skin's labels, so a button inside a chat doesn't take the chat's --font-chat through font: inherit */
   font-family: var(--font-label);
@@ -26,7 +27,7 @@
 
 /* :where() keeps hover below the picked and segmented looks */
 .button:where(:hover:not(:disabled)) {
-  background: var(--color-surface-muted);
+  background: var(--color-button-hover);
   color: var(--color-text);
   text-decoration: none;
 }
@@ -54,17 +55,19 @@
 }
 
 .button[data-variant="ghost"] {
-  border-color: transparent;
+  background: transparent;
   color: var(--color-accent-text);
   text-decoration-line: var(--decoration-link);
 }
 
 .button[data-variant="ghost"]:hover:not(:disabled) {
+  background: var(--color-button-bg);
   color: var(--color-accent-text);
 }
 
 /* Delete and Remove */
 .button[data-variant="danger"] {
+  background: transparent;
   border-color: var(--color-danger-border);
   color: var(--color-stopped-text);
 }
@@ -120,10 +123,9 @@
   font-weight: var(--weight-semibold);
 }
 
-/* A greyed main button gives up its fill, which dimmed is still the heaviest thing on the page */
+/* A greyed main button gives up its accent, which dimmed is still the heaviest thing on the page */
 .button[data-variant="primary"]:disabled {
-  border-color: var(--color-border-strong);
-  background: transparent;
+  background: var(--color-button-bg);
   color: var(--color-text);
 }
 

@@ -126,8 +126,12 @@ describe("tokens.css, layer 2: hive's role names", () => {
       ["--color-bubble-own-bg", "var(--accent-soft)"],
       ["--text-xs", "var(--fs-1)"],
       ["--text-base", "var(--fs-2)"],
-      ["--text-xl", "var(--fs-3)"],
-      ["--text-3xl", "var(--fs-4)"],
+      // Six steps a title can take (docs/changelog/2027-01-01-three-desktop-layouts.md): lg and xl stand a pixel to each
+      // side of --fs-3, and a page's title has a step of its own.
+      ["--text-lg", "calc(var(--fs-3) - 1px)"],
+      ["--text-xl", "calc(var(--fs-3) + 1px)"],
+      ["--text-2xl", "var(--fs-4)"],
+      ["--text-3xl", "var(--fs-5)"],
       ["--tokens-figure-size", "var(--fs-5)"],
       ["--space-2", "var(--sp-2)"],
       ["--space-5", "var(--sp-3)"],
@@ -158,7 +162,8 @@ describe("tokens.css, layer 2: hive's role names", () => {
     expect(value(tokens, LIGHT, "--font-ui")).toBe("var(--face-ui)");
     expect(value(tokens, LIGHT, "--font-mono")).toBe("var(--face-mono)");
     expect(value(tokens, LIGHT, "--face-ui")).toMatch(/^"IBM Plex Sans", /);
-    expect(value(tokens, LIGHT, "--face-label")).toMatch(/^"Barlow Semi Condensed", /);
+    expect(value(tokens, LIGHT, "--face-label")).toMatch(/^"IBM Plex Sans", /);
+    expect(value(tokens, LIGHT, "--face-head")).toMatch(/^"Barlow Semi Condensed", /);
     expect(value(tokens, LIGHT, "--face-mono")).toMatch(/^"IBM Plex Mono", /);
     expect(value(tokens, LIGHT, "--font-chat")).toBe("var(--font-ui)");
     expect(value(tokens, DARK, "--font-chat")).toBeUndefined();

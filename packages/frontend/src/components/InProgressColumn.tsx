@@ -54,6 +54,8 @@ interface ColumnProps {
   inside?: boolean;
   /** Nothing waits for you, so the projects are the page: the time now, for how long ago a card landed. */
   leads?: { nowMs: number };
+  /** In the shell's rail (Rail and Workbench): narrower, with no heading of its own. */
+  rail?: boolean;
 }
 
 function OwnBoard(props: ColumnProps) {
@@ -62,7 +64,7 @@ function OwnBoard(props: ColumnProps) {
 
 const NONE: ReadonlySet<string> = new Set();
 
-function Column({ board, next, waiting = NONE, inside = false, leads }: ColumnProps & { board: CardsInProgress }) {
+function Column({ board, next, waiting = NONE, inside = false, leads, rail = false }: ColumnProps & { board: CardsInProgress }) {
   const { groups, loaded, error, reorder, saveError } = board;
   const count = groups.reduce((sum, group) => sum + group.cards.filter((card) => !waiting.has(card.id)).length, 0);
   const home = useHomeFolder(board);
@@ -179,6 +181,8 @@ function Column({ board, next, waiting = NONE, inside = false, leads }: ColumnPr
           chats={chats}
           ideas={ideas}
           size={leads ? "lead" : "heading"}
+          icons={rail}
+          plain={rail}
           grip={grip && folder ? { ...grip, title: `Drag to change the order of projects in ${folder.folder.name}` } : grip}
           fold={leads ? undefined : {
             folded: folds.isFolded(project.id),
@@ -216,7 +220,7 @@ function Column({ board, next, waiting = NONE, inside = false, leads }: ColumnPr
   );
 
   return (
-    <aside {...move.columnProps} ref={columnRef} className={styles.column} data-inside={inside || undefined} data-leads={leads ? "" : undefined} aria-labelledby={folder ? folderHeadId : id}>
+    <aside {...move.columnProps} ref={columnRef} className={styles.column} data-inside={inside || undefined} data-leads={leads ? "" : undefined} data-rail={rail || undefined} aria-labelledby={folder ? folderHeadId : id}>
       {folder ? (
         <FolderHead
           name={folder.folder.name}
@@ -227,9 +231,8 @@ function Column({ board, next, waiting = NONE, inside = false, leads }: ColumnPr
         />
       ) : leads ? null : (
         <div className={styles.heading}>
-          <h2 id={id} className={styles.title}>
-            In progress
-          </h2>
+          {/* In the rail the column stands before the page's own title, so it is no heading there. */}
+          {rail ? <span id={id} className={styles.title}>Projects</span> : <h2 id={id} className={styles.title}>In progress</h2>}
           {loaded && count > 0 ? <span className={styles.count}>{count}</span> : null}
         </div>
       )}
@@ -267,6 +270,8 @@ function Column({ board, next, waiting = NONE, inside = false, leads }: ColumnPr
               chats={move.copy.group.chats}
               ideas={move.copy.group.ideas}
               size={leads ? "lead" : "heading"}
+              icons={rail}
+              plain={rail}
               grip={{ lifted: true }}
               fold={leads ? undefined : { folded: folds.isFolded(move.copy.group.project.id), onToggle: () => {} }}
             />

@@ -2,7 +2,7 @@
 
 This folder is the master copy of hive's two icon sets, both made with the `kubai-icons` skill:
 
-- **The line icons:** 60 files that cover hive's lanes, lane actions, card controls, navigation, card badges, usage and
+- **The line icons:** 61 files that cover hive's lanes, lane actions, card controls, navigation, card badges, usage and
   list controls. Outline variant, stroke 2 (the style's regular weight, matched to text at 400), drawn in
   `currentColor` so they take the surrounding text colour in either theme.
 - **The project icons:** 124 two-tone files, herdr's 108 and hive's own from before them. The shape is in
@@ -16,8 +16,12 @@ The files:
   from `packages/shared/src`). Some features share an icon, such as the three "back to" actions.
 - `icons.ts`: the maps the page reads. Components draw a line icon through `ui/Icon` and a project's through
   `ui/ProjectMark`, and never import an SVG themselves.
-- `preview.html`, git-ignored: every icon on a light and a dark panel. Build it from the repo root with
-  `node scripts/build-icon-preview.mjs` after changing `icons.json`, `svg/` or `projects/`.
+- `pika.json`: which Pikaicons drawing stands for each file of `svg/`, by name only.
+- `pika/`, git-ignored: this computer's own drawings of the line icons, which the page draws in place of `svg/`'s
+  (see "Pikaicons on your own computer").
+- `preview.html`, git-ignored: every icon on a light and a dark panel, with `svg/`'s beside it where `pika/` draws
+  another. Build it from the repo root with `node scripts/build-icon-preview.mjs` after changing `icons.json`, `svg/`,
+  `pika/` or `projects/`.
 
 ## Changing or adding a line icon
 
@@ -36,6 +40,31 @@ stay outside the repo:
 3. Map the new icons in `icons.json`, rebuild the preview, and run the frontend tests (`icons.test.ts` checks every
    file and every name).
 
+## Pikaicons on your own computer
+
+The page can draw the line icons from [Pikaicons](https://pikaicons.com) in place of `svg/`. Most of Pikaicons is
+paid, and its licence keeps the files out of a public repo, so they live only in `pika/`, which git ignores:
+
+- **`pika/<file>.svg` is drawn in place of `svg/<file>.svg`,** by the same file name. Where `pika/` has no file, the
+  page draws `svg/`'s. A fresh clone has no `pika/` and draws `svg/` throughout, and so do the tests, always: they never
+  read `pika/`, so they say the same on every computer.
+- **`pika.json` says which drawing stands for which file,** by Pikaicons' own names. It holds names only. Under
+  `ids` it gives one id of `icons.json` a drawing of its own, written as `pika/<id>.svg` and drawn before the file's:
+  the Next page has a numbered list there, while Plan, which shares its file, has a checklist.
+- **`node scripts/pika-icons.mjs --from <folder>`** writes `pika/` from a folder of Pikaicons' stroke files, named
+  `<name>.svg`. `--fetch` fetches what no folder has into `pika/source/`, through Pikaicons' own CLI; its owner signs in
+  once with `npx pikaicons login`, in a terminal of their own. `--check` writes nothing and says what is missing.
+- **`pika/source/` keeps a copy of each file a run used,** so a later run finds it without `--from`. A folder you name
+  with `--from` is read first. A drawing whose file no run can find any more is removed from `pika/`.
+- **The script checks each drawing** as `icons.test.ts` checks `svg/`, since `ui/Icon` inlines it: plain shapes in
+  `currentColor`, nothing that runs or loads. It refuses a file that holds anything else, and that icon keeps `svg/`'s.
+- **A worktree gets the folder as a copy** of the checkout's `pika/`, like any other git-ignored local file the page
+  needs.
+- **Never commit a Pikaicons file,** and never a mockup, a sheet or a test that inlines one: those take their icons
+  from `svg/`.
+  `pika.test.ts` fails if `pika/` stops being git-ignored. To change a pick, change its name in `pika.json` and run the
+  script again.
+
 ## Changing or adding a project icon
 
 1. Draw it, or pick a name, with the skill's two-tone style (`~/.claude/skills/kubai-icons/styles/duotone/`), from a copy
@@ -50,8 +79,12 @@ stay outside the repo:
 
 ## Licences
 
-The icons are Kubai Icons' line and two-tone sets, published under the MIT licence (`LICENSE-ICONS`), and six two-tone
+The icons in this repo are Kubai Icons' line and two-tone sets, published under the MIT licence (`LICENSE-ICONS`), and six two-tone
 ones drawn with the skill (`atom`, `bird`, `chart-line-up`, `hexagon`, `palette`, `wand-sparkles`), which its licence
 gives to whoever draws them. The skill's
 tools are its own code, under the source-available Kubai Icons License, which doesn't allow publishing them: never
 copy them, or their output folders, into this repo, git-ignored or not. This repo is public.
+
+Pikaicons' drawings are not in this repo. Its free icons are MIT, and the rest are under the licence of whoever bought
+them, which allows them in that person's own products and never in a public repo. `pika/` holds them on that person's
+computer only.

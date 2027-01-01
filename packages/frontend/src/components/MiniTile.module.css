@@ -173,3 +173,30 @@
     text-overflow: ellipsis;
   }
 }
+
+/* Wider than a phone a mini tile is a row under its project, with no box: its title, then its lane with the journey
+   beside it (docs/changelog/2027-01-01-three-desktop-layouts.md). */
+@media (min-width: 40.0625rem) {
+  .tile {
+    gap: var(--space-1);
+    padding-block: var(--space-2);
+    border-color: transparent;
+    background: none;
+  }
+
+  .tile:hover {
+    border-color: transparent;
+    background: var(--color-button-bg);
+  }
+
+  .meta {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-4);
+  }
+
+  .lane {
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+  }
+}

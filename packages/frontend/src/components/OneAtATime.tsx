@@ -54,6 +54,8 @@ interface Props {
   tools?: ReactNode;
   /** Under the desktop's queue: the projects. */
   aside?: ReactNode;
+  /** Workbench (docs/changelog/2027-01-01-three-desktop-layouts.md): the queue is a list pane and the card a sheet. */
+  bench?: boolean;
 }
 
 /**
@@ -61,7 +63,7 @@ interface Props {
  * under your thumb, and the next one comes as you finish it. On a phone you swipe between them; on the desktop the queue
  * stands on the left, and J, K and Enter work.
  */
-export function OneAtATime({ entries, nowMs, openEntries, receipts, working, loaded, tools, aside }: Props) {
+export function OneAtATime({ entries, nowMs, openEntries, receipts, working, loaded, tools, aside, bench = false }: Props) {
   const phone = usePhoneWidth();
   const still = useReducedMotion();
   const ordered = useMemo(() => inGroups(entries).flatMap((group) => group.entries), [entries]);
@@ -130,6 +132,8 @@ export function OneAtATime({ entries, nowMs, openEntries, receipts, working, loa
     const focused = document.activeElement;
     if (!mine && focused !== null && focused !== document.body && !pane.current?.contains(focused)) return;
     window.scrollTo(0, 0);
+    // Workbench's sheet scrolls on its own, so the window's top isn't the card's.
+    if (pane.current) pane.current.scrollTop = 0;
     pane.current?.querySelector<HTMLElement>("[data-entry-title]")?.focus({ preventScroll: true });
   }, [current]);
 
@@ -189,6 +193,7 @@ export function OneAtATime({ entries, nowMs, openEntries, receipts, working, loa
   );
 
   const foot: PaneFoot = {
+    ruler: bench,
     onLater: keys.length > 1 ? () => step(1) : null,
     keys: phone ? null : (
       <>
@@ -253,7 +258,7 @@ export function OneAtATime({ entries, nowMs, openEntries, receipts, working, loa
     );
   }
   return (
-    <div className={styles.desk}>
+    <div className={styles.desk} data-bench={bench || undefined}>
       <div className={styles.side} data-scrolls-column>
         <nav aria-label="Needs you">
           <h2 className={styles.sideTitle}>

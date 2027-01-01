@@ -14,6 +14,10 @@ node_modules-prev/
 # The icon preview scripts/build-icon-preview.mjs writes beside the icons
 packages/frontend/src/icons/preview.html
 
+# The line icons this computer draws in place of svg/, written by scripts/pika-icons.mjs. Most are paid drawings whose
+# licence keeps them out of a public repo: never commit one (packages/frontend/src/icons/README.md)
+packages/frontend/src/icons/pika/
+
 # Snapshots and logs the Playwright MCP writes while verifying the page
 .playwright-mcp/
 

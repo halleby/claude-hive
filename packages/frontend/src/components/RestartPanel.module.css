@@ -235,3 +235,10 @@
     background: var(--color-scrim);
   }
 }
+
+/* In the rail the panel opens beside it, at its top. */
+:global([data-rail]) > .panel {
+  top: var(--space-4);
+  right: auto;
+  left: calc(100% + var(--space-2));
+}

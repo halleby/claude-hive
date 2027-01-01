@@ -358,3 +358,13 @@ ul {
     scroll-padding-top: var(--header-height-phone);
   }
 }
+
+/* Rail and Workbench (docs/changelog/2027-01-01-three-desktop-layouts.md): in a window wider than 77rem the shell is a
+   rail fixed on the left (Header.module.css), and every page stands beside it. components/deskLayout.ts' RAIL_QUERY is
+   the same width. Only where the rail is drawn: the mockup's page and the pairing pages have no header, and keep the
+   window's whole width. */
+@media (min-width: 77.0625rem) {
+  :root:is([data-desk="rail"], [data-desk="workbench"]) body:has(header[data-rail]) {
+    padding-left: var(--desk-rail-width);
+  }
+}

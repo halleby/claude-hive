@@ -481,18 +481,19 @@
   /* A link's own colour, and the focus ring's, held to 3:1 against every ground */
   --link: #1f5faf;
   --focus: #1f5faf;
-  /* Faces: the UI and what you read (IBM Plex Sans), labels and headings (Barlow Semi Condensed), code and figures
-     (IBM Plex Mono) */
+  /* Faces: the UI, what you read, and labels (IBM Plex Sans), headings (Barlow Semi Condensed), code and figures
+     (IBM Plex Mono). Labels left the condensed face on 2027-01-01: at 12 to 15px it read as cramped
+     (docs/changelog/2027-01-01-three-desktop-layouts.md) */
   --face-ui: "IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --face-label: "Barlow Semi Condensed", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --face-label: "IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --face-head: "Barlow Semi Condensed", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
   --face-mono: "IBM Plex Mono", "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --fw-label: 600;
-  --fw-head: 700;
+  --fw-label: 500;
+  --fw-head: 600;
   /* What you read in (chats, the brief, the spec) and its leading, and a button's words */
   --fs-read: 15px;
   --lh-read: 1.5;
-  --fs-control: 15px;
+  --fs-control: 14px;
 }
 
 /* Layer 2: hive's role names, pointing at the primitives */
@@ -517,6 +518,12 @@
   --color-link: var(--link);
   --color-link-hover: var(--link);
   --color-primary-bg: var(--accent);
+  /* A secondary button: a wash of the ink, so it reads as a button on a pane, on the ground and in the shell alike,
+     with no dark edge (docs/changelog/2027-01-01-three-desktop-layouts.md) */
+  --color-button-bg: color-mix(in srgb, var(--ink) 8%, transparent);
+  --color-button-hover: color-mix(in srgb, var(--ink) 14%, transparent);
+  /* A field you write in: the pane's own light ground inside a strong edge, so an empty one never reads as greyed */
+  --color-field-bg: var(--surface-1);
   /* A primary button's hover: the accent 86% with ink */
   --color-primary-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
   --color-primary-text: var(--on-accent);
@@ -639,10 +646,12 @@
   --text-sm: var(--fs-1);
   --text-md: var(--fs-2);
   --text-base: var(--fs-2);
-  --text-lg: var(--fs-3);
-  --text-xl: var(--fs-3);
+  /* Six steps a title can take (docs/changelog/2027-01-01-three-desktop-layouts.md): a panel's or a card's title (lg), a
+     lead such as a question (xl), a section's title (2xl) and a page's (3xl) never share a size */
+  --text-lg: calc(var(--fs-3) - 1px);
+  --text-xl: calc(var(--fs-3) + 1px);
   --text-2xl: var(--fs-4);
-  --text-3xl: var(--fs-4);
+  --text-3xl: var(--fs-5);
   --weight-regular: var(--fw-1);
   --weight-medium: var(--fw-2);
   --weight-semibold: var(--fw-3);
@@ -804,6 +813,10 @@
   /* The coupon track, the card page's lane strip: ten stubs. Lanes behind the card are filled quietly, the card's own
      lane carries its state (lit for needs you and stopped), lanes to come are an outline */
   --stub-height: 36px;
+  /* On a desktop the track is a ruler (docs/changelog/2027-01-01-three-desktop-layouts.md): each stub is a rule with its
+     lane's name hanging under it, and only a lit stub has a fill */
+  --ruler-width: 3px;
+  --ruler-stub-height: 26px;
   --stub-gap: 3px;
   --stub-radius: var(--r-2);
   --color-stub-used-bg: var(--surface-3);
@@ -817,7 +830,12 @@
   --chat-log-min-height: 240px;
   --chat-log-max-height: 70vh;
   /* The cap of the card page, Sessions, Tokens, Projects, Role prompts, Settings and project chats (docs/specs/2026-11-30-wider-pages-on-desktop-screens.md) */
-  --page-max-width: 1920px;
+  /* One frame for every page (docs/changelog/2027-01-01-three-desktop-layouts.md): Home, the Board, a card and every
+     other page share this width and so the same left edge */
+  --page-max-width: 100rem;
+  /* The rail (Rail and Workbench, docs/changelog/2027-01-01-three-desktop-layouts.md): the shell on the left, as wide as
+     a project's name, its buttons and a mini tile need. Its own name: --rail-width is a status rail's 3px */
+  --desk-rail-width: 17rem;
   /* The page frame every page stands in: full width between the gutters, or one reading column */
   --page-gutter: var(--space-8);
   --page-gutter-phone: var(--space-5);
@@ -834,7 +852,12 @@
   --progress-col-width: 26rem;
   --progress-col-width-narrow: 20rem;
   /* Home's list, or a card read alone, with its column (docs/changelog/2026-12-25-home-that-leads.md) */
-  --home-max-width: 84rem;
+  --home-max-width: var(--page-max-width);
+  /* Home's list where it is the page (Rail), and Workbench's list beside the open card */
+  --home-list-width: 66rem;
+  --bench-list-width: 24rem;
+  /* The open card in Workbench's sheet: as wide as two columns of reading */
+  --bench-card-width: 60rem;
   /* A quiet Home, where the projects are the page (docs/changelog/2026-12-26-quiet-home-shows-the-projects.md): the
      column with a project's name and buttons, the most a column of what it has takes, the gap between them, a row's
      padding, the least width of a card in progress there, and Ideas' width, which holds its number, so Chat stands at
@@ -1347,6 +1370,9 @@
   --color-primary-text: var(--shell);
   --color-primary-hover: var(--surface-1);
   --color-accent-text: var(--on-shell);
+  --color-button-bg: color-mix(in srgb, var(--on-shell) 12%, transparent);
+  --color-button-hover: color-mix(in srgb, var(--on-shell) 20%, transparent);
+  --color-field-bg: var(--shell-field);
   --color-link: var(--shell-link);
   --color-link-hover: var(--shell-link);
   --color-focus: var(--shell-link);
@@ -1399,6 +1425,9 @@
   --color-text-subtle: var(--on-shell-2);
   --color-faint: var(--shell-line-strong);
   --color-accent-text: var(--on-shell);
+  --color-button-bg: color-mix(in srgb, var(--on-shell) 12%, transparent);
+  --color-button-hover: color-mix(in srgb, var(--on-shell) 20%, transparent);
+  --color-field-bg: var(--shell-field);
   --color-link: var(--shell-link);
   --color-link-hover: var(--shell-link);
   --color-focus: var(--on-shell);
@@ -1435,6 +1464,9 @@
   --color-primary-text: var(--on-accent);
   --color-primary-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
   --color-accent-text: color-mix(in srgb, var(--accent) 70%, var(--ink));
+  --color-button-bg: color-mix(in srgb, var(--ink) 8%, transparent);
+  --color-button-hover: color-mix(in srgb, var(--ink) 14%, transparent);
+  --color-field-bg: var(--surface-1);
   --color-link: var(--link);
   --color-link-hover: var(--link);
   --color-focus: var(--focus);

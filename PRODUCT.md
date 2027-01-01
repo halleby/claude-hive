@@ -40,7 +40,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 ## Operating Context
 
 - Runs locally on the owner's machine, Windows or macOS, bound to 127.0.0.1, on their own Claude subscription. The
-  owner picks a skin, Light or Dark, and a density in Settings, per browser.
+  owner picks a skin, Light or Dark, a density and the desktop's layout in Settings, per browser.
 - Long stretches of reading and writing: chats in Refine, Mockup, Spec and project chats, specs that run to many
   screens, whole session transcripts, test guides.
 - Many cards at once across several projects, in the lanes Ideas, Refine, Mockup, Spec, Plan, Build, Check, Try it,
@@ -68,7 +68,8 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
 - The look changes through tokens, never component by component: raw values live only in
   `packages/frontend/src/styles/tokens.css`, and `styles/rules.test.ts` enforces DESIGN-PRINCIPLES.md's styling rules.
 - The page is skinnable: Settings picks one of six skins (one is the default), Light or Dark, Comfortable or Compact
-  (Compact tightens lists; what the owner reads keeps its size), and which marks show a card's state. Every
+  (Compact tightens lists; what the owner reads keeps its size), one of three desktop layouts (Tightened, Rail or
+  Workbench), and which marks show a card's state. Every
   skin shares one structure and differs only in token values. CONCEPT.md's Settings names them, and DESIGN.md records
   them.
 - Before the owner signs off a spec, two short reads sit above it: the blind reviewer's retelling of the spec, written from the spec alone, and the spec's list of points where it decides differently from the brief, each settled or not. A difference the owner hasn't settled stops Review & sign off and Send & sign off from signing off by themselves. Sign off stays the owner's.

@@ -87,11 +87,11 @@
     },
     "typographyMeta": {
       "andon-head": {
-        "displayName": "Head (Barlow Semi Condensed 700)",
-        "purpose": "The card's title and panel titles. Swiss sets heads in Geist Mono 800."
+        "displayName": "Head (Barlow Semi Condensed 600)",
+        "purpose": "A page's title, the card's title and panel titles. Swiss sets heads in Geist Mono 800."
       },
       "andon-label": {
-        "displayName": "Label (Barlow Semi Condensed 600)",
+        "displayName": "Label (IBM Plex Sans 500)",
         "purpose": "Buttons, chips, pills, panel titles, coupon stubs. Sentence case, no letter-spacing."
       },
       "andon-body": {
@@ -156,9 +156,9 @@
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "Transparent with a strong hairline; the default button.",
+      "description": "A wash of the ink with no edge; the default button. Ghost has no fill until you point at it.",
       "html": "<button class=\"ds-btn-secondary\">Send back</button>",
-      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-height); padding: 2px var(--space-6); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-md); background: transparent; color: var(--color-text); font-family: var(--font-label); font-size: var(--text-control); font-weight: var(--weight-label); line-height: var(--leading-tight); cursor: pointer; transition: background-color var(--duration-fast); } .ds-btn-secondary:hover { background: var(--color-surface-muted); } .ds-btn-secondary:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }"
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-height); padding: 2px var(--space-6); border: var(--border-width) solid transparent; border-radius: var(--radius-md); background: var(--color-button-bg); color: var(--color-text); font-family: var(--font-label); font-size: var(--text-control); font-weight: var(--weight-label); line-height: var(--leading-tight); cursor: pointer; transition: background-color var(--duration-fast); } .ds-btn-secondary:hover { background: var(--color-button-hover); } .ds-btn-secondary:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }"
     },
     {
       "name": "Coupon Track",
@@ -370,6 +370,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "2003931874a92b813c0f0ab95e700b5d224f29119e5b655b60287b9e3ded63f2"
+    "digest": "61a4d865af0d04b6cc88fed926641adcea4d775813957550a4916b357e2588ac"
   }
 }

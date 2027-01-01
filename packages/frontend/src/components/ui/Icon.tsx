@@ -23,7 +23,7 @@ export function withUniqueIds(markup: string, suffix: string): string {
 }
 
 /**
- * One line icon from the set in `src/icons/`, drawn in the text colour around it. It's decorative: the words beside
+ * One line icon from the set in `src/icons/`, or this computer's own drawing of it, drawn in the text colour around it. It's decorative: the words beside
  * it, or the `aria-label` of what holds it, stay the name. `data-icon` carries hive's id, for tests and the tester.
  */
 export function Icon({ name, size = "lg", className }: Props) {
@@ -38,7 +38,8 @@ export function Icon({ name, size = "lg", className }: Props) {
       focusable="false"
       data-size={size}
       data-icon={name}
-      // The repo's own icon files, inlined at build time; icons.test.ts limits what they may hold
+      // The repo's own icon files, inlined at build time; icons.test.ts limits what they may hold. Where this computer
+      // has a drawing of its own in icons/pika/, that is inlined instead; scripts/pika-icons.mjs checks it the same way
       dangerouslySetInnerHTML={html}
     />
   );

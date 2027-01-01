@@ -31,6 +31,8 @@ export interface PaneFoot {
   onLater: (() => void) | null;
   /** The keys that work here, on the desktop. */
   keys?: ReactNode;
+  /** Workbench's sheet: the journey is the card page's ruler, with every lane's name, in the slim bar's place. */
+  ruler?: boolean;
 }
 
 interface Props {
@@ -161,8 +163,12 @@ export function EntryShell({
           </div>
         ) : null}
         {track ? (
-          <div className={styles.track}>
-            <LaneSteps current={track.lane} compact slim state={state} skipped={track.skipped} />
+          <div className={styles.track} data-ruler={pane?.ruler || undefined}>
+            {pane?.ruler ? (
+              <LaneSteps current={track.lane} state={state} skipped={track.skipped} />
+            ) : (
+              <LaneSteps current={track.lane} compact slim state={state} skipped={track.skipped} />
+            )}
           </div>
         ) : null}
       </div>

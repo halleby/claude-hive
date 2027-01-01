@@ -32,7 +32,7 @@
   padding: var(--space-3) var(--space-4);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-page);
+  background: var(--color-field-bg);
   color: var(--color-text);
   font: inherit;
   font-family: var(--font-chat);

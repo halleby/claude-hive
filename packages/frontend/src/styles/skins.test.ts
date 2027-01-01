@@ -317,8 +317,10 @@ describe("the skins' fonts", () => {
     expect(tokens).not.toMatch(/@import/);
   });
 
-  it("sets each skin in its own faces: Andon in Barlow Semi Condensed, IBM Plex Sans and Mono, Swiss's headings and figures in Geist Mono, Hyperlegible in Atkinson, Fluent calm in the system's", () => {
-    expect(light("andon").get("--face-label")).toMatch(/^"Barlow Semi Condensed"/);
+  it("sets each skin in its own faces: Andon's headings in Barlow Semi Condensed, its labels and reading in IBM Plex Sans and its figures in Plex Mono, Swiss's headings and figures in Geist Mono, Hyperlegible in Atkinson, Fluent calm in the system's", () => {
+    // Andon's labels left the condensed face (docs/changelog/2027-01-01-three-desktop-layouts.md): its headings keep it.
+    expect(light("andon").get("--face-head")).toMatch(/^"Barlow Semi Condensed"/);
+    expect(light("andon").get("--face-label")).toMatch(/^"IBM Plex Sans"/);
     expect(light("andon").get("--face-ui")).toMatch(/^"IBM Plex Sans"/);
     expect(light("andon").get("--face-mono")).toMatch(/^"IBM Plex Mono"/);
     expect(light("swiss").get("--face-ui")).toMatch(/^"IBM Plex Sans"/);

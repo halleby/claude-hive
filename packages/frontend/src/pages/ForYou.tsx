@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { FolderNote } from "../components/FolderNote";
 import { Header } from "../components/Header";
 import { HomeGroups } from "../components/HomeGroups";
+import { useRail, useWorkbench } from "../components/deskLayout";
 import { useHomeLayout } from "../components/homeLayout";
 import { useReceipts } from "../components/homeReceipt";
 import { InProgressColumn } from "../components/InProgressColumn";
@@ -34,6 +35,10 @@ export function ForYou() {
   const navigate = useNavigate();
 
   const phone = usePhoneWidth();
+  // The desktop's layout (docs/changelog/2027-01-01-three-desktop-layouts.md): in the rail the projects stand on every
+  // page, so Home doesn't repeat them; Workbench is the list with the picked card open beside it.
+  const rail = useRail();
+  const workbench = useWorkbench();
   // Which entries are open lives here, so it outlives live updates, the switch between the phone's Home and this one,
   // and going in and out of a folder: it's fed every entry, not only the folder's.
   const ids = useMemo(() => entries.map(entryKey), [entries]);
@@ -102,8 +107,8 @@ export function ForYou() {
   ) : null;
   const waiting = new Set(listed.map(entryKey));
   // Nothing waits for you, so the projects are the page (docs/changelog/2026-12-26-quiet-home-shows-the-projects.md).
-  const quiet = layout === "list" && listed.length === 0;
-  const column = (
+  const quiet = (layout === "list" || workbench) && listed.length === 0;
+  const column = rail && !quiet ? null : (
     <InProgressColumn
       board={board}
       next={nextByProject}
@@ -112,15 +117,20 @@ export function ForYou() {
       leads={quiet ? { nowMs } : undefined}
     />
   );
-  if (layout === "one") {
+  if ((layout === "one" || workbench) && !quiet) {
     // Inside a folder only its own cards count: another project's waiting card isn't in `waiting`, and isn't working.
     const working = board.groups
       .filter((group) => !shownIds || shownIds.has(group.project.id))
       .flatMap((group) => group.cards)
       .filter((card) => !waiting.has(card.id) && !card.paused).length;
+    // Workbench is as tall as the window: what stands over the desk, the restart's line or a folder's note, takes its
+    // height from the desk, so the card's buttons stay at the window's foot.
+    const Frame = workbench ? "div" : Fragment;
+    const frame = workbench ? { className: styles.bench } : {};
     return (
       <>
         <Header />
+        <Frame {...frame}>
         <RestartLine />
         <main>
           <h1 className={styles.hidden}>Home</h1>
@@ -138,8 +148,10 @@ export function ForYou() {
             working={working}
             loaded={loaded}
             aside={column}
+            bench={workbench}
           />
         </main>
+        </Frame>
       </>
     );
   }
@@ -147,7 +159,7 @@ export function ForYou() {
     <>
       <Header />
       <RestartLine />
-      <main className={styles.main} data-quiet={quiet || undefined}>
+      <main className={styles.main} data-quiet={quiet || undefined} data-rail={rail || undefined}>
         <h1 className={styles.hidden}>Home</h1>
         <div className={styles.list}>
           {errorLine}

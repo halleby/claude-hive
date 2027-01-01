@@ -253,3 +253,16 @@
 .limitNoteLine[data-what] {
   font-weight: var(--weight-semibold);
 }
+
+/* In the rail's foot the rows take the rail's own inset, and stand without the gauge: the bars say what they are. */
+:global([data-rail]) .meter[data-layout="rows"] {
+  padding: var(--space-1) 0;
+}
+
+:global([data-rail]) .meter[data-layout="rows"] > svg {
+  display: none;
+}
+
+:global([data-rail]) .meter[data-layout="rows"] .window {
+  font-size: var(--text-sm);
+}

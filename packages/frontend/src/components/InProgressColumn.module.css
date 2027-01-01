@@ -267,3 +267,9 @@
     row-gap: var(--space-4);
   }
 }
+
+/* In the rail (docs/changelog/2027-01-01-three-desktop-layouts.md) the projects stand a little closer. Header.module.css
+   gives the rail's projects a left inset as wide as a heading's grip, so the grip stays in the window at its full width. */
+.column[data-rail] {
+  gap: var(--space-6);
+}

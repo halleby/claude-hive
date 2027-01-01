@@ -230,3 +230,15 @@
     padding: var(--space-3) 0 0;
   }
 }
+
+/* In the rail the menu opens under the rail's top row, as wide as the rail, so none of it leaves the window. */
+:global([data-rail]) .wrap {
+  position: static;
+}
+
+:global([data-rail]) .list {
+  top: calc(var(--space-4) + var(--control-height) + var(--popover-gap));
+  right: var(--space-4);
+  left: var(--space-4);
+  min-width: 0;
+}

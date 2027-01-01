@@ -185,6 +185,107 @@
   }
 }
 
+/* Wider than a phone, the track is a ruler (docs/changelog/2027-01-01-three-desktop-layouts.md): ten rules of one width
+   with each lane's name hanging under its rule, and no boxes. Lanes behind the card have an ink rule, lanes to come a
+   hairline, and the card's own a full ink rule. Lit, its name hangs in the lamp's fill, the one fill in the row. */
+@media (min-width: 40.0625rem) {
+  .step {
+    min-height: var(--ruler-stub-height);
+    padding: 0;
+    border: 0;
+    border-top: var(--ruler-width) solid var(--color-stub-future-border);
+    border-radius: 0;
+    background: none;
+    font-size: var(--text-sm);
+  }
+
+  .step[data-status="past"] {
+    border-color: var(--color-text-muted);
+    background: none;
+    color: var(--color-text-secondary);
+  }
+
+  .step[data-status="current"] {
+    border-color: var(--color-text);
+    background: none;
+    font-weight: var(--weight-semibold);
+  }
+
+  .step[data-status="current"][data-state="needs-you"],
+  .step[data-status="current"][data-state="stopped"] {
+    padding: 0 var(--space-3);
+    border-color: var(--state-lamp);
+    border-radius: 0 0 var(--stub-radius) var(--stub-radius);
+    background: var(--state-lamp);
+    color: var(--state-on-lamp);
+  }
+
+  .steps[data-dim] .step[data-status="current"][data-state] {
+    padding: 0;
+    border-color: var(--color-text);
+    background: none;
+    color: var(--color-text);
+  }
+
+  .step[data-status="skipped"] {
+    border-top-style: dashed;
+  }
+
+  .step[data-viewing] {
+    border-color: var(--color-text);
+    background: none;
+    box-shadow: none;
+    font-weight: var(--weight-semibold);
+  }
+
+  .steps[data-looking-back] .step[data-status="current"]:not([data-viewing], [data-state="needs-you"], [data-state="stopped"]) {
+    border-color: var(--color-text-muted);
+    font-weight: var(--weight-label);
+  }
+
+  .step[data-status="past"]:hover {
+    border-color: var(--color-text);
+  }
+
+  .link {
+    margin: 0;
+    padding: 0;
+  }
+
+  .link:focus-visible {
+    outline-offset: var(--focus-offset);
+  }
+}
+
+/* Wide enough for ten names: the names alone, since ten icons in a row say nothing the names don't */
+@media (min-width: 72.0625rem) {
+  .icon {
+    display: none;
+  }
+}
+
+/* Between a phone and 72rem the icons stand for the names, under the same ruler */
+@media (min-width: 40.0625rem) and (max-width: 72rem) {
+  .step,
+  .step[data-status="current"] {
+    padding: 0;
+  }
+
+  .step[data-status="current"] {
+    justify-content: flex-start;
+  }
+
+  .step[data-status="current"][data-state="needs-you"],
+  .step[data-status="current"][data-state="stopped"] {
+    padding: 0 var(--space-3);
+  }
+
+  .link {
+    margin: 0;
+    padding: 0;
+  }
+}
+
 /* A phone: thumb-high stubs, each at least a 24px target */
 @media (max-width: 40rem) {
   .steps {

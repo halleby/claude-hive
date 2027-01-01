@@ -90,9 +90,9 @@
   display: none;
 }
 
+/* How long it has waited: the UI's own face, since "2 min ago" is words, not code */
 .ago {
   flex: none;
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -110,7 +110,7 @@
   margin: 0;
   font-family: var(--font-label);
   font-size: var(--text-lg);
-  font-weight: var(--weight-label);
+  font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   text-wrap: pretty;
 }
@@ -180,6 +180,12 @@
 .track {
   max-width: var(--entry-track-width);
   margin-top: var(--space-2);
+}
+
+/* Workbench's sheet: the card page's ruler, across the card */
+.track[data-ruler] {
+  max-width: none;
+  margin-block: var(--space-4) var(--space-2);
 }
 
 .foot {
@@ -590,7 +596,7 @@
 
 .entry[data-pane] .title {
   font-family: var(--font-head);
-  font-size: var(--text-2xl);
+  font-size: var(--text-3xl);
   font-weight: var(--weight-head);
 }
 
@@ -612,7 +618,7 @@
   margin-top: var(--space-6);
   padding: var(--space-4) 0;
   border-top: var(--border-width) solid var(--color-border);
-  background: var(--color-page);
+  background: var(--entry-pane-bg, var(--color-page));
 }
 
 .entry[data-pane] > .foot {
@@ -744,5 +750,59 @@
   .pause {
     flex-basis: 100%;
     margin-left: 0;
+  }
+}
+
+/* Wider than a phone an entry is a row in Home's sheet (ForYou.module.css): no box of its own, a hairline over it, and
+   its title first, then what it wants, then where it is with its journey beside that
+   (docs/changelog/2027-01-01-three-desktop-layouts.md). One card at a time keeps its own pane. */
+@media (min-width: 40.0625rem) {
+  .entry:not([data-pane]) {
+    border-width: var(--entry-box-border-width, var(--border-width));
+    border-top: var(--border-width) solid var(--color-border);
+    background: none;
+  }
+
+  h2 + .entry:not([data-pane]) {
+    border-top-color: transparent;
+  }
+
+  .entry[data-open="false"]:not([data-pane]):hover {
+    background: var(--color-row-hover);
+  }
+
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-5);
+    align-items: center;
+  }
+
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head > * {
+    grid-column: 1 / -1;
+  }
+
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head > .title {
+    order: 1;
+  }
+
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head > .line {
+    order: 2;
+  }
+
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head > .notes {
+    order: 3;
+  }
+
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head > .meta {
+    order: 4;
+    grid-column: 1;
+    margin-top: var(--space-1);
+  }
+
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head > .track {
+    order: 5;
+    grid-column: 2;
+    width: var(--entry-track-width);
+    margin-top: var(--space-1);
   }
 }

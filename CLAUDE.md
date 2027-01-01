@@ -54,6 +54,13 @@ Work this repo owes and hasn't done, noted by Claude, is one file each in `docs/
 - **Delete the file in the change that does the work.** `docs/changelog/` is the record.
 - Never start one because it's there. Mention it when work in its area comes up.
 
+## Local files
+
+- `packages/frontend/src/icons/pika/` is git-ignored: this computer's own drawings of the line icons, which the page
+  draws in place of `icons/svg/` where the folder has a file. A worktree needs a copy of the checkout's folder to look
+  like the checkout. Never commit a file from it, or a mockup, a sheet or a test that inlines one: those take their
+  icons from `icons/svg/`. `packages/frontend/src/icons/README.md` says why.
+
 ## Windows
 
 - Install with `npm ci --ignore-scripts`, then `node node_modules/esbuild/install.js`. Plain `npm ci` fails on a machine without Visual Studio's C++ tools: npm compiles `better-sqlite3`, whose shipped Windows build loads without that step.

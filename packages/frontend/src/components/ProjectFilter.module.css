@@ -145,3 +145,8 @@
     background: var(--color-scrim);
   }
 }
+
+/* In the rail the filter stands at the rail's text edge, over the projects it narrows. */
+:global([data-rail]) > .wrap {
+  align-self: flex-start;
+}

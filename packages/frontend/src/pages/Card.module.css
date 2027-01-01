@@ -502,3 +502,61 @@
 
 }
 
+/*
+ * A wide window (docs/changelog/2027-01-01-three-desktop-layouts.md): the chat stands on the page's ground with no box
+ * of its own, and a session's message has no box in any lane, so the lane's work is the one sheet on the page. The lane
+ * bar is that sheet's head: it joins the panel under it.
+ */
+@media (min-width: 60.0625rem) {
+  .columns > .chatPanel {
+    padding-block: 0;
+    padding-inline: 0 var(--space-2);
+    border-color: transparent;
+    background: none;
+    --bubble-session-bg: transparent;
+    --bubble-session-border-color: transparent;
+    --bubble-session-padding: 0;
+    --bubble-max-width: 100%;
+  }
+
+  .columns[data-layout="working"] > .chatPanel {
+    --bubble-max-width: var(--measure);
+  }
+
+  /* The chat's title names the column for a screen reader; to the eye each message's speaker says it */
+  .columns > .chatPanel > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Only a panel that stands first under the bar joins it. A question that waits there, or the folds alone, keep
+     their own box and the gap. The bar's box is the lane bar inside the slot, so its corners are squared there. */
+  .bar:has(~ .work > section:first-child, ~ .specWork) > * {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .bar:not(:empty) ~ .work:has(> section:first-child) {
+    padding-top: 0;
+  }
+
+  /* Spec's work has no top padding of its own: the gap there is the bar's margin */
+  .bar:not(:empty):has(~ .specWork) {
+    margin-bottom: 0;
+  }
+
+  .bar:not(:empty) ~ .work > section:first-child,
+  .bar:not(:empty) ~ .specWork > .specPanel {
+    border-top: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+}

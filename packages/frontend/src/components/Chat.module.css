@@ -86,7 +86,7 @@
   padding: calc((var(--control-height-reply) - 1lh - 2 * var(--border-width)) / 2) var(--space-4);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-page);
+  background: var(--color-field-bg);
   color: var(--color-text);
   font-family: var(--font-chat);
   font-size: var(--text-read);

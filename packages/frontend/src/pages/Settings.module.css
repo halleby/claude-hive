@@ -201,3 +201,10 @@
 .empty {
   color: var(--color-text-muted);
 }
+
+/* The desktop's layout is no pick for a stacked page or a phone */
+@media (max-width: 60rem) {
+  .deskOnly {
+    display: none;
+  }
+}

@@ -42,3 +42,29 @@
     margin-bottom: 0;
   }
 }
+
+/* Wider than a phone a group's title is a small label over its rows: the entries' titles lead, not the group's
+   (docs/changelog/2027-01-01-three-desktop-layouts.md) */
+@media (min-width: 40.0625rem) {
+  .group {
+    row-gap: 0;
+  }
+
+  .group + .group {
+    margin-top: var(--space-5);
+  }
+
+  .title,
+  :global(:root[data-density="compact"]) .title {
+    margin: 0;
+    padding: var(--space-4) var(--entry-padding-inline) var(--space-2);
+    color: var(--color-text-secondary);
+    font-family: var(--font-label);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+  }
+
+  .count {
+    font-size: var(--text-sm);
+  }
+}

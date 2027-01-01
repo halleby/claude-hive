@@ -59,6 +59,15 @@ export async function openPage(tab: Page, look: Look, name: string): Promise<voi
 export const dress = (tab: Page, skin: string, theme: string): Promise<unknown> =>
   tab.evaluate(`Object.assign(document.documentElement.dataset, { skin: ${JSON.stringify(skin)}, theme: ${JSON.stringify(theme)} }), undefined`);
 
+export const LAYOUTS = ["tightened", "rail", "workbench"] as const;
+
+/** Picks the desktop's layout for every page the tab opens from now on, as Settings' Layout does. */
+export const layOut = (tab: Page, layout: string): Promise<unknown> => keep(tab, "hive.layout", layout);
+
+/** Keeps a choice in the browser's storage for every page the tab opens from now on, as Settings does. */
+export const keep = (tab: Page, key: string, value: string): Promise<unknown> =>
+  tab.addInitScript(`try { localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(value)}); } catch {}`);
+
 /** What is wrong with the page as drawn now, one line each. */
 export async function measure(tab: Page, width: number): Promise<{ contrast: string[]; targets: string[]; structure: string[] }> {
   return await tab.evaluate(

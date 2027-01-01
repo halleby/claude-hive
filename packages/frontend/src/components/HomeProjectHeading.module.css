@@ -225,3 +225,58 @@
     gap: var(--space-6);
   }
 }
+
+/* In the rail (docs/changelog/2027-01-01-three-desktop-layouts.md): one line, the name cut short, with Chat and Ideas as
+   two small icons at one place on every row. Their words stay their names. */
+@media (min-width: 60.0625rem) {
+  .heading[data-icons] {
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+  }
+
+  .heading[data-icons] .title {
+    gap: var(--space-3);
+    font-family: var(--font-label);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+  }
+
+  .heading[data-icons] .name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .heading[data-icons] .actions {
+    flex: none;
+    gap: 0;
+  }
+
+  .heading[data-icons] .link {
+    position: relative;
+    width: var(--control-height-compact);
+    min-width: 0;
+    min-height: var(--control-height-compact);
+    padding: 0;
+    color: var(--color-text-secondary);
+  }
+
+  .heading[data-icons] .link[data-asking] {
+    color: var(--color-needs-you-text);
+  }
+
+  .heading[data-icons] .link > :not(svg, .count) {
+    position: absolute;
+    top: var(--space-1);
+    right: var(--space-1);
+  }
+
+  .heading[data-icons] .count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin-left: 0;
+    font-size: var(--text-xs);
+    line-height: 1;
+  }
+}

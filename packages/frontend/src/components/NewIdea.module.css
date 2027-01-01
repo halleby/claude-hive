@@ -39,7 +39,7 @@
   padding: var(--space-1) var(--space-4);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-page);
+  background: var(--color-field-bg);
   color: var(--color-text);
   font-family: inherit;
   font-size: var(--text-md);
@@ -166,4 +166,19 @@
   .actions > * {
     flex: 1;
   }
+}
+
+/* In the rail the button is as wide as the rail, and the form opens under it, from the rail's left edge over the page. */
+:global([data-rail]) > .wrap {
+  align-self: stretch;
+}
+
+:global([data-rail]) > .wrap > .trigger {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+:global([data-rail]) .form {
+  right: auto;
+  left: 0;
 }

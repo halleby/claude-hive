@@ -400,7 +400,7 @@ export function NewIdea() {
     >
       <Button
         // On a phone it is as quiet as ☰ beside it: the page's own main button is the one that's filled.
-        variant={phone ? "ghost" : "primary"}
+        variant={phone ? "ghost" : undefined}
         compact
         icon="navigation.new-idea"
         className={styles.trigger}

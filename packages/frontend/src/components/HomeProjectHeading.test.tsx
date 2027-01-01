@@ -251,11 +251,11 @@ describe("HomeProjectHeading", () => {
       expect(row).toContain("font-weight: var(--weight-semibold)");
     });
 
-    it("draws Chat and Ideas as small bordered links, and Chat in the needs-you colors while it asks", () => {
+    it("draws Chat and Ideas as small secondary links, and Chat in the needs-you colors while it asks", () => {
       show([chat("c1", "asking")], 2);
       for (const name of ["Chat, a question waits", "Ideas, 2"]) {
         const link = screen.getByRole("link", { name });
-        // Button's small secondary look: a 24px control with the strong hairline (ui/Button.module.css).
+        // Button's small secondary look: a 24px control on a wash of the ink, with no edge (ui/Button.module.css).
         expect(link.getAttribute("data-size"), name).toBe("sm");
         expect(link.getAttribute("data-variant"), name).toBe("secondary");
       }
@@ -265,7 +265,8 @@ describe("HomeProjectHeading", () => {
       const button = css("/ui/Button.module.css");
       expect(rule(button, ".button[data-asking]:hover")).toContain("background: var(--color-needs-you-bg)");
       expect(rule(button, ".button[data-asking]:hover")).toContain("color: var(--color-needs-you-text)");
-      expect(rule(button, ".button")).toContain("border: var(--border-width) solid var(--color-border-strong)");
+      expect(rule(button, ".button")).toContain("background: var(--color-button-bg)");
+      expect(rule(button, ".button")).toContain("border: var(--border-width) solid transparent");
     });
 
     it("sets the Ideas count in mono, muted, with tabular figures", () => {

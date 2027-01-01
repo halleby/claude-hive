@@ -5,13 +5,15 @@
 //     --themes light                 light and dark unless given
 //     --widths 1440,390              these two unless given
 //     --pages home,tryit             every page unless given
+//     --layouts rail,workbench       the desktop's layout: tightened unless given. A phone width takes the first only
+//     --keep hive.density=compact    choices kept in the browser, as Settings keeps them, separated by commas
 //     --out <folder>                 .hive-data/look unless given
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { dress, launchBrowser, measure, openPage, openTab, SKINS, THEMES } from "./browser";
+import { dress, keep, launchBrowser, LAYOUTS, layOut, measure, openPage, openTab, SKINS, THEMES } from "./browser";
 import { startLook, type Look } from "./seed";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -22,6 +24,8 @@ const { values } = parseArgs({
     themes: { type: "string", default: THEMES.join() },
     widths: { type: "string", default: "1440,390" },
     pages: { type: "string" },
+    layouts: { type: "string", default: "tightened" },
+    keep: { type: "string" },
     out: { type: "string", default: join(root, ".hive-data", "look") },
   },
 });
@@ -39,6 +43,7 @@ const asked = (list: string, known: readonly string[], what: string): string[] =
 };
 const skins = asked(values.skins, SKINS, "skin");
 const themes = asked(values.themes, THEMES, "theme");
+const layouts = asked(values.layouts, LAYOUTS, "layout");
 
 console.log("Building the page…");
 execFileSync(process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "build", "--logLevel", "error"], {
@@ -69,16 +74,25 @@ async function shoot(look: Look): Promise<boolean> {
   try {
     await Promise.all(values.widths.split(",").map(Number).map(async (width) => {
       const { tab, errors } = await openTab(browser, width);
-      for (const name of names) {
-        await openPage(tab, look, name);
-        for (const skin of skins) {
-          for (const theme of themes) {
-            await dress(tab, skin, theme);
-            const { contrast, targets, structure } = await measure(tab, width);
-            for (const line of [...errors.splice(0), ...contrast.map((c) => `${skin} ${theme} contrast: ${c}`), ...targets.map((t) => `small: ${t}`), ...structure]) {
-              said.add(`${name} at ${width}: ${line}`);
+      for (const pair of values.keep?.split(",") ?? []) {
+        const at = pair.indexOf("=");
+        if (at > 0) await keep(tab, pair.slice(0, at), pair.slice(at + 1));
+      }
+      // The phone has one layout, so it is shot once.
+      for (const layout of width < 640 ? layouts.slice(0, 1) : layouts) {
+        await layOut(tab, layout);
+        const tail = layout === "tightened" ? "" : `-${layout}`;
+        for (const name of names) {
+          await openPage(tab, look, name);
+          for (const skin of skins) {
+            for (const theme of themes) {
+              await dress(tab, skin, theme);
+              const { contrast, targets, structure } = await measure(tab, width);
+              for (const line of [...errors.splice(0), ...contrast.map((c) => `${skin} ${theme} contrast: ${c}`), ...targets.map((t) => `small: ${t}`), ...structure]) {
+                said.add(`${name} at ${width}${tail}: ${line}`);
+              }
+              await tab.screenshot({ path: join(out, `${name}-${width}-${skin}-${theme}${tail}.png`), fullPage: width < 640, caret: "initial" });
             }
-            await tab.screenshot({ path: join(out, `${name}-${width}-${skin}-${theme}.png`), fullPage: width < 640, caret: "initial" });
           }
         }
       }

@@ -107,7 +107,7 @@
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-md);
   min-height: var(--target-min);
-  background: var(--color-page);
+  background: var(--color-field-bg);
   color: var(--color-text);
   font-family: var(--font-chat);
   font-size: var(--text-md);

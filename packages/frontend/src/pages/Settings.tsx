@@ -18,6 +18,7 @@ import { TextsPanel } from "../components/settings/TextsPanel";
 import { useTextDrafts } from "../components/settings/useTextDrafts";
 import { Button } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
+import { DESK_LAYOUTS, useDeskLayout, useRail } from "../components/deskLayout";
 import { HOME_LAYOUTS, useHomeLayout } from "../components/homeLayout";
 import { Segmented } from "../components/ui/Segmented";
 import { Switch } from "../components/ui/Switch";
@@ -320,6 +321,9 @@ export function Settings() {
   const { remote } = useRemote();
   const { choice, systemDark, system, setChoice, skin, setSkin, density, setDensity } = useTheme();
   const { layout, setLayout } = useHomeLayout();
+  const desk = useDeskLayout();
+  // Rail or Workbench is picked, but this window is too narrow for the rail: the line under the pick says so.
+  const railShows = useRail();
   return (
     <PageFrame width="reading">
       <PageHead title="Settings">
@@ -342,6 +346,21 @@ export function Settings() {
                 </Button>
               ))}
             </Segmented>
+          </div>
+          {/* The desktop's own: a phone has one layout (docs/changelog/2027-01-01-three-desktop-layouts.md). */}
+          <div className={`${styles.lookField} ${styles.wide} ${styles.deskOnly}`}>
+            <span className={styles.lookLabel}>Layout</span>
+            <Segmented label="Layout" className={styles.themeChoice}>
+              {DESK_LAYOUTS.map((entry) => (
+                <Button key={entry.layout} aria-pressed={desk.layout === entry.layout} onClick={() => desk.setLayout(entry.layout)}>
+                  {entry.label}
+                </Button>
+              ))}
+            </Segmented>
+            <p className={styles.lookHint}>
+              {DESK_LAYOUTS.find((entry) => entry.layout === desk.layout)?.hint}
+              {desk.layout !== "tightened" && !railShows ? " It shows in a wider window: this one keeps the top bar." : null}
+            </p>
           </div>
           <div className={styles.lookField}>
             <span className={styles.lookLabel}>Theme</span>

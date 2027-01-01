@@ -29,6 +29,8 @@ export interface Page {
   on(event: "pageerror" | "console", handler: (what: unknown) => void): void;
   goto(url: string, options: Record<string, unknown>): Promise<unknown>;
   evaluate(script: string): Promise<unknown>;
+  /** Runs in every page the tab opens from now on, before the page's own scripts: the look tool keeps a Settings choice with it. */
+  addInitScript(script: string): Promise<unknown>;
   setViewportSize(size: { width: number; height: number }): Promise<void>;
   waitForTimeout(ms: number): Promise<void>;
   screenshot(options: Record<string, unknown>): Promise<Buffer>;

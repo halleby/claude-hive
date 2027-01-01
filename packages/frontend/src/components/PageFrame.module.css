@@ -24,8 +24,15 @@
   max-width: var(--page-max-width);
 }
 
+/* A reading page stands in the same frame, so its title starts at the same left edge as every page's: what is in it
+   keeps the reading width (docs/changelog/2027-01-01-three-desktop-layouts.md) */
 .main[data-width="reading"] {
-  max-width: calc(var(--page-reading-width) + 2 * var(--page-gutter));
+  max-width: var(--page-max-width);
+}
+
+.main[data-width="reading"] > * {
+  width: 100%;
+  max-width: var(--page-reading-width);
 }
 
 .page[data-fill] > .main {
@@ -51,7 +58,7 @@
 .title {
   min-width: 0;
   font-family: var(--font-head);
-  font-size: var(--text-2xl);
+  font-size: var(--text-3xl);
   font-weight: var(--weight-head);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;

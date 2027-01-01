@@ -29,6 +29,8 @@ interface Props {
    * box in the needs-you colours, with no hand.
    */
   icons?: boolean;
+  /** In the rail, which stands before the page's own title: the name is no heading there. */
+  plain?: boolean;
   /** The grip that moves the project; left out while the column shows fewer than two projects. */
   grip?: HeadingGrip;
   /** The toggle that folds the project's cards away under the heading; left out where Home lists no cards under it. */
@@ -70,7 +72,7 @@ export interface HeadingGrip {
  * gutter left of the mark and moves the project (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md,
  * Project order).
  */
-export function HomeProjectHeading({ project, chats, ideas, size = "heading", icons = false, grip, fold }: Props) {
+export function HomeProjectHeading({ project, chats, ideas, size = "heading", icons = false, plain = false, grip, fold }: Props) {
   const { asking, replied, label } = chatButtonState(chats);
   const lastId = useLastChat(project.id);
   const buttons = size === "lead" ? "md" : "sm";
@@ -97,7 +99,7 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", ic
           name is the project's name alone. */}
       <div className={styles.title} data-size={size}>
         <ProjectMarkPicker project={project} size={size === "row" ? "sm" : "lg"} />
-        <h3 className={styles.name}>{project.name}</h3>
+        {plain ? <span className={styles.name}>{project.name}</span> : <h3 className={styles.name}>{project.name}</h3>}
       </div>
       <span className={styles.actions}>
         <ButtonLink
@@ -110,7 +112,7 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", ic
           aria-label={label ?? (icons ? "Chat" : undefined)}
           title={label ?? (icons ? "Chat" : undefined)}
         >
-          {icons ? <Icon name="navigation.chat" size="xl" /> : "Chat"}
+          {icons ? <Icon name="navigation.chat" size={plain ? undefined : "xl"} /> : "Chat"}
           {replied ? <UnreadDot /> : null}
         </ButtonLink>
         <ButtonLink
@@ -121,7 +123,7 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", ic
           aria-label={ideas > 0 ? `Ideas, ${ideas}` : icons ? "Ideas" : undefined}
           title={icons ? "Ideas" : undefined}
         >
-          {icons ? <Icon name="navigation.ideas" size="xl" /> : "Ideas"}
+          {icons ? <Icon name="navigation.ideas" size={plain ? undefined : "xl"} /> : "Ideas"}
           {/* By status's row keeps a slot for the figure, so Chat doesn't move with the count */}
           {ideas > 0 || size === "row" ? <span className={styles.count}>{ideas > 0 ? ideas : null}</span> : null}
         </ButtonLink>
