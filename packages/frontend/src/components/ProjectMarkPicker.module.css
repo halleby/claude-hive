@@ -79,8 +79,21 @@
     top: calc(anchor(bottom) + var(--space-1));
     left: anchor(left);
     margin: 0;
-    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline,
+      --mark-picker-in-window,
+      --mark-picker-in-window flip-inline;
   }
+}
+
+/* A mark in the middle of a low window has room for the picker neither under it nor above it, and a popover past the
+   window's edge can't be scrolled to. The picker then stands at the window's foot, over the mark, so Save and Cancel
+   stay in reach. */
+@position-try --mark-picker-in-window {
+  top: auto;
+  bottom: var(--space-3);
 }
 
 /* Head, choices, then the two buttons: one form, so Enter in it presses Save. */

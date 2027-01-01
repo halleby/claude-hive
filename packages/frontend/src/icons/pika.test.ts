@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import gitignore from "../../../../.gitignore?raw";
 import { PROJECT_ICONS } from "@hive/shared";
-import { clean, layerAlone, projectPick, twoTone } from "../../../../scripts/pika-icons.mjs";
+import { clean, layerAlone, lineBody, projectBody, projectPick, styleFile, STYLES, twoTone } from "../../../../scripts/pika-icons.mjs";
 import pika from "./pika.json";
 import icons from "./icons.json";
 import projectInk from "./projectInk.json";
@@ -262,5 +262,40 @@ describe("scripts/pika-icons.mjs twoTone()", () => {
     expect(() => twoTone(drawing(`${square}<script>alert(1)</script>`), true)).toThrow(/<script>/);
     expect(() => twoTone(drawing(`${square}<path stroke="#ff0000" d="M0 0"/>`), true)).toThrow(/stroke="#ff0000"/);
     expect(() => twoTone(drawing(`${square}<path onload="alert(1)" d="M0 0"/>`), true)).toThrow(/onload/);
+  });
+});
+
+describe("scripts/pika-icons.mjs in Pikaicons' five styles", () => {
+  const DETAIL = "var(--icon-detail, currentColor)";
+  const fill = `<path fill="currentColor" d="M2 2h20v20H2z" opacity=".28"/>`;
+  const outline = `<path ${STROKE} d="M2 2h20v20H2z"/>`;
+
+  it("names a drawing's file by its style: the stroke style has the bare name", () => {
+    expect(STYLES).toEqual(["stroke", "solid", "duo-stroke", "duo-solid", "contrast"]);
+    expect(styleFile("hammer", "stroke")).toBe("hammer");
+    expect(styleFile("hammer", "duo-solid")).toBe("hammer-duo-solid");
+  });
+
+  it("keeps a line icon's second tone as Pikaicons' own opacity, since ui/Icon draws it in the text's colour", () => {
+    expect(lineBody(drawing(`${fill}\n  ${outline}`))).toBe(
+      `<path fill="currentColor" d="M2 2h20v20H2z" opacity=".28"/><path ${STROKE} d="M2 2h20v20H2z" fill="none"/>`,
+    );
+  });
+
+  it("draws a project icon in one tone in stroke and solid", () => {
+    const out = projectBody(drawing(outline), "stroke", false);
+    expect(out).toBe(`<path ${STROKE} d="M2 2h20v20H2z" fill="none"/>`);
+    expect(projectBody(drawing(`<path fill="currentColor" d="M2 2h20v20H2z"/>`), "solid", true)).not.toContain(DETAIL);
+  });
+
+  it("keeps the outline as the shape in contrast, whichever layer has more ink", () => {
+    const out = projectBody(drawing(`${fill}\n  ${outline}`), "contrast", true);
+    expect(out).toContain(`<path fill="${DETAIL}" d="M2 2h20v20H2z"/>`);
+    expect(out).toContain(`<path stroke="currentColor"`);
+  });
+
+  it("makes the layer with more ink the shape in the duo styles", () => {
+    expect(projectBody(drawing(`${fill}\n  ${outline}`), "duo-solid", true)).toContain(`<path fill="currentColor" d="M2 2h20v20H2z"/>`);
+    expect(projectBody(drawing(`${fill}\n  ${outline}`), "duo-stroke", false)).toContain(`<path fill="${DETAIL}" d="M2 2h20v20H2z"/>`);
   });
 });

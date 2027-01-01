@@ -1,6 +1,7 @@
 {
   "about": "Which Pikaicons drawing stands for each line icon on a computer that has them (README.md, 'Pikaicons on your own computer'). In icons, each key is a file in svg/ and each value Pikaicons' own name for an icon, in its stroke style. In ids, each key is one id of icons.json that gets a drawing of its own, where the ids that share its file should not all look the same. Names only: the drawings are never in this repo. scripts/pika-icons.mjs reads this file and writes the git-ignored folder pika/. In projects, each key is the id of a project icon, a file in projects/, and each value Pikaicons' name for its drawing, in the duo solid style, or in another where the value says so (name:duo-stroke). keptProjects lists the project icons that stay as projects/ draws them. A project icon in neither is left out of the picker on a computer that has the drawings.",
   "ids": {
+    "navigation.computer": "monitor-01",
     "navigation.next": "list-number"
   },
   "icons": {

@@ -1,6 +1,7 @@
 import { useId, useMemo } from "react";
 import type { ProjectColor, ProjectIcon } from "@hive/shared";
-import { projectIcon } from "../../icons/icons";
+import { styledProjectIcon } from "../../icons/icons";
+import { useIconStyleSet, type IconStyleSet } from "../../icons/iconStyle";
 import { withUniqueIds } from "./Icon";
 import styles from "./ProjectMark.module.css";
 
@@ -21,8 +22,8 @@ interface Props {
  * The icon's drawing, moved left by its ink edge for `"start"`: the edge scripts/size-project-icons.mjs measured, in
  * the 16 units of its file. An icon this page doesn't know takes the folder's edge, as it takes its drawing.
  */
-function placedMarkup(icon: string, ink: "start" | "centre"): string {
-  const { markup, left } = projectIcon(icon);
+function placedMarkup(icon: string, ink: "start" | "centre", set: IconStyleSet | null): string {
+  const { markup, left } = styledProjectIcon(icon, set);
   if (ink === "centre") return markup;
   return `<g transform="translate(${-left} 0)">${markup}</g>`;
 }
@@ -35,7 +36,9 @@ function placedMarkup(icon: string, ink: "start" | "centre"): string {
  */
 export function ProjectMark({ color, icon, size = "lg", ink = "start", className }: Props) {
   const suffix = useId().replace(/[^A-Za-z0-9_-]/g, "");
-  const html = useMemo(() => ({ __html: withUniqueIds(placedMarkup(icon, ink), suffix) }), [icon, ink, suffix]);
+  // The style Settings' Icon style picked, where this computer has its set: else the icon as it always was
+  const set = useIconStyleSet();
+  const html = useMemo(() => ({ __html: withUniqueIds(placedMarkup(icon, ink, set), suffix) }), [icon, ink, set, suffix]);
   return (
     <span
       className={[styles.mark, className].filter(Boolean).join(" ")}

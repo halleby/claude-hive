@@ -1,5 +1,6 @@
 import { useId, useMemo } from "react";
-import { iconMarkup, type IconName } from "../../icons/icons";
+import { styledIconMarkup, type IconName } from "../../icons/icons";
+import { useIconStyleSet } from "../../icons/iconStyle";
 import styles from "./Icon.module.css";
 
 interface Props {
@@ -29,7 +30,9 @@ export function withUniqueIds(markup: string, suffix: string): string {
 export function Icon({ name, size = "lg", className }: Props) {
   // React's ids carry characters that don't belong in a url(#…)
   const suffix = useId().replace(/[^A-Za-z0-9_-]/g, "");
-  const html = useMemo(() => ({ __html: withUniqueIds(iconMarkup(name), suffix) }), [name, suffix]);
+  // The style Settings' Icon style picked, where this computer has its set: else the icon as it always was
+  const set = useIconStyleSet();
+  const html = useMemo(() => ({ __html: withUniqueIds(styledIconMarkup(name, set), suffix) }), [name, set, suffix]);
   return (
     <svg
       className={[styles.icon, className].filter(Boolean).join(" ")}
@@ -39,7 +42,8 @@ export function Icon({ name, size = "lg", className }: Props) {
       data-size={size}
       data-icon={name}
       // The repo's own icon files, inlined at build time; icons.test.ts limits what they may hold. Where this computer
-      // has a drawing of its own in icons/pika/, that is inlined instead; scripts/pika-icons.mjs checks it the same way
+      // has a drawing of its own in icons/pika/, that is inlined instead; scripts/pika-icons.mjs checks it the same
+      // way, and the sets of icons/pika/styles/ too
       dangerouslySetInnerHTML={html}
     />
   );

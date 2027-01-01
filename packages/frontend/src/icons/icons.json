@@ -59,6 +59,7 @@
     "board": "kanban",
     "next": "list-ordered",
     "usage": "gauge",
+    "computer": "gauge",
     "settings": "settings",
     "projects": "folder-git",
     "adb": "smartphone",

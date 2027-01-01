@@ -19,6 +19,7 @@ import { useTextDrafts } from "../components/settings/useTextDrafts";
 import { Button } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
 import { DESK_LAYOUTS, useDeskLayout, useRail } from "../components/deskLayout";
+import { availableIconStyles, useIconStyle } from "../icons/iconStyle";
 import { HOME_LAYOUTS, useHomeLayout } from "../components/homeLayout";
 import { Segmented } from "../components/ui/Segmented";
 import { Switch } from "../components/ui/Switch";
@@ -322,6 +323,7 @@ export function Settings() {
   const { choice, systemDark, system, setChoice, skin, setSkin, density, setDensity } = useTheme();
   const { layout, setLayout } = useHomeLayout();
   const desk = useDeskLayout();
+  const icons = useIconStyle();
   // Rail or Workbench is picked, but this window is too narrow for the rail: the line under the pick says so.
   const railShows = useRail();
   // Workbench draws Home its own way, so List or One at a time changes nothing while it shows.
@@ -408,6 +410,20 @@ export function Settings() {
               Kept in this browser, so your phone can have its own.
             </p>
           </div>
+          {/* Only on a computer that has Pikaicons' styles (docs/changelog/2027-01-01-icon-style-choice.md). */}
+          {availableIconStyles.length > 0 ? (
+            <div className={`${styles.lookField} ${styles.wide}`}>
+              <span className={styles.lookLabel}>Icon style</span>
+              <Segmented label="Icon style" className={`${styles.themeChoice} ${styles.stackOnPhone}`}>
+                {availableIconStyles.map((entry) => (
+                  <Button key={entry.style} aria-pressed={icons.style === entry.style} onClick={() => icons.setStyle(entry.style)}>
+                    {entry.label}
+                  </Button>
+                ))}
+              </Segmented>
+              <p className={styles.lookHint}>{availableIconStyles.find((entry) => entry.style === icons.style)?.hint}</p>
+            </div>
+          ) : null}
           <CardStateField />
         </div>
       </Panel>

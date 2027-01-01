@@ -18,3 +18,16 @@ export function layerAlone(source: string, pale: boolean): string;
 
 /** A project icon's pick in pika.json, `name` or `name:style`. Throws for what is no name, or a style with one tone. */
 export function projectPick(pick: string): { name: string; style: string; file: string; show: string };
+
+/** Pikaicons' five styles, and the file that holds a name's drawing in each: `<name>` is the stroke style. */
+export const STYLES: readonly string[];
+export function styleFile(name: string, style: string): string;
+
+/** A line icon's inside in any style, as ui/Icon inlines it: a second tone keeps Pikaicons' own opacity. */
+export function lineBody(source: string): string;
+
+/**
+ * A project icon's inside in one style, in its 24 units: one tone in stroke and solid, the layer with more ink as the
+ * shape in the duo styles (`paleIsShape`), and the outline as the shape in contrast.
+ */
+export function projectBody(source: string, style: string, paleIsShape: boolean): string;

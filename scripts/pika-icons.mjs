@@ -21,6 +21,10 @@
 // Chrome, and pika/projects/ink.json holds each one's ink edge, as projectInk.json does for projects/. Under
 // `keptProjects`, pika.json names the project icons that stay as projects/ draws them: their files are copied as they
 // are, so the picker here still offers them.
+//
+// pika/styles/<style>.json holds every icon again in one of Pikaicons' five styles, for Settings' Icon style: the line
+// icons by the names pika/ gives them, and the project icons sized and with their ink edge. An icon Pikaicons hasn't
+// drawn in a style is left out of that style's file, and the page then draws it as it does without the choice.
 import { execSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -165,6 +169,26 @@ export function layerAlone(source, pale) {
   return withoutEmptyGroups(inside(source, (isPale) => (isPale === pale ? '#000' : null)).body);
 }
 
+/** Pikaicons' five styles, and the file that holds a name's drawing in each: <name>.svg is the stroke style. */
+export const STYLES = ['stroke', 'solid', 'duo-stroke', 'duo-solid', 'contrast'];
+export const styleFile = (name, style) => (style === 'stroke' ? name : `${name}-${style}`);
+
+/** A line icon's inside in any style, as ui/Icon inlines it: a second tone keeps Pikaicons' own opacity. */
+export function lineBody(source) {
+  return inside(source).body;
+}
+
+/**
+ * A project icon's inside in one style, still in its 24 units. Stroke and solid have one tone, the shape's. The duo
+ * styles have two, the layer with more ink as the shape (`paleIsShape`). Contrast keeps Pikaicons' own roles: its
+ * outline carries the shape, and the pale fill inside it is the detail.
+ */
+export function projectBody(source, style, paleIsShape) {
+  if (style === 'stroke' || style === 'solid') return inside(source).body;
+  if (style === 'contrast') return twoTone(source, false);
+  return twoTone(source, paleIsShape);
+}
+
 /** A project icon's pick in pika.json, `name` or `name:style`, as its name, its style and the file that holds it. */
 export function projectPick(pick) {
   const [name, style = 'duo-solid', ...rest] = pick.split(':');
@@ -233,17 +257,29 @@ async function main() {
   const folders = [...new Set([...given, cache])];
   const find = (name) => folders.map((folder) => join(folder, `${name}.svg`)).find((path) => existsSync(path));
 
-  // Each drawing wanted, by the file that holds it: <name>.svg in the stroke style, <name>-<style>.svg in another
-  const wanted = new Map([
-    ...Object.values(map).map((name) => [name, `${name}:stroke`]),
-    ...projectMap.map(({ file, show }) => [file, show]),
-  ]);
-  const absent = [...wanted].filter(([file]) => !find(file));
+  // Each drawing wanted, by the file that holds it: <name>.svg in the stroke style, <name>-<style>.svg in another.
+  // Every pick is wanted in every style, for Settings' Icon style
+  const wanted = new Map();
+  for (const name of [...Object.values(map), ...projectMap.map((pick) => pick.name)]) {
+    for (const style of STYLES) wanted.set(styleFile(name, style), `${name}:${style}`);
+  }
+  // Pikaicons hasn't drawn every icon in every style: what it said it has none of is kept, and not asked for again
+  const noneFile = join(cache, 'no-such-style.json');
+  const none = new Set(existsSync(noneFile) ? JSON.parse(readFileSync(noneFile, 'utf8')) : []);
+  const absent = [...wanted].filter(([file, show]) => !find(file) && !none.has(show));
   if (values.fetch && !values.check && absent.length) {
     mkdirSync(cache, { recursive: true });
     for (let i = 0; i < absent.length; i += BATCH) {
       const batch = new Map(absent.slice(i, i + BATCH).map(([file, show]) => [show, file]));
-      const answer = pikaicons([...batch.keys()]);
+      let answer = pikaicons([...batch.keys()]);
+      if (answer.error?.code === 'variant_missing') {
+        for (const { name, variant } of answer.error.details?.badVariant ?? []) {
+          none.add(`${name}:${variant}`);
+          batch.delete(`${name}:${variant}`);
+        }
+        writeFileSync(noneFile, `${JSON.stringify([...none].sort(), null, 2)}\n`);
+        answer = batch.size ? pikaicons([...batch.keys()]) : { icons: [] };
+      }
       if (answer.error) {
         throw new Error(`Pikaicons stopped after ${i} of ${absent.length}: ${answer.error.code}: ${answer.error.message} ${answer.error.hint ?? ''}`);
       }
@@ -306,6 +342,93 @@ async function main() {
   }
 
   await projects({ projectMap, kept, projectIds, find, keep, check: values.check });
+  await styleSets({ map, projectMap, kept, find, keep, check: values.check });
+}
+
+/**
+ * Writes pika/styles/<style>.json, one file for each of Pikaicons' styles this computer has drawings in: every line
+ * icon by the name pika/ gives it, and every project icon sized and placed as pika/projects/ has it, with its ink
+ * edge. A kept project icon is the repo's own in every style. A style is written only when it has both line icons and
+ * project icons: half a set would change half the page. `--check` measures nothing.
+ */
+async function styleSets({ map, projectMap, kept, find, keep, check }) {
+  const folder = join(out, 'styles');
+  const sets = Object.fromEntries(STYLES.map((style) => [style, { icons: {}, projects: {} }]));
+  const jobs = [];
+  const refused = [];
+  for (const style of STYLES) {
+    for (const [key, name] of Object.entries(map)) {
+      const path = find(styleFile(name, style));
+      if (!path) continue;
+      try {
+        sets[style].icons[key] = lineBody(readFileSync(path, 'utf8'));
+        if (!check) keep(path, styleFile(name, style));
+      } catch (error) {
+        refused.push(`${key} (${name}:${style}): ${error.message}`);
+      }
+    }
+    for (const pick of projectMap) {
+      const path = find(styleFile(pick.name, style));
+      if (!path) continue;
+      try {
+        const source = readFileSync(path, 'utf8');
+        // Read before Chrome starts, so a file the page couldn't inline is refused here
+        projectBody(source, style, true);
+        jobs.push({ style, id: pick.id, source, path, file: styleFile(pick.name, style) });
+      } catch (error) {
+        refused.push(`${pick.id} (${pick.name}:${style}): ${error.message}`);
+      }
+    }
+  }
+  const whole = STYLES.filter((style) => Object.keys(sets[style].icons).length && jobs.some((job) => job.style === style));
+
+  if (!check && whole.length) {
+    const SCALE = 16 / 24;
+    const in16 = (body) => `<g transform="scale(${SCALE})">${body}</g>`;
+    const duo = jobs.filter((job) => job.style.startsWith('duo-'));
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ channel: 'chrome', headless: true });
+    try {
+      const page = await browser.newPage();
+      // In a duo style, the layer with more ink is the shape
+      const alone = await measure(page, duo.flatMap(({ source }) => [in16(layerAlone(source, true)), in16(layerAlone(source, false))]), { allowEmpty: true });
+      duo.forEach((job, i) => {
+        job.paleIsShape = (alone[2 * i]?.area ?? 0) > (alone[2 * i + 1]?.area ?? 0);
+      });
+      const bodies = jobs.map(({ source, style, paleIsShape }) => projectBody(source, style, paleIsShape ?? false));
+      const black = (body) => body.replaceAll(DETAIL, '#000').replaceAll(SHAPE, '#000');
+      const inks = await measure(page, bodies.map((body) => in16(black(body))));
+      for (const [i, job] of jobs.entries()) {
+        const placed = fix(inks[i]);
+        const matrix = `matrix(${fixed(placed.s * SCALE, 4)} 0 0 ${fixed(placed.s * SCALE, 4)} ${fixed(placed.tx, 3)} ${fixed(placed.ty, 3)})`;
+        sets[job.style].projects[job.id] = { markup: `<g transform="${matrix}">${bodies[i]}</g>`, left: placed.left };
+        keep(job.path, job.file);
+      }
+    } finally {
+      await browser.close();
+    }
+    // A kept icon is the repo's own file in every style, with the edge projectInk.json has for it
+    const repoInk = JSON.parse(readFileSync(join(icons, 'projectInk.json'), 'utf8'));
+    mkdirSync(folder, { recursive: true });
+    for (const style of whole) {
+      for (const id of kept) {
+        const file = readFileSync(join(icons, 'projects', `${id}.svg`), 'utf8');
+        sets[style].projects[id] = { markup: file.replace(/^\s*<svg\b[^>]*>/, '').replace(/<\/svg>\s*$/, ''), left: repoInk[id] ?? 0 };
+      }
+      writeFileSync(join(folder, `${style}.json`), `${JSON.stringify(sets[style])}\n`);
+    }
+  }
+  // A style with no drawings any more would go on being offered
+  const stale = existsSync(folder) ? readdirSync(folder).filter((entry) => entry.endsWith('.json') && !whole.includes(entry.replace(/\.json$/, ''))) : [];
+  if (!check) for (const entry of stale) rmSync(join(folder, entry));
+
+  const count = (style) => `${style} (${Object.keys(sets[style].icons).length} line icons, ${jobs.filter((job) => job.style === style).length} project icons)`;
+  console.log(whole.length ? `${check ? 'would write' : 'wrote'} ${whole.length} styles in ${folder}: ${whole.map(count).join(', ')}` : `no style has both line icons and project icons, so ${folder} holds none`);
+  if (stale.length) console.log(`${check ? 'would remove' : 'removed'}: ${stale.join(', ')}`);
+  if (refused.length) {
+    console.log(`refused, so the style leaves it out:\n  ${refused.join('\n  ')}`);
+    process.exitCode = 1;
+  }
 }
 
 /**

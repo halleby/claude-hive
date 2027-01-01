@@ -88,6 +88,25 @@ The same script writes `pika/projects/<id>.svg`, which the page draws in place o
   until you pick another. A fresh clone has no folder and offers all of `PROJECT_ICONS`, as the tests always do.
 - **The script needs Chrome and `playwright-core`** for the project icons only; `--check` measures nothing.
 
+### The five styles
+
+Pikaicons draws its icons in five styles: stroke, solid, duo stroke, duo solid and contrast. Settings' **Icon style**
+picks one for every icon, or Standard, which is the page without the choice: the line icons in stroke and the project
+icons in duo solid.
+
+- **`pika/styles/<style>.json` holds every icon in one style:** the line icons by the names `pika/` gives them, and the
+  project icons sized, placed and with their ink edge. The script writes the five files from `<name>-<style>.svg`
+  (`<name>.svg` is the stroke style), and `--fetch` fetches each pick in every style.
+- **Pikaicons hasn't drawn every icon in every style.** A chevron has a stroke drawing only. Such an icon is left out
+  of the style's file, and the page draws it as Standard does. `pika/source/no-such-style.json` keeps what Pikaicons'
+  CLI said it has none of, so a later `--fetch` doesn't ask again.
+- **A line icon's second tone keeps Pikaicons' own opacity,** since `ui/Icon` draws in the text's colour. A project
+  icon's second tone is `--icon-detail`: in the duo styles the layer with more ink is the shape, and in contrast the
+  outline is. Stroke and solid have one tone.
+- **The page fetches a style's file when the style is first picked** (`icons/iconStyle.ts`), so the five sets cost
+  nothing until then. The choice shows only where the folder has a set. A kept project icon, Beehive, is `projects/`'s
+  own in every style.
+
 ## Changing or adding a project icon
 
 1. Draw it, or pick a name, with the skill's two-tone style (`~/.claude/skills/kubai-icons/styles/duotone/`), from a copy

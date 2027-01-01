@@ -56,8 +56,8 @@ export function RailLinks() {
         </NavLink>
       ) : null}
       <NavLink to="/computer" className={styles.link}>
-        {/* The gauge: the page is the computer's load. The rail draws usage without it. */}
-        <Icon name="navigation.usage" />
+        {/* Its own id, which shares the gauge's file: a computer with Pikaicons draws a monitor for it (pika.json). */}
+        <Icon name="navigation.computer" />
         <span className={styles.name}>Computer</span>
         {adb && links.length > 0 ? (
           <span className={styles.end}>

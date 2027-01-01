@@ -4,6 +4,7 @@
 // and a project's through ui/ProjectMark, and never import an SVG themselves (icons.test.ts).
 import { PROJECT_ICONS, type Lane, type LaneActionId } from "@hive/shared";
 import icons from "./icons.json";
+import type { IconStyleSet } from "./iconStyle";
 import projectInk from "./projectInk.json";
 
 /** The seven groups of icons.json; `about` is its description, not a group. */
@@ -84,6 +85,30 @@ export function iconMarkup(name: IconName): string {
   return inner;
 }
 
+/**
+ * What an id draws in a style: the set's drawing for the id, then for the id's file. An id this computer draws on its
+ * own, apart from the ids that share its file, never takes the set's drawing of that file: Pikaicons may have the
+ * file's drawing in a style and not the id's, and the id would then look like the others. It stays as it is without
+ * the style.
+ */
+export function pickStyledMarkup(
+  name: string,
+  file: string,
+  styled: Readonly<Record<string, string>>,
+  own: ReadonlyMap<string, string>,
+): string | undefined {
+  return styled[name] ?? (own.has(name) ? undefined : styled[file]);
+}
+
+/**
+ * One icon in the style Settings' Icon style picked: the set's drawing for the id, then for its file, as pika/ names
+ * them. With no set (Standard, or a set still on its way), and for an icon the set leaves out, the icon as
+ * `iconMarkup` draws it.
+ */
+export function styledIconMarkup(name: IconName, set: IconStyleSet | null): string {
+  return (set ? pickStyledMarkup(name, iconFile(name), set.icons, ownMarkup) : undefined) ?? iconMarkup(name);
+}
+
 /** One set of project icons: each id's inner markup, and each id's ink left edge in the 16 units of its file. */
 export interface ProjectIconSet {
   markup: ReadonlyMap<string, string>;
@@ -114,6 +139,14 @@ export function pickProjectIcon(icon: string, own: ProjectIconSet, repo: Project
  */
 export function projectIcon(icon: string): { markup: string; left: number } {
   return pickProjectIcon(icon, ownProjects, repoProjects);
+}
+
+/**
+ * One project icon in the style Settings' Icon style picked, with that drawing's own ink edge. With no set, and for an
+ * icon the set leaves out, the icon as `projectIcon` draws it.
+ */
+export function styledProjectIcon(icon: string, set: IconStyleSet | null): { markup: string; left: number } {
+  return set?.projects[icon] ?? projectIcon(icon);
 }
 
 /** One project icon's inner markup: see `projectIcon`. */
