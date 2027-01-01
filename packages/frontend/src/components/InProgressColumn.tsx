@@ -1,5 +1,6 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from "react";
-import type { NextIdea } from "@hive/shared";
+import type { CardSummary, NextIdea } from "@hive/shared";
+import { cardBadge } from "./cardBadge";
 import { countsOf, useCardsInProgress, type CardsInProgress, type ProgressGroup } from "./cardsInProgress";
 import { FolderHead } from "./FolderHead";
 import { FolderRow } from "./FolderRow";
@@ -63,6 +64,12 @@ function OwnBoard(props: ColumnProps) {
 }
 
 const NONE: ReadonlySet<string> = new Set();
+
+/** A card that waits for you or has stopped: the two states that are lit. */
+const wantsYou = (card: CardSummary) => {
+  const tone = cardBadge(card)?.tone;
+  return tone === "needs-you" || tone === "stopped";
+};
 
 function Column({ board, next, waiting = NONE, inside = false, leads, rail = false }: ColumnProps & { board: CardsInProgress }) {
   const { groups, loaded, error, reorder, saveError } = board;
@@ -148,12 +155,16 @@ function Column({ board, next, waiting = NONE, inside = false, leads, rail = fal
   const projectSection = (item: Extract<ColumnItem, { kind: "project" }>) => {
     const { project, cards: all, ideas, chats } = item.group;
     const grip = move.grip(project.id);
-    const cards = all.filter((card) => !waiting.has(card.id));
+    const shown = all.filter((card) => !waiting.has(card.id));
+    // In the rail a card that wants you comes first in its project, since the rail is where you see it on every page
+    // but Home.
+    const cards = rail ? [...shown.filter(wantsYou), ...shown.filter((card) => !wantsYou(card))] : shown;
     // What the chevron folds away, the Next line with the tiles or the line saying there are none, carries the id it
     // controls.
     const foldable = (
       <div id={`${id}-cards-${project.id}`} className={styles.foldable} hidden={folds.isFolded(project.id)}>
-        {next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
+        {/* Not in the rail: the Next tab stands over the list. */}
+        {!rail && next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
         {all.length === 0 ? (
           <p className={styles.none}>Nothing in progress.</p>
         ) : cards.length === 0 ? null : (
@@ -220,7 +231,17 @@ function Column({ board, next, waiting = NONE, inside = false, leads, rail = fal
   );
 
   return (
-    <aside {...move.columnProps} ref={columnRef} className={styles.column} data-inside={inside || undefined} data-leads={leads ? "" : undefined} data-rail={rail || undefined} aria-labelledby={folder ? folderHeadId : id}>
+    <aside
+      {...move.columnProps}
+      ref={columnRef}
+      className={styles.column}
+      data-inside={inside || undefined}
+      data-leads={leads ? "" : undefined}
+      data-rail={rail || undefined}
+      // In the rail the list's name stands over it, outside the box that scrolls (Header.tsx).
+      aria-labelledby={folder ? folderHeadId : rail ? undefined : id}
+      aria-label={rail && !folder ? "Projects" : undefined}
+    >
       {folder ? (
         <FolderHead
           name={folder.folder.name}
@@ -229,10 +250,9 @@ function Column({ board, next, waiting = NONE, inside = false, leads, rail = fal
           {...countsOf(items.flatMap((item) => (item.kind === "project" ? [item.group] : [])))}
           outside={home.outside}
         />
-      ) : leads ? null : (
+      ) : leads || rail ? null : (
         <div className={styles.heading}>
-          {/* In the rail the column stands before the page's own title, so it is no heading there. */}
-          {rail ? <span id={id} className={styles.title}>Projects</span> : <h2 id={id} className={styles.title}>In progress</h2>}
+          <h2 id={id} className={styles.title}>In progress</h2>
           {loaded && count > 0 ? <span className={styles.count}>{count}</span> : null}
         </div>
       )}

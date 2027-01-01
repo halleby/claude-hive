@@ -54,6 +54,16 @@
   border-radius: var(--radius-pill);
 }
 
+/* In progress with no turn running (a stopped or paused card): the ring in ink, still, where the loader would turn. */
+.item[data-status="in_progress"][data-still] .mark::before {
+  content: "";
+  box-sizing: border-box;
+  width: var(--tick-size);
+  height: var(--tick-size);
+  border: var(--tick-line) solid currentColor;
+  border-radius: var(--radius-pill);
+}
+
 .item[data-status="completed"] {
   color: var(--color-text-muted);
 }

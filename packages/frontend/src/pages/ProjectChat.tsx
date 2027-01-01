@@ -6,17 +6,21 @@ import { PageFrame, PageHead } from "../components/PageFrame";
 import { ProjectChatList } from "../components/ProjectChatList";
 import { ChatFiles } from "../components/ChatFiles";
 import { ProjectChatPane } from "../components/ProjectChatPane";
+import { useProjectFilter } from "../components/projectFilterContext";
 import { useChatFiles } from "../components/useChatFiles";
 import { useProjectChatList } from "../components/useProjectChatList";
 import { useProjectChatLive } from "../components/useProjectChatLive";
 import { useReadWhileInView } from "../components/chatRead";
 import { Button } from "../components/ui/Button";
+import { MarkSlot } from "../components/ui/MarkSlot";
+import { ProjectMark } from "../components/ui/ProjectMark";
 import styles from "./ProjectChat.module.css";
 
 /**
  * A chat with a project (docs/specs/2026-11-28-chat-with-a-project-then-make-it-an-idea.md): the project's chats on the
  * left, and this chat, with the idea's draft form under its log, taking the rest. Without a chat id it is a new chat, made by
- * its first message.
+ * its first message. The page's title says what the page is, "Chat", and the project's mark and name stand under it, as
+ * on the project's Ideas page.
  */
 export function ProjectChat() {
   const { projectId = "", chatId } = useParams();
@@ -55,6 +59,8 @@ export function ProjectChat() {
   }
 
   const projectName = live?.detail.projectName ?? list.projectName;
+  // The project's colour and icon come with the list of every project the page already holds; outside it, the name alone.
+  const project = useProjectFilter().projects.find((p) => p.id === projectId);
   // The pane sees only the chat it shows: for one render after you pick another chat or press New chat, `live` still holds
   // the previous chat, whose question mustn't decide whether the new one takes the cursor.
   const shown = live && live.detail.id === chatId ? live : null;
@@ -63,13 +69,24 @@ export function ProjectChat() {
   return (
     <PageFrame fill>
       <PageHead
-        title={projectName ?? "Project"}
+        title="Chat"
         actions={
           <Button icon="controls.add" onClick={() => navigate(newChatPath)}>
             New chat
           </Button>
         }
-      />
+      >
+        {projectName ? (
+          <p className={styles.project}>
+            {project ? (
+              <MarkSlot size="md">
+                <ProjectMark size="md" color={project.color} icon={project.icon} />
+              </MarkSlot>
+            ) : null}
+            {projectName}
+          </p>
+        ) : null}
+      </PageHead>
       {list.error ? (
         <p className={styles.error} role="alert">
           {list.error}

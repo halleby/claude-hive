@@ -596,7 +596,8 @@
 
 .entry[data-pane] .title {
   font-family: var(--font-head);
-  font-size: var(--text-3xl);
+  /* Workbench's sheet turns it a step down (OneAtATime.module.css): the list pane's title is the page's */
+  font-size: var(--entry-pane-title-size, var(--text-3xl));
   font-weight: var(--weight-head);
 }
 
@@ -636,6 +637,23 @@
 
 .keys {
   margin: 0 auto 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* A key reads as a key, so the hint's words and its keys tell apart */
+.keys kbd {
+  padding: 0 var(--space-1);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* Why the pane's Send is greyed, in front of it */
+.footReason {
+  margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
@@ -804,5 +822,46 @@
     grid-column: 2;
     width: var(--entry-track-width);
     margin-top: var(--space-1);
+  }
+}
+
+/* The pane's question asks a little louder than a chat's: PendingCard reads --question-size. */
+@media (min-width: 40.0625rem) {
+  .entry[data-pane] {
+    --question-size: var(--text-xl);
+  }
+}
+
+/* A sheet wide enough for it (ForYou.module.css makes the list the container): the words lead on the left, and where
+   the card is stands in a column of its own beside them, with the journey under it. So every journey starts at one
+   place, a row is two lines, and the button stands near the words. Narrower, and in compact, the stack above stays. */
+@container (min-width: 56rem) {
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head {
+    grid-template-columns: minmax(0, 1fr) calc(1.5 * var(--entry-track-width));
+    column-gap: var(--space-8);
+    align-items: start;
+  }
+
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head > .title {
+    grid-area: 1 / 1;
+  }
+
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head > .line {
+    grid-area: 2 / 1;
+  }
+
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head > .notes {
+    grid-area: 3 / 1;
+  }
+
+  /* On the title's first line, and the journey on the first line of what the card wants */
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head > .meta {
+    grid-area: 1 / 2;
+    margin-top: calc((var(--text-lg) - var(--text-sm)) * var(--leading-tight) / 2);
+  }
+
+  :global(:root:not([data-density="compact"])) .entry:not([data-pane]) > .head > .track {
+    grid-area: 2 / 2;
+    margin-top: calc((var(--text-md) * var(--leading-body) - var(--slim-track-height)) / 2);
   }
 }

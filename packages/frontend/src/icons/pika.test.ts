@@ -4,10 +4,12 @@
 // safely. Every drawing below is made up here: none is Pikaicons'.
 import { describe, expect, it } from "vitest";
 import gitignore from "../../../../.gitignore?raw";
-import { clean } from "../../../../scripts/pika-icons.mjs";
+import { PROJECT_ICONS } from "@hive/shared";
+import { clean, layerAlone, projectPick, twoTone } from "../../../../scripts/pika-icons.mjs";
 import pika from "./pika.json";
 import icons from "./icons.json";
-import { iconMarkup, innerMarkup, pickMarkup } from "./icons";
+import projectInk from "./projectInk.json";
+import { iconMarkup, innerMarkup, pickMarkup, pickProjectIcon, projectChoices, projectIcon, projectIconChoices, type ProjectIconSet } from "./icons";
 
 const files = import.meta.glob<string>("./svg/*.svg", { query: "?raw", import: "default", eager: true });
 const fileNames = Object.keys(files).map((path) => path.replace(/^\.\/svg\//, "").replace(/\.svg$/, ""));
@@ -35,6 +37,44 @@ describe("pika.json", () => {
   });
 });
 
+describe("pika.json's project icons", () => {
+  const ids = PROJECT_ICONS.map((icon) => icon.id) as string[];
+
+  it("names only ids of PROJECT_ICONS, each with one Pikaicons name and a two-tone style", () => {
+    for (const [id, pick] of Object.entries(pika.projects)) {
+      expect(ids, `pika.json names ${id}`).toContain(id);
+      const { name, style, file } = projectPick(pick);
+      expect(name, id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      expect(["duo-solid", "duo-stroke"], id).toContain(style);
+      expect(file, id).toBe(`${name}-${style}`);
+    }
+  });
+
+  it("gives no two project icons the same drawing", () => {
+    const picks = Object.values(pika.projects);
+    expect(new Set(picks).size).toBe(picks.length);
+  });
+
+  it("keeps only ids of PROJECT_ICONS as the repo draws them, and none that also has a drawing", () => {
+    for (const id of pika.keptProjects) {
+      expect(ids, `pika.json keeps ${id}`).toContain(id);
+      expect(Object.keys(pika.projects), id).not.toContain(id);
+    }
+  });
+
+  it("has a folder, which an id no file has shows on a computer that has the drawings", () => {
+    expect(Object.keys(pika.projects)).toContain("folder");
+  });
+
+  it("refuses a pick that is no name, or names a style with one tone", () => {
+    expect(projectPick("rocket-ship")).toEqual({ name: "rocket-ship", style: "duo-solid", file: "rocket-ship-duo-solid", show: "rocket-ship:duo-solid" });
+    expect(projectPick("atom:duo-stroke").file).toBe("atom-duo-stroke");
+    expect(() => projectPick("atom:stroke")).toThrow(/no two tones/);
+    expect(() => projectPick("atom:duo-solid:more")).toThrow(/not a name/);
+    expect(() => projectPick("atom; rm -rf")).toThrow(/not a name/);
+  });
+});
+
 describe("pika/", () => {
   it("is git-ignored, so a paid drawing can't be committed by accident", () => {
     expect(gitignore.split(/\r?\n/)).toContain("packages/frontend/src/icons/pika/");
@@ -43,6 +83,49 @@ describe("pika/", () => {
   it("is never read by the tests: an icon is svg/'s, with the folder and without it", () => {
     expect(iconMarkup("lanes.build")).toBe(innerMarkup(files["./svg/hammer.svg"]!));
     expect(iconMarkup("navigation.menu")).toBe(innerMarkup(files["./svg/menu.svg"]!));
+  });
+});
+
+describe("the project icons with drawings of this computer's own", () => {
+  const repo: ProjectIconSet = {
+    markup: new Map([["folder", "<path d='repo folder'/>"], ["bee", "<path d='repo bee'/>"], ["cat", "<path d='repo cat'/>"]]),
+    ink: { folder: 1, bee: 2, cat: 3 },
+  };
+  const own: ProjectIconSet = {
+    markup: new Map([["folder", "<path d='own folder'/>"], ["cat", "<path d='own cat'/>"]]),
+    ink: { folder: 0.5, cat: 0.25 },
+  };
+  const none: ProjectIconSet = { markup: new Map(), ink: {} };
+
+  it("draws the repo's file, and its folder for an id no file has, on a computer without them", () => {
+    expect(pickProjectIcon("bee", none, repo)).toEqual({ markup: "<path d='repo bee'/>", left: 2 });
+    expect(pickProjectIcon("unicorn", none, repo)).toEqual({ markup: "<path d='repo folder'/>", left: 1 });
+  });
+
+  it("draws its own drawing with its own ink edge, never the other set's", () => {
+    expect(pickProjectIcon("cat", own, repo)).toEqual({ markup: "<path d='own cat'/>", left: 0.25 });
+  });
+
+  it("keeps the repo's file for an id it has no drawing for, with the repo's edge, so two such projects differ", () => {
+    expect(pickProjectIcon("bee", own, repo)).toEqual({ markup: "<path d='repo bee'/>", left: 2 });
+  });
+
+  it("shows its own folder for an id no file has, and the repo's when it has no folder either", () => {
+    expect(pickProjectIcon("unicorn", own, repo)).toEqual({ markup: "<path d='own folder'/>", left: 0.5 });
+    const noFolder: ProjectIconSet = { markup: new Map([["cat", "<path d='own cat'/>"]]), ink: {} };
+    expect(pickProjectIcon("unicorn", noFolder, repo)).toEqual({ markup: "<path d='repo folder'/>", left: 1 });
+    expect(pickProjectIcon("cat", noFolder, repo)).toEqual({ markup: "<path d='own cat'/>", left: 0 });
+  });
+
+  it("offers every icon without drawings of its own, and only the ones it draws with them, in PROJECT_ICONS' order", () => {
+    expect(projectChoices(none)).toEqual(PROJECT_ICONS);
+    const set: ProjectIconSet = { markup: new Map([["folder", ""], ["cat", ""], ["anchor", ""]]), ink: {} };
+    expect(projectChoices(set).map((choice) => choice.id)).toEqual(["anchor", "cat", "folder"]);
+  });
+
+  it("is never read by the tests: a project icon is projects/'s, and the picker offers them all", () => {
+    expect(projectIconChoices).toEqual(PROJECT_ICONS);
+    expect(projectIcon("anchor").left).toBe(projectInk.anchor);
   });
 });
 
@@ -122,5 +205,62 @@ describe("scripts/pika-icons.mjs clean()", () => {
     expect(() => clean(drawing(`<path d="M0 0"/>`, 'viewBox="0 0 16 16"'))).toThrow(/24 × 24/);
     expect(() => clean(`${drawing(`<path d="M0 0"/>`)}<p>more</p>`)).toThrow(/not one <svg>/);
     expect(() => clean(drawing(""))).toThrow(/empty/);
+  });
+});
+
+describe("scripts/pika-icons.mjs twoTone()", () => {
+  const DETAIL = "var(--icon-detail, currentColor)";
+  // A pale square under a line, as Pikaicons' duo solid style writes it: the pale layer is marked by its opacity
+  const square = `<path fill="currentColor" d="M2 2h20v20H2z" opacity=".28"/>`;
+  const line = `<path ${STROKE} d="M5 12h14"/>`;
+
+  it("draws the pale layer as the shape and the rest as its details, or the other way round, and drops the opacity", () => {
+    expect(twoTone(drawing(`${square}\n  ${line}`), true)).toBe(
+      `<path fill="currentColor" d="M2 2h20v20H2z"/><path stroke="${DETAIL}" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14" fill="none"/>`,
+    );
+    const other = twoTone(drawing(`${square}\n  ${line}`), false);
+    expect(other).toContain(`<path fill="${DETAIL}" d="M2 2h20v20H2z"/>`);
+    expect(other).toContain(`<path stroke="currentColor"`);
+    expect(other).not.toContain("opacity");
+  });
+
+  it("draws the pale layer first, wherever the file has it: there it is see-through, and here it would hide the rest", () => {
+    const out = twoTone(drawing(`${line}\n  ${square}`), true);
+    expect(out.indexOf("M2 2h20v20H2z")).toBeLessThan(out.indexOf("M5 12h14"));
+  });
+
+  it("takes a group's opacity for the shapes inside it, and leaves no empty group behind", () => {
+    const out = twoTone(drawing(`<g fill="currentColor" opacity=".28"><path d="M2 2h9v9H2z"/><path d="M13 13h9v9h-9z"/></g>${line}`), false);
+    expect(out).toBe(
+      `<g fill="${DETAIL}"><path d="M2 2h9v9H2z"/><path d="M13 13h9v9h-9z"/></g>` +
+        `<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14" fill="none"/>`,
+    );
+  });
+
+  it("writes a pale shape's own tone on it where a group that is not pale sets the paint", () => {
+    // The group's currentColor is the other layer's tone: left to it, both layers would be drawn in one tone
+    const out = twoTone(drawing(`<g fill="currentColor"><path d="M2 2h20v20H2z" opacity=".28"/><path d="M5 11h14v2H5z"/></g>`), false);
+    expect(out).toBe(
+      `<g fill="currentColor"><path d="M2 2h20v20H2z" fill="${DETAIL}"/></g><g fill="currentColor"><path d="M5 11h14v2H5z"/></g>`,
+    );
+  });
+
+  it("gives one layer alone, in black, to measure its ink", () => {
+    expect(layerAlone(drawing(`${square}\n  ${line}`), true)).toBe(`<path fill="#000" d="M2 2h20v20H2z"/>`);
+    expect(layerAlone(drawing(`${square}\n  ${line}`), false)).toBe(
+      `<path stroke="#000" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14" fill="none"/>`,
+    );
+  });
+
+  it("refuses a drawing with one layer, and one that holds a clip path", () => {
+    expect(() => twoTone(drawing(line), true)).toThrow(/not two layers/);
+    expect(() => twoTone(drawing(square), true)).toThrow(/not two layers/);
+    expect(() => twoTone(drawing(`<g clip-path="url(#a)">${square}${line}</g><defs><clipPath id="a"><path fill="currentColor" d="M0 0h24v24H0z"/></clipPath></defs>`), true)).toThrow(/clip path/);
+  });
+
+  it("refuses what clean() refuses", () => {
+    expect(() => twoTone(drawing(`${square}<script>alert(1)</script>`), true)).toThrow(/<script>/);
+    expect(() => twoTone(drawing(`${square}<path stroke="#ff0000" d="M0 0"/>`), true)).toThrow(/stroke="#ff0000"/);
+    expect(() => twoTone(drawing(`${square}<path onload="alert(1)" d="M0 0"/>`), true)).toThrow(/onload/);
   });
 });

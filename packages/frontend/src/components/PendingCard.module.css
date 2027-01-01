@@ -76,10 +76,11 @@
   flex-basis: 100%;
 }
 
-/* The question itself, at reading size: the loudest words on the card */
+/* The question itself, at reading size: the loudest words on the card. A place may set its size (--question-size), as
+   Workbench's sheet does. */
 .text {
   font-family: var(--font-chat);
-  font-size: var(--text-read);
+  font-size: var(--question-size, var(--text-read));
   font-weight: var(--weight-semibold);
   line-height: var(--leading-read);
 }
@@ -104,34 +105,118 @@
   gap: var(--space-2);
 }
 
-/* Options with a description: a column of buttons, one width, with each one's words beside it */
+/*
+ * Options with a description, wider than a phone: each option is a row as wide as the card, the height of the reply
+ * box, with its name over its words. The answer is the decision on the page, so it is the biggest thing to press there.
+ * The row has the button's look, and the button's own hit area covers it: the button keeps its label as its name, and
+ * a link in the description stays a link, which it couldn't be inside a button.
+ */
 .optionRows {
-  display: grid;
-  grid-template-columns: fit-content(45%) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .optionRows > li {
-  display: contents;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--control-height-reply);
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-button-bg);
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast);
 }
 
-.optionRows .option {
-  grid-column: 1;
-  justify-content: flex-start;
+.optionRows > li:has(> .option:hover:not(:disabled)) {
+  background: var(--color-button-hover);
+}
+
+/* Picked: the row takes the picked tint and edge, as a picked button does, with the check at its end */
+.optionRows > li:has(> .option[aria-pressed="true"]) {
+  border-color: var(--color-picked-border);
+  background: var(--color-picked-bg);
+}
+
+.optionRows > li:has(> .option:disabled) {
+  opacity: 0.45;
+}
+
+/* The focus ring goes round the row, since the row is what the key presses */
+.optionRows > li:has(> .option:focus-visible) {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* The button inside gives its look to the row: only its words and the picked check are left of it */
+.optionRows > li > .option {
+  justify-content: space-between;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
   text-align: left;
 }
 
+/* A long name wraps inside its row */
+.optionName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.optionRows > li > .option::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+
+.optionRows > li > .option:focus-visible {
+  outline: none;
+}
+
+.optionRows > li > .option:disabled {
+  opacity: 1;
+}
+
 .optionWords {
-  grid-column: 2;
   max-width: var(--measure);
   color: var(--color-text-secondary);
   font-family: var(--font-chat);
   font-size: var(--text-md);
   line-height: var(--leading-body);
+}
+
+/* A link in an option's words stands over the row's hit area, so it still opens */
+.optionWords a {
+  position: relative;
+  z-index: 1;
+}
+
+/* Options with no description, wider than a phone: the same rows, each button as wide as the card */
+@media (min-width: 40.0625rem) {
+  .optionList {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .optionList .option {
+    justify-content: space-between;
+    min-height: var(--control-height-reply);
+    padding: var(--space-3) var(--space-5);
+    text-align: left;
+  }
 }
 
 /* A field: as tall as the buttons beside it, on the page colour */
@@ -145,8 +230,8 @@
   font-family: var(--font-chat);
 }
 
+/* As wide as the options over it */
 .free {
-  max-width: var(--measure);
   padding: 0 var(--space-4);
   font-size: var(--text-base);
   text-overflow: ellipsis;

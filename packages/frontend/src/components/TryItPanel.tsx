@@ -10,6 +10,7 @@ import { Button } from "./ui/Button";
 import { FoldPanel, type SummaryPart } from "./ui/FoldPanel";
 import { Markdown } from "./ui/Markdown";
 import { Panel } from "./ui/Panel";
+import { usePhoneWidth } from "./phone";
 import styles from "./TryItPanel.module.css";
 
 interface Props {
@@ -109,6 +110,8 @@ function TheApp({
   detail: CardDetail;
   onError: (message: string | null) => void;
 }) {
+  // Quiet beside what they act on; a phone keeps them as buttons you can see to press.
+  const quiet = usePhoneWidth() ? undefined : "ghost";
   // The result takes the place of "Nothing to run": it says what this card delivers and where it goes.
   const hasResult = !!detail.result;
   const setup = detail.setup;
@@ -157,7 +160,8 @@ function TheApp({
             {apps.map((app, i) => (
               <div key={`${i}:${app.what}`} className={styles.command}>
                 <div className={styles.appHead}>
-                  <span className={styles.what}>{app.what}</span>
+                  {/* One app named "the app" under the heading "The app" would say it twice. */}
+                  {apps.length === 1 && app.what.trim().toLowerCase() === "the app" ? null : <span className={styles.what}>{app.what}</span>}
                   <Badge tone={stateTone[app.state]} size="sm">{stateLabel[app.state]}</Badge>
                   {app.url ? <AppAddress url={app.url} running={app.state === "running"} remote={remote} /> : null}
                 </div>
@@ -176,12 +180,13 @@ function TheApp({
                   Start
                 </Button>
               ) : null}
+              {/* Ghost: the app already runs, so these are for the odd time, and Accept in the bar stays the one lead. */}
               {canStop ? (
-                <Button compact onClick={() => call(api.appStop)}>
+                <Button compact variant={quiet} onClick={() => call(api.appStop)}>
                   Stop
                 </Button>
               ) : null}
-              <Button compact disabled={paused} title={pausedReason} onClick={() => call(api.appRestart)}>
+              <Button compact variant={quiet} disabled={paused} title={pausedReason} onClick={() => call(api.appRestart)}>
                 Restart
               </Button>
               {paused ? <span className={styles.muted}>{pausedReason}</span> : null}
@@ -373,7 +378,7 @@ export function WorktreeFold({ detail }: { detail: CardDetail }) {
 export function TryItPanel({ detail, guide }: Props) {
   const [error, setError] = useState<string | null>(null);
   return (
-    <Panel title="Try it" data-focus="">
+    <Panel title="Try it" data-focus="" data-names-lane="">
       <div className={styles.panel}>
         <TheApp detail={detail} onError={setError} />
         {detail.result ? (

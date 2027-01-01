@@ -158,9 +158,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* "22:46 – 23:10 · 24 min" is words, so it is in the UI's face; its figures stay tabular */
 .time {
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
@@ -195,18 +195,23 @@
   margin-left: auto;
 }
 
+/* The open visit's facts: one line of plain words, a fact's words in muted ink and its time in ink */
 .facts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-1) var(--space-8);
+  font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
 }
 
-/* A chip's time: mono tabular figures, while its words stay in the UI font. The margin is the gap: the space in the
-   markup collapses in the chip's inline-flex box. */
+.fact {
+  color: var(--color-text-muted);
+}
+
+/* A fact's time: words ("Mon 30 Nov 10:30", "30 min"), so the UI's face, with tabular figures */
 .chipTime {
-  margin-inline-start: var(--space-1);
-  font-family: var(--font-mono);
+  color: var(--color-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -460,11 +465,80 @@
   color: var(--color-text-muted);
 }
 
+/* A count of tokens: mono tabular figures */
 .figure {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  /* A time stays whole ("1 h 20 min"); on a narrow screen the table scrolls instead */
   white-space: nowrap;
+}
+
+/* A time is words, so it is in the UI's face with tabular figures. It stays whole ("1 h 20 min"); on a narrow screen
+   the table scrolls instead */
+.duration {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* What the table doesn't say, under it */
+.timeNotes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Wider than a phone. The time table is no wider than its figures need, with room between its columns, so a lane's
+   name and its figures read as one row; the visit's panel is the box, so its sessions and tokens stand in it under a
+   hairline, with no box of their own. */
+@media (min-width: 40.0625rem) {
+  .timeTable {
+    width: auto;
+  }
+
+  .timeTable tbody th,
+  .timeTable thead th:first-child {
+    min-width: var(--lane-width);
+    padding-left: 0;
+  }
+
+  .timeTable td,
+  .timeTable thead th:not(:first-child) {
+    padding-left: var(--space-8);
+  }
+
+  .links {
+    padding: var(--space-4) 0 0;
+    border: 0;
+    border-top: var(--border-width) solid var(--color-border);
+    border-radius: 0;
+    background: none;
+  }
+}
+
+/* A window wide enough: the notes stand beside the table, so the visits start sooner. The size line keeps the row over
+   both. */
+@media (min-width: 80.0625rem) {
+  .timeBody {
+    flex-flow: row wrap;
+    align-items: flex-start;
+    gap: var(--space-4) var(--space-8);
+  }
+
+  /* The whole row, whatever its own measure, so the table starts the next one */
+  .sizeLine {
+    flex: 0 0 100%;
+    max-width: none;
+  }
+
+  .timeScroll {
+    flex: none;
+    max-width: 100%;
+  }
+
+  .timeNotes {
+    flex: 1 1 var(--lane-width);
+    max-width: var(--measure);
+    padding-top: var(--space-2);
+  }
 }
 
 .timeScroll {
@@ -522,7 +596,8 @@
     font-weight: var(--weight-regular);
   }
 
-  .figure {
+  .figure,
+  .duration {
     white-space: normal;
   }
 }

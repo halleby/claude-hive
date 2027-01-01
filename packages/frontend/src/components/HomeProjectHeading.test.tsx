@@ -146,7 +146,7 @@ describe("HomeProjectHeading", () => {
 
   describe("the mark", () => {
     // docs/changelog/2026-12-06-home-headings-open-the-mark-picker.md
-    it("opens the project's Color and Icon picker, where a pick saves at once, and Esc gives the cursor back", async () => {
+    it("opens the project's Color and Icon picker, where Save stores a pick, and Esc gives the cursor back", async () => {
       const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, color: "pink" });
       show();
       const button = screen.getByRole("button", { name: "Color and icon of flux" });
@@ -157,10 +157,14 @@ describe("HomeProjectHeading", () => {
       expect(within(picker).getByRole("radio", { name: "Teal" })).toBeChecked();
       expect(within(picker).getByRole("radio", { name: "Anchor" })).toBeChecked();
       await userEvent.click(within(picker).getByRole("radio", { name: "Pink" }));
+      expect(update).not.toHaveBeenCalled();
+      await userEvent.click(within(picker).getByRole("button", { name: "Save" }));
       expect(update).toHaveBeenCalledWith("p1", { color: "pink" });
+      expect(screen.queryByRole("dialog")).toBeNull();
       expect(button.querySelector("[data-project-color]")).toHaveAttribute("data-project-color", "pink");
       // The heading still names only the project.
       expect(screen.getByRole("heading", { level: 3 })).toHaveAccessibleName("flux");
+      await userEvent.click(button);
       await userEvent.keyboard("{Escape}");
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(button).toHaveFocus();

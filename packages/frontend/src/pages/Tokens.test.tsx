@@ -73,7 +73,7 @@ describe("Tokens", () => {
     const total = await screen.findByRole("region", { name: "This card" });
     expect(within(total).getByText("This card")).toBeInTheDocument();
     expect(within(total).getByText(approxDollars(t.dollars))).toBeInTheDocument();
-    expect(within(total).getByText(/2 sessions? ·|3 sessions ·/)).toHaveTextContent("3 sessions · 1 subagent");
+    expect(within(total).getByText(/sessions? ·/)).toHaveTextContent("3 sessions · 1 subagent");
     // The card's figure is the sum of the lanes' figures, as shown.
     // One table with one column head; a tbody per lane, whose first row is the lane's own, with its name as a row header.
     expect(screen.getAllByRole("table")).toHaveLength(2); // the lanes' and the price table in its fold

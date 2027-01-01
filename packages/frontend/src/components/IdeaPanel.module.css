@@ -29,7 +29,15 @@
 
 .actions {
   display: flex;
+  align-items: center;
   gap: var(--space-3);
+}
+
+/* Why Save is greyed, beside it */
+.reason {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
 
 .error {
@@ -50,4 +58,24 @@
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+}
+
+/* Wider than a phone the panel's head is for screen readers only, as it is on a phone (Card.module.css): the lane strip
+   says Ideas, and the field under it is labelled "Idea", so a visible head said it twice. The phone's greyed Save
+   stays as it was, with no line. */
+@media (min-width: 40.0625rem) {
+  .panel > h2:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 40rem) {
+  .reason {
+    display: none;
+  }
 }

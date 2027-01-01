@@ -182,24 +182,29 @@ describe("Projects page", () => {
       expect(tokens).toMatch(/--target-touch:\s*44px;/);
     });
 
-    it("saves a pick at once, and shows the saved color", async () => {
+    it("saves a picked color on Save, and shows the saved color", async () => {
       await show();
       const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, color: "pink" });
       await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Pink" }));
-      expect(update).toHaveBeenCalledWith("p1", { color: "pink" });
       expect(within(panel("flux")).getByRole("radio", { name: "Pink" })).toBeChecked();
+      // Nothing is saved, and the row's mark keeps the stored color, until Save.
+      expect(update).not.toHaveBeenCalled();
+      expect(markButton("flux").querySelector("[data-project-color]")).toHaveAttribute("data-project-color", "blue");
+      await userEvent.click(within(panel("flux")).getByRole("button", { name: "Save" }));
+      expect(update).toHaveBeenCalledWith("p1", { color: "pink" });
       expect(markButton("flux").querySelector("[data-project-color]")).toHaveAttribute("data-project-color", "pink");
     });
 
-    it("shows an error and goes back to the stored color when saving fails", async () => {
+    it("shows an error, keeps the picker open with your pick, and keeps the stored color on the mark when saving fails", async () => {
       await show();
       vi.spyOn(api, "updateProject").mockRejectedValue(new Error("Pick one of the palette's colors."));
       await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Pink" }));
+      await userEvent.click(within(panel("flux")).getByRole("button", { name: "Save" }));
       expect(await within(panel("flux")).findByRole("alert")).toHaveTextContent("Pick one of the palette's colors.");
-      expect(within(panel("flux")).getByRole("radio", { name: "Blue" })).toBeChecked();
-      expect(within(panel("flux")).getByRole("radio", { name: "Pink" })).not.toBeChecked();
+      expect(within(panel("flux")).getByRole("radio", { name: "Pink" })).toBeChecked();
+      expect(markButton("flux").querySelector("[data-project-color]")).toHaveAttribute("data-project-color", "blue");
     });
   });
 
@@ -222,7 +227,6 @@ describe("Projects page", () => {
 
     it("draws every icon in the project's color, a newly picked one at once", async () => {
       await show();
-      vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, color: "aqua" });
       await openPicker("flux");
       const group = within(panel("flux")).getByRole("group", { name: "Icon" });
       const colors = () => [...group.querySelectorAll("label [data-project-color]")].map((mark) => mark.getAttribute("data-project-color"));
@@ -241,63 +245,66 @@ describe("Projects page", () => {
       expect(grid).toContain("overflow-y: auto");
     });
 
-    it("saves a pick at once, and the panel's head mark changes", async () => {
+    it("saves a picked icon on Save, and the panel's head mark changes", async () => {
       await show();
       const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, icon: "bee" });
       expect(headMark().querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
       expect(headMark()).toHaveAttribute("data-size", "lg");
       await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
-      expect(update).toHaveBeenCalledWith("p1", { icon: "bee" });
       expect(within(panel("flux")).getByRole("radio", { name: "Bee" })).toBeChecked();
+      expect(update).not.toHaveBeenCalled();
+      expect(headMark().querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
+      await userEvent.click(within(panel("flux")).getByRole("button", { name: "Save" }));
+      expect(update).toHaveBeenCalledWith("p1", { icon: "bee" });
       expect(headMark().querySelector('svg[data-icon="projects.bee"]')).not.toBeNull();
     });
 
-    it("puts the old icon back and shows an error when saving fails", async () => {
+    it("keeps the old icon on the mark and shows an error when saving fails", async () => {
       await show();
       vi.spyOn(api, "updateProject").mockRejectedValue(new Error("Pick one of the project icons."));
       await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
+      await userEvent.click(within(panel("flux")).getByRole("button", { name: "Save" }));
       expect(await within(panel("flux")).findByRole("alert")).toHaveTextContent("Pick one of the project icons.");
-      expect(within(panel("flux")).getByRole("radio", { name: "Anchor" })).toBeChecked();
-      expect(within(panel("flux")).getByRole("radio", { name: "Bee" })).not.toBeChecked();
+      expect(within(panel("flux")).getByRole("radio", { name: "Bee" })).toBeChecked();
       expect(headMark().querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
     });
 
-    it("says 'Could not change the icon.' when the failure carries no message", async () => {
+    it("says 'Could not save the color and icon.' when the failure carries no message", async () => {
       await show();
       vi.spyOn(api, "updateProject").mockRejectedValue("boom");
       await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
-      expect(await within(panel("flux")).findByRole("alert")).toHaveTextContent("Could not change the icon.");
+      await userEvent.click(within(panel("flux")).getByRole("button", { name: "Save" }));
+      expect(await within(panel("flux")).findByRole("alert")).toHaveTextContent("Could not save the color and icon.");
     });
 
-    it("shows the latest of several quick picks, whatever order their answers come back in", async () => {
+    it("saves only the last of several picks, a color and an icon in one call", async () => {
       await show();
-      const answers: ((p: ProjectSummary) => void)[] = [];
-      vi.spyOn(api, "updateProject").mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+      const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, color: "pink", icon: "cat" });
       await openPicker("flux");
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Cat" }));
-      expect(answers).toHaveLength(2);
-      // The later pick's answer comes first, then the earlier one's: the earlier one is stale and changes nothing.
-      await act(async () => answers[1]!({ ...flux, icon: "cat" }));
-      await act(async () => answers[0]!({ ...flux, icon: "bee" }));
+      await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Pink" }));
+      await userEvent.click(within(panel("flux")).getByRole("button", { name: "Save" }));
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(update).toHaveBeenCalledWith("p1", { color: "pink", icon: "cat" });
       expect(headMark().querySelector('svg[data-icon="projects.cat"]')).not.toBeNull();
-      expect(within(panel("flux")).getByRole("radio", { name: "Cat" })).toBeChecked();
     });
 
-    it("keeps the latest pick on screen while an earlier save ends", async () => {
+    it("keeps what Save stored on the mark until the project it is handed carries it", async () => {
       await show();
-      const answers: ((p: ProjectSummary) => void)[] = [];
-      vi.spyOn(api, "updateProject").mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+      let answer: (p: ProjectSummary) => void = () => {};
+      vi.spyOn(api, "updateProject").mockImplementation(() => new Promise((resolve) => (answer = resolve)));
       await openPicker("flux");
-      await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Bee" }));
       await userEvent.click(within(panel("flux")).getByRole("radio", { name: "Cat" }));
-      await act(async () => answers[0]!({ ...flux, icon: "bee" }));
-      // No flicker back to bee or anchor: cat is still the pending pick.
-      expect(headMark().querySelector('svg[data-icon="projects.cat"]')).not.toBeNull();
-      await act(async () => answers[1]!({ ...flux, icon: "cat" }));
+      await userEvent.click(within(panel("flux")).getByRole("button", { name: "Save" }));
+      // While the save is under way the picker waits, with both buttons greyed.
+      expect(within(panel("flux")).getByRole("button", { name: "Saving…" })).toBeDisabled();
+      expect(within(panel("flux")).getByRole("button", { name: "Cancel" })).toBeDisabled();
+      await act(async () => answer({ ...flux, icon: "cat" }));
+      // No flicker back to anchor: the mark shows the saved icon at once.
       expect(headMark().querySelector('svg[data-icon="projects.cat"]')).not.toBeNull();
     });
 
@@ -765,51 +772,92 @@ describe("Projects page mark picker", () => {
     expect(within(icons).getByRole("radio", { name: "Anchor" })).toBeChecked();
   });
 
-  it("saves a picked color through the update call, and the mark shows it", async () => {
+  it("saves a picked color through the update call on Save, closes, and the mark shows it", async () => {
     await show();
     const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, color: "pink" });
     await userEvent.click(markButton("flux"));
     await userEvent.click(within(picker("flux")).getByRole("radio", { name: "Pink" }));
-    expect(update).toHaveBeenCalledWith("p1", { color: "pink" });
     expect(within(picker("flux")).getByRole("radio", { name: "Pink" })).toBeChecked();
+    // A pick changes the picker's own preview, and keeps the picker open, so the icon can be picked next.
+    expect(within(picker("flux")).getByTestId("picker-preview").querySelector("[data-project-color]")).toHaveAttribute("data-project-color", "pink");
+    expect(within(picker("flux")).getByTestId("picker-preview")).toHaveTextContent("flux");
+    expect(update).not.toHaveBeenCalled();
+    expect(markOf("flux")).toHaveAttribute("data-project-color", "blue");
+    await userEvent.click(within(picker("flux")).getByRole("button", { name: "Save" }));
+    expect(update).toHaveBeenCalledWith("p1", { color: "pink" });
     expect(markOf("flux")).toHaveAttribute("data-project-color", "pink");
-    // Picking keeps the picker open, so the icon can be picked next.
-    expect(picker("flux")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(markButton("flux")).toHaveFocus();
   });
 
-  it("saves a picked icon through the update call, and the mark shows it", async () => {
+  it("saves a picked icon through the update call on Save, and the mark shows it", async () => {
     await show();
     const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, icon: "bee" });
     await userEvent.click(markButton("flux"));
     await userEvent.click(within(picker("flux")).getByRole("radio", { name: "Bee" }));
+    expect(update).not.toHaveBeenCalled();
+    await userEvent.click(within(picker("flux")).getByRole("button", { name: "Save" }));
     expect(update).toHaveBeenCalledWith("p1", { icon: "bee" });
     expect(markOf("flux").querySelector('svg[data-icon="projects.bee"]')).not.toBeNull();
   });
 
-  it("shows a failed save in the picker and puts the stored pick back", async () => {
+  it("saves on Enter, as Save does", async () => {
+    await show();
+    const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, color: "pink" });
+    await userEvent.click(markButton("flux"));
+    await userEvent.click(within(picker("flux")).getByRole("radio", { name: "Pink" }));
+    await userEvent.keyboard("{Enter}");
+    expect(update).toHaveBeenCalledWith("p1", { color: "pink" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("saves nothing on Cancel, on Escape, or on Save with nothing changed", async () => {
+    await show();
+    const update = vi.spyOn(api, "updateProject").mockResolvedValue({ ...flux, color: "pink" });
+    await userEvent.click(markButton("flux"));
+    await userEvent.click(within(picker("flux")).getByRole("radio", { name: "Pink" }));
+    await userEvent.click(within(picker("flux")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(markButton("flux")).toHaveFocus();
+    expect(markOf("flux")).toHaveAttribute("data-project-color", "blue");
+    // Opened again, the picker starts from the stored mark, not from the dropped pick.
+    await userEvent.click(markButton("flux"));
+    expect(within(picker("flux")).getByRole("radio", { name: "Blue" })).toBeChecked();
+    await userEvent.click(within(picker("flux")).getByRole("radio", { name: "Bee" }));
+    await userEvent.keyboard("{Escape}");
+    expect(markOf("flux").querySelector('svg[data-icon="projects.anchor"]')).not.toBeNull();
+    await userEvent.click(markButton("flux"));
+    await userEvent.click(within(picker("flux")).getByRole("button", { name: "Save" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("shows a failed save in the picker, which stays open with your pick", async () => {
     await show();
     vi.spyOn(api, "updateProject").mockRejectedValue(new Error("Pick one of the palette's colors."));
     await userEvent.click(markButton("flux"));
     await userEvent.click(within(picker("flux")).getByRole("radio", { name: "Pink" }));
+    await userEvent.click(within(picker("flux")).getByRole("button", { name: "Save" }));
     expect(await within(picker("flux")).findByRole("alert")).toHaveTextContent("Pick one of the palette's colors.");
-    expect(within(picker("flux")).getByRole("radio", { name: "Blue" })).toBeChecked();
+    expect(within(picker("flux")).getByRole("radio", { name: "Pink" })).toBeChecked();
     expect(markOf("flux")).toHaveAttribute("data-project-color", "blue");
   });
 
-  it("moves within each radio group with the arrow keys, saving each step", async () => {
+  it("moves within each radio group with the arrow keys, picking at each step and saving none", async () => {
     await show();
     const update = vi.spyOn(api, "updateProject").mockImplementation(async (_id, body) => ({ ...flux, ...body }));
     await userEvent.click(markButton("flux"));
     await userEvent.keyboard("{ArrowRight}");
     const next = PROJECT_COLORS[PROJECT_COLORS.findIndex((c) => c.id === flux.color) + 1]!;
     expect(within(picker("flux")).getByRole("radio", { name: next.name })).toHaveFocus();
-    expect(update).toHaveBeenLastCalledWith("p1", { color: next.id });
+    expect(within(picker("flux")).getByRole("radio", { name: next.name })).toBeChecked();
     // Tab goes on to the Icon group, where the arrows move among the icons only.
     await userEvent.tab();
     expect(within(picker("flux")).getByRole("radio", { name: "Anchor" })).toHaveFocus();
     await userEvent.keyboard("{ArrowRight}");
     expect(within(picker("flux")).getByRole("radio", { name: PROJECT_ICONS[1]!.name })).toHaveFocus();
-    expect(update).toHaveBeenLastCalledWith("p1", { icon: PROJECT_ICONS[1]!.id });
+    expect(within(picker("flux")).getByRole("radio", { name: PROJECT_ICONS[1]!.name })).toBeChecked();
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("moves a whole row of icons on Up and Down, as many as the grid draws across", async () => {
@@ -826,15 +874,13 @@ describe("Projects page mark picker", () => {
     await userEvent.keyboard("{ArrowDown}");
     expect(within(picker("flux")).getByRole("radio", { name: PROJECT_ICONS[14]!.name })).toHaveFocus();
     expect(within(picker("flux")).getByRole("radio", { name: PROJECT_ICONS[14]!.name })).toBeChecked();
-    expect(update).toHaveBeenLastCalledWith("p1", { icon: PROJECT_ICONS[14]!.id });
     await userEvent.keyboard("{ArrowUp}");
     expect(within(picker("flux")).getByRole("radio", { name: "Anchor" })).toHaveFocus();
-    expect(update).toHaveBeenLastCalledWith("p1", { icon: "anchor" });
+    expect(within(picker("flux")).getByRole("radio", { name: "Anchor" })).toBeChecked();
     // Up from the top row goes nowhere.
-    const calls = update.mock.calls.length;
     await userEvent.keyboard("{ArrowUp}");
     expect(within(picker("flux")).getByRole("radio", { name: "Anchor" })).toHaveFocus();
-    expect(update).toHaveBeenCalledTimes(calls);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("closes on Escape and gives the cursor back to the mark, leaving an open Remove question open", async () => {

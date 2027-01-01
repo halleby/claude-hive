@@ -110,10 +110,12 @@
 /*
  * A session's bubble reads container properties, so a layout can drop its box: set --bubble-session-bg and
  * --bubble-session-border-color to transparent, --bubble-session-padding to 0, and the size and leading it wants.
+ * --bubble-session-border-width: 0 takes the hairline's own width away too, so the words start at the column's edge.
  * Left unset, each falls back to the bubble's look above.
  */
 .bubble[data-session] {
   padding: var(--bubble-session-padding, var(--space-3) var(--space-5));
+  border-width: var(--bubble-session-border-width, var(--border-width));
   border-color: var(--bubble-session-border-color, var(--color-border));
   background: var(--bubble-session-bg, var(--color-surface-muted));
   font-size: var(--bubble-session-size, var(--text-read));

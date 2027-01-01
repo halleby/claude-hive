@@ -56,10 +56,10 @@ Work this repo owes and hasn't done, noted by Claude, is one file each in `docs/
 
 ## Local files
 
-- `packages/frontend/src/icons/pika/` is git-ignored: this computer's own drawings of the line icons, which the page
-  draws in place of `icons/svg/` where the folder has a file. A worktree needs a copy of the checkout's folder to look
+- `packages/frontend/src/icons/pika/` is git-ignored: this computer's own drawings of the line icons and, in `pika/projects/`,
+  of the project icons, which the page draws in place of `icons/svg/` and `icons/projects/` where the folder has a file. A worktree needs a copy of the checkout's folder to look
   like the checkout. Never commit a file from it, or a mockup, a sheet or a test that inlines one: those take their
-  icons from `icons/svg/`. `packages/frontend/src/icons/README.md` says why.
+  icons from `icons/svg/` and `icons/projects/`. `packages/frontend/src/icons/README.md` says why.
 
 ## Windows
 

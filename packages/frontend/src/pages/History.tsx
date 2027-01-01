@@ -33,7 +33,7 @@ import { CheckView } from "../components/CheckView";
 import { IdeaView } from "../components/IdeaView";
 import { MockupLookBack } from "../components/MockupPanel";
 import { CardBand, ListAndItem, PageFrame, PageHead, PageNote, useTopOnPick } from "../components/PageFrame";
-import { useStackedWidth } from "../components/phone";
+import { usePhoneWidth, useStackedWidth } from "../components/phone";
 import { PlanView } from "../components/PlanView";
 import { Rounds } from "../components/Rounds";
 import { roleName } from "../components/sessionWords";
@@ -49,6 +49,7 @@ import { Icon } from "../components/ui/Icon";
 import { Chip } from "../components/ui/Chip";
 import { Panel } from "../components/ui/Panel";
 import { PanelHead } from "../components/ui/PanelHead";
+import { Segmented } from "../components/ui/Segmented";
 import { PAST_CHAT_TITLE } from "./Card";
 import styles from "./History.module.css";
 
@@ -120,14 +121,23 @@ const timeWord = (entry: VisitEntry, visits: VisitEntry[]) =>
 
 const GONE = /404|not found|no such card/i;
 
+/** A card's own pages, in the order its ⋯ lists them: the way between them in each one's head. */
+const CARD_PAGES = [
+  { path: "history", name: "History" },
+  { path: "sessions", name: "Sessions" },
+  { path: "tokens", name: "Tokens" },
+] as const;
+
 /**
  * A card's lane history: the visits on the left, the open visit on the right
  * (docs/specs/2026-12-01-a-card-s-lane-history-with-times.md). On a stacked page the visits are one screen and a visit
- * another, so a tap always changes what's on screen.
+ * another, so a tap always changes what's on screen. Wider than a phone, the head's actions hold the way to the card's
+ * Sessions and Tokens pages, as links.
  */
 export function History() {
   const { id, visitId } = useParams();
   const stacked = useStackedWidth();
+  const phone = usePhoneWidth();
   useTopOnPick(visitId, stacked);
   const card = useOneAtATime(id, api.card, "Could not read the card.");
   const visits = useOneAtATime(id, api.visits, "Could not read the history.");
@@ -169,11 +179,27 @@ export function History() {
       <PageHead
         title="History"
         actions={
-          showsList ? null : (
-            <ButtonLink icon="navigation.back" to={`/cards/${encodeURIComponent(id ?? "")}/history`}>
-              All visits
-            </ButtonLink>
-          )
+          <>
+            {showsList ? null : (
+              <ButtonLink icon="navigation.back" to={`/cards/${encodeURIComponent(id ?? "")}/history`}>
+                All visits
+              </ButtonLink>
+            )}
+            {phone || !id ? null : (
+              <Segmented label="This card's pages" className={styles.cardPages}>
+                {CARD_PAGES.map((page) => (
+                  <ButtonLink
+                    key={page.path}
+                    compact
+                    to={`/cards/${encodeURIComponent(id)}/${page.path}`}
+                    aria-current={page.path === "history" ? "page" : undefined}
+                  >
+                    {page.name}
+                  </ButtonLink>
+                ))}
+              </Segmented>
+            )}
+          </>
         }
       >
         <CardBand cardId={id} card={detail} />
@@ -212,12 +238,12 @@ export function History() {
 }
 
 const NOT_RECORDED = "Not recorded";
-/** A time cell: its figure in mono tabular numerals, or "Not recorded". */
+/** A time cell: "1 h 20 min" is words, so it is in the UI's face with tabular figures, or "Not recorded". */
 function timeCell(ms: number | null) {
   return ms === null ? (
     <span className={styles.unrecorded}>{NOT_RECORDED}</span>
   ) : (
-    <span className={styles.figure}>{minutesText(ms)}</span>
+    <span className={styles.duration}>{minutesText(ms)}</span>
   );
 }
 
@@ -285,13 +311,16 @@ function TimePanel({ time, sizes, tokens, stats }: { time: CardTime; sizes: Size
             </tbody>
           </table>
         </div>
-        {expected === null ? (
-          <p className={styles.muted}>No {lower} card has landed yet, so there&apos;s nothing to compare with.</p>
-        ) : null}
-        <p className={styles.muted}>
-          The rest of a visit&apos;s stay counts as neither: waits for the plan&apos;s usage limit, the Land on main queue, or the hive
-          being down while the card was working.
-        </p>
+        {/* What the table doesn't say. Beside it in a window wide enough, so the visits start sooner. */}
+        <div className={styles.timeNotes}>
+          {expected === null ? (
+            <p className={styles.muted}>No {lower} card has landed yet, so there&apos;s nothing to compare with.</p>
+          ) : null}
+          <p className={styles.muted}>
+            The rest of a visit&apos;s stay counts as neither: waits for the plan&apos;s usage limit, the Land on main queue, or the hive
+            being down while the card was working.
+          </p>
+        </div>
       </div>
     </Panel>
   );
@@ -410,13 +439,16 @@ function VisitPane({
                 Earlier
               </Button>
             )}
+            {/* Its chevron trails: it points the way the press goes, as Earlier's does in front. */}
             {later ? (
-              <ButtonLink compact icon="controls.later" to={visitHref(cardId, later.id)}>
+              <ButtonLink compact to={visitHref(cardId, later.id)}>
                 Later
+                <Icon name="controls.later" size="lg" />
               </ButtonLink>
             ) : (
-              <Button compact icon="controls.later" disabled>
+              <Button compact disabled>
                 Later
+                <Icon name="controls.later" size="lg" />
               </Button>
             )}
           </span>
@@ -447,8 +479,9 @@ function VisitPane({
 }
 
 /**
- * One of the open visit's chips: its words, then its time in mono tabular figures, then any words after it
- * (docs/specs/2026-12-01-bring-in-martin-s-18-new-commits-in-the.md, History: chips with mono times).
+ * One of the open visit's facts: its words, then its time, then any words after it. They stand as one line of plain
+ * words under the visit's head, each fact's words in muted ink and its time in ink: a fact is nothing to press, so it
+ * has no chip's edge. An amendment is a tag, and keeps its chip at the line's end.
  */
 interface Fact {
   key: string;
@@ -508,25 +541,23 @@ function Facts({ entry, recordedFrom }: { entry: VisitEntry; recordedFrom: strin
         : { key: "waited", words: "Waited for you", time: minutesText(waited) },
     );
   }
-  if (entry.amendment) chips.push({ key: "amendment", words: `Amendment ${entry.amendment}` });
   return (
     <>
       {chips.map((chip) => (
-        <span key={chip.key} className={chip.unrecorded ? styles.unrecorded : undefined}>
-          <Chip>
-            {chip.words}
-            {chip.time ? (
-              <>
-                {" "}
-                <span className={styles.chipTime} data-time="">
-                  {chip.time}
-                </span>
-              </>
-            ) : null}
-            {chip.after ?? null}
-          </Chip>
+        <span key={chip.key} className={chip.unrecorded ? `${styles.fact} ${styles.unrecorded}` : styles.fact}>
+          {chip.words}
+          {chip.time ? (
+            <>
+              {" "}
+              <span className={styles.chipTime} data-time="">
+                {chip.time}
+              </span>
+            </>
+          ) : null}
+          {chip.after ?? null}
         </span>
       ))}
+      {entry.amendment ? <Chip>{`Amendment ${entry.amendment}`}</Chip> : null}
     </>
   );
 }

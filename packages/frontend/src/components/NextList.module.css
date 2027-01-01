@@ -176,3 +176,43 @@
     margin-top: var(--space-2);
   }
 }
+
+/* Wider than a phone an idea's title leads its row, at the size a Home entry's has, from one edge in both panels
+   (docs/changelog/2027-01-01-three-desktop-layouts.md): the place hangs in a gutter both lists keep, and the project
+   stands at the row's end, before the buttons, as quiet as the reason. */
+@media (min-width: 40.0625rem) {
+  .list[data-kind="ideas"],
+  .list[data-kind="suggestions"] {
+    grid-template-columns: [place] 2ch [title] minmax(0, 1fr) [project] fit-content(25%) [buttons] auto [end];
+  }
+
+  .place {
+    grid-column: place / title;
+  }
+
+  .title {
+    grid-column: title / project;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+  }
+
+  .reason,
+  .text,
+  .source,
+  .error {
+    grid-column: title / project;
+  }
+
+  /* Beside the buttons, level with them: an idea's row is two lines, a suggestion's three */
+  .project {
+    grid-column: project / buttons;
+    grid-row: 1 / span 2;
+    align-self: center;
+    justify-self: end;
+  }
+
+  .list[data-kind="suggestions"] .project {
+    grid-row: 1 / span 3;
+  }
+}

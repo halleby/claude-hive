@@ -1,6 +1,6 @@
 // The desktop's layout (docs/changelog/2027-01-01-three-desktop-layouts.md): kept in this browser, written on <html>, and
 // the rail only in a window wide enough for it.
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HiveEvent } from "@hive/shared";
@@ -47,7 +47,7 @@ afterEach(() => {
 
 describe("the desktop's layout", () => {
   it("offers Tightened, Rail and Workbench, and is Tightened until you pick", () => {
-    expect(DESK_LAYOUTS.map((entry) => entry.label)).toEqual(["Tightened", "Rail", "Workbench"]);
+    expect(DESK_LAYOUTS.map((entry) => entry.label)).toEqual(["Top bar", "Rail", "Workbench"]);
     expect(readDeskLayout()).toBe("tightened");
     const { result } = renderHook(() => useDeskLayout());
     expect(result.current.layout).toBe("tightened");
@@ -143,9 +143,15 @@ describe("the header as a rail", () => {
     expect(screen.getByRole("button", { name: "New idea" })).toBeInTheDocument();
     const tabs = screen.getByRole("navigation", { name: "Main" });
     expect(Array.from(tabs.querySelectorAll("a")).map((link) => link.textContent)).toEqual(["Home", "Board", "Next"]);
-    // The projects stand before the page's own title, so their label is no heading.
-    expect(screen.getByText("Projects").tagName).toBe("SPAN");
-    expect(screen.getByRole("button", { name: /^More/ })).toBeInTheDocument();
+    // The projects stand before the page's own title, so their label is no heading: it is the link to the Projects page.
+    expect(screen.getByText("Projects").tagName).toBe("A");
+    expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/projects");
+    expect(screen.queryByRole("heading", { name: "Projects" })).toBeNull();
+    // The rail has no ☰: the pages it held stand at the rail's foot by name.
+    expect(screen.queryByRole("button", { name: /^More/ })).toBeNull();
+    const hive = screen.getByRole("navigation", { name: "The hive" });
+    expect(Array.from(hive.querySelectorAll("a")).map((link) => link.getAttribute("href"))).toEqual(["/settings", "/computer"]);
+    expect(within(hive).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
   });
 
   it("keeps the top bar in Rail while the window is too narrow for the rail", async () => {

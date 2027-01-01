@@ -1,6 +1,7 @@
 import { AutoModeSwitch } from "../components/AutoModeSwitch";
 import { useNext } from "../components/next";
 import { NextList } from "../components/NextList";
+import { usePhoneWidth } from "../components/phone";
 import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { useProjectFilter } from "../components/projectFilterContext";
 import { Button } from "../components/ui/Button";
@@ -19,6 +20,9 @@ export function Next() {
   const { projects, isShown, filtered } = useProjectFilter();
   const { view, rankError, loadError, pressing } = next;
   const line = view ? (rankError ?? view.line) : null;
+  // On the desktop the switch stands in the head, beside the ranking's state, so the first idea stands near the top;
+  // a phone's head has no room for it, and keeps it under the head with its words.
+  const phone = usePhoneWidth();
 
   return (
     <PageFrame width="reading">
@@ -27,6 +31,11 @@ export function Next() {
         actions={
           view ? (
             <>
+              {phone ? null : (
+                <span className={styles.auto}>
+                  <AutoModeSwitch next={next} label="Auto mode" brief />
+                </span>
+              )}
               <span className={styles.state} role="status">
                 <RankState rankedAt={view.rankedAt} ranking={view.ranking} />
               </span>
@@ -43,7 +52,7 @@ export function Next() {
       </PageHead>
       {view ? (
         <>
-          <AutoModeSwitch next={next} label="Auto mode" />
+          {phone ? <AutoModeSwitch next={next} label="Auto mode" /> : null}
           {line ? (
             <p className={styles.line} role="alert">
               {line}

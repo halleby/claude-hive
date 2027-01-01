@@ -154,3 +154,17 @@
     flex: none;
   }
 }
+
+/* Wider than a phone the title reads as a title, in ink, as a Home entry's and a Board line's do: it takes the link's
+   colour when you point at it */
+@media (min-width: 40.0625rem) {
+  .title {
+    color: inherit;
+    text-decoration-line: none;
+  }
+
+  .title:hover {
+    color: var(--color-link);
+    text-decoration-line: underline;
+  }
+}

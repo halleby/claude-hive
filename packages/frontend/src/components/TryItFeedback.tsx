@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useId, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { splitImages, type CardDetail, type LaneActionState } from "@hive/shared";
 import { api } from "../api/client";
 import { useCardCommands } from "./barCommands";
@@ -40,6 +40,7 @@ export function TryItFeedback({ detail, text, setText, tray, boxRef, actions, ca
   const commands = useCardCommands(detail);
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const boxId = useId();
   const reading = detail.turnRunning && detail.sendBack !== null;
   const sendBack = actionOf(actions, "send-back");
   const waiting = busy || editing;
@@ -96,9 +97,11 @@ export function TryItFeedback({ detail, text, setText, tray, boxRef, actions, ca
           {(words) => <p className={styles.feedbackText}>{words}</p>}
         </YourWords>
       ) : (
-        <ImageField tray={tray} disabled={paused}>
+        // The label is the box's name, in sight: a placeholder alone goes with the first word you type.
+        <ImageField tray={tray} disabled={paused} label="What you found" labelClassName={styles.label} htmlFor={boxId}>
           <TextBox
             ref={boxRef}
+            id={boxId}
             className={styles.feedback}
             files={{ source: { cardId: detail.id }, place: "above", className: styles.feedbackSlot }}
             commands={{ ...commands, place: "above" }}

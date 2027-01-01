@@ -65,6 +65,19 @@
             : oldCompact === "on"
               ? "compact"
               : "comfortable";
+        // The rail's own width (deskLayout.ts, readRailWidth and fitRailWidth): inside 14 to 26rem, and never leaving the
+        // page less than 60rem beside it.
+        var rail = null;
+        try {
+          rail = Number(localStorage.getItem("hive.railWidth"));
+        } catch (e) {
+          // The rail keeps its own width.
+        }
+        if (rail >= 14 && rail <= 26) {
+          var rem = parseFloat(getComputedStyle(root).fontSize) || 16;
+          var most = Math.max(14, Math.min(26, window.innerWidth / rem - 60));
+          root.style.setProperty("--desk-rail-width", Math.min(most, rail) + "rem");
+        }
         // data-desk, not data-layout: the card page's columns carry a data-layout of their own.
         root.dataset.desk = layout === "rail" || layout === "workbench" ? layout : "tightened";
       })();

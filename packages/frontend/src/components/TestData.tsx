@@ -5,6 +5,7 @@ import { clockTime } from "./usageTime";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Markdown } from "./ui/Markdown";
+import { usePhoneWidth } from "./phone";
 import styles from "./TestData.module.css";
 
 /** The day only when it isn't today, then the clock. Empty for no or an unreadable time. */
@@ -53,6 +54,7 @@ const NOT_RUN: NonNullable<CardDetail["seed"]> = {
  * in Try it without one, as None prepared.
  */
 export function TestData({ detail }: { detail: CardDetail }) {
+  const phone = usePhoneWidth();
   const seed = detail.seed ?? (detail.lane === "tryit" ? NOT_RUN : null);
   const [error, setError] = useState<string | null>(null);
   // Greyed while its own call runs too, so a second press can't start a second run before the seed says running.
@@ -79,6 +81,7 @@ export function TestData({ detail }: { detail: CardDetail }) {
         {seed.state !== "running" ? (
           <Button
             compact
+            variant={phone ? undefined : "ghost"}
             disabled={busy}
             title="Stops the app, runs the seeder on the data as it is now, and starts the app after."
             onClick={again}

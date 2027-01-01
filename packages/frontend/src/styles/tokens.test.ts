@@ -119,7 +119,7 @@ describe("tokens.css, layer 2: hive's role names", () => {
       ["--color-project-amber", "#c6891c"],
       ["--color-switch-on", "var(--accent)"],
       ["--color-switch-off", "var(--surface-3)"],
-      ["--color-switch-thumb", "var(--knob)"],
+      ["--color-switch-thumb", "var(--color-text-muted)"],
       ["--color-logo", "var(--accent)"],
       ["--color-popover-bg", "var(--surface-1)"],
       ["--shadow-popover", "var(--shadow)"],

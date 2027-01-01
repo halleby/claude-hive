@@ -124,13 +124,14 @@ describe("Sessions", () => {
       feedOf([], { resumable: false, notResumable: "The worktree is gone, and Claude Code files a session under the folder it ran in." }, { id: "s1" }),
     );
     page("/cards/c1/sessions/s1");
-    const line = await screen.findByText(/claude --resume s1 --fork-session/);
-    expect(line).toHaveAttribute("data-unavailable", "true");
-    expect(screen.getAllByRole("button", { name: "Copy" })[1]).toBeDisabled();
-    expect(screen.getAllByRole("button", { name: "Copy" })[0]).toBeEnabled();
+    // The reason stands in the command's place: a command that can't run isn't shown, and neither is its Copy.
     expect(
-      screen.getByText("Can't be resumed: the worktree is gone, and Claude Code files a session under the folder it ran in."),
+      await screen.findByText("Can't be resumed: the worktree is gone, and Claude Code files a session under the folder it ran in."),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/claude --resume s1 --fork-session/)).toBeNull();
+    const copies = screen.getAllByRole("button", { name: "Copy" });
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toBeEnabled();
   });
 
   it("drops Turn running once the refetch says the turn ended", async () => {

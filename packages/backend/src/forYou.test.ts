@@ -759,7 +759,7 @@ describe("Hive.forYou", () => {
     designer.handlers.onSessionCreated();
     await designer.end();
     expect(actionsOf(id)).toEqual([
-      { id: "keep", label: "Good · keep in docs/mockups", primary: true, enabled: false,
+      { id: "keep", label: "Good · keep", primary: true, enabled: false,
         reason: "Keep needs a mockup: the designer hasn't named one yet." },
       { id: "dont-keep", label: "Good · don't keep", primary: false, enabled: true, reason: null },
       { id: "back-to-refine", label: "Back to Refine", primary: false, enabled: true, reason: null },
@@ -792,7 +792,7 @@ describe("Hive.forYou", () => {
     const entry = () => hive.forYou().items.find((i) => i.card.id === id)!;
     expect(entry()).toMatchObject({ kind: "ready", text: "2 versions ready. Pick one, or reply to the designer." });
     expect(entry().actions).toEqual([
-      { id: "keep", label: "Good · keep in docs/mockups", primary: true, enabled: false, reason: "Pick a version first." },
+      { id: "keep", label: "Good · keep", primary: true, enabled: false, reason: "Pick a version first." },
       { id: "dont-keep", label: "Good · don't keep", primary: false, enabled: false, reason: "Pick a version first." },
       { id: "back-to-refine", label: "Back to Refine", primary: false, enabled: true, reason: null },
       { id: "pause", label: "Pause", primary: false, enabled: true, reason: null },

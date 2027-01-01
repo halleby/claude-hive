@@ -1,10 +1,11 @@
+/* A chip says a fact and is nothing to press: a hairline edge, never the strong one a field or a picked option has */
 .chip {
   display: inline-flex;
   align-items: center;
   flex: none;
   min-height: var(--chip-height);
   padding: 0 var(--space-2);
-  border: var(--border-width) solid var(--color-border-strong);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
   font-family: var(--font-label);

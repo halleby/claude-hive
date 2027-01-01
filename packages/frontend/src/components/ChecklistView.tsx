@@ -16,18 +16,27 @@ export function checklistSteps(result: CardResultView | null | undefined) {
 /**
  * The developer's checklist, then each step outside the repo that doesn't run in Build. The steps come from the card's
  * result (`CardDetail.result`), never from the session's task list.
+ *
+ * `running` is whether the developer's turn runs right now. The item in progress has the working loader only then: on
+ * a stopped or paused card it is where the work stands, marked with a still ring in ink, since nothing is working.
  */
-export function ChecklistView({ items, result }: { items: ChecklistItem[]; result?: CardResultView | null }) {
+export function ChecklistView({ items, result, running = true }: { items: ChecklistItem[]; result?: CardResultView | null; running?: boolean }) {
   const steps = checklistSteps(result);
   return (
     <ul className={styles.list}>
       {items.map((item, index) => (
         // A TodoWrite item has no id: keyed apart from task ids, so "1" and the item at index 1 never collide.
-        <li key={item.id !== null ? `id:${item.id}` : `at:${index}`} className={styles.item} data-status={item.status}>
-          {/* The mark: a drawn ring while waiting, the working loader in progress, the accept check when done. */}
+        <li
+          key={item.id !== null ? `id:${item.id}` : `at:${index}`}
+          className={styles.item}
+          data-status={item.status}
+          data-still={item.status === "in_progress" && !running ? "" : undefined}
+        >
+          {/* The mark: a drawn ring while waiting, the working loader in progress (a still ring in ink when no turn
+              runs), the accept check when done. */}
           <span className={styles.mark} aria-hidden="true">
             {item.status === "completed" ? <Icon name="laneActions.accept" size="md" /> : null}
-            {item.status === "in_progress" ? <Icon name="badges.working" size="md" /> : null}
+            {item.status === "in_progress" && running ? <Icon name="badges.working" size="md" /> : null}
           </span>
           <span className={styles.hidden}>{LABELS[item.status]}: </span>
           <span className={styles.text}>{item.text}</span>

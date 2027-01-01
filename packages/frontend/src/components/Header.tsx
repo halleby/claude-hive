@@ -1,10 +1,9 @@
-import { useMemo, useState } from "react";
-import type { NextIdea } from "@hive/shared";
+import { useMemo, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { AdbItem } from "./AdbItem";
 import { CatchingUpLine } from "./CatchingUpLine";
 import { useCardsInProgress } from "./cardsInProgress";
-import { useRail } from "./deskLayout";
+import { RAIL_WIDTH, useRail, useRailWidth } from "./deskLayout";
 import { entryKey } from "./forYou";
 import { useForYou } from "./forYou";
 import { HeaderMenu } from "./HeaderMenu";
@@ -12,9 +11,9 @@ import { HiveMark } from "./HiveMark";
 import { Icon } from "./ui/Icon";
 import { InProgressColumn } from "./InProgressColumn";
 import { NewIdea } from "./NewIdea";
-import { useNext } from "./next";
 import { usePhoneWidth } from "./phone";
 import { ProjectFilter } from "./ProjectFilter";
+import { RailLinks } from "./RailLinks";
 import { useRemote } from "./remote";
 import { RestartControl } from "./RestartControl";
 import { RestartPanel } from "./RestartPanel";
@@ -23,20 +22,15 @@ import styles from "./Header.module.css";
 
 /**
  * The rail's projects (docs/changelog/2027-01-01-three-desktop-layouts.md): every project with its Chat and Ideas, and
- * under it the cards that work on, as Home's column draws them. A card that waits for you isn't repeated here: Home
- * lists it, and Home's count says how many.
+ * under it its cards in progress. On Home a card that waits for you isn't repeated here: the page lists it. On every
+ * other page the rail is where you see it, lit and first in its project
+ * (docs/changelog/2027-01-02-desktop-pages-after-the-audit.md).
  */
-function RailProjects() {
+function RailProjects({ home }: { home: boolean }) {
   const board = useCardsInProgress();
   const { entries } = useForYou();
-  const next = useNext();
-  const nextByProject = useMemo(() => {
-    const first = new Map<string, NextIdea>();
-    for (const idea of next.view?.ideas ?? []) if (!first.has(idea.projectId)) first.set(idea.projectId, idea);
-    return first;
-  }, [next.view]);
-  const waiting = useMemo(() => new Set(entries.map(entryKey)), [entries]);
-  return <InProgressColumn board={board} next={nextByProject} waiting={waiting} inside rail />;
+  const waiting = useMemo(() => new Set(home ? entries.map(entryKey) : []), [entries, home]);
+  return <InProgressColumn board={board} waiting={waiting} inside rail />;
 }
 
 /**
@@ -55,6 +49,10 @@ export function Header() {
   const { pathname } = useLocation();
   const phone = usePhoneWidth();
   const rail = useRail();
+  const railWidth = useRailWidth();
+  // A drag of the rail's edge: how far the pointer stands from the rail's own edge, and whether it has moved yet.
+  const grabbed = useRef(0);
+  const dragged = useRef(false);
   // Only on the pages the filter narrows.
   const filtered = pathname === "/" || pathname === "/board" || pathname === "/next";
   // ☰'s open state lives here, so the phone's red limit note can open it.
@@ -121,7 +119,6 @@ export function Header() {
             <HiveMark />
             <span className={styles.nameText}>Claude Hive</span>
           </Link>
-          <HeaderMenu open={menuOpen} onOpenChange={setMenuOpen} />
         </div>
         <NewIdea />
         <nav aria-label="Main" className={styles.railNav}>
@@ -129,16 +126,78 @@ export function Header() {
           {tab("/board", "Board", "navigation.board")}
           {tab("/next", "Next", "navigation.next")}
         </nav>
-        {/* On every page here: the filter narrows the rail's own projects, so it stands over them wherever they show. */}
-        <ProjectFilter />
-        <div className={styles.railProjects} data-scrolls-column>
-          <RailProjects />
+        {/* The list's own head, outside the box that scrolls: its name is the link to the Projects page, and the filter
+            stands at the row's end, since it narrows this list on every page. */}
+        <div className={styles.railListHead}>
+          <NavLink to="/projects" className={styles.railListTitle} title="Add a project, and each project's rulebook">
+            Projects
+          </NavLink>
+          <ProjectFilter quiet />
         </div>
+        <div className={styles.railProjects} data-scrolls-column>
+          <RailProjects home={pathname === "/"} />
+        </div>
+        {/* The foot, from what wants you to what only informs: the update's notice, usage, then the pages about the hive
+            itself, which the top bar keeps behind ☰. */}
         <div className={styles.railFoot}>
           <RestartControl />
-          <UsageMeter layout="rows" />
-          <AdbItem />
+          <UsageMeter layout="rail" />
+          <RailLinks />
         </div>
+        {/* The rail's edge: drag it, or move it with the arrow keys; Enter or a double click takes the width back. */}
+        <div
+          className={styles.railEdge}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Rail width"
+          aria-valuemin={RAIL_WIDTH.min}
+          aria-valuemax={RAIL_WIDTH.max}
+          aria-valuenow={railWidth.width}
+          aria-valuetext={`${railWidth.width} rem`}
+          title="Drag to resize. Double-click for the usual width."
+          tabIndex={0}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            document.documentElement.dataset.railResizing = "";
+            // The strip stands outside the rail, so the pointer is a little past its edge: keep that distance. It is
+            // measured from the rail's own right edge, which is its width: the strip starts a hairline inside it.
+            const rail = event.currentTarget.parentElement ?? event.currentTarget;
+            grabbed.current = event.clientX - rail.getBoundingClientRect().right;
+            dragged.current = false;
+          }}
+          onPointerMove={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            dragged.current = true;
+            railWidth.drag(event.clientX - grabbed.current);
+          }}
+          onPointerUp={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            event.currentTarget.releasePointerCapture(event.pointerId);
+            delete document.documentElement.dataset.railResizing;
+            // A press that never moved keeps nothing: it would write this window's fitted width over the one you picked.
+            if (dragged.current) railWidth.drop();
+          }}
+          onPointerCancel={() => {
+            delete document.documentElement.dataset.railResizing;
+            if (dragged.current) railWidth.drop();
+          }}
+          onDoubleClick={railWidth.reset}
+          onKeyDown={(event) => {
+            const moves: Record<string, () => void> = {
+              ArrowLeft: () => railWidth.nudge(-RAIL_WIDTH.step),
+              ArrowRight: () => railWidth.nudge(RAIL_WIDTH.step),
+              Home: () => railWidth.set(RAIL_WIDTH.min),
+              End: () => railWidth.set(RAIL_WIDTH.max),
+              Enter: railWidth.reset,
+            };
+            const move = moves[event.key];
+            if (!move) return;
+            event.preventDefault();
+            move();
+          }}
+        />
         <RestartPanel />
         {remote ? <CatchingUpLine /> : null}
       </header>

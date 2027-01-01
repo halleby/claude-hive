@@ -7,6 +7,7 @@ import { emptyQuestion, forGoodQuestion, laneWords, minutesLeft, restoredPaused 
 import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { clockTime } from "../components/usageTime";
 import { Button } from "../components/ui/Button";
+import { Icon } from "../components/ui/Icon";
 import { MarkSlot } from "../components/ui/MarkSlot";
 import { ProjectMark } from "../components/ui/ProjectMark";
 import styles from "./Bin.module.css";
@@ -148,12 +149,16 @@ export function Bin() {
         meta={entries.length > 0 ? <span className={styles.count}>{entries.length}</span> : null}
         actions={
           entries.length > 0 ? (
-            <Button compact data-asks={ALL} disabled={busy !== null || asking === ALL} onClick={() => ask(ALL)}>
+            <Button data-asks={ALL} disabled={busy !== null || asking === ALL} onClick={() => ask(ALL)}>
               Empty the bin
             </Button>
           ) : null
         }
       >
+        <Link className={styles.back} to="/settings">
+          <Icon name="navigation.back" className={styles.backIcon} />
+          Settings
+        </Link>
         <PageNote>A card you delete stays here for an hour. Then it goes for good, with its worktree, branches and history.</PageNote>
       </PageHead>
       {asking === ALL && entries.length > 0 ? question(ALL, emptyQuestion(entries), "Empty the bin", () => void empty()) : null}
@@ -202,7 +207,7 @@ export function Bin() {
                   in <span className={styles.figure}>{minutesLeft(entry.goesAt, now)}</span> min, at{" "}
                   <span className={styles.figure}>{clockTime(entry.goesAt)}</span>
                 </p>
-                {paused ? <p className={styles.line}>{paused}</p> : null}
+                {paused ? <p className={`${styles.line} ${styles.consequence}`}>{paused}</p> : null}
                 {entry.ideas.length > 0 ? (
                   <div className={styles.line}>
                     <p>{entry.ideas.length === 1 ? "The idea that waits for it is here too:" : "The ideas that wait for it are here too:"}</p>

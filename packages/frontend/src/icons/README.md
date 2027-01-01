@@ -16,9 +16,10 @@ The files:
   from `packages/shared/src`). Some features share an icon, such as the three "back to" actions.
 - `icons.ts`: the maps the page reads. Components draw a line icon through `ui/Icon` and a project's through
   `ui/ProjectMark`, and never import an SVG themselves.
-- `pika.json`: which Pikaicons drawing stands for each file of `svg/`, by name only.
-- `pika/`, git-ignored: this computer's own drawings of the line icons, which the page draws in place of `svg/`'s
-  (see "Pikaicons on your own computer").
+- `pika.json`: which Pikaicons drawing stands for each file of `svg/` and of `projects/`, by name only.
+- `pika/`, git-ignored: this computer's own drawings of the line icons, which the page draws in place of `svg/`'s,
+  and in `pika/projects/` of the project icons, drawn in place of `projects/`'s (see "Pikaicons on your own
+  computer").
 - `preview.html`, git-ignored: every icon on a light and a dark panel, with `svg/`'s beside it where `pika/` draws
   another. Build it from the repo root with `node scripts/build-icon-preview.mjs` after changing `icons.json`, `svg/`,
   `pika/` or `projects/`.
@@ -61,9 +62,31 @@ paid, and its licence keeps the files out of a public repo, so they live only in
 - **A worktree gets the folder as a copy** of the checkout's `pika/`, like any other git-ignored local file the page
   needs.
 - **Never commit a Pikaicons file,** and never a mockup, a sheet or a test that inlines one: those take their icons
-  from `svg/`.
+  from `svg/` and `projects/`.
   `pika.test.ts` fails if `pika/` stops being git-ignored. To change a pick, change its name in `pika.json` and run the
   script again.
+
+### The project icons
+
+The same script writes `pika/projects/<id>.svg`, which the page draws in place of `projects/<id>.svg`:
+
+- **`pika.json`'s `projects` names the drawing of each project icon,** in Pikaicons' duo solid style, or in another
+  where the value says so (`atom:duo-stroke`). The script looks for `<name>-duo-solid.svg` in the folders it reads, and
+  `--fetch` fetches it in that style.
+- **A drawing becomes two-tone as the files of `projects/` are.** Pikaicons marks the second tone of a duo drawing with
+  an opacity. The layer with more ink becomes the shape, in `currentColor`, and the other its details, in
+  `--icon-detail`: a project's mark holds 3:1 on the page by its shape, so the shape has to be the larger part. The
+  pale layer is drawn first, since in Pikaicons' file it is see-through and hides nothing.
+- **Each drawing gets the one size and centre every project icon has,** by the rule in
+  `scripts/project-icon-ink.mjs`, measured in the installed Chrome as `size-project-icons.mjs` measures `projects/`.
+  `pika/projects/ink.json` holds each one's ink edge. A drawing always takes its own set's edge.
+- **`keptProjects` lists the project icons that stay as `projects/` draws them:** the script copies their files, so
+  the set still holds them. Beehive is one: the claude-hive project uses it, and Pikaicons has no beehive. With no
+  drawing to write, the script copies none and leaves `pika/projects/` empty: the kept icons alone are no set.
+- **A computer with `pika/projects/` picks only from it.** Its picker offers the icons the folder has, and leaves out
+  the ones Pikaicons has no drawing for. A project whose icon the folder doesn't have keeps `projects/`'s drawing
+  until you pick another. A fresh clone has no folder and offers all of `PROJECT_ICONS`, as the tests always do.
+- **The script needs Chrome and `playwright-core`** for the project icons only; `--check` measures nothing.
 
 ## Changing or adding a project icon
 

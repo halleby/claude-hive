@@ -22,7 +22,7 @@ import {
 import styles from "./UsageMeter.module.css";
 
 /** `line` is the desktop's header, `rows` ☰'s sheet on a phone, `stacked` the phone's header. */
-export type UsageMeterLayout = "line" | "rows" | "stacked";
+export type UsageMeterLayout = "line" | "rows" | "stacked" | "rail";
 
 type Limit = NonNullable<UsageInfo["limit"]>;
 
@@ -161,6 +161,8 @@ function LimitNote({
  * - `rows`, ☰'s sheet on a phone: wider rows.
  * - `stacked`, the phone's header: session over week on one grid (label, bar, percentage), with the resets on the Usage
  *   page; while the limit holds, a red note that calls `onOpenMenu`.
+ * - `rail`, the rail's foot (docs/changelog/2027-01-01-rail-you-resize.md): session and week side by side, each its
+ *   name and figure over a bar as wide as its half, and when it resets under that, in words.
  */
 export function UsageMeter({
   layout = "line", onOpenMenu, menuOpen,
@@ -177,20 +179,22 @@ export function UsageMeter({
   const now = useCountdownNow(clockResets(usage), retryAt(usage));
   const signedIn = signedInText(usage);
 
+  // The limit's line and a note have no form of their own in the rail: they take the rows', which wraps.
+  const plain = layout === "rail" ? "rows" : layout;
   if (usage.limit)
     return layout === "stacked" ? (
       <LimitNote limit={usage.limit} now={now} signedIn={signedIn} onOpenMenu={onOpenMenu} menuOpen={menuOpen} />
     ) : (
-      <LimitLine limit={usage.limit} layout={layout} signedIn={signedIn} />
+      <LimitLine limit={usage.limit} layout={plain} signedIn={signedIn} />
     );
   if (usage.status === "reading")
-    return <Note text="Reading usage…" title={withAccount(signedIn, "Reading usage from Claude Code")} layout={layout} />;
+    return <Note text="Reading usage…" title={withAccount(signedIn, "Reading usage from Claude Code")} layout={plain} />;
   if (usage.status === "no-limits")
     return (
       <Note
         text="No plan limits"
         title={withAccount(signedIn, "Claude Code reported no plan limits, so there is nothing to show.")}
-        layout={layout}
+        layout={plain}
       />
     );
   // A failed read with the last windows kept (`windowsLive`) greys the meter instead of replacing it.
@@ -198,7 +202,7 @@ export function UsageMeter({
   const retry = failed ? retryText(retryAt(usage), now) : "";
   if (failed && !(usage.windowsLive && usage.windows.length > 0)) {
     const sentence = `Usage unavailable: ${errorSentence(usage.error)}`;
-    return <Note text="Usage unavailable" failed title={withAccount(signedIn, retry ? `${sentence} ${retry}` : sentence)} layout={layout} />;
+    return <Note text="Usage unavailable" failed title={withAccount(signedIn, retry ? `${sentence} ${retry}` : sentence)} layout={plain} />;
   }
 
   const shown: { window: UsageWindow; short: string; long: string; bar: boolean }[] = [];
@@ -209,7 +213,7 @@ export function UsageMeter({
   if (week) shown.push({ window: week, short: "Week", long: "week", bar: true });
   // Fable's week stays off the phone's two-line header: it has no bar to line up.
   if (fable && layout !== "stacked") shown.push({ window: fable, short: "Fable", long: "Fable", bar: false });
-  if (shown.length === 0) return <Note text="Usage" title={withAccount(signedIn, "Plan usage")} layout={layout} />;
+  if (shown.length === 0) return <Note text="Usage" title={withAccount(signedIn, "Plan usage")} layout={plain} />;
 
   // After a failed read the windows are an earlier read's: one whose reset passed since then shows as reset, never its old figure.
   const resetOf = (w: UsageWindow) => failed && resetSinceRead(w.resetsAt, usage.readAt, now);
@@ -234,6 +238,7 @@ export function UsageMeter({
     title = lines.join("\n");
   }
   const stacked = layout === "stacked";
+  const rail = layout === "rail";
   return (
     <NavLink
       to="/usage"
@@ -243,7 +248,7 @@ export function UsageMeter({
       data-layout={layout}
       data-stale={failed || undefined}
     >
-      {stacked ? null : <Icon name="navigation.usage" className={styles.gauge} />}
+      {stacked || rail ? null : <Icon name="navigation.usage" className={styles.gauge} />}
       {shown.map((s) => {
         const reset = resetOf(s.window);
         const stale = failed || s.window.stale === true;
@@ -266,7 +271,9 @@ export function UsageMeter({
               />
             ) : null}
             <span className={styles.percent}>{reset ? null : `${s.window.percent}%`}</span>
-            {countdown ? <span className={styles.reset}>· {countdown}</span> : null}
+            {countdown ? (
+              <span className={styles.reset}>{rail ? (countdown === "now" ? "resets now" : `resets in ${countdown}`) : `· ${countdown}`}</span>
+            ) : null}
           </span>
         );
       })}

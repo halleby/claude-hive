@@ -283,7 +283,7 @@ const pages: MockupInfo = {
 };
 const mockupCard = (over: Partial<CardDetail> = {}): CardDetail =>
   detail("none", { lane: "mockup", spec: null, mockup: pages, ...over });
-const keep = () => bar().getByRole("button", { name: "Good · keep in docs/mockups" });
+const keep = () => bar().getByRole("button", { name: "Good · keep" });
 const dontKeep = () => bar().getByRole("button", { name: "Good · don't keep" });
 
 describe("LaneBar, Mockup's Good", () => {

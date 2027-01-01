@@ -47,3 +47,19 @@
   color: var(--color-stopped-text);
   font-size: var(--text-md);
 }
+
+/* A wide window: the three switches stand in one row under their heading, so they take a line, not three. A switch
+   with the product owner's advice under it is as long as its words, and wraps to a line of its own. */
+@media (min-width: 60.0625rem) {
+  .switches {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-1) var(--space-7);
+  }
+
+  .switches > .heading,
+  .switches > .error {
+    flex-basis: 100%;
+  }
+}

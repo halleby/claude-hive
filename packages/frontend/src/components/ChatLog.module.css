@@ -34,6 +34,13 @@
   padding-block: var(--space-5);
 }
 
+/* A layout may stand a short log on the footer under it (--chat-log-anchor: auto, pages/Card.module.css): the first
+   line's own margin takes the room above, so a long log still scrolls from its top. Left unset, the log starts at the
+   top. */
+.logBox[data-framed] .log > :first-child {
+  margin-top: var(--chat-log-anchor, 0);
+}
+
 .newMessages {
   position: absolute;
   bottom: var(--space-3);

@@ -114,3 +114,15 @@
     min-height: var(--target-touch);
   }
 }
+
+/* Open the mockup as a button, on a wide window: at the panel's text edge, as wide as its words */
+.openButton {
+  align-self: flex-start;
+}
+
+/* A wide window: Pick stands right after its version's name, not at the far end of the row */
+@media (min-width: 60.0625rem) {
+  .versionName {
+    flex: 0 1 auto;
+  }
+}

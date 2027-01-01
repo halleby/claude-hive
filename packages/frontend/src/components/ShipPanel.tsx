@@ -132,6 +132,9 @@ function StillOwed({ result }: { result: CardResultView }) {
   );
 }
 
+/** What Ship's panel says while the landing's plan is read: the words Land on main's greyed reason has too. */
+export const READING_THE_LANDING = "Reading what landing will do…";
+
 /**
  * Ship's panel, under the lane bar: what Land on main will do. Its buttons are in the lane bar, whose reason line says
  * when the card is queued or landing (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md, Ship).
@@ -141,11 +144,11 @@ export function ShipPanel({ plan, error, detail }: Props) {
   // A landed card that still owes a step has no landing to plan: its commit is on main.
   const landed = detail?.onMain === true;
   return (
-    <Panel title="Ship" data-focus="">
+    <Panel title="Ship" data-focus="" data-names-lane="">
       <div className={styles.section}>
         {detail?.result && owed.length > 0 ? <StillOwed result={detail.result} /> : null}
         {detail && showsTryItSkipped(detail) ? <TryItSkipped detail={detail} /> : null}
-        {landed ? null : plan ? <ShipPlanView plan={plan} keepsWorktree={owed.length > 0} /> : error ? null : <p className={styles.muted}>Reading what landing will do…</p>}
+        {landed ? null : plan ? <ShipPlanView plan={plan} keepsWorktree={owed.length > 0} /> : error ? null : <p className={styles.muted}>{READING_THE_LANDING}</p>}
         {!landed && owed.length > 0 ? (
           <p>Keep the card in Ship, on Home, until “{owed[0]!.name}” is done.</p>
         ) : null}

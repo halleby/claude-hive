@@ -39,6 +39,8 @@
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-md);
+  /* Its figures keep one width each, so the line doesn't shift as a count changes */
+  font-variant-numeric: tabular-nums;
   line-height: var(--leading-tight);
 }
 
@@ -98,6 +100,21 @@
 @media (max-width: 60rem) {
   .lanes {
     display: none;
+  }
+}
+
+/* Wider than a phone the head is a page's head (PageFrame.module.css): the title at a page title's size, and what the
+   board holds as the line under it */
+@media (min-width: 40.0625rem) {
+  .head {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+
+  .title {
+    font-size: var(--text-3xl);
   }
 }
 

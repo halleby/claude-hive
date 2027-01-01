@@ -28,6 +28,8 @@ interface Props {
   /** The last fetch failed. */
   failed: boolean;
   nowMs: number;
+  /** Reads the history again. Given, a failed first read offers Read again; left out, its line says it tries by itself. */
+  onRetry?: () => void;
 }
 
 function Reading({ progress }: { progress: History["progress"] }) {
@@ -133,24 +135,41 @@ function Body({ history, period, nowMs }: { history: History; period: Period; no
   );
 }
 
-/** The History panel: a period toggle, the totals, the cost chart and the top projects. */
-export function UsageHistoryPanel({ history, failed, nowMs }: Props) {
+/**
+ * The History panel: a period toggle, the totals, the cost chart and the top projects. A first read that failed has
+ * nothing for a period to pick from, so the toggle is gone, and the panel says so in a plain line, with its one next
+ * step. It is no alert: the plan's limits over it still read.
+ */
+export function UsageHistoryPanel({ history, failed, nowMs, onRetry }: Props) {
   const [period, setPeriod] = useState<Period>("7d");
   const reduced = useReducedMotion();
+  const unread = history === null && failed;
   return (
     <Panel aria-label="History" className={styles.panel} data-still={reduced || undefined}>
       <PanelHead title="History">
-        <Segmented label="Period" className={styles.period}>
-          {PERIODS.map((p) => (
-            <Button key={p.id} compact aria-pressed={period === p.id} onClick={() => setPeriod(p.id)}>
-              {p.label}
-            </Button>
-          ))}
-        </Segmented>
+        {unread ? null : (
+          <Segmented label="Period" className={styles.period}>
+            {PERIODS.map((p) => (
+              <Button key={p.id} compact aria-pressed={period === p.id} onClick={() => setPeriod(p.id)}>
+                {p.label}
+              </Button>
+            ))}
+          </Segmented>
+        )}
       </PanelHead>
       {history === null ? (
         failed ? (
-          <p className={styles.muted}>Couldn’t read the history. It tries again on the next change.</p>
+          <div className={styles.unread}>
+            <p>
+              Couldn’t read the history, so the chart and the busiest hours aren’t shown.
+              {onRetry ? null : " It tries again on the next change."}
+            </p>
+            {onRetry ? (
+              <Button compact onClick={onRetry}>
+                Read again
+              </Button>
+            ) : null}
+          </div>
         ) : (
           <div className={styles.skeletonChart} aria-hidden="true" />
         )

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { routeSkip, turnStatusLine, versionCount, type CardDetail, type LaneActionState, type ReviewState } from "@hive/shared";
 import { useBindBarPress } from "./barCommands";
 import { ConfirmRow } from "./ConfirmRow";
@@ -147,11 +147,53 @@ function useJustChanged(ids: string): () => boolean {
   return () => Date.now() - seen.current.at < PINNED_SETTLE_MS;
 }
 
+/** Whether an action is a way back: Back to Refine, Back to Mockup, Back to Spec, Back to Build, Back to Try it. */
+const isWayBack = (action: LaneActionState) => action.id.startsWith("back-to-");
+
+/**
+ * Whether the bar's one row of buttons, drawn whole, runs onto a second line in the room it has: read from where the
+ * buttons stand, so it is false where nothing is laid out (a test's page). It is measured once for the buttons (`key`)
+ * and the bar's width, and kept until either changes. While it isn't `known`, the bar draws the row whole, in one row,
+ * so the measuring reads every button; that render never reaches the screen, since the answer lands before the paint.
+ * `allowed` is false where the row is never one measured row: a phone's pinned buttons, and Spec's two rows.
+ */
+function useRowWraps(root: RefObject<HTMLDivElement | null>, key: string, allowed: boolean): { known: boolean; wraps: boolean } {
+  const [found, setFound] = useState<{ key: string; wraps: boolean } | null>(null);
+  const width = useRef(0);
+  const known = allowed && found?.key === key;
+  useLayoutEffect(() => {
+    if (known || !allowed) return;
+    const row = root.current?.querySelector<HTMLElement>("[data-lane-buttons]");
+    const buttons = row ? (Array.from(row.children) as HTMLElement[]) : [];
+    const first = buttons[0];
+    width.current = root.current?.clientWidth ?? 0;
+    setFound({ key, wraps: first !== undefined && buttons.some((button) => button.offsetTop > first.offsetTop + first.offsetHeight / 2) });
+  }, [root, key, known, allowed]);
+  useEffect(() => {
+    const bar = root.current;
+    if (!bar || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (bar.clientWidth === width.current) return;
+      width.current = bar.clientWidth;
+      setFound(null);
+    });
+    observer.observe(bar);
+    return () => observer.disconnect();
+    // Keyed by the buttons too: a bar that had nothing to draw has no element to watch until it has some.
+  }, [root, key]);
+  return { known, wraps: known && found?.wraps === true };
+}
+
 /**
  * The lane bar, at the top of the right column (docs/specs/2026-11-30-one-rule-for-the-card-page-s-two-columns.md):
  * one row of buttons (two in Spec, once it offers Sign off and Back to Mockup), then one line under it for what stands behind them: the state, the paused line, the reason a
  * button is greyed, and Spec's pause switch at its end. It never holds a prompt, and with nothing to show it isn't
  * drawn.
+ *
+ * While a question or permission waits, the bar draws only what you can press, with Stop and Pause, at every width: a
+ * row of greyed buttons beside the question says nothing the question doesn't. When the one row would run onto a second
+ * line, Spec takes its two rows from the first way back, and any other lane puts its ways back behind More, once it has
+ * four actions or more.
  *
  * On a phone the buttons are pinned to the bottom of the window: the main one, or Stop while a turn runs, and the rest
  * behind More once there are three. Pause is in the card's ⋯ there. While a question waits, only a button you can
@@ -197,18 +239,41 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
   }, busy);
   const [more, setMore] = useState(false);
   const pausedNote = paused ? pausedBarNote(paused) : null;
-  const all = barOrder(actions).filter((action) => !phone || (action.id !== "pause" && (!quiet || action.enabled)));
+  // While a question or permission waits, only what can be pressed is drawn: on a phone without Pause, which is in the
+  // card's ⋯ there; on a wider window with Stop and Pause, greyed or not, so they keep their place.
+  const all = barOrder(actions).filter((action) =>
+    phone
+      ? action.id !== "pause" && (!quiet || action.enabled)
+      : !quiet || action.enabled || action.id === "stop" || action.id === "pause",
+  );
   const justChanged = useJustChanged(all.map((action) => action.id).join(" "));
+  // With Sign off's three and the two ways back, Spec has more than one row holds: the ways back start a second one.
+  const twoRows = !phone && all.some((action) => action.id === "signoff") && all.findIndex((action) => action.id === "back-to-mockup") > 0;
+  // A wider window's one row: whether it runs onto a second line, measured while every button is drawn in it.
+  const rowKey = all.map((action) => `${action.id}:${action.label}`).join("|");
+  const { known, wraps } = useRowWraps(root, rowKey, !phone && !twoRows);
+  // More is open for the buttons it was pressed on; while the row is measured again, it is drawn whole.
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  const opened = known && openedFor === rowKey;
+  // The ways back that step behind More there. The main button never does: a stopped card's way on may be one.
+  const backs = all.filter((action) => isWayBack(action) && !(action.primary && !quiet));
+  const firstBack = all.findIndex(isWayBack);
+  // Spec has its own answer to a row that doesn't fit: its two rows, the second from its first way back.
+  const splitAt = wraps && firstBack > 0 && all.some((action) => action.id === "signoff") ? all[firstBack]!.id : undefined;
+  const wide = wraps && splitAt === undefined && all.length >= 4 && backs.length > 0;
   if (actions.length === 0 && !state && !pausedNote) return null;
-  // On a phone a waiting question hides the greyed buttons, so there is nothing to give a reason for.
-  const reason = phone && quiet ? null : greyedReason(actions);
+  // A waiting question hides the greyed buttons, so the reason is only for a button that is still drawn.
+  const reason = quiet ? greyedReason(all) : greyedReason(actions);
   // Which Good the product owner recommends; while a question waits, nothing is to press yet.
   const note = quiet ? null : actions.find((action) => action.note)?.note ?? null;
   // The pause switch is one more thing behind More on a phone, so it never takes a row of the pinned buttons.
   const folds = phone && all.length > 0 && (all.length > 2 || control != null);
-  // With Sign off's three and the two ways back, Spec has more than one row holds: the ways back start a second one.
-  const secondRow = !phone && all.some((action) => action.id === "signoff") ? "back-to-mockup" : undefined;
-  const shown = folds && !more ? [all.find((action) => action.id === "stop") ?? all[0]!] : all;
+  const secondRow = twoRows ? "back-to-mockup" : splitAt;
+  const shown = folds && !more
+    ? [all.find((action) => action.id === "stop") ?? all[0]!]
+    : wide && !opened
+      ? all.filter((action) => !backs.includes(action))
+      : all;
   return (
     <div ref={root} className={styles.bar} role="group" aria-label="Lane actions" data-quiet={quiet || undefined}>
       {shown.length > 0 || asking || narrowOpen || error ? (
@@ -221,6 +286,13 @@ export function LaneBar({ cardId, actions, calls, onMoved, state, quiet = false,
               compact
               quiet={quiet}
               secondRow={secondRow}
+              extra={
+                wide ? (
+                  <Button compact variant="ghost" aria-expanded={opened} onClick={() => setOpenedFor(opened ? null : rowKey)}>
+                    {opened ? "Less" : "More"}
+                  </Button>
+                ) : undefined
+              }
             />
             {folds ? (
               <Button compact className={styles.more} aria-expanded={more} onClick={() => setMore(!more)}>

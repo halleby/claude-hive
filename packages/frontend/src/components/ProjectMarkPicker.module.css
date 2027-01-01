@@ -38,7 +38,6 @@
    the browser can't anchor it, it keeps the top layer's own place, centred in the window. */
 .picker {
   flex-direction: column;
-  gap: var(--space-5);
   box-sizing: border-box;
   width: max-content;
   padding: var(--space-4) var(--space-5) var(--space-5);
@@ -82,6 +81,50 @@
     margin: 0;
     position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   }
+}
+
+/* Head, choices, then the two buttons: one form, so Enter in it presses Save. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 0;
+}
+
+/* The mark as it will be, by the project's name: the one place the draft shows before Save. */
+.preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-label);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.previewName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 0;
+}
+
+/* Save, then Cancel, under a hairline that spans the picker: the main button first, as in the hive's other forms. */
+.actions {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
+  padding: var(--space-4) var(--space-5);
+  border-top: var(--border-width) solid var(--color-border);
 }
 
 .choices {
@@ -256,8 +299,27 @@
     width: auto;
     max-height: calc(100dvh - 2 * var(--target-touch));
     margin: 0;
-    overflow-y: auto;
+    overflow: hidden;
     position-try-fallbacks: none;
+  }
+
+  /* The choices scroll in a box above the buttons, which stay in reach at the sheet's foot. The box reaches into the
+     sheet's own padding, as the icon grid inside it does for its scrollbar: else the grid would stand past the box's
+     edge, and the box would scroll sideways. */
+  .fields {
+    margin-right: calc(-1 * var(--space-5));
+    padding-right: var(--space-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Cancel at the left and Save at the right, under the thumb, each half the sheet. */
+  .actions {
+    flex-direction: row-reverse;
+  }
+
+  .actions > * {
+    flex: 1;
   }
 
 

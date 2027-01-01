@@ -123,3 +123,26 @@
 .onceLine[data-tone="failed"] {
   color: var(--color-stopped-text);
 }
+
+/*
+ * A wide window: the sections stand further apart than a head and what is under it, each head is a real step over the
+ * reading text (the brief's and the spec's step, in the skin's heading face), and the app's Start, Stop and Restart
+ * follow the app they act on, not the row's far end.
+ */
+@media (min-width: 60.0625rem) {
+  .panel {
+    gap: var(--space-7);
+  }
+
+  .heading {
+    font-family: var(--font-head);
+    font-size: var(--text-doc-4);
+    font-weight: var(--weight-head);
+    line-height: var(--leading-tight);
+  }
+
+  .apps {
+    align-items: center;
+    justify-content: flex-start;
+  }
+}

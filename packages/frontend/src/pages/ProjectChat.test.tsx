@@ -84,13 +84,14 @@ afterEach(() => vi.restoreAllMocks());
 describe("ProjectChat page", () => {
   it("lists the chats with the project's name, and the asking mark on the one that asks", async () => {
     open();
-    expect(await screen.findByRole("heading", { name: "flux" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Chat" })).toBeInTheDocument();
+    expect(await screen.findByText("flux")).toBeInTheDocument();
     const asking = (await screen.findByText("Why is the sync slow")).closest("li")!;
     expect(within(asking).getByLabelText("A question waits")).toBeInTheDocument();
     const idle = screen.getByText("How does the market work", { selector: "li *" }).closest("li")!;
     expect(within(idle).queryByLabelText("A question waits")).toBeNull();
     // New chat is the page's own action: it sits on the page title's row, after the title, before the chats.
-    const title = screen.getByRole("heading", { level: 1, name: "flux" });
+    const title = screen.getByRole("heading", { level: 1, name: "Chat" });
     const newChat = screen.getByRole("button", { name: "New chat" });
     expect(title.parentElement).toContainElement(newChat);
     expect(title.compareDocumentPosition(newChat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -296,9 +297,10 @@ describe("ProjectChat page", () => {
 
   it("shows the project's name as the page's title, with no breadcrumb band", async () => {
     open();
-    const title = await screen.findByRole("heading", { level: 1, name: "flux" });
+    const title = await screen.findByRole("heading", { level: 1, name: "Chat" });
     const main = screen.getByRole("main");
     expect(main).toContainElement(title);
+    expect(within(main).getByText("flux")).toBeInTheDocument();
     expect(within(main).queryByText("Project chat")).toBeNull();
     expect(within(main).queryByRole("link", { name: "Board" })).toBeNull();
     expect(screen.queryByText("Ideas from this chat")).toBeNull();
@@ -421,7 +423,7 @@ describe("ProjectChat page", () => {
       expect(fetch.mock.calls.length).toBeGreaterThan(calls);
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "Added to Ideas, but it didn't start: The hive stopped before it started.");
-      expect(screen.queryByText(error.message)).toBeNull();
+      expect(screen.getByRole("alert")).not.toHaveTextContent(error.message);
       expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
       expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
       cleanup();

@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { LANES, type RoleInfo, type SharedRuleInfo } from "@hive/shared";
 import { api } from "../api/client";
 import { ListAndItem, PageFrame, PageHead, PageNote, useTopOnPick } from "../components/PageFrame";
-import { useStackedWidth } from "../components/phone";
+import { usePhoneWidth, useStackedWidth } from "../components/phone";
 import { SchemaFields } from "../components/SchemaFields";
 import { ButtonLink } from "../components/ui/Button";
+import { Icon } from "../components/ui/Icon";
 import { Chip } from "../components/ui/Chip";
 import { Markdown } from "../components/ui/Markdown";
 import { Panel } from "../components/ui/Panel";
@@ -156,13 +157,33 @@ function RolePanel({ role, shared }: { role: RoleInfo; shared: SharedRuleInfo[] 
   );
 }
 
+/** How a session's instructions are put together: the page's longer note, in its own paragraphs. */
+function HowPutTogether() {
+  return (
+    <>
+      <PageNote>
+        Rules several roles share are written once, in <code className={styles.code}>roles/shared/</code>, and added
+        after each role's own text. A session already running keeps the text it started with. Each project's rulebook,
+        edited on Projects, is added after these instructions.
+      </PageNote>
+      <PageNote>
+        Added to the end of Claude Code's own system prompt. Your CLAUDE.md and settings still apply. What the card
+        needs comes in the session's first message.
+      </PageNote>
+    </>
+  );
+}
+
 /**
  * What each lane's sessions are told: the list on the left, the open role on the right. On a stacked page /roles is the
- * list and a role's own address the role, so a tap always changes what's on screen.
+ * list and a role's own address the role, so a tap always changes what's on screen. Beside the role, the list stays in
+ * view and scrolls on its own, with the open role's row in sight. The head has the way back to Settings, which is where
+ * the page is reached from, and one line on what the page holds: the rest of the note opens from a line under it.
  */
 export function RolePrompts() {
   const { name, shared: sharedId } = useParams();
   const stacked = useStackedWidth();
+  const phone = usePhoneWidth();
   const picked = name !== undefined || sharedId !== undefined;
   useTopOnPick(sharedId === undefined ? name : `shared/${sharedId}`, stacked);
   const [roles, setRoles] = useState<RoleInfo[] | null>(null);
@@ -198,6 +219,19 @@ export function RolePrompts() {
   const showsList = !stacked || !picked;
   const showsItem = !stacked || picked;
 
+  // The open role's row comes into view inside the list alone, as History's open visit does: `scrollIntoView` would
+  // scroll the window as well.
+  const listRef = useRef<HTMLElement>(null);
+  const openKey = selectedShared ? `shared/${selectedShared.id}` : selected?.name;
+  useEffect(() => {
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>('[aria-current="page"]')?.getBoundingClientRect();
+    if (!list || !row) return;
+    const box = list.getBoundingClientRect();
+    if (row.top < box.top) list.scrollTop -= box.top - row.top;
+    else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
+  }, [openKey]);
+
   return (
     <PageFrame>
       <PageHead
@@ -210,19 +244,28 @@ export function RolePrompts() {
           )
         }
       >
+        <Link className={styles.back} to="/settings">
+          <Icon name="navigation.back" className={styles.backIcon} />
+          Settings
+        </Link>
         {showsList ? (
           <>
             <PageNote>
               What each lane's sessions are told when they start, read from <code className={styles.code}>roles/</code>{" "}
-              as it is now. Rules several roles share are written once, in{" "}
-              <code className={styles.code}>roles/shared/</code>, and added after each role's own text. A session already
-              running keeps the text it started with. Each project's rulebook, edited on Projects, is added after these
-              instructions.
+              as it is now.
             </PageNote>
-            <PageNote>
-              Added to the end of Claude Code's own system prompt. Your CLAUDE.md and settings still apply. What the card
-              needs comes in the session's first message.
-            </PageNote>
+            {/* A phone keeps the whole note open, as before. Wider, it is one line that opens, so the list starts
+                near the title. */}
+            {phone ? (
+              <HowPutTogether />
+            ) : (
+              <details className={styles.more}>
+                <summary className={styles.moreSummary}>How the instructions are put together</summary>
+                <div className={styles.moreBody}>
+                  <HowPutTogether />
+                </div>
+              </details>
+            )}
           </>
         ) : null}
       </PageHead>
@@ -234,7 +277,7 @@ export function RolePrompts() {
       {roles && (
         <ListAndItem>
           {showsList ? (
-            <nav aria-label="Roles" className={styles.list}>
+            <nav ref={listRef} aria-label="Roles" className={styles.list}>
               {shared.length > 0 && (
                 <div className={`${styles.group} ${styles.sharedGroup}`}>
                   <span className={styles.groupLabel}>Shared by several roles</span>

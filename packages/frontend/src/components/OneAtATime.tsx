@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "./animation";
 import { ago } from "./ago";
 import { STATE_ICON } from "./cardBadge";
@@ -66,7 +66,9 @@ interface Props {
 export function OneAtATime({ entries, nowMs, openEntries, receipts, working, loaded, tools, aside, bench = false }: Props) {
   const phone = usePhoneWidth();
   const still = useReducedMotion();
-  const ordered = useMemo(() => inGroups(entries).flatMap((group) => group.entries), [entries]);
+  const groups = useMemo(() => inGroups(entries).filter((group) => group.entries.length > 0), [entries]);
+  const ordered = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
+  const groupId = useId();
   const keys = useMemo(() => ordered.map(entryKey), [ordered]);
 
   const [picked, setPicked] = useState<string | null>(null);
@@ -161,43 +163,52 @@ export function OneAtATime({ entries, nowMs, openEntries, receipts, working, loa
 
   useCardSwipe(pane, step, phone && keys.length > 1);
 
-  const queue = (skip: string | null) => (
-    <ul className={styles.queue}>
-      {ordered.map((other, n) => {
-        const key = keys[n]!;
-        if (key === skip) return null;
-        const chat = other.kind === "chat";
-        const stopped = !chat && other.item.card.state === "stopped";
-        return (
-          <li key={key}>
-            <button
-              type="button"
-              className={styles.queued}
-              data-state={stopped ? "stopped" : "needs-you"}
-              aria-current={key === current || undefined}
-              onClick={() => go(key, n < at ? "back" : "next")}
-            >
-              <span className={styles.lamp}>
-                <Icon name={STATE_ICON[stopped ? "stopped" : "needs-you"]!} size="md" />
-              </span>
-              <span className={styles.queuedTitle}>{chat ? other.chat.chat.title : other.item.card.title}</span>
-              <span className={styles.queuedWhere}>
-                {chat ? other.chat.projectName : other.item.projectName} · {chat ? "Chat · question" : tagText(other.item)} ·{" "}
-                {ago(chat ? other.chat.since : other.item.since, nowMs)}
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
+  const queued = (other: HomeEntryOf, n: number, skip: string | null) => {
+    const key = keys[n]!;
+    if (key === skip) return null;
+    const chat = other.kind === "chat";
+    const stopped = !chat && other.item.card.state === "stopped";
+    return (
+      <li key={key}>
+        <button
+          type="button"
+          className={styles.queued}
+          data-state={stopped ? "stopped" : "needs-you"}
+          aria-current={key === current || undefined}
+          onClick={() => go(key, n < at ? "back" : "next")}
+        >
+          <span className={styles.lamp}>
+            <Icon name={STATE_ICON[stopped ? "stopped" : "needs-you"]!} size="md" />
+          </span>
+          <span className={styles.queuedTitle}>{chat ? other.chat.chat.title : other.item.card.title}</span>
+          <span className={styles.queuedWhere}>
+            {chat ? other.chat.projectName : other.item.projectName} · {chat ? "Chat · question" : tagText(other.item)} ·{" "}
+            {ago(chat ? other.chat.since : other.item.since, nowMs)}
+          </span>
+        </button>
+      </li>
+    );
+  };
+  const queue = (skip: string | null) => <ul className={styles.queue}>{ordered.map((other, n) => queued(other, n, skip))}</ul>;
+  // Workbench's list keeps Home's groups, each under a small label. A label is no heading: the pane's title is the
+  // list's one, and the groups only part it.
+  const grouped = groups.map(({ group, name, entries: mine }) => (
+    <Fragment key={group}>
+      <p id={`${groupId}-${group}`} className={styles.queueGroup}>
+        {name}
+      </p>
+      <ul className={styles.queue} aria-labelledby={`${groupId}-${group}`}>
+        {mine.map((other) => queued(other, keys.indexOf(entryKey(other)), null))}
+      </ul>
+    </Fragment>
+  ));
 
   const foot: PaneFoot = {
     ruler: bench,
     onLater: keys.length > 1 ? () => step(1) : null,
     keys: phone ? null : (
       <>
-        <kbd>J</kbd> <kbd>K</kbd> next, previous <kbd>Enter</kbd> does it
+        <kbd>J</kbd> <kbd>K</kbd> next, previous · <kbd>Enter</kbd> does it
       </>
     ),
   };
@@ -264,7 +275,7 @@ export function OneAtATime({ entries, nowMs, openEntries, receipts, working, loa
           <h2 className={styles.sideTitle}>
             Needs you <span className={styles.count}>{keys.length}</span>
           </h2>
-          {queue(null)}
+          {bench ? grouped : queue(null)}
         </nav>
         {aside}
       </div>

@@ -336,7 +336,7 @@ describe("ForYouEntry", () => {
     const folder = "docs/mockups/font-c1";
     const named = (current: MockupInfo["current"]): MockupInfo => ({ folder, current, kept: null, files: ["index.html"] });
     const pages = named({ kind: "pages", page: `${folder}/index.html` });
-    const keep = { id: "keep", label: "Good · keep in docs/mockups", primary: true, enabled: true, reason: null } as const;
+    const keep = { id: "keep", label: "Good · keep", primary: true, enabled: true, reason: null } as const;
     const dontKeep = { id: "dont-keep", label: "Good · don't keep", primary: false, enabled: true, reason: null } as const;
     const mockupItem: ForYouItem = {
       ...item,

@@ -110,6 +110,14 @@
   font-size: var(--text-md);
 }
 
+/* The hint in the label's row, on a wide window: the label's size, after it, so the box under it keeps its place */
+.labelHint {
+  min-width: 0;
+  margin: 0 auto 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 
 .input:disabled {
   background: var(--color-surface-muted);

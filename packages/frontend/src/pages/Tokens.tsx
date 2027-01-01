@@ -22,10 +22,13 @@ import {
 import { api } from "../api/client";
 import { useHiveEvents } from "../api/events";
 import { CardBand, PageFrame, PageHead, PageNote } from "../components/PageFrame";
+import { usePhoneWidth } from "../components/phone";
 import { useOneAtATime } from "../components/useOneAtATime";
 import { Badge } from "../components/ui/Badge";
+import { ButtonLink } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { Panel } from "../components/ui/Panel";
+import { Segmented } from "../components/ui/Segmented";
 import { roleName, turnsText } from "../components/sessionWords";
 import {
   approxDollars,
@@ -58,9 +61,20 @@ function useCardTokens(id: string | undefined) {
 
 const GONE = /404|not found|no such card/i;
 
-/** A card's tokens and what they'd cost, by lane and round (docs/specs/2026-11-29-tokens-page-per-card-tokens-agents-and-d.md). */
+/** A card's own pages, in the order its ⋯ lists them: the way between them in each one's head. */
+const CARD_PAGES = [
+  { path: "history", name: "History" },
+  { path: "sessions", name: "Sessions" },
+  { path: "tokens", name: "Tokens" },
+] as const;
+
+/**
+ * A card's tokens and what they'd cost, by lane and round (docs/specs/2026-11-29-tokens-page-per-card-tokens-agents-and-d.md).
+ * Wider than a phone, the head's actions hold the way to the card's History and Sessions pages, as links.
+ */
 export function Tokens() {
   const { id } = useParams();
+  const phone = usePhoneWidth();
   const { tokens, error } = useCardTokens(id);
   const [card, setCard] = useState<Pick<CardDetail, "title" | "projectColor" | "projectIcon"> | null>(null);
   useEffect(() => {
@@ -90,7 +104,25 @@ export function Tokens() {
 
   return (
     <PageFrame>
-      <PageHead title="Tokens">
+      <PageHead
+        title="Tokens"
+        actions={
+          phone || !id ? null : (
+            <Segmented label="This card's pages" className={styles.cardPages}>
+              {CARD_PAGES.map((page) => (
+                <ButtonLink
+                  key={page.path}
+                  compact
+                  to={`/cards/${encodeURIComponent(id)}/${page.path}`}
+                  aria-current={page.path === "tokens" ? "page" : undefined}
+                >
+                  {page.name}
+                </ButtonLink>
+              ))}
+            </Segmented>
+          )
+        }
+      >
         <CardBand cardId={id} card={card} />
         <PageNote>
           What every session and subagent of this card used, by lane and round, counted as each turn ends. Dollars are an
@@ -137,9 +169,14 @@ function CardTotal({ card }: { card: CardTokens }) {
             {none ? (totals.turns.running > 0 ? "Counted when the turns end" : "Not recorded") : approxDollars(totals.dollars)}
           </span>
           <span className={styles.totalSub} title={none ? undefined : exactTokens(totals.tokens)}>
-            {none ? "" : `${tokenCount(totals.tokens)} tokens · `}
-            {totals.sessions} {totals.sessions === 1 ? "session" : "sessions"} ·{" "}
-            {totals.subagents} {totals.subagents === 1 ? "subagent" : "subagents"}
+            {/* Each figure in the mono face, as the table's are; its word stays in the UI's. */}
+            {none ? null : (
+              <>
+                <span className={styles.figure}>{tokenCount(totals.tokens)}</span> tokens ·{" "}
+              </>
+            )}
+            <span className={styles.figure}>{totals.sessions}</span> {totals.sessions === 1 ? "session" : "sessions"} ·{" "}
+            <span className={styles.figure}>{totals.subagents}</span> {totals.subagents === 1 ? "subagent" : "subagents"}
           </span>
         </div>
         <div className={styles.kinds}>
@@ -163,7 +200,10 @@ function CardTotal({ card }: { card: CardTokens }) {
           <span className={styles.modelsLabel}>By model</span>
           {byModel(totals.models).map((m) => (
             <span key={m.model} className={styles.modelShare} title={exactTokens(m.tokens)}>
-              <strong>{m.label}</strong> {m.dollars} · {tokenCount(m.tokens)}
+              <strong>{m.label}</strong>{" "}
+              <span className={styles.figure}>
+                {m.dollars} · {tokenCount(m.tokens)}
+              </span>
             </span>
           ))}
         </p>

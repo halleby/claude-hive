@@ -1,7 +1,6 @@
 import { useId, useMemo } from "react";
 import type { ProjectColor, ProjectIcon } from "@hive/shared";
-import { projectIconMarkup } from "../../icons/icons";
-import projectInk from "../../icons/projectInk.json";
+import { projectIcon } from "../../icons/icons";
 import { withUniqueIds } from "./Icon";
 import styles from "./ProjectMark.module.css";
 
@@ -18,17 +17,13 @@ interface Props {
   className?: string;
 }
 
-/** Each icon's ink left edge, in the 16 units of its file, as scripts/size-project-icons.mjs measured it. */
-const inkLeft: Record<string, number> = projectInk;
-
 /**
- * The icon's drawing, moved left by its ink edge for `"start"`. An icon this page doesn't know takes the folder's
- * edge, as it takes its drawing.
+ * The icon's drawing, moved left by its ink edge for `"start"`: the edge scripts/size-project-icons.mjs measured, in
+ * the 16 units of its file. An icon this page doesn't know takes the folder's edge, as it takes its drawing.
  */
 function placedMarkup(icon: string, ink: "start" | "centre"): string {
-  const markup = projectIconMarkup(icon);
+  const { markup, left } = projectIcon(icon);
   if (ink === "centre") return markup;
-  const left = inkLeft[icon] ?? inkLeft.folder!;
   return `<g transform="translate(${-left} 0)">${markup}</g>`;
 }
 
@@ -54,7 +49,8 @@ export function ProjectMark({ color, icon, size = "lg", ink = "start", className
         focusable="false"
         data-size={size}
         data-icon={`projects.${icon}`}
-        // The repo's own icon files, inlined at build time; icons.test.ts limits what they may hold
+        // The repo's own icon files, or this computer's own drawings of them, inlined at build time; icons.test.ts
+        // and scripts/pika-icons.mjs limit what they may hold
         dangerouslySetInnerHTML={html}
       />
     </span>

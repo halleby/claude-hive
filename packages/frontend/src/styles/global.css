@@ -368,3 +368,11 @@ ul {
     padding-left: var(--desk-rail-width);
   }
 }
+
+/* While the rail's edge is dragged (Header.module.css): no text gets selected on the way, and the pointer keeps its
+   shape wherever it is. */
+:root[data-rail-resizing],
+:root[data-rail-resizing] * {
+  cursor: col-resize;
+  user-select: none;
+}

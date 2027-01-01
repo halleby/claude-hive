@@ -7,7 +7,8 @@ import styles from "./AdbItem.module.css";
 /**
  * The header's phone on adb: its icons, with the words in the tooltip and for a screen reader. A plain span with nothing
  * to press. It draws nothing while no phone is connected, before adb's first answer, or on a paired phone, whose ☰
- * shows the same icons (docs/changelog/2026-12-25-phone-menu-tiles-and-the-computers-load.md).
+ * shows the same icons (docs/changelog/2026-12-25-phone-menu-tiles-and-the-computers-load.md). The rail shows the same
+ * icons at the end of its Computer row (RailLinks).
  */
 export function AdbItem() {
   const status = useAdb();

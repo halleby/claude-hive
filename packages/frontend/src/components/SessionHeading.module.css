@@ -46,17 +46,24 @@
   user-select: all;
 }
 
-.idValue[data-unavailable] {
-  color: var(--color-text-subtle);
-  text-decoration: line-through;
-  user-select: text;
-}
-
+/* Why a session can't be resumed, in the command's place: words, with nothing to copy */
 .note {
   grid-column: 2 / -1;
-  margin-top: calc(-1 * var(--space-2));
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+}
+
+/* Wider than a phone the Feed panel is the box: the id and the resume line stand in it under a hairline, with no box
+   of their own. */
+@media (min-width: 40.0625rem) {
+  .ids {
+    margin-top: 0;
+    padding: var(--space-4) 0 0;
+    border: 0;
+    border-top: var(--border-width) solid var(--color-border);
+    border-radius: 0;
+    background: none;
+  }
 }
 
 /* A phone: the column is too narrow for a label, a command and Copy side by side, so each stacks (label, command,

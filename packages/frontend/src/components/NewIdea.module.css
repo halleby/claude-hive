@@ -175,7 +175,10 @@
 
 :global([data-rail]) > .wrap > .trigger {
   justify-content: flex-start;
+  gap: var(--space-4);
   width: 100%;
+  /* The plus starts on the rail's text edge, as the tabs' icons do */
+  padding-inline: var(--rail-inset);
 }
 
 :global([data-rail]) .form {

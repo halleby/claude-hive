@@ -46,6 +46,8 @@
   width: var(--switch-thumb-size);
   height: var(--switch-thumb-size);
   border-radius: var(--radius-sm);
+  /* Off, the knob is ink on the track's grey, so you see where it stands; on, it takes the knob's own colour on the
+     accent (docs/changelog/2027-01-02-desktop-pages-after-the-audit.md). */
   background: var(--color-switch-thumb);
   transition:
     transform var(--duration-medium),

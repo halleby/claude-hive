@@ -99,11 +99,8 @@
   grid-template-columns: minmax(0, var(--card-side-column)) minmax(0, 1fr);
 }
 
-/* Plan and Check while the session works and nothing is there to show yet: the chat is the wide column, and the bar with
-   the folds is the narrow one. Only the columns swap; the areas, and so the DOM order, stay. */
-.columns[data-layout="working"] {
-  grid-template-columns: minmax(0, 1fr) minmax(0, var(--card-side-column));
-}
+/* Plan and Check while the session works and nothing is there to show yet ("working"): one column, in the wide
+   window's block at the end of this file. */
 
 /* An idea with no chat copy: one column at the reading width from the left gutter, the bar and then the idea */
 .columns[data-layout="single"] {
@@ -508,19 +505,78 @@
  * bar is that sheet's head: it joins the panel under it.
  */
 @media (min-width: 60.0625rem) {
+  /* An idea with no chat is one column as wide as a reading page: its band and track end where its panel does */
+  .main:has(.columns[data-layout="single"]) .top {
+    max-width: var(--page-reading-width);
+  }
+
+  /* No border at all, and none round a session's words: a transparent hairline still moved the chat's boxes and words
+     a pixel or two in from the track's and the title's left edge. */
   .columns > .chatPanel {
     padding-block: 0;
     padding-inline: 0 var(--space-2);
-    border-color: transparent;
+    border: 0;
     background: none;
     --bubble-session-bg: transparent;
     --bubble-session-border-color: transparent;
+    --bubble-session-border-width: 0;
     --bubble-session-padding: 0;
     --bubble-max-width: 100%;
   }
 
   .columns[data-layout="working"] > .chatPanel {
     --bubble-max-width: var(--measure);
+  }
+
+  /* Where you talk with the session (Ideas to Spec), a short chat stands on the reply box, not at the top of the
+     column with a void under it: the newest message, and a question that waits, are right above where you answer. */
+  .columns[data-layout="even"] > .chatPanel {
+    --chat-log-anchor: auto;
+  }
+
+  /* The size stands at the end of the title's row, before the card's menu, whether the title is one line or two: after
+     a title that wraps it would jump there anyway, since a wrapped title is as wide as the row. */
+  .titleGroup > .size {
+    margin-left: auto;
+  }
+
+  /*
+   * Plan and Check while the session works and nothing is there to show yet: one column at the reading length, from the
+   * left gutter, in the DOM's order: the bar, the chat, then the folds. So Stop and Pause stand where the page starts,
+   * over the lines they stop, and no near-empty box is stranded at the window's far edge. Plan's panel would only say
+   * what the chat's line says, so it isn't drawn.
+   */
+  .columns[data-layout="working"] {
+    grid-template-columns: minmax(0, var(--measure));
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "bar"
+      "chat"
+      "work";
+  }
+
+  .columns[data-layout="working"] > .work > [data-focus] {
+    display: none;
+  }
+
+  .columns[data-layout="working"] > .bar {
+    margin-bottom: var(--space-4);
+  }
+
+  /*
+   * A hands-off lane whose chat has nothing in it, with no turn running (Ship before it lands): the chat column would be
+   * a blank third of the window, so the lane's work is one column at the page's reading width, as an idea's is. The chat
+   * stays in the page, out of sight, and takes its column back with its first line.
+   */
+  .columns[data-no-chat] {
+    grid-template-columns: minmax(0, var(--page-reading-width));
+    grid-template-areas:
+      "bar"
+      "work";
+  }
+
+  .columns[data-no-chat] > .chatPanel {
+    display: none;
   }
 
   /* The chat's title names the column for a screen reader; to the eye each message's speaker says it */
@@ -558,5 +614,27 @@
     border-top: 0;
     border-top-left-radius: 0;
     border-top-right-radius: 0;
+  }
+
+  /* In the working layout the chat follows the bar, so nothing joins it: the bar keeps its own corners */
+  .columns[data-layout="working"] > .bar:has(~ .work) > * {
+    border-radius: var(--radius-lg);
+  }
+
+  /* A focus panel whose title is the lane's own name (Mockup, Spec, Plan, Check, Try it, Ship) says nothing the lit
+     stub over it and the bar joined to it don't: joined to the bar, its head stays for screen readers only, as on a
+     phone. "Brief" and "Checklist" name what the panel holds, so they stay. */
+  .bar:not(:empty) ~ .work > section:first-child[data-names-lane] > h2:first-child,
+  .bar:not(:empty) ~ .specWork > .specPanel[data-names-lane] > h2:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

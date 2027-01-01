@@ -2,8 +2,9 @@
 // icons: two-tone, one file per id in projects/. This folder is the sets' master copy: svg/, projects/ and icons.json
 // are changed here, as README.md says; LICENSE-ICONS is their MIT notice. Components draw a line icon through ui/Icon
 // and a project's through ui/ProjectMark, and never import an SVG themselves (icons.test.ts).
-import type { Lane, LaneActionId } from "@hive/shared";
+import { PROJECT_ICONS, type Lane, type LaneActionId } from "@hive/shared";
 import icons from "./icons.json";
+import projectInk from "./projectInk.json";
 
 /** The seven groups of icons.json; `about` is its description, not a group. */
 type Groups = Omit<typeof icons, "about">;
@@ -27,6 +28,14 @@ const files = import.meta.glob<string>("./svg/*.svg", { query: "?raw", import: "
 const ownFiles =
   import.meta.env.MODE === "test" ? {} : import.meta.glob<string>("./pika/*.svg", { query: "?raw", import: "default", eager: true });
 const projectFiles = import.meta.glob<string>("./projects/*.svg", { query: "?raw", import: "default", eager: true });
+// This computer's own drawings of the project icons, by the same ids, and each one's ink edge: pika/projects/ is
+// git-ignored with the rest of pika/, and the tests never read it either.
+const ownProjectFiles =
+  import.meta.env.MODE === "test" ? {} : import.meta.glob<string>("./pika/projects/*.svg", { query: "?raw", import: "default", eager: true });
+const ownProjectInkFiles =
+  import.meta.env.MODE === "test"
+    ? {}
+    : import.meta.glob<Record<string, number>>("./pika/projects/ink.json", { import: "default", eager: true });
 
 /** A file's markup without its outer `<svg …>` and `</svg>`. The checkout may have CRLF and a trailing newline. */
 export function innerMarkup(file: string): string {
@@ -75,10 +84,50 @@ export function iconMarkup(name: IconName): string {
   return inner;
 }
 
-/**
- * One project icon's inner markup, to draw inside an `<svg viewBox="0 0 16 16">`: its shape in currentColor, its details
- * in `--icon-detail`. An id this page doesn't know, such as one from a newer hive, draws a folder.
- */
-export function projectIconMarkup(icon: string): string {
-  return projectMarkup.get(icon) ?? projectMarkup.get("folder")!;
+/** One set of project icons: each id's inner markup, and each id's ink left edge in the 16 units of its file. */
+export interface ProjectIconSet {
+  markup: ReadonlyMap<string, string>;
+  ink: Readonly<Record<string, number>>;
 }
+
+const repoProjects: ProjectIconSet = { markup: projectMarkup, ink: projectInk };
+const ownProjects: ProjectIconSet = { markup: byName(ownProjectFiles), ink: Object.values(ownProjectInkFiles)[0] ?? {} };
+
+/**
+ * What a project icon draws, and where its ink starts: always from one set, so a drawing never takes the other set's
+ * edge. A computer with drawings of its own draws those first. An id it has no drawing for keeps the repo's file, so
+ * two such projects still differ: the hive gives a new project the first unused id of all of `PROJECT_ICONS`. An id
+ * no file has, such as one from a newer hive, shows a folder, this computer's own first.
+ */
+export function pickProjectIcon(icon: string, own: ProjectIconSet, repo: ProjectIconSet): { markup: string; left: number } {
+  for (const [set, id] of [[own, icon], [repo, icon], [own, "folder"], [repo, "folder"]] as const) {
+    const markup = set.markup.get(id);
+    if (markup !== undefined) return { markup, left: set.ink[id] ?? 0 };
+  }
+  throw new Error("No file projects/folder.svg");
+}
+
+/**
+ * One project icon, to draw inside an `<svg viewBox="0 0 16 16">`: its shape in currentColor, its details in
+ * `--icon-detail`, and its ink's left edge. This computer's own drawing where pika/projects/ has any, and projects/'s
+ * where it has none.
+ */
+export function projectIcon(icon: string): { markup: string; left: number } {
+  return pickProjectIcon(icon, ownProjects, repoProjects);
+}
+
+/** One project icon's inner markup: see `projectIcon`. */
+export function projectIconMarkup(icon: string): string {
+  return projectIcon(icon).markup;
+}
+
+/** The icons a set offers to pick: the ones it draws, in `PROJECT_ICONS`' order, and all of them when it draws none. */
+export function projectChoices(own: ProjectIconSet): readonly (typeof PROJECT_ICONS)[number][] {
+  return own.markup.size === 0 ? PROJECT_ICONS : PROJECT_ICONS.filter((choice) => own.markup.has(choice.id));
+}
+
+/**
+ * The project icons the picker offers here: every one in `PROJECT_ICONS`, or, on a computer with drawings of its own,
+ * the ones it has a drawing for.
+ */
+export const projectIconChoices = projectChoices(ownProjects);

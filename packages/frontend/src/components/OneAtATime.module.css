@@ -314,18 +314,44 @@
     padding: var(--page-gutter) var(--space-4) var(--page-gutter) var(--page-gutter);
   }
 
+  /* The page's title, on the page's own left edge, as on every page */
   .desk[data-bench] .sideTitle {
-    padding-left: var(--space-3);
     font-size: var(--text-3xl);
+  }
+
+  /* Home's groups, each a small label over its rows */
+  .queueGroup {
+    margin: 0;
+    padding: var(--space-4) var(--space-3) var(--space-1);
+    color: var(--color-text-secondary);
+    font-family: var(--font-label);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-label);
+    line-height: var(--leading-tight);
+  }
+
+  .sideTitle + .queueGroup {
+    padding-top: 0;
   }
 
   .desk[data-bench] .queue > li + li {
     border-top: 0;
   }
 
+  /* Every title starts at the row's edge: a stopped card's lamp stands at the row's end */
   .desk[data-bench] .queued {
+    grid-template-columns: minmax(0, 1fr) auto;
     padding: var(--space-3);
     border: var(--border-width) solid transparent;
+  }
+
+  .desk[data-bench] .queued > .lamp {
+    grid-area: 1 / 2 / span 2;
+  }
+
+  .desk[data-bench] .queued > .queuedTitle,
+  .desk[data-bench] .queued > .queuedWhere {
+    grid-column: 1;
   }
 
   .desk[data-bench] .queued[aria-current="true"] {
@@ -341,22 +367,34 @@
     grid-column: 1 / -1;
   }
 
+  /* Two lines before a title is cut: the sheet's title beside it says the same words */
   .desk[data-bench] .queuedTitle {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     font-weight: var(--weight-semibold);
+    line-height: var(--leading-tight);
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
+  /* The sheet keeps the page's gutter, as every page's panels do. Its card's title is a step under the page's. */
   .desk[data-bench] > .pane {
     min-height: 0;
-    margin: var(--space-4) var(--space-4) var(--space-4) 0;
+    margin: var(--page-gutter) var(--page-gutter) var(--page-gutter) 0;
     padding: var(--space-7) var(--space-8) 0;
     overflow-y: auto;
     border: var(--border-width) solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
     --entry-pane-bg: var(--color-surface);
+    --entry-pane-title-size: var(--text-2xl);
   }
 
+  /* As tall as what it holds, so the buttons follow the answer; on a long card they stay at the sheet's foot */
   .desk[data-bench] .card {
+    flex: none;
     width: 100%;
     max-width: var(--bench-card-width);
   }

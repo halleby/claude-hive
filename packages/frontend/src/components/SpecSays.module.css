@@ -32,10 +32,11 @@
   font-weight: var(--weight-head);
 }
 
+/* "2 · 1 not settled": words with figures in them, so the UI's face, its figures tabular */
 .count {
   margin-left: var(--space-2);
   color: var(--color-text-secondary);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
   font-variant-numeric: tabular-nums;
@@ -182,4 +183,41 @@
 .list[data-place="home"] .words dd {
   font-size: var(--text-base);
   line-height: var(--leading-body);
+}
+
+/*
+ * A wide window, in the Spec panel and a look-back at it. The block is as wide as the spec under it, which reads at the
+ * reading size: so the block's closing hairline, its differences and the spec's own rules all end at one edge. A
+ * difference is a row under a hairline, with no box of its own inside the panel, and the block's own hairline closes
+ * the list. An open one keeps the needs-you tint (never the lamp), as a band across the row.
+ */
+@media (min-width: 60.0625rem) {
+  .block[data-place="live"],
+  .block[data-place="back"] {
+    max-width: var(--measure);
+    font-size: var(--text-read);
+  }
+
+  .list:not([data-place="home"]) {
+    gap: 0;
+  }
+
+  .list:not([data-place="home"]) > .item {
+    padding: var(--space-4) 0;
+    border: 0;
+    border-top: var(--border-width) solid var(--color-border);
+    border-radius: 0;
+    background: none;
+  }
+
+  .list:not([data-place="home"]) > .item[data-settled="false"] {
+    padding-inline: var(--space-4);
+    border-top-color: var(--color-needs-you-border);
+    background: var(--color-needs-you-bg);
+  }
+
+  /* The row after an open one starts at the tint's edge, so the tint has one line under it, in its own colour */
+  .list:not([data-place="home"]) > .item[data-settled="false"] + .item {
+    border-top-color: var(--color-needs-you-border);
+  }
 }

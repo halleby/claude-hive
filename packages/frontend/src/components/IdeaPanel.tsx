@@ -97,9 +97,12 @@ export function IdeaPanel({ detail, title, text, onTitle, onText, waitsFor, onWa
   // Enter in the Idea box presses Save, the box's own action, never Start, which moves the card.
   const canSave = !busy && !tray.busy && (ideaChanged(detail, title, text) || waitsForChanged(detail, waitsFor)) && ideaFilled(title, text);
   const saveNow = () => void save();
+  // Why Save is greyed, beside it. While it saves or an image uploads, the button and the images' line say it.
+  const saveReason =
+    canSave || busy || tray.busy ? null : ideaFilled(title, text) ? "Nothing to save yet." : "An idea needs a title and a text.";
 
   return (
-    <Panel title="Idea" data-focus="">
+    <Panel title="Idea" data-focus="" className={styles.panel}>
       <div className={styles.form}>
         <label className={styles.field}>
           Title
@@ -145,6 +148,7 @@ export function IdeaPanel({ detail, title, text, onTitle, onText, waitsFor, onWa
           <Button disabled={!canSave} onClick={saveNow}>
             Save
           </Button>
+          {saveReason ? <p className={styles.reason}>{saveReason}</p> : null}
         </div>
       </div>
     </Panel>

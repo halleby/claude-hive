@@ -189,14 +189,26 @@
     background: var(--color-button-bg);
   }
 
+  /* The lane's words have one width and the track one width after them, so every journey in the column starts at one
+     place and its stubs are one width (docs/changelog/2027-01-02-desktop-pages-after-the-audit.md); in a narrow rail the words give
+     way first. */
   .meta {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, calc(var(--row-track-width) * 1.5)) calc(var(--row-track-width) - var(--space-4));
+    justify-content: start;
     align-items: center;
-    column-gap: var(--space-4);
+    column-gap: var(--space-3);
+  }
+
+  /* A card that wants you says so in its state's ink, so it stands out from the cards that only work on */
+  .tile[data-state="needs-you"] .state,
+  .tile[data-state="stopped"] .state {
+    color: var(--state-ink);
   }
 
   .lane {
+    overflow: hidden;
     color: var(--color-text-muted);
     font-weight: var(--weight-regular);
+    text-overflow: ellipsis;
   }
 }

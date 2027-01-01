@@ -6,7 +6,10 @@ import { PanelHead } from "./ui/PanelHead";
 import { kindText, lowerFirst, modelName, resumeCommand, sessionName, startedText, turnsLine } from "./sessionWords";
 import styles from "./SessionHeading.module.css";
 
-/** The session's name, state, Claude Code's title, chips, and its id and resume line, each with Copy. */
+/**
+ * The session's name, state, Claude Code's title, chips, and its id and resume line, each with Copy. A session that
+ * can't be resumed has no command to copy, so its line is the reason alone: no struck-through command, no greyed Copy.
+ */
 export function SessionHeading({ feed }: { feed: SessionFeed }) {
   const { session } = feed;
   const model = modelName(feed.model);
@@ -29,13 +32,18 @@ export function SessionHeading({ feed }: { feed: SessionFeed }) {
         <code className={styles.idValue}>{session.id}</code>
         <CopyButton text={session.id} label="session id" />
         <span className={styles.idLabel}>Resume a copy</span>
-        <code className={styles.idValue} title={resume} data-unavailable={!feed.resumable || undefined}>
-          {resume}
-        </code>
-        <CopyButton text={resume} disabled={!feed.resumable} label="resume command" />
-        {!feed.resumable && feed.notResumable ? (
-          <p className={styles.note}>Can&apos;t be resumed: {lowerFirst(feed.notResumable)}</p>
-        ) : null}
+        {feed.resumable ? (
+          <>
+            <code className={styles.idValue} title={resume}>
+              {resume}
+            </code>
+            <CopyButton text={resume} label="resume command" />
+          </>
+        ) : (
+          <p className={styles.note}>
+            {feed.notResumable ? `Can't be resumed: ${lowerFirst(feed.notResumable)}` : "Can't be resumed."}
+          </p>
+        )}
       </div>
     </div>
   );

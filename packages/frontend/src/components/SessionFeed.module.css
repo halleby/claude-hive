@@ -20,6 +20,18 @@
   color: var(--color-text);
 }
 
+/* Wider than a phone the Feed panel is the box: a transcript that is gone says so in its place, in plain words from
+   the panel's text edge, with no box of its own. */
+@media (min-width: 40.0625rem) {
+  .gone {
+    max-width: var(--measure);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+}
+
 .newActivity {
   position: fixed;
   bottom: var(--space-6);

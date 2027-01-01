@@ -120,7 +120,8 @@ describe("History", () => {
     // Only the time is in the mono span: the words sit beside it in the chip itself.
     expect(cameIn.firstChild?.textContent).toBe("Came in");
     const rule = css.match(/\.chipTime\s*\{([^}]*)\}/)?.[1] ?? "";
-    expect(rule).toContain("font-family: var(--font-mono)");
+    // A time is words in the UI's face, with figures of one width (docs/changelog/2027-01-01-three-desktop-layouts.md).
+    expect(rule).not.toContain("font-family");
     expect(rule).toContain("font-variant-numeric: tabular-nums");
   });
 

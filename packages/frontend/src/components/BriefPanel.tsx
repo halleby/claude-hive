@@ -44,14 +44,19 @@ function RouteEnd({ route, children }: { route?: CardRoute | null; children?: Re
   );
 }
 
-/** `children` sits after the route line, at the brief's end: Refine's lane switches. */
+/**
+ * `children` sits after the route line, at the brief's end: Refine's lane switches. `cardTitle` is the title of the
+ * card whose page shows the brief: a brief with those same words as its title doesn't repeat them under the page's own.
+ */
 export function BriefPanel({
   brief,
   route,
+  cardTitle,
   children,
 }: {
   brief: Brief | null;
   route?: CardRoute | null;
+  cardTitle?: string;
   children?: ReactNode;
 }) {
   if (!brief) {
@@ -64,7 +69,7 @@ export function BriefPanel({
   }
   return (
     <div className={styles.brief}>
-      <h2 className={styles.title}>{brief.title}</h2>
+      {cardTitle !== undefined && brief.title.trim() === cardTitle.trim() ? null : <h2 className={styles.title}>{brief.title}</h2>}
       <Section heading="Problem">
         <p>{brief.problem}</p>
       </Section>

@@ -257,8 +257,15 @@
   }
 }
 
-/* Wide enough for ten names: the names alone, since ten icons in a row say nothing the names don't */
+/* Wide enough for ten names: the names alone, since ten icons in a row say nothing the names don't. The ten rules are
+   a grid's columns there, so a lit stub's own padding never makes its rule wider than the others: as flex items of
+   basis 0, the padded one took its share and its padding on top. */
 @media (min-width: 72.0625rem) {
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+
   .icon {
     display: none;
   }

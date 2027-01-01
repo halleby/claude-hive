@@ -43,7 +43,7 @@ import { WaitingForThisCard, WaitsForLine } from "../components/WaitsForLine";
 import { KeepMockupLine } from "../components/KeepMockupLine";
 import { MockupLookBack, MockupPanel } from "../components/MockupPanel";
 import { skippedLanes } from "../components/skippedLanes";
-import { DonePanel, ShipPanel, showsTryItSkipped } from "../components/ShipPanel";
+import { DonePanel, READING_THE_LANDING, ShipPanel, showsTryItSkipped } from "../components/ShipPanel";
 import { TestGuide, TryItPanel, WorktreeFold } from "../components/TryItPanel";
 import { LiveTestGuide } from "../components/TestGuide";
 import { addFailLine, failedLines, outcomeParts, removeFailLine } from "../components/outcome";
@@ -139,7 +139,7 @@ function PastArtifact({ detail, lane }: { detail: CardDetail; lane: Lane }) {
     case "refine":
       return (
         <Panel title="Brief">
-          <BriefPanel brief={detail.brief} />
+          <BriefPanel brief={detail.brief} cardTitle={detail.title} />
         </Panel>
       );
     case "mockup":
@@ -319,15 +319,16 @@ interface ViewProps {
  * split where you talk with the session (Ideas to Spec), and a 24rem chat column beside the lane's result where it works
  * on its own (Plan to Done).
  *
- * `even`: two equal columns. `side`: a narrow chat beside the work. `working`: the same grid with the sides swapped, for
- * a hands-off lane whose session works and has nothing to show yet, so the chat is the wide column. `single`: one
- * column at the reading width, for an idea with no chat copy.
+ * `even`: two equal columns. `side`: a narrow chat beside the work. `working`: one column at the reading length (the bar,
+ * the chat, then the folds), for a hands-off lane whose session works and has nothing to show yet. `single`: one column
+ * at the reading width, for an idea with no chat copy. A `side` lane whose chat has nothing in it is one column too
+ * (`emptyChat`, `data-no-chat`).
  */
 type Layout = "even" | "side" | "working" | "single";
 
 /**
  * Whether Plan or Check has nothing to show yet while its session works: no question or permission waits, a turn runs,
- * and the lane has produced nothing. Then the chat is the wide column and the bar with the folds is the narrow one.
+ * and the lane has produced nothing. Then the page is one column: the bar, the chat, and the folds under it.
  */
 export function showsWorkingLayout(detail: CardDetail): boolean {
   if (!detail.turnRunning || detail.pending !== null) return false;
@@ -345,6 +346,7 @@ export function showsWorkingLayout(detail: CardDetail): boolean {
  */
 function LaneColumns({
   layout,
+  noChat = false,
   commands,
   lead,
   bar,
@@ -353,6 +355,11 @@ function LaneColumns({
   children,
 }: {
   layout: Layout;
+  /**
+   * The chat has nothing to show and nowhere to write: on a wide window its column gives way, and the lane's work is
+   * one column at the reading width (Card.module.css). The chat stays in the page, so its first line brings it back.
+   */
+  noChat?: boolean;
   /** What the bar offers, for the `/` lists of the boxes in the columns; left out, no box here lists commands. */
   commands?: { detail: CardDetail; actions: LaneActionState[] };
   lead?: ReactNode;
@@ -362,7 +369,7 @@ function LaneColumns({
   children: ReactNode;
 }) {
   const columns = (
-    <div className={styles.columns} data-layout={layout}>
+    <div className={styles.columns} data-layout={layout} data-no-chat={noChat ? "" : undefined}>
       {lead}
       {bar}
       {chat}
@@ -590,6 +597,24 @@ function LaneChat({
 }
 
 /**
+ * Whether a lane's chat has nothing to draw and nowhere to write: no line said, no turn running or streaming, no wait,
+ * no pause, and no reply box (Plan, Build, Check and Ship; Try it has its feedback form). A question that waits is
+ * drawn over the lane's work there, not in the chat, so it doesn't count.
+ */
+export function emptyChat({ detail, streaming, activity }: CardLive): boolean {
+  return (
+    !hasReplyBox(detail.lane) &&
+    detail.lane !== "tryit" &&
+    detail.chat.length === 0 &&
+    !detail.turnRunning &&
+    !streaming &&
+    !activity &&
+    detail.waiting === null &&
+    !detail.paused
+  );
+}
+
+/**
  * A lane with a live chat: the lead while the stacked chat row is closed, the bar, the chat, then what the lane is
  * about. `actions` is the view's one list, for the chat's Esc; `shown` is what the bar offers, the same list but in Spec
  * before there's a spec.
@@ -630,6 +655,7 @@ function ChatLane({
   return (
     <LaneColumns
       layout={layout}
+      noChat={emptyChat(live)}
       commands={{ detail, actions: shown }}
       lead={row.collapsed ? <Lead key={detail.pending?.id} detail={detail} onTalk={row.talk} /> : null}
       bar={
@@ -754,7 +780,7 @@ function RefineView({ live, onMoved }: ViewProps) {
   return (
     <ChatLane live={live} onMoved={onMoved} layout="even" chatTitle="Product owner" actions={actions} state={turnLine || routeLine ? <>{turnLine}{routeLine}</> : undefined}>
       <Panel title="Brief" data-focus="">
-        <BriefPanel brief={live.detail.brief} route={live.detail.route ?? null}>
+        <BriefPanel brief={live.detail.brief} route={live.detail.route ?? null} cardTitle={live.detail.title}>
           <RouteSwitches cardId={live.detail.id} route={live.detail.route} onChanged={onMoved} />
         </BriefPanel>
       </Panel>
@@ -773,11 +799,11 @@ function MockupView({ live, onMoved }: ViewProps) {
       : { reason: pickVersionReason({ pending: detail.pending !== null, turnRunning: detail.turnRunning }) };
   return (
     <ChatLane live={live} onMoved={onMoved} layout="even" chatTitle="Designer" actions={actions} state={turnStatusText(detail) ? <TurnStatusLine detail={detail} /> : undefined}>
-      <Panel title="Mockup" data-focus="">
+      <Panel title="Mockup" data-focus="" data-names-lane="">
         <MockupPanel cardId={detail.id} mockup={detail.mockup} pick={pick} />
       </Panel>
       <FoldPanel id="mockup:brief" title="Brief" summary={detail.brief ? briefSummary(detail.brief) : []}>
-        <BriefPanel brief={detail.brief} />
+        <BriefPanel brief={detail.brief} cardTitle={detail.title} />
       </FoldPanel>
     </ChatLane>
   );
@@ -809,7 +835,7 @@ function SpecLaneView({ live, onMoved }: ViewProps) {
       state={turnStatusText(detail) || written ? <SpecStateLine detail={detail} /> : undefined}
       workClassName={styles.specWork}
     >
-      <Panel title="Spec" className={styles.specPanel} data-focus="">
+      <Panel title="Spec" className={styles.specPanel} data-focus="" data-names-lane="">
         <div className={styles.specHead}>
           <PutBackLine cardId={detail.id} route={detail.route} signedOffBefore={detail.signedOffBefore} onChanged={onMoved} />
           <KeepMockupLine detail={detail} />
@@ -848,7 +874,7 @@ function PlanLaneView({ live, onMoved }: ViewProps) {
       live={live} onMoved={onMoved} layout={showsWorkingLayout(live.detail) ? "working" : "side"} chatTitle="Planner"
       actions={cardActions(live.detail)}
     >
-      <Panel title="Plan" data-focus="">
+      <Panel title="Plan" data-focus="" data-names-lane="">
         <PlanBody detail={live.detail} />
       </Panel>
     </ChatLane>
@@ -879,7 +905,7 @@ function BuildLaneView({ live, onMoved }: ViewProps) {
       ) : null}
       <Panel title="Checklist" data-focus={detail.feedback || detail.check || (detail.smallBugsSent ?? []).length > 0 ? undefined : ""}>
         {(detail.checklist && detail.checklist.length > 0) || checklistSteps(detail.result).length > 0 ? (
-          <ChecklistView items={detail.checklist ?? []} result={detail.result} />
+          <ChecklistView items={detail.checklist ?? []} result={detail.result} running={detail.turnRunning} />
         ) : (
           <p className={styles.muted}>The developer's checklist shows here once it starts one.</p>
         )}
@@ -896,7 +922,7 @@ function CheckLaneView({ live, onMoved }: ViewProps) {
       actions={cardActions(detail)}
     >
       {detail.checkRun?.reviewer ? (
-        <Panel title="Check" data-focus="">
+        <Panel title="Check" data-focus="" data-names-lane="">
           <CheckView
             check={null}
             run={detail.checkRun}
@@ -904,7 +930,7 @@ function CheckLaneView({ live, onMoved }: ViewProps) {
           />
         </Panel>
       ) : detail.check ? (
-        <Panel title="Check" data-focus="">
+        <Panel title="Check" data-focus="" data-names-lane="">
           <CheckView check={detail.check} />
         </Panel>
       ) : null}
@@ -1081,9 +1107,11 @@ function ShipView({ live, onMoved }: ViewProps) {
         reason: action.reason === QUEUED_TO_LAND ? null : action.reason,
       };
     }
-    return question !== null && (action.id === "land" || action.id === "prepare-and-land" || action.id === "discard-and-land")
-      ? { ...action, confirm: question }
-      : action;
+    // While the landing's plan is read, Ship's panel under the bar says so: the greyed button doesn't say it again.
+    const told = action.reason === READING_THE_LANDING ? { ...action, reason: null } : action;
+    return question !== null && (told.id === "land" || told.id === "prepare-and-land" || told.id === "discard-and-land")
+      ? { ...told, confirm: question }
+      : told;
   });
   const calls: LaneActionCalls | undefined =
     question !== null
@@ -1126,7 +1154,7 @@ function DoneView({ detail }: { detail: CardDetail }) {
       {dropped && detail.spec?.text == null ? (
         detail.brief ? (
           <Panel title="Brief" data-focus="">
-            <BriefPanel brief={detail.brief} />
+            <BriefPanel brief={detail.brief} cardTitle={detail.title} />
           </Panel>
         ) : null
       ) : detail.spec ? (

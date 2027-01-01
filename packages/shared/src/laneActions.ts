@@ -57,7 +57,7 @@ export const LANE_ACTION_LABEL: Record<LaneActionId, string> = {
   start: "Start",
   good: "Good · on to Mockup",
   "skip-mockup": "Good · skip to Spec",
-  keep: "Good · keep in docs/mockups",
+  keep: "Good · keep",
   "dont-keep": "Good · don't keep",
   review: "Review",
   "review-signoff": "Review & sign off",

@@ -39,6 +39,14 @@
   resize: vertical;
 }
 
+/* The box's label, as the reply box's is */
+.label {
+  font-family: var(--font-label);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  color: var(--color-text-muted);
+}
+
 /* Why the box is greyed while the card is paused */
 .hint {
   margin: 0;

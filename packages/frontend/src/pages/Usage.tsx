@@ -346,8 +346,10 @@ function Account({ account }: { account: UsageAccount | null | undefined }) {
   );
 }
 
+/** The busiest hours, from the history. A first read that failed draws no panel: History's own line says so, once. */
 function Busiest({ history, failed, nowMs }: { history: UsageHistory | null; failed: boolean; nowMs: number }) {
-  const waiting = history === null && failed ? "Shown once the history is read." : "Shown once the transcripts are read.";
+  const waiting = "Shown once the transcripts are read.";
+  if (failed && history === null) return null;
   return (
     <Panel aria-label="Busiest hours">
       <PanelHead title="Busiest hours">
@@ -357,8 +359,6 @@ function Busiest({ history, failed, nowMs }: { history: UsageHistory | null; fai
         <UsageHeatmap history={history} nowMs={nowMs} />
       ) : history?.status === "missing" ? (
         <p className={styles.message}>There are no transcripts to read.</p>
-      ) : failed && history === null ? (
-        <p className={styles.message}>{waiting}</p>
       ) : (
         <Spinner>{waiting}</Spinner>
       )}
@@ -368,7 +368,7 @@ function Busiest({ history, failed, nowMs }: { history: UsageHistory | null; fai
 
 export function Usage() {
   const usage = useUsage();
-  const { history, failed } = useUsageHistory();
+  const { history, failed, reload } = useUsageHistory();
   const [busy, setBusy] = useState(false);
   // A ref as well as state: a second click before the re-render must not send a second request.
   const busyRef = useRef(false);
@@ -415,7 +415,7 @@ export function Usage() {
       </PageHead>
       <Limits usage={usage} now={now} busy={busy} />
       <Others others={usage.others} now={now} fixed={!!usage.fixedFrom} />
-      <UsageHistoryPanel history={history} failed={failed} nowMs={now} />
+      <UsageHistoryPanel history={history} failed={failed} nowMs={now} onRetry={reload} />
       <Busiest history={history} failed={failed} nowMs={now} />
       <Tips usage={usage} />
     </PageFrame>

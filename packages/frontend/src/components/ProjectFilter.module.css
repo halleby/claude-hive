@@ -26,8 +26,6 @@
 }
 
 .caret {
-  width: var(--space-5);
-  height: var(--space-5);
   flex: none;
 }
 
@@ -146,7 +144,26 @@
   }
 }
 
-/* In the rail the filter stands at the rail's text edge, over the projects it narrows. */
-:global([data-rail]) > .wrap {
-  align-self: flex-start;
+/* In the rail the filter is a quiet button at the end of the Projects row (Header.module.css), and its panel opens
+   under the whole row, from the rail's text edge. */
+:global([data-rail]) .wrap {
+  position: static;
+  min-height: 0;
+}
+
+.button[data-quiet] {
+  color: var(--color-text-secondary);
+  text-decoration-line: none;
+}
+
+.button[data-quiet][data-filtered] {
+  color: var(--color-text);
+}
+
+.button[data-quiet] .label {
+  max-width: calc(var(--project-filter-max-width) / 2);
+}
+
+:global([data-rail]) .panel {
+  left: var(--rail-inset);
 }

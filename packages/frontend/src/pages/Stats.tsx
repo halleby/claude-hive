@@ -21,11 +21,13 @@ import {
   type StatsStart,
   type StatsView,
 } from "@hive/shared";
+import { Link } from "react-router";
 import { api } from "../api/client";
 import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { useProjectFilter } from "../components/projectFilterContext";
 import { Button } from "../components/ui/Button";
 import { FoldPanel } from "../components/ui/FoldPanel";
+import { Icon } from "../components/ui/Icon";
 import { MarkSlot } from "../components/ui/MarkSlot";
 import { Panel } from "../components/ui/Panel";
 import { PanelHead } from "../components/ui/PanelHead";
@@ -106,9 +108,10 @@ const timeText = (cost: Cost) => (cost.turns === 0 ? "0 min" : minutesText(cost.
 const tokensGap = (cost: Cost) => gapOf(cost.turns, cost.tokensMissing);
 const timeGap = (cost: Cost) => gapOf(cost.turns, cost.timeMissing);
 
+/** A time is words ("4 min"), so its cell is in the UI's face, with tabular figures. */
 function TimeCell({ cost }: { cost: Cost }) {
   return (
-    <td>
+    <td className={styles.time}>
       <Fig gap={timeGap(cost)}>{timeText(cost)}</Fig>
     </td>
   );
@@ -302,6 +305,10 @@ export function Stats() {
           </Segmented>
         }
       >
+        <Link className={styles.back} to="/settings">
+          <Icon name="navigation.back" className={styles.backIcon} />
+          Settings
+        </Link>
         <PageNote>
           What every role costs, and what the reviewer, tester, seeder and blind spec review catch for theirs. Dollars
           are estimated at API list prices, from the Tokens page's table.
@@ -379,14 +386,14 @@ function WhereTheMoneyGoes({ all }: { all: StatsFigures }) {
           <span className={styles.totalSub}>
             {gap === "all" ? null : <span>{tokenCount(tokensOf(hive))} tokens</span>}
             <span>
-              <Fig gap={timeGap(hive)}>{timeText(hive)}</Fig>
+              <span className={styles.factLabel}>Time</span> <Fig gap={timeGap(hive)}>{timeText(hive)}</Fig>
             </span>
             <span>{turnsRolesLine(hive.turns, keys.length)}</span>
           </span>
         </div>
       </div>
       <div className={styles.tableScroll}>
-        <table className={styles.table} aria-label="Where the money goes by role">
+        <table className={`${styles.table} ${styles.money}`} aria-label="Where the money goes by role">
           <thead>
             <tr>
               <th>Role</th>

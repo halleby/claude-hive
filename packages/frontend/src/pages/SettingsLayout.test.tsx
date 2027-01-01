@@ -53,8 +53,8 @@ describe("Settings' Layout", () => {
   it("offers the three layouts in the Look panel, Tightened pressed by default, with a line on what it is", () => {
     renderPage();
     const layout = screen.getByRole("group", { name: "Layout" });
-    expect(within(layout).getAllByRole("button").map((button) => button.textContent)).toEqual(["Tightened", "Rail", "Workbench"]);
-    expect(within(layout).getByRole("button", { name: "Tightened" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(layout).getAllByRole("button").map((button) => button.textContent)).toEqual(["Top bar", "Rail", "Workbench"]);
+    expect(within(layout).getByRole("button", { name: "Top bar" })).toHaveAttribute("aria-pressed", "true");
     expect(layout.closest("section")).toBe(screen.getByRole("group", { name: "Skin" }).closest("section"));
     expect(screen.getByText("The top bar, with the projects beside Home's list.")).toBeInTheDocument();
   });
@@ -65,7 +65,7 @@ describe("Settings' Layout", () => {
     const layout = screen.getByRole("group", { name: "Layout" });
     await user.click(within(layout).getByRole("button", { name: "Workbench" }));
     expect(within(layout).getByRole("button", { name: "Workbench" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(layout).getByRole("button", { name: "Tightened" })).toHaveAttribute("aria-pressed", "false");
+    expect(within(layout).getByRole("button", { name: "Top bar" })).toHaveAttribute("aria-pressed", "false");
     expect(document.documentElement.dataset.desk).toBe("workbench");
     expect(localStorage.getItem(DESK_LAYOUT_KEY)).toBe("workbench");
     expect(screen.getByText("The rail, and Home as a list with the picked card open beside it.")).toBeInTheDocument();

@@ -110,15 +110,17 @@
 
 [data-segmented] .button[aria-pressed="true"] {
   background: var(--color-selected-bg);
-  border-color: transparent;
+  border-color: var(--color-border-strong);
   color: var(--color-selected-text);
   font-weight: var(--weight-semibold);
 }
 
-/* A selected tab in a segmented tab list (the mockup viewer's versions) has the pressed item's look */
-[data-segmented] .button[aria-selected="true"] {
+/* A selected tab in a segmented tab list (the mockup viewer's versions), and the current page among a card's pages,
+   have the pressed item's look */
+[data-segmented] .button[aria-selected="true"],
+[data-segmented] .button[aria-current="page"] {
   background: var(--color-selected-bg);
-  border-color: transparent;
+  border-color: var(--color-border-strong);
   color: var(--color-selected-text);
   font-weight: var(--weight-semibold);
 }

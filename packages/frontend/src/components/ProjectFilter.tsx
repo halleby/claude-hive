@@ -12,6 +12,7 @@ import { usePhoneWidth } from "./phone";
 import { useProjectFilter } from "./projectFilterContext";
 import { foldersFirst, homeUnits } from "./projectFolders";
 import { Button } from "./ui/Button";
+import { Icon } from "./ui/Icon";
 import { FolderMark } from "./ui/FolderMark";
 import { MarkSlot } from "./ui/MarkSlot";
 import { ProjectMark } from "./ui/ProjectMark";
@@ -44,9 +45,10 @@ interface RowProps {
  * docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md). A tick means shown, and Only shows just that row. It's a
  * disclosure like ☰, and stays open while you tick. With one project there's nothing to narrow, so it isn't shown. On
  * a phone it sits on Home beside By status / By project, and opens as a sheet across the width over a scrim, as ☰ does
- * (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md).
+ * (docs/changelog/2026-12-06-home-folds-projects-and-the-phone-filters-from-home.md). `quiet`, in the rail, it is a small
+ * ghost button at the end of the Projects row, which says "All" while it hides nothing.
  */
-export function ProjectFilter() {
+export function ProjectFilter({ quiet = false }: { quiet?: boolean } = {}) {
   const panelId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -116,9 +118,12 @@ export function ProjectFilter() {
       }}
     >
       <Button
-        compact
+        compact={!quiet}
+        size={quiet ? "sm" : undefined}
+        variant={quiet ? "ghost" : undefined}
         icon="navigation.projects-filter"
         className={styles.button}
+        data-quiet={quiet || undefined}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         aria-label={`Projects: ${label}`}
@@ -126,10 +131,9 @@ export function ProjectFilter() {
         data-filtered={filtered || undefined}
         onClick={() => setOpen(!open)}
       >
-        <span className={styles.label}>{label}</span>
-        <svg className={styles.caret} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-          <path d="M4.5 6.5 8 10l3.5-3.5" />
-        </svg>
+        {/* Quiet, at the end of the rail's Projects row, "All projects" is "All": the row's name says projects. */}
+        <span className={styles.label}>{quiet && !filtered ? "All" : label}</span>
+        <Icon name="controls.expand" size="sm" className={styles.caret} />
       </Button>
       {open && phone ? <div className={styles.scrim} data-testid="filter-scrim" onClick={() => setOpen(false)} /> : null}
       {open && (

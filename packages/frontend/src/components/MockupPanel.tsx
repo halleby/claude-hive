@@ -5,6 +5,7 @@ import { ConfirmRow } from "./ConfirmRow";
 import { Button } from "./ui/Button";
 import { OPEN_MOCKUP, openMockupHref, versionLinks } from "./mockupLink";
 import { OpenMockupLink } from "./OpenMockupLink";
+import { useStackedWidth } from "./phone";
 import styles from "./MockupPanel.module.css";
 
 export const LINK_WITHOUT_FILES_HINT =
@@ -122,10 +123,20 @@ export function VersionList({ cardId, mockup, pick }: { cardId: string; mockup: 
 /** The Mockup lane's panel: a link to the designer's current mockup, which opens in its own tab. */
 export function MockupPanel({ cardId, mockup, pick = null }: { cardId: string; mockup: MockupInfo | null; pick?: PickProp }) {
   const current = mockup?.current ?? null;
+  // On a wide window the link is a button, since opening the mockup is the lane's own step. It is the one filled
+  // button while versions wait for a pick you can make now: both Goods are greyed then, so nothing else leads. With a
+  // single mockup Good leads, in the bar, and this stays plain. The stacked page and the phone keep the link.
+  const stacked = useStackedWidth();
+  const open = (leads: boolean) =>
+    stacked ? (
+      <OpenMockupLink cardId={cardId} mockup={mockup} className={styles.open} />
+    ) : (
+      <OpenMockupLink cardId={cardId} mockup={mockup} className={styles.openButton} button={leads ? "primary" : "secondary"} />
+    );
   if (current?.kind === "versions") {
     return (
       <div className={styles.panel}>
-        <OpenMockupLink cardId={cardId} mockup={mockup} className={styles.open} />
+        {open(pick !== null && pick.reason === null)}
         <p className={styles.note}>
           Its bar switches between the {current.versions.length} versions. Reload the tab after the designer&apos;s changes.
         </p>
@@ -141,7 +152,7 @@ export function MockupPanel({ cardId, mockup, pick = null }: { cardId: string; m
   if (current.kind === "link") {
     return (
       <div className={styles.panel}>
-        <OpenMockupLink cardId={cardId} mockup={mockup} className={styles.open} />
+        {open(false)}
         <code className={styles.path}>{current.url}</code>
         {mockup.files.length === 0 ? <p className={styles.hint}>{LINK_WITHOUT_FILES_HINT}</p> : null}
       </div>
@@ -149,7 +160,7 @@ export function MockupPanel({ cardId, mockup, pick = null }: { cardId: string; m
   }
   return (
     <div className={styles.panel}>
-      <OpenMockupLink cardId={cardId} mockup={mockup} className={styles.open} />
+      {open(false)}
       <code className={styles.path}>{current.page}</code>
       {picked ? <p className={styles.note}>{picked}</p> : null}
       <p className={styles.note}>Reload the tab after the designer&apos;s changes.</p>

@@ -51,13 +51,13 @@ export function dollarAxis(max: number): { top: number; ticks: { value: number; 
 }
 
 /** The history, fetched on mount and on every stream open, and again on each `usage.history` event, one fetch at a time. */
-export function useUsageHistory(): { history: UsageHistory | null; failed: boolean } {
+export function useUsageHistory(): { history: UsageHistory | null; failed: boolean; reload: () => void } {
   const { data, error, load } = useOneAtATime("usage-history", () => api.usageHistory(), "Could not read the history.");
   useStreamOpen(() => load());
   useHiveEvents((event) => {
     if (event.type === "usage.history") load();
   });
-  return { history: data, failed: error !== null };
+  return { history: data, failed: error !== null, reload: load };
 }
 
 // ---------- Days and words ----------

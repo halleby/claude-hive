@@ -212,3 +212,31 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
+
+/*
+ * A wide window: the head is Try it's section head (TryItPanel.module.css). The bullets are rows between hairlines with
+ * no box round them, since the panel is the box, and Pass and Fail are a compact button high: they are what you press
+ * most in this lane.
+ */
+@media (min-width: 60.0625rem) {
+  .heading {
+    font-family: var(--font-head);
+    font-size: var(--text-doc-4);
+    font-weight: var(--weight-head);
+    line-height: var(--leading-tight);
+  }
+
+  .list {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .item {
+    padding-inline: 0;
+  }
+
+  .tick {
+    min-height: var(--control-height-compact);
+    padding: 0 var(--space-4);
+  }
+}

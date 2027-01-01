@@ -324,6 +324,8 @@ export function Settings() {
   const desk = useDeskLayout();
   // Rail or Workbench is picked, but this window is too narrow for the rail: the line under the pick says so.
   const railShows = useRail();
+  // Workbench draws Home its own way, so List or One at a time changes nothing while it shows.
+  const benchHasHome = desk.layout === "workbench" && railShows;
   return (
     <PageFrame width="reading">
       <PageHead title="Settings">
@@ -333,8 +335,8 @@ export function Settings() {
       </PageHead>
       <MorePages />
       {/* Needs nothing from the server, so it shows while the notification settings load or fail. The skins in a row
-          of their own, over the theme, which picks the skin's light or dark version. Then the density and how a card shows
-          its state, which Home follows. */}
+          of their own, over the theme, which picks the skin's light or dark version, and the density beside it. Then
+          the desktop's layout with Home's own beside it, and how a card shows its state. */}
       <Panel title="Look" className={styles.panel}>
         <div className={styles.lookRow}>
           <div className={`${styles.lookField} ${styles.wide}`}>
@@ -346,21 +348,6 @@ export function Settings() {
                 </Button>
               ))}
             </Segmented>
-          </div>
-          {/* The desktop's own: a phone has one layout (docs/changelog/2027-01-01-three-desktop-layouts.md). */}
-          <div className={`${styles.lookField} ${styles.wide} ${styles.deskOnly}`}>
-            <span className={styles.lookLabel}>Layout</span>
-            <Segmented label="Layout" className={styles.themeChoice}>
-              {DESK_LAYOUTS.map((entry) => (
-                <Button key={entry.layout} aria-pressed={desk.layout === entry.layout} onClick={() => desk.setLayout(entry.layout)}>
-                  {entry.label}
-                </Button>
-              ))}
-            </Segmented>
-            <p className={styles.lookHint}>
-              {DESK_LAYOUTS.find((entry) => entry.layout === desk.layout)?.hint}
-              {desk.layout !== "tightened" && !railShows ? " It shows in a wider window: this one keeps the top bar." : null}
-            </p>
           </div>
           <div className={styles.lookField}>
             <span className={styles.lookLabel}>Theme</span>
@@ -388,19 +375,36 @@ export function Settings() {
             </Segmented>
             <p className={styles.lookHint}>Compact joins Home&apos;s cards into rows and tightens lists. What you read keeps its size.</p>
           </div>
-          <div className={styles.lookField}>
-            <span className={styles.lookLabel}>Home</span>
-            <Segmented label="Home" className={styles.themeChoice}>
-              {HOME_LAYOUTS.map((entry) => (
-                <Button key={entry.layout} aria-pressed={layout === entry.layout} onClick={() => setLayout(entry.layout)}>
+          {/* The desktop's own: a phone has one layout (docs/changelog/2027-01-01-three-desktop-layouts.md). */}
+          <div className={`${styles.lookField} ${styles.deskOnly}`}>
+            <span className={styles.lookLabel}>Layout</span>
+            <Segmented label="Layout" className={styles.themeChoice}>
+              {DESK_LAYOUTS.map((entry) => (
+                <Button key={entry.layout} aria-pressed={desk.layout === entry.layout} onClick={() => desk.setLayout(entry.layout)}>
                   {entry.label}
                 </Button>
               ))}
             </Segmented>
             <p className={styles.lookHint}>
-              {layout === "one"
-                ? "Each card fills the page, and the next one comes as you finish it. On a phone you swipe between them."
-                : "Every card that needs you, the quick ones first."}{" "}
+              {DESK_LAYOUTS.find((entry) => entry.layout === desk.layout)?.hint}
+              {desk.layout !== "tightened" && !railShows ? " It shows in a wider window: this one keeps the top bar." : null}
+            </p>
+          </div>
+          <div className={styles.lookField}>
+            <span className={styles.lookLabel}>Home</span>
+            <Segmented label="Home" className={styles.themeChoice}>
+              {HOME_LAYOUTS.map((entry) => (
+                <Button key={entry.layout} aria-pressed={layout === entry.layout} disabled={benchHasHome} onClick={() => setLayout(entry.layout)}>
+                  {entry.label}
+                </Button>
+              ))}
+            </Segmented>
+            <p className={styles.lookHint}>
+              {benchHasHome
+                ? "Workbench is Home's list with the picked card open beside it, so this pick waits for another layout."
+                : layout === "one"
+                  ? "Each card fills the page, and the next one comes as you finish it. On a phone you swipe between them."
+                  : "Every card that needs you, the quick ones first."}{" "}
               Kept in this browser, so your phone can have its own.
             </p>
           </div>

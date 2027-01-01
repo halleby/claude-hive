@@ -147,7 +147,11 @@ function QuestionCard({
     }
   }
 
-  /** One option's button. On a phone its description is in it; on a wide window it stands beside it. */
+  /**
+   * One option's button. On a phone its description is in it. Wider, the option is a row as wide as the card, and the
+   * button's own hit area covers the whole row (PendingCard.module.css), so the row is the target while the button's
+   * name stays its label and a link in the description stays a link.
+   */
   function optionButton(q: QuestionItem["questions"][number], option: QuestionItem["questions"][number]["options"][number], e: Explained) {
     // The keeper's recommended choice, read from the item, never from the description's wording. Only the button's text
     // says so, as Claude Code writes it: the pick, and so the answer, stays the bare label.
@@ -159,7 +163,7 @@ function QuestionCard({
     return (
       <Button
         key={option.label}
-        compact
+        compact={phone}
         className={styles.option}
         aria-pressed={picked}
         disabled={paused}
@@ -183,7 +187,7 @@ function QuestionCard({
           </>
         ) : (
           <>
-            {label}
+            <span className={styles.optionName}>{label}</span>
             {check}
           </>
         )}
@@ -191,9 +195,22 @@ function QuestionCard({
     );
   }
 
+  const chatAbout = canChatAbout(item) ? (
+    <Button
+      disabled={sending || paused}
+      title="Closes the question unanswered, so you can talk it over."
+      onClick={() => void talk()}
+    >
+      Chat about this
+    </Button>
+  ) : null;
+  // At the foot of Workbench's sheet the buttons stand at the row's right end, so Send, the main one, comes last there.
+  // Under the options, and at a phone's foot, Send leads as it did.
+  const chatFirst = !phone && !!held?.into;
   const sendRow = (
     <div className={styles.options}>
       {waiting ? <p className={styles.hint}>{WAIT_FOR_IMAGES}</p> : null}
+      {chatFirst ? chatAbout : null}
       {item.offersSignoff ? (
         <div className={styles.sendRow}>
           <Button
@@ -218,15 +235,7 @@ function QuestionCard({
           Send
         </Button>
       )}
-      {canChatAbout(item) ? (
-        <Button
-          disabled={sending || paused}
-          title="Closes the question unanswered, so you can talk it over."
-          onClick={() => void talk()}
-        >
-          Chat about this
-        </Button>
-      ) : null}
+      {chatFirst ? null : chatAbout}
     </div>
   );
 

@@ -7,6 +7,17 @@
   font-size: var(--text-md);
 }
 
+/* A first read that failed: a plain line in the secondary ink, a step over an empty state's muted words, and the one
+   next step beside it. Never the stopped tint: the page still works without its history. */
+.unread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
 .totals {
   display: flex;
   flex-wrap: wrap;

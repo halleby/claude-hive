@@ -3,7 +3,7 @@ import { Navigate, useParams } from "react-router";
 import type { CardDetail } from "@hive/shared";
 import { api } from "../api/client";
 import { CardBand, ListAndItem, PageFrame, PageHead, PageNote, useTopOnPick } from "../components/PageFrame";
-import { useStackedWidth } from "../components/phone";
+import { usePhoneWidth, useStackedWidth } from "../components/phone";
 import { SessionFeed } from "../components/SessionFeed";
 import { SessionHeading } from "../components/SessionHeading";
 import { SessionList } from "../components/SessionList";
@@ -11,15 +11,25 @@ import { sessionName } from "../components/sessionWords";
 import { useSessionFeedLive, useSessionList } from "../components/useSessionFeedLive";
 import { ButtonLink } from "../components/ui/Button";
 import { Panel } from "../components/ui/Panel";
+import { Segmented } from "../components/ui/Segmented";
 import styles from "./Sessions.module.css";
+
+/** A card's own pages, in the order its ⋯ lists them: the way between them in each one's head. */
+const CARD_PAGES = [
+  { path: "history", name: "History" },
+  { path: "sessions", name: "Sessions" },
+  { path: "tokens", name: "Tokens" },
+] as const;
 
 /**
  * Every session a card ran: the list on the left, the open session's heading and feed on the right. On a stacked page
- * the list is one screen and the session another, so a tap always changes what's on screen.
+ * the list is one screen and the session another, so a tap always changes what's on screen. Wider than a phone, the
+ * head's actions hold the way to the card's History and Tokens pages, as links.
  */
 export function Sessions() {
   const { id, sessionId } = useParams();
   const stacked = useStackedWidth();
+  const phone = usePhoneWidth();
   useTopOnPick(sessionId, stacked);
   const { sessions, error: listError } = useSessionList(id);
   const { feed, error: feedError, streaming, activity } = useSessionFeedLive(id, sessionId);
@@ -57,11 +67,27 @@ export function Sessions() {
       <PageHead
         title="Sessions"
         actions={
-          alone ? (
-            <ButtonLink icon="navigation.back" to={`/cards/${encodeURIComponent(id ?? "")}/sessions`}>
-              All sessions
-            </ButtonLink>
-          ) : null
+          <>
+            {alone ? (
+              <ButtonLink icon="navigation.back" to={`/cards/${encodeURIComponent(id ?? "")}/sessions`}>
+                All sessions
+              </ButtonLink>
+            ) : null}
+            {phone || !id ? null : (
+              <Segmented label="This card's pages" className={styles.cardPages}>
+                {CARD_PAGES.map((page) => (
+                  <ButtonLink
+                    key={page.path}
+                    compact
+                    to={`/cards/${encodeURIComponent(id)}/${page.path}`}
+                    aria-current={page.path === "sessions" ? "page" : undefined}
+                  >
+                    {page.name}
+                  </ButtonLink>
+                ))}
+              </Segmented>
+            )}
+          </>
         }
       >
         <CardBand cardId={id} card={card} />

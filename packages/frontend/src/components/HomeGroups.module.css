@@ -50,8 +50,10 @@
     row-gap: 0;
   }
 
+  /* A hairline parts two groups, as one parts two rows, with more room over the next label than under it */
   .group + .group {
-    margin-top: var(--space-5);
+    padding-top: var(--space-5);
+    border-top: var(--border-width) solid var(--color-border);
   }
 
   .title,

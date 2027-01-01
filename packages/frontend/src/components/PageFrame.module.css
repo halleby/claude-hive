@@ -48,9 +48,10 @@
 }
 
 /* As tall as the buttons it may hold, so the title's line is the same whether it holds any */
+/* On the baseline, so a count or a note beside the title stands on the title's line; the buttons keep the row's centre */
 .titleRow {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-3);
   min-height: var(--control-height);
 }
@@ -69,11 +70,13 @@
   flex: none;
   align-items: center;
   gap: var(--space-3);
+  align-self: center;
   margin-left: auto;
 }
 
 .note {
   max-width: var(--measure);
+  text-wrap: pretty;
   color: var(--color-text-muted);
   font-size: var(--text-md);
 }

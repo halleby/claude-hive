@@ -3,7 +3,53 @@
   font-size: var(--text-sm);
 }
 
+/* The way back to Settings, which is where the page is reached from: the look of a card page's band */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: fit-content;
+  padding-block: calc((var(--control-height-sm) - 1lh) / 2);
+  color: var(--color-link);
+  font-size: var(--text-md);
+  text-decoration-line: var(--decoration-link);
+}
+
+.back:hover {
+  text-decoration: underline;
+}
+
+.backIcon {
+  flex: none;
+}
+
+/* The rest of the page's note, one line until you open it */
+.more {
+  max-width: var(--measure);
+}
+
+.moreSummary {
+  width: fit-content;
+  padding-block: calc((var(--control-height-sm) - 1lh) / 2);
+  color: var(--color-link);
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+
+.moreBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+/* The list stays in view while the role scrolls by, and scrolls on its own, so the open role's row is never below the
+   window's end. */
 .list {
+  position: sticky;
+  top: var(--space-6);
+  max-height: calc(100dvh - 2 * var(--space-6));
+  overflow-y: auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -15,6 +61,7 @@
 }
 
 .group {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -28,6 +75,7 @@
 }
 
 .entry {
+  flex: none;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -159,15 +207,16 @@
   font-size: var(--text-sm);
 }
 
+/* A chip you can press: the chip's hairline edge, and the link's colour says it goes somewhere */
 .chipLink {
   display: inline-flex;
   align-items: center;
   flex: none;
   min-height: var(--chip-height);
   padding: 0 var(--space-2);
-  border: var(--border-width) solid var(--color-border-strong);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-sm);
-  color: var(--color-text-secondary);
+  color: var(--color-link);
   font-family: var(--font-label);
   font-size: var(--text-sm);
   font-weight: var(--weight-label);
@@ -177,7 +226,7 @@
 
 .chipLink:hover {
   background: var(--color-row-hover);
-  color: var(--color-text);
+  color: var(--color-link-hover);
 }
 
 .itemHead {
@@ -206,4 +255,21 @@
   border-radius: var(--radius-md);
   background: var(--color-stopped-bg);
   color: var(--color-stopped-text);
+}
+
+/* A stacked page shows the list or the role, and the page scrolls it */
+@media (max-width: 60rem) {
+  .list {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
+/* A thumb's target for the way back, and no taller on the page than the desktop's line */
+@media (max-width: 40rem) {
+  .back {
+    padding-block: calc((var(--target-touch) - 1lh) / 2);
+    margin-block: calc((var(--control-height-sm) - var(--target-touch)) / 2);
+  }
 }

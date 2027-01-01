@@ -120,10 +120,10 @@
   white-space: nowrap;
 }
 
+/* The state's ink, at the row's own weight: the lit stub is the row's one loud thing */
 .row[data-state="needs-you"] > .state,
 .row[data-state="stopped"] > .state {
   color: var(--state-ink);
-  font-weight: var(--weight-semibold);
 }
 
 .row[data-state="paused"] > .title,
@@ -162,6 +162,11 @@
 @media (max-width: 40rem) {
   .project {
     padding: 0 var(--space-5);
+  }
+
+  .row[data-state="needs-you"] > .state,
+  .row[data-state="stopped"] > .state {
+    font-weight: var(--weight-semibold);
   }
 
   .head {

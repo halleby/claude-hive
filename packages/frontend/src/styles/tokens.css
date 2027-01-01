@@ -762,12 +762,12 @@
   --project-col-width: 220px;
   /* By lane's project column, at the board's left edge, and in Compact */
   /* The Board's lines (docs/changelog/2026-12-25-board-as-an-overview.md): the title, the journey, the state in words */
-  --board-columns: minmax(0, 20rem) minmax(0, 1fr) 9rem;
+  --board-columns: minmax(0, 1.2fr) minmax(0, 2fr) 9rem;
   --board-columns-narrow: minmax(0, 13rem) minmax(0, 1fr) 8.5rem;
   --board-head-height: 46px;
   --board-row-height: 40px;
-  --board-stub-height: 22px;
-  --board-bar-height: 6px;
+  --board-stub-height: 16px;
+  --board-bar-height: 4px;
   --board-project-col-width: 168px;
   --lane-width: 210px;
   --project-col-width-compact: 150px;
@@ -1031,7 +1031,7 @@
 :root {
   --color-switch-off: var(--surface-3);
   --color-switch-on: var(--accent);
-  --color-switch-thumb: var(--knob);
+  --color-switch-thumb: var(--color-text-muted);
   --color-switch-thumb-on: var(--knob-on);
   --color-notify-warning: var(--color-needs-you);
   /* A 36 × 20 track with a 12px knob, 3px in from its 1px border */
@@ -1366,6 +1366,8 @@
   --color-text-muted: var(--on-shell-2);
   --color-text-subtle: var(--on-shell-2);
   --color-faint: var(--shell-line-strong);
+  /* A mini tile's track in the rail: the lanes to come are the shell's own hairline, so the lanes behind stand out */
+  --color-stub-future-border: var(--shell-line);
   --color-primary-bg: var(--on-shell);
   --color-primary-text: var(--shell);
   --color-primary-hover: var(--surface-1);
@@ -1424,6 +1426,8 @@
   --color-text-muted: var(--on-shell-2);
   --color-text-subtle: var(--on-shell-2);
   --color-faint: var(--shell-line-strong);
+  /* A mini tile's track in the rail: the lanes to come are the shell's own hairline, so the lanes behind stand out */
+  --color-stub-future-border: var(--shell-line);
   --color-accent-text: var(--on-shell);
   --color-button-bg: color-mix(in srgb, var(--on-shell) 12%, transparent);
   --color-button-hover: color-mix(in srgb, var(--on-shell) 20%, transparent);

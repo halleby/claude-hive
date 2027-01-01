@@ -5,7 +5,7 @@ import {
   type ForYouItem, type ForYouKind, type LaneActionState,
 } from "@hive/shared";
 import { api } from "../api/client";
-import { buildAnswers, pickOption, type QuestionInput } from "./answers";
+import { buildAnswers, isComplete, pickOption, type QuestionInput } from "./answers";
 import { ConfirmRow } from "./ConfirmRow";
 import { ResultWhat } from "./ResultParts";
 import { AppLine, EntryFold, MockupLine, TheIdea, TheResult, WhatYouGet, whatYouGetLabel } from "./EntryParts";
@@ -215,6 +215,9 @@ export function ForYouEntry({
   // card's route leaves out, and a sign-off that pauses (the open entry has its switch).
   const notes = [
     main?.note ?? null,
+    // Wider than a phone the closed row says which answer is recommended in words, as a Refine card's Good does, so no
+    // label floats over its button and the button keeps its place in the column.
+    !phone && !shown && front?.act === "pick" ? `Recommended: ${front.label}.` : null,
     item.card.lane === "refine" ? leavesOutLine(routeSkip(item.card.route)) : null,
     hasSignoff && !shown && item.card.pauseBeforePlanner === true ? `Pauses before the ${developer ? "developer" : "planner"}.` : null,
   ].filter((note): note is string => !!note);
@@ -286,7 +289,7 @@ export function ForYouEntry({
     if (front.act === "action") return actionButton(front.action, false);
     return (
       <>
-        <small className={styles.recommended}>Recommended</small>
+        {phone ? <small className={styles.recommended}>Recommended</small> : null}
         <Button
           compact
           onClick={() => {
@@ -304,9 +307,23 @@ export function ForYouEntry({
   // On a phone and in the pane a question's Send stands at the foot, under your thumb; in the desktop's list it stays
   // under the options.
   const sendAtFoot = phone || pane !== undefined;
+  const asksHere = answered && pending.kind === "question" && !isTalking(pending);
+  // Workbench's sheet: a greyed Send says why, in front of it. The question card greys it until every question has an
+  // answer; while an image uploads, the card's own line says to wait.
+  const sendWaits =
+    pane?.ruler === true && !phone && asksHere && !uploading && !isComplete(pending.questions, buildAnswers(pending.questions, input));
   const action = shown ? (
-    answered && pending.kind === "question" && !isTalking(pending) ? (
-      sendAtFoot ? <div ref={setSendPlace} className={styles.sendPlace} /> : null
+    asksHere ? (
+      sendAtFoot ? (
+        <>
+          {sendWaits ? (
+            <p className={styles.footReason}>
+              {pending.questions.length === 1 ? "Pick an answer, or write one." : "Answer every question first."}
+            </p>
+          ) : null}
+          <div ref={setSendPlace} className={styles.sendPlace} />
+        </>
+      ) : null
     ) : answered || !main ? null : (
       actionButton(main, true)
     )

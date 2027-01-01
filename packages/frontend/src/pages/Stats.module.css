@@ -9,6 +9,26 @@
   font-size: var(--text-md);
 }
 
+/* The way back to Settings, which is where the page is reached from: the look of a card page's band */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: fit-content;
+  padding-block: calc((var(--control-height-sm) - 1lh) / 2);
+  color: var(--color-link);
+  font-size: var(--text-md);
+  text-decoration-line: var(--decoration-link);
+}
+
+.back:hover {
+  text-decoration: underline;
+}
+
+.backIcon {
+  flex: none;
+}
+
 .muted {
   color: var(--color-text-muted);
 }
@@ -78,6 +98,11 @@
   color: var(--color-text-secondary);
   font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
+}
+
+/* What a figure in the line under the total is, where its own words don't say: "Time" */
+.factLabel {
+  color: var(--color-text-muted);
 }
 
 .bars {
@@ -160,6 +185,11 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* A time is words ("4 min"), so it is in the UI's face; its figures stay tabular, and the column stays right-aligned */
+.table td.time {
+  font-family: var(--font-ui);
 }
 
 /* A row header is the row's name, not a column head: ink, in the row's own weight */
@@ -398,7 +428,34 @@
 }
 
 /* A phone: the share is its figure alone, so a role's dollars and share stand beside its name with no scrolling */
+/* Wider than a phone. The total's facts stand in one row under it, not as a stack of loose lines. In Where the money
+   goes every row is one line high: a small line that stood under a figure ("some not recorded") stands before it, at
+   the cell's start, so the figures keep their right edge, and the line under a role's name stands after the name. */
+@media (min-width: 40.0625rem) {
+  .totalSub {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-8);
+  }
+
+  .money td .sub {
+    float: left;
+    margin-right: var(--space-6);
+  }
+
+  .money .rowLabel .sub {
+    display: inline;
+    margin-left: var(--space-4);
+  }
+}
+
 @media (max-width: 40rem) {
+  /* A thumb's target for the way back, and no taller on the page than the desktop's line */
+  .back {
+    padding-block: calc((var(--target-touch) - 1lh) / 2);
+    margin-block: calc((var(--control-height-sm) - var(--target-touch)) / 2);
+  }
+
   .table .shareCell {
     width: auto;
     min-width: 0;

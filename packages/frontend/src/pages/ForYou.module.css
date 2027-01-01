@@ -98,6 +98,13 @@
 /* Wider than a phone, the list is one sheet (docs/changelog/2027-01-01-three-desktop-layouts.md): the entries are rows
    in it, parted by hairlines, under each group's small label. The sheet is the one box; an entry has none. */
 @media (min-width: 40.0625rem) {
+  /* The list is a container, so an entry can ask how wide the sheet is (ForYouEntry.module.css): wide enough, and where
+     a card is stands in a column beside its words. The window's width doesn't say it: the projects column and the rail
+     each take their share first. */
+  .list {
+    container-type: inline-size;
+  }
+
   .list:has(> section) {
     gap: 0 var(--space-3);
     padding-block: var(--space-2);

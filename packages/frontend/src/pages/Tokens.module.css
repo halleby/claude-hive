@@ -43,6 +43,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A figure in a line of words: the mono face the table's figures have, while its word stays in the UI's */
+.figure {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 .kinds {
   display: flex;
   flex-wrap: wrap;
@@ -171,9 +177,11 @@
   font-weight: inherit;
 }
 
-/* A lane is a shaded row: its name in the heading face, then its figures. */
+/* A lane is a shaded row: its name in the heading face, then its figures, all on the name's baseline: the name is a
+   size over the figures, so a row aligned to its top set them apart. */
 .laneRow th,
 .laneRow td {
+  vertical-align: baseline;
   padding-top: var(--space-5);
   padding-bottom: var(--space-4);
   background: var(--color-surface-muted);
@@ -218,6 +226,7 @@
 
 .roundNote {
   color: var(--color-text-muted);
+  font-family: var(--font-ui);
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
 }
@@ -229,10 +238,13 @@
   gap: var(--space-2) var(--space-3);
 }
 
+/* "1 Jan 22:46 · 2 min" is words, so it is in the UI's face beside a lane's name too, which is in the heading face */
 .roundWhen {
   color: var(--color-text-muted);
+  font-family: var(--font-ui);
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
 }
 
 .sessionRow th,
@@ -376,6 +388,22 @@
 .priceTable td:first-child {
   padding-left: 0;
   text-align: left;
+}
+
+/* Wider than a phone the "This card" panel is the box: its four kinds are a label over a figure each, parted by a
+   hairline, with no box of their own. */
+@media (min-width: 40.0625rem) {
+  .kinds {
+    gap: 0;
+  }
+
+  .kind {
+    padding: 0 var(--space-6);
+    border: 0;
+    border-left: var(--border-width) solid var(--color-border);
+    border-radius: 0;
+    background: none;
+  }
 }
 
 /* Stacked: a row is its name with the dollars at the right end, and its other figures under it, each with its name.

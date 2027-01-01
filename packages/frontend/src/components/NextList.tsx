@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { NextIdea, NextSuggestion, ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
 import type { NextState } from "./next";
+import { usePhoneWidth } from "./phone";
 import { Button } from "./ui/Button";
 import { Panel } from "./ui/Panel";
 import { PanelHead } from "./ui/PanelHead";
@@ -47,9 +48,6 @@ export function NextList({ next, projects, isShown, filtered }: Props) {
             <span className={styles.num}>{ideas.length}</span> {ideas.length === 1 ? "idea" : "ideas"}
           </span>
         </PanelHead>
-        <p className={styles.about}>
-          Every idea that can start, in the order to start it. Home names each project&apos;s first one under its heading.
-        </p>
         {started ? (
           <p className={styles.started} role="status">
             “{started.title}” is in Refine now. <Link to={`/cards/${started.cardId}`}>Open the card</Link>
@@ -79,9 +77,8 @@ export function NextList({ next, projects, isShown, filtered }: Props) {
             <span className={styles.num}>{suggestions.length}</span> suggested
           </span>
         </PanelHead>
-        <p className={styles.about}>
-          Work your repos list that no idea or card covers yet. Add makes it an idea. Decline drops it for good.
-        </p>
+        {/* What the panel holds is the page's note; what its two buttons do, and that a Decline is for good, stays here. */}
+        <p className={styles.about}>Add makes it an idea. Decline drops it for good.</p>
         {suggestions.length === 0 ? (
           <p className={styles.empty}>{filtered ? "Nothing to suggest in the projects shown." : "Nothing to suggest."}</p>
         ) : (
@@ -99,6 +96,14 @@ export function NextList({ next, projects, isShown, filtered }: Props) {
       </Panel>
     </>
   );
+}
+
+/**
+ * A row's buttons: compact on the desktop, where Start is what the page is for, and the phone's small ones as they were
+ * (docs/changelog/2027-01-01-three-desktop-layouts.md: three tiers, and the phone keeps its structure).
+ */
+function useRowButton(): { compact: true } | { size: "sm" } {
+  return usePhoneWidth() ? { size: "sm" } : { compact: true };
 }
 
 function ProjectName({ project }: { project: ProjectSummary | undefined }) {
@@ -124,6 +129,7 @@ function NextItem({ idea, place, project, onStarted }: {
 }) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const look = useRowButton();
 
   async function start() {
     setStarting(true);
@@ -152,7 +158,7 @@ function NextItem({ idea, place, project, onStarted }: {
           {error}
         </span>
       ) : null}
-      <Button size="sm" className={styles.start} disabled={starting} onClick={() => void start()}>
+      <Button {...look} className={styles.start} disabled={starting} onClick={() => void start()}>
         {starting ? "Starting…" : "Start"}
       </Button>
     </li>
@@ -170,6 +176,7 @@ function SuggestionItem({ suggestion, project, answer }: {
 }) {
   const [pressing, setPressing] = useState<"add" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const look = useRowButton();
   const titleId = `next-suggestion-${suggestion.id}`;
 
   async function press(how: "add" | "decline") {
@@ -197,11 +204,11 @@ function SuggestionItem({ suggestion, project, answer }: {
         </span>
       ) : null}
       <span className={styles.actions}>
-        <Button size="sm" aria-describedby={titleId} disabled={pressing !== null} onClick={() => void press("add")}>
+        <Button {...look} aria-describedby={titleId} disabled={pressing !== null} onClick={() => void press("add")}>
           {pressing === "add" ? "Adding…" : "Add"}
         </Button>
         <Button
-          size="sm"
+          {...look}
           variant="ghost"
           aria-describedby={titleId}
           disabled={pressing !== null}

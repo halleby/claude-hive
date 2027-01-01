@@ -14,7 +14,8 @@ interface Props {
 }
 
 /**
- * The card's size, a neutral chip after its title (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
+ * The card's size, a neutral chip after its title, at the end of the title's row on a wide window
+ * (docs/specs/2026-12-03-size-each-card-and-recommend-its-route.md).
  * It takes keyboard focus, and its hover card, which opens on hover and on focus as the title's does, says who gave the
  * size and why, and what past cards of that size took.
  */

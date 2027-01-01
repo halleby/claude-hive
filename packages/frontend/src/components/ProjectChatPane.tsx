@@ -12,9 +12,11 @@ import type { BoxCommands } from "./barCommands";
 import type { AnswerFn } from "./PendingCard";
 import type { ProjectChatLive } from "./projectChatState";
 import { ImageHead, imageBox } from "./ImageTray";
+import { usePhoneWidth } from "./phone";
 import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { Button } from "./ui/Button";
 import { Panel } from "./ui/Panel";
+import { PanelHead } from "./ui/PanelHead";
 import { TextBox } from "./ui/TextBox";
 // The reply row is the card chat's own, so the two can't drift apart.
 import chatStyles from "./Chat.module.css";
@@ -38,8 +40,13 @@ interface Props {
   onChanged: () => void;
 }
 
-/** The chat column: the log, the draft form while one is open, the reply row, and under it Stop while a turn runs, Make it an idea and Make it phases. */
+/**
+ * The chat column: its head, with the chat's own title and, wider than a phone, Make it an idea and Make it phases,
+ * which act on the whole chat; the log; the draft form while one is open; the reply row, and under it Stop while a turn
+ * runs. On a phone the head is for screen readers only, and the two Make buttons stand under the reply, beside Stop.
+ */
 export function ProjectChatPane({ projectId, projectName, chatId, live, files = null, onCreated, onChanged }: Props) {
+  const phone = usePhoneWidth();
   const detail = live?.detail ?? null;
   const drafting = detail?.draft?.status === "drafting";
   const block = ideaDraftBlock({
@@ -152,8 +159,42 @@ export function ProjectChatPane({ projectId, projectName, chatId, live, files = 
     return Promise.reject(new Error("A chat asks only questions."));
   };
 
+  const title = detail?.title ?? "New chat";
+  const makeButtons = (
+    <div className={styles.make}>
+      <Button compact icon="navigation.ideas" disabled={!makes} title={block ?? undefined} onClick={() => void make()}>
+        Make it an idea
+      </Button>
+      <Button compact icon="navigation.make-phases" disabled={!makes} title={block ?? undefined} onClick={() => void make("phases")}>
+        Make it phases
+      </Button>
+    </div>
+  );
+  const stop =
+    detail?.turnRunning && chatId ? (
+      <Button compact onClick={() => void run(() => api.stopChat(chatId))}>
+        Stop
+      </Button>
+    ) : null;
+
   return (
-    <Panel title="Chat" className={styles.panel}>
+    <Panel className={styles.panel}>
+      <PanelHead
+        className={styles.head}
+        title={
+          <span className={styles.chatTitle} title={title}>
+            {title}
+          </span>
+        }
+      >
+        {phone ? null : (
+          <div className={styles.headActions}>
+            {/* Why the two are greyed, in words beside them: a tooltip alone says it to nobody who doesn't point. */}
+            {block ? <span className={styles.why}>{block}</span> : null}
+            {makeButtons}
+          </div>
+        )}
+      </PanelHead>
       <ChatLog
         ref={logRef}
         framed
@@ -170,85 +211,71 @@ export function ProjectChatPane({ projectId, projectName, chatId, live, files = 
         onTalk={() => focusAtEnd(replyRef.current)}
         emptyText="Ask about the project's code, docs or history."
       />
-      {/* A start-failed draft is always the idea form's, whatever list it came from. */}
-      {detail?.draft && chatId ? (
-        detail.draft.kind === "phases" && detail.draft.status !== "start-failed" ? (
-          <PhaseListForm projectId={projectId} chatId={chatId} draft={detail.draft} onChanged={onChanged} chatImages={chatImages} chatFiles={files} />
-        ) : (
-          <IdeaDraftForm projectId={projectId} chatId={chatId} draft={detail.draft} onChanged={onChanged} chatImages={chatImages} chatFiles={files} />
-        )
-      ) : null}
-      <div className={styles.footer}>
-        {error ? (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        ) : null}
-        <form
-          className={chatStyles.reply}
-          {...imageBox(tray, drafting)}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (canSend) void send();
-          }}
-        >
-          <ImageHead
-            tray={tray}
-            disabled={drafting}
-            label={
-              <label className={chatStyles.label} htmlFor="chat-reply">
-                Your message
-              </label>
-            }
-          />
-          <TextBox
-            ref={replyRef}
-            id="chat-reply"
-            keep={`${window.location.pathname}|chat-reply`}
-            className={chatStyles.input}
-            files={{ source: { projectId, from: "checkout" }, place: "above", className: chatStyles.slot }}
-            commands={{ ...commands, place: "above" }}
-            rows={3}
-            value={text}
-            placeholder={canChatAbout(detail?.pending) ? TALK_IT_OVER : undefined}
-            disabled={drafting}
-            onSend={() => void send()}
-            canSend={canSend}
-            onChange={(event) => setText(event.target.value)}
-          />
-          {commandImages || tray.busy ? (
-            <p className={chatStyles.hint}>{commandImages ? COMMAND_WITHOUT_IMAGES : WAIT_FOR_IMAGES}</p>
+      {/* The draft form and the reply keep the log's column: `column` measures it in the log's own reading size, and
+          `columnBody` gives what stands in it the UI's size back. */}
+      <div className={styles.column}>
+        <div className={styles.columnBody}>
+          {/* A start-failed draft is always the idea form's, whatever list it came from. */}
+          {detail?.draft && chatId ? (
+            detail.draft.kind === "phases" && detail.draft.status !== "start-failed" ? (
+              <PhaseListForm projectId={projectId} chatId={chatId} draft={detail.draft} onChanged={onChanged} chatImages={chatImages} chatFiles={files} />
+            ) : (
+              <IdeaDraftForm projectId={projectId} chatId={chatId} draft={detail.draft} onChanged={onChanged} chatImages={chatImages} chatFiles={files} />
+            )
           ) : null}
-          {drafting ? <p className={chatStyles.hint}>{detail?.draft?.kind === "phases" ? PHASES_DRAFTING : IDEA_DRAFTING}</p> : null}
-          <Button type="submit" variant="primary" className={chatStyles.send} disabled={!canSend}>
-            Send
-          </Button>
-        </form>
-        <div className={styles.actions}>
-          {detail?.turnRunning && chatId ? (
-            <Button compact onClick={() => void run(() => api.stopChat(chatId))}>
-              Stop
-            </Button>
-          ) : null}
-          <div className={styles.make}>
-            <Button
-              compact
-              icon="navigation.ideas"
-              disabled={!makes}
-              title={block ?? undefined}
-              onClick={() => void make()}
+          <div className={styles.footer}>
+            {error ? (
+              <p className={styles.error} role="alert">
+                {error}
+              </p>
+            ) : null}
+            <form
+              className={chatStyles.reply}
+              {...imageBox(tray, drafting)}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (canSend) void send();
+              }}
             >
-              Make it an idea
-            </Button>
-            <Button
-              compact
-              icon="navigation.make-phases"
-              disabled={!makes}
-              title={block ?? undefined}
-              onClick={() => void make("phases")}
-            >
-              Make it phases
-            </Button>
+              <ImageHead
+                tray={tray}
+                disabled={drafting}
+                label={
+                  <label className={chatStyles.label} htmlFor="chat-reply">
+                    Your message
+                  </label>
+                }
+              />
+              <TextBox
+                ref={replyRef}
+                id="chat-reply"
+                keep={`${window.location.pathname}|chat-reply`}
+                className={chatStyles.input}
+                files={{ source: { projectId, from: "checkout" }, place: "above", className: chatStyles.slot }}
+                commands={{ ...commands, place: "above" }}
+                rows={3}
+                value={text}
+                placeholder={canChatAbout(detail?.pending) ? TALK_IT_OVER : undefined}
+                disabled={drafting}
+                onSend={() => void send()}
+                canSend={canSend}
+                onChange={(event) => setText(event.target.value)}
+              />
+              {commandImages || tray.busy ? (
+                <p className={chatStyles.hint}>{commandImages ? COMMAND_WITHOUT_IMAGES : WAIT_FOR_IMAGES}</p>
+              ) : null}
+              {drafting ? <p className={chatStyles.hint}>{detail?.draft?.kind === "phases" ? PHASES_DRAFTING : IDEA_DRAFTING}</p> : null}
+              <Button type="submit" variant="primary" className={chatStyles.send} disabled={!canSend}>
+                Send
+              </Button>
+            </form>
+            {/* Stop stands alone by the reply. A phone has no room in the head, so the two Make buttons stay here. */}
+            {phone || stop ? (
+              <div className={styles.actions}>
+                {stop}
+                {phone ? makeButtons : null}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

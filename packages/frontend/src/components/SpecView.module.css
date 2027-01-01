@@ -59,3 +59,12 @@
     min-height: var(--target-touch);
   }
 }
+
+/* A wide window: the whole spec, folded under its path, is as wide as the chapters over it (ui/Markdown's own measure
+   at the reading size), so its hairline ends where their rules do, not at the panel's far edge. */
+@media (min-width: 60.0625rem) {
+  .fold {
+    max-width: var(--measure);
+    font-size: var(--text-read);
+  }
+}

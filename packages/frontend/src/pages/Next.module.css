@@ -25,3 +25,8 @@
   margin: 0;
   color: var(--color-stopped-text);
 }
+
+/* Auto mode's switch in the head, set apart from the ranking's state and its button */
+.auto {
+  margin-right: var(--space-6);
+}

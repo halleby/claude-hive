@@ -1,3 +1,23 @@
+/* The way back to Settings, which is where the page is reached from: the look of a card page's band */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: fit-content;
+  padding-block: calc((var(--control-height-sm) - 1lh) / 2);
+  color: var(--color-link);
+  font-size: var(--text-md);
+  text-decoration-line: var(--decoration-link);
+}
+
+.back:hover {
+  text-decoration: underline;
+}
+
+.backIcon {
+  flex: none;
+}
+
 .count {
   color: var(--color-text-muted);
   font-family: var(--font-mono);
@@ -45,8 +65,8 @@
   font-size: var(--text-sm);
 }
 
+/* A time in a sentence is words, so it is in the UI's face; its figures stay tabular */
 .figure {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -111,8 +131,26 @@
   color: var(--color-stopped-text);
 }
 
+/* Wider than a phone an entry has a panel's own inset, so its words start where every panel's do, and what a restore
+   brings with it (a card that comes back paused) is no smaller than the text around the page. */
+@media (min-width: 40.0625rem) {
+  .entry {
+    padding: var(--panel-padding);
+  }
+
+  .consequence {
+    font-size: var(--text-md);
+  }
+}
+
 /* A phone: Restore fills the row, and the other keeps its own width. */
 @media (max-width: 40rem) {
+  /* A thumb's target for the way back, and no taller on the page than the desktop's line */
+  .back {
+    padding-block: calc((var(--target-touch) - 1lh) / 2);
+    margin-block: calc((var(--control-height-sm) - var(--target-touch)) / 2);
+  }
+
   .actions > * {
     flex: 1;
   }

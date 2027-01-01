@@ -8,6 +8,7 @@ import { comesBack, forgetSent, rememberSent, useEscToStop, usePutBack } from ".
 import { focusAtEnd, noOpenQuestion, useFocusOnArrival } from "./focusOnArrival";
 import { ImageHead, imageBox } from "./ImageTray";
 import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
+import { useStackedWidth } from "./phone";
 import { Button } from "./ui/Button";
 import { TextBox } from "./ui/TextBox";
 import styles from "./Chat.module.css";
@@ -62,6 +63,9 @@ interface Props {
   className?: string;
 }
 
+/** What a card's chat says on a wide window while nothing has been said in it: the chat row's own words. */
+export const NO_MESSAGES = "No messages yet";
+
 /** The lanes with no reply box: their sessions work on their own, and Try it has its feedback form instead. */
 const NO_REPLY: ReadonlySet<Lane> = new Set<Lane>(["plan", "build", "check", "tryit", "ship"]);
 
@@ -105,6 +109,10 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
   const canSend = !closed && (text.trim() !== "" || tray.ids.length > 0) && !tray.busy && !commandImages;
   const shownHint = hint ?? (commandImages ? COMMAND_WITHOUT_IMAGES : tray.busy ? WAIT_FOR_IMAGES : null);
   const commands = useCardCommands(detail);
+  // On a wide window the chat is a column as tall as the window with the reply box at its foot. There the hint stands in
+  // the label's row, so a hint that comes and goes never moves the box, and an empty log says so, since nothing else
+  // stands in the column. The stacked page and the phone keep the hint under the box.
+  const wide = !useStackedWidth();
   // One send at a time: a second Enter before the hive answers would send the same words again.
   const sending = useRef(false);
   // The lane's chat mounts afresh for each lane (it's keyed by lane), so this key is the arrival. Lanes without a reply
@@ -197,6 +205,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
         onError={setError}
         waiting={detail.waiting}
         leadOutside={collapsed}
+        emptyText={framed && wide ? NO_MESSAGES : undefined}
         questionOutside={questionOutside || (replies && talking)}
         onTalk={() => focusAtEnd(replyRef.current)}
       />
@@ -221,9 +230,12 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
               tray={tray}
               disabled={closed}
               label={
-                <label className={styles.label} htmlFor="reply">
-                  Your reply
-                </label>
+                <>
+                  <label className={styles.label} htmlFor="reply">
+                    Your reply
+                  </label>
+                  {wide && shownHint ? <p className={styles.labelHint}>{shownHint}</p> : null}
+                </>
               }
             />
             <TextBox
@@ -244,7 +256,7 @@ export function Chat({ detail, streaming, activity, activityWait, framed, footer
               canSend={canSend}
               onChange={(event) => setText(event.target.value)}
             />
-            {shownHint ? <p className={styles.hint}>{shownHint}</p> : null}
+            {!wide && shownHint ? <p className={styles.hint}>{shownHint}</p> : null}
             {/* Send sits beside the field at its height; the lane's actions are the bar's alone. While a question waits,
                 Send isn't primary: the question's own Send is the one lit action. */}
             <Button

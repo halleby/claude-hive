@@ -1,10 +1,12 @@
-/* One hairline box with the items 2px inside it; each item's radius is the box's minus that inset. */
+/* One quiet box with the items 2px inside it; each item's radius is the box's minus that inset. The box is a hairline:
+   the strong edge belongs to the selected item (ui/Button.module.css), so you see which one is on before you see the
+   group (docs/changelog/2027-01-02-desktop-pages-after-the-audit.md). */
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--segmented-inset);
   padding: var(--segmented-inset);
-  border: var(--border-width) solid var(--color-border-strong);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
 }

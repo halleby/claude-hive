@@ -1,7 +1,9 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { PROJECT_COLORS, PROJECT_ICONS, type ProjectColor, type ProjectIcon, type ProjectSummary } from "@hive/shared";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { PROJECT_COLORS, type ProjectColor, type ProjectIcon, type ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
+import { projectIconChoices } from "../icons/icons";
 import { usePhoneWidth } from "./phone";
+import { Button } from "./ui/Button";
 import { MarkSlot } from "./ui/MarkSlot";
 import { ProjectMark } from "./ui/ProjectMark";
 import styles from "./ProjectMarkPicker.module.css";
@@ -32,59 +34,14 @@ function moveByRow(event: KeyboardEvent<HTMLDivElement>) {
   const next = radios[at + (event.key === "ArrowDown" ? columns : -columns)];
   if (!next) return;
   next.focus();
-  // A click checks it and fires its change, as the browser's own arrow keys do: the pick saves at once.
+  // A click checks it and fires its change, as the browser's own arrow keys do.
   next.click();
 }
 
-/**
- * One field's pick (color or icon). What you pressed shows at once while the save is under way, and stays shown until
- * the project the caller hands in carries it: at once where the caller takes the saved project (`onProject`), else when
- * the hive's `project.updated` reaches the caller's list, so the mark never flickers back. Arrow keys pick at every step,
- * so several saves can be under way: only the latest one's answer counts. A failed latest save puts the stored value
- * back, with an error line. A change made elsewhere after the latest save answered shows at once.
- */
-function usePick<T extends string>(
-  stored: T,
-  send: (value: T) => Promise<ProjectSummary>,
-  onProject: ((project: ProjectSummary) => void) | undefined,
-  fallback: string,
-) {
-  const [pending, setPending] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [answered, setAnswered] = useState(true);
-  const latest = useRef(0);
-  const lastStored = useRef(stored);
-
-  useEffect(() => {
-    if (pending !== null && answered && pending === stored) setPending(null);
-  }, [pending, answered, stored]);
-
-  useEffect(() => {
-    if (lastStored.current === stored) return;
-    lastStored.current = stored;
-    if (answered) setPending(null);
-  }, [stored, answered]);
-
-  async function pick(value: T) {
-    if (value === stored && pending === null) return;
-    const n = ++latest.current;
-    setPending(value);
-    setError(null);
-    setAnswered(false);
-    try {
-      const saved = await send(value);
-      if (n === latest.current) onProject?.(saved);
-    } catch (err) {
-      if (n === latest.current) {
-        setError(err instanceof Error ? err.message : fallback);
-        setPending(null);
-      }
-    } finally {
-      if (n === latest.current) setAnswered(true);
-    }
-  }
-
-  return { shown: pending ?? stored, error, clearError: () => setError(null), pick };
+/** A mark as the picker holds it while you choose: nothing of it is saved until Save. */
+interface Draft {
+  color: ProjectColor;
+  icon: ProjectIcon;
 }
 
 interface Props {
@@ -101,43 +58,93 @@ interface Props {
  * A project's mark as a button that opens its Color and Icon picker (docs/changelog/2026-12-06-projects-page-rows-with-a-mark-picker.md,
  * docs/changelog/2026-12-06-home-headings-open-the-mark-picker.md). The picker is a non-modal dialog in the top layer
  * (`popover="manual"`), so no scrolling column clips it, anchored under the mark; on a phone it is a sheet at the foot
- * of the screen, over a scrim. A pick saves at once and keeps the picker open. Esc closes it and gives the cursor back to
- * the mark; a click outside, or Tab out of it, closes it.
+ * of the screen, over a scrim. A pick changes the picker's own draft, which its head shows as the mark beside the
+ * project's name; nothing is saved until Save, which sends what changed in one call and closes the picker
+ * (docs/changelog/2027-01-01-mark-picker-saves-on-save.md). Cancel, Esc, a click outside and Tab out of it close it
+ * and drop the draft; Esc and the buttons give the cursor back to the mark. Enter in it presses Save.
  */
 export function ProjectMarkPicker({ project, onProject, size = "lg", className }: Props) {
   const pickerId = `${useId()}picker`;
   const phone = usePhoneWidth();
-  const [picking, setPicking] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // What Save stored, shown on the mark until the project the caller hands in carries it: at once where the caller
+  // takes the saved project (`onProject`), else when the hive's `project.updated` reaches the caller's list, so the
+  // mark never flickers back to what it was.
+  const [saved, setSaved] = useState<Draft | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLButtonElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  const color = usePick<ProjectColor>(
-    project.color,
-    (value) => api.updateProject(project.id, { color: value }),
-    onProject,
-    "Could not change the color.",
-  );
-  const icon = usePick<ProjectIcon>(
-    project.icon,
-    (value) => api.updateProject(project.id, { icon: value }),
-    onProject,
-    "Could not change the icon.",
-  );
+  const saveRef = useRef<HTMLButtonElement>(null);
+  // What the picker opened with: Save sends what you changed from it, so a field you left alone keeps a change made
+  // elsewhere meanwhile.
+  const opened = useRef<Draft | null>(null);
+  // Counts the picker's closings: a save that answers after its picker closed leaves a picker opened since alone.
+  const closings = useRef(0);
+  const picking = draft !== null;
+  const shown: Draft = saved ?? { color: project.color, icon: project.icon };
+
+  // The project changed, by this save or from elsewhere: the mark follows it from here on.
+  useEffect(() => setSaved(null), [project.color, project.icon]);
+
+  function close() {
+    closings.current += 1;
+    setDraft(null);
+    setError(null);
+  }
 
   function togglePicker() {
-    if (!picking) {
-      color.clearError();
-      icon.clearError();
+    if (picking) {
+      close();
+      return;
     }
-    setPicking(!picking);
+    opened.current = shown;
+    setError(null);
+    setDraft(shown);
   }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!draft || saving) return;
+    const mine = closings.current;
+    const from = opened.current ?? shown;
+    const changes: Partial<Draft> = {};
+    if (draft.color !== from.color) changes.color = draft.color;
+    if (draft.icon !== from.icon) changes.icon = draft.icon;
+    if (Object.keys(changes).length > 0) {
+      setSaving(true);
+      setError(null);
+      try {
+        const stored = await api.updateProject(project.id, changes);
+        setSaved({ color: stored.color, icon: stored.icon });
+        onProject?.(stored);
+      } catch (err) {
+        // Closed meanwhile: the error belongs to no picker that is open now.
+        if (mine === closings.current) setError(err instanceof Error ? err.message : "Could not save the color and icon.");
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
+    // Closed meanwhile, by Esc or a click outside: the cursor stays where you put it, and a picker opened since stays open.
+    if (mine !== closings.current) return;
+    close();
+    markRef.current?.focus();
+  }
+
+  // A failed save leaves the picker open. Save was greyed while it ran, and the browser took the cursor off it: Save
+  // takes it back, so Enter and Tab go on from the picker.
+  useEffect(() => {
+    if (error && !wrapRef.current?.contains(document.activeElement)) saveRef.current?.focus();
+  }, [error]);
 
   // A click anywhere outside closes the picker. On a phone the scrim, inside the wrap, closes it by its own click.
   useEffect(() => {
     if (!picking) return;
     function onDown(event: MouseEvent) {
-      if (!wrapRef.current?.contains(event.target as Node)) setPicking(false);
+      if (!wrapRef.current?.contains(event.target as Node)) close();
     }
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
@@ -152,7 +159,7 @@ export function ProjectMarkPicker({ project, onProject, size = "lg", className }
     function onKey(event: globalThis.KeyboardEvent) {
       if (event.key !== "Escape") return;
       event.stopPropagation();
-      setPicking(false);
+      close();
       markRef.current?.focus();
     }
     document.addEventListener("keydown", onKey, true);
@@ -186,7 +193,7 @@ export function ProjectMarkPicker({ project, onProject, size = "lg", className }
       onBlur={(event) => {
         // Tab out of the picker closes it. A click on its own padding moves the cursor nowhere, and keeps it open.
         const next = event.relatedTarget;
-        if (picking && next instanceof Node && !event.currentTarget.contains(next)) setPicking(false);
+        if (picking && next instanceof Node && !event.currentTarget.contains(next)) close();
       }}
     >
       <MarkSlot size={size}>
@@ -201,11 +208,11 @@ export function ProjectMarkPicker({ project, onProject, size = "lg", className }
           aria-controls={picking ? pickerId : undefined}
           onClick={togglePicker}
         >
-          <ProjectMark size={size} color={color.shown} icon={icon.shown} />
+          <ProjectMark size={size} color={shown.color} icon={shown.icon} />
         </button>
       </MarkSlot>
-      {picking && phone ? <div className={styles.scrim} data-testid="picker-scrim" onClick={() => setPicking(false)} /> : null}
-      {picking ? (
+      {draft && phone ? <div className={styles.scrim} data-testid="picker-scrim" onClick={close} /> : null}
+      {draft ? (
         <div
           ref={pickerRef}
           id={pickerId}
@@ -214,54 +221,73 @@ export function ProjectMarkPicker({ project, onProject, size = "lg", className }
           role="dialog"
           aria-label={pickerName(project.name)}
         >
-          <fieldset className={styles.choices}>
-            <legend className={styles.legend}>Color</legend>
-            <div className={styles.swatches}>
-              {PROJECT_COLORS.map((choice) => (
-                <label key={choice.id} className={styles.target} title={choice.name}>
-                  <input
-                    type="radio"
-                    className={styles.radio}
-                    name={`color-${project.id}`}
-                    checked={color.shown === choice.id}
-                    onChange={() => void color.pick(choice.id)}
-                  />
-                  <span className={styles.hidden}>{choice.name}</span>
-                  <span className={styles.swatch} data-project-color={choice.id} aria-hidden="true" />
-                </label>
-              ))}
+          <form className={styles.form} onSubmit={(event) => void save(event)}>
+            {/* The mark as it will be, beside the name it stands by: what Save stores. */}
+            <p className={styles.preview} data-testid="picker-preview">
+              <ProjectMark color={draft.color} icon={draft.icon} ink="centre" />
+              <span className={styles.previewName}>{project.name}</span>
+            </p>
+            <div className={styles.fields}>
+              <fieldset className={styles.choices}>
+                <legend className={styles.legend}>Color</legend>
+                <div className={styles.swatches}>
+                  {PROJECT_COLORS.map((choice) => (
+                    <label key={choice.id} className={styles.target} title={choice.name}>
+                      <input
+                        type="radio"
+                        className={styles.radio}
+                        name={`color-${project.id}`}
+                        checked={draft.color === choice.id}
+                        onChange={() => setDraft({ ...draft, color: choice.id })}
+                      />
+                      <span className={styles.hidden}>{choice.name}</span>
+                      <span className={styles.swatch} data-project-color={choice.id} aria-hidden="true" />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset className={styles.choices}>
+                <legend className={styles.legend}>Icon</legend>
+                <div ref={gridRef} className={styles.iconGrid} onKeyDown={moveByRow}>
+                  {projectIconChoices.map((choice) => (
+                    <label key={choice.id} className={styles.target} title={choice.name}>
+                      <input
+                        type="radio"
+                        className={styles.radio}
+                        name={`icon-${project.id}`}
+                        checked={draft.icon === choice.id}
+                        onChange={() => setDraft({ ...draft, icon: choice.id })}
+                      />
+                      <span className={styles.hidden}>{choice.name}</span>
+                      <span className={styles.iconSwatch}>
+                        <ProjectMark size="md" color={draft.color} icon={choice.id} ink="centre" />
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             </div>
-            {color.error ? (
+            {error ? (
               <p className={styles.error} role="alert">
-                {color.error}
+                {error}
               </p>
             ) : null}
-          </fieldset>
-          <fieldset className={styles.choices}>
-            <legend className={styles.legend}>Icon</legend>
-            <div ref={gridRef} className={styles.iconGrid} onKeyDown={moveByRow}>
-              {PROJECT_ICONS.map((choice) => (
-                <label key={choice.id} className={styles.target} title={choice.name}>
-                  <input
-                    type="radio"
-                    className={styles.radio}
-                    name={`icon-${project.id}`}
-                    checked={icon.shown === choice.id}
-                    onChange={() => void icon.pick(choice.id)}
-                  />
-                  <span className={styles.hidden}>{choice.name}</span>
-                  <span className={styles.iconSwatch}>
-                    <ProjectMark size="md" color={color.shown} icon={choice.id} ink="centre" />
-                  </span>
-                </label>
-              ))}
+            <div className={styles.actions}>
+              <Button ref={saveRef} type="submit" variant="primary" compact disabled={saving}>
+                {saving ? "Saving…" : "Save"}
+              </Button>
+              <Button
+                compact
+                disabled={saving}
+                onClick={() => {
+                  close();
+                  markRef.current?.focus();
+                }}
+              >
+                Cancel
+              </Button>
             </div>
-            {icon.error ? (
-              <p className={styles.error} role="alert">
-                {icon.error}
-              </p>
-            ) : null}
-          </fieldset>
+          </form>
         </div>
       ) : null}
     </div>

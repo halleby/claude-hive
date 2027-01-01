@@ -83,3 +83,17 @@
   color: var(--color-stopped-text);
   font-size: var(--text-md);
 }
+
+/* A wide window: the head is Try it's section head (TryItPanel.module.css), and its one button follows it */
+@media (min-width: 60.0625rem) {
+  .heading {
+    font-family: var(--font-head);
+    font-size: var(--text-doc-4);
+    font-weight: var(--weight-head);
+    line-height: var(--leading-tight);
+  }
+
+  .top {
+    justify-content: flex-start;
+  }
+}

@@ -4,6 +4,8 @@ import { useLastChat } from "./lastChat";
 import { chatButtonState, chatPath } from "./ProjectHeading";
 import { Button, ButtonLink } from "./ui/Button";
 import { ProjectMarkPicker } from "./ProjectMarkPicker";
+import { MarkSlot } from "./ui/MarkSlot";
+import { ProjectMark } from "./ui/ProjectMark";
 import { Icon } from "./ui/Icon";
 import { UnreadDot } from "./ui/UnreadDot";
 import styles from "./HomeProjectHeading.module.css";
@@ -98,7 +100,15 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", ic
       {/* The mark opens the project's Color and Icon picker, beside the name and outside the h3, so the heading's
           name is the project's name alone. */}
       <div className={styles.title} data-size={size}>
-        <ProjectMarkPicker project={project} size={size === "row" ? "sm" : "lg"} />
+        {/* In the rail the mark only says the project: its picker is on Home and on Projects, where the project is the
+            page's subject, so a press here never opens a form over the page you are on. */}
+        {plain ? (
+          <MarkSlot size="lg">
+            <ProjectMark size="lg" color={project.color} icon={project.icon} />
+          </MarkSlot>
+        ) : (
+          <ProjectMarkPicker project={project} size={size === "row" ? "sm" : "lg"} />
+        )}
         {plain ? <span className={styles.name}>{project.name}</span> : <h3 className={styles.name}>{project.name}</h3>}
       </div>
       <span className={styles.actions}>

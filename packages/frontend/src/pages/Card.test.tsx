@@ -115,9 +115,9 @@ describe("LaneView", () => {
   it("gives Mockup the Designer chat with its Good buttons in the bar, and the Mockup panel above the Brief's fold", () => {
     show({ mockup: { folder: "docs/mockups/c1", current: null, kept: null, files: [] } });
     expect(screen.getByRole("heading", { name: "Designer" })).toBeInTheDocument();
-    expect(laneBar().getByRole("button", { name: "Good · keep in docs/mockups" })).toBeInTheDocument();
+    expect(laneBar().getByRole("button", { name: "Good · keep" })).toBeInTheDocument();
     expect(laneBar().getByRole("button", { name: "Good · don't keep" })).toBeInTheDocument();
-    onceOnPage("Good · keep in docs/mockups", "Good · don't keep");
+    onceOnPage("Good · keep", "Good · don't keep");
     expect(screen.getByText("The designer's mockup shows here once it has one.")).toBeInTheDocument();
     const mockup = screen.getByRole("heading", { name: "Mockup" });
     const brief = screen.getByRole("button", { name: /^Brief/ });
@@ -943,7 +943,7 @@ describe("back to For you after a lane action", () => {
   };
   const goesBack: { action: string; card: CardDetail; call: keyof typeof api; args: unknown[]; before?: () => void }[] = [
     { action: "Good · skip to Spec", card: refineCard, call: "good", args: ["c1", { skipMockup: true }] },
-    { action: "Good · keep in docs/mockups", card: mockupCard, call: "good", args: ["c1", { keep: true }] },
+    { action: "Good · keep", card: mockupCard, call: "good", args: ["c1", { keep: true }] },
     { action: "Good · don't keep", card: mockupCard, call: "good", args: ["c1", { keep: false }] },
     { action: "Sign off", card: { ...specCard, spec: { ...specCard.spec!, review: "fresh" } }, call: "signoff", args: ["c1"] },
     {

@@ -9,6 +9,7 @@ import { deleteQuestion } from "./deleteText";
 import { ideaChanged, ideaFilled } from "./IdeaPanel";
 import { ImageField } from "./ImageTray";
 import { ideaCommands } from "./hiveCommands";
+import { usePhoneWidth } from "./phone";
 import { useImageTray, WAIT_FOR_IMAGES } from "./useImageTray";
 import { pickedStartReason, sameWaits, waitIds } from "./waitPicks";
 import { Badge } from "./ui/Badge";
@@ -52,6 +53,8 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted }: 
   const [picked, setPicked] = useState<WaitLink[] | null>(null);
   const pick = picked ?? card.waitsFor;
   const [starting, setStarting] = useState(false);
+  // On the desktop Start leads the row: Edit and Delete are ghost buttons beside it. A phone keeps its three alike.
+  const quiet = usePhoneWidth() ? undefined : "ghost";
   const [startError, setStartError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -240,10 +243,10 @@ export function IdeaItem({ idea, project, mode, onMode, onStarted, onDeleted }: 
               <Button compact icon="laneActions.start" disabled={starting || waits} title={waitReason ?? undefined} onClick={() => void start()}>
                 Start
               </Button>
-              <Button compact disabled={starting} onClick={() => open("edit")}>
+              <Button compact variant={quiet} disabled={starting} onClick={() => open("edit")}>
                 Edit
               </Button>
-              <Button compact className={styles.delete} onClick={() => open("delete")}>
+              <Button compact variant={quiet} className={styles.delete} onClick={() => open("delete")}>
                 Delete
               </Button>
             </div>

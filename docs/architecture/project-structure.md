@@ -5,7 +5,7 @@ claude-hive/
 ├── docs/
 ├── roles/                     # One Markdown file per role: settings at the top, instructions below
 │   └── shared/                # Rules several roles share: front matter names the roles; added after each one's own text
-├── scripts/                   # gen-version.mjs, build-icon-preview.mjs; pika-icons.mjs, run by hand, which writes the git-ignored icons/pika/ from Pikaicons' files; restart-hive.mjs, the restart helper the hive copies beside hive.db and runs; hive-icons.py, run by hand with uv, which writes the hive's icon files from hive-icons/ (symbol.svg, manrope.ttf and its OFL.txt)
+├── scripts/                   # gen-version.mjs, build-icon-preview.mjs; pika-icons.mjs, run by hand, which writes the git-ignored icons/pika/ from Pikaicons' files; size-project-icons.mjs, run by hand, which gives the project icons one size and centre by the rule in project-icon-ink.mjs; restart-hive.mjs, the restart helper the hive copies beside hive.db and runs; hive-icons.py, run by hand with uv, which writes the hive's icon files from hive-icons/ (symbol.svg, manrope.ttf and its OFL.txt)
 ├── packages/
 │   ├── shared/                # Types shared by backend and frontend: API bodies, SSE events, role reports;
 │   │                          #   prices.ts: the API price table and the Tokens view's types and sums
@@ -52,7 +52,7 @@ claude-hive/
 │       └── src/
 │           ├── styles/        # tokens.css in three layers: the primitives with Andon's values, hive's role names that point at them, then the other skins; global.css
 │           ├── pages/         # Home, Board, Card, Ideas, Next, History, Sessions, Tokens, Lane, Projects, Role prompts, Usage, Stats, Settings
-│           ├── icons/         # The icon sets' master copy: svg/ (61 line icons), icons.json (hive's ids for them), pika.json (the Pikaicons name for each, names only) and the git-ignored pika/ (this computer's own drawings, drawn in place of svg/'s), projects/ (124 two-tone project icons, one per id of shared PROJECT_ICONS), LICENSE-ICONS, icons.ts (IconName, iconMarkup, projectIconMarkup), README.md
+│           ├── icons/         # The icon sets' master copy: svg/ (61 line icons), icons.json (hive's ids for them), pika.json (the Pikaicons name for each, names only) and the git-ignored pika/ (this computer's own drawings, drawn in place of svg/'s, and pika/projects/, drawn in place of projects/'s), projects/ (124 two-tone project icons, one per id of shared PROJECT_ICONS), projectInk.json (each one's ink edge), LICENSE-ICONS, icons.ts (IconName, iconMarkup, projectIcon, projectIconChoices), README.md
 │           ├── components/
 │           │   ├── ui/        # Button, icon button, icon, segmented control, badge (the status pill), panel, chip, switch, chat bubble, text box, text field (TextField, the one-line twin of TextBox; both carry noPasswordManagers.ts's ignore attributes)
 │           │   └── ...        # Card tile, spec view with comments, mockup frame, version list

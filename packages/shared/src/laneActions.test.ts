@@ -86,7 +86,7 @@ describe("laneActions", () => {
 
     const primary = (input: Partial<LaneActionInput>) => actions(input).filter((a) => a.primary).map((a) => a.label);
     expect(primary({ lane: "refine" })).toEqual(["Good · on to Mockup"]);
-    expect(primary({ lane: "mockup", mockup: named })).toEqual(["Good · keep in docs/mockups"]);
+    expect(primary({ lane: "mockup", mockup: named })).toEqual(["Good · keep"]);
     expect(primary({ lane: "spec" })).toEqual(["Sign off"]);
     expect(primary({ lane: "spec", spec: { review: "fresh", hasText: true } })).toEqual(["Sign off"]);
     expect(primary({ lane: "tryit" })).toEqual(["Accept & land on main"]);
@@ -97,7 +97,7 @@ describe("laneActions", () => {
     ]);
     expect(actions({ lane: "refine" }).map((a) => a.label)).toEqual(["Good · on to Mockup", "Good · skip to Spec", "Pause"]);
     expect(actions({ lane: "mockup", mockup: named }).map((a) => a.label)).toEqual([
-      "Good · keep in docs/mockups", "Good · don't keep", "Back to Refine", "Pause",
+      "Good · keep", "Good · don't keep", "Back to Refine", "Pause",
     ]);
     expect(actions({ lane: "done" })).toEqual([]);
   });
@@ -607,7 +607,7 @@ describe("Refine's Good with a recommended route", () => {
 
   it("reads the route only in Refine", () => {
     expect(actions({ lane: "mockup", mockup: named, route: "spec" }).map((a) => a.label)).toEqual([
-      "Good · keep in docs/mockups", "Good · don't keep", "Back to Refine", "Pause",
+      "Good · keep", "Good · don't keep", "Back to Refine", "Pause",
     ]);
   });
 

@@ -290,6 +290,8 @@ describe("ProjectFilter's icon", () => {
     const b = await screen.findByRole("button", { name: /^Projects:/ });
     expect(b.querySelector('svg[data-icon="navigation.projects-filter"]')).not.toBeNull();
     expect(b.getAttribute("aria-label")).toMatch(/^Projects: /);
-    expect(b.querySelectorAll("svg:not([data-icon])")).toHaveLength(1);
+    // The caret is the set's own chevron, not a drawing of the button's own.
+    expect(b.querySelector('svg[data-icon="controls.expand"]')).not.toBeNull();
+    expect(b.querySelectorAll("svg:not([data-icon])")).toHaveLength(0);
   });
 });
