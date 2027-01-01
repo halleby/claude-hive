@@ -251,7 +251,7 @@ export interface TrustProbe {
 
 /**
  * A message of a Claude Code transcript, as the SDK's `getSessionMessages` and `getSubagentMessages` return it. The
- * fields beyond `SessionMessage` are there at runtime in SDK 0.3.332, but its type doesn't declare them, so each is
+ * fields beyond `SessionMessage` are there at runtime in SDK 0.3.358, but its type doesn't declare them, so each is
  * read as optional (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md, Building the feed).
  */
 export type TranscriptMessage = SessionMessage & {

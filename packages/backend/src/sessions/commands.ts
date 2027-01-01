@@ -55,6 +55,8 @@ async function readFromClaudeCode(dir: string, signal: AbortSignal): Promise<Sla
       strictMcpConfig: true,
       tools: [],
       settings: { disableAllHooks: true },
+      // Over stdin, the SDK's coming default: leaving it unset is deprecated.
+      settingsDelivery: "initialize",
       abortController,
     },
   });

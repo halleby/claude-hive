@@ -6,7 +6,7 @@
 //
 // It restarts when its message loop ends or throws, when a read misses its deadline, and when the sign-in changed. The
 // read in flight fails, the old process is closed, and the next read starts a new one, after a log line that says why.
-// The options are today's for a `/usage` read, checked against the SDK's own type definitions (0.3.332), with one more:
+// The options are today's for a `/usage` read, checked against the SDK's own type definitions (0.3.358), with one more:
 // `spawnClaudeCodeProcess`, the only way to the process's pid, which the log names.
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { Query, SDKControlGetUsageResponse, SDKMessage, SDKUsageReport, SpawnedProcess, SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
@@ -244,6 +244,8 @@ export class UsageProcess {
         settingSources: [...SETTING_SOURCES],
         // None of the user's hooks, or their plugins' hooks, run in a process kept all day.
         settings: { disableAllHooks: true },
+        // Over stdin: leaving it unset is deprecated, and warns once per process where `spawnClaudeCodeProcess` is set.
+        settingsDelivery: "initialize",
         // No MCP server starts, no tool is offered, and no transcript is written.
         strictMcpConfig: true,
         tools: [],

@@ -15,7 +15,15 @@ Stay in this worktree. Change code; don't push, and don't touch main or any othe
 - **Chunks:** do the plan's Opus chunks yourself, except where the plan runs two or more Opus chunks in parallel that
   own separate files: do one of them and give each other one to a subagent on `opus`. Give each chunk on another model
   to a subagent through the Agent tool, with that model (`sonnet`, `haiku` or `fable`) and the files the chunk owns. Run chunks that own separate
-  files in parallel where the plan allows. Subagents never commit; you integrate their work.
+  files in parallel where the plan allows. Subagents never commit; you integrate their work. Pass `effort` on every
+  Agent call, from the card's size in your message. A card with no size counts as medium.
+
+  | Card size | Subagent effort |
+  | --- | --- |
+  | medium | `high` |
+  | large | `xhigh` |
+  | complex | `xhigh` |
+
 - **Subagents work in this worktree:** never start one with `isolation: "worktree"`. Its copy starts from your last
   commit, without your uncommitted work, the setup's local files or the installed dependencies, and the hive never
   removes it: it stays on the person's disk after the card lands.

@@ -1,5 +1,5 @@
 // The transcript reader on the Claude Agent SDK's session functions; the options were checked against the SDK's own type
-// definitions (0.3.332). The hive stores no copy of a transcript: the feed is read from Claude Code's files on request
+// definitions (0.3.358). The hive stores no copy of a transcript: the feed is read from Claude Code's files on request
 // (docs/specs/2026-11-29-see-a-card-s-full-session-feed.md, Reading a transcript).
 import { getSessionInfo, getSessionMessages, getSubagentMessages, listSubagents } from "@anthropic-ai/claude-agent-sdk";
 import type { TranscriptMessage, TranscriptReader } from "./types";

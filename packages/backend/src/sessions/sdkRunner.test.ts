@@ -267,6 +267,72 @@ describe("SdkRunner environment", () => {
     expect(talk.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).toBe("0");
     expect(talk.BASH_MAX_TIMEOUT_MS).toBe("60000");
   });
+
+  // A resume after an account switch must carry on (docs/changelog/2027-01-01-agent-sdk-0-3-358.md).
+  it("forces CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 on every turn, over the hive's own 0", async () => {
+    vi.stubEnv("CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG", undefined);
+    expect((await envOf()).CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG).toBe("1");
+    vi.stubEnv("CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG", "0");
+    expect((await envOf()).CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG).toBe("1");
+    expect((await envOf({ outputFormat: { type: "object", properties: {} } })).CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG).toBe("1");
+    expect((await envOf({ resume: true })).CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG).toBe("1");
+  });
+});
+
+// A message a broken stream cut off, which Claude Code retries (docs/changelog/2027-01-01-agent-sdk-0-3-358.md).
+describe("SdkRunner cut-off messages", () => {
+  const request: TurnRequest = {
+    sessionId: "s", resume: false, cwd: "/work", message: "hi",
+    role: { name: "developer", model: "opus", kind: "work", instructions: "Build it." },
+  };
+  const cutOff = {
+    type: "assistant", parent_tool_use_id: null, uuid: "u-cut", session_id: "s", aborted: true,
+    message: {
+      id: "m-cut", model: "claude-opus-5-6", role: "assistant",
+      content: [
+        { type: "text", text: "Half a senten" },
+        { type: "tool_use", id: "t1", name: "TodoWrite", input: { todos: [{ content: "Build it", status: "in_progress" }] } },
+      ],
+      usage: { input_tokens: 10, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: 5 },
+    },
+  } as unknown as SDKMessage;
+
+  const run = async (messages: unknown[], { interrupt = false } = {}) => {
+    script.messages = [...messages, resultMessage];
+    const onTextBlock = vi.fn<(text: string) => void>();
+    const onActivity = vi.fn<(text: string | null) => void>();
+    const onChecklist = vi.fn();
+    const handlers: TurnHandlers = {
+      onTextDelta: () => {}, onTextBlock, onActivity, onChecklist, onSessionCreated: () => {},
+      onMessage: () => {}, canUseTool: async (_name, input) => ({ behavior: "allow", updatedInput: input }),
+    };
+    const turn = new SdkRunner().start(request, handlers);
+    if (interrupt) void turn.interrupt();
+    const outcome = await turn.done;
+    return {
+      texts: onTextBlock.mock.calls.map((c) => c[0]),
+      activity: onActivity.mock.calls.map((c) => c[0]),
+      checklist: onChecklist.mock.calls.length,
+      outcome,
+    };
+  };
+
+  it("gives no text, activity line or checklist change with no Stop asked, and still counts its tokens", async () => {
+    const { texts, activity, checklist, outcome } = await run([cutOff]);
+    expect(texts).toEqual([]);
+    expect(activity).toEqual([null]); // the turn's own end only
+    expect(checklist).toBe(0);
+    expect(outcome).toMatchObject({
+      kind: "ok",
+      usage: { own: { "claude-opus-5-6": { input: 10, cacheWrite: 100, cacheWrite1h: 0, cacheRead: 1000, output: 5 } } },
+    });
+  });
+
+  it("still gives its text after a Stop", async () => {
+    const { texts, outcome } = await run([cutOff], { interrupt: true });
+    expect(texts).toEqual(["Half a senten"]);
+    expect(outcome).toMatchObject({ kind: "ok", interrupted: true });
+  });
 });
 
 // Narration (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Narration).

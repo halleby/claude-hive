@@ -153,6 +153,14 @@ describe("the setup and developer texts", () => {
       "**Subagents work in this worktree:** never start one with `isolation: \"worktree\"`.",
     );
   });
+
+  // A subagent would run at its model's default, medium on 5.6 (docs/changelog/2027-01-01-agent-sdk-0-3-358.md).
+  it("tells the developer to give each subagent an effort from the card's size", () => {
+    const text = instructions("developer");
+    expect(text).toContain("Pass `effort` on every\n  Agent call, from the card's size in your message.");
+    expect(text).toContain("A card with no size counts as medium.");
+    expect(text).toContain("| medium | `high` |\n  | large | `xhigh` |\n  | complex | `xhigh` |");
+  });
 });
 
 // docs/specs/2026-11-30-chat-about-this-works-like-claude-code-s.md: the roles that chat with the person say that the

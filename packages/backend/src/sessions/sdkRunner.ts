@@ -409,7 +409,7 @@ function rateLimitOnMessage(m: unknown): SDKRateLimitInfo | null {
 /**
  * Which of an assistant message's blocks are narration: thinking blocks that hold the API's summary of what the session
  * wrote between tool calls, which Claude Code shows as the session's words. Claude Code lists them in
- * `narration_block_indexes`, beside `message`, which the SDK's type (0.3.332) doesn't declare; anything else lists none
+ * `narration_block_indexes`, beside `message`, which the SDK's type (0.3.358) doesn't declare; anything else lists none
  * (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Narration).
  */
 function narrationIndexes(m: unknown): Set<number> {
@@ -511,10 +511,14 @@ export class SdkRunner implements SessionRunner {
           // (docs/specs/2026-12-02-artifact-tools-in-hive-sessions.md). An SDK session gets no task-list tools unless
           // CLAUDE_CODE_ENABLE_TODO_TOOLS is set; naming them in `tools` would replace the default tool set instead.
           // A turn that ends with a report gets HANDS_OFF_ENV, forced over the hive's own values: its background work
-          // would end with the turn. Talk turns and project chats keep background tasks.
+          // would end with the turn. Talk turns and project chats keep background tasks. Since Claude Code 2.1.341 a
+          // print-mode session stops before it continues another account's session, and the limit hold resumes the same
+          // session after you switch account, so CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG is forced on too
+          // (docs/changelog/2027-01-01-agent-sdk-0-3-358.md).
           env: {
             ...process.env,
             PLAYWRIGHT_MCP_HEADLESS: "true",
+            CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: "1",
             CLAUDE_CODE_ARTIFACT: process.env.CLAUDE_CODE_ARTIFACT || "1",
             ...(request.taskTools ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" } : {}),
             ...(request.outputFormat ? HANDS_OFF_ENV : {}),
@@ -567,6 +571,9 @@ export class SdkRunner implements SessionRunner {
               messageRateLimit = rateLimitOnMessage(m) ?? messageRateLimit;
               continue;
             }
+            // Cut off mid-stream with no Stop asked: a broken stream, which Claude Code retries, so the retried reply
+            // carries the words and the calls. After a Stop, the partial text is what the session said.
+            if (m.aborted && !interruptRequested) continue;
             const narration = narrationIndexes(m);
             for (const [index, block] of m.message.content.entries()) {
               if (block.type === "text" && block.text.trim()) handlers.onTextBlock(block.text);
