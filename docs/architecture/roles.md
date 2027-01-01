@@ -7,17 +7,17 @@ A role is a Markdown file in `roles/`: settings at the top, instructions below. 
 | `product-owner` | Refine | Opus | high | Nothing in the repo; writes the card's brief, sizes it and recommends its route | Conversation |
 | `setup` | Refine, in the background | Sonnet | low | Only git-ignored local files, through the hive's copy tool, and dependencies; never tracked files | Work, new for each run |
 | `designer` | Mockup | Opus | high | Only its mockup folder, `docs/mockups/<card>/` | Conversation |
-| `spec-writer` | Spec | Opus | xhigh | Only the spec file | Conversation, carried on after sign-off as the spec keeper |
+| `spec-writer` | Spec | Opus | high | Only the spec file | Conversation, carried on after sign-off as the spec keeper |
 | `spec-keeper` | Spec, then the lane the card is in | Opus | high | Only the spec file | Instructions that ride in the spec writer's session, sent at the top of each keeper message |
 | `feedback-reader` | Try it | Opus | medium | Nothing; reads your Send back feedback | Instructions that ride in the spec writer's session, sent at the top of the pick's message |
 | `spec-amender` | Spec | Opus | high | Only the spec file | Instructions that ride in the spec writer's session, sent at the top of each amendment's message |
-| `planner` | Plan | Opus | xhigh | Nothing in the repo; writes the card's plan | Work |
-| `developer` | Build | Opus, as the lead; each chunk on its own model through subagents | xhigh | Code, in the card's worktree | Work |
+| `planner` | Plan | Opus | high | Nothing in the repo; writes the card's plan | Work |
+| `developer` | Build | Opus, as the lead; each chunk on its own model through subagents | high | Code, in the card's worktree | Work |
 | `reviewer` | Check | Opus | high | Nothing | Work, new for each round |
 | `tester` | Check | Sonnet | medium | Nothing in the repo; uses the app in a headless browser as a person would, and what it saves in the app is put back when its turn ends | Work, new for each round, with the `browser` tools |
 | `seeder` | Check, or Try it when no tester ran | Sonnet | low | Only the app's data in the worktree, in `.hive-data/` or a git-ignored data file setup copied; never tracked files | Work, one session for each start of the card, resumed by Retry and Prepare test data again |
 | `manager` | any hands-off lane | Sonnet | not set | Nothing; uses the hive's lookup tools | One-off, one for each question |
-| `project-chat` | A project's chat, not a lane | Opus | xhigh | Nothing in the repo; adds, starts and changes ideas of its project through the hive's tools when the person asks; reads the person's checkout | Conversation, one per chat, run in the project's folder |
+| `project-chat` | A project's chat, not a lane | Opus | high | Nothing in the repo; adds, starts and changes ideas of its project through the hive's tools when the person asks; reads the person's checkout | Conversation, one per chat, run in the project's folder |
 | `idea-draft` | A project's chat, not a lane | Opus | medium | Nothing | Instructions that ride in the chat's session, at the top of each draft message, with the report `IDEA_DRAFT_SCHEMA { status, reason, title, text }`, listed in `ROLE_TURNS` |
 | `phases-draft` | A project's chat, not a lane | Opus | medium | Nothing; plans nothing of its own | Make it phases: instructions that ride in the chat's session, at the top of the draft message, with the report `PHASES_DRAFT_SCHEMA { status, reason, phases: [{ title, text }] }`, listed in `ROLE_TURNS` |
 | `step-runner` | Try it, or Ship once landed | Opus | medium | Nothing in the repo; runs one step outside the repo, after your press of Run the step | Instructions that ride in the developer's session, sent at the top of each step's message, with the report `STEP_SCHEMA { status, blockedReason, step, ran, link }`, listed in `ROLE_TURNS` |
