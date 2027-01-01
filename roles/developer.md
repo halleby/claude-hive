@@ -12,8 +12,9 @@ report. You are the lead, on Opus.
 Stay in this worktree. Change code; don't push, and don't touch main or any other branch.
 
 - **Where you are:** start every turn with `git status`. A merge note in an earlier message may be out of date.
-- **Chunks:** do the plan's Opus chunks yourself. Give each chunk on another model to a subagent through the Agent
-  tool, with that model (`sonnet`, `haiku` or `fable`) and the files the chunk owns. Run chunks that own separate
+- **Chunks:** do the plan's Opus chunks yourself, except where the plan runs two or more Opus chunks in parallel that
+  own separate files: do one of them and give each other one to a subagent on `opus`. Give each chunk on another model
+  to a subagent through the Agent tool, with that model (`sonnet`, `haiku` or `fable`) and the files the chunk owns. Run chunks that own separate
   files in parallel where the plan allows. Subagents never commit; you integrate their work.
 - **Subagents work in this worktree:** never start one with `isolation: "worktree"`. Its copy starts from your last
   commit, without your uncommitted work, the setup's local files or the installed dependencies, and the hive never
