@@ -6,8 +6,9 @@
 //   node <dbDir>/restart/helper.mjs <dbDir>/restart.json
 // so it finds everything through that record (`RestartRecord` in packages/shared/src/restart.ts), never through where
 // it sits. It uses Node's built-ins only: it runs while the checkout's node_modules may be replaced. It touches nothing
-// outside the record's checkout and the database's folder, and ends no process but the old hive's pid and what it
-// started itself.
+// outside the record's checkout and the database's folder. It ends no process but the old hive's pid, what it started
+// itself and, before an install on Windows, every TypeScript language server, whose folder watches keep Windows from
+// moving node_modules.
 //
 // Its contract is `RestartRecord`, `RestartOutcome`, `HelperStep` and `HELPER_LIMITS` in packages/shared/src/restart.ts:
 // a change to them is a change here in the same commit.
@@ -296,6 +297,186 @@ export function makeTreeEnder({ exec = execText } = {}) {
   };
 }
 
+// ---------- TypeScript language servers on Windows ----------
+//
+// Windows won't rename a folder while a process has a handle open inside it, and a TypeScript language server keeps
+// folder watches open in the node_modules of each project it has read: an editor's, or Claude Code's own. So before an
+// install moves node_modules aside, the helper ends every TypeScript language server on the computer
+// (docs/changelog/2027-01-01-restart-ends-typescript-language-servers.md). An editor or Claude Code starts its server
+// again when it needs it. A handle the helper doesn't know of, such as another program's file watcher, still fails the
+// move, and the failure then names what it finds in node_modules.
+
+/**
+ * The command lines of a TypeScript language server and of what it starts, as PowerShell's `-match` reads them: the
+ * typescript-language-server and vtsls wrappers, TypeScript's own tsserver.js and typingsInstaller.js, and the native
+ * TypeScript 7 server (`tsgo --lsp`, `tsc --lsp`).
+ */
+export const LANGUAGE_SERVERS = [
+  "typescript-language-server",
+  "vtsls",
+  "tsserver\\.js",
+  "typingsInstaller\\.js",
+  "\\btsgo(\\.exe)?\\b.*\\s--lsp\\b",
+  "\\btsc(\\.exe)?\"?\\s.*--lsp\\b",
+];
+
+/**
+ * Run by PowerShell after the lines that set `$patterns` and `$self`: prints `found <id> <parent id> <name>|<parent's
+ * name>` for each process but `$self` whose command line matches a pattern, ends them all with one `taskkill /F`,
+ * waits up to 5 s for them to end, prints `left` with the ids still alive, if any, and then `done`.
+ */
+const LANGUAGE_SERVER_ENDER = `$ProgressPreference = 'SilentlyContinue'
+$all = @(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine -ErrorAction Stop)
+$names = @{}
+foreach ($p in $all) { $names[[int]$p.ProcessId] = [string]$p.Name }
+$found = @(foreach ($p in $all) {
+  $line = [string]$p.CommandLine
+  if ([int]$p.ProcessId -eq $self -or $line -eq '') { continue }
+  foreach ($pattern in $patterns) { if ($line -match $pattern) { $p; break } }
+})
+foreach ($p in $found) {
+  $parent = [int]$p.ParentProcessId
+  $by = if ($names.ContainsKey($parent)) { $names[$parent] } else { '' }
+  "found $([int]$p.ProcessId) $parent $($p.Name)|$by"
+}
+if ($found.Count -gt 0) {
+  $ids = @($found | ForEach-Object { [int]$_.ProcessId })
+  $kill = @('/F')
+  foreach ($id in $ids) { $kill += '/PID'; $kill += "$id" }
+  $null = & taskkill.exe $kill 2>&1
+  Wait-Process -Id $ids -Timeout 5 -ErrorAction SilentlyContinue
+  $left = @(foreach ($id in $ids) { if (Get-Process -Id $id -ErrorAction SilentlyContinue) { $id } })
+  if ($left.Count -gt 0) { "left $($left -join ' ')" }
+}
+'done'
+`;
+
+/**
+ * Run by PowerShell after the lines that set `$folders`, `$patterns` and `$self`: prints `holds <id> <parent id> <how>
+ * <name>|<parent's name>` for each process but `$self` that runs from one of the folders (`runs`), names one in its
+ * command line (`names`), is a TypeScript language server (`server`) or, for node, has loaded a module from one
+ * (`loaded`), and then `done`.
+ */
+const HOLDER_FINDER = `$ProgressPreference = 'SilentlyContinue'
+$all = @(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine -ErrorAction Stop)
+$names = @{}
+foreach ($p in $all) { $names[[int]$p.ProcessId] = [string]$p.Name }
+foreach ($p in $all) {
+  $id = [int]$p.ProcessId
+  if ($id -eq $self) { continue }
+  $exe = [string]$p.ExecutablePath
+  $line = [string]$p.CommandLine
+  $how = $null
+  foreach ($folder in $folders) {
+    if ($exe -ne '' -and $exe.StartsWith($folder + '\\', [StringComparison]::OrdinalIgnoreCase)) { $how = 'runs'; break }
+    if ($line.IndexOf($folder, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $how = 'names'; break }
+  }
+  if ($null -eq $how) { foreach ($pattern in $patterns) { if ($line -match $pattern) { $how = 'server'; break } } }
+  if ($null -eq $how -and [string]$p.Name -eq 'node.exe') {
+    try {
+      $files = @((Get-Process -Id $id -ErrorAction Stop).Modules | ForEach-Object { [string]$_.FileName })
+      foreach ($folder in $folders) {
+        if (@($files | Where-Object { $_.StartsWith($folder + '\\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) { $how = 'loaded'; break }
+      }
+    } catch {}
+  }
+  if ($null -ne $how) {
+    $parent = [int]$p.ParentProcessId
+    $by = if ($names.ContainsKey($parent)) { $names[$parent] } else { '' }
+    "holds $id $parent $how $($p.Name)|$by"
+  }
+}
+'done'
+`;
+
+/** A PowerShell array of single-quoted strings. */
+const psStrings = (values) => `@(${values.map((value) => `'${String(value).replace(/'/g, "''")}'`).join(",")})`;
+
+/** A process id for a script's `$self`: a whole number, else 0, which no process has. */
+const selfId = (self) => (Number.isSafeInteger(self) ? self : 0);
+
+/** The language server ender for these patterns, never ending `self`. */
+export function languageServerScript(patterns, self = process.pid) {
+  return `$patterns = ${psStrings(patterns)}\n$self = ${selfId(self)}\n${LANGUAGE_SERVER_ENDER}`;
+}
+
+/** The holder finder for these folders and patterns, never naming `self`. */
+export function holderScript(folders, patterns, self = process.pid) {
+  return `$folders = ${psStrings(folders)}\n$patterns = ${psStrings(patterns)}\n$self = ${selfId(self)}\n${HOLDER_FINDER}`;
+}
+
+/** Runs a PowerShell script within `ENDER_MS`: its output's lines, and why the call failed or null. Never rejects. */
+async function runPowerShell(script, exec) {
+  try {
+    const encoded = Buffer.from(script, "utf16le").toString("base64");
+    const args = ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded];
+    const { stdout } = await exec("powershell", args, { windowsHide: true, timeout: ENDER_MS });
+    return { lines: outputLines(stdout), failure: null };
+  } catch (error) {
+    // what the script printed before it failed still says what it found
+    return { lines: outputLines(error && error.stdout), failure: enderFailure(error) };
+  }
+}
+
+const outputLines = (text) => (typeof text === "string" ? text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) : []);
+
+/** "claude.exe, process 35412", or what is left of it when the parent has ended. */
+const startedBy = (name, id) => (name ? `${name}, process ${id}` : `process ${id}, which has ended`);
+
+/**
+ * Makes what ends every TypeScript language server on Windows before an install moves node_modules aside: one
+ * PowerShell call. It resolves with the lines for the log, one for each server it ends and one that says how it went,
+ * and never rejects: a call that fails says why, and the move goes on.
+ */
+export function makeLanguageServerEnder({ exec = execText, patterns = LANGUAGE_SERVERS } = {}) {
+  return async () => {
+    const { lines, failure } = await runPowerShell(languageServerScript(patterns), exec);
+    const said = [];
+    for (const line of lines) {
+      const found = /^found (\d+) (\d+) (.*?)\|(.*)$/.exec(line);
+      if (found) said.push(`Ending ${found[3].trim()}, process ${found[1]}, a TypeScript language server started by ${startedBy(found[4].trim(), found[2])}.`);
+    }
+    const left = lines.find((line) => /^left\b/.test(line));
+    if (failure !== null) said.push(`Couldn't end the TypeScript language servers: ${failure}.`);
+    else if (left) said.push(`Processes ${left.slice(4).trim()} still run.`);
+    else if (lines.at(-1) !== "done") said.push("Couldn't end the TypeScript language servers: PowerShell's output didn't end with done.");
+    else if (said.length === 0) said.push("No TypeScript language server runs.");
+    else said.push(said.length === 1 ? "It has ended." : `All ${said.length} have ended.`);
+    return said;
+  };
+}
+
+/** What each `how` of the holder finder says. */
+const HOLDS = {
+  runs: "runs from node_modules",
+  names: "names node_modules in its command line",
+  server: "is a TypeScript language server",
+  loaded: "has loaded a module from node_modules",
+};
+
+/**
+ * Makes what names the processes that may hold these folders open, for a move of node_modules that failed: one
+ * PowerShell call. It resolves with lines for the log and the failure's output, and never rejects.
+ */
+export function makeHolderFinder({ exec = execText, patterns = LANGUAGE_SERVERS } = {}) {
+  return async (folders) => {
+    const { lines, failure } = await runPowerShell(holderScript(folders, patterns), exec);
+    const said = [];
+    for (const line of lines) {
+      const holds = /^holds (\d+) (\d+) (\w+) (.*?)\|(.*)$/.exec(line);
+      if (holds && HOLDS[holds[3]]) {
+        said.push(`Process ${holds[1]} (${holds[4].trim()}, started by ${startedBy(holds[5].trim(), holds[2])}) ${HOLDS[holds[3]]}.`);
+      }
+    }
+    if (failure !== null) return [...said, `Couldn't look for what holds node_modules: ${failure}.`];
+    if (said.length > 0) return [...said, `End ${said.length === 1 ? "it" : "them"}, then press Restart and update again.`];
+    return [
+      "No process runs from node_modules or names it. A program can still have a folder there open, such as an " +
+        "editor's file watcher: close it, then press Restart and update again.",
+    ];
+  };
+}
+
 // ---------- What the helper does to the machine, injectable for tests ----------
 
 function pidAlive(pid) {
@@ -531,6 +712,13 @@ export function defaultDeps(platform = process.platform) {
     /** Starts the hive, detached and hidden: `{ pid, exited() }`, `exited()` null while it runs. */
     start: (options) => (windows ? startWindows(options) : startPosix(options)),
     rename: renameSync,
+    /**
+     * Ends every TypeScript language server before an install, and resolves with lines for the log. Only on Windows:
+     * elsewhere a folder moves while a process has a handle open inside it.
+     */
+    endLanguageServers: windows ? makeLanguageServerEnder() : async () => [],
+    /** The processes that may hold these folders open, for a move that failed, as lines; only on Windows. */
+    findHolders: windows ? makeHolderFinder() : async () => [],
   };
 }
 
@@ -770,7 +958,8 @@ function moduleHomes(checkout) {
 
 /**
  * Moves every node_modules in the checkout aside to a sibling node_modules-prev. A rename that fails throws at once,
- * as `install`; the rollback puts back the ones already moved.
+ * as `install`, with the folder it couldn't move as the failure's `moving`; the rollback puts back the ones already
+ * moved.
  */
 export function moveModulesAside(ctx) {
   ctx.step = "install";
@@ -785,7 +974,9 @@ export function moveModulesAside(ctx) {
       }
       retrying(() => ctx.deps.rename(live, prev));
     } catch (error) {
-      throw new StepFailure("install", [`Couldn't move ${rel(ctx, live)} aside to node_modules-prev: ${message(error)}`]);
+      const failure = new StepFailure("install", [`Couldn't move ${rel(ctx, live)} aside to node_modules-prev: ${message(error)}`]);
+      failure.moving = live;
+      throw failure;
     }
     ctx.state.moved.push(home);
     ctx.log(`Moved ${rel(ctx, live)} to node_modules-prev.`);
@@ -844,12 +1035,30 @@ export function restoreModules(ctx) {
 }
 
 /**
- * Moves node_modules aside, removes the launcher's stamp, installs, and only after a good install writes the new
- * lock's hash to the stamp, as `hive` does.
+ * Ends the TypeScript language servers, moves node_modules aside, removes the launcher's stamp, installs, and only
+ * after a good install writes the new lock's hash to the stamp, as `hive` does. A move that fails ends the servers
+ * once more and tries the move again, since an editor starts its server again as soon as it ends; a second failure
+ * names what may still hold the folder, in the log and before the failure's own line.
  */
 export async function install(ctx) {
   ctx.step = "install";
-  moveModulesAside(ctx);
+  for (const line of await ctx.deps.endLanguageServers()) ctx.log(line);
+  try {
+    try {
+      moveModulesAside(ctx);
+    } catch (first) {
+      if (!first || !first.moving) throw first;
+      // the folders already moved stay in ctx.state.moved, and the second pass skips them: their node_modules is gone
+      ctx.log(`${first.output.at(-1) ?? ""} Ending the TypeScript language servers again, then trying once more.`);
+      for (const line of await ctx.deps.endLanguageServers()) ctx.log(line);
+      moveModulesAside(ctx);
+    }
+  } catch (error) {
+    if (!error || !error.moving) throw error;
+    const held = await ctx.deps.findHolders([error.moving]);
+    for (const line of held) ctx.log(line);
+    throw new StepFailure("install", [...held, ...error.output]);
+  }
   try {
     rmSync(ctx.stampPath, { force: true });
   } catch (error) {

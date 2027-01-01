@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { HELPER_LIMITS, type HelperStep, type RestartRecord } from "@hive/shared";
@@ -68,6 +68,8 @@ interface Deps {
   run(command: Command, options: RunOptions): Promise<RunResult>;
   start(options: StartOptions): Promise<Started>;
   rename(from: string, to: string): void;
+  endLanguageServers(): Promise<string[]>;
+  findHolders(folders: string[]): Promise<string[]>;
 }
 
 interface Context {
@@ -90,6 +92,11 @@ interface Helper {
   EXIT: { started: number; rolledBack: number; down: number };
   treeEnderScript(roots: number[]): string;
   makeTreeEnder(options?: { exec?: Exec }): EndTree;
+  LANGUAGE_SERVERS: string[];
+  languageServerScript(patterns: string[], self?: number): string;
+  holderScript(folders: string[], patterns: string[], self?: number): string;
+  makeLanguageServerEnder(options?: { exec?: Exec; patterns?: string[] }): () => Promise<string[]>;
+  makeHolderFinder(options?: { exec?: Exec; patterns?: string[] }): (folders: string[]) => Promise<string[]>;
   runCommand(command: Command, options: RunOptions, windows: boolean, endTree: EndTree): Promise<RunResult>;
   defaultDeps(platform?: NodeJS.Platform): Deps;
   createContext(recordPath: string, deps?: Deps): Context;
@@ -244,6 +251,9 @@ function fakeDeps(options: {
       answering = behaviour === "answers";
       return { pid, exited: () => (behaviour === "ends" ? { code: 1 } : null) };
     },
+    // the real ones end every TypeScript language server on this computer, and list its processes
+    endLanguageServers: async () => [],
+    findHolders: async () => [],
     ...options.overrides,
   };
   return { deps, calls };
@@ -345,6 +355,193 @@ describe("the helper's tree ender", () => {
       expect(calls[1]!.options.timeout).toBe(10_000);
     }
   });
+});
+
+// ---------- TypeScript language servers and what holds node_modules (docs/changelog/2027-01-01-restart-ends-typescript-language-servers.md) ----------
+
+/** A call as `execFile` makes it, answered as `powershell` says; `calls` lists each one. */
+function fakePowerShell(powershell: () => Promise<{ stdout: string }>) {
+  const calls: { file: string; args: string[]; options: { timeout?: number } }[] = [];
+  const exec: Exec = async (file, args, options) => {
+    calls.push({ file, args, options });
+    return powershell();
+  };
+  return { calls, exec };
+}
+
+/** A PowerShell call that failed as `execFile` rejects it, with what the script printed before it ended. */
+const failedCall = (stdout: string, props: Record<string, unknown>) => () =>
+  Promise.reject(Object.assign(new Error("Command failed: powershell"), { stdout, stderr: "" }, props));
+
+/** The script a PowerShell call ran, from its -EncodedCommand. */
+const scriptOf = (args: string[]) => Buffer.from(args.at(-1)!, "base64").toString("utf16le");
+
+/** Starts a node that prints ready once `code` has run, with `words` at the end of its command line. */
+async function startNode(code: string, words: string[]) {
+  const child = spawn(process.execPath, ["-e", `${code}; console.log("ready"); setInterval(() => {}, 1000)`, ...words], {
+    stdio: ["ignore", "pipe", "ignore"], windowsHide: true,
+  });
+  await new Promise<void>((ready, fail) => {
+    child.stdout!.on("data", (data: Buffer) => {
+      if (String(data).includes("ready")) ready();
+    });
+    child.on("exit", () => fail(new Error("the node ended before it was ready")));
+  });
+  return child;
+}
+
+describe("the helper's TypeScript language server ender", () => {
+  it("runs one PowerShell call with the patterns and its own id, within 20 s", async () => {
+    const { calls, exec } = fakePowerShell(async () => ({ stdout: "done\r\n" }));
+    await helper.makeLanguageServerEnder({ exec, patterns: ["a'b", "c"] })();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.file).toBe("powershell");
+    expect(calls[0]!.args.slice(0, 3)).toEqual(["-NoProfile", "-NonInteractive", "-EncodedCommand"]);
+    expect(scriptOf(calls[0]!.args)).toBe(helper.languageServerScript(["a'b", "c"]));
+    expect(scriptOf(calls[0]!.args).split("\n").slice(0, 2)).toEqual(["$patterns = @('a''b','c')", `$self = ${process.pid}`]);
+    expect(calls[0]!.options.timeout).toBe(20_000);
+  });
+
+  it("names each server it ends and what started it, then says they have ended", async () => {
+    const stdout = "found 2320 18836 node.exe|cmd.exe\r\nfound 29188 27552 node.exe|\r\ndone\r\n";
+    const { exec } = fakePowerShell(async () => ({ stdout }));
+    expect(await helper.makeLanguageServerEnder({ exec })()).toEqual([
+      "Ending node.exe, process 2320, a TypeScript language server started by cmd.exe, process 18836.",
+      "Ending node.exe, process 29188, a TypeScript language server started by process 27552, which has ended.",
+      "All 2 have ended.",
+    ]);
+  });
+
+  it("says so when no server runs, and says it has ended when it ends one", async () => {
+    const none = fakePowerShell(async () => ({ stdout: "done\r\n" }));
+    expect(await helper.makeLanguageServerEnder({ exec: none.exec })()).toEqual(["No TypeScript language server runs."]);
+    const one = fakePowerShell(async () => ({ stdout: "found 5 6 node.exe|code.exe\r\ndone\r\n" }));
+    expect((await helper.makeLanguageServerEnder({ exec: one.exec })()).at(-1)).toBe("It has ended.");
+  });
+
+  it("names the ids still alive", async () => {
+    const { exec } = fakePowerShell(async () => ({ stdout: "found 5 6 node.exe|code.exe\r\nleft 5\r\ndone\r\n" }));
+    expect((await helper.makeLanguageServerEnder({ exec })()).at(-1)).toBe("Processes 5 still run.");
+  });
+
+  it("never rejects: a call that fails says why, after what it found", async () => {
+    const failed = fakePowerShell(failedCall("found 5 6 node.exe|code.exe\r\n", { code: 1 }));
+    expect(await helper.makeLanguageServerEnder({ exec: failed.exec })()).toEqual([
+      "Ending node.exe, process 5, a TypeScript language server started by code.exe, process 6.",
+      "Couldn't end the TypeScript language servers: PowerShell exited with code 1.",
+    ]);
+    const cut = fakePowerShell(async () => ({ stdout: "" }));
+    expect(await helper.makeLanguageServerEnder({ exec: cut.exec })()).toEqual([
+      "Couldn't end the TypeScript language servers: PowerShell's output didn't end with done.",
+    ]);
+  });
+
+  it("matches the TypeScript servers' command lines, and not the hive's own processes", () => {
+    const matches = (line: string) => helper.LANGUAGE_SERVERS.some((pattern) => new RegExp(pattern, "i").test(line));
+    const servers = [
+      String.raw`"node" "C:\Users\me\AppData\Roaming\npm\\node_modules\typescript-language-server\lib\cli.mjs" "--stdio"`,
+      String.raw`C:\WINDOWS\system32\cmd.exe /q /d /s /c "C:\Users\me\AppData\Roaming\npm\typescript-language-server.cmd ^"--stdio^""`,
+      String.raw`"C:\Program Files\nodejs\node.exe" C:\Users\me\AppData\Roaming\npm\node_modules\typescript\lib\tsserver.js --serverMode partialSemantic`,
+      String.raw`"C:\Program Files\nodejs\node.exe" C:/Users/me/AppData/Roaming/npm/node_modules/typescript/lib/typingsInstaller.js --globalTypingsCacheLocation x`,
+      String.raw`node C:\Users\me\AppData\Local\Zed\languages\vtsls\node_modules\@vtsls\language-server\bin\vtsls.js --stdio`,
+      String.raw`C:\repo\node_modules\@typescript\native-preview-win32-x64\lib\tsgo.exe --lsp --stdio`,
+      String.raw`"C:\repo\node_modules\@typescript\typescript-win32-x64\lib\tsc.exe" --lsp --stdio`,
+    ];
+    const others = [
+      String.raw`"node" "C:\repo\node_modules\.bin\\..\tsx\dist\cli.mjs" src/server.ts`,
+      String.raw`C:\repo\node_modules\@anthropic-ai\claude-agent-sdk-win32-x64\claude.exe --output-format stream-json`,
+      String.raw`"C:\repo\node_modules\@typescript\typescript-win32-x64\lib\tsc.exe" --noEmit -p tsconfig.json`,
+      String.raw`node C:\repo\node_modules\vite\bin\vite.js build --outDir dist-next`,
+    ];
+    expect(servers.filter((line) => !matches(line))).toEqual([]);
+    expect(others.filter(matches)).toEqual([]);
+  });
+
+  it.skipIf(process.platform !== "win32")(
+    "ends a process whose command line matches, so a folder it watches in node_modules moves",
+    { timeout: 40_000 },
+    async () => {
+      const dir = tempDir("hive-language-server-");
+      const live = join(dir, "node_modules");
+      const prev = join(dir, "node_modules-prev");
+      mkdirSync(join(live, "@types"), { recursive: true });
+      const token = `hive-language-server-test-${process.pid}-${Date.now()}`;
+      const child = await startNode(`require("fs").watch(process.argv[1], () => {})`, [join(live, "@types"), token]);
+      try {
+        // the watch holds a folder inside node_modules, so Windows refuses the move, as in the restart of 2027-01-01
+        expect(() => renameSync(live, prev)).toThrow(/EPERM/);
+        const said = await helper.makeLanguageServerEnder({ patterns: [token] })();
+        expect(said).toEqual([
+          `Ending node.exe, process ${child.pid}, a TypeScript language server started by node.exe, process ${process.pid}.`,
+          "It has ended.",
+        ]);
+        renameSync(live, prev);
+        expect(existsSync(prev)).toBe(true);
+      } finally {
+        child.kill();
+      }
+    },
+  );
+});
+
+describe("the helper's holder finder", () => {
+  it("runs one PowerShell call with the folders, the patterns and its own id, within 20 s", async () => {
+    const { calls, exec } = fakePowerShell(async () => ({ stdout: "done\r\n" }));
+    await helper.makeHolderFinder({ exec, patterns: ["p"] })(["C:\\it's\\node_modules"]);
+    expect(calls).toHaveLength(1);
+    expect(scriptOf(calls[0]!.args)).toBe(helper.holderScript(["C:\\it's\\node_modules"], ["p"]));
+    expect(scriptOf(calls[0]!.args).split("\n").slice(0, 3)).toEqual([
+      "$folders = @('C:\\it''s\\node_modules')", "$patterns = @('p')", `$self = ${process.pid}`,
+    ]);
+    expect(calls[0]!.options.timeout).toBe(20_000);
+  });
+
+  it("names each process that may hold the folder and how, then says to end it", async () => {
+    const stdout = [
+      "holds 11 12 runs claude.exe|node.exe", "holds 21 22 names node.exe|cmd.exe", "holds 31 32 server node.exe|",
+      "holds 41 42 loaded node.exe|explorer.exe", "holds 51 52 guessed node.exe|x", "done",
+    ].join("\r\n");
+    const { exec } = fakePowerShell(async () => ({ stdout }));
+    expect(await helper.makeHolderFinder({ exec })(["C:\\repo\\node_modules"])).toEqual([
+      "Process 11 (claude.exe, started by node.exe, process 12) runs from node_modules.",
+      "Process 21 (node.exe, started by cmd.exe, process 22) names node_modules in its command line.",
+      "Process 31 (node.exe, started by process 32, which has ended) is a TypeScript language server.",
+      "Process 41 (node.exe, started by explorer.exe, process 42) has loaded a module from node_modules.",
+      "End them, then press Restart and update again.",
+    ]);
+  });
+
+  it("says a program can still hold a folder open when it finds none, and never rejects", async () => {
+    const none = fakePowerShell(async () => ({ stdout: "done\r\n" }));
+    expect(await helper.makeHolderFinder({ exec: none.exec })(["C:\\repo\\node_modules"])).toEqual([
+      "No process runs from node_modules or names it. A program can still have a folder there open, such as an " +
+        "editor's file watcher: close it, then press Restart and update again.",
+    ]);
+    const failed = fakePowerShell(failedCall("", { code: 1 }));
+    expect(await helper.makeHolderFinder({ exec: failed.exec })(["C:\\repo\\node_modules"])).toEqual([
+      "Couldn't look for what holds node_modules: PowerShell exited with code 1.",
+    ]);
+  });
+
+  it.skipIf(process.platform !== "win32")(
+    "names a process that names the folder in its command line",
+    { timeout: 40_000 },
+    async () => {
+      const live = join(tempDir("hive-holders-"), "node_modules");
+      mkdirSync(live);
+      const child = await startNode("0", [live]);
+      try {
+        // a pattern that never matches, so no TypeScript server of this computer is listed
+        const said = await helper.makeHolderFinder({ patterns: ["(?!)"] })([live]);
+        expect(said).toEqual([
+          `Process ${child.pid} (node.exe, started by node.exe, process ${process.pid}) names node_modules in its command line.`,
+          "End it, then press Restart and update again.",
+        ]);
+      } finally {
+        child.kill();
+      }
+    },
+  );
 });
 
 describe("a command past its limit", () => {
@@ -666,6 +863,120 @@ function freePort(): Promise<number> {
     });
   });
 }
+
+describe("a restart that installs, and the TypeScript language servers", () => {
+  /** The page the fake vite build makes, so the flow gets past the swap. */
+  const builds = (world: World) => (command: Command) => {
+    if (command.name === "vite build") put(join(world.frontend, "dist-next", "index.html"), "new page");
+    return undefined;
+  };
+
+  it("ends them before it moves node_modules aside, and logs what the ender said", async () => {
+    const world = makeWorld({ lockChanged: true });
+    const order: string[] = [];
+    const said = ["Ending node.exe, process 2320, a TypeScript language server started by cmd.exe, process 18836.", "It has ended."];
+    const { deps } = fakeDeps({
+      run: builds(world),
+      overrides: {
+        endLanguageServers: async () => {
+          order.push(`end, node_modules there: ${existsSync(join(world.checkout, "node_modules"))}`);
+          return said;
+        },
+        rename: (from, to) => {
+          order.push(`rename ${relative(world.checkout, from)}`);
+          renameSync(from, to);
+        },
+      },
+    });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.started);
+
+    expect(order.slice(0, 2)).toEqual(["end, node_modules there: true", "rename node_modules"]);
+    const log = readFileSync(world.record.log, "utf8");
+    for (const line of said) expect(log).toContain(line);
+  });
+
+  it("ends none on a restart that doesn't install", async () => {
+    const world = makeWorld({ lockChanged: false });
+    let ended = false;
+    const { deps } = fakeDeps({
+      overrides: {
+        endLanguageServers: async () => {
+          ended = true;
+          return [];
+        },
+      },
+    });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.started);
+
+    expect(ended).toBe(false);
+  });
+
+  it("ends them once more and moves again when a server started again holds node_modules", async () => {
+    const world = makeWorld({ lockChanged: true });
+    const root = join(world.checkout, "node_modules");
+    let ends = 0;
+    let refused = false;
+    let asked = 0;
+    const { deps } = fakeDeps({
+      run: builds(world),
+      overrides: {
+        endLanguageServers: async () => {
+          ends++;
+          return [];
+        },
+        rename: (from, to) => {
+          if (from === root && !refused) {
+            refused = true;
+            throw new Error("refused");
+          }
+          renameSync(from, to);
+        },
+        findHolders: async () => {
+          asked++;
+          return [];
+        },
+      },
+    });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.started);
+
+    expect(ends).toBe(2);
+    expect(asked).toBe(0);
+    expect(readFileSync(world.record.log, "utf8")).toContain("Ending the TypeScript language servers again, then trying once more.");
+  });
+
+  it("names what may still hold node_modules when it can't be moved, before the move's own line", async () => {
+    const world = makeWorld({ lockChanged: true, oldLockHash: null });
+    const root = join(world.checkout, "node_modules");
+    const asked: string[][] = [];
+    const held = ["Process 7 (code.exe, started by explorer.exe, process 8) is a TypeScript language server.", "End it, then press Restart and update again."];
+    const { deps, calls } = fakeDeps({
+      overrides: {
+        rename: (from, to) => {
+          if (from === root) throw new Error("refused");
+          renameSync(from, to);
+        },
+        findHolders: async (folders) => {
+          asked.push(folders);
+          return held;
+        },
+      },
+    });
+
+    expect(await helper.runHelper(world.recordPath, deps)).toBe(helper.EXIT.rolledBack);
+
+    expect(asked).toEqual([[root]]);
+    const outcome = readRecord(world.recordPath).outcome;
+    expect(outcome).toMatchObject({ result: "rolled-back", failedStep: "install" });
+    expect(outcome?.output).toEqual([...held, "Couldn't move node_modules aside to node_modules-prev: refused"]);
+    expect(calls).toEqual(["start 1001"]);
+    expect(read(join(root, "marker.txt"))).toBe("old root");
+    const log = readFileSync(world.record.log, "utf8");
+    for (const line of held) expect(log).toContain(line);
+  });
+});
 
 describe("stopping the old hive", () => {
   it("passes at once when its pid has ended and its port is free", async () => {
