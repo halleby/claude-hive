@@ -30,6 +30,9 @@ in the log and in the failure's output, before the move's own line.
 - **The holder finder** looks for a process that runs from the folder, names it in its command line, is a TypeScript
   language server, or, for node, has loaded a module from it. It can't see a plain open handle or folder watch, so when
   it finds none it says that a program, such as an editor's file watcher, can still hold a folder open.
+- **Strings reach PowerShell single-quoted,** in a base64 `-EncodedCommand`, with every quote it ends a string at
+  doubled: `'` and the curly quotes U+2018 to U+201B. Doubling `'` alone let a folder named with `’` end the string
+  early. A Windows test runs such a folder through PowerShell and gets it back whole.
 - **The flow tests' shared fake** (`fakeDeps` in `src/restart/helper.test.ts`) gets a fake ender and holder finder that
   do nothing, by the person's choice, so the tests never end a real server. The real ones are tested on Windows only
   through patterns that match nothing but the test's own node.

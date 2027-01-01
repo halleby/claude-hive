@@ -390,7 +390,9 @@ foreach ($p in $all) {
 `;
 
 /** A PowerShell array of single-quoted strings. */
-const psStrings = (values) => `@(${values.map((value) => `'${String(value).replace(/'/g, "''")}'`).join(",")})`;
+// PowerShell ends a single-quoted string at ' and at the curly quotes U+2018 to U+201B too, so each is doubled
+const psStrings = (values) =>
+  `@(${values.map((value) => `'${String(value).replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`).join(",")})`;
 
 /** A process id for a script's `$self`: a whole number, else 0, which no process has. */
 const selfId = (self) => (Number.isSafeInteger(self) ? self : 0);

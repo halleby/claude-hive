@@ -3,7 +3,7 @@
 // typed by the interfaces below. Everything runs in temp folders: a throwaway checkout from makeRepo, and a throwaway
 // folder standing in for the hive's data folder. The flow tests fake npm, the processes and the port; git, the files
 // and, in the last tests, the start of a tiny server through npm are real.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -485,6 +485,20 @@ describe("the helper's TypeScript language server ender", () => {
 });
 
 describe("the helper's holder finder", () => {
+  it("doubles every quote PowerShell ends a string at, the curly ones too", () => {
+    const folder = "C:\\a'b\u2018c\u2019d\u201Ae\u201Bf\\node_modules";
+    expect(helper.holderScript([folder], ["p"], 1).split("\n")[0]).toBe(
+      "$folders = @('C:\\a''b\u2018\u2018c\u2019\u2019d\u201A\u201Ae\u201B\u201Bf\\node_modules')",
+    );
+  });
+
+  it.skipIf(process.platform !== "win32")("hands PowerShell a folder with curly quotes unchanged", { timeout: 30_000 }, () => {
+    const folder = "C:\\it\u2019s; Write-Output 'no' #\\node_modules";
+    const script = `${helper.holderScript([folder], ["p"], 1).split("\n")[0]}\n[Console]::OutputEncoding = [Text.Encoding]::UTF8\n$folders.Count\n$folders[0]`;
+    const out = execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { encoding: "utf8", windowsHide: true });
+    expect(out.trim().split(/\r?\n/)).toEqual(["1", folder]);
+  });
+
   it("runs one PowerShell call with the folders, the patterns and its own id, within 20 s", async () => {
     const { calls, exec } = fakePowerShell(async () => ({ stdout: "done\r\n" }));
     await helper.makeHolderFinder({ exec, patterns: ["p"] })(["C:\\it's\\node_modules"]);
