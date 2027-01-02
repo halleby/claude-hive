@@ -113,7 +113,9 @@ How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
 - **One frame.** Every page but Home, the Board, the card page and the mockup's page stands in `PageFrame` (`components/PageFrame.tsx`). The mockup's page (`pages/MockupView.tsx`) has its own frame: a bar that is the header's shell (`data-shell`), then the version's page filling the rest. Every other page has:
   the header, then one column with the same gutters (`--page-gutter`, `--page-gutter-phone`), top edge and gap. Ideas,
   Next, Projects, Settings, Usage and Computer are `reading`: what is in them keeps `--page-reading-width` (60rem), from the same left edge as every page. The rest run from
-  gutter to gutter. A page's stylesheet sets no width or padding of its own.
+  gutter to gutter. A page's stylesheet sets no width or padding of its own. Where the page has 86.5rem beside the rail
+  (`useSideColumn`), a reading page puts panels it already has in a side column of `--page-side-width`, through
+  `PageColumns`, never new content; the Bin, with no second panel, sets its cards two to a row.
 - **The title comes first,** through `PageHead`, at the same height on every page. The page's own buttons stand at the
   right end of its row, and the card's or project's band and the page's note under it.
 - **A panel's head is `Panel`'s own,** or `ui/PanelHead` when more than a title stands in it.
@@ -154,7 +156,11 @@ How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
   `docs/changelog/2026-12-24-hive-list-and-hive-read.md`). It is as wide as its box. A row is two lines at every width:
   the title, on up to two lines, and under it the lane and a short time in mono.
 - **One-line fields keep the browser's own Enter,** except Waits for's search, where Enter does nothing: it would save
-  the idea around it.
+  the idea around it, and the command menu's field.
+- **Ctrl+K, or Cmd+K on a Mac, opens the command menu** (`components/CommandMenu.tsx`) on every page, also from a text
+  box: a dialog over `--color-scrim`, in the popover's look, whose field is its one tab stop. ↑ and ↓ move through its
+  rows, Enter runs one, and Esc, the scrim or the key again close it and give the focus back. "Jump to…" opens it
+  from the rail and the top bar.
 - **A chat's reply box takes the cursor when you arrive,** or when Esc puts your message back in it (below): you open
   a project chat or a card whose lane has a reply box, you pick a chat, or the card moves to a new lane while you're
   on its page. It doesn't while a question waits, when the box is greyed out, when you're typing in another field, or

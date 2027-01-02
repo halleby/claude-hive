@@ -69,7 +69,7 @@ only the five kinds of thing in CONCEPT.md's Hands Off reach the owner; everythi
   `packages/frontend/src/styles/tokens.css`, and `styles/rules.test.ts` enforces DESIGN-PRINCIPLES.md's styling rules.
 - The page is skinnable: Settings picks one of six skins (one is the default), Light or Dark, Comfortable or Compact
   (Compact tightens lists; what the owner reads keeps its size), one of three desktop layouts (Top bar, Rail or
-  Workbench), and which marks show a card's state. Every
+  Workbench), and which marks show a card's state. Ctrl+K opens a command menu that jumps to a card, a project or a page. Every
   skin shares one structure and differs only in token values. CONCEPT.md's Settings names them, and DESIGN.md records
   them.
 - Before the owner signs off a spec, two short reads sit above it: the blind reviewer's retelling of the spec, written from the spec alone, and the spec's list of points where it decides differently from the brief, each settled or not. A difference the owner hasn't settled stops Review & sign off and Send & sign off from signing off by themselves. Sign off stays the owner's.

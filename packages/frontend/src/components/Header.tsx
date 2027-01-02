@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { AdbItem } from "./AdbItem";
 import { CatchingUpLine } from "./CatchingUpLine";
 import { useCardsInProgress } from "./cardsInProgress";
+import { commandMenuKeys, onMac, openCommandMenu } from "./commandMenuStore";
 import { RAIL_WIDTH, useRail, useRailWidth } from "./deskLayout";
 import { entryKey } from "./forYou";
 import { useForYou } from "./forYou";
@@ -34,11 +35,31 @@ function RailProjects({ home }: { home: boolean }) {
 }
 
 /**
+ * The way to the command menu for someone who doesn't know its key: a quiet button that looks like a field, with the
+ * key at its end. Its words stay "Jump to…"; its name says what it opens.
+ */
+function JumpButton() {
+  return (
+    <button
+      type="button"
+      className={styles.jump}
+      aria-label="Jump to: open the command menu"
+      aria-keyshortcuts={onMac() ? "Meta+K" : "Control+K"}
+      onClick={openCommandMenu}
+    >
+      <span>Jump to…</span>
+      <kbd>{commandMenuKeys()}</kbd>
+    </button>
+  );
+}
+
+/**
  * On a phone it holds the mark (the link to Home, still named "Claude Hive"), the usage meter, Home with its count, a +
  * for New idea and ☰. While the plan's limit holds, a red note takes the meter's place and opens ☰'s sheet.
  *
  * The top bar, in the cockpit's order: the brand, Home, Board and Next as tabs, and on those three the Projects filter;
- * on the right usage, the adb item (a phone or emulator on adb, desktop only), New idea and ☰, which has the version.
+ * on the right "Jump to…", which opens the command menu (not on a phone, whose row has no room), usage, the adb item
+ * (a phone or emulator on adb, desktop only), New idea and ☰, which has the version.
  * Next has no count: Home's is the one count of what waits for you (docs/specs/2026-12-12-next-on-its-own-page.md). In the paired phone app, a "Catching up…" line under the row while
  * a reopened stream waits.
  */
@@ -93,6 +114,7 @@ export function Header() {
       ) : null}
       <div className={styles.right}>
         <span className={styles.wide}>
+          {phone ? null : <JumpButton />}
           <RestartControl />
           {phone ? null : <UsageMeter />}
           <AdbItem />
@@ -121,6 +143,7 @@ export function Header() {
           </Link>
         </div>
         <NewIdea />
+        <JumpButton />
         <nav aria-label="Main" className={styles.railNav}>
           {tab("/", "Home", "navigation.home")}
           {tab("/board", "Board", "navigation.board")}

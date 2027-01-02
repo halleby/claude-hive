@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { ago } from "../components/ago";
 import { notifyProblems } from "../components/notifyProblems";
 import { useNotifySettings } from "../components/notifySettings";
-import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
+import { PageColumns, PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { useRemote } from "../components/remote";
 import { AutoModeSwitch } from "../components/AutoModeSwitch";
 import { useNext } from "../components/next";
@@ -22,6 +22,7 @@ import { DESK_LAYOUTS, useDeskLayout, useRail } from "../components/deskLayout";
 import { availableIconStyles, useIconStyle } from "../icons/iconStyle";
 import { HOME_LAYOUTS, useHomeLayout } from "../components/homeLayout";
 import { Segmented } from "../components/ui/Segmented";
+import { useSideColumn } from "../components/sideColumn";
 import { Switch } from "../components/ui/Switch";
 import { CARD_MARKS, DENSITIES, PILL_STYLES, SKINS, STATE_MARKS, useTheme, type PillStyle, type ThemeChoice } from "../components/theme";
 import styles from "./Settings.module.css";
@@ -328,6 +329,8 @@ export function Settings() {
   const railShows = useRail();
   // Workbench draws Home its own way, so List or One at a time changes nothing while it shows.
   const benchHasHome = desk.layout === "workbench" && railShows;
+  // In a window with the room, the pages behind Settings and Auto mode stand in a side column, so Look starts the page.
+  const side = useSideColumn() && !remote;
   return (
     <PageFrame width="reading">
       <PageHead title="Settings">
@@ -335,7 +338,18 @@ export function Settings() {
           {remote ? "How the hive looks, and this phone's notifications." : "How the hive looks, and notifications when a card needs you."}
         </PageNote>
       </PageHead>
-      <MorePages />
+      <PageColumns
+        sideLabel="More pages, and Auto mode"
+        side={
+          side ? (
+            <>
+              <MorePages rows />
+              <AutoModePanel />
+            </>
+          ) : null
+        }
+      >
+      {side ? null : <MorePages />}
       {/* Needs nothing from the server, so it shows while the notification settings load or fail. The skins in a row
           of their own, over the theme, which picks the skin's light or dark version, and the density beside it. Then
           the desktop's layout with Home's own beside it, and how a card shows its state. */}
@@ -428,9 +442,10 @@ export function Settings() {
         </div>
       </Panel>
       <RemoteAccessPanel className={styles.panel} />
-      {remote ? null : <AutoModePanel />}
+      {remote || side ? null : <AutoModePanel />}
       {remote ? <PhoneAppPanel className={styles.panel} /> : null}
       {remote ? <PhoneNotifications className={styles.panel} /> : <DesktopNotifications />}
+      </PageColumns>
     </PageFrame>
   );
 }

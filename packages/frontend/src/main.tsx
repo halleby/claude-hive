@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AdbProvider } from "./components/adb";
+import { CommandMenu } from "./components/CommandMenu";
 import { ForYouProvider } from "./components/forYou";
 import { NewIdeaProvider } from "./components/newIdeaContext";
 import { ProjectFilterProvider } from "./components/projectFilterContext";
@@ -69,6 +70,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/roles/:name" element={<RolePrompts />} />
                 <Route path="/roles/shared/:shared" element={<RolePrompts />} />
               </Routes>
+              <CommandMenu />
             </NewIdeaProvider>
             </NotifySettingsProvider>
           </RestartProvider>

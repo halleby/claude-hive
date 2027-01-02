@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardDetail, CardTokens, HiveEvent, VisitEntry } from "@hive/shared";
@@ -13,6 +14,7 @@ vi.mock("../api/events", () => ({
 vi.mock("../components/Header", () => ({ Header: () => null }));
 
 import { api } from "../api/client";
+import { OPEN_FOLDS_KEY, resetOpenFoldsForTests } from "../components/openFolds";
 import { History } from "./History";
 
 const emit = (event: HiveEvent) => act(async () => listeners.forEach((l) => l(event)));
@@ -322,12 +324,33 @@ describe("History", () => {
     const stats = { sizes: [{ size: "small", cards: 1, stayed: 90 * MIN, worked: 60 * MIN, waited: 20 * MIN, tokens: 2_500_000 }] };
     const withTime = (extra = {}) =>
       vi.spyOn(api, "visits").mockResolvedValue({ visits: loop, time, ...extra } as never);
+    // The panel is a fold, closed until you open it: its head is one button with the totals on its line.
+    const timeHead = () => screen.findByRole("button", { name: /^Where the time went/ });
+    const openTime = async () => {
+      const head = await timeHead();
+      expect(head).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(head);
+      expect(head).toHaveAttribute("aria-expanded", "true");
+      return head.closest("section")!;
+    };
+    beforeEach(() => {
+      localStorage.removeItem(OPEN_FOLDS_KEY);
+      resetOpenFoldsForTests();
+    });
+
+    it("is folded to the card's totals, so the visits come first", async () => {
+      withTime();
+      mount();
+      const head = await timeHead();
+      expect(head).toHaveTextContent("1 h 40 min · Claude worked 1 h · waited for you 30 min");
+      expect(head.closest("section")!.querySelector("table")).toBeNull();
+    });
 
     it("lists a row per lane, a Total row, the Expected row and the size line", async () => {
       withTime({ sizes });
       const sizesCall = vi.spyOn(api, "sizes").mockResolvedValue(stats as never);
       mount();
-      const panel = within(await screen.findByRole("region", { name: "Where the time went" }));
+      const panel = within(await openTime());
       for (const h of ["Time", "Claude worked", "Waited for you", "Tokens"]) {
         expect(panel.getByRole("columnheader", { name: h })).toBeInTheDocument();
       }
@@ -346,7 +369,7 @@ describe("History", () => {
       withTime();
       const sizesCall = vi.spyOn(api, "sizes").mockResolvedValue(stats as never);
       mount();
-      const panel = within(await screen.findByRole("region", { name: "Where the time went" }));
+      const panel = within(await openTime());
       expect(panel.queryByText(/^Size:/)).toBeNull();
       expect(panel.queryByText(/Expected for/)).toBeNull();
       expect(sizesCall).not.toHaveBeenCalled();
@@ -356,13 +379,14 @@ describe("History", () => {
       withTime({ sizes });
       vi.spyOn(api, "sizes").mockResolvedValue({ sizes: [] });
       mount();
+      await openTime();
       expect(await screen.findByText("No small card has landed yet, so there's nothing to compare with.")).toBeInTheDocument();
     });
 
     it("draws no panel without time", async () => {
       mount();
       await screen.findByRole("navigation", { name: "Visits" });
-      expect(screen.queryByRole("region", { name: "Where the time went" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Where the time went/ })).toBeNull();
     });
 
     it("adds Claude worked and Waited for you to the open visit's chips, or says not recorded", async () => {

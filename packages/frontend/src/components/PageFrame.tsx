@@ -30,6 +30,31 @@ export function PageFrame({ width = "full", fill = false, children }: FrameProps
   );
 }
 
+/**
+ * A reading page's panels, with a side column beside them in a window with the room (`useSideColumn`,
+ * docs/changelog/2027-01-02-command-menu-time-fold-and-side-column.md). The page hands `side` the panels it already
+ * has that can stand there, and leaves them out of `children`, so the right third of a wide window isn't empty. It
+ * stands under the page's head.
+ *
+ * A page that may have a side column hands `side` in every window, `null` where there is no room. Its panels then
+ * stand in the same two boxes with a side and without one, so React keeps them, and what you typed in them, when the
+ * side column comes or goes with the window's or the rail's width. The column alone is as wide as the reading width,
+ * so the page looks as it did. Only with no `side` at all does it add no box.
+ */
+export function PageColumns({ side, sideLabel, children }: { side?: ReactNode; sideLabel: string; children: ReactNode }) {
+  if (side === undefined) return <>{children}</>;
+  return (
+    <div className={styles.body}>
+      <div className={styles.column}>{children}</div>
+      {side ? (
+        <aside className={styles.side} aria-label={sideLabel}>
+          {side}
+        </aside>
+      ) : null}
+    </div>
+  );
+}
+
 interface HeadProps {
   title: ReactNode;
   /** The title, where the focus goes when what had it on the page is gone. */

@@ -51,16 +51,16 @@
 /* Wider than a phone the three pages stand side by side, as one row over the settings, so the first setting is near the
    top of the page (docs/changelog/2027-01-02-desktop-pages-after-the-audit.md). */
 @media (min-width: 40.0625rem) {
-  .panel {
+  .panel:not([data-rows]) {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .row {
+  .panel:not([data-rows]) > .row {
     align-content: start;
   }
 
-  .row + .row {
+  .panel:not([data-rows]) > .row + .row {
     border-top: 0;
     border-left: var(--border-width) solid var(--color-border);
   }

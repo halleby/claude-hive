@@ -35,6 +35,43 @@
   max-width: var(--page-reading-width);
 }
 
+/* A side column beside the reading column (docs/changelog/2027-01-02-command-menu-time-fold-and-side-column.md), drawn
+   only in a window with the room for both: the page's own column keeps the reading width and its left edge, and the
+   side column takes the room after it. It stays in view while the page's column scrolls. A page that may have a side
+   column stands in these boxes in every window, a phone's too: alone, the column is the reading column as it was. */
+.main[data-width="reading"] > .body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  max-width: none;
+}
+
+.column {
+  display: flex;
+  flex: 0 1 var(--page-reading-width);
+  flex-direction: column;
+  gap: var(--panel-gap);
+  min-width: 0;
+}
+
+.side {
+  position: sticky;
+  top: var(--page-gutter);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--panel-gap);
+  min-width: 0;
+  max-width: var(--page-side-width);
+}
+
+/* A list that fills both columns, where the page has no second panel: the bin's cards, two to a row. Its head is as
+   wide, so the page's own button stays at the right end of what is under it. */
+.main[data-width="reading"] > [data-both-columns],
+.main[data-width="reading"]:has(> [data-both-columns]) > .head {
+  max-width: calc(var(--page-reading-width) + var(--space-8) + var(--page-side-width));
+}
+
 .page[data-fill] > .main {
   flex: 1;
   min-height: 0;

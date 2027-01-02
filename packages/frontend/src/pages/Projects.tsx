@@ -3,14 +3,16 @@ import { type BoardResponse, type ProjectRemoval, type ProjectSummary, type Rule
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
 import { useOpenProjects } from "../components/openProjects";
-import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
+import { PageColumns, PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { usePhoneWidth } from "../components/phone";
 import { ProjectPathInput } from "../components/ProjectPathInput";
+import { useSideColumn } from "../components/sideColumn";
 import { ProjectMarkPicker } from "../components/ProjectMarkPicker";
 import { Rulebook } from "../components/Rulebook";
 import { TrustWarning } from "../components/TrustWarning";
 import { Button } from "../components/ui/Button";
 import { Icon } from "../components/ui/Icon";
+import { Panel } from "../components/ui/Panel";
 import { Switch } from "../components/ui/Switch";
 import { applyProjectEvent } from "../components/projectList";
 import styles from "./Projects.module.css";
@@ -302,9 +304,11 @@ export function Projects() {
     return () => window.removeEventListener("keydown", onKey);
   }, [missing]);
 
+  const side = useSideColumn();
   const addForm = (
     <form
       className={styles.addProject}
+      data-stacked={side || undefined}
       onSubmit={(event) => {
         event.preventDefault();
         void addProject();
@@ -335,14 +339,9 @@ export function Projects() {
     if (left.length > 0) setNotes((prev) => [...prev, { name: project.name, left }]);
   }
 
-  return (
-    <PageFrame width="reading">
-      {/* At the right end of the title's row; on a phone, under the title and across the width. */}
-      <PageHead title="Projects" actions={phone ? undefined : addForm}>
-        <PageNote>Every repo on the board.</PageNote>
-        {phone ? addForm : null}
-      </PageHead>
-      {missing !== null ? (
+  // What the form says back: the question for a folder that isn't there, or why the add failed.
+  const addAnswer =
+    missing !== null ? (
         <div className={styles.addConfirm} role="group" aria-label="Create this folder" data-takes-escape>
           <p>{missing} doesn't exist. Create it and make it a git repo?</p>
           <div className={styles.actions}>
@@ -354,11 +353,32 @@ export function Projects() {
             </Button>
           </div>
         </div>
-      ) : addError ? (
+    ) : addError ? (
         <p className={styles.error} role="alert">
           {addError}
         </p>
-      ) : null}
+    ) : null;
+
+  return (
+    <PageFrame width="reading">
+      {/* The form at the right end of the title's row; on a phone, under the title and across the width; in a window
+          with the room, in a panel of its own beside the projects, with what it says back under it. */}
+      <PageHead title="Projects" actions={phone || side ? undefined : addForm}>
+        <PageNote>Every repo on the board.</PageNote>
+        {phone ? addForm : null}
+      </PageHead>
+      <PageColumns
+        sideLabel="Add a project"
+        side={
+          side ? (
+            <Panel title="Add a project" className={styles.addPanel}>
+              {addForm}
+              {addAnswer}
+            </Panel>
+          ) : null
+        }
+      >
+      {side ? null : addAnswer}
       {notes.map((note) => (
         <div key={note.name} className={styles.note} role="status">
           <p>{note.name} was removed. Left behind:</p>
@@ -400,6 +420,7 @@ export function Projects() {
           No projects yet. Add one with its path, above.
         </p>
       ) : null}
+      </PageColumns>
     </PageFrame>
   );
 }

@@ -4,6 +4,7 @@ import type { BinEntry, CardSummary, ProjectSummary } from "@hive/shared";
 import { api } from "../api/client";
 import { useHiveEvents, useStreamOpen } from "../api/events";
 import { emptyQuestion, forGoodQuestion, laneWords, minutesLeft, restoredPaused } from "../components/binText";
+import { useSideColumn } from "../components/sideColumn";
 import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { clockTime } from "../components/usageTime";
 import { Button } from "../components/ui/Button";
@@ -141,6 +142,7 @@ export function Bin() {
     <Question key={at} words={words} button={button} busy={busy !== null} deleting={busy === at} onPress={press} onCancel={() => cancel(at)} />
   );
 
+  const side = useSideColumn();
   return (
     <PageFrame width="reading">
       <PageHead
@@ -186,7 +188,9 @@ export function Bin() {
       ) : loaded && entries.length === 0 ? (
         <p className={styles.empty}>The bin is empty.</p>
       ) : (
-        <ul className={styles.list}>
+        // In a window with the room the cards stand two to a row, across the page's side column too: the bin has no
+        // second panel to put there.
+        <ul className={styles.list} data-both-columns={side || undefined}>
           {entries.map((entry) => {
             const { id, title, lane } = entry.card;
             const project = projects.find((p) => p.id === entry.card.projectId);

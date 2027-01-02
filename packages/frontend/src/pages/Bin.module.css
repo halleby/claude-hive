@@ -34,6 +34,15 @@
   list-style: none;
 }
 
+/* Two to a row in a window with the room for the page's side column, which the bin has nothing else for
+   (PageFrame.module.css gives the list both columns' width) */
+.list[data-both-columns] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  column-gap: var(--space-8);
+}
+
 /* One deleted card: the frame an idea has on the Ideas page. Its state is gone with it, so nothing is lit. */
 .entry {
   display: flex;

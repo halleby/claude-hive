@@ -121,6 +121,49 @@
   flex-wrap: wrap;
 }
 
+/* "Jump to…": the way to the command menu, a quiet button that looks like a field, with its key at its end. Compact
+   in the top bar; in the rail it is as wide as the rail, its words on the rail's text edge. */
+.jump {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--control-height-compact);
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-field-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-control);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--duration-fast);
+}
+
+.jump:hover {
+  color: var(--color-text);
+}
+
+/* A key reads as a key, so the hint's words and its keys tell apart */
+.jump kbd {
+  padding: 0 var(--space-1);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* A window this narrow has a full top bar, which would take a second row with the button in it: the button gives way,
+   and Ctrl+K still opens the menu (docs/changelog/2027-01-02-command-menu-time-fold-and-side-column.md). */
+@media (max-width: 79rem) {
+  .header .jump {
+    display: none;
+  }
+}
+
 /* Wrappers that add no box on a wide window, so the header lays out as before. */
 .wide {
   display: contents;
@@ -214,6 +257,12 @@
   align-items: center;
   min-height: var(--control-height);
   padding-left: var(--rail-inset);
+}
+
+.rail > .jump {
+  width: 100%;
+  min-height: var(--control-height);
+  padding-inline: var(--rail-inset);
 }
 
 .railNav {

@@ -11,11 +11,12 @@ import {
 } from "@hive/shared";
 import { api } from "../api/client";
 import { ago } from "../components/ago";
-import { PageFrame, PageHead, PageNote } from "../components/PageFrame";
+import { PageColumns, PageFrame, PageHead, PageNote } from "../components/PageFrame";
 import { useUsage } from "../components/usage";
 import { UsageBar } from "../components/UsageBar";
 import { UsageHeatmap } from "../components/UsageHeatmap";
 import { UsageHistoryPanel } from "../components/UsageHistoryPanel";
+import { useSideColumn } from "../components/sideColumn";
 import { useUsageHistory } from "../components/usageHistory";
 import {
   clockResets,
@@ -377,6 +378,8 @@ export function Usage() {
   const now = useCountdownNow(clockResets(usage), retryAt(usage));
   // Greyed while this page's own request runs, and while the hive's first read runs.
   const greyed = busy || usage.status === "reading";
+  // In a window with the room, the tips stand beside the limits and the history, not under them.
+  const side = useSideColumn();
 
   async function refresh() {
     if (busyRef.current) return;
@@ -413,11 +416,13 @@ export function Usage() {
           <Account account={usage.account} />
         </div>
       </PageHead>
+      <PageColumns sideLabel="What's contributing to your usage" side={side ? <Tips usage={usage} /> : null}>
       <Limits usage={usage} now={now} busy={busy} />
       <Others others={usage.others} now={now} fixed={!!usage.fixedFrom} />
       <UsageHistoryPanel history={history} failed={failed} nowMs={now} onRetry={reload} />
       <Busiest history={history} failed={failed} nowMs={now} />
-      <Tips usage={usage} />
+      {side ? null : <Tips usage={usage} />}
+      </PageColumns>
     </PageFrame>
   );
 }

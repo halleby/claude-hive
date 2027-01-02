@@ -840,6 +840,8 @@
   --page-gutter: var(--space-8);
   --page-gutter-phone: var(--space-5);
   --page-reading-width: 60rem;
+  /* A reading page's side column, in a window with the room (components/sideColumn.ts) */
+  --page-side-width: 22rem;
   --chat-list-width: 300px;
   --chat-draft-max-height: 50%;
   --chat-draft-max-height-stacked: 50vh;

@@ -47,6 +47,7 @@ import { Badge } from "../components/ui/Badge";
 import { Button, ButtonLink } from "../components/ui/Button";
 import { Icon } from "../components/ui/Icon";
 import { Chip } from "../components/ui/Chip";
+import { FoldPanel } from "../components/ui/FoldPanel";
 import { Panel } from "../components/ui/Panel";
 import { PanelHead } from "../components/ui/PanelHead";
 import { Segmented } from "../components/ui/Segmented";
@@ -267,8 +268,12 @@ function TimePanel({ time, sizes, tokens, stats }: { time: CardTime; sizes: Size
     const found = tokens?.lanes.find((l) => l.lane === lane);
     return tokensCell(found ? laneTotals(found).tokens : null);
   };
+  // Folded to its totals, so the visits, which the page is about, start near the top; it opens to the table
+  // (docs/changelog/2027-01-02-command-menu-time-fold-and-side-column.md). Kept open per browser, as a card's folds are.
+  const part = (label: string, ms: number | null) => (ms === null ? [] : [[`${label}${minutesText(ms)}`]]);
+  const summary = [...part("", time.stayed), ...part("Claude worked ", time.worked), ...part("waited for you ", time.waited)];
   return (
-    <Panel title="Where the time went" aria-label="Where the time went">
+    <FoldPanel id="history:time" title="Where the time went" summary={summary}>
       <div className={styles.timeBody}>
         {last ? <p className={styles.sizeLine}>{sizeLine(sizes)}</p> : null}
         <div className={styles.timeScroll}>
@@ -322,7 +327,7 @@ function TimePanel({ time, sizes, tokens, stats }: { time: CardTime; sizes: Size
           </p>
         </div>
       </div>
-    </Panel>
+    </FoldPanel>
   );
 }
 
