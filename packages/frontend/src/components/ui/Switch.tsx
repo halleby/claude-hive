@@ -10,6 +10,8 @@ interface Props {
   className?: string;
   /** The row as high as a compact button, the label in the buttons' face, for a switch that sits beside buttons. */
   compact?: boolean;
+  /** One of Settings' rows (settings/SettingRow): the label in the names' column, and the switch on the controls' line. */
+  setting?: boolean;
   /** Set on the row, so hovering anywhere on it explains the switch. */
   title?: string;
 }
@@ -18,13 +20,14 @@ interface Props {
  * A native checkbox with the switch role, drawn as a track and a thumb. The label and description sit beside it: the
  * label is the switch's name, and the description describes it, so a screen reader doesn't read both as its name.
  */
-export function Switch({ label, description, checked, onChange, disabled = false, className, compact = false, title }: Props) {
+export function Switch({ label, description, checked, onChange, disabled = false, className, compact = false, setting = false, title }: Props) {
   const id = useId();
   return (
     <label
       className={[styles.row, className].filter(Boolean).join(" ")}
       data-disabled={disabled || undefined}
       data-compact={compact || undefined}
+      data-setting={setting || undefined}
       title={title}
     >
       <input

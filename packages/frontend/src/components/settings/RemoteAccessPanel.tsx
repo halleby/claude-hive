@@ -11,6 +11,7 @@ import { Chip } from "../ui/Chip";
 import { Panel } from "../ui/Panel";
 import { Switch } from "../ui/Switch";
 import { QrCode } from "./QrCode";
+import { SettingBlock, SettingRow, SettingRows } from "./SettingRow";
 import styles from "./RemoteAccessPanel.module.css";
 
 export function RemoteAccessPanel({ className }: { className?: string }) {
@@ -180,6 +181,7 @@ function DesktopPanel({ className }: { className?: string }) {
 
   const head = (on: boolean) => (
     <Switch
+      setting
       label="Let your phone in over Meshnet"
       description="The hive also answers on this desktop's Meshnet address, and only to a phone you've paired. The Wi-Fi and the LAN still can't reach it. Here on localhost nothing changes."
       checked={pendingOn ?? on}
@@ -196,12 +198,16 @@ function DesktopPanel({ className }: { className?: string }) {
   if (info === null) {
     return (
       <Panel title="Remote access" className={className}>
-        {loadError ? (
-          // Not an alert: Settings' other panels own the page's alerts, and a hive that isn't there says so everywhere.
-          <p className={styles.error}>{loadError}</p>
-        ) : (
-          <p className={styles.off}>Loading Remote access…</p>
-        )}
+        <SettingRows>
+          <SettingBlock>
+            {loadError ? (
+              // Not an alert: Settings' other panels own the page's alerts, and a hive that isn't there says so everywhere.
+              <p className={styles.error}>{loadError}</p>
+            ) : (
+              <p className={styles.off}>Loading Remote access…</p>
+            )}
+          </SettingBlock>
+        </SettingRows>
       </Panel>
     );
   }
@@ -209,9 +215,15 @@ function DesktopPanel({ className }: { className?: string }) {
   if (!info.on) {
     return (
       <Panel title="Remote access" className={className}>
-        {head(false)}
-        <p className={styles.off}>Off: the hive answers only on this desktop.</p>
-        {errorLine}
+        <SettingRows>
+          <SettingBlock>
+            {head(false)}
+            <SettingRow>
+              <p className={styles.off}>Off: the hive answers only on this desktop.</p>
+              {errorLine}
+            </SettingRow>
+          </SettingBlock>
+        </SettingRows>
       </Panel>
     );
   }
@@ -221,201 +233,215 @@ function DesktopPanel({ className }: { className?: string }) {
   const phones = info.phones;
   const isConfirming = (id: string) => confirming !== null && confirming !== "all" && confirming.phone === id;
 
+  const seen = (phone: RemoteInfo["phones"][number]) => (
+    <span className={styles.phoneWhen}>
+      Paired {when(phone.pairedAt, now)} · last seen {ago(phone.lastSeenAt, now)}
+    </span>
+  );
+
   return (
     <Panel title="Remote access" className={className}>
-      {head(true)}
-      {up ? (
-        <div className={styles.status} role="status">
-          <p className={styles.statusLine}>✓ Meshnet is up. Open this on your phone:</p>
-          <div className={styles.address}>
-            <code>{info.address}</code>
-            <Button compact onClick={() => copy(info.address!)}>
-              {copied === "copied" ? "Copied" : copied === "failed" ? "Couldn't copy" : "Copy"}
-            </Button>
-          </div>
-          <p className={styles.statusNote}>
-            If the phone can't open it, check that this desktop's firewall lets Node accept connections, and that NordVPN
-            lets the phone reach this device.
-          </p>
-        </div>
-      ) : (
-        <div className={styles.status} data-tone="warning" role="alert">
-          <p className={styles.statusLine}>{info.problem ?? "Meshnet isn't up, so your phone can't reach the hive."}</p>
-          <p className={styles.statusNote}>
-            {info.problem
-              ? "The hive still runs here, on localhost."
-              : "The hive still runs here, on localhost. Turn Meshnet on in NordVPN, then check again."}
-          </p>
-          <div className={styles.actions}>
-            <Button compact disabled={busy} onClick={() => void run(() => api.checkRemote())}>
-              Check again
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {up && info.certificate ? (
-        <>
-          <h3 className={styles.sub}>Trust the hive on the phone</h3>
-          <div className={styles.pairing} role="group" aria-label="Trust the hive on the phone">
-            <div className={styles.qr}>
-              <QrCode link={info.certificate.url} label="Code for the page that installs the hive's certificate" />
-            </div>
-            <div className={styles.pairingText}>
-              <p>
-                <strong>Once per phone, before you pair it.</strong> Scan this, or open{" "}
-                <strong>{info.certificate.url}</strong> on the phone, and follow its steps to install and trust the
-                hive's own certificate. The phone then reaches the hive over https.
-              </p>
-              <p>Its SHA-256 fingerprint, to check on the phone before you trust it:</p>
-              <p className={styles.link}>{info.certificate.fingerprint}</p>
-            </div>
-          </div>
-        </>
-      ) : null}
-
-      <h3 className={styles.sub}>Pair a phone</h3>
-      {pairing ? (
-        <div ref={pairingRef} className={styles.pairing} role="group" aria-label="Pair a phone" tabIndex={-1}>
-          <div className={styles.qr}>
-            <QrCode link={pairing.link} />
-          </div>
-          <div className={styles.pairingText}>
-            <p>
-              <strong>Scan this with your phone's camera.</strong> It opens the hive on the phone and pairs it.
-            </p>
-            <p>
-              Or open <strong>{info.address}</strong> on the phone, and type this passphrase:
-            </p>
-            <p className={styles.pass}>{pairing.passphrase}</p>
-            <p className={styles.link}>One-time link: {pairing.link}</p>
-            <p className={styles.timer}>
-              The code and the passphrase work once, for 10 minutes · <span>{clock(left ?? 0)}</span> left
-            </p>
-            <div className={styles.actions}>
-              <Button compact disabled={busy} onClick={() => void run(() => api.cancelPairing())}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className={styles.actions}>
-            <Button compact variant="primary" disabled={!up || busy} onClick={() => void run(() => api.openPairing())}>
-              Pair a phone
-            </Button>
-          </div>
-          {up ? null : (
-            <p className={styles.note}>
-              {info.problem ? "Pair a phone: the hive isn't listening on Meshnet." : "Pair a phone: Meshnet isn't up."}
-            </p>
-          )}
-        </>
-      )}
-
-      <h3 className={styles.sub}>Paired phones</h3>
-      {phones.length > 0 ? (
-        <ul className={styles.phones}>
-          {phones.map((phone) => (
-            <li key={phone.id} className={styles.phone}>
-              <span className={styles.phoneName}>{phone.name}</span>
-              <span className={styles.phoneWhen}>
-                Paired {when(phone.pairedAt, now)} · last seen {ago(phone.lastSeenAt, now)}
-              </span>
-              {phone.expired ? (
-                <>
-                  <span className={styles.chips}>
-                    <Chip>Expired</Chip>
-                  </span>
-                  <span className={styles.phoneWhen}>Not used for 90 days.</span>
-                </>
-              ) : (
-                <>
-                  <span className={styles.chips}>
-                    {phone.app && APP_CHIP[phone.app] ? <Chip>{APP_CHIP[phone.app]}</Chip> : null}
-                    <Chip className={phone.notifications === "blocked" ? styles.notifyWarning : undefined}>
-                      {notificationsChip(phone.notifications, phone.app)}
-                    </Chip>
-                  </span>
-                  <span className={styles.phoneWhen}>Its notifications are set on the phone.</span>
-                  {/* Promises no app: Chrome or Google may refuse one for this address. */}
-                  {phone.app === "shortcut" ? (
-                    <span className={styles.phoneWhen}>Its Settings has steps to try for a real app.</span>
-                  ) : null}
-                </>
-              )}
-              {isConfirming(phone.id) ? (
-                <SignOutConfirm
-                  label={`Sign out ${phone.name}`}
-                  question={`Sign out ${phone.name}, paired ${when(phone.pairedAt, now)}? It has to pair again before it gets back in, and gets no more notifications.${phones.length > 1 ? " Your other phones stay signed in." : ""}`}
-                  action="Sign out"
-                  busy={busy}
-                  onConfirm={() => {
-                    setConfirming(null);
-                    void run(() => api.signOutPhone(phone.id));
-                  }}
-                  onCancel={() => setConfirming(null)}
-                />
-              ) : (
-                <span className={styles.phoneActions}>
-                  {phone.expired ? (
-                    <Button
-                      compact
-                      aria-label={`Pair again: ${phone.name}`}
-                      disabled={!up || busy}
-                      onClick={() => {
-                        setShowPairing(true);
-                        if (!pairing) void run(() => api.openPairing());
-                      }}
-                    >
-                      Pair again
-                    </Button>
-                  ) : null}
-                  <Button
-                    compact
-                    aria-label={`Sign out ${phone.name}`}
-                    disabled={busy}
-                    onClick={() => setConfirming({ phone: phone.id })}
-                  >
-                    Sign out
+      <SettingRows>
+        <SettingBlock>
+          {head(true)}
+          <SettingRow>
+            {up ? (
+              <div className={styles.status} role="status">
+                <p className={styles.statusLine}>✓ Meshnet is up. Open this on your phone:</p>
+                <div className={styles.address}>
+                  <code>{info.address}</code>
+                  <Button compact onClick={() => copy(info.address!)}>
+                    {copied === "copied" ? "Copied" : copied === "failed" ? "Couldn't copy" : "Copy"}
                   </Button>
-                </span>
+                </div>
+                <p className={styles.statusNote}>
+                  If the phone can't open it, check that this desktop's firewall lets Node accept connections, and that NordVPN
+                  lets the phone reach this device.
+                </p>
+              </div>
+            ) : (
+              <div className={styles.status} data-tone="warning" role="alert">
+                <p className={styles.statusLine}>{info.problem ?? "Meshnet isn't up, so your phone can't reach the hive."}</p>
+                <p className={styles.statusNote}>
+                  {info.problem
+                    ? "The hive still runs here, on localhost."
+                    : "The hive still runs here, on localhost. Turn Meshnet on in NordVPN, then check again."}
+                </p>
+                <div className={styles.actions}>
+                  <Button compact disabled={busy} onClick={() => void run(() => api.checkRemote())}>
+                    Check again
+                  </Button>
+                </div>
+              </div>
+            )}
+          </SettingRow>
+        </SettingBlock>
+
+        {up && info.certificate ? (
+          <SettingRow heading name="Trust the hive on the phone">
+            <div className={styles.pairing} role="group" aria-label="Trust the hive on the phone">
+              <div className={styles.qr}>
+                <QrCode link={info.certificate.url} label="Code for the page that installs the hive's certificate" />
+              </div>
+              <div className={styles.pairingText}>
+                <p>
+                  <strong>Once per phone, before you pair it.</strong> Scan this, or open{" "}
+                  <strong>{info.certificate.url}</strong> on the phone, and follow its steps to install and trust the
+                  hive's own certificate. The phone then reaches the hive over https.
+                </p>
+                <p>Its SHA-256 fingerprint, to check on the phone before you trust it:</p>
+                <p className={styles.link}>{info.certificate.fingerprint}</p>
+              </div>
+            </div>
+          </SettingRow>
+        ) : null}
+
+        <SettingRow heading name="Pair a phone">
+          {pairing ? (
+            <div ref={pairingRef} className={styles.pairing} role="group" aria-label="Pair a phone" tabIndex={-1}>
+              <div className={styles.qr}>
+                <QrCode link={pairing.link} />
+              </div>
+              <div className={styles.pairingText}>
+                <p>
+                  <strong>Scan this with your phone's camera.</strong> It opens the hive on the phone and pairs it.
+                </p>
+                <p>
+                  Or open <strong>{info.address}</strong> on the phone, and type this passphrase:
+                </p>
+                <p className={styles.pass}>{pairing.passphrase}</p>
+                <p className={styles.link}>One-time link: {pairing.link}</p>
+                <p className={styles.timer}>
+                  The code and the passphrase work once, for 10 minutes · <span>{clock(left ?? 0)}</span> left
+                </p>
+                <div className={styles.actions}>
+                  <Button compact disabled={busy} onClick={() => void run(() => api.cancelPairing())}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className={styles.actions}>
+                <Button variant="primary" disabled={!up || busy} onClick={() => void run(() => api.openPairing())}>
+                  Pair a phone
+                </Button>
+              </div>
+              {up ? null : (
+                <p className={styles.note}>
+                  {info.problem ? "Pair a phone: the hive isn't listening on Meshnet." : "Pair a phone: Meshnet isn't up."}
+                </p>
               )}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className={styles.note}>No phone is paired yet.</p>
-      )}
-      <p className={styles.note}>
-        Notifications reach a phone through Google's push service, encrypted so Google can't read them. The phone still
-        reaches the hive only over Meshnet.
-      </p>
-      {confirming === "all" ? (
-        <SignOutConfirm
-          label="Sign out all phones"
-          question="Sign out all phones? Each one has to pair again before it gets back in, and gets no more notifications."
-          action="Sign out all phones"
-          busy={busy}
-          onConfirm={() => {
-            setConfirming(null);
-            void run(() => api.signOutPhones());
-          }}
-          onCancel={() => setConfirming(null)}
-        />
-      ) : (
-        <>
-          <div className={styles.actions}>
-            <Button compact disabled={phones.length === 0 || busy} onClick={() => setConfirming("all")}>
-              Sign out all phones
-            </Button>
-          </div>
-          {phones.length > 0 ? null : <p className={styles.note}>Sign out all phones: no phone is paired.</p>}
-        </>
-      )}
-      <p className={styles.note}>Turning Remote access off signs out every paired phone too, and stops their notifications.</p>
-      {errorLine}
+            </>
+          )}
+        </SettingRow>
+
+        <SettingRow heading name="Paired phones">
+          {phones.length > 0 ? (
+            <ul className={styles.phones}>
+              {phones.map((phone) => (
+                <li key={phone.id} className={styles.phone}>
+                  <div className={styles.phoneWords}>
+                    <span className={styles.phoneName}>{phone.name}</span>
+                    {phone.expired ? (
+                      <>
+                        <span className={styles.chips}>
+                          <Chip>Expired</Chip>
+                        </span>
+                        {seen(phone)}
+                        <span className={styles.phoneWhen}>Not used for 90 days.</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className={styles.chips}>
+                          {phone.app && APP_CHIP[phone.app] ? <Chip>{APP_CHIP[phone.app]}</Chip> : null}
+                          <Chip className={phone.notifications === "blocked" ? styles.notifyWarning : undefined}>
+                            {notificationsChip(phone.notifications, phone.app)}
+                          </Chip>
+                        </span>
+                        {seen(phone)}
+                        <span className={styles.phoneWhen}>Its notifications are set on the phone.</span>
+                        {/* Promises no app: Chrome or Google may refuse one for this address. */}
+                        {phone.app === "shortcut" ? (
+                          <span className={styles.phoneWhen}>Its Settings has steps to try for a real app.</span>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
+                  {isConfirming(phone.id) ? (
+                    <SignOutConfirm
+                      label={`Sign out ${phone.name}`}
+                      question={`Sign out ${phone.name}, paired ${when(phone.pairedAt, now)}? It has to pair again before it gets back in, and gets no more notifications.${phones.length > 1 ? " Your other phones stay signed in." : ""}`}
+                      action="Sign out"
+                      busy={busy}
+                      onConfirm={() => {
+                        setConfirming(null);
+                        void run(() => api.signOutPhone(phone.id));
+                      }}
+                      onCancel={() => setConfirming(null)}
+                    />
+                  ) : (
+                    <span className={styles.phoneActions}>
+                      {phone.expired ? (
+                        <Button
+                          compact
+                          aria-label={`Pair again: ${phone.name}`}
+                          disabled={!up || busy}
+                          onClick={() => {
+                            setShowPairing(true);
+                            if (!pairing) void run(() => api.openPairing());
+                          }}
+                        >
+                          Pair again
+                        </Button>
+                      ) : null}
+                      <Button
+                        compact
+                        aria-label={`Sign out ${phone.name}`}
+                        disabled={busy}
+                        onClick={() => setConfirming({ phone: phone.id })}
+                      >
+                        Sign out
+                      </Button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.note}>No phone is paired yet.</p>
+          )}
+          <p className={styles.note}>
+            Notifications reach a phone through Google's push service, encrypted so Google can't read them. The phone still
+            reaches the hive only over Meshnet.
+          </p>
+          {confirming === "all" ? (
+            <SignOutConfirm
+              label="Sign out all phones"
+              question="Sign out all phones? Each one has to pair again before it gets back in, and gets no more notifications."
+              action="Sign out all phones"
+              busy={busy}
+              onConfirm={() => {
+                setConfirming(null);
+                void run(() => api.signOutPhones());
+              }}
+              onCancel={() => setConfirming(null)}
+            />
+          ) : (
+            <>
+              <div className={styles.actions}>
+                <Button compact disabled={phones.length === 0 || busy} onClick={() => setConfirming("all")}>
+                  Sign out all phones
+                </Button>
+              </div>
+              {phones.length > 0 ? null : <p className={styles.note}>Sign out all phones: no phone is paired.</p>}
+            </>
+          )}
+          <p className={styles.note}>Turning Remote access off signs out every paired phone too, and stops their notifications.</p>
+          {errorLine}
+        </SettingRow>
+      </SettingRows>
     </Panel>
   );
 }

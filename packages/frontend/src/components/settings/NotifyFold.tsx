@@ -15,9 +15,10 @@ interface Props {
 }
 
 /**
- * A fold inside the Notifications panel: a hairline above it and a head that is one button, with a chevron (right
- * closed, down open), the title and a one-line summary. Whether it is open is kept in this browser, like `FoldPanel`'s.
- * The body is gone while it is closed, so what you typed in it must live in the page that draws the fold.
+ * A fold inside the Notifications panel: a hairline above it and a head that is one button: the title in the names'
+ * column, a one-line summary on the controls' line, and a chevron at the row's end (right closed, down open). Whether
+ * it is open is kept in this browser, like `FoldPanel`'s. The body is gone while it is closed, so what you typed in it
+ * must live in the page that draws the fold.
  */
 export function NotifyFold({ id, title, summary, defaultOpen = false, children }: Props) {
   const { isOpen, toggle } = useOpenFolds();
@@ -27,11 +28,11 @@ export function NotifyFold({ id, title, summary, defaultOpen = false, children }
   return (
     <section className={styles.fold} data-open={open ? "" : undefined}>
       <button type="button" className={styles.head} aria-expanded={open} aria-controls={bodyId} onClick={() => toggle(key)}>
+        <span className={styles.title}>{title}</span>
+        <span className={styles.summary}>{summary}</span>
         <span className={styles.chevron} data-open={open ? "true" : "false"}>
           <Icon name="controls.fold" />
         </span>
-        <span className={styles.title}>{title}</span>
-        <span className={styles.summary}>{summary}</span>
       </button>
       <div id={bodyId} className={styles.body} hidden={!open}>
         {open ? children : null}

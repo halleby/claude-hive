@@ -1,0 +1,81 @@
+/* The rows run from edge to edge of their panel, whose head's hairline is the first row's. They measure the panel, not
+   the window: the same page has a side column, a rail or neither beside it. */
+.rows {
+  container-type: inline-size;
+  margin: 0 calc(-1 * var(--panel-padding)) calc(-1 * var(--panel-padding));
+}
+
+.block {
+  padding: var(--space-4) var(--panel-padding);
+}
+
+.block + .block {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* Stacked: the name over its control */
+.row {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* What belongs to the switch over it, in the same block */
+.block > .row {
+  margin-top: var(--space-4);
+}
+
+/* Its first line is centred on the control's: both are as tall as a button */
+.name {
+  color: var(--color-text);
+  font-family: var(--font-label);
+  font-size: var(--text-base);
+  font-weight: var(--weight-label);
+  line-height: var(--switch-height);
+}
+
+.control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Under a switch, level with the switch's own words */
+.control[data-nameless] {
+  margin-left: calc(var(--switch-width) + var(--space-2));
+}
+
+/* As wide as its column, which is no wider than a line reads well */
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  text-wrap: pretty;
+}
+
+/* Side by side once six skins fit on the control's line */
+@container (min-width: 54rem) {
+  .row {
+    grid-template-columns: var(--setting-name-width) minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .name {
+    padding: calc((var(--control-height) - var(--switch-height)) / 2) var(--space-5) 0 0;
+  }
+
+  .control {
+    grid-column: 2;
+  }
+
+  .control[data-nameless] {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 60rem) {
+  .row[data-desk-only] {
+    display: none;
+  }
+}

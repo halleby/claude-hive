@@ -1,6 +1,5 @@
 .off,
 .note {
-  max-width: var(--measure);
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-md);
@@ -12,20 +11,19 @@
   gap: var(--space-3);
 }
 
+/* Whether Meshnet is up, under the switch. Up, it's the address to open; down, the needs-you tint. */
 .status {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-3);
-  margin: var(--space-4) 0;
-  padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--color-done-text);
-  border-radius: var(--radius-md);
-  background: var(--color-done-bg);
-  color: var(--color-done-text);
+  min-width: 0;
 }
 
 .status[data-tone="warning"] {
-  border-color: var(--color-needs-you-text);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width) solid var(--color-needs-you-border);
+  border-radius: var(--radius-md);
   background: var(--color-needs-you-bg);
   color: var(--color-needs-you-text);
 }
@@ -39,7 +37,12 @@
 }
 
 .statusNote {
-  max-width: var(--measure);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+/* Muted ink falls under 4.5:1 on the amber tint */
+.status[data-tone="warning"] .statusNote {
   color: var(--color-text-secondary);
 }
 
@@ -64,21 +67,12 @@
   user-select: all;
 }
 
-.sub {
-  margin: var(--space-4) 0 var(--space-2);
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-}
-
+/* A code to scan, and what it does beside it. No box of its own: the row is one. */
 .pairing {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--space-7);
-  padding: var(--space-6);
-  border: var(--border-width) solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-muted);
+  gap: var(--space-5) var(--space-7);
 }
 
 .qr {
@@ -96,8 +90,16 @@
   min-width: min(var(--card-title-min-width), 100%);
 }
 
+/* Beside the names, its first line stands level with the row's name */
+@container (min-width: 54rem) {
+  .pairingText {
+    padding-top: calc((var(--control-height) - 1lh) / 2);
+  }
+}
+
 .pairingText p {
   margin: 0;
+  text-wrap: pretty;
 }
 
 .pass {
@@ -128,26 +130,46 @@
 .phones {
   display: flex;
   flex-direction: column;
+  align-self: stretch;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* What the phone is, then its buttons at the row's end */
 .phone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3) var(--space-5);
+  padding-block: var(--space-3);
+}
+
+.phone:first-child {
+  padding-top: 0;
+}
+
+.phone + .phone {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* The name's line is as high as a button, so the row's own name, the phone's and its buttons share a centre */
+.phoneWords {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-5);
-  min-height: var(--target-min);
-  padding: var(--space-2) 0;
-  border-bottom: var(--border-width) solid var(--color-border);
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
 }
 
 .phoneName {
+  min-height: var(--control-height);
+  align-content: center;
   font-weight: var(--weight-semibold);
 }
 
 .phoneWhen {
+  flex-basis: 100%;
   color: var(--color-text-muted);
   font-size: var(--text-md);
 }
@@ -158,17 +180,18 @@
   gap: var(--space-2);
 }
 
-/* A phone's buttons, together at the row's end */
 .phoneActions {
   display: inline-flex;
   flex-wrap: wrap;
+  align-items: center;
+  min-height: var(--control-height);
   gap: var(--space-3);
-  margin-left: auto;
 }
 
+/* A narrow window: the buttons go under the phone's words, which would be squeezed beside them */
 @media (max-width: 40rem) {
-  .phoneActions {
-    margin-left: 0;
+  .phone {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -192,7 +215,7 @@
 
 /* One phone's question takes a row of its own under the phone */
 .phone > .confirm {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
 }
 
 .confirm p {
@@ -200,7 +223,7 @@
 }
 
 .error {
-  margin: var(--space-4) 0 0;
+  margin: 0;
   padding: var(--space-3) var(--space-5);
   border: var(--border-width) solid var(--color-stopped-border);
   border-radius: var(--radius-sm);

@@ -1,53 +1,25 @@
+/* A paired phone's own panels: the panel's gap is the space under its head, as on every other page */
 .panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-/* The panel's own gap is the space under its head, as on every other page: the head's margin would double it */
+/* The head's own margin would double it; the rows (settings/SettingRow.module.css) bring their own space */
 .panel > h2 {
   margin-bottom: 0;
 }
 
-/* Skin across both, then Theme | Density over Home | Card state: two equal columns, so the left edges line up row to row, and one column
-   once two don't fit */
-.lookRow {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(var(--look-column-min-width), 100%), 1fr));
-  gap: var(--space-5) var(--space-8);
-}
-
-.lookField {
+.rowsPanel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 
-/* Six skins read as one row */
-.wide {
-  grid-column: 1 / -1;
+.rowsPanel > h2 {
+  margin-bottom: 0;
 }
 
-.lookLabel {
-  color: var(--color-text-secondary);
-  font-family: var(--font-label);
-  font-size: var(--text-md);
-  font-weight: var(--weight-label);
-}
-
-/* The six skins, and Light, Dark and Match system: Segmented controls, which draw their own box and selected item */
-.themeChoice {
-  align-self: flex-start;
-}
-
-/* What a Look choice does, under its control */
-.lookHint {
-  max-width: var(--measure);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
-
-/* Card state: a tick for each mark, one row each, as the Projects filter's rows; the Pill row carries its style */
+/* Card state: a tick for each mark, one row each, all as high as the Pill row, which carries its style */
 .marks {
   display: flex;
   flex-direction: column;
@@ -58,16 +30,21 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
-  min-height: var(--menu-row-height);
+  min-height: var(--control-height);
 }
 
 .markTick {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: var(--menu-row-height);
+  gap: var(--space-3);
+  min-height: var(--control-height);
   color: var(--color-text);
   cursor: pointer;
+}
+
+/* The browser's own margin would put the boxes off the controls' line */
+.markTick > input {
+  margin: 0;
 }
 
 /* The last state mark's tick: greyed by the browser, and nothing to press */
@@ -75,49 +52,37 @@
   cursor: default;
 }
 
-/* A phone: each Look field takes the width, and a choice of six (Skin) is a list down the screen, one option a row,
-   rather than a box that wraps unevenly. Card state's rows are thumb-high */
+/* A phone: a control runs across the page, so every one ends at the same edge: two or three options share the line, and
+   six stand two to a row. Card state's rows are thumb-high. */
 @media (max-width: 40rem) {
-  .lookField {
-    flex: 1 1 100%;
-  }
-
   .markRow,
   .markTick {
     min-height: var(--target-touch);
   }
 
-  .lookField .stackOnPhone {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
+  .picks {
     align-self: stretch;
   }
 
-  .lookField .stackOnPhone > button {
-    justify-content: flex-start;
+  .picks > button {
+    flex: 1 1 auto;
+  }
+
+  .picks:not(:has(> :nth-child(3))) > button {
+    flex-basis: 0;
+  }
+
+  .picks:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
 }
 
-/* The Notifications panel: the switch and whether it reaches you on top, then the folds edge to edge under hairlines */
-.notifyPanel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.notifyTop {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-/* Lined up with the switch's label. A problem lights it in the needs-you tint, as the old reach panel did */
+/* Whether notifications reach you, on the controls' line. A problem lights it in the needs-you tint, as the old reach panel did */
 .reach {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-left: calc(var(--switch-width) + var(--space-2));
 }
 
 .reach[data-tone="warning"] {
@@ -126,11 +91,6 @@
   border-radius: var(--radius-md);
   background: var(--color-needs-you-bg);
   color: var(--color-needs-you-text);
-}
-
-/* Across the panel's width, down to its bottom edge */
-.folds {
-  margin: 0 calc(-1 * var(--panel-padding)) calc(-1 * var(--panel-padding));
 }
 
 .foldBody {
@@ -176,11 +136,15 @@
   gap: var(--space-3);
 }
 
-/* A note under a section, in the reach panel's amber tint too: ink-2, since muted ink falls to 4.2:1 on that tint */
 .note {
-  max-width: var(--measure);
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
   font-size: var(--text-md);
+  text-wrap: pretty;
+}
+
+/* Muted ink falls to 4.2:1 on the amber tint */
+.reach[data-tone="warning"] .note {
+  color: var(--color-text-secondary);
 }
 
 .ok {
@@ -200,11 +164,4 @@
 
 .empty {
   color: var(--color-text-muted);
-}
-
-/* The desktop's layout is no pick for a stacked page or a phone */
-@media (max-width: 60rem) {
-  .deskOnly {
-    display: none;
-  }
 }

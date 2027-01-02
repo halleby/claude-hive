@@ -1136,9 +1136,8 @@
 
 /* Martin's additions: the pages */
 :root {
-  /* The least width of a column in Settings' Look panel (Skin | Theme, Density | Card state): the four skins' buttons
-     fit in it, and under two of them it is one column */
-  --look-column-min-width: 24rem;
+  /* The names' column in every Settings panel, where its controls start (settings/SettingRow.module.css) */
+  --setting-name-width: 14rem;
   /* The least width of a row in Settings' Sound list: wide enough that the list is one column or two, never more */
   --sound-row-min-width: 20rem;
   /* The room a chat code block's Copy takes at its right end on touch, where it always shows: the code stops short of it */

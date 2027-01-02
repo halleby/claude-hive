@@ -25,6 +25,7 @@ export function AutoModeSwitch({ next, label, brief = false }: {
         description={brief ? undefined : WHAT_IT_DOES}
         title={brief ? WHAT_IT_DOES : undefined}
         compact={brief}
+        setting={!brief}
         checked={view?.auto ?? false}
         disabled={!view}
         onChange={(on) => void setAuto(on)}

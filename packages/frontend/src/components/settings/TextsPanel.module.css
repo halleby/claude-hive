@@ -54,8 +54,9 @@
 .fieldLabel {
   flex: none;
   width: var(--notify-field-label-width);
-  font-size: var(--text-md);
-  font-weight: var(--weight-medium);
+  font-family: var(--font-label);
+  font-size: var(--text-base);
+  font-weight: var(--weight-label);
 }
 
 .input {
@@ -243,5 +244,28 @@
 @media (max-width: 60rem) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* In Settings' columns: the fields' names with the others, and all the rest on the controls' line */
+@container (min-width: 54rem) {
+  .fieldRow {
+    gap: 0;
+  }
+
+  .fieldLabel {
+    width: var(--setting-name-width);
+  }
+
+  .fieldset > .note {
+    max-width: none;
+  }
+
+  .hints,
+  .fieldset > .note,
+  .form > .note,
+  .form > .actions,
+  .placeholders {
+    margin-left: var(--setting-name-width);
   }
 }

@@ -114,6 +114,57 @@
   white-space: nowrap;
 }
 
+/* One of Settings' rows, in a panel wide enough for names beside controls (settings/SettingRow.module.css): the label
+   in the names' column, the switch on the controls' line, and what it does beside it. Narrower it is the switch it is
+   everywhere, its label in ink as the other names. */
+.row[data-setting] .label {
+  color: var(--color-text);
+  font-family: var(--font-label);
+  font-weight: var(--weight-label);
+}
+
+@container (min-width: 54rem) {
+  .row[data-setting] {
+    display: grid;
+    grid-template-columns: var(--setting-name-width) auto minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .row[data-setting] .text {
+    display: contents;
+  }
+
+  .row[data-setting] .label,
+  .row[data-setting] .description {
+    grid-row: 1;
+    line-height: var(--switch-height);
+  }
+
+  .row[data-setting] .label {
+    grid-column: 1;
+    padding-right: var(--space-5);
+  }
+
+  .row[data-setting] .track,
+  .row[data-setting] .input {
+    grid-area: 1 / 2;
+    margin-right: var(--space-4);
+  }
+
+  /* Over its track, wherever the column puts it */
+  .row[data-setting] .input {
+    position: relative;
+    top: auto;
+    z-index: 1;
+  }
+
+  .row[data-setting] .description {
+    grid-column: 3;
+    max-width: none;
+    text-wrap: pretty;
+  }
+}
+
 @media (max-width: 40rem) {
   .row[data-compact] {
     min-height: var(--target-touch);

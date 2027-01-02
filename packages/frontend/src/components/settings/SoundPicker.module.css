@@ -11,9 +11,12 @@
   gap: var(--space-3);
 }
 
+/* One of Settings' names (SettingRow.module.css) */
 .label {
+  font-family: var(--font-label);
   font-size: var(--text-base);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-label);
+  line-height: var(--switch-height);
 }
 
 .line {
@@ -25,11 +28,14 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(var(--sound-row-min-width), 100%), 1fr));
   column-gap: var(--space-8);
+  align-items: start;
+  /* The radios, not their rows' padding, stand at the left edge */
+  margin-left: calc(-1 * var(--space-3));
 }
 
 .sectionLabel {
   grid-column: 1 / -1;
-  margin: var(--space-3) 0 0;
+  margin: var(--space-3) 0 0 var(--space-3);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
@@ -102,6 +108,29 @@
 
 .play {
   flex: none;
+}
+
+/* In Settings' columns: the name, and the list with its line on the controls' line */
+@container (min-width: 54rem) {
+  .picker {
+    display: grid;
+    grid-template-columns: var(--setting-name-width) minmax(0, 1fr);
+    gap: var(--space-2) 0;
+  }
+
+  .heading {
+    display: contents;
+  }
+
+  .line,
+  .group {
+    grid-column: 2;
+  }
+
+  .line {
+    line-height: var(--switch-height);
+  }
+
 }
 
 @media (max-width: 40rem) {

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { NOTIFY_KINDS, type NotificationSettingsPatch, type NotifyTexts } from "@hive/shared";
 import { api } from "../api/client";
 import { ago } from "../components/ago";
@@ -13,6 +13,7 @@ import { PhoneNotifications } from "../components/settings/PhoneNotifications";
 import { MorePages } from "../components/settings/MorePages";
 import { NotifyFold } from "../components/settings/NotifyFold";
 import { RemoteAccessPanel } from "../components/settings/RemoteAccessPanel";
+import { SettingBlock, SettingRow, SettingRows } from "../components/settings/SettingRow";
 import { SoundPicker } from "../components/settings/SoundPicker";
 import { TextsPanel } from "../components/settings/TextsPanel";
 import { useTextDrafts } from "../components/settings/useTextDrafts";
@@ -131,58 +132,62 @@ function DesktopNotifications() {
     const textsSummary = [draft.title, draft.subtitle, draft.message].filter((text) => text !== "").join(" · ");
     body = (
       <>
-        <Panel title="Notifications" className={styles.notifyPanel}>
-          <div className={styles.notifyTop}>
-            <Switch
-              label="Send notifications"
-              checked={shown("enabled", n.enabled)}
-              onChange={(v) => void saveSetting("enabled", v, { enabled: v })}
-            />
-            {/* Always visible: whether a notification reaches you matters whatever the folds below say. */}
-            <div className={styles.reach} data-tone={problems.length > 0 ? "warning" : "default"}>
-              {problems.length > 0 ? (
-                <ul className={styles.problems}>
-                  {problems.map((problem) => (
-                    <li key={problem.id} className={styles.problem}>
-                      <p>
-                        {problem.text}
-                        {problem.at ? <span className={styles.when}> {ago(problem.at, Date.now())}</span> : null}
-                      </p>
-                      {problem.fix ? <code className={styles.fix}>{problem.fix}</code> : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p>
-                  Notifications reach you.
-                  {status.lastSentAt ? ` The last one was sent ${ago(status.lastSentAt, Date.now())}.` : ""}
-                </p>
-              )}
-              <div className={styles.actions}>
-                <Button compact disabled={testing} onClick={() => void sendTest()}>
-                  Send a test notification
-                </Button>
-                <Button compact variant="ghost" onClick={() => void reload({ check: true })}>
-                  Check again
-                </Button>
-              </div>
-              {test ? (
-                <p className={test.ok ? styles.ok : styles.error} role={test.ok ? "status" : "alert"}>
-                  {test.text}
-                </p>
-              ) : null}
-              <p className={styles.note}>
-                {status.platform === "windows"
-                  ? "If the test doesn't show, look in Notification Center (Windows key + N): Windows keeps toasts there without showing them while Do not disturb or a focus session is on."
-                  : "If the test doesn't show, macOS may be blocking it: System Settings › Notifications › terminal-notifier › Allow notifications. A Focus mode holds them back too."}
-              </p>
-            </div>
-          </div>
-          <div className={styles.folds}>
+        <Panel title="Notifications" className={styles.rowsPanel}>
+          <SettingRows>
+            <SettingBlock>
+              <Switch
+                setting
+                label="Send notifications"
+                checked={shown("enabled", n.enabled)}
+                onChange={(v) => void saveSetting("enabled", v, { enabled: v })}
+              />
+              {/* Always visible: whether a notification reaches you matters whatever the folds below say. */}
+              <SettingRow>
+                <div className={styles.reach} data-tone={problems.length > 0 ? "warning" : "default"}>
+                  {problems.length > 0 ? (
+                    <ul className={styles.problems}>
+                      {problems.map((problem) => (
+                        <li key={problem.id} className={styles.problem}>
+                          <p>
+                            {problem.text}
+                            {problem.at ? <span className={styles.when}> {ago(problem.at, Date.now())}</span> : null}
+                          </p>
+                          {problem.fix ? <code className={styles.fix}>{problem.fix}</code> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>
+                      Notifications reach you.
+                      {status.lastSentAt ? ` The last one was sent ${ago(status.lastSentAt, Date.now())}.` : ""}
+                    </p>
+                  )}
+                  <div className={styles.actions}>
+                    <Button compact disabled={testing} onClick={() => void sendTest()}>
+                      Send a test notification
+                    </Button>
+                    <Button compact variant="ghost" onClick={() => void reload({ check: true })}>
+                      Check again
+                    </Button>
+                  </div>
+                  {test ? (
+                    <p className={test.ok ? styles.ok : styles.error} role={test.ok ? "status" : "alert"}>
+                      {test.text}
+                    </p>
+                  ) : null}
+                  <p className={styles.note}>
+                    {status.platform === "windows"
+                      ? "If the test doesn't show, look in Notification Center (Windows key + N): Windows keeps toasts there without showing them while Do not disturb or a focus session is on."
+                      : "If the test doesn't show, macOS may be blocking it: System Settings › Notifications › terminal-notifier › Allow notifications. A Focus mode holds them back too."}
+                  </p>
+                </div>
+              </SettingRow>
+            </SettingBlock>
             <NotifyFold id="settings:notify-kinds" title="What to notify about" summary={kindsSummary} defaultOpen>
               {NOTIFY_KINDS.map((kind) => (
                 <Switch
                   key={kind.id}
+                  setting
                   label={kind.label}
                   description={kind.description}
                   disabled={off}
@@ -203,6 +208,7 @@ function DesktopNotifications() {
                   onPlay={(name) => void playSound(name)}
                 />
                 <Switch
+                  setting
                   label="Stay quiet while the hive's page is in front of you"
                   description="Paired phones stay quiet too while it's in front of you here, and get what they held back once it isn't, or after 5 minutes."
                   // Never greyed: it holds paired phones' waits back whatever the desktop's own switches say
@@ -229,7 +235,7 @@ function DesktopNotifications() {
                 }}
               />
             </NotifyFold>
-          </div>
+          </SettingRows>
         </Panel>
         {error ? (
           <p className={styles.error} role="alert">
@@ -241,6 +247,29 @@ function DesktopNotifications() {
   }
 
   return <>{body}</>;
+}
+
+/** A Look setting with one pick of a few: its name, a segmented control, and what the pick does. */
+function PickRow<T extends string>({ name, picks, picked, onPick, hint, disabled = false, deskOnly }: {
+  name: string;
+  picks: readonly { id: T; label: string }[];
+  picked: T;
+  onPick: (id: T) => void;
+  hint?: ReactNode;
+  disabled?: boolean;
+  deskOnly?: boolean;
+}) {
+  return (
+    <SettingRow name={name} hint={hint} deskOnly={deskOnly}>
+      <Segmented label={name} className={styles.picks}>
+        {picks.map(({ id, label }) => (
+          <Button key={id} aria-pressed={picked === id} disabled={disabled} onClick={() => onPick(id)}>
+            {label}
+          </Button>
+        ))}
+      </Segmented>
+    </SettingRow>
+  );
 }
 
 /**
@@ -259,10 +288,12 @@ function CardStateField() {
     if (!cardMarks.includes("pill")) setCardMarks([...cardMarks, "pill"]);
   };
   return (
-    <div className={styles.lookField}>
-      <span className={styles.lookLabel} id={labelId}>
-        Card state
-      </span>
+    <SettingRow
+      name="Card state"
+      nameId={labelId}
+      hintId={hintId}
+      hint="Tick the marks that show a card's state on Home. Without Lit track, the track still shows the lane. One of Lit track, Icon by title, Rail and Pill stays ticked. The card page's track always shows the state."
+    >
       <div role="group" aria-labelledby={labelId} className={styles.marks}>
         {CARD_MARKS.map(({ mark, label }) => {
           const ticked = cardMarks.includes(mark);
@@ -292,12 +323,7 @@ function CardStateField() {
           );
         })}
       </div>
-      <p className={styles.lookHint} id={hintId}>
-        Tick the marks that show a card&apos;s state on Home. Without Lit track, the
-        track still shows the lane. One of Lit track, Icon by title, Rail and Pill stays ticked. The card page&apos;s track
-        always shows the state.
-      </p>
-    </div>
+    </SettingRow>
   );
 }
 
@@ -309,8 +335,12 @@ function CardStateField() {
 function AutoModePanel() {
   const next = useNext();
   return (
-    <Panel title="Auto mode" className={styles.panel}>
-      <AutoModeSwitch next={next} label="Start the next idea by itself" />
+    <Panel title="Auto mode" className={styles.rowsPanel}>
+      <SettingRows>
+        <SettingBlock>
+          <AutoModeSwitch next={next} label="Start the next idea by itself" />
+        </SettingBlock>
+      </SettingRows>
     </Panel>
   );
 }
@@ -350,98 +380,74 @@ export function Settings() {
         }
       >
       {side ? null : <MorePages />}
-      {/* Needs nothing from the server, so it shows while the notification settings load or fail. The skins in a row
-          of their own, over the theme, which picks the skin's light or dark version, and the density beside it. Then
-          the desktop's layout with Home's own beside it, and how a card shows its state. */}
-      <Panel title="Look" className={styles.panel}>
-        <div className={styles.lookRow}>
-          <div className={`${styles.lookField} ${styles.wide}`}>
-            <span className={styles.lookLabel}>Skin</span>
-            <Segmented label="Skin" className={`${styles.themeChoice} ${styles.stackOnPhone}`}>
-              {SKINS.map((entry) => (
-                <Button key={entry.skin} aria-pressed={skin === entry.skin} onClick={() => setSkin(entry.skin)}>
-                  {entry.label}
-                </Button>
-              ))}
-            </Segmented>
-          </div>
-          <div className={styles.lookField}>
-            <span className={styles.lookLabel}>Theme</span>
-            <Segmented label="Theme" className={styles.themeChoice}>
-              {THEMES.map((theme) => (
-                <Button key={theme.choice} aria-pressed={choice === theme.choice} onClick={() => setChoice(theme.choice)}>
-                  {theme.label}
-                </Button>
-              ))}
-            </Segmented>
-            <p className={styles.lookHint}>
-              {choice === "system"
+      {/* Needs nothing from the server, so it shows while the notification settings load or fail. What the hive wears
+          comes first, then how its pages are laid out, then how a card shows its state. */}
+      <Panel title="Look" className={styles.rowsPanel}>
+        <SettingRows>
+          <PickRow name="Skin" picks={SKINS.map((entry) => ({ id: entry.skin, label: entry.label }))} picked={skin} onPick={setSkin} />
+          <PickRow
+            name="Theme"
+            picks={THEMES.map((theme) => ({ id: theme.choice, label: theme.label }))}
+            picked={choice}
+            onPick={setChoice}
+            hint={
+              choice === "system"
                 ? `Follows ${system}, and switches when ${system} does. ${system === "your system" ? "Your system" : system} is ${systemDark ? "dark" : "light"} now.`
-                : "Kept in this browser."}
-            </p>
-          </div>
-          <div className={styles.lookField}>
-            <span className={styles.lookLabel}>Density</span>
-            <Segmented label="Density" className={styles.themeChoice}>
-              {DENSITIES.map((entry) => (
-                <Button key={entry.density} aria-pressed={density === entry.density} onClick={() => setDensity(entry.density)}>
-                  {entry.label}
-                </Button>
-              ))}
-            </Segmented>
-            <p className={styles.lookHint}>Compact joins Home&apos;s cards into rows and tightens lists. What you read keeps its size.</p>
-          </div>
-          {/* The desktop's own: a phone has one layout (docs/changelog/2027-01-01-three-desktop-layouts.md). */}
-          <div className={`${styles.lookField} ${styles.deskOnly}`}>
-            <span className={styles.lookLabel}>Layout</span>
-            <Segmented label="Layout" className={styles.themeChoice}>
-              {DESK_LAYOUTS.map((entry) => (
-                <Button key={entry.layout} aria-pressed={desk.layout === entry.layout} onClick={() => desk.setLayout(entry.layout)}>
-                  {entry.label}
-                </Button>
-              ))}
-            </Segmented>
-            <p className={styles.lookHint}>
-              {DESK_LAYOUTS.find((entry) => entry.layout === desk.layout)?.hint}
-              {desk.layout !== "tightened" && !railShows ? " It shows in a wider window: this one keeps the top bar." : null}
-            </p>
-          </div>
-          <div className={styles.lookField}>
-            <span className={styles.lookLabel}>Home</span>
-            <Segmented label="Home" className={styles.themeChoice}>
-              {HOME_LAYOUTS.map((entry) => (
-                <Button key={entry.layout} aria-pressed={layout === entry.layout} disabled={benchHasHome} onClick={() => setLayout(entry.layout)}>
-                  {entry.label}
-                </Button>
-              ))}
-            </Segmented>
-            <p className={styles.lookHint}>
-              {benchHasHome
-                ? "Workbench is Home's list with the picked card open beside it, so this pick waits for another layout."
-                : layout === "one"
-                  ? "Each card fills the page, and the next one comes as you finish it. On a phone you swipe between them."
-                  : "Every card that needs you, the quick ones first."}{" "}
-              Kept in this browser, so your phone can have its own.
-            </p>
-          </div>
+                : "Kept in this browser."
+            }
+          />
           {/* Only on a computer that has Pikaicons' styles (docs/changelog/2027-01-01-icon-style-choice.md). */}
           {availableIconStyles.length > 0 ? (
-            <div className={`${styles.lookField} ${styles.wide}`}>
-              <span className={styles.lookLabel}>Icon style</span>
-              <Segmented label="Icon style" className={`${styles.themeChoice} ${styles.stackOnPhone}`}>
-                {availableIconStyles.map((entry) => (
-                  <Button key={entry.style} aria-pressed={icons.style === entry.style} onClick={() => icons.setStyle(entry.style)}>
-                    {entry.label}
-                  </Button>
-                ))}
-              </Segmented>
-              <p className={styles.lookHint}>{availableIconStyles.find((entry) => entry.style === icons.style)?.hint}</p>
-            </div>
+            <PickRow
+              name="Icon style"
+              picks={availableIconStyles.map((entry) => ({ id: entry.style, label: entry.label }))}
+              picked={icons.style}
+              onPick={icons.setStyle}
+              hint={availableIconStyles.find((entry) => entry.style === icons.style)?.hint}
+            />
           ) : null}
+          <PickRow
+            name="Density"
+            picks={DENSITIES.map((entry) => ({ id: entry.density, label: entry.label }))}
+            picked={density}
+            onPick={setDensity}
+            hint="Compact joins Home's cards into rows and tightens lists. What you read keeps its size."
+          />
+          {/* The desktop's own: a phone has one layout (docs/changelog/2027-01-01-three-desktop-layouts.md). */}
+          <PickRow
+            name="Layout"
+            deskOnly
+            picks={DESK_LAYOUTS.map((entry) => ({ id: entry.layout, label: entry.label }))}
+            picked={desk.layout}
+            onPick={desk.setLayout}
+            hint={
+              <>
+                {DESK_LAYOUTS.find((entry) => entry.layout === desk.layout)?.hint}
+                {desk.layout !== "tightened" && !railShows ? " It shows in a wider window: this one keeps the top bar." : null}
+              </>
+            }
+          />
+          <PickRow
+            name="Home"
+            picks={HOME_LAYOUTS.map((entry) => ({ id: entry.layout, label: entry.label }))}
+            picked={layout}
+            onPick={setLayout}
+            disabled={benchHasHome}
+            hint={
+              <>
+                {benchHasHome
+                  ? "Workbench is Home's list with the picked card open beside it, so this pick waits for another layout."
+                  : layout === "one"
+                    ? "Each card fills the page, and the next one comes as you finish it. On a phone you swipe between them."
+                    : "Every card that needs you, the quick ones first."}{" "}
+                Kept in this browser, so your phone can have its own.
+              </>
+            }
+          />
           <CardStateField />
-        </div>
+        </SettingRows>
       </Panel>
-      <RemoteAccessPanel className={styles.panel} />
+      <RemoteAccessPanel className={remote ? styles.panel : styles.rowsPanel} />
       {remote || side ? null : <AutoModePanel />}
       {remote ? <PhoneAppPanel className={styles.panel} /> : null}
       {remote ? <PhoneNotifications className={styles.panel} /> : <DesktopNotifications />}

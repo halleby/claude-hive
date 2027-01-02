@@ -119,6 +119,8 @@ How every page is framed (`docs/changelog/2026-12-10-the-page-lines-up.md`).
 - **The title comes first,** through `PageHead`, at the same height on every page. The page's own buttons stand at the
   right end of its row, and the card's or project's band and the page's note under it.
 - **A panel's head is `Panel`'s own,** or `ui/PanelHead` when more than a title stands in it.
+- **A setting is a row** (`settings/SettingRow`, or a `Switch` with `setting`): its name in one column, its control on one
+  line beside it, and what it does under or after the control. Every Settings panel shares both edges; a narrow one stacks them.
 - **A list beside an item** (History, Sessions, Role prompts) is `ListAndItem`. Below 60rem it is one or the other.
 - **Home's entries share their columns** (subgrid): the words, Details, and the one main action, all as wide as the
   widest. In a list 56rem or wider, where the card is and its track stand in a column of their own after the words. The main action stays in its place when the entry opens; the quiet row at the entry's end holds the others.
