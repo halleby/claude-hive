@@ -162,7 +162,8 @@ function LimitNote({
  * - `stacked`, the phone's header: session over week on one grid (label, bar, percentage), with the resets on the Usage
  *   page; while the limit holds, a red note that calls `onOpenMenu`.
  * - `rail`, the rail's foot (docs/changelog/2027-01-01-rail-you-resize.md): session and week side by side, each its
- *   name and figure over a bar as wide as its half, and when it resets under that, in words.
+ *   name and figure over a bar as wide as its half, and when it resets under that, in words. When the read has only one
+ *   of the two, it takes the foot's whole width.
  */
 export function UsageMeter({
   layout = "line", onOpenMenu, menuOpen,
@@ -239,6 +240,8 @@ export function UsageMeter({
   }
   const stacked = layout === "stacked";
   const rail = layout === "rail";
+  // In the rail a window goes across the whole foot when it has no other bar to share the row with.
+  const pair = shown.filter((s) => s.bar).length === 2;
   return (
     <NavLink
       to="/usage"
@@ -260,6 +263,7 @@ export function UsageMeter({
             data-name={s.short}
             data-severity={reset ? undefined : s.window.severity}
             data-stale={stale || undefined}
+            data-across={(rail && !(s.bar && pair)) || undefined}
           >
             <span className={styles.label}>{s.short}</span>
             {s.bar ? (

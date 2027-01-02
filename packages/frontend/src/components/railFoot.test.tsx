@@ -88,6 +88,20 @@ describe("usage in the rail's foot", () => {
     expect(third.querySelector("svg")).toBeNull();
   });
 
+  it("gives the one window of a read without the other the whole foot, and two their halves", () => {
+    const across = () => Array.from(screen.getByRole("link").querySelectorAll("[data-across]")).map((one) => one.getAttribute("data-name"));
+    const at = meterCss.indexOf('.meter[data-layout="rail"] .window[data-across] {');
+    expect(meterCss.slice(at, meterCss.indexOf("}", at))).toContain("grid-column: 1 / -1");
+    // Claude Code's read can come without a session window.
+    usage = { ...read, windows: [week, fable] };
+    const { unmount } = show();
+    expect(across()).toEqual(["Week", "Fable"]);
+    unmount();
+    usage = { ...read, windows: [session, week, fable] };
+    show();
+    expect(across()).toEqual(["Fable"]);
+  });
+
   it("takes the rows' form for a note, which has no form of its own in the rail", () => {
     usage = { ...read, status: "reading", windows: [] };
     show();

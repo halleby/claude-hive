@@ -255,8 +255,9 @@
 }
 
 /* The rail's foot (docs/changelog/2027-01-01-rail-you-resize.md): session and week side by side, each its name and
-   figure on one line, a bar as wide as its half under them, and when it resets under that. A third window, Fable's
-   week, has no bar and stands under both, across the foot. The whole block is the link to the Usage page. */
+   figure on one line, a bar as wide as its half under them, and when it resets under that. Without the other, one of
+   them goes across the foot. A third window, Fable's week, has no bar and stands under them, across the foot. The whole
+   block is the link to the Usage page. */
 .meter[data-layout="rail"] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -305,8 +306,8 @@
   grid-area: reset;
 }
 
-/* Fable's week: no bar, so one line across the foot */
-.meter[data-layout="rail"] .window[data-name="Fable"] {
+/* Across the whole foot: Fable's week, one line with no bar, and session or week when the read has only one of them */
+.meter[data-layout="rail"] .window[data-across] {
   grid-column: 1 / -1;
 }
 
