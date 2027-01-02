@@ -27,6 +27,16 @@ describe("the desktop's rail in the stylesheets", () => {
     expect(rule).toContain("padding-left: var(--desk-rail-width)");
   });
 
+  // docs/changelog/2027-01-02-quiet-projects-and-pages-beside-the-rail.md
+  it("starts every page at the rail, one gutter in, instead of centring it in a wide window", () => {
+    const at = global.indexOf(':is(main, [data-page-frame]) {');
+    expect(at).toBeGreaterThan(global.indexOf("@media (min-width: 77.0625rem)"));
+    expect(global.slice(at, global.indexOf("}", at))).toContain("margin-left: 0");
+    // Home's one card at a time and what stands over it are frames inside a bare <main>.
+    const code = import.meta.glob<string>(["../pages/ForYou.tsx", "../components/OneAtATime.tsx"], { query: "?raw", import: "default", eager: true });
+    for (const [file, source] of Object.entries(code)) expect(source, file).toContain("data-page-frame");
+  });
+
   it("starts Workbench's two panes and Rail's lone list at the same window width", () => {
     const width = /min-width: ([\d.]+rem)/.exec(RAIL_QUERY)![1]!;
     for (const file of ["../components/OneAtATime.module.css", "../pages/ForYou.module.css"]) {

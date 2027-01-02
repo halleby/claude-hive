@@ -33,6 +33,24 @@
   font-family: var(--font-mono);
 }
 
+/* The devices on adb, a line each, their names in one column however many icons stand before them */
+.devices {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.device {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
 .phone {
   display: flex;
   align-items: center;

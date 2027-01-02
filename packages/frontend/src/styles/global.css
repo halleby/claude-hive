@@ -367,6 +367,13 @@ ul {
   :root:is([data-desk="rail"], [data-desk="workbench"]) body:has(header[data-rail]) {
     padding-left: var(--desk-rail-width);
   }
+
+  /* A page narrower than the room starts at the rail, one gutter in, and follows its edge: every page centres itself
+     only under the top bar (docs/changelog/2027-01-02-quiet-projects-and-pages-beside-the-rail.md). One card at a time's
+     frames stand in a bare <main>, so they say they are one. */
+  :root:is([data-desk="rail"], [data-desk="workbench"]) body:has(header[data-rail]) :is(main, [data-page-frame]) {
+    margin-left: 0;
+  }
 }
 
 /* While the rail's edge is dragged (Header.module.css): no text gets selected on the way, and the pointer keeps its

@@ -1,5 +1,5 @@
 import { Link, NavLink, useLocation } from "react-router";
-import { adbLabel, APP_VERSION, phoneLinks } from "@hive/shared";
+import { adbLabel, adbLines, APP_VERSION, phoneLinks } from "@hive/shared";
 import { useAdb } from "./adb";
 import { useBinCount } from "./binCount";
 import { cantReach } from "./notifyProblems";
@@ -61,7 +61,7 @@ export function RailLinks() {
         <span className={styles.name}>Computer</span>
         {adb && links.length > 0 ? (
           <span className={styles.end}>
-            <PhoneLinks links={links} name={adbLabel(adb)} />
+            <PhoneLinks links={links} name={adbLabel(adb)} title={adbLines(adb).join("\n")} />
           </span>
         ) : null}
       </NavLink>

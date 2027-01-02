@@ -47,6 +47,8 @@ export interface HeadingFold {
   folded: boolean;
   onToggle: () => void;
   controls?: string;
+  /** Nothing stands under the heading, so there is no chevron: its place stays empty, and Chat and Ideas line up. */
+  nothing?: boolean;
 }
 
 /** What the column hands the heading's grip (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md, Project order). */
@@ -137,7 +139,9 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", ic
           {/* By status's row keeps a slot for the figure, so Chat doesn't move with the count */}
           {ideas > 0 || size === "row" ? <span className={styles.count}>{ideas > 0 ? ideas : null}</span> : null}
         </ButtonLink>
-        {fold ? (
+        {fold?.nothing ? (
+          <span className={styles.noFold} data-no-fold="" />
+        ) : fold ? (
           <Button
             size="sm"
             variant="ghost"

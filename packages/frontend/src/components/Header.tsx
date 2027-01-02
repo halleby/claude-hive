@@ -18,7 +18,7 @@ import { RailLinks } from "./RailLinks";
 import { useRemote } from "./remote";
 import { RestartControl } from "./RestartControl";
 import { RestartPanel } from "./RestartPanel";
-import { UsageMeter } from "./UsageMeter";
+import { UsageAccountLine, UsageMeter } from "./UsageMeter";
 import styles from "./Header.module.css";
 
 /**
@@ -164,6 +164,7 @@ export function Header() {
             itself, which the top bar keeps behind ☰. */}
         <div className={styles.railFoot}>
           <RestartControl />
+          <UsageAccountLine />
           <UsageMeter layout="rail" />
           <RailLinks />
         </div>

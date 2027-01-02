@@ -5,6 +5,8 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MACHINE_KEPT_MS, type BoardResponse, type MachineStatus } from "@hive/shared";
 import { api } from "../api/client";
+import { AdbProvider } from "./adb";
+import * as adbModule from "./adb";
 import { Computer } from "../pages/Computer";
 import { binEntry } from "./binFixtures";
 import { HeaderMenu } from "./HeaderMenu";
@@ -149,7 +151,7 @@ describe("the Computer page", () => {
     expect(cpu).toHaveTextContent("20%now");
     expect(cpu).toHaveTextContent("Average 40% · highest 60%");
     await waitFor(() => expect(ram).toHaveTextContent("78%now · 25.0 of 32 GB"));
-    expect(screen.getByRole("heading", { name: "Phone on adb" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Devices on ADB" })).toBeInTheDocument();
     expect(screen.queryByText(/The log starts/)).toBeNull();
     const chart = within(cpu).getByRole("img", { name: "CPU over the last hour" }).parentElement!;
     fireEvent.pointerMove(chart, { clientX: 330 });
@@ -157,6 +159,48 @@ describe("the Computer page", () => {
     expect(within(cpu).getByTestId("picked-point")).toBeInTheDocument();
     fireEvent.pointerLeave(chart);
     expect(cpu).toHaveTextContent("20%now");
+  });
+
+  // docs/changelog/2027-01-02-quiet-projects-and-pages-beside-the-rail.md
+  it("names each device on adb on its own line, and keeps the one line of words where adb names none", async () => {
+    vi.spyOn(api, "machine").mockResolvedValue(status({ phone: "3 phones" }));
+    vi.spyOn(api, "machineHistory").mockResolvedValue({ since: now, samples: [] });
+    vi.spyOn(api, "adb").mockResolvedValue({
+      found: true, settled: true, error: null,
+      devices: [
+        { serial: "A", state: "device", transport: "wireless", model: "Pixel 9 Pro" },
+        { serial: "B", state: "unauthorized", transport: "usb", model: null },
+        { serial: "emulator-5554", state: "device", transport: "emulator", model: "sdk gphone64" },
+      ],
+    });
+    const { unmount } = render(<MemoryRouter><AdbProvider><Computer /></AdbProvider></MemoryRouter>);
+    const rows = await screen.findAllByRole("listitem");
+    const panel = rows[0]!.closest("section")!;
+    expect(within(panel).getByRole("heading", { name: "Devices on ADB" })).toBeInTheDocument();
+    expect(rows.map((row) => row.textContent)).toEqual(["Pixel 9 Pro · Wireless", "B · USB · unauthorized", "sdk gphone64 · Emulator"]);
+    const icons = rows.map((row) => [...row.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon")));
+    expect(icons).toEqual([["navigation.adb", "navigation.adb-wireless"], ["navigation.adb"], ["navigation.adb"]]);
+    expect(panel).not.toHaveTextContent("3 phones");
+    unmount();
+    // A paired phone gets no names.
+    show();
+    expect(await screen.findByText("3 phones")).toBeInTheDocument();
+    expect(screen.queryByRole("listitem")).toBeNull();
+  });
+
+  it("leaves no row behind when two devices that share a serial go", async () => {
+    vi.spyOn(api, "machine").mockResolvedValue(status({ phone: "3 phones" }));
+    vi.spyOn(api, "machineHistory").mockResolvedValue({ since: now, samples: [] });
+    const board = { serial: "0123456789ABCDEF", state: "device", transport: "usb" as const, model: "Board" };
+    const pixel = { serial: "A", state: "device", transport: "usb" as const, model: "Pixel 7" };
+    const adb = vi.spyOn(adbModule, "useAdb");
+    adb.mockReturnValue({ found: true, settled: true, error: null, devices: [board, board, pixel] });
+    const page = () => <MemoryRouter><Computer /></MemoryRouter>;
+    const { rerender } = render(page());
+    expect(await screen.findAllByRole("listitem")).toHaveLength(3);
+    adb.mockReturnValue({ found: true, settled: true, error: null, devices: [pixel] });
+    rerender(page());
+    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Pixel 7 · USB"]);
   });
 
   it("counts a short peak as the highest, though the line averages it away", async () => {

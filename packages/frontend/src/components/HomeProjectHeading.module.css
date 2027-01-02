@@ -22,6 +22,12 @@
   padding: 0;
 }
 
+/* No chevron while nothing stands under the heading: its place, so Chat and Ideas stand in one line down the list */
+.noFold {
+  flex: none;
+  width: var(--control-height-sm);
+}
+
 /* One chevron style (docs/design-check-2026-12-10.md, M43): bare, at the heading's right end. No box at rest, and the
    ghost variant's accent ink gives way to the secondary ink Home's other chevrons use. */
 .actions .fold {

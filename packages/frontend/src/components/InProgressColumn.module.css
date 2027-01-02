@@ -58,24 +58,19 @@
 }
 
 /* The one hairline, between the folder rows and the loose projects
-   (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md): in the middle of the column's gap, so the folders
-   and the projects stand as far apart as two projects. */
+   (docs/specs/2026-12-14-divider-and-toggle-in-the-projects-pane.md), with the column's whole gap on each side, so the
+   folders stand twice as far from the projects as two projects do
+   (docs/changelog/2027-01-02-quiet-projects-and-pages-beside-the-rail.md). */
 .divider {
-  margin: calc(-0.5 * var(--space-7)) 0;
+  margin: 0;
   border: 0;
   border-top: var(--border-width) solid var(--color-border);
 }
 
-/* What a project's chevron folds away: its Next line and its tiles, or the line saying there are none. It adds no box,
-   so they keep the project's gap. */
+/* What a project's chevron folds away: its Next line and its tiles. It adds no box, so they keep the
+   project's gap, and a project with neither is its heading alone. */
 .foldable {
   display: contents;
-}
-
-/* A project with nothing in progress says so under its heading. */
-.none {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
 }
 
 .tiles {
@@ -280,4 +275,11 @@
    gives the rail's projects a left inset as wide as a heading's grip, so the grip stays in the window at its full width. */
 .column[data-rail] {
   gap: var(--space-6);
+}
+
+/* The folders keep the distance they have in the column, and the line ends on the rail's text edge, as it starts,
+   in the colour of the rail's other lines */
+.column[data-rail] > .divider {
+  margin: calc(var(--space-7) - var(--space-6)) var(--rail-inset) calc(var(--space-7) - var(--space-6)) 0;
+  border-top-color: var(--color-header-border);
 }

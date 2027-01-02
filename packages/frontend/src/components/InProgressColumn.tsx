@@ -152,22 +152,30 @@ function Column({ board, next, waiting = NONE, inside = false, leads, rail = fal
       </div>
     ) : null;
 
+  // What stands under a project's heading: its cards, less the ones Home lists, and its Next line, which the rail leaves
+  // to the Next tab over the list. With neither, the heading stands alone and has no chevron
+  // (docs/changelog/2027-01-02-quiet-projects-and-pages-beside-the-rail.md).
+  const under = ({ project, cards }: ProgressGroup) => ({
+    shown: cards.filter((card) => !waiting.has(card.id)),
+    nextIdea: rail ? undefined : next?.get(project.id),
+  });
+  const nothingUnder = (group: ProgressGroup) => {
+    const { shown, nextIdea } = under(group);
+    return shown.length === 0 && !nextIdea;
+  };
+
   const projectSection = (item: Extract<ColumnItem, { kind: "project" }>) => {
-    const { project, cards: all, ideas, chats } = item.group;
+    const { project, ideas, chats } = item.group;
     const grip = move.grip(project.id);
-    const shown = all.filter((card) => !waiting.has(card.id));
+    const { shown, nextIdea } = under(item.group);
     // In the rail a card that wants you comes first in its project, since the rail is where you see it on every page
     // but Home.
     const cards = rail ? [...shown.filter(wantsYou), ...shown.filter((card) => !wantsYou(card))] : shown;
-    // What the chevron folds away, the Next line with the tiles or the line saying there are none, carries the id it
-    // controls.
+    // What the chevron folds away, the Next line with the tiles, carries the id it controls.
     const foldable = (
       <div id={`${id}-cards-${project.id}`} className={styles.foldable} hidden={folds.isFolded(project.id)}>
-        {/* Not in the rail: the Next tab stands over the list. */}
-        {!rail && next?.get(project.id) ? <NextIdeaLine idea={next.get(project.id)!} /> : null}
-        {all.length === 0 ? (
-          <p className={styles.none}>Nothing in progress.</p>
-        ) : cards.length === 0 ? null : (
+        {nextIdea ? <NextIdeaLine idea={nextIdea} /> : null}
+        {cards.length === 0 ? null : (
           <ul className={styles.tiles}>
             {cards.map((card) => (
               <li key={card.id}>
@@ -199,6 +207,7 @@ function Column({ board, next, waiting = NONE, inside = false, leads, rail = fal
             folded: folds.isFolded(project.id),
             onToggle: () => folds.toggle(project.id),
             controls: `${id}-cards-${project.id}`,
+            nothing: nothingUnder(item.group),
           }}
         />
         {cells(item) ?? foldable}
@@ -293,7 +302,11 @@ function Column({ board, next, waiting = NONE, inside = false, leads, rail = fal
               icons={rail}
               plain={rail}
               grip={{ lifted: true }}
-              fold={leads ? undefined : { folded: folds.isFolded(move.copy.group.project.id), onToggle: () => {} }}
+              fold={leads ? undefined : {
+                folded: folds.isFolded(move.copy.group.project.id),
+                onToggle: () => {},
+                nothing: nothingUnder(move.copy.group),
+              }}
             />
           ) : (
             <FolderRow

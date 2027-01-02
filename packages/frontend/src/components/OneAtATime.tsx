@@ -269,7 +269,7 @@ export function OneAtATime({ entries, nowMs, openEntries, receipts, working, loa
     );
   }
   return (
-    <div className={styles.desk} data-bench={bench || undefined}>
+    <div className={styles.desk} data-page-frame="" data-bench={bench || undefined}>
       <div className={styles.side} data-scrolls-column>
         <nav aria-label="Needs you">
           <h2 className={styles.sideTitle}>

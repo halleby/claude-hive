@@ -1,9 +1,18 @@
 /* A folder's row in Home's In progress column: the grip in the gutter, then one link that is the whole row. */
 .row {
   --name-size: var(--text-lg);
+  --name-face: var(--font-head);
+  --name-weight: var(--weight-head);
 
   position: relative;
   display: flex;
+}
+
+/* In the rail the name is set as the projects' names under it are, so the list reads as one */
+:global([data-rail]) .row {
+  --name-size: var(--text-md);
+  --name-face: var(--font-label);
+  --name-weight: var(--weight-semibold);
 }
 
 /* The whole row opens the folder: the mark, the name over its counts, the lamp, and the chevron where a project's fold
@@ -12,7 +21,7 @@
   display: grid;
   flex: 1 1 auto;
   /* The mark, the name, the lamp and the chevron on the first line; the counts under all of it, from the mark's edge:
-     the same left edge as a project's "Nothing in progress." and its tiles. */
+     the same left edge as a project's mark and its tiles. */
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   grid-template-areas:
     "mark name lamp open"
@@ -33,14 +42,18 @@
 /* The mark's slot takes the name's font, so the mark's centre is on the name's first line, as a project heading's is. */
 .mark {
   grid-area: mark;
-  font-family: var(--font-head);
+  font-family: var(--name-face);
   font-size: var(--name-size);
-  font-weight: var(--weight-head);
+  font-weight: var(--name-weight);
 }
 
-/* The name leading a quiet Home, as a project's does there; the mark, the lamp, the dot and the chevron follow it */
+/* The name leading a quiet Home, as a project's does there; the mark, the lamp, the dot and the chevron follow it. Its
+   face and weight are said again, since Home's <main> carries data-rail too beside the rail, and the rule above would
+   give it the rail's. */
 .row[data-lead] {
   --name-size: var(--text-2xl);
+  --name-face: var(--font-head);
+  --name-weight: var(--weight-head);
 }
 
 /* The wrapper adds no box: its name and counts are placed on the link's grid. */
@@ -48,14 +61,14 @@
   display: contents;
 }
 
-/* As loud as a project's name: the skin's heading face at the heading's size. */
+/* As loud as a project's name, in its face and at its size. */
 .name {
   grid-area: name;
   align-self: baseline;
   min-width: 0;
-  font-family: var(--font-head);
+  font-family: var(--name-face);
   font-size: var(--name-size);
-  font-weight: var(--weight-head);
+  font-weight: var(--name-weight);
   line-height: var(--leading-tight);
   overflow-wrap: break-word;
 }

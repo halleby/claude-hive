@@ -24,7 +24,7 @@ import { ForYouProvider } from "./forYou";
 import { Header } from "./Header";
 import { ProjectFilterProvider } from "./projectFilterContext";
 import { RailLinks } from "./RailLinks";
-import { UsageMeter } from "./UsageMeter";
+import { UsageAccountLine, UsageMeter } from "./UsageMeter";
 
 const HOUR = 3_600_000;
 const session: UsageWindow = { kind: "session", label: "Current session", percent: 43, resetsAt: new Date(Date.now() + 2 * HOUR + 60_000).toISOString(), severity: "normal" };
@@ -119,6 +119,26 @@ describe("usage in the rail's foot", () => {
   });
 });
 
+describe("the account over the rail's usage", () => {
+  const name = `${"Ana ".repeat(12)}Example`;
+  it("names the account and its plan, and the whole of it in the tooltip", () => {
+    usage = { ...read, account: { id: "a1", name, plan: "Max plan" } };
+    const { container } = render(<UsageAccountLine />);
+    const line = container.querySelector("p")!;
+    expect(line.textContent).toBe(`${name}Max plan`);
+    expect(line).toHaveAttribute("title", `Signed in to ${name} (Max plan)`);
+  });
+
+  it("leaves the plan out when there is none, and draws nothing without an account", () => {
+    usage = { ...read, account: { id: "a1", name: "Ana", plan: null } };
+    const { container, unmount } = render(<UsageAccountLine />);
+    expect(container.textContent).toBe("Ana");
+    unmount();
+    usage = { ...read, account: null };
+    expect(render(<UsageAccountLine />).container.textContent).toBe("");
+  });
+});
+
 describe("the pages at the rail's foot", () => {
   const phone: AdbStatus = { found: true, settled: true, error: null, devices: [{ serial: "R58M1", state: "device", transport: "wireless", model: "Pixel 7" }] };
 
@@ -168,6 +188,13 @@ describe("the pages at the rail's foot", () => {
     renderLinks();
     const icons = await screen.findByRole("img", { name: "Phone · Wireless" });
     expect(icons.closest("a")).toHaveAttribute("href", "/computer");
+  });
+
+  it("says every device by name to who points at the icons", async () => {
+    const usb = { serial: "R58M2", state: "unauthorized", transport: "usb" as const, model: null };
+    vi.spyOn(api, "adb").mockResolvedValue({ ...phone, devices: [...phone.devices, usb] });
+    renderLinks();
+    expect(await screen.findByRole("img", { name: "2 phones" })).toHaveAttribute("title", "Pixel 7 · Wireless\nR58M2 · USB · unauthorized");
   });
 });
 

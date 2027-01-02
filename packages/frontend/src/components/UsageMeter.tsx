@@ -33,6 +33,22 @@ function signedInText(usage: UsageInfo): string | null {
   return `Signed in to ${account.name}${account.plan ? ` (${account.plan})` : ""}`;
 }
 
+/**
+ * The account the usage under it belongs to, over the meter in the rail's foot: "Ana · Max plan"
+ * (docs/changelog/2027-01-02-quiet-projects-and-pages-beside-the-rail.md). Nothing while the hive has read none.
+ */
+export function UsageAccountLine() {
+  const usage = useUsage();
+  const account = usage.account;
+  if (!account) return null;
+  return (
+    <p className={styles.account} title={signedInText(usage) ?? undefined}>
+      <span className={styles.accountName}>{account.name}</span>
+      {account.plan ? <span className={styles.accountPlan}>{account.plan}</span> : null}
+    </p>
+  );
+}
+
 /** A tooltip with the signed-in line first, when the read names an account. */
 const withAccount = (signedIn: string | null, title: string) => (signedIn ? `${signedIn}\n${title}` : title);
 

@@ -166,15 +166,14 @@ describe("InProgressColumn", () => {
     expect(hiveSection.querySelector("ul a")!.getAttribute("data-state")).toBe("working");
   });
 
-  it("says Nothing in progress. under a project with none, with its heading and Ideas count", async () => {
+  it("shows a project with none as its heading and Ideas count, with no line under it", async () => {
     vi.spyOn(api, "board").mockResolvedValue(board);
     show();
     const emptySection = await screen.findByRole("region", { name: "empty" });
     expect(within(emptySection).getByRole("heading", { level: 3, name: "empty" })).toBeTruthy();
-    expect(within(emptySection).getByText("Nothing in progress.")).toBeTruthy();
+    expect(within(emptySection).queryByText("Nothing in progress.")).toBeNull();
     expect(within(emptySection).getByRole("link", { name: "Ideas, 2" })).toBeTruthy();
     expect(within(emptySection).queryByRole("list")).toBeNull();
-    expect(within(screen.getByRole("region", { name: "flux" })).queryByText("Nothing in progress.")).toBeNull();
     expect(screen.queryByText("No cards in progress.")).toBeNull();
   });
 
@@ -189,7 +188,8 @@ describe("InProgressColumn", () => {
     show();
     await screen.findByRole("region", { name: "flux" });
     expect(sectionNames()).toEqual(["flux", "hive", "empty"]);
-    expect(screen.getAllByText("Nothing in progress.")).toHaveLength(3);
+    expect(screen.queryByText("Nothing in progress.")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(Fold|Unfold) / })).toBeNull();
     expect(screen.queryByText("No cards in progress.")).toBeNull();
     expect(column().querySelector("h2")?.parentElement?.textContent).toBe("In progress");
   });
@@ -232,7 +232,7 @@ describe("InProgressColumn", () => {
     show(true);
     const emptySection = await screen.findByRole("region", { name: "empty" });
     expect(sectionNames()).toEqual(["empty"]);
-    expect(within(emptySection).getByText("Nothing in progress.")).toBeTruthy();
+    expect(emptySection.textContent).toBe("emptyChatIdeas2");
     expect(screen.queryByText("No cards in progress.")).toBeNull();
   });
 
@@ -601,16 +601,14 @@ describe("InProgressColumn", () => {
       expect(rule(source, ".column[data-still] .lifted")).toContain("transition: none");
     });
 
-    it("sets every project's group apart by space alone, with no rule, and keeps the projects' old small headings gone", () => {
+    it("sets every project's group apart by space alone, with no rule, and keeps the projects' old small headings and the quiet project's line gone", () => {
       const source = css("/InProgressColumn.module.css");
       const project = rule(source, ".project");
       expect(project).not.toContain("border-top");
       expect(source).not.toContain(".project + .project");
       expect(rule(source, ".column")).toContain("gap: var(--space-7)");
       expect(source).not.toContain(".projectName");
-      const none = rule(source, ".none");
-      expect(none).toContain("color: var(--color-text-muted)");
-      expect(none).toContain("font-size: var(--text-sm)");
+      expect(source).not.toContain(".none");
     });
 
     it("steps the column's title down to a small label, so the project names are the loudest thing in it", () => {
@@ -681,12 +679,15 @@ describe("InProgressColumn folds", () => {
     expect(JSON.parse(localStorage.getItem(FOLDED_PROJECTS_KEY)!)).toEqual([]);
   });
 
-  it("folds Nothing in progress away too, for a project with no tiles", async () => {
+  it("has no chevron for a project with no tiles, and keeps its fold for when a card starts", async () => {
+    localStorage.setItem(FOLDED_PROJECTS_KEY, JSON.stringify(["p3"]));
     vi.spyOn(api, "board").mockResolvedValue(board);
     show();
-    await screen.findByRole("region", { name: "empty" });
-    await act(async () => foldButton("empty").click());
-    expect(within(screen.getByRole("region", { name: "empty" })).getByText("Nothing in progress.")).not.toBeVisible();
+    const section = await screen.findByRole("region", { name: "empty" });
+    expect(within(section).queryByRole("button", { name: /^(Fold|Unfold) / })).toBeNull();
+    emit({ type: "card.updated", card: card("e-idea", "p3", "refine") });
+    expect(foldButton("empty")).toHaveAttribute("aria-expanded", "false");
+    expect(within(section).getByText("Card e-idea")).not.toBeVisible();
   });
 
   it("has no rule between projects: space alone sets the groups apart", () => {
@@ -1063,5 +1064,88 @@ describe("InProgressColumn's next idea (docs/changelog/2026-12-12-up-next.md)", 
     expect(link.getAttribute("title")).toBe("It unblocks two.");
     expect(link.closest("p")!.textContent).toBe("Next: Card e-idea2");
     expect(within(screen.getByRole("region", { name: "flux" })).queryByText("Next:")).toBeNull();
+  });
+});
+
+// docs/changelog/2027-01-02-quiet-projects-and-pages-beside-the-rail.md
+describe("InProgressColumn's quiet projects", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetFoldedProjects();
+    listeners.clear();
+    vi.spyOn(api, "board").mockResolvedValue(board);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    resetFoldedProjects();
+  });
+
+  const next = new Map([["p3", { cardId: "e-idea", projectId: "p3", title: "Card e-idea", reason: null }]]);
+  const showWith = (props: Partial<Parameters<typeof InProgressColumn>[0]>) =>
+    render(
+      <MemoryRouter>
+        <InProgressColumn {...props} />
+      </MemoryRouter>,
+    );
+  const sectionOf = (name: string) => screen.findByRole("region", { name });
+  const chevron = (section: HTMLElement) => within(section).queryByRole("button", { name: /^(Fold|Unfold) / });
+
+  it("is a heading alone with nothing in progress: no line and no chevron, whose place stays empty", async () => {
+    showWith({});
+    const section = await sectionOf("empty");
+    expect(section.textContent).toBe("emptyChatIdeas2");
+    expect(chevron(section)).toBeNull();
+    expect(section.querySelector("[data-no-fold]")).not.toBeNull();
+    expect(chevron(await sectionOf("flux"))).not.toBeNull();
+  });
+
+  it("gets its chevron when a card starts, and loses it when the last one lands", async () => {
+    showWith({});
+    const section = await sectionOf("empty");
+    emit({ type: "card.updated", card: card("e-idea", "p3", "refine") });
+    expect(chevron(section)).toHaveAccessibleName("Fold empty");
+    emit({ type: "card.updated", card: card("e-idea", "p3", "done") });
+    expect(chevron(section)).toBeNull();
+  });
+
+  it("keeps the chevron for a Next line alone in the column, and not in the rail, which draws no Next line", async () => {
+    const view = showWith({ next });
+    expect(chevron(await sectionOf("empty"))).not.toBeNull();
+    view.unmount();
+    showWith({ next, rail: true });
+    expect(chevron(await sectionOf("empty"))).toBeNull();
+  });
+
+  it("has no chevron over cards that Home lists, since none of them stands here", async () => {
+    showWith({ rail: true, waiting: new Set(["h-spec", "h-tryit"]) });
+    expect(chevron(await sectionOf("hive"))).toBeNull();
+    expect(chevron(await sectionOf("flux"))).not.toBeNull();
+  });
+
+  it("stands the folders a whole gap from the line, as far in the rail as in the column", () => {
+    const source = css("/InProgressColumn.module.css");
+    expect(rule(source, ".divider")).toContain("margin: 0;");
+    // In the rail the line also starts and ends on the text edge.
+    const gap = "calc(var(--space-7) - var(--space-6))";
+    const inRail = rule(source, ".column[data-rail] > .divider");
+    expect(inRail).toContain(`margin: ${gap} var(--rail-inset) ${gap} 0`);
+    expect(inRail).toContain("border-top-color: var(--color-header-border)");
+  });
+
+  it("sets a folder's name in the rail as the projects' names are set there", () => {
+    const row = rule(css("/FolderRow.module.css"), ":global([data-rail]) .row");
+    expect(row).toContain("--name-size: var(--text-md)");
+    expect(row).toContain("--name-face: var(--font-label)");
+    expect(row).toContain("--name-weight: var(--weight-semibold)");
+  });
+
+  it("keeps a folder's name on a quiet Home in the heading face beside the rail, where <main> carries data-rail too", () => {
+    const source = css("/FolderRow.module.css");
+    const lead = rule(source, ".row[data-lead]");
+    expect(lead).toContain("--name-face: var(--font-head)");
+    expect(lead).toContain("--name-weight: var(--weight-head)");
+    // The two rules weigh the same, so the later one wins.
+    expect(source.indexOf(".row[data-lead] {")).toBeGreaterThan(source.indexOf(":global([data-rail]) .row {"));
   });
 });

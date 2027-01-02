@@ -135,7 +135,7 @@ export function ForYou() {
         <main>
           <h1 className={styles.hidden}>Home</h1>
           {errorLine || folderNote ? (
-            <div className={styles.over}>
+            <div className={styles.over} data-page-frame="">
               {errorLine}
               {folderNote}
             </div>
