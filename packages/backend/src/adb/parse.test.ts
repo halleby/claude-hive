@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { adbLabel, adbNamed } from "@hive/shared";
 import { parseDeviceLines, transportOf } from "./parse";
 
 describe("adb's device lines", () => {
@@ -31,6 +32,23 @@ describe("adb's device lines", () => {
       { serial: "emulator-5554", state: "device", transport: "emulator", model: "sdk gphone64 x86 64" },
       { serial: "192.168.1.20:37099", state: "offline", transport: "wireless", model: null },
     ]);
+  });
+
+  it("keeps a serial with a space whole, so no piece of it is read as the state a paired phone sees", () => {
+    const text = [
+      "adb-R5CT1234ABC-x1y2z3 (2)._adb-tls-connect._tcp device product:o1s model:SM_G991B device:o1s transport_id:1",
+      "SN 99887766 unauthorized transport_id:2",
+      "(no serial number) offline transport_id:3",
+    ].join("\n");
+    const devices = parseDeviceLines(text);
+    expect(devices).toEqual([
+      { serial: "adb-R5CT1234ABC-x1y2z3 (2)._adb-tls-connect._tcp", state: "device", transport: "wireless", model: "SM G991B" },
+      { serial: "SN 99887766", state: "unauthorized", transport: "usb", model: null },
+      { serial: "(no serial number)", state: "offline", transport: "usb", model: null },
+    ]);
+    const status = { found: true, settled: true, error: null, devices };
+    expect(adbNamed(status).map((one) => one.words)).toEqual(["SM G991B · Wireless", "Phone · USB · unauthorized", "Phone · USB · offline"]);
+    expect(adbLabel({ ...status, devices: [devices[1]!] })).toBe("Phone · USB · unauthorized");
   });
 
   it("gives no device for empty text and blank lines", () => {

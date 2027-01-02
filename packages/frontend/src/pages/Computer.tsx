@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { adbLines, MACHINE_KEPT_MS, phoneLinks, type MachineHistory } from "@hive/shared";
+import { adbLines, MACHINE_KEPT_MS, phoneLinks, type AdbNamed, type MachineHistory } from "@hive/shared";
 import { useAdb } from "../components/adb";
 import { hourPoints, memoryWords, useMachine, useMachineHistory } from "../components/machine";
 import { MachineChart } from "../components/MachineChart";
@@ -58,14 +58,20 @@ function Figure({ title, what, history, bytes }: FigureProps) {
 
 /**
  * The computer the hive runs on, behind ☰'s foot (docs/changelog/2026-12-25-phone-menu-tiles-and-the-computers-load.md):
- * its CPU and memory over the last hour, and the devices on adb, each by its name on its own line. A paired phone gets no
- * model or serial, so it keeps the one line of words (docs/changelog/2027-01-02-quiet-projects-and-pages-beside-the-rail.md).
+ * its CPU and memory over the last hour, and the devices on adb, each by its name on its own line. A paired phone gets
+ * the names without the serials, from the computer's own status (docs/changelog/2027-01-02-device-names-on-a-paired-phone.md).
  */
 export function Computer() {
   const { value: status } = useMachine();
   const { value: history, stale } = useMachineHistory();
   const adb = useAdb();
-  const devices = adb && adb.error === null ? adb.devices : [];
+  const devices: AdbNamed[] =
+    adb && adb.error === null
+      ? adb.devices.map((device) => {
+          const alone = { ...adb, devices: [device] };
+          return { words: adbLines(alone)[0]!, links: phoneLinks(alone) };
+        })
+      : adb ? [] : (status?.devices ?? []);
   const young = history !== null && Date.now() - history.since < MACHINE_KEPT_MS;
   return (
     <PageFrame width="reading">
@@ -88,19 +94,15 @@ export function Computer() {
       ) : null}
       {status?.phone ? (
         <Panel title="Devices on ADB">
-          {adb && devices.length > 0 ? (
+          {devices.length > 0 ? (
             <ul className={styles.devices}>
-              {devices.map((device, i) => {
-                const alone = { ...adb, devices: [device] };
-                const links = phoneLinks(alone);
-                // By place: two cheap boards can share one serial, and a repeated key leaves a row behind.
-                return (
-                  <li key={i} className={styles.device}>
-                    {links.length > 0 ? <PhoneLinks links={links} /> : <Icon name="navigation.adb" />}
-                    <span>{adbLines(alone)[0]}</span>
-                  </li>
-                );
-              })}
+              {/* Keyed by place: two phones of one model read the same, and a repeated key leaves a row behind. */}
+              {devices.map(({ words, links }, i) => (
+                <li key={i} className={styles.device}>
+                  {links.length > 0 ? <PhoneLinks links={links} /> : <Icon name="navigation.adb" />}
+                  <span>{words}</span>
+                </li>
+              ))}
             </ul>
           ) : (
             <p className={styles.phone}>

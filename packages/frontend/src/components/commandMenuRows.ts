@@ -209,6 +209,7 @@ const cardSearch = (row: CardRow) => `${row.card.title} ${row.project?.name ?? "
 
 function projectRows(project: ProjectSummary): ProjectRow[] {
   return [
+    { kind: "project", id: `project:${project.id}`, label: project.name, project, to: `/projects/${project.id}` },
     { kind: "project", id: `chat:${project.id}`, label: `Chat · ${project.name}`, project, to: `/projects/${project.id}/chat` },
     { kind: "project", id: `ideas:${project.id}`, label: `Ideas · ${project.name}`, project, to: `/projects/${project.id}/ideas` },
   ];

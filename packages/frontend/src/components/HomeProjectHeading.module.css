@@ -160,9 +160,10 @@
 }
 
 @media (max-width: 40rem) {
-  /* A thumb's target over the name, with no more room in the row */
+  /* A thumb's target over the name, with no more room in the row. A block, so a name on two lines keeps its first line's
+     baseline, where the mark stands. */
   .open {
-    display: inline-block;
+    display: block;
     padding-block: calc((var(--target-touch) - 1lh) / 2);
     margin-block: calc((1lh - var(--target-touch)) / 2);
   }

@@ -65,7 +65,10 @@ function pathForms(raw: string): string[] {
 
 const isApiPath = (forms: string[]) => forms.some((p) => p === "/api" || p.startsWith("/api/"));
 const isRemoteAdminPath = (forms: string[]) => forms.some((p) => p.startsWith("/api/remote"));
-/** The phone on adb is the desktop's too: no serial or model reaches a phone (docs/specs/2026-12-14-phone-connection-status-in-the-header.md). */
+/**
+ * The phone on adb is the desktop's too: no serial reaches a phone (docs/specs/2026-12-14-phone-connection-status-in-the-header.md),
+ * which gets the devices' names from /api/machine (docs/changelog/2027-01-02-device-names-on-a-paired-phone.md).
+ */
 const isAdbPath = (forms: string[]) => forms.some((p) => p.startsWith("/api/adb"));
 
 export function localOnly(ports: number[], remote?: RemoteAccess) {

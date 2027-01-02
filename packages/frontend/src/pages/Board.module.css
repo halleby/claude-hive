@@ -19,9 +19,9 @@
 /* The page's title as on every page (PageFrame.module.css), and what the board holds */
 .head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-6);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
 }
 
 .title {
@@ -29,7 +29,7 @@
   align-content: center;
   margin: 0;
   font-family: var(--font-head);
-  font-size: var(--text-2xl);
+  font-size: var(--text-3xl);
   font-weight: var(--weight-head);
   line-height: var(--leading-tight);
 }
@@ -103,27 +103,14 @@
   }
 }
 
-/* Wider than a phone the head is a page's head (PageFrame.module.css): the title at a page title's size, and what the
-   board holds as the line under it */
-@media (min-width: 40.0625rem) {
-  .head {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: flex-start;
-    gap: var(--space-1);
-  }
-
-  .title {
-    font-size: var(--text-3xl);
-  }
-}
-
 @media (max-width: 40rem) {
   .main {
     padding: var(--space-5) var(--page-gutter-phone) var(--page-gutter);
   }
 
+  /* The row's height of a page's title that holds buttons, the title at its top, as on every page */
   .title {
     min-height: var(--target-touch);
+    align-content: start;
   }
 }

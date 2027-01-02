@@ -71,16 +71,16 @@ describe("/api/machine", () => {
     devices: [{ serial: "R5CT1234ABC", state: "device", transport: "wireless", model: "SM G991B" }],
   };
 
-  it("answers a paired phone with the figures and the phone's words, never its serial or model", async () => {
+  it("answers a paired phone with the figures and the phone by name, never its serial", async () => {
     const { log, step } = computer();
     step(25, 75);
     h = await startHarness({ remoteOn: true, machine: log, adb: { status: () => STATUS } });
     const { cookie } = await h.pairPhone();
     const now = await h.phone("GET", "/api/machine", { cookie });
     expect(now).toMatchObject({
-      status: 200, body: { now: { cpu: 25, memory: 75 }, memoryBytes: 32 * GB, phone: "Phone · Wireless" },
+      status: 200, body: { now: { cpu: 25, memory: 75 }, memoryBytes: 32 * GB, phone: "Phone · Wireless", devices: [{ words: "SM G991B · Wireless", links: ["wireless"] }] },
     });
-    expect(now.text).not.toMatch(/R5CT1234ABC|SM G991B/);
+    expect(now.text).not.toMatch(/R5CT1234ABC/);
     expect((await h.phone("GET", "/api/machine/history", { cookie })).body.samples).toHaveLength(1);
     for (const path of ["/api/machine", "/api/machine/history"]) {
       expect((await h.phone("GET", path)).status, `${path} unpaired`).not.toBe(200);

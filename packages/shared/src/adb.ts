@@ -56,6 +56,24 @@ export function adbLabel(status: AdbStatus): string {
   return device.state === "device" ? base : `${base}${SEP}${device.state}`;
 }
 
+/** A device on adb as a paired phone may see it: its line of words, and the connection it is ready on. Never a serial. */
+export interface AdbNamed {
+  words: string;
+  links: PhoneLink[];
+}
+
+/**
+ * Every device by name, for a paired phone (docs/changelog/2027-01-02-device-names-on-a-paired-phone.md): "Pixel 7 ·
+ * Wireless". One that gives no name reads "Phone · USB · unauthorized", since its serial never leaves the desktop.
+ */
+export function adbNamed(status: AdbStatus): AdbNamed[] {
+  if (!status.found || !status.settled || status.error !== null) return [];
+  return status.devices.map((device) => {
+    const alone = { ...status, devices: [device] };
+    return { words: device.model === null ? adbLabel(alone) : adbLines(alone)[0]!, links: phoneLinks(alone) };
+  });
+}
+
 /** The tooltip, one line per device: "Pixel 7 · Wireless · offline". */
 export function adbLines(status: AdbStatus): string[] {
   if (status.error !== null) return [`adb's server doesn't answer: ${status.error}`];

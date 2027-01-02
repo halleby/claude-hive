@@ -273,7 +273,7 @@ describe("the field and the list", () => {
     await user.type(field(), "flux");
     expect(groups()).toEqual(["Cards", "Projects", "Actions"]);
     expect(within(screen.getByRole("group", { name: "Projects" })).getAllByRole("option").map((row) => row.textContent)).toEqual([
-      "Chat · flux", "Ideas · flux",
+      "flux", "Chat · flux", "Ideas · flux",
     ]);
     // A card's words in plain ink unless it needs you or has stopped.
     expect(screen.getByRole("option", { name: /Printer font/ })).not.toHaveAttribute("data-state");

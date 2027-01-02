@@ -117,11 +117,11 @@ describe("cards", () => {
 });
 
 describe("projects and pages", () => {
-  it("offers each project's Chat and Ideas, in the board's order", () => {
+  it("offers each project's page, Chat and Ideas, in the board's order", () => {
     const result = menuRows("flux", input(boardOf([])));
     const rows = groupOf(result, "projects")!.rows;
-    expect(rows.map((row) => row.label)).toEqual(["Chat · flux", "Ideas · flux"]);
-    expect(rows.map((row) => row.kind === "project" && row.to)).toEqual(["/projects/p1/chat", "/projects/p1/ideas"]);
+    expect(rows.map((row) => row.label)).toEqual(["flux", "Chat · flux", "Ideas · flux"]);
+    expect(rows.map((row) => row.kind === "project" && row.to)).toEqual(["/projects/p1", "/projects/p1/chat", "/projects/p1/ideas"]);
     expect(labels(menuRows("ideas", input(boardOf([]))), "projects")).toEqual(["Ideas · flux", "Ideas · hive"]);
   });
 

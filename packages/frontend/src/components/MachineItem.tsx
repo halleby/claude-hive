@@ -12,7 +12,7 @@ import styles from "./MachineItem.module.css";
  */
 export function MachineItem({ onChoose }: { onChoose: () => void }) {
   const { value, stale } = useMachine();
-  // The devices by name, for who points at the icons: on the desktop alone, since a paired phone gets no model or serial.
+  // The devices by name, for who points at the icons: on the desktop alone, since a phone has no pointer.
   const adb = useAdb();
   if (!value) return null;
   const figures = [

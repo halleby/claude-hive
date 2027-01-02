@@ -1,5 +1,5 @@
 // The phone on adb (docs/specs/2026-12-14-phone-connection-status-in-the-header.md). /api/adb is the desktop's: the guard
-// answers 403 to every phone over Meshnet, and so does this route, should a request get past it, so no serial or model
+// answers 403 to every phone over Meshnet, and so does this route, should a request get past it, so no serial
 // reaches a phone.
 import { NO_ADB } from "@hive/shared";
 import type { Router } from "express";

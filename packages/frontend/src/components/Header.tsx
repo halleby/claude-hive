@@ -152,7 +152,13 @@ export function Header() {
         {/* The list's own head, outside the box that scrolls: its name is the link to the Projects page, and the filter
             stands at the row's end, since it narrows this list on every page. */}
         <div className={styles.railListHead}>
-          <NavLink to="/projects" className={styles.railListTitle} title="Add a project, and each project's rulebook">
+          {/* Not lit on a project's own page, where the project's row in the list is */}
+          <NavLink
+            end={/^\/projects\/[^/]+\/?$/.test(pathname)}
+            to="/projects"
+            className={styles.railListTitle}
+            title="Add a project, and each project's rulebook"
+          >
             Projects
           </NavLink>
           <ProjectFilter quiet />
