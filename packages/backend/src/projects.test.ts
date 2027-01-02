@@ -597,6 +597,21 @@ describe("project colors and removing a project", () => {
     });
   });
 
+  // ---------- a project's page (docs/changelog/2027-01-02-project-page.md) ----------
+
+  describe("projectAbout", () => {
+    it("gives the repo's own words about the project, and null while it has none", async () => {
+      const project = await addProject();
+      expect(await hive.projectAbout(project.id)).toEqual({ about: null });
+      writeFileSync(join(project.path, "README.md"), "# flux\n\nflux prints labels from a desk.\n");
+      expect(await hive.projectAbout(project.id)).toEqual({ about: "flux prints labels from a desk." });
+    });
+
+    it("answers 404 for an unknown project", async () => {
+      await expect(hive.projectAbout("nope")).rejects.toMatchObject({ status: 404, message: "No such project." });
+    });
+  });
+
   // ---------- the Ideas page (docs/specs/2026-11-30-chat-and-ideas-on-home-s-project-heading.md, The route) ----------
 
   describe("projectIdeas", () => {

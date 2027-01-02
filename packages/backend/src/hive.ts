@@ -16,7 +16,7 @@ import type {
   SessionFeed, SessionSummary, RideRole, TranscriptState, CardTokens, CardVisits,
   AmendmentInfo, AnswerBody, BoardResponse, Brief, Bug, CardDetail, CardHistory, CardSummary, CardWaiting, ChatAuthor, ChatItem, CheckRound, ErrorAction,
   AcceptBody, ExplainedIssue, FeedbackBody, FileChange, FileMatches, FileSource, ForYouChat, ForYouItem, ForYouResponse, GoodBody, IdeaDraft, IssueAnswer, IssueJudgment, IssueStatus, Landed, LandBody, Lane,
-  LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, MockupVersion, PendingItem, Plan, ProjectColor, ProjectIcon, ProjectIdeas, ProjectRemoval, ProjectsResponse,
+  LaneActionInput, LaneErrorAction, MockupInfo, MockupRef, MockupVersion, PendingItem, Plan, ProjectAbout, ProjectColor, ProjectIcon, ProjectIdeas, ProjectRemoval, ProjectsResponse,
   ProjectSummary, Question, ReviewBody, RoleInfo, RolesResponse, SendBackPoint, SharedRuleInfo, SetupReport, ShipPlan, SpecInfo, SpecIssue, SpecRetelling, TickMark, TryItRound,
   NewPhasesBody, PhasesResponse, StatsView, TurnStatus, UpdateIdeaBody, UpdateProjectBody, WaitLink, WaitOptions,
   RestartHeld, RestartRunning, CardSize, CardSizeInfo, SizeChange, SizeStats, CardRoute, RouteSkip, SkipLane, BuildReport,
@@ -62,6 +62,7 @@ import {
 import { isProjectColor, isProjectIcon, nextProjectColor, nextProjectIcon } from "./db/projectColor";
 import type { EventHub } from "./events";
 import { classifyFolder, type FolderClass } from "./projects/folders";
+import { readAbout } from "./projects/about";
 import { prepareFiles, ProjectFiles, searchFiles } from "./projects/files";
 import { applyChecklistChange } from "./sessions/checklist";
 import { describeHiveTool, type HiveToolName } from "./sessions/hiveTools";
@@ -2465,6 +2466,13 @@ export class Hive {
         deletedWith: deletedWith(card.id, chain, projects),
       }));
     return { project: projectSummary(project), ideas };
+  }
+
+  /** What the project is, from its checkout's concept or README (GET /api/projects/:id/about), read now. */
+  async projectAbout(projectId: string): Promise<ProjectAbout> {
+    const project = this.db.getProject(projectId);
+    if (!project || this.removingProjects.has(projectId)) throw new HttpError(404, "No such project.");
+    return { about: await readAbout(project.path) };
   }
 
   /**

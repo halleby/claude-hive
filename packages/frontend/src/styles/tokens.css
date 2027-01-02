@@ -766,6 +766,10 @@
   --board-columns-narrow: minmax(0, 13rem) minmax(0, 1fr) 8.5rem;
   --board-head-height: 46px;
   --board-row-height: 40px;
+  /* A project's page (docs/changelog/2027-01-02-project-page.md): what goes on and its chats, with Next and its ideas
+     beside them; and a card's line there: its title, its track, its lane with the state */
+  --project-columns: minmax(0, 5fr) minmax(0, 3fr);
+  --project-card-columns: minmax(0, 1fr) minmax(0, 11rem) 10rem;
   --board-stub-height: 16px;
   --board-bar-height: 4px;
   --board-project-col-width: 168px;

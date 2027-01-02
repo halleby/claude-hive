@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { ProjectChatSummary } from "@hive/shared";
 import { rememberChat } from "../components/lastChat";
-import { PageFrame, PageHead } from "../components/PageFrame";
+import { PageFrame, PageHead, ProjectBand } from "../components/PageFrame";
 import { ProjectChatList } from "../components/ProjectChatList";
 import { ChatFiles } from "../components/ChatFiles";
 import { ProjectChatPane } from "../components/ProjectChatPane";
@@ -12,8 +12,6 @@ import { useProjectChatList } from "../components/useProjectChatList";
 import { useProjectChatLive } from "../components/useProjectChatLive";
 import { useReadWhileInView } from "../components/chatRead";
 import { Button } from "../components/ui/Button";
-import { MarkSlot } from "../components/ui/MarkSlot";
-import { ProjectMark } from "../components/ui/ProjectMark";
 import styles from "./ProjectChat.module.css";
 
 /**
@@ -76,16 +74,7 @@ export function ProjectChat() {
           </Button>
         }
       >
-        {projectName ? (
-          <p className={styles.project}>
-            {project ? (
-              <MarkSlot size="md">
-                <ProjectMark size="md" color={project.color} icon={project.icon} />
-              </MarkSlot>
-            ) : null}
-            {projectName}
-          </p>
-        ) : null}
+        {projectName ? <ProjectBand project={{ ...project, id: projectId, name: projectName }} /> : null}
       </PageHead>
       {list.error ? (
         <p className={styles.error} role="alert">

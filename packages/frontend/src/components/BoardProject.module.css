@@ -17,9 +17,6 @@
 }
 
 .name {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
   min-width: 0;
   margin: 0;
   font-family: var(--font-head);
@@ -27,6 +24,18 @@
   font-weight: var(--weight-head);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
+}
+
+.open {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+.open:hover {
+  color: var(--color-link);
 }
 
 .counts {

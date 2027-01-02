@@ -1,0 +1,282 @@
+/* A project's own page (docs/changelog/2027-01-02-project-page.md): the brief, then what goes on and the chats, with
+   what to start next and the ideas beside them. */
+
+/* The mark by the page's title: in the title's font, which its slot works out its centre in */
+.mark {
+  font-family: var(--font-head);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+}
+
+.about {
+  max-width: var(--measure);
+  margin: 0;
+  font-size: var(--text-read);
+  line-height: var(--leading-read);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* How it stands: the counts, and after them what landed last, each in one piece where the line has the room */
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.landed {
+  min-width: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.landed a {
+  color: var(--color-text-secondary);
+}
+
+.landed a:hover {
+  color: var(--color-link);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: var(--project-columns);
+  align-items: start;
+  gap: var(--panel-gap);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-gap);
+  min-width: 0;
+}
+
+/* Rows between hairlines, from edge to edge of the panel, as the Board's lines */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li + li {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* The head's hairline is the list's first */
+.rows[data-kind="cards"],
+.rows[data-kind="chats"] {
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--panel-padding)) calc(-1 * var(--panel-padding));
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--board-row-height);
+  padding: var(--space-2) var(--panel-padding);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.row:hover {
+  background: var(--color-row-hover);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+/* The last row ends with the panel's own corners */
+.rows:last-child > li:last-child > .row {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-label);
+  font-size: var(--text-control);
+  font-weight: var(--weight-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title[data-unread] {
+  font-weight: var(--weight-semibold);
+}
+
+.row[data-state="paused"] > .title {
+  color: var(--color-text-secondary);
+}
+
+/* The row's state or time, at its end */
+.end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.row[data-state="needs-you"] > .end,
+.row[data-state="stopped"] > .end {
+  color: var(--state-ink);
+}
+
+.end[data-asks] {
+  color: var(--color-needs-you-text);
+}
+
+/* The cards' tracks and states stand in columns of their own */
+.rows[data-kind="cards"] .row {
+  display: grid;
+  grid-template-columns: var(--project-card-columns);
+}
+
+.track {
+  display: flex;
+  min-width: 0;
+}
+
+/* Under the list, the row that shows the rest */
+.more {
+  margin-top: var(--space-3);
+  margin-inline-start: calc(-1 * var(--space-5));
+}
+
+.rows[data-kind="chats"] + .more {
+  display: flex;
+  margin-top: calc(var(--panel-padding) + var(--space-3));
+}
+
+.note {
+  max-width: var(--measure);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+/* The way to the Ideas page, at the head's end */
+.all {
+  color: var(--color-link);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.rows[data-kind="ideas"] {
+  margin-top: var(--space-3);
+}
+
+.idea {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+}
+
+.rows[data-kind="ideas"]:last-child > .idea:last-child {
+  padding-bottom: 0;
+}
+
+.ideaHead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-base);
+  line-height: var(--leading-tight);
+}
+
+.stateIcon {
+  display: inline-flex;
+  flex: none;
+  margin-top: var(--icon-first-line-md);
+  color: var(--state-ink);
+}
+
+.ideaTitle {
+  min-width: 0;
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.ideaTitle:hover {
+  color: var(--color-link);
+}
+
+/* After Start: where the idea went, as on Ideas and Next */
+.started {
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.started a {
+  color: var(--color-link);
+  font-weight: var(--weight-medium);
+  text-decoration-line: var(--decoration-link);
+}
+
+.error {
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--color-stopped-border);
+  border-radius: var(--radius-md);
+  background: var(--color-stopped-bg);
+  color: var(--color-stopped-text);
+}
+
+/* One column: what goes on, the chats, then what to start */
+@media (max-width: 60rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  .row {
+    min-height: var(--target-touch);
+  }
+
+  .rows[data-kind="cards"] .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2);
+    padding-block: var(--space-4);
+  }
+
+  .rows[data-kind="cards"] .end {
+    grid-area: 1 / 2;
+  }
+
+  .track {
+    grid-column: 1 / -1;
+  }
+
+  /* A thumb's target over the words, with no more room between the rows */
+  .all,
+  .ideaTitle {
+    padding-block: calc((var(--target-touch) - 1lh) / 2);
+    margin-block: calc((1lh - var(--target-touch)) / 2);
+  }
+
+  .stateIcon {
+    margin-top: var(--icon-first-line-md);
+  }
+
+  .idea {
+    padding-block: var(--space-5);
+  }
+}

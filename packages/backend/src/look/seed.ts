@@ -226,13 +226,14 @@ export async function startLook({ port, pageDir, log = () => {} }: {
     }
   }, 50);
 
-  const project = async (name: string, color: ProjectColor, icon: ProjectIcon): Promise<string> => {
+  const project = async (name: string, color: ProjectColor, icon: ProjectIcon, about?: string): Promise<string> => {
     const repo = makeRepo();
     const root = join(dirname(repo.root), `look-${process.pid}-${roots.length}`, name);
     mkdirSync(dirname(root), { recursive: true });
     renameSync(repo.root, root);
     roots.push(dirname(root));
     writeFileSync(join(root, "TODO.md"), "- [ ] Export to CSV\n");
+    if (about) writeFileSync(join(root, "README.md"), `# ${name}\n\n${about}\n`);
     execFileSync("git", ["-C", root, "add", "-A"]);
     execFileSync("git", ["-C", root, "commit", "-q", "-m", "Add the to-do list"]);
     await hive.addProject(root);
@@ -314,7 +315,8 @@ export async function startLook({ port, pageDir, log = () => {} }: {
   const checked = async (projectId: string, title: string) => {
     const id = await checking(projectId, title);
     await reports(await turnOf("reviewer", id), REVIEWED);
-    await waitFor(() => hive.card(id).lane === "tryit").catch(() => {
+    // Check starts an app and runs git many times: on a computer with other work it takes longer than one wait.
+    await waitFor(() => hive.card(id).lane === "tryit", 120_000).catch(() => {
       const { lane, state, chat } = hive.card(id);
       const said = chat.slice(-3).map((line) => ("text" in line ? line.text : line.kind)).join(" | ");
       throw new Error(`"${title}" didn't reach Try it: ${lane}, ${state}. ${said}`);
@@ -337,9 +339,13 @@ export async function startLook({ port, pageDir, log = () => {} }: {
     return id;
   };
 
-  const flux = await project("flux", "blue", "printer");
+  const flux = await project("flux", "blue", "printer",
+    "flux prints shipping labels from a desk, a phone or a script. It picks the right printer by itself, keeps the last month " +
+      "of labels, and prints one again with a press.");
   const press = await project("press-room", "green", "wrench");
-  const notes = await project("notes", "orange", "book-open");
+  const notes = await project("notes", "orange", "book-open", "Notes you write in Markdown, kept as plain files in a folder of your own.");
+  // A project with nothing in it yet.
+  const quietly = await project("recipes", "teal", "cooking-pot");
 
   await card("idea", () => hive.createCard(flux, "Export the label history to CSV",
     "Let me download the last month of labels as a CSV file, with the printer and the time.").id);
@@ -416,6 +422,18 @@ export async function startLook({ port, pageDir, log = () => {} }: {
     await hive.drop(id);
     return id;
   });
+  // Ideas behind the ranked one: one Next hasn't placed, and one that waits for a card in Build.
+  hive.createCard(flux, "Warn before the label roll runs out", "Count the labels since the last roll, and say so at fifty left.");
+  hive.createCard(flux, "Show the preview on the phone too", "The same preview, before a print from the phone.", null, undefined, [cards.build!]);
+  // Older chats, each with its one reply.
+  for (const question of ["How does a label get its size?", "Could we print without the driver?", "What would a phone app need from the print queue, and which parts of it are there already?"]) {
+    chats.create(flux, question);
+    await settle();
+    const replies = runner.turns.at(-1)!;
+    replies.handlers.onSessionCreated();
+    replies.handlers.onTextBlock("The size is set in `src/fonts.ts`, and the driver only passes it on.");
+    await ends(replies);
+  }
   const chat = chats.create(flux, "Which printers do we support today?").id;
   await settle();
   const talk = runner.turns.at(-1)!;
@@ -451,6 +469,7 @@ export async function startLook({ port, pageDir, log = () => {} }: {
   clearInterval(byItself);
 
   Object.assign(pages, {
+    project: `/projects/${flux}`, projectAsk: `/projects/${press}`, projectQuiet: `/projects/${quietly}`,
     ideas: `/projects/${flux}/ideas`, chat: `/projects/${flux}/chat/${chat}`, chatAsk: `/projects/${press}/chat/${asking}`,
     history: `/cards/${cards.tryit}/history`, sessions: `/cards/${cards.tryit}/sessions`, tokens: `/cards/${cards.tryit}/tokens`,
   });

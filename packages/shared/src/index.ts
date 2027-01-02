@@ -1171,6 +1171,11 @@ export interface ProjectIdeas {
   ideas: ProjectIdea[];
 }
 
+/** GET /api/projects/:id/about: what the project is, in a few sentences of its repo's own; null when it doesn't say. */
+export interface ProjectAbout {
+  about: string | null;
+}
+
 export interface BoardResponse {
   projects: ProjectSummary[];
   cards: CardSummary[];

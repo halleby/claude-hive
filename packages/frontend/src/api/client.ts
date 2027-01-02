@@ -59,6 +59,7 @@ import type {
   ReorderProjectsBody,
   MockupInfo,
   ProjectColor,
+  ProjectAbout,
   ProjectIdeas,
   ProjectRemoval,
   ProjectSummary,
@@ -303,6 +304,8 @@ export const api = {
   updateProject: (id: string, body: Pick<UpdateProjectBody, "color" | "icon" | "landByItself">) =>
     request<ProjectSummary>("PATCH", `/projects/${encodeURIComponent(id)}`, body satisfies UpdateProjectBody),
   projectIdeas: (id: string) => request<ProjectIdeas>("GET", `/projects/${encodeURIComponent(id)}/ideas`),
+  /** What the project is, in its repo's own words, for its page. */
+  projectAbout: (id: string) => request<ProjectAbout>("GET", `/projects/${encodeURIComponent(id)}/about`),
   /** The cards an idea may wait for, loops flagged; `forId` is the idea being edited, left out for a new one. */
   waitOptions: (projectId: string, forId?: string) =>
     request<WaitOptions>(

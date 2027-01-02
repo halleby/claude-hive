@@ -81,6 +81,7 @@ PATCH  /api/projects/:id                  Change its color, icon and Land by its
 POST   /api/projects/:id/check            Run the trust probe again
 GET    /api/projects/:id/removal          What removing it would delete: { cards, unlanded, chats }, counted without fetching
 GET    /api/projects/:id/ideas            One project's ideas, oldest first, each with its text and the chat it came from: { project, ideas }
+GET    /api/projects/:id/about            What the project is, for its page: { about }, the first paragraph of prose in docs/CONCEPT.md, CONCEPT.md or README.md of your checkout, whole sentences up to 300 characters; null when none has one
 GET    /api/projects/:id/wait-options?for= The cards an idea may wait for: every project's cards not on main or being deleted, the project's own first and the rest in Home's order, in lane order then oldest first within one, without the idea, each with its project and loop (picking it would make the ideas wait for each other); the idea's saved cards stay once on main
 DELETE /api/projects/:id                  Remove it: each card deleted for good, the binned ones too, then its chats, then the project; { left }
 GET    /api/cards/:id/files?q=            A box's @ list: the best 15 matches for q, and how many more, in the card's worktree while it has one, else its project's main as last fetched: FileMatches { entries, more, from, projectName }. Names only what git doesn't ignore. 404 for a card being deleted, 400 for a q that isn't one string

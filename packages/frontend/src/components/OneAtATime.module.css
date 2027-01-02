@@ -322,7 +322,8 @@
   /* Home's groups, each a small label over its rows */
   .queueGroup {
     margin: 0;
-    padding: var(--space-4) var(--space-3) var(--space-1);
+    /* On the rows' text, past their hairline */
+    padding: var(--space-4) calc(var(--space-3) + var(--border-width)) var(--space-1);
     color: var(--color-text-secondary);
     font-family: var(--font-label);
     font-size: var(--text-sm);

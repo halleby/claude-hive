@@ -197,6 +197,8 @@ export function apiRouter(hive: Hive, hub: EventHub, parts: ApiParts): Router {
   r.get("/projects/:id/removal", route((req) => hive.projectRemoval(param(req, "id"))));
   // The project's Ideas page (docs/specs/2026-11-30-chat-and-ideas-on-home-s-project-heading.md).
   r.get("/projects/:id/ideas", route((req) => hive.projectIdeas(param(req, "id"))));
+  // What the project is, in its repo's own words, for its page (docs/changelog/2027-01-02-project-page.md).
+  r.get("/projects/:id/about", route((req) => hive.projectAbout(param(req, "id"))));
   // The cards an idea may wait for, loops flagged (docs/specs/2026-12-01-ideas-that-wait-for-another-card-and-pha.md).
   r.get("/projects/:id/wait-options", route((req) => {
     const forId = req.query.for;

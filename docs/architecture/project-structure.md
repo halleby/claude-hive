@@ -29,7 +29,7 @@ claude-hive/
 │   │       │                  #   userContent.ts: a message's image markers as image blocks, capped per message
 │   │       │                  #   commands.ts: a folder's Claude Code commands, read without a turn and kept 60 s
 │   │       ├── images/        # Pasted images: ImageStore, the files and their rows; add, claim, cloneInto, read, the sweep
-│   │       ├── projects/      # folders.ts: Add project's folder completion; files.ts: a box's @ list, `ProjectFiles` (git's list of a folder or of main, kept 10 s) and `searchFiles`
+│   │       ├── projects/      # folders.ts: Add project's folder completion; about.ts: the brief on a project's page, `aboutFrom()` and `readAbout()`; files.ts: a box's @ list, `ProjectFiles` (git's list of a folder or of main, kept 10 s) and `searchFiles`
 │   │       ├── questions/     # Question router and manager ladder
 │   │       ├── chats/         # Project chats: their turn loop, questions and drafts
 │   │       ├── spec/          # Spec keeper, review gate, spec-format loading

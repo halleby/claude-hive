@@ -1,4 +1,5 @@
 import type { FocusEvent, KeyboardEvent, PointerEvent } from "react";
+import { NavLink } from "react-router";
 import type { ProjectChatSummary, ProjectSummary } from "@hive/shared";
 import { useLastChat } from "./lastChat";
 import { chatButtonState, chatPath } from "./ProjectHeading";
@@ -70,7 +71,8 @@ export interface HeadingGrip {
 /**
  * A project's heading in Home's In progress column (docs/specs/2026-11-30-chat-and-ideas-on-home-s-project-heading.md,
  * docs/specs/2026-12-05-clearer-project-headings-without-the-dot.md): its mark, which opens the project's Color and
- * Icon picker as on Projects (docs/changelog/2026-12-06-home-headings-open-the-mark-picker.md), and name, then Chat and Ideas as links,
+ * Icon picker as on Projects (docs/changelog/2026-12-06-home-headings-open-the-mark-picker.md), and name, which opens the
+ * project's own page (docs/changelog/2027-01-02-project-page.md), then Chat and Ideas as links,
  * so Cmd-click opens a new tab as the mini tiles under it do. With a `fold`, a chevron after Ideas folds the project's
  * cards away and back, so the name stays in line with the tiles under it. With a `grip`, a button with the grip icon sits in the
  * gutter left of the mark and moves the project (docs/specs/2026-12-05-martin-s-seven-independent-upstream-chan.md,
@@ -80,9 +82,10 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", ic
   const { asking, replied, label } = chatButtonState(chats);
   const lastId = useLastChat(project.id);
   const buttons = size === "lead" ? "md" : "sm";
+  const page = `/projects/${project.id}`;
 
   return (
-    <div className={styles.heading} data-size={size} data-icons={icons || undefined}>
+    <div className={styles.heading} data-size={size} data-icons={icons || undefined} data-plain={plain || undefined}>
       {grip ? (
         <button
           type="button"
@@ -105,13 +108,22 @@ export function HomeProjectHeading({ project, chats, ideas, size = "heading", ic
         {/* In the rail the mark only says the project: its picker is on Home and on Projects, where the project is the
             page's subject, so a press here never opens a form over the page you are on. */}
         {plain ? (
-          <MarkSlot size="lg">
-            <ProjectMark size="lg" color={project.color} icon={project.icon} />
-          </MarkSlot>
+          <NavLink end to={page} className={styles.open} data-row="">
+            <MarkSlot size="lg">
+              <ProjectMark size="lg" color={project.color} icon={project.icon} />
+            </MarkSlot>
+            <span className={styles.name}>{project.name}</span>
+          </NavLink>
         ) : (
           <ProjectMarkPicker project={project} size={size === "row" ? "sm" : "lg"} />
         )}
-        {plain ? <span className={styles.name}>{project.name}</span> : <h3 className={styles.name}>{project.name}</h3>}
+        {plain ? null : (
+          <h3 className={styles.name}>
+            <NavLink end to={page} className={styles.open}>
+              {project.name}
+            </NavLink>
+          </h3>
+        )}
       </div>
       <span className={styles.actions}>
         <ButtonLink

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { Link, useNavigationType } from "react-router";
-import type { CardDetail } from "@hive/shared";
+import type { CardDetail, ProjectSummary } from "@hive/shared";
 import { Header } from "./Header";
 import { Icon } from "./ui/Icon";
 import { MarkSlot } from "./ui/MarkSlot";
@@ -59,6 +59,8 @@ interface HeadProps {
   title: ReactNode;
   /** The title, where the focus goes when what had it on the page is gone. */
   titleRef?: Ref<HTMLHeadingElement>;
+  /** Before the title, on its line: a project's mark, on its own page. */
+  mark?: ReactNode;
   /** Beside the title, such as a count. */
   meta?: ReactNode;
   /** The page's own actions, at the right end of the title's row: Refresh, or a stacked page's way back to its list. */
@@ -68,10 +70,11 @@ interface HeadProps {
 }
 
 /** A page's head: its title, first on every page, so it stands at the same height on all of them. */
-export function PageHead({ title, titleRef, meta, actions, children }: HeadProps) {
+export function PageHead({ title, titleRef, mark, meta, actions, children }: HeadProps) {
   return (
     <div className={styles.head}>
       <div className={styles.titleRow}>
+        {mark}
         <h1 ref={titleRef} className={styles.title} tabIndex={titleRef ? -1 : undefined}>{title}</h1>
         {meta}
         {actions ? <div className={styles.actions}>{actions}</div> : null}
@@ -103,6 +106,21 @@ export function CardBand({
         </MarkSlot>
       ) : null}
       <span className={styles.backTitle}>{card?.title ?? "Back to the card"}</span>
+    </Link>
+  );
+}
+
+/** The band of a project's own pages (Chat, Ideas): the project's mark and name, back to the project's page. */
+export function ProjectBand({ project }: { project: Pick<ProjectSummary, "id" | "name"> & Partial<Pick<ProjectSummary, "color" | "icon">> }) {
+  return (
+    <Link className={styles.back} to={`/projects/${project.id}`}>
+      <Icon name="navigation.back" className={styles.backIcon} />
+      {project.color && project.icon ? (
+        <MarkSlot size="md">
+          <ProjectMark size="md" color={project.color} icon={project.icon} />
+        </MarkSlot>
+      ) : null}
+      {project.name}
     </Link>
   );
 }

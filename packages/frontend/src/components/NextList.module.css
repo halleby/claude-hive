@@ -216,3 +216,28 @@
     grid-row: 1 / span 3;
   }
 }
+
+/* On a project's own page, in its narrow side column: one column at every width, the buttons under the words */
+.list[data-narrow] {
+  grid-template-columns: [place title project buttons] minmax(0, 1fr) [end];
+}
+
+.list[data-narrow] > .item:first-child {
+  padding-top: 0;
+}
+
+.list[data-narrow] > .item:last-child {
+  padding-bottom: 0;
+}
+
+.list[data-narrow] .title {
+  font-size: var(--text-base);
+  line-height: var(--leading-tight);
+}
+
+.list[data-narrow] .start,
+.list[data-narrow] .actions {
+  grid-row: auto;
+  justify-self: start;
+  margin-top: var(--space-2);
+}

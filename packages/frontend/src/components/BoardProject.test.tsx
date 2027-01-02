@@ -26,6 +26,11 @@ describe("a project on the Board", () => {
     expect(screen.getByRole("link", { name: "1 idea" })).toHaveAttribute("href", "/projects/p1/ideas");
   });
 
+  it("opens the project's own page from its name (docs/changelog/2027-01-02-project-page.md)", () => {
+    show([]);
+    expect(within(screen.getByRole("heading", { name: "flux" })).getByRole("link")).toHaveAttribute("href", "/projects/p1");
+  });
+
   it("lights the card's own stub with its state, and says a queued card's place in the line and the tooltip", () => {
     const { container, unmount } = show([card("a", "refine", "needs-you")]);
     const track = container.querySelector("ol")!;

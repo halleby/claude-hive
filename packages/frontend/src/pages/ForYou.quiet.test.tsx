@@ -95,8 +95,8 @@ describe("a quiet Home", () => {
     expect(titles(chats)).toEqual(["Chat new", "Chat old"]);
     expect(within(chats).getAllByRole("link")[0]).toHaveAttribute("href", "/projects/p/chat/new");
     expect(await heads()).toEqual(["Projects", "Landed", "Chats"]);
-    // The other project has only its name, Chat and Ideas.
-    expect(within(await row("hive")).getAllByRole("link").map((link) => link.textContent)).toEqual(["Chat", "Ideas"]);
+    // The other project has only its name, which opens its page, Chat and Ideas.
+    expect(within(await row("hive")).getAllByRole("link").map((link) => link.textContent)).toEqual(["hive", "Chat", "Ideas"]);
     expect(document.querySelector("main")).toHaveAttribute("data-quiet");
     expect(screen.queryByText("Nothing in progress.")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Fold / })).toBeNull();

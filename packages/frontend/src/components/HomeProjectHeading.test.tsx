@@ -326,3 +326,31 @@ describe("HomeProjectHeading's fold toggle", () => {
     expect(phone).toContain("width: var(--target-touch)");
   });
 });
+
+// docs/changelog/2027-01-02-project-page.md
+describe("the way to the project's page", () => {
+  const at = (path: string, plain: boolean) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <HomeProjectHeading project={flux} chats={[]} ideas={0} plain={plain} />
+      </MemoryRouter>,
+    );
+
+  it("is the name, and on Home the mark stays the picker's button", () => {
+    at("/", false);
+    const link = screen.getByRole("link", { name: "flux" });
+    expect(link).toHaveAttribute("href", "/projects/p1");
+    expect(link.closest("h3")).not.toBeNull();
+    expect(link.contains(screen.getByRole("button", { name: "Color and icon of flux" }))).toBe(false);
+  });
+
+  it("is the mark and the name in the rail, and says when that page is open, not when the project's Ideas are", () => {
+    const { unmount } = at("/projects/p1", true);
+    const link = screen.getByRole("link", { name: "flux" });
+    expect(link.querySelector("svg")).toHaveAttribute("data-icon", "projects.anchor");
+    expect(link).toHaveAttribute("aria-current", "page");
+    unmount();
+    at("/projects/p1/ideas", true);
+    expect(screen.getByRole("link", { name: "flux" })).not.toHaveAttribute("aria-current");
+  });
+});

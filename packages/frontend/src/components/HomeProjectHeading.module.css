@@ -117,6 +117,57 @@
   overflow-wrap: break-word;
 }
 
+/* The way to the project's own page (docs/changelog/2027-01-02-project-page.md): the name, and in the rail the mark too */
+.open {
+  color: inherit;
+  text-decoration: none;
+}
+
+.open:hover {
+  color: var(--color-link);
+}
+
+.open[data-row] {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  min-width: 0;
+  gap: var(--space-3);
+  /* As tall as the row that lights */
+  padding-block: calc((var(--control-height) - 1lh) / 2);
+  margin-block: calc((1lh - var(--control-height)) / 2);
+}
+
+/* In the rail the row lights as the tabs over it do, from their one edge to the other, under the pointer and while the
+   project's page is open. */
+.heading[data-plain] {
+  isolation: isolate;
+}
+
+.heading[data-plain]:has(.open:hover)::before,
+.heading[data-plain]:has(.open[aria-current="page"])::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: calc((100% - var(--control-height)) / 2);
+  inset-inline: calc(-1 * var(--rail-inset)) 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.heading[data-plain] .open:hover {
+  color: var(--color-text);
+}
+
+@media (max-width: 40rem) {
+  /* A thumb's target over the name, with no more room in the row */
+  .open {
+    display: inline-block;
+    padding-block: calc((var(--target-touch) - 1lh) / 2);
+    margin-block: calc((1lh - var(--target-touch)) / 2);
+  }
+}
+
 /* The name as a quiet row, for the phone's By status Projects list: the small mark, then the name at the UI's size. */
 .title[data-size="row"] {
   gap: var(--space-2);

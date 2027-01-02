@@ -19,6 +19,7 @@ import { ForYou } from "./pages/ForYou";
 import { Ideas } from "./pages/Ideas";
 import { MockupView } from "./pages/MockupView";
 import { Next } from "./pages/Next";
+import { Project } from "./pages/Project";
 import { ProjectChat } from "./pages/ProjectChat";
 import { Projects } from "./pages/Projects";
 import { RolePrompts } from "./pages/RolePrompts";
@@ -54,6 +55,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/cards/:id/history" element={<History />} />
                 <Route path="/cards/:id/history/:visitId" element={<History />} />
                 <Route path="/cards/:id/mockup" element={<MockupView />} />
+                <Route path="/projects/:projectId" element={<Project />} />
                 <Route path="/projects/:projectId/chat" element={<ProjectChat />} />
                 <Route path="/projects/:projectId/chat/:chatId" element={<ProjectChat />} />
                 <Route path="/projects/:projectId/ideas" element={<Ideas />} />

@@ -7,7 +7,8 @@
   gap: var(--space-2) var(--space-4);
   min-height: var(--panel-head-min-height);
   margin: calc(-1 * var(--panel-padding)) calc(-1 * var(--panel-padding)) var(--space-5);
-  padding: var(--space-2) var(--panel-padding);
+  /* Less the hairline, so a head with a button is as tall as one without */
+  padding: calc(var(--space-2) - var(--border-width)) var(--panel-padding);
   border-bottom: var(--border-width) solid var(--color-border);
 }
 

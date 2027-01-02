@@ -885,6 +885,11 @@ describe("the projects endpoints (docs/specs/2026-11-28-project-colors-on-a-new-
     expect(await send("GET", "/api/projects/nope/ideas")).toMatchObject({ status: 404, body: { error: "No such project." } });
   });
 
+  it("says what a project is for its page, null for a folder that doesn't say, and 404 for an unknown one (docs/changelog/2027-01-02-project-page.md)", async () => {
+    expect(await send("GET", "/api/projects/p1/about")).toMatchObject({ status: 200, body: { about: null } });
+    expect(await send("GET", "/api/projects/nope/about")).toMatchObject({ status: 404, body: { error: "No such project." } });
+  });
+
   // Add & start (docs/specs/2026-11-30-add-start-in-new-idea.md, The server).
   it("answers 400 for a start that isn't a boolean, adding nothing", async () => {
     const bad = await send("POST", "/api/cards", { projectId: "p1", title: "Bigger font", text: "Make it bigger.", start: "yes" });

@@ -31,7 +31,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 const waited = (since: string | undefined, nowMs: number) => (since ? ago(since, nowMs).replace(/ ago$/, "") : null);
 
 /**
- * One project on the Board (docs/changelog/2026-12-25-board-as-an-overview.md): its name and what it holds, then a line
+ * One project on the Board (docs/changelog/2026-12-25-board-as-an-overview.md): its name, which opens the project's page, and what it holds, then a line
  * for each card on its way, the furthest first: its title, its journey through the lanes and its state in words. The
  * line is one link to the card, and nothing on it acts: Home is where you act. The landed cards open as a list.
  */
@@ -53,10 +53,12 @@ export function BoardProject({ project, cards, since, nowMs, onBoard }: Props) {
     <section className={styles.project} aria-labelledby={`${id}-name`}>
       <div className={styles.head}>
         <h2 id={`${id}-name`} className={styles.name} title={project.path}>
-          <MarkSlot size="lg">
-            <ProjectMark color={project.color} icon={project.icon} />
-          </MarkSlot>
-          <span>{project.name}</span>
+          <Link to={`/projects/${project.id}`} className={styles.open}>
+            <MarkSlot size="lg">
+              <ProjectMark color={project.color} icon={project.icon} />
+            </MarkSlot>
+            <span>{project.name}</span>
+          </Link>
         </h2>
         <p className={styles.counts}>
           {ideas > 0 ? (
